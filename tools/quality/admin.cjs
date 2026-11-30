@@ -663,3 +663,62 @@ test('defaultSlug uses -set for build sets, and edit.js resolves data-cell & for
   assert.equal(liveRows[0].meta.name, '库里新版')
   assert.equal(liveRows[0].md, '')
 })
+
+test('admin/terms.json.gz matches admin/terms.js and carries deterministic version hash (I3)', () => {
+  const gz = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'admin/terms.json.gz'))).toString('utf8'))
+  assert.match(gz.v, /^[0-9a-f]{8}$/)
+  const ctx = { window: {} }
+  vm.createContext(ctx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'admin/terms.js'), 'utf8'), ctx)
+  assert.deepEqual(gz.data, JSON.parse(JSON.stringify(ctx.window.starsideTerms)), 'terms.json.gz 载荷应与 terms.js 逐键同构')
+})
+
+test('admin/pages.js exposes starsideTermsVer and boot.load hits starside-data-v1 with 0 network fetches on second call', async () => {
+  const gzBuf = fs.readFileSync(path.join(site, 'admin/terms.json.gz'))
+  const gz = JSON.parse(zlib.gunzipSync(gzBuf).toString('utf8'))
+  const pagesCtx = { window: {} }
+  vm.createContext(pagesCtx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'admin/pages.js'), 'utf8'), pagesCtx)
+  const ver = pagesCtx.window.starsideTermsVer
+  assert.equal(ver, gz.v, 'admin/pages.js 的 starsideTermsVer 应与 admin/terms.json.gz 的 v 严格一致')
+
+  const bootCode = fs.readFileSync(path.join(site, 'assets/boot.js'), 'utf8')
+  const cacheMap = new Map()
+  const openedCaches = []
+  const fakeCache = {
+    async match(u) { return cacheMap.get(u) || null },
+    async put(u, res) { cacheMap.set(u, res) },
+    async keys() { return Array.from(cacheMap.keys(), (url) => ({ url })) },
+    async delete(k) { return cacheMap.delete(typeof k === 'string' ? k : k.url) },
+  }
+  const gzAB = gzBuf.buffer.slice(gzBuf.byteOffset, gzBuf.byteOffset + gzBuf.byteLength)
+  let fetchCount = 0
+
+  function makeBoot() {
+    const ctx = {
+      URL, Blob, Response, TextDecoder, DecompressionStream, Promise, Uint8Array, Error, JSON,
+      encodeURIComponent,
+      location: { protocol: 'https:', hostname: 'starside.work', href: 'https://starside.work/exotic-armor/index.html' },
+      document: { baseURI: 'https://starside.work/exotic-armor/index.html', createElement: () => ({}), head: { appendChild() {} } },
+      caches: { async open(name) { openedCaches.push(name); return fakeCache } },
+      async fetch() {
+        fetchCount++
+        return { ok: true, status: 200, async arrayBuffer() { return gzAB } }
+      },
+      window: {},
+    }
+    vm.createContext(ctx)
+    vm.runInContext(bootCode, ctx, { filename: 'assets/boot.js' })
+    return ctx.window.starsideBoot
+  }
+
+  const d1 = await makeBoot().load('../admin/terms.json.gz', ver, '../admin/terms.js', 'starsideTerms')
+  assert.equal(d1.v, ver)
+  assert.equal(fetchCount, 1, '首次加载应走一次网络')
+  await new Promise((r) => setTimeout(r, 15))
+  assert.ok(openedCaches.includes('starside-data-v1'), '应写入 starside-data-v1 缓存')
+
+  const d2 = await makeBoot().load('../admin/terms.json.gz', ver, '../admin/terms.js', 'starsideTerms')
+  assert.equal(d2.v, ver)
+  assert.equal(fetchCount, 1, '二次加载携带 starsideTermsVer 应命中 Cache API 且 0 次网络请求')
+})

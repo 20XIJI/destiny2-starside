@@ -735,49 +735,6 @@ class MarkerIndex(unittest.TestCase):
         self.assertGreater(seen, 4500, "只比对了 %d 个括号边界点，语料没读到？" % seen)
 
 
-class RestSplit(unittest.TestCase):
-    """源稿写「首屏记录：N」的页面（shell.split_rest）：前 N 条记录留在 index.html，
-    其余移进 rest.html，插回原位与不拆逐字相同。"""
-
-    PAGE = (
-        '<main data-src="keys/x">\n'
-        '<section class="block" id="sec-1">\n<h2 class="sect-label">说明</h2>\n<p>正文</p>\n</section>\n'
-        '<section class="block" id="sec-2">\n<h2 class="sect-label">甲</h2>\n<div class="r-head">列</div>'
-        '<article class="rec r-weapon">一</article><article class="rec r-weapon">二</article>'
-        '<article class="rec r-weapon">三</article>\n</section>\n'
-        '<section class="block" id="sec-3">\n<h2 class="sect-label">乙</h2>\n<div class="r-head">列</div>'
-        '<article class="rec r-weapon">四</article>\n</section>\n'
-        "</main>\n<footer></footer>"
-    )
-
-    def test_keeps_the_first_records_and_puts_the_rest_back_verbatim(self):
-        page, frag = shell.split_rest(self.PAGE, 2)
-        self.assertEqual(
-            re.findall(r'<article class="rec r-weapon">(.)</article>', page),
-            ["一", "二"],
-        )
-        self.assertIn(
-            '<h2 class="sect-label">乙</h2>',
-            page,
-            "分节标题留在页面上，工具条的分节标签一开始就齐",
-        )
-        self.assertEqual(
-            shell.REST_PART.findall(frag),
-            [
-                ("sec-2", '<article class="rec r-weapon">三</article>\n'),
-                ("sec-3", '<article class="rec r-weapon">四</article>\n'),
-            ],
-        )
-        self.assertEqual(page.count(shell.REST_JS), 1)
-        self.assertLess(page.index("</main>"), page.index(shell.REST_JS))
-        self.assertEqual(shell.merge_rest(page, frag), self.PAGE)
-
-    def test_a_keep_that_covers_every_record_is_refused(self):
-        with self.assertRaises(SystemExit) as got:
-            shell.split_rest(self.PAGE, 4)
-        self.assertIn("首屏记录", str(got.exception))
-
-
 class CellSplitting(unittest.TestCase):
     """切格只剩两份实现，跨语言那条缝由这些对语料的断言钉住。
 
@@ -1585,10 +1542,28 @@ class Generated(unittest.TestCase):
         self.assertIn("50% { background-position: 100% 50%; }", site_css)
 
     def test_prismatic_page_renders_shared_abilities_matrix(self):
+        import recpack
+
         html_text = self.read("elements/prismatic/index.html")
-        self.assertIn('<div class="mx">', html_text)
+        rp = recpack.detect_pack(html_text)
+        self.assertIsNotNone(rp)
+        assert rp is not None
+        pack = recpack.load_pack(
+            recpack.resolve_pack_path(
+                str(TOOLS.parent / "site" / "elements" / "prismatic" / "index.html"),
+                rp[0],
+            )
+        )
+        page = pack["pages"][rp[1]]
+        mx_secs = [mx for sec in page["secs"] for mx in sec.get("mx") or ()]
+        self.assertTrue(mx_secs)
+        mx_text = " ".join(
+            recpack.item_plain_text(row, pack)
+            for mx in mx_secs
+            for row in mx.get("rows") or ()
+        )
         for name in ("电光手雷", "蜂群手雷", "组合打击"):
-            self.assertIn(name, html_text)
+            self.assertIn(name, mx_text)
 
 
 class EntityPresentation(unittest.TestCase):
@@ -2479,17 +2454,39 @@ class DeploySelection(unittest.TestCase):
     def test_site_files_ship_and_sources_do_not(self):
         self.assertTrue(deploy.keep("site/armor-mods/icons/0a1b2c3d4e.webp"))
         self.assertTrue(
-            deploy.keep("site/index.html") and deploy.keep("site/assets/search.js")
+            deploy.keep("site/index.html")
+            and deploy.keep("site/assets/search.json.gz")
+            and deploy.keep("site/assets/pinyin-dict.json.gz")
+            and deploy.keep("site/assets/pinyin-match.js")
+            and deploy.keep("site/assets/boot.js")
+            and deploy.keep("site/assets/engine.js")
+            and deploy.keep("site/assets/test-notice.js")
         )
         self.assertTrue(
-            deploy.keep("site/admin/index.html") and deploy.keep("site/admin/terms.js")
+            deploy.keep("site/admin/index.html")
+            and deploy.keep("site/admin/terms.json.gz")
         )
         self.assertTrue(deploy.keep("site/builds/shards/s29.json.gz"))
         self.assertTrue(deploy.keep("site/builds/view/index.html"))
+        self.assertTrue(deploy.keep("site/builds/view.bundle.js"))
+        self.assertTrue(deploy.keep("site/assets/rec/legendary-special.json.gz"))
         self.assertFalse(
             deploy.keep("site/rotation/eververse.json")
             or deploy.keep("site/rotation/xur.json")
         )
+        for skipped in (
+            "site/builds/desc.js",
+            "site/builds/vocab.js",
+            "site/builds/catalog.js",
+            "site/builds/shards/s29.js",
+            "site/weapons/text.js",
+            "site/weapons/pool.js",
+            "site/weapons/index.js",
+            "site/assets/search.js",
+            "site/admin/terms.js",
+            "site/assets/pinyin.js",
+        ):
+            self.assertFalse(deploy.keep(skipped), f"冗余兜底副本不应上传：{skipped}")
         self.assertFalse(
             deploy.keep("index.html") or deploy.keep("functions/api/index.js")
         )
@@ -2872,6 +2869,72 @@ class Deployment(Isolated):
             self.assertIn(part, text)
         self.assertEqual((self.remote(), self.refs()), ([], []))
         self.assertNotIn(("command", (sys.executable, "tools/sync.py")), self.calls)
+
+    def test_collapse_deletes_merges_emptied_dirs_and_protects_live_and_skip(self):
+        # 整目录清空（≥2 文件）折成 --dir，单文件保留单删，含 live 或 SKIP 的目录绝不折叠
+        gone = [
+            "builds/s29/a/index.html",
+            "builds/s29/a/desc.js",
+            "builds/s29/b/index.html",
+            "builds/lone/index.html",
+            "mixed/dead/1.html",
+            "mixed/dead/2.html",
+            "mixed/single.html",
+            "rotation/old-1.json",
+            "rotation/old-2.json",
+            "old/1.html",
+            "old/2.html",
+        ]
+        live = [
+            "builds/index.html",
+            "mixed/keep.html",
+            "old-2/keep.html",
+        ]
+        del_dirs, del_files = deploy.collapse_deletes(gone, live)
+        self.assertEqual(del_dirs, ["builds/s29", "mixed/dead", "old"])
+        self.assertEqual(
+            del_files,
+            [
+                "builds/lone/index.html",
+                "mixed/single.html",
+                "rotation/old-1.json",
+                "rotation/old-2.json",
+            ],
+        )
+
+    def test_bulk_dir_deletion_runs_single_dir_delete_command(self):
+        self.files = "site/index.html\0site/builds/index.html\0"
+        self.gone = (
+            "site/builds/s29/a/index.html\0"
+            "site/builds/s29/a/desc.js\0"
+            "site/builds/s29/b/index.html\0"
+        )
+        self.file("site/builds/index.html", "builds index")
+        deploy.main()
+        dels = [args for args in self.remote() if args[2] == "delete"]
+        self.assertEqual(
+            dels,
+            [("tcb", "hosting", "delete", f"{deploy.CLOUD}/builds/s29", "--dir", "-e", "offline-fixture")],
+        )
+        self.assertEqual(self.refs(), [("update-ref", deploy.REF, self.TARGET)])
+
+    def test_multiple_scattered_deletes_all_run(self):
+        self.files = "site/index.html\0"
+        self.gone = "site/a.html\0site/b.html\0site/c.html\0"
+        deploy.main()
+        dels = sorted(args[3] for args in self.remote() if args[2] == "delete")
+        self.assertEqual(
+            dels,
+            [f"{deploy.CLOUD}/a.html", f"{deploy.CLOUD}/b.html", f"{deploy.CLOUD}/c.html"],
+        )
+        self.assertEqual(self.refs(), [("update-ref", deploy.REF, self.TARGET)])
+
+    def test_concurrent_delete_failure_blocks_ref(self):
+        self.files = "site/index.html\0"
+        self.gone = "site/a.html\0site/b.html\0"
+        self.fail_tcb = "delete"
+        self.exits(deploy.main)
+        self.assertEqual(self.refs(), [])
 
 
 class Deletion(Isolated):
@@ -3500,8 +3563,11 @@ class EditOrigins(unittest.TestCase):
         cls.tables = rows.facts().tables
 
     def test_every_keys_page_ships_an_origin_table(self):
-        self.assertGreaterEqual(
-            len(self.pages), 20, "主键页的出处表少得不对：%d" % len(self.pages)
+        got = sorted(p.parent.name for p in self.pages)
+        self.assertEqual(
+            got,
+            ["armor-mods", "armor-sets", "artifact-mods"],
+            "非 RecPack 主键页的 edit.json 列表异常：%r" % got,
         )
 
     def test_every_origin_is_a_site_written_field_with_its_current_text(self):
@@ -3805,6 +3871,8 @@ class Generation(Isolated):
         self.replace(
             build.vocab, "SEARCHABLE", {page: False for page in build.vocab.sources()}
         )
+        for js_name in build.VIEW_BUNDLE_SRCS:
+            self.file("site/builds/" + js_name, "(function(){})()\n")
 
     def home(self, sets):
         links = [
@@ -4550,7 +4618,7 @@ def _corpus_digests(root: Path) -> dict[str, str]:
     edit_pages = sorted(
         f
         for p in edit_jsons
-        for f in (p.parent / "index.html", p.parent / "rest.html")
+        for f in (p.parent / "index.html",)
         if f.is_file()
     )
     weapons_site = sorted(p for p in (root / "site" / "weapons").glob("*") if p.is_file())

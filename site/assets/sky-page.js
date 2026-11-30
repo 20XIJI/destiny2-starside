@@ -22,7 +22,7 @@ document.body.prepend(canvas);
 const b = brush(canvas), g = b.g;
 const Rm = rng(20260929);
 const PAGE = main.dataset.src || ph.querySelector('h1').textContent;
-const SECTIONS = document.querySelectorAll('main > section[id], main section.block[id]').length;
+const SECTIONS = Number(main.dataset.secCount) || document.querySelectorAll('main > section[id], main section.block[id]').length;
 const T0 = performance.now();
 
 let W, H, colR, bandTop, bandBot;
@@ -165,7 +165,7 @@ const rebuild = () => {
 };
 addEventListener('resize', rebuild);
 addEventListener('load', rebuild);
-addEventListener('starside:rest', rebuild);
+addEventListener('starside:recpack', rebuild);
 document.fonts.ready.then(rebuild);
 const ro = new ResizeObserver(rebuild);
 ro.observe(ph);

@@ -1,6 +1,9 @@
 ---
 paths:
   - "site/assets/app.js"
+  - "site/assets/boot.js"
+  - "site/assets/engine.js"
+  - "site/assets/test-notice.js"
   - "site/assets/chart.js"
   - "site/assets/rota.js"
   - "site/assets/spark.js"
@@ -12,6 +15,7 @@ paths:
   - "site/assets/sky-page.js"
   - "site/assets/search.js"
   - "site/assets/pinyin.js"
+  - "site/assets/pinyin-match.js"
   - "site/dps-ranking/filter.js"
   - "site/sw.js"
   - "tools/build-search.py"
@@ -54,16 +58,17 @@ paths:
 `import()` 里写相对路径按文档基址解，而资料页嵌在各自的目录里，深浅不一。
 载入失败要 `console.error` 炸出来，不静默吞掉——吞掉的话页面上只是少一张图。
 
-资料库物品名的拼音与英文检索走 `assets/pinyin.js`（构建时由 `tools/pinyin.py` 按
-`data/` 里物品、套装、护甲模组族的中文名现裁词典，并带中文白名单与英文名，接上
-`tools/pinyin-match.js`）。只打在这些名字上：首页 `ranked()` 的条目名档、
+资料库物品名的拼音与英文检索走 `assets/pinyin-dict.json.gz` + `assets/pinyin-match.js`（构建时由 `tools/pinyin.py` 按
+`data/` 里物品、套装、护甲模组族的中文名现裁词典，并带中文白名单与英文名；同时保留 `assets/pinyin.js` 作本地 `file://` 与旧浏览器兜底）。只打在这些名字上：首页 `ranked()` 的条目名档、
 资料页工具条从行标题／`.r-nm`／`h4`／`h3` 取出且落在白名单里的那一截、装备库
 的武器／护甲／套装名。页面标题、介绍、首领名、副本名与词条说明仍是原文子串。
 全拼、简拼、中英混与多音字；英文名大小写、连字符与撇号不计。
-`assets/pinyin.js` 全站一律按交互按需懒加载（搜索框聚焦/输入或 URL 带 `?q=` 时由 `app.js`、`home.js`、`weapons/app.js`、`builds/new/form.js` 各自按需拉取），不在 HTML 首屏硬引（由 `check_shell.py` 钉住）。
-`file://` 下同样可用。
+拼音词典与匹配器全站一律按交互按需懒加载（搜索框聚焦/输入或 URL 带 `?q=` 时由 `app.js`、`home.js`、`weapons/app.js`、`builds/new/form.js` 经 `assets/boot.js` 按需拉取并缓存至 `starside-data-v1`），不在 HTML 首屏硬引（由 `check_shell.py` 钉住）。
+`file://` 下自动降级加载 `assets/pinyin.js`。
 
-`assets/search.js` 由 `tools/build-search.py` 生成，**不手改**。
+`assets/boot.js`（`window.starsideBoot`）统一负责 `.json.gz` 解压（`0x1f 0x8b` 魔数判定 + `DecompressionStream('gzip')`）、`starside-data-v1` `Cache API` 读写与部署偏斜保护（仅按响应 `data.v` 写键并清理同路径旧 `?v=*`），服务 `assets/search.json.gz`、`admin/terms.json.gz`、`assets/pinyin-dict.json.gz` 与 20 份 `assets/rec/*.json.gz`。
+
+`assets/search.json.gz` 与 `assets/search.js` 由 `tools/build-search.py` 生成，**不手改**。
 站点全局的机制与闸门在 `AGENTS.md`，视觉规范在 `design.md`。
 
 ## 全站搜索
@@ -163,10 +168,7 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 没有搜索框的页面（索引带 `ns:1` 标记）只滚到分节。先过滤再滚：defer 脚本在解析完成后、锚点定位前执行，
 顺序天然是对的。
 
-索引不进首屏，由 `home.js` 注入一个 `<script>` 取回。它约 1.61 MB（1,648 KB），站上不压缩传输，
-进首屏就把首页拖成全站最重的一页。取回的时机有两个：`load` 之后的
-`requestIdleCallback` 预取，以及首次聚焦搜索框。前者让想搜的人不必等，后者兜住
-空闲回调一直不来的情况。取不到时在计数位上报出来，不留一个搜不出东西的空框。
+索引不进首屏，由 `home.js` 经 `starsideBoot.load()` 从 `assets/search.json.gz`（~512 KB，并持久缓存至 `starside-data-v1`）取回；`file://` 或无 `DecompressionStream` 时自动降级注入 `assets/search.js`。取回仅在首次搜索交互（`pointerdown` / `focus` / `input`）时懒加载，不做空闲预取。取不到时在计数位（`.tool-count`）上报出来，不留一个搜不出东西的空框。
 
 ## assets/app.js
 
@@ -183,11 +185,7 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 | `data-noun` | 模组 | 套装 | 条目 |
 | `data-chip-label` | 神器 | 分类 | 分节 |
 
-源稿写「首屏记录：」的页面（现 8 页：`exotic-armor`/`exotic-armors`/`exotic-weapon`/`exotic-weapons`/`shopping-{primary,special,heavy}`/`weapon-perks`，见 `shell.split_rest`），首屏之后的记录另行
-加载。加载期间与失败时搜索提示结果不完整；`window.starsideRest` 成功后，`app.js` 重收
-条目（`collect()`）、重算「加载时有条目的分节」，按搜索框里现有的查询再过一遍；带 `#`
-进来、读者还没滚动过的，再跳一次锚点。`edit.js` 进编辑态之前等同一个 Promise：
-`data-b` 的增量按整页文档顺序解码，缺一段就整页错位。
+20 个 `convert-doc.py::NEW` 记录块页采用 `RecPack` 薄壳 + `assets/engine.js`（`window.starsideEngine`）渲染：`<main>` 通过 `data-rec-pack` / `data-rec-ver` / `data-rec-page` 声明数据包，经 `assets/boot.js` 加载 `assets/rec/<slug>.json.gz` 并持久缓存至 `starside-data-v1`。`engine.js` 执行先过滤后水合：默认首屏同步挂载前 `INITIAL_BATCH = 12` 条，其余各未水合分节各自挂载 `.rec-sentinel` 由 `IntersectionObserver`（`rootMargin = '600px 0px'`）随上下滚动按节增量水合；带 `?q=` 或触发搜索/筛选时先对内存条目过滤、仅挂载命中项；点击 `#sec-N` 跳转或 `?q=...#sec-N` 落地时同步水合目标分节再滚动。`engine.hydrateAll()`、`engine.editMap()` 与 DOM `data-b` 供 `admin/edit.js` 进编辑态时全量水合并直接读取记录 SHA 与编辑坐标，不再依赖 `edit.json`。
 
 另有一个可选的 `data-chip-break`：值等于哪枚 chip 的文字，就在那枚之前插一个占满整行的空项，chip 从那里另起一行。源稿写「跳转分行：」，护甲模组页用它把五个部位与十一个副本分成两行。
 

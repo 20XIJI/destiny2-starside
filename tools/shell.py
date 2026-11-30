@@ -8,7 +8,6 @@
 一种源稿格式不划算。改了这里的署名或免责声明，首页要跟着改，闸门会提醒。
 """
 
-import gzip
 import hashlib
 import json
 import os
@@ -232,58 +231,11 @@ EDIT = (
 # 正式域名。测试域名与它服务的是同一个桶，收藏了测试域名的人不会自己发现换了家。
 SITE_URL = "https://starside.work"
 
-# 劝返：只在腾讯云那两个默认域名上建节点（webapps.tcloudbase.com 与
-# tcloudbaseapp.com），正式域名、localhost 与 file://（hostname 为空）一个节点都不建，
-# 本地预览与截图照旧。判据是主机名后缀，不是等于某个字符串——将来再多一个默认域名
-# 也照样命中。
-#
-# **不记住「仍要留在这里」。**记住了就只拦一次，收藏不会改；每次加载重新拦，
-# 到读者改收藏为止。标题前缀让收藏夹里那一条自带「测试地址」四个字。
-#
-# 常驻条固定在底部：顶部那条 .site-head 是 sticky 的，压在它上面要连着改 --stick
-# 与 app.js 里 IntersectionObserver 的 rootMargin。
-#
-# 样式内联，不进 site.css——那份每页都下，且算进 check_shell 的外壳预算，
-# 为一段绝大多数访客看不到的东西占预算不划算；色号仍引 :root 的 token。
-# href 用属性赋值、文字用文本节点，不拼 innerHTML：路径来自 location，
-# 拼字符串等于把地址栏接进 HTML。
+# 劝返：仅在腾讯云默认域名（webapps.tcloudbase.com 与 tcloudbaseapp.com）按需拉取
+# assets/test-notice.js 建全屏遮罩与底部常驻条；正式域名、localhost 与 file:// 零开销。
 NOTICE = (
-    "<script>(function(){"
-    "if(!/\\.tcloudbase(app)?\\.com$/.test(location.hostname))return;"
-    'var u="%s"+location.pathname+location.search+location.hash;'
-    'document.title="【测试地址】"+document.title;'
-    'function link(t,big){var a=document.createElement("a");a.href=u;'
-    "a.textContent=t;a.style.cssText=big?"
-    '"padding:.7em 1.6em;border:1px solid var(--accent);border-radius:2px;'
-    'color:var(--accent);text-decoration:none;font-size:16px":'
-    '"color:var(--accent);white-space:nowrap";return a}'
-    'var bar=document.createElement("div");'
-    'bar.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99;'
-    "display:flex;flex-wrap:wrap;gap:.2em 1em;align-items:center;"
-    "justify-content:center;padding:.55em 1em;"
-    "background-color:var(--surf-1);border-top:1px solid var(--hair-lit);"
-    'color:var(--bone);font:13px/1.7 var(--font-cn)";'
-    'bar.append("当前为测试域名，正式站点位于 starside.work ",link("前往正式站"));'
-    'var box=document.createElement("div");'
-    'box.style.cssText="position:fixed;inset:0;z-index:999;display:flex;'
-    "flex-direction:column;gap:1.4em;align-items:center;justify-content:center;"
-    "padding:2em;text-align:center;background-color:var(--ink);"
-    'color:var(--bone);font:15px/1.9 var(--font-cn)";'
-    'var say=document.createElement("p");'
-    'say.textContent="当前访问的是测试域名。请前往正式地址 starside.work '
-    '并更新书签。";'
-    'say.style.cssText="margin:0;max-width:32em";'
-    'var stay=document.createElement("button");'
-    'stay.type="button";stay.disabled=true;'
-    'stay.style.cssText="background:none;border:0;color:var(--bone-dim);'
-    'font:13px/1.7 var(--font-cn);cursor:pointer";'
-    'var n=5;stay.textContent="继续访问测试域名（"+n+"）";'
-    "var t=setInterval(function(){n--;"
-    'stay.textContent="继续访问测试域名"+(n?"（"+n+"）":"");'
-    "if(!n){clearInterval(t);stay.disabled=false}},1000);"
-    "stay.onclick=function(){box.remove();document.body.appendChild(bar)};"
-    'box.append(say,link("前往 starside.work",1),stay);'
-    "document.body.appendChild(box)})()</script>" % SITE_URL
+    "<script>if(/\\.tcloudbase(app)?\\.com$/.test(location.hostname))"
+    'import(new URL("test-notice.js",document.querySelector("[rel=icon]").href))</script>'
 )
 
 _NOTICE_DATE_HEAD = re.compile(r"^(\d{4}\.\d{1,2}\.\d{1,2})\s*[·|:\-—]?\s*(.*)$")
@@ -359,7 +311,28 @@ SW = (
 MARK = '<span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>'
 
 
-def head(title, desc, app_js=False, up=1, sheets=None, sky=False, rec_css=False):
+INLINE_CSS_MAX = 1536
+
+
+def _inline_css(path: str) -> str:
+    """读取 <= 1.5 KB 页面样式表并剥除块注释与冗余空白，供 <style> 内联。"""
+    with open(path, encoding="utf-8") as f:
+        css = f.read()
+    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
+    return "\n".join(ln.strip() for ln in css.splitlines() if ln.strip())
+
+
+def head(
+    title,
+    desc,
+    app_js=False,
+    up=1,
+    sheets=None,
+    sky=False,
+    rec_css=False,
+    outdir=None,
+    engine_js=False,
+):
     """<!doctype> 到 <body> 为止。title 已含 · Starside 后缀。
 
     字体在 CSS 解析完才会被发现，preload 让它与样式表并行下载；只预载首屏用到的
@@ -376,6 +349,9 @@ def head(title, desc, app_js=False, up=1, sheets=None, sky=False, rec_css=False)
 
     sky 给带 .page-head 的页面：引内页的星空窗（assets/sky-page.js）。它是 ES 模块，
     模块脚本默认 defer，不挡渲染；不带页首的页面没有窗可画，不引。
+
+    outdir 给出页面落盘目录时，体积 <= INLINE_CSS_MAX（1.5 KB）的本页 style.css
+    直接剥注释内联进 <style>，消除一次阻塞 CSS 请求。
     """
     at = "../" * up
     o = [
@@ -401,9 +377,24 @@ def head(title, desc, app_js=False, up=1, sheets=None, sky=False, rec_css=False)
         o.append('<link rel="stylesheet" href="%sassets/rec.css">' % at)
     if sheets is None:
         sheets = (["../style.css"] if up > 1 else []) + ["style.css"]
-    o += ['<link rel="stylesheet" href="%s">' % s for s in sheets]
+    for s in sheets:
+        if s == "style.css" and outdir:
+            css_path = os.path.join(outdir, s)
+            if os.path.isfile(css_path) and os.path.getsize(css_path) <= INLINE_CSS_MAX:
+                body = _inline_css(css_path)
+                if "</style" not in body.lower():
+                    if body:
+                        o.append("<style>%s</style>" % body)
+                    continue
+        o.append('<link rel="stylesheet" href="%s">' % s)
     if app_js:
+        o.append('<script src="%sassets/boot.js" defer></script>' % at)
+        if engine_js:
+            o.append('<script src="%sassets/engine.js" defer></script>' % at)
         o.append('<script src="%sassets/app.js" defer></script>' % at)
+    elif engine_js:
+        o.append('<script src="%sassets/boot.js" defer></script>' % at)
+        o.append('<script src="%sassets/engine.js" defer></script>' % at)
     if sky:
         o.append('<script type="module" src="%sassets/sky-page.js"></script>' % at)
     o += ["</head>", "<body>"]
@@ -522,168 +513,35 @@ def hush_emit(on=True):
     _EMIT_HUSH = on
 
 
-def emit(outdir, out, detail="", rest=0):
+def emit(outdir, out, detail=""):
     """写出 index.html 并报一行。detail 是该页特有的结构计数。
 
     落盘前把 data-b 的绝对行号改成增量——四个生成器共用这一个出口，
     编码因此只有一处，各生成器与它们的 check() 面对的都还是绝对值。
-
-    rest 是源稿「首屏记录：」的数：非零时只把前 rest 条记录留在 index.html，
-    其余移进同目录的 rest.html 与 rest.gz（见 split_rest）。切在 delta_bmarks
-    之后：data-b 的增量按整页的文档顺序算，插回原位之后 edit.js 照常解码。
     """
     out = markup.delta_bmarks(out)
 
     path = os.path.join(outdir, "index.html")
     rel = os.path.relpath(path, SITE)
     markup.assert_shape(out, rel)
-    page, frag = split_rest(out, rest) if rest else (out, "")
-    if frag and merge_rest(page, frag) != out:
-        markup.die("%s：拆出去的记录插不回原样，split_rest 与 merge_rest 对不上" % rel)
     with open(path, "w", encoding="utf-8") as f:
-        f.write(page)
+        f.write(out)
 
-    for name in (REST, REST_GZ):
-        stale = os.path.join(outdir, name)
-        if not frag and os.path.exists(stale):
-            os.remove(stale)
-    if frag:
-        with open(os.path.join(outdir, REST), "w", encoding="utf-8") as f:
-            f.write(frag)
-        with open(os.path.join(outdir, REST_GZ), "wb") as f:
-            f.write(gzip.compress(frag.encode(), compresslevel=9, mtime=0))
     if not _EMIT_HUSH:
         print(
-            "%s —— %.1f KB%s%s"
+            "%s —— %.1f KB%s"
             % (
                 os.path.relpath(path, SITE),
-                len(page.encode()) / 1024,
-                "，其余 %d 段另存 %s %.1f KB（%s %.1f KB）"
-                % (
-                    frag.count("<template data-rest="),
-                    REST_GZ,
-                    os.path.getsize(os.path.join(outdir, REST_GZ)) / 1024,
-                    REST,
-                    len(frag.encode()) / 1024,
-                )
-                if frag
-                else "",
+                len(out.encode()) / 1024,
                 "，" + detail if detail else "",
             )
         )
 
 
-# ── 首屏之后的记录另存一份 ─────────────────────────────────────────────
-# 托管不压缩，购物清单一页上千 KB，慢网要七八秒才下完。源稿写「首屏记录：N」的页面
-# 只把前 N 条记录留在 index.html，其余整段移进同目录两个文件：rest.gz 是 gzip，
-# 浏览器用内建的 DecompressionStream 解开，只有原样的一成大小；rest.html 是原样，
-# 给没有 DecompressionStream 的浏览器，也给构建里要读整页的脚本（read_page）。
-# 两份的正文都是生成器原本产出的那段 HTML，插回原位与不拆逐字相同，emit 当场核对。
-REST = "rest.html"
-REST_GZ = "rest.gz"
-REST_PART = re.compile(r'<template data-rest="([^"]+)">(.*?)</template>', re.S)
-SECTION_OPEN = re.compile(r'<section class="block" id="([^"]+)">')
-REC_OPEN = re.compile(r'<article class="rec[ "]')
-
-
-def rest_wait(sec):
-    """留在分节里的占位：记录到了就被换掉。没有脚本时一直藏着，由 REST_JS 立起来。"""
-    return '<p class="rest-wait" data-rest-wait="%s" hidden>其余条目载入中…</p>' % sec
-
-
-# 接在 </main> 后面。内联而不另开文件：它要在页面解析到这里时就发出请求，
-# 不等 defer 脚本；也就省了一次往返。window.starsideRest 在记录插回之后兑现，
-# app.js 听 starside:rest 重新收条目，edit.js 进编辑态之前等它。
-# 取回来的前两个字节不是 gzip 头（1f 8b）说明服务器自己加了 Content-Encoding、
-# 浏览器已经解过一次，这时拿到的就是正文。
-REST_JS = (
-    '<noscript><p class="rest-wait">本页其余条目要启用 JavaScript 才能显示。</p></noscript>'
-    "<script>(function(){"
-    'var w=document.querySelectorAll("[data-rest-wait]"),i;'
-    "for(i=0;i<w.length;i++)w[i].hidden=false;"
-    'var gz=typeof DecompressionStream==="function";'
-    "function load(){return fetch(gz?\"" + REST_GZ + "\":\"" + REST + '").then(function(r){'
-    'if(!r.ok)throw new Error(r.status+" "+r.url);'
-    "if(!gz)return r.text();"
-    "return r.arrayBuffer().then(function(b){var h=new Uint8Array(b,0,2);"
-    "if(h[0]!==31||h[1]!==139)return new TextDecoder().decode(b);"
-    'return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text()})'
-    "}).then(function(t){"
-    'var box=document.createElement("template");box.innerHTML=t;'
-    'var ps=box.content.querySelectorAll("template[data-rest]");'
-    "for(i=0;i<ps.length;i++){"
-    "var at=document.querySelector('[data-rest-wait=\"'+ps[i].getAttribute(\"data-rest\")+'\"]');"
-    "if(at){at.parentNode.insertBefore(ps[i].content,at);at.remove()}}"
-    'document.dispatchEvent(new Event("starside:rest"))'
-    "}).catch(function(e){console.error(e);"
-    'for(i=0;i<w.length;i++)w[i].textContent="其余条目载入失败，请刷新重试";'
-    "window.starsideRest=null;throw e})}"
-    "window.starsideLoadRest=function(){return window.starsideRest||(window.starsideRest=load())};"
-    "window.starsideLoadRest()"
-    "})();</script>"
-)
-
-
-def split_rest(html, keep):
-    """整页 → (index.html, rest.html 的正文)。
-
-    按文档顺序数记录（article.rec），前 keep 条留在页面上；此后每个分节从第一条
-    没留下的记录起、到分节结束为止整段移走，原位换成 rest_wait()。分节标题与列名
-    留着，工具条的分节标签从一开始就是齐的。rest.html 里每段一个
-    <template data-rest="分节 id">，插回时按 id 找占位。
-    """
-    page, parts, at, kept = [], [], 0, 0
-    for m in SECTION_OPEN.finditer(html):
-        end = html.index("</section>", m.end())
-        body = html[m.end() : end]
-        if "<section" in body:
-            markup.die("分节里又套了分节（%s），split_rest 切不准" % m.group(1))
-        recs = []
-        for r in REC_OPEN.finditer(body):
-            close = body.index("</article>", r.start()) + len("</article>")
-            if "<article" in body[r.start() + 1 : close]:
-                markup.die("记录里又套了 article（%s），split_rest 切不准" % m.group(1))
-            recs.append((r.start(), close))
-        take = min(max(keep - kept, 0), len(recs))
-        kept += take
-        if take == len(recs):
-            continue
-        cut = m.end() + (recs[take - 1][1] if take else recs[0][0])
-        page += [html[at:cut], rest_wait(m.group(1))]
-        parts.append(
-            '<template data-rest="%s">%s</template>' % (m.group(1), html[cut:end])
-        )
-        at = end
-    if not parts:
-        markup.die(
-            "「首屏记录：%d」已经盖住了全部记录，这一页不必拆，把那一行删掉" % keep
-        )
-    tail = html[at:]
-    close = tail.index("</main>") + len("</main>")
-    page += [tail[:close], REST_JS, tail[close:]]
-    return "".join(page), "\n".join(parts) + "\n"
-
-
-def merge_rest(page, frag):
-    """split_rest 的逆运算：把 rest.html 的各段插回占位，拿掉 REST_JS。"""
-    out = page.replace(REST_JS, "", 1)
-    for sec, body in REST_PART.findall(frag):
-        wait = rest_wait(sec)
-        if out.count(wait) != 1:
-            markup.die("rest.html 的分节 %s 在页面上找不到唯一的占位" % sec)
-        out = out.replace(wait, body)
-    return out
-
-
 def read_page(path):
-    """一页产出的整页 HTML：拆出去的记录并回来。构建里要读页面内容的脚本走它。"""
+    """读取页面产出 HTML。"""
     with open(path, encoding="utf-8") as f:
-        html = f.read()
-    frag = os.path.join(os.path.dirname(path), REST)
-    if os.path.basename(path) != "index.html" or not os.path.exists(frag):
-        return html
-    with open(frag, encoding="utf-8") as f:
-        return merge_rest(html, f.read())
+        return f.read()
 
 
 def foot(stamp, first, source=None, thanks=None):

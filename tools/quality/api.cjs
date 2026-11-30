@@ -47,7 +47,7 @@ function likeIndexedDB() {
 
 test('likes: refresh retries an unacknowledged write without counting twice', async () => {
   const html = fs.readFileSync(path.join(site, 'builds/view/index.html'), 'utf8')
-  assert.match(html, /<script src="\.\.\/likes\.js"[^>]*defer><\/script>/, 'generated build view page must reference likes.js')
+  assert.match(html, /<script src="\.\.\/view\.bundle\.js"[^>]*defer><\/script>/, 'generated build view page must reference view.bundle.js')
   const script = fs.readFileSync(path.join(site, 'builds/likes.js'), 'utf8')
   assert.ok(script.includes('starside-likes'), 'likes.js must contain the IndexedDB lock')
   const id = 's29_example'
@@ -795,7 +795,7 @@ test('the visitor count is read from the database once a minute per instance', a
 
 test('build like waits for the existing count before allowing a cancellation', async () => {
   const html = fs.readFileSync(path.join(site, 'builds/view/index.html'), 'utf8')
-  assert.match(html, /<script src="\.\.\/likes\.js"[^>]*defer><\/script>/, 'generated build view page must reference likes.js')
+  assert.match(html, /<script src="\.\.\/view\.bundle\.js"[^>]*defer><\/script>/, 'generated build view page must reference view.bundle.js')
   const code = fs.readFileSync(path.join(site, 'builds/likes.js'), 'utf8')
   assert.ok(code.includes('querySelectorAll'))
   const id = 's29_00vivy2a-hunter'

@@ -240,10 +240,15 @@ export default function init(box, deps) {
       if (!window.starsidePy && deps && deps.ensurePinyin) deps.ensurePinyin(onPyReady);
       if (index || pending) return;
       pending = true;
-      var tag = document.createElement('script');
-      tag.src = 'assets/search.js';
-      tag.onload = function () {
-        index = unpack(window.starsideIndex);
+      var ver = box.getAttribute('data-search-ver') || '';
+      var boot = window.starsideBoot;
+      var task = boot && typeof boot.load === 'function'
+        ? boot.load('assets/search.json.gz', ver, 'assets/search.js', 'starsideIndex')
+        : Promise.reject(new Error('缺少 starsideBoot'));
+      task.then(function (raw) {
+        var list = Array.isArray(raw) ? raw : (raw && raw.data);
+        if (!Array.isArray(list)) throw new Error('索引格式错误');
+        index = unpack(list);
         /* **判据与 draw() 里那一处必须是同一个。**那边按 `!r.n` 分页面与条目，
            这边若改按 `r.d` 分，两个字段都为空的记录就走不到 `_t` 这一支，
            draw() 拿到 undefined 当正文，整只搜索框当场抛错。 */
@@ -258,15 +263,14 @@ export default function init(box, deps) {
             r._x = (r.x || '').toLowerCase();
           }
         });
+        pending = false;
         draw();
-      };
-      /* 索引取不到就说出来。留一个搜不出东西的空框，读者会以为站里根本没有这条。 */
-      tag.onerror = function () {
+      }).catch(function (err) {
         pending = false;
         count.textContent = '索引载入失败，刷新重试';
-        console.error('取不到 assets/search.js');
-      };
-      document.head.appendChild(tag);
+        setPanel(true);
+        console.error('取不到 assets/search.json.gz', err);
+      });
     }
 
     /* 一条命中一行：名称、来处、摘要三段。命中的词在名称与摘要里都加亮，

@@ -1271,12 +1271,29 @@ def render_shards(idx, descs, made):
     return vers, all_live_keys
 
 
+VIEW_BUNDLE_SRCS = ("boot.js", "tip.js", "set.js", "likes.js", "render.js")
+VIEW_BUNDLE = "view.bundle.js"
+
+
+def build_view_bundle():
+    """将 builds/view/ 使用的 5 个脚本按依赖顺序确定性合并为 site/builds/view.bundle.js。"""
+    base = os.path.join(shell.SITE, OUT_DIR)
+    parts = []
+    for name in VIEW_BUNDLE_SRCS:
+        with open(os.path.join(base, name), encoding="utf-8") as f:
+            parts.append(f.read().rstrip())
+    bundle = ";\n".join(parts) + "\n"
+    with open(os.path.join(base, VIEW_BUNDLE), "w", encoding="utf-8") as f:
+        f.write(bundle)
+
+
 def render_view(stamp, shard_vers, live_ver=""):
     """统一配装详情薄壳：site/builds/view/index.html。
 
     <main> 后紧邻 3 行同步内联脚本按 ?id=s29/<slug> 立即挂接 data-src/data-kind/data-url，
     确保 shell.EDIT 与 admin/edit.js 无需任何修改即可识别就地编辑目标。
     """
+    build_view_bundle()
     seasons_map = {sn: dn for dn, sn, _ in season_dirs()}
     seasons_js = json.dumps(seasons_map, ensure_ascii=False, separators=(",", ":"))
     shards_attr = escape(
@@ -1313,11 +1330,10 @@ def render_view(stamp, shard_vers, live_ver=""):
     out = finish(
         o,
         [
-            "../boot.js",
-            ("../tip.js", ' data-live="%s"' % live_ver),
-            "../set.js",
-            ("../likes.js", ' data-api="%s"' % shell.API),
-            "../render.js",
+            (
+                "../" + VIEW_BUNDLE,
+                ' data-live="%s" data-api="%s"' % (live_ver, shell.API),
+            ),
         ],
     )
     outdir = os.path.join(shell.SITE, OUT_DIR, "view")

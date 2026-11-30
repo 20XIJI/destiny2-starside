@@ -39,15 +39,41 @@
     if (cb && pyWait.indexOf(cb) < 0) pyWait.push(cb);
     if (pyState) return;
     pyState = 1;
-    var s = document.createElement('script');
-    s.src = new URL('pinyin.js', HERE).href;
-    s.onload = function () {
+    var useGz = typeof location !== 'undefined' && location.protocol !== 'file:'
+      && typeof DecompressionStream === 'function' && typeof fetch === 'function';
+    function done() {
       pyState = 2;
       var q = pyWait.splice(0);
       q.forEach(function (fn) { fn(); });
-    };
-    s.onerror = function () { pyState = 0; pyWait.length = 0; };
-    document.head.appendChild(s);
+    }
+    function fail(err) {
+      pyState = 0;
+      pyWait.length = 0;
+      if (err) console.error('拼音词典载入失败', err);
+    }
+    function loadMatch() {
+      var s = document.createElement('script');
+      s.src = new URL(useGz ? 'pinyin-match.js' : 'pinyin.js', HERE).href;
+      s.onload = function () {
+        if (window.starsidePy) { done(); return; }
+        if (window.starsidePyReady && typeof window.starsidePyReady.then === 'function') {
+          window.starsidePyReady.then(done, fail);
+          return;
+        }
+        fail(new Error('starsidePy 未初始化'));
+      };
+      s.onerror = function () { fail(new Error('载入失败：' + s.src)); };
+      document.head.appendChild(s);
+    }
+    if (useGz && !(window.starsideBoot && typeof window.starsideBoot.load === 'function')) {
+      var b = document.createElement('script');
+      b.src = new URL('boot.js', HERE).href;
+      b.onload = loadMatch;
+      b.onerror = function () { fail(new Error('载入失败：' + b.src)); };
+      document.head.appendChild(b);
+      return;
+    }
+    loadMatch();
   }
 
   var head = document.querySelector('.site-head');
@@ -325,12 +351,23 @@
     return;
   }
 
+  function initToolbar() {
+  sections = SEC ? Array.prototype.slice.call(document.querySelectorAll(SEC)) : [];
+  var eng = (window.starsideEngine && window.starsideEngine.active) ? window.starsideEngine : null;
   var rows, mods, lanes, groups, subs, text, names, gear;
-  var restState = window.starsideRest ? 'loading' : 'ready';
   function all(sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); }
-  /* 条目与跟着条目走的那几样，收一遍。首屏之后另存的页面（shell.split_rest）在
-     starside:rest 时再收一遍：那批记录在这段脚本跑完之后才插回来。 */
   function collect() {
+    if (eng) {
+      rows = [];
+      mods = [];
+      lanes = [];
+      groups = [];
+      subs = [];
+      gear = eng.records.map(function (r) { return Array.isArray(r.names) ? r.names : []; });
+      text = eng.records.map(function (r) { return r.text; });
+      names = eng.records.map(function (r) { return r.name; });
+      return;
+    }
     rows = ROW ? all(ROW) : [];
     mods = ITEM ? all(ITEM) : [];
     /* 表内横幅行是组名不是条目，不参与命中，改为跟着自己那一组的可见行走 */
@@ -367,7 +404,7 @@
   collect();
 
   /* 没有工具条，或者既没有分节也没有条目才返回（有工具条却没分节的页面仍要建搜索框与筛选）。 */
-  if (!slot || (!sections.length && !mods.length)) {
+  if (!slot || (!sections.length && !mods.length && !(eng && eng.records.length))) {
     measure();
     return;
   }
@@ -417,9 +454,11 @@
   function facetPass(i) {
     if (!DIMS) return true;
     if (!DIMS.every(function (d, k) { return dimPass(i, k); })) return false;
-    var pr = mods[i].dataset.pairs;
-    if (pr && picked['场景'] && picked['场景'].length && picked['档位'] && picked['档位'].length) {
-      return pr.split('\t').some(function (x) {
+    var pr = eng
+      ? (eng.records[i] && eng.records[i].attrs && eng.records[i].attrs.pairs)
+      : (mods[i].dataset.pairs ? mods[i].dataset.pairs.split('\t') : null);
+    if (pr && pr.length && picked['场景'] && picked['场景'].length && picked['档位'] && picked['档位'].length) {
+      return pr.some(function (x) {
         var p = x.split(':');
         return picked['场景'].indexOf(p[0]) >= 0 && picked['档位'].indexOf(p[1]) >= 0;
       });
@@ -443,6 +482,13 @@
     vals = valsOf();
   }
   function valsOf() {
+    if (eng) {
+      return eng.records.map(function (r) {
+        return DIMS.map(function (d) {
+          return (r.attrs && r.attrs[d.key]) || [];
+        });
+      });
+    }
     return mods.map(function (it) {
       return DIMS.map(function (d) {
         var v = it.dataset[d.key];
@@ -459,13 +505,13 @@
     return (mod.dataset.by || '').split('\t').indexOf(hideBy) < 0;
   }
   function poolSize() {
+    if (eng) return eng.records.length;
     var n = 0;
     mods.forEach(function (m) { if (byPass(m)) n++; });
     return n;
   }
 
   function searchPlaceholder() {
-    if (restState === 'loading') return '搜索' + NOUN + '（其余条目载入中）';
     return '搜索 ' + poolSize() + ' 个' + NOUN + (HINT ? '（' + HINT + '）' : '');
   }
 
@@ -579,6 +625,7 @@
     var sec = document.getElementById(a.getAttribute('href').slice(1));
     if (!sec) return;
     ev.preventDefault();
+    if (eng) eng.hydrateSection(sec.id);
     pinned = chips.indexOf(a);
     setCurrent(pinned);
     sec.scrollIntoView({ behavior: 'instant' });
@@ -963,6 +1010,16 @@
     var terms = words(query);
     var hits = 0;
     var hiddenHits = 0;
+    var active = !!query.trim() || facetOn();
+    if (eng) {
+      var res = eng.applyFilter(function (_, i) {
+        return matchItem(i, terms) && facetPass(i);
+      }, active);
+      hits = res.hits;
+      sections.forEach(function (sec, i) {
+        if (chips[i]) chips[i].hidden = !res.sectionVisible[i];
+      });
+    } else {
     /* **值没变就不写。**`hidden` 对应 display:none，写一次就要重排整张表；
        weapon-perks 有 413 行，删掉一个字往往只有几行的可见状态真的变了。 */
     mods.forEach(function (mod, i) {
@@ -1001,14 +1058,11 @@
       sec.hidden = empty;
       if (chips[i]) chips[i].hidden = empty;
     });
-    var active = !!query.trim() || facetOn();
+    }
     if (resetBtn) resetBtn.disabled = !active;
-    count.textContent = restState === 'loading' ? '其余条目载入中，搜索结果尚不完整'
-      : restState === 'failed' ? '其余条目载入失败，搜索结果不完整；请刷新重试'
-      : active ? hits + ' / ' + poolSize() + (hiddenHits > 0 ? '（另有 ' + hiddenHits + ' 个已隐藏）' : '')
-      : '';
-    slot.toggleAttribute('data-miss', restState === 'ready' && active && !hits);
-    syncEmpty(restState === 'ready' && active && !hits, hiddenHits);
+    count.textContent = active ? hits + ' / ' + poolSize() + (hiddenHits > 0 ? '（另有 ' + hiddenHits + ' 个已隐藏）' : '') : '';
+    slot.toggleAttribute('data-miss', active && !hits);
+    syncEmpty(active && !hits, hiddenHits);
     syncWrap();
     syncGlide(true);
     remember(query);
@@ -1079,6 +1133,24 @@
      反过来滚完再隐藏行，读者会停在错位的地方。 */
   var came = new URLSearchParams(location.search).get('q');
   var kept = history.state;
+  var hashScrolled = false;
+  function scrollToHash() {
+    if (hashScrolled || !eng || !location.hash || window.scrollY > 0) return;
+    var id;
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch (_) { id = location.hash.slice(1); }
+    var el = id && document.getElementById(id);
+    if (el && !el.hidden) {
+      hashScrolled = true;
+      el.scrollIntoView({ behavior: 'instant' });
+      if (typeof requestAnimationFrame === 'function' && el.getBoundingClientRect) {
+        requestAnimationFrame(function () {
+          if (!el.hidden && Math.abs(el.getBoundingClientRect().top - (stick + 16)) > 24) {
+            el.scrollIntoView({ behavior: 'instant' });
+          }
+        });
+      }
+    }
+  }
   if (hideBtn && kept && typeof kept.hideBy === 'boolean') {
     hideOn = kept.hideBy;
     hideBtn.setAttribute('aria-pressed', hideOn ? 'true' : 'false');
@@ -1090,12 +1162,8 @@
        先于浏览器恢复滚动位置执行，读者落回原来那张卡。 */
     if (DIMS && kept.facets) DIMS.forEach(function (d, k) {
       var prev = (kept.facets[d.name] || []).slice();
-      if (restState === 'loading') {
-        picked[d.name] = prev;
-      } else {
-        var seen = scan(k);
-        picked[d.name] = prev.filter(function (x) { return seen.indexOf(x) >= 0; });
-      }
+      var seen = scan(k);
+      picked[d.name] = prev.filter(function (x) { return seen.indexOf(x) >= 0; });
       sync(d);
       if (d.groups && picked[d.name].length === 1) regroup(picked[d.name][0]);
     });
@@ -1104,46 +1172,23 @@
     filter(search.value);
   } else if (came && ITEM) {
     search.value = came;
-    ensurePinyin(function () { if (search.value) filter(search.value); });
+    ensurePinyin(function () { if (search.value) { filter(search.value); scrollToHash(); } });
     filter(came);
   } else if (hideOn && ITEM) {
     filter('');
   }
-  if (restState === 'loading') filter(search.value);
-
-  /* 首屏之后另存的记录插回来了：重收条目，按搜索框里现有的查询再过一遍。
-     带 # 进来、读者还没动过页面的，再跳一次：跳转那一刻目标前面的记录还没插回来，
-     插回来之后它被推到了下面。 */
-  if (window.starsideRest) {
-    var moved = false;
-    ['wheel', 'touchstart', 'keydown'].forEach(function (type) {
-      addEventListener(type, function () { moved = true; }, { once: true, passive: true });
-    });
-    window.starsideRest.then(function () {
-      restState = 'ready';
-      collect();
-      if (DIMS) {
-        vals = valsOf();
-        DIMS.forEach(function (d, k) { paint(k); });
-        if (tuckBox) syncTuck();
-      }
-      hadItems = (ROW || ITEM)
-        ? sections.map(function (sec) { return !!sec.querySelector(ROW || ITEM); }) : [];
-      search.placeholder = searchPlaceholder();
-      trimSubs();
-      filter(search.value);
-      var at = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)));
-      if (at && !moved) at.scrollIntoView();
-    }, function () {
-      restState = 'failed';
-      search.placeholder = '搜索' + NOUN + '（其余条目载入失败）';
-      filter(search.value);
-    });
-  }
 
   syncWrap();
   measure();
+  if (came && ITEM) scrollToHash();
   watch();
   syncGlide(true);
   onResize(function () { syncWrap(); measure(); watch(); syncGlide(true); });
+  }
+
+  if (window.starsideEngine && window.starsideEngine.active && window.starsideEngine.ready) {
+    window.starsideEngine.ready.then(initToolbar, function () { measure(); });
+  } else {
+    initToolbar();
+  }
 })();

@@ -835,24 +835,31 @@ test('facet bars support data-no-all, data-order, and data-icons for icon-only f
   assert.equal(resetBtn.disabled, true, '重置后无激活筛选时重置按钮应当回到禁用态')
 })
 
-test('home search defers index load until interaction, sets role=presentation, and rewrites alias ?q= targets', () => {
+test('home search defers index load until interaction, sets role=presentation, and rewrites alias ?q= targets', async () => {
   const homeCode = fs.readFileSync(path.join(site, 'assets/home.js'), 'utf8')
     .replace('export default function init', 'function initHome')
   const El = domStub()
-  const appendedHead = []
+  const bootCalls = []
   const inputListeners = {}
   const body = new El('body')
   const box = body.appendChild(new El('div', 'hero-search'))
+  box.setAttribute('data-search-ver', 'abcd1234')
+  const sampleData = [
+    { u: 'power-delta/index.html', t: '压光伤害', d: '压光对照表', ns: 1 },
+    { a: 'sec-1', l: '总览' },
+    ['枯萎囤积', '¶ 详情'],
+    { u: 'exotic-weapon/index.html', t: '异域武器详解', d: '全部异域', c: 1 },
+    { a: 'sec-2', l: '动能' },
+    ['枯萎囤积', '¶ 榴弹']
+  ]
   const ctx = {
     window: {
-      starsideIndex: [
-        { u: 'power-delta/index.html', t: '压光伤害', d: '压光对照表', ns: 1 },
-        { a: 'sec-1', l: '总览' },
-        ['枯萎囤积', '¶ 详情'],
-        { u: 'exotic-weapon/index.html', t: '异域武器详解', d: '全部异域', c: 1 },
-        { a: 'sec-2', l: '动能' },
-        ['枯萎囤积', '¶ 榴弹']
-      ],
+      starsideBoot: {
+        load(url, ver, fb, key) {
+          bootCalls.push({ url, ver, fb, key })
+          return Promise.resolve({ v: ver, data: sampleData })
+        }
+      },
       starsidePy: {
         hit(name, terms) {
           return terms.every((t) => name.includes(t) || (name === '枯萎囤积' && t === 'witherhoard'))
@@ -862,12 +869,7 @@ test('home search defers index load until interaction, sets role=presentation, a
     },
     document: {
       readyState: 'complete',
-      head: {
-        appendChild(el) {
-          appendedHead.push(el)
-          if (el.onload) el.onload()
-        }
-      },
+      head: { appendChild() {} },
       createElement(tag) {
         const el = new El(tag)
         if (tag === 'input') {
@@ -886,13 +888,19 @@ test('home search defers index load until interaction, sets role=presentation, a
   const hit = (hay, terms) => terms.every((t) => hay.includes(t))
   const words = (q) => q.toLowerCase().trim().split(/\s+/).filter(Boolean)
   ctx.initHome(box, { words, hit })
-  assert.equal(appendedHead.length, 0, '首屏加载完成不应提前请求 assets/search.js')
+  assert.equal(bootCalls.length, 0, '首屏加载完成不应提前请求 assets/search.json.gz')
 
   const input = box.querySelector('.tool-search')
   input.value = 'witherhoard'
   inputListeners.input()
-  assert.equal(appendedHead.length, 1, '首次输入时才触发加载 assets/search.js')
-  assert.equal(appendedHead[0].src, 'assets/search.js')
+  assert.equal(bootCalls.length, 1, '首次输入时才触发加载 assets/search.json.gz')
+  assert.deepEqual(bootCalls[0], {
+    url: 'assets/search.json.gz',
+    ver: 'abcd1234',
+    fb: 'assets/search.js',
+    key: 'starsideIndex',
+  })
+  await new Promise((r) => setTimeout(r, 0))
 
   const lis = box.querySelector('.hits').children
   assert.ok(lis.length >= 2)
@@ -907,6 +915,115 @@ test('home search defers index load until interaction, sets role=presentation, a
     'exotic-weapon/index.html?q=' + encodeURIComponent('枯萎囤积') + '#sec-2',
     '英文/拼音别名命中非装备库页面时 ?q= 应当改传中文条目名'
   )
+})
+
+test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, plain JSON, and file:// fallback', async () => {
+  const bootCode = fs.readFileSync(path.join(site, 'assets/boot.js'), 'utf8')
+  const cacheMap = new Map()
+  const fakeCache = {
+    async match(u) { return cacheMap.get(u) || null },
+    async put(u, res) { cacheMap.set(u, res) },
+    async keys() { return Array.from(cacheMap.keys(), (url) => ({ url })) },
+    async delete(k) { return cacheMap.delete(typeof k === 'string' ? k : k.url) },
+  }
+  const fetchCalls = []
+  let nextResp = null
+
+  function makeBootCtx(proto = 'https:', host = 'starside.work') {
+    const scripts = []
+    const ctx = {
+      URL, Blob, Response, TextDecoder, DecompressionStream, Promise, Uint8Array, Error, JSON,
+      encodeURIComponent,
+      location: { protocol: proto, hostname: host, href: proto + '//' + host + '/index.html' },
+      document: {
+        baseURI: proto + '//' + host + '/index.html',
+        createElement: () => ({}),
+        head: { appendChild(el) { scripts.push(el) } },
+      },
+      caches: { async open() { return fakeCache } },
+      async fetch(u) {
+        fetchCalls.push(u)
+        return nextResp(u)
+      },
+      window: {},
+    }
+    vm.createContext(ctx)
+    vm.runInContext(bootCode, ctx, { filename: 'assets/boot.js' })
+    return { boot: ctx.window.starsideBoot, ctx, scripts }
+  }
+
+  // 1. Deploy-skew protection (I2): ?v=old receives {"v":"new",...} -> resolves cleanly, stores under ?v=new, never pollutes ?v=old
+  const skewBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 'new', data: [1, 2, 3] }), 'utf8'))
+  const skewAB = skewBuf.buffer.slice(skewBuf.byteOffset, skewBuf.byteOffset + skewBuf.byteLength)
+  cacheMap.set('https://starside.work/assets/search.json.gz?v=older', new Response(skewAB))
+  nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return skewAB } })
+  const r1 = makeBootCtx()
+  const d1 = await r1.boot.load('assets/search.json.gz', 'old', 'assets/search.js', 'starsideIndex')
+  assert.deepEqual(d1, { v: 'new', data: [1, 2, 3] })
+  await new Promise((r) => setTimeout(r, 15))
+  assert.ok(!cacheMap.has('https://starside.work/assets/search.json.gz?v=old'), '偏斜响应绝不能写入 ?v=old 键')
+  assert.ok(!cacheMap.has('https://starside.work/assets/search.json.gz?v=older'), '旧版本键应被清理')
+  assert.ok(cacheMap.has('https://starside.work/assets/search.json.gz?v=new'), '偏斜响应应按 ?v=new 写入缓存')
+
+  // 2. Second load in fresh context with ver='new' hits Cache API with 0 network fetch
+  const beforeFetch = fetchCalls.length
+  const r2 = makeBootCtx()
+  const d2 = await r2.boot.load('assets/search.json.gz', 'new', 'assets/search.js', 'starsideIndex')
+  assert.deepEqual(d2, { v: 'new', data: [1, 2, 3] })
+  assert.equal(fetchCalls.length, beforeFetch, '命中 starside-data-v1 缓存时不应发起网络请求')
+
+  // 3. HTTP 500 rejects loudly and does not cache
+  nextResp = () => ({ ok: false, status: 500, async arrayBuffer() { return new ArrayBuffer(0) } })
+  const r3 = makeBootCtx()
+  await assert.rejects(
+    () => r3.boot.load('assets/fail.json.gz', 'v1', 'assets/fail.js', 'failKey'),
+    /HTTP 500/
+  )
+  assert.ok(!cacheMap.has('https://starside.work/assets/fail.json.gz?v=v1'))
+
+  // 4. Plain UTF-8 JSON (non-gzip magic bytes) decodes cleanly
+  const plainBuf = Buffer.from(JSON.stringify({ v: 'p1', ok: true }), 'utf8')
+  const plainAB = plainBuf.buffer.slice(plainBuf.byteOffset, plainBuf.byteOffset + plainBuf.byteLength)
+  nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return plainAB } })
+  const r4 = makeBootCtx()
+  const d4 = await r4.boot.load('assets/plain.json.gz', 'p1', 'assets/plain.js', 'plainKey')
+  assert.deepEqual(d4, { v: 'p1', ok: true })
+
+  // 5. file:// protocol injects fallbackJs and resolves window[globalKey]
+  const r5 = makeBootCtx('file:', '')
+  const p5 = r5.boot.load('assets/search.json.gz', 'v1', 'assets/search.js', 'starsideIndex')
+  assert.equal(r5.scripts.length, 1)
+  assert.ok(r5.scripts[0].src.endsWith('/assets/search.js'))
+  r5.ctx.window.starsideIndex = ['ok']
+  r5.scripts[0].onload()
+  assert.deepEqual(await p5, ['ok'])
+
+  // 6. sw.js KEEP_CACHES includes starside-data-v1
+  const swText = fs.readFileSync(path.join(site, 'sw.js'), 'utf8')
+  assert.match(swText, /'starside-data-v1':\s*1/, 'sw.js KEEP_CACHES 必须登记 starside-data-v1')
+})
+
+test('generated search.json.gz and pinyin-dict.json.gz match JS fallbacks and preserve key lookups (I3)', () => {
+  // search.json.gz matches search.js
+  const sGz = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'assets/search.json.gz'))).toString('utf8'))
+  assert.match(sGz.v, /^[0-9a-f]{8}$/)
+  const sCtx = {}; sCtx.window = sCtx
+  vm.createContext(sCtx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'assets/search.js'), 'utf8'), sCtx)
+  assert.deepEqual(sGz.data, JSON.parse(JSON.stringify(sCtx.starsideIndex)), 'search.json.gz 载荷应与 search.js 逐项同构')
+
+  // pinyin-dict.json.gz + pinyin-match.js matches pinyin.js on key Chinese/English/polyphonic queries
+  const pGz = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'assets/pinyin-dict.json.gz'))).toString('utf8'))
+  assert.match(pGz.v, /^[0-9a-f]{8}$/)
+  const pCtx = { Promise, window: {} }
+  vm.createContext(pCtx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), pCtx)
+  const py = pCtx.window.starsidePyInit(pGz)
+  assert.ok(py.hit('枯萎囤积', ['kwtj']), 'pinyin-dict.json.gz 简拼应命中枯萎囤积')
+  assert.ok(py.hit('雪上加霜', ['onetwopunch']), 'pinyin-dict.json.gz 英文名应命中雪上加霜')
+  assert.ok(py.hit('雪上加霜', ['xsjs']), 'pinyin-dict.json.gz 简拼应命中雪上加霜')
+  assert.equal(py.isItem('卡鲁斯大帝'), false, '首领名卡鲁斯大帝不应进入物品白名单')
+  assert.ok(py.match('重击', 'zhongji') && py.match('重击', 'chongji'), '多音字重应同时匹配 zhong/chong')
 })
 
 test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallback/cache errors, and skips non-icons', async () => {
@@ -1139,4 +1256,34 @@ test('builds/card.js renders real catalog.json.gz into solo and set index grids 
     const attr = 'data-' + key.replace(/([A-Z])/g, '-$1').toLowerCase()
     assert.ok(soloHtml.includes(attr + '="'), `card.js 渲染结果缺少筛选属性 ${attr}`)
   }
+})
+
+test('exotic-armor sp-row exposes individual spirit names for pinyin matching (ckzl -> 刺客之灵)', () => {
+  const engine = require(path.join(site, 'assets/engine.js'))
+  const pack = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'assets/rec/exotic-armor.json.gz'))).toString('utf8'))
+  const page = pack.pages['exotic-armor']
+  const spRows = []
+  for (const sec of page.secs || []) {
+    for (const grp of sec.groups || []) {
+      for (const item of grp.items || []) {
+        if (item.kind === 'sp-row') spRows.push(item)
+      }
+    }
+  }
+  assert.ok(spRows.length > 0, 'exotic-armor 应包含 sp-row 条目')
+
+  const dict = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'assets/pinyin-dict.json.gz'))).toString('utf8'))
+  const pyCtx = { window: {} }
+  vm.createContext(pyCtx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), pyCtx)
+  const py = pyCtx.window.starsidePyInit(dict)
+  assert.ok(py && typeof py.hit === 'function', 'pinyin-match.js 应通过 starsidePyInit 初始化 starsidePy')
+
+  let ckzlHits = 0
+  for (const row of spRows) {
+    const names = engine.itemNames(row)
+    assert.ok(names.length >= 1, 'sp-row 应拆出独立技能名数组')
+    if (names.some((nm) => py.hit(nm, ['ckzl']))) ckzlHits++
+  }
+  assert.ok(ckzlHits > 0, 'sp-row 拆分后的独立名应能被拼音 ckzl 命中「刺客之灵」')
 })

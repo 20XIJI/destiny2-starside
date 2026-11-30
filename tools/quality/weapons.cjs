@@ -1053,7 +1053,8 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
         async arrayBuffer() { return fetchPayload },
       }
     },
-    window: {},
+    window: { starsideBoot: { load() { return Promise.resolve({}) } } },
+    location: { protocol: 'https:', hostname: 'starside.work', href: 'https://starside.work/weapons/index.html' },
     S: { q: 'wmbl' },
     hayCache: { old: 1 },
     pyCache: { stale: { a: true } },
@@ -1122,11 +1123,12 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
   ctx.ensurePinyin()
   ctx.ensurePinyin()
   assert.equal(appendedScripts.length, 1)
-  assert.equal(appendedScripts[0].src, 'https://starside.work/assets/pinyin.js')
+  assert.equal(appendedScripts[0].src, 'https://starside.work/assets/pinyin-match.js')
+  ctx.window.starsidePy = { match: () => true }
   appendedScripts[0].onload()
   assert.equal(evalCount, 1)
   assert.equal(renderCount, 1)
-  assert.equal(suggestCount, 1, '焦点在搜索框时加载完 pinyin.js 应刷新补全下拉')
+  assert.equal(suggestCount, 1, '焦点在搜索框时加载完 pinyin-match.js 应刷新补全下拉')
   assert.equal(Object.keys(ctx.hayCache).length, 0)
   assert.equal(Object.keys(ctx.pyCache).length, 0)
   assert.equal(ctx.pyCacheKeys, 0)

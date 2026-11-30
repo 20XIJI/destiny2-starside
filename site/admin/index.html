@@ -100,8 +100,9 @@
 </div>
 
 <!-- 词表不在这里引：lint() 全仓只有 admin/edit.js 一个调用点，编辑台自己
-     这一屏从不跑闸门，而 terms.js 是 104 KB。资料页上开编辑态时由 edit.js
-     按需拉，那一份现读 window.starsideTerms，与本文件的先后没有约束。 -->
+     这一屏从不跑闸门。资料页上开编辑态时由 edit.js 经 boot.js 按需拉取
+     admin/terms.json.gz（file:// 降级 admin/terms.js），现读 window.starsideTerms。 -->
+<script src="../assets/boot.js" defer></script>
 <script src="pages.js" defer></script>
 <script src="dialect.js" defer></script>
 <script src="../builds/source.js" defer></script>

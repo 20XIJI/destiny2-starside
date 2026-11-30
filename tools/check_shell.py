@@ -43,6 +43,7 @@ STAMP = re.compile(
 SHELL_BUDGET = 34 * 1024
 SHELL_PARTS = (
     "assets/site.css",
+    "assets/boot.js",
     "assets/app.js",
     "assets/fonts/chakra-petch-600.woff2",
 )
@@ -167,20 +168,37 @@ def check_home_accents(home_src: str, bad: list[str]) -> None:
         if not want:
             bad.append("首页 %s 使用了未在 site.css 定义的左缘类 .%s" % (href, k_cls))
             continue
+        page_path = os.path.join(shell.SITE, href)
         css_path = os.path.join(shell.SITE, os.path.dirname(href), "style.css")
-        if not os.path.isfile(css_path):
-            bad.append(
-                "首页 %s（.%s → %s）缺少目标页样式表 %s" % (href, k_cls, want, css_path)
-            )
-            continue
-        with open(css_path, encoding="utf-8") as f:
-            css = re.sub(r"/\*.*?\*/", "", f.read(), flags=re.S)
+        css = ""
+        src_label = ""
+        if os.path.isfile(page_path):
+            with open(page_path, encoding="utf-8") as f:
+                page_html = f.read()
+            if '<link rel="stylesheet" href="style.css">' not in page_html:
+                blocks = re.findall(
+                    r"<style\b[^>]*>(.*?)</style>", page_html, flags=re.S | re.I
+                )
+                if blocks:
+                    css = "\n".join(blocks)
+                    src_label = href + " <style>"
+        if not src_label:
+            if not os.path.isfile(css_path):
+                bad.append(
+                    "首页 %s（.%s → %s）缺少目标页样式表 %s"
+                    % (href, k_cls, want, css_path)
+                )
+                continue
+            with open(css_path, encoding="utf-8") as f:
+                css = f.read()
+            src_label = os.path.relpath(css_path, shell.SITE)
+        css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
         acc = re.search(r"(?<![\w-])--accent\s*:\s*([^;{}]+)(?=[;}])", css)
         got = acc.group(1).strip() if acc else "(未设置)"
         if got != want:
             bad.append(
                 "首页 %s 左缘 .%s 为 %s，但内页 %s 的 --accent 为 %s"
-                % (href, k_cls, want, os.path.relpath(css_path, shell.SITE), got)
+                % (href, k_cls, want, src_label, got)
             )
 
 
@@ -237,23 +255,23 @@ def main() -> int:
             and "data-cols=" not in tb.group(1)
             and ("data-item=" in tb.group(1) or "data-section=" not in tb.group(1))
         )
-        if "assets/pinyin.js" in src:
-            bad.append("%s：pinyin.js 已改为交互按需加载，不应在 HTML 中首屏硬引" % rel)
+        if "assets/pinyin.js" in src or "assets/pinyin-match.js" in src:
+            bad.append("%s：pinyin 已改为交互按需加载，不应在 HTML 中首屏硬引" % rel)
         if rel == "weapons/index.html":
             with open(os.path.join(shell.SITE, "weapons/app.js"), encoding="utf-8") as f:
                 wpn_app = f.read()
-            if "assets/pinyin.js" not in wpn_app:
-                bad.append("%s：装备库未按需加载 pinyin.js，武器名的拼音检索会失效" % rel)
+            if "assets/pinyin-match.js" not in wpn_app:
+                bad.append("%s：装备库未按需加载 pinyin-match.js，武器名的拼音检索会失效" % rel)
         if "assets/app.js" in src and has_search:
             with open(os.path.join(shell.SITE, "assets/app.js"), encoding="utf-8") as f:
                 app_js_src = f.read()
-            if "pinyin.js" not in app_js_src:
-                bad.append("%s：app.js 未按需加载 pinyin.js，条目名的拼音检索会失效" % rel)
+            if "pinyin-match.js" not in app_js_src:
+                bad.append("%s：app.js 未按需加载 pinyin-match.js，条目名的拼音检索会失效" % rel)
         if "form.js" in src:
             with open(os.path.join(shell.SITE, "builds/new/form.js"), encoding="utf-8") as f:
                 form_js_src = f.read()
-            if "assets/pinyin.js" not in form_js_src:
-                bad.append("%s：form.js 未按需加载 pinyin.js，候选的拼音检索会失效" % rel)
+            if "assets/pinyin-match.js" not in form_js_src:
+                bad.append("%s：form.js 未按需加载 pinyin-match.js，候选的拼音检索会失效" % rel)
 
         if rel not in (shell.HOME, "builds/view/index.html") and '"%s"' % rel not in index:
             bad.append("%s：不在全站搜索索引里，跑一次 tools/build-search.py" % rel)

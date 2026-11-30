@@ -124,9 +124,36 @@
   var EMPTY = { terms: [], tokens: {}, classes: [], pageClasses: {}, guard: [], items: [], keep: [], g6: [] }
   function terms () { return window.starsideTerms || EMPTY }
   var termsAt = null
+  function ensureTermsDeps () {
+    var need = []
+    if (!(window.starsideBoot && typeof window.starsideBoot.load === 'function')) {
+      need.push(script('assets/boot.js'))
+    }
+    if (!window.starsideTermsVer) {
+      need.push(script('admin/pages.js').catch(function () {}))
+    }
+    return need.length ? Promise.all(need) : Promise.resolve()
+  }
   function wantTerms () {
     if (window.starsideTerms) return Promise.resolve()
-    if (!termsAt) termsAt = script('admin/terms.js')
+    if (!termsAt) {
+      termsAt = ensureTermsDeps().then(function () {
+        return window.starsideBoot.load(
+          HERE + 'admin/terms.json.gz',
+          window.starsideTermsVer || '',
+          HERE + 'admin/terms.js',
+          'starsideTerms'
+        )
+      }).then(function (res) {
+        var data = (res && res.data && typeof res.data === 'object') ? res.data : res
+        if (!data || !Array.isArray(data.terms)) throw new Error('词表格式错误')
+        window.starsideTerms = data
+        return data
+      }, function (err) {
+        termsAt = null
+        throw err
+      })
+    }
     return termsAt
   }
 
@@ -179,10 +206,16 @@
     })
   }
 
-  // 出处表只在编辑态才要，读者不下载。页面与出处表同一次构建产出、同一次部署，
-  // 走缓存的话可能拿到上一版的表，序号就对不上页面，所以每次重新验一遍。
+  // 出处表只在编辑态才要，读者不下载。RecPack 页直接从 starsideEngine.editMap() 取；
+  // 静态页与出处表同一次构建产出、同一次部署，每次重新验一遍避免拿到旧版。
   function sidecar () {
-    if (S.map || !document.querySelector('main [data-e]')) return Promise.resolve()
+    if (S.map) return Promise.resolve()
+    if (window.starsideEngine && window.starsideEngine.active) {
+      return window.starsideEngine.hydrateAll().then(function () {
+        S.map = window.starsideEngine.editMap()
+      })
+    }
+    if (!document.querySelector('main [data-e]')) return Promise.resolve()
     return fetch('edit.json', { cache: 'no-cache' }).then(function (r) {
       if (!r.ok) throw new Error('读取本页的编辑索引失败（HTTP ' + r.status + '）')
       return r.json()
@@ -883,9 +916,10 @@
     }
     S.loading = true
     chip.textContent = '载入中…'
-    // 首屏之后另存的记录（shell.split_rest）插回来之前，data-b 的增量解不全：
-    // 按文档顺序累加，缺一段就整页错位。先等它，若初始失败则重拉一次。
-    var rest = window.starsideLoadRest ? window.starsideLoadRest() : window.starsideRest
+    // RecPack 窗口水合完成前 data-b / data-e 尚不完整；先等全量水合再 decode()。
+    var rest = (window.starsideEngine && window.starsideEngine.active)
+      ? window.starsideEngine.hydrateAll()
+      : null
     return Promise.all([needShared().then(reload), rest]).then(function () {
       S.loading = false
       decode()

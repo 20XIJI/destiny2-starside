@@ -378,15 +378,44 @@
     if (pyState) return;
     pyState = 1;
     var l = document.querySelector('link[href$="assets/site.css"]');
-    var s = document.createElement('script');
-    s.src = l ? l.href.replace('assets/site.css', 'assets/pinyin.js') : '../../assets/pinyin.js';
-    s.onload = function () {
+    function assetUrl(rel) {
+      return l ? l.href.replace('assets/site.css', rel) : '../../' + rel;
+    }
+    var useGz = typeof location !== 'undefined' && location.protocol !== 'file:'
+      && typeof DecompressionStream === 'function' && typeof fetch === 'function';
+    function done() {
       pyState = 2;
       var q = pyWait.splice(0);
       q.forEach(function (fn) { fn(); });
-    };
-    s.onerror = function () { pyState = 0; pyWait.length = 0; };
-    document.head.appendChild(s);
+    }
+    function fail(err) {
+      pyState = 0;
+      pyWait.length = 0;
+      if (err) console.error('拼音词典载入失败', err);
+    }
+    function loadMatch() {
+      var s = document.createElement('script');
+      s.src = assetUrl(useGz ? 'assets/pinyin-match.js' : 'assets/pinyin.js');
+      s.onload = function () {
+        if (window.starsidePy) { done(); return; }
+        if (window.starsidePyReady && typeof window.starsidePyReady.then === 'function') {
+          window.starsidePyReady.then(done, fail);
+          return;
+        }
+        fail(new Error('starsidePy 未初始化'));
+      };
+      s.onerror = function () { fail(new Error('载入失败：' + s.src)); };
+      document.head.appendChild(s);
+    }
+    if (useGz && !(window.starsideBoot && typeof window.starsideBoot.load === 'function')) {
+      var b = document.createElement('script');
+      b.src = assetUrl('assets/boot.js');
+      b.onload = loadMatch;
+      b.onerror = function () { fail(new Error('载入失败：' + b.src)); };
+      document.head.appendChild(b);
+      return;
+    }
+    loadMatch();
   }
 
   var ELEM_CN = { arc: '电弧', solar: '烈日', void: '虚空',

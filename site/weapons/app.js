@@ -396,15 +396,40 @@
   function ensurePinyin() {
     if (window.starsidePy || pinyinLoading) { return; }
     pinyinLoading = true;
-    var s = document.createElement('script');
-    s.src = new URL('../assets/pinyin.js', HERE).href;
-    s.onload = function () {
+    var useGz = typeof location !== 'undefined' && location.protocol !== 'file:'
+      && typeof DecompressionStream === 'function' && typeof fetch === 'function';
+    function onPyDone() {
       if (typeof pyCache !== 'undefined') { pyCache = Object.create(null); pyCacheKeys = 0; }
       if (S.q) { hayCache = {}; evaluate(); render(); }
       if (typeof suggest === 'function' && typeof input !== 'undefined' && document.activeElement === input) { suggest(); }
-    };
-    s.onerror = function () { pinyinLoading = false; };
-    document.head.appendChild(s);
+    }
+    function onPyFail(err) {
+      pinyinLoading = false;
+      if (err) { console.error('拼音词典载入失败', err); }
+    }
+    function loadPyMatch() {
+      var s = document.createElement('script');
+      s.src = new URL(useGz ? '../assets/pinyin-match.js' : '../assets/pinyin.js', HERE).href;
+      s.onload = function () {
+        if (window.starsidePy) { onPyDone(); return; }
+        if (window.starsidePyReady && typeof window.starsidePyReady.then === 'function') {
+          window.starsidePyReady.then(onPyDone, onPyFail);
+          return;
+        }
+        onPyDone();
+      };
+      s.onerror = function () { onPyFail(new Error('载入失败：' + s.src)); };
+      document.head.appendChild(s);
+    }
+    if (useGz && !(window.starsideBoot && typeof window.starsideBoot.load === 'function')) {
+      var b = document.createElement('script');
+      b.src = new URL('../assets/boot.js', HERE).href;
+      b.onload = loadPyMatch;
+      b.onerror = function () { onPyFail(new Error('载入失败：' + b.src)); };
+      document.head.appendChild(b);
+      return;
+    }
+    loadPyMatch();
   }
   var P = null, T = null, PVP = null, PIDX = {}, SIDX = null, HSTAT = null;
   var PERK_FX = null, perkFxWait = null;
@@ -434,7 +459,7 @@
     bdCatLoading = true;
     bdCatFailed = false;
     Promise.all([
-      loadBuildScript('../builds/boot.js', function () { return !!window.starsideBoot; }),
+      loadBuildScript('../builds/boot.js', function () { return !!(window.starsideBoot && window.starsideBoot.loadGz); }),
       loadBuildScript('../builds/card.js', function () { return !!window.starsideCard; })
     ]).then(function () {
       var v = (T && T.bdv) ? '?v=' + encodeURIComponent(T.bdv) : '';

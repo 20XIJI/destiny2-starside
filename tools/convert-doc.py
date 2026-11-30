@@ -23,6 +23,7 @@ import editmap
 import markup
 import pagedex
 import raid
+import recpack
 import render as layout  # 本文件自己有个 render()，别名避开
 import rows
 import shell
@@ -936,12 +937,8 @@ def guides_of(spec):
     ]
 
 
-def record_region(lines):
-    """一节里的主键行 → 版式，行同时登记进页面索引。
-
-    源稿只剩「== 组 ==」与「主键  行标题」两种行；列头那一行（还留在源稿里的）
-    直接跳过：列由记录的种类决定，不由它决定。
-    """
+def _parse_record_groups(lines):
+    """解析一节的主键行 → groups，同时登记 CTX.titles 与 DEX。"""
     groups, cur, covered = [], None, {}
     for raw in lines:
         line = raw.strip()
@@ -990,8 +987,6 @@ def record_region(lines):
         for lane, keys in groups:
             for key in keys:
                 if layout.is_class_item(key):
-                    # 职业物品的名字只在块标题上，页内过滤拿它滤不出任何一行；
-                    # 两栏的之灵各自是一行，登记它们。
                     put(key, lane or label, q="")
                     for col in (rows.facts().at(key) or {}).get(
                         "site_perkColumns"
@@ -1000,9 +995,6 @@ def record_region(lines):
                             put(str(spirit), lane or label)
                     continue
                 put(key, lane or label)
-                # 异域那两页的「异域特性」格里每个名字各是一件东西（故我在的八条
-                # 固有、英勇利刃的三枚核心），各自带主键。登记它们，配装词表才查得到。
-                # kind 写死「异域词条」：武器行与它的词条同页，槽位靠分节分开。
                 for nm, ik in rows.exotic_pool(key).items():
                     ico = rows.icon_file(ik)
                     dex.add(
@@ -1032,11 +1024,7 @@ def record_region(lines):
                             q=ctx.name(key),
                             desc=desc,
                         )
-                # 画成子行的组合（故我在的四条元素行）照旧各进一条：配装源稿按它们
-                # 的名字选异域武器，落点是宿主那一行的锚点。
                 for sub in rows.subs_of(SLUG, key):
-                    # 图取组合自己的（没有就是宿主那把枪的）：配装页把它摆在异域
-                    # 武器那一格上，画成固有 Perk 的图读者认不出是哪把枪。
                     ico = rows.icon_file(sub)
                     dex.add(
                         keys=[sub],
@@ -1049,6 +1037,12 @@ def record_region(lines):
                         else "",
                         desc=layout.panel_of(ctx, sub),
                     )
+    return ctx, groups
+
+
+def record_region(lines):
+    """一节里的主键行 → 版式，行同时登记进页面索引。"""
+    ctx, groups = _parse_record_groups(lines)
     return [
         layout.section_blocks(ctx, groups, SECTION[1], rows.AUTHORED.get(SLUG, "Aegis"))
     ]
@@ -1336,7 +1330,8 @@ def render(md, slug, digest):
         toolbar["data-chip-break"] = brk
 
     # 层数决定资源前缀与面包屑
-    up = where_of(md, slug).count("/") + 1
+    where = where_of(md, slug)
+    up = where.count("/") + 1
     full = "%s · Starside" % title
     o = [
         shell.head(
@@ -1346,6 +1341,7 @@ def render(md, slug, digest):
             up=up,
             sky=True,
             rec_css=slug in NEW,
+            outdir=os.path.join(shell.SITE, where),
         ),
         shell.nav(
             title,
@@ -1634,7 +1630,413 @@ def check_changelog_acts(md: str, rel: str) -> None:
         prev = act
 
 
+def _compile_intro_and_recs(chunk, base, builder):
+    """解析 RecPack 分节正文：收集 intro 块（带绝对行号）与主键区数据。"""
+    intro = []
+    block_data = None
+    lines = chunk.split("\n")
+    i = 0
+    while i < len(lines):
+        line = lines[i].rstrip()
+        if not line.strip():
+            i += 1
+            continue
+        if REC_ROW.match(line) or COLS.match(line) or LANE.match(line):
+            start = i
+            while i < len(lines):
+                one = lines[i].strip()
+                if one and not (
+                    REC_ROW.match(one) or COLS.match(one) or LANE.match(one)
+                ):
+                    break
+                i += 1
+            ctx, groups = _parse_record_groups(lines[start:i])
+            block_data = builder.compile_section_blocks(
+                ctx, groups, SECTION[1], rows.AUTHORED.get(SLUG, "Aegis")
+            )
+            continue
+        if i + 1 < len(lines) and lines[i + 1].startswith(": "):
+            pairs = []
+            while i + 1 < len(lines) and lines[i + 1].startswith(": "):
+                dt_b = base + i
+                dt_md = builder.rewrite_md_imgs(
+                    lines[i].strip(), from_outdir=True, cls="", sized=True
+                )
+                i += 1
+                dstart = i
+                defn = []
+                while i < len(lines):
+                    if lines[i].startswith(": "):
+                        defn.append(
+                            builder.rewrite_md_imgs(
+                                lines[i][2:].strip(),
+                                from_outdir=True,
+                                cls="",
+                                sized=True,
+                            )
+                        )
+                        i += 1
+                    elif (
+                        not lines[i].strip()
+                        and i + 1 < len(lines)
+                        and lines[i + 1].startswith(": ")
+                    ):
+                        defn.append("")
+                        i += 1
+                    else:
+                        break
+                pairs.append([dt_b, dt_md, [base + dstart, base + i - 1], "<br>".join(defn)])
+                while i < len(lines) and not lines[i].strip():
+                    i += 1
+            intro.append(["dl", None, pairs])
+            continue
+        if line.startswith("- "):
+            items_li = []
+            while i < len(lines) and lines[i].startswith("- "):
+                items_li.append(
+                    [
+                        base + i,
+                        builder.rewrite_md_imgs(
+                            lines[i][2:].strip(), from_outdir=True, cls="", sized=True
+                        ),
+                    ]
+                )
+                i += 1
+            intro.append(["ul", None, items_li])
+            continue
+        start = i
+        while (
+            i < len(lines)
+            and lines[i].strip()
+            and not lines[i].lstrip().startswith("|")
+            and not lines[i].startswith("- ")
+            and not (i + 1 < len(lines) and lines[i + 1].startswith(": "))
+            and not (REC_ROW.match(lines[i].strip()) or COLS.match(lines[i].strip()) or LANE.match(lines[i].strip()))
+        ):
+            i += 1
+        intro.append(
+            [
+                "p",
+                [base + start, base + i - 1],
+                "<br>".join(
+                    builder.rewrite_md_imgs(
+                        ln.strip(), from_outdir=True, cls="", sized=True
+                    )
+                    for ln in lines[start:i]
+                ),
+            ]
+        )
+    return intro, block_data
+
+
+def compile_recpack_page(md, slug, digest, outdir, eager_n, builder):
+    """编译单个 RecPack 页面的数据结构与薄壳元数据（不落盘，支持多页共包）。"""
+    md = land(md, slug)
+    m = re.match(r"^#\s+(.+)$", md.split("\n")[0])
+    if not m:
+        die("源稿第一行必须是「# 页面标题」")
+    title = m.group(1).strip()
+
+    def meta(key, required=True):
+        return meta_of(md, key, required)
+
+    desc, stamp, foot = meta("描述"), meta("更新"), meta("页脚", required=False)
+    thanks = meta("鸣谢", required=False)
+    mark = meta("待测标记", required=False)
+    if not re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}", stamp):
+        die("「更新：」要写成 YYYY.M.D，源稿写的是 %r" % stamp)
+
+    toolbar = None
+    if flag_of(md, "导航"):
+        nav = {"data-section": ".block", "data-item": ".rec"}
+        if slug in NO_CHIPS:
+            nav["data-label"] = ""
+        else:
+            nav["data-label"] = ".sect-label"
+            nav["data-chip-label"] = "分节"
+        nav["data-noun"] = "条目"
+        if slug in FARM_FACETS:
+            nav["data-facets"] = FARM_FACETS[slug]
+        toolbar = nav
+
+    brk = meta("跳转分行", required=False)
+    if brk:
+        if toolbar is None or "data-section" not in toolbar:
+            die("「跳转分行：」要配合「导航：是」用，没有 chip 就没有行可分")
+        titles = [IMG.sub("", h).strip() for h in re.findall(r"^## (.+)$", md, re.M)]
+        if brk not in titles:
+            die("「跳转分行：」指的 %r 不是任何一个分节标题" % brk)
+        toolbar["data-chip-break"] = brk
+
+    where = where_of(md, slug)
+    up = where.count("/") + 1
+    body = META_LINE.sub("", md[md.index("\n") :])
+    parts = re.split(r"^## ", body, flags=re.M)
+    if parts[0].strip():
+        die(
+            "第一个 ## 之前有正文，资料页的正文一律归在分节里：%r"
+            % parts[0].strip()[:60]
+        )
+    if len(parts) == 1:
+        die("源稿一个 ## 分节都没有")
+
+    off, offs = 0, []
+    for part in parts:
+        offs.append(off)
+        off += part.count("\n")
+
+    builder.set_outdir(outdir)
+    secs = []
+    got_keys: set[str] = set()
+    for si, part in enumerate(parts[1:], 1):
+        head, _, chunk = part.partition("\n")
+        at = offs[si]
+        label, chip = head.strip(), None
+        hit = re.search(r"\s*\[([^\]]+)\]\((https?://[^)]+)\)$", label)
+        if hit:
+            label = label[: hit.start()]
+            chip = [hit.group(1), hit.group(2)]
+        head_html = inline(icon_sub(label), rich=True)
+        sec_title = text_of(head_html, collapse=True)
+        global SECTION
+        SECTION = ("sec-%d" % si, sec_title)
+        dex = DEX
+        if dex is not None:
+            head_icon = pagedex.IMG.search(head_html)
+            if head_icon and SECTION[1]:
+                dex.add(
+                    keys=[rows.minted(PAGE, "分节/" + SECTION[1])],
+                    anchor=SECTION[0],
+                    kind="分节",
+                    name=SECTION[1],
+                    icon=pagedex.site_path(PAGE, head_icon.group(1)),
+                    q="",
+                )
+        label_packed = builder.rewrite_md_imgs(
+            label, from_outdir=True, cls="", sized=True
+        )
+        intro, block_data = _compile_intro_and_recs(chunk, at + 1, builder)
+        sec_obj = {
+            "id": "sec-%d" % si,
+            "b": at,
+            "t": label_packed,
+        }
+        if chip:
+            sec_obj["chip"] = chip
+        if SLUG.startswith(("legendary-", "shopping-")) and sec_title in SKIP_CHIP_TITLES:
+            sec_obj["skip"] = 1
+        elif sec_title in CHIP_SHORT.get(SLUG, {}):
+            sec_obj["short"] = CHIP_SHORT[SLUG][sec_title]
+        if slug in FARM_FACETS and sec_title in FARM_GUIDE_SECS and not COLS.search(chunk):
+            sec_obj["guide"] = 1
+        if intro:
+            sec_obj["intro"] = intro
+        if block_data:
+            if block_data.get("head"):
+                sec_obj["head"] = block_data["head"]
+            if block_data.get("mx"):
+                sec_obj["mx"] = block_data["mx"]
+                for mx in block_data["mx"]:
+                    for row in mx.get("rows") or ():
+                        if row.get("key"):
+                            got_keys.add(row["key"])
+            if block_data.get("groups"):
+                sec_obj["groups"] = block_data["groups"]
+                for grp in block_data["groups"]:
+                    for item in grp.get("items") or ():
+                        if item.get("key"):
+                            got_keys.add(item["key"])
+            for k in block_data.get("keys") or ():
+                got_keys.add(k)
+        secs.append(sec_obj)
+
+    # 校验：源稿里的每枚主键都已编进 RecPack
+    want_keys = [
+        REC_ROW.match(raw.strip()).group(1).split()[0]  # type: ignore[union-attr]
+        for raw in md.split("\n")
+        if REC_ROW.match(raw.strip())
+    ]
+    missing = [k for k in want_keys if k not in got_keys]
+    if missing:
+        die("%s 有 %d 枚主键没编进 RecPack：%s" % (slug, len(missing), "、".join(missing[:5])))
+
+    page_obj = {
+        "src": doc_id_of(slug),
+        "sh": digest,
+        "rich": True,
+        "eager": eager_n,
+        "secs": secs,
+    }
+    if slug in FARM_FACETS:
+        page_obj["facets"] = FARM_FACETS[slug]
+
+    shell_meta = {
+        "slug": slug,
+        "where": where,
+        "outdir": outdir,
+        "up": up,
+        "title": title,
+        "desc": desc,
+        "stamp": stamp,
+        "foot": foot,
+        "thanks": thanks,
+        "mark": mark,
+        "src": meta("数据源", required=False),
+        "parent": [
+            x.strip() for x in meta("上级", required=False).split("、") if x.strip()
+        ],
+        "parent_href": (
+            "%s%s/index.html" % ("../" * up, meta("上级路径", required=False))
+            if meta("上级路径", required=False)
+            else "../index.html"
+        ),
+        "toolbar": toolbar,
+        "digest": digest,
+        "sec_count": len(secs),
+    }
+    return page_obj, shell_meta
+
+
+def render_recpack_shell(meta_info, ver):
+    """根据 RecPack 版本号渲染薄 HTML 壳。"""
+    slug = meta_info["slug"]
+    up = meta_info["up"]
+    title = meta_info["title"]
+    pack_rel = ("../" * up) + recpack.pack_rel_from_site(slug)
+    full = "%s · Starside" % title
+    o = [
+        shell.head(
+            full,
+            meta_info["desc"],
+            app_js=meta_info["toolbar"] is not None,
+            up=up,
+            sky=True,
+            rec_css=True,
+            outdir=meta_info["outdir"],
+            engine_js=True,
+        ),
+        shell.nav(
+            title,
+            meta_info["toolbar"],
+            up=up,
+            parent=meta_info["parent"],
+            parent_href=meta_info["parent_href"],
+        ),
+        shell.page_head(title),
+        '<main data-src="%s" data-src-hash="%s" data-rec-pack="%s" data-rec-ver="%s" data-rec-page="%s" data-sec-count="%d">'
+        % (
+            doc_id_of(slug),
+            meta_info["digest"],
+            pack_rel,
+            ver,
+            slug,
+            meta_info["sec_count"],
+        ),
+    ]
+    if slug in FARM_FACETS:
+        o += farm_chrome(slug, up)
+    o.append('<noscript><p class="rest-wait">本页条目需启用 JavaScript 才能显示。</p></noscript>')
+
+    src = meta_info["src"]
+    first = inline(meta_info["foot"], rich=True) if meta_info["foot"] else ""
+    if meta_info["mark"]:
+        first += shell.unsure_note(meta_info["mark"])
+    o += [
+        "</main>",
+        "",
+        shell.foot(
+            meta_info["stamp"],
+            first,
+            source=(
+                shell.COMPENDIUM_SRC
+                if src == "是"
+                else inline(src, rich=True)
+                if src
+                else None
+            ),
+            thanks=inline(meta_info["thanks"], rich=True)
+            if meta_info["thanks"]
+            else None,
+        ),
+    ]
+    return "\n".join(o)
+
+
+def build_recpack_group(peer_slugs):
+    """编译共享同一 RecPack .json.gz 的一个或一组页面，并写出数据包与各页薄壳。"""
+    global ICONS, DEX, PAGE, ROW_KEYS, ROW_PERKS, ROW_SPOTS, ORIGINS, CTX, SLUG, TYPESET
+    ORIGINS = editmap.Origins()
+    builder = recpack.PackBuilder(shell.SITE, ORIGINS)
+    pages_data = {}
+    metas = []
+    dex_list = []
+
+    for slug in peer_slugs:
+        SLUG = slug
+        src = shell.source_path(slug) or os.path.join(shell.DOC_DIR, slug + ".md")
+        with source_context(os.path.relpath(os.path.realpath(src), shell.ROOT)):
+            if not os.path.exists(src):
+                die("找不到源稿 %s" % src)
+            with open(src, encoding="utf-8") as f:
+                md = f.read()
+            where = where_of(md, slug)
+            digest = src_hash(md)
+            ROW_KEYS, ROW_PERKS, ROW_SPOTS = {}, {}, {}
+            outdir = os.path.join(shell.SITE, *where.split("/"))
+            if not os.path.isdir(outdir):
+                die("输出目录不存在：%s/（新页面要先建目录并写 style.css）" % where)
+            eager = meta_of(md, "首屏图标", required=False)
+            if not eager or not eager.isdigit():
+                die(
+                    "%s 为 RecPack 页面，源稿要写「首屏图标：N」（首屏放不下就写 0）"
+                    % slug
+                )
+            ICONS = Icons(outdir, int(eager))
+            TYPESET = flag_of(md, "说明排印")
+            PAGE = where
+            CTX = layout.Page(slug, where, ICONS.html, origins=ORIGINS)
+            searchable = (
+                meta_of(md, "导航", required=False) == "是"
+                and not re.search(r"^列组：", md, re.M)
+                and meta_of(md, "图表", required=False) != "是"
+            )
+            DEX = (
+                pagedex.Index(where, pagedex.TOKENS[where], searchable)
+                if where in pagedex.TOKENS
+                else None
+            )
+            page_obj, shell_meta = compile_recpack_page(
+                md, slug, digest, outdir, int(eager), builder
+            )
+            pages_data[slug] = page_obj
+            metas.append(shell_meta)
+            if DEX is not None:
+                dex_list.append((where, DEX))
+
+    gz_bytes, ver = builder.finalize(pages_data)
+    pack_path = recpack.write_pack(peer_slugs[0], gz_bytes)
+    for meta_info in metas:
+        out = render_recpack_shell(meta_info, ver)
+        shell.emit(meta_info["outdir"], out, meta_info["title"])
+        stale_edit = os.path.join(meta_info["outdir"], editmap.FILE)
+        if os.path.exists(stale_edit):
+            os.remove(stale_edit)
+    if not shell._EMIT_HUSH:
+        print(
+            "  %s —— %.1f KB (v=%s)"
+            % (os.path.relpath(pack_path, shell.SITE), len(gz_bytes) / 1024, ver)
+        )
+    for where, dex in dex_list:
+        _, n = dex.write()  # noqa
+        if not shell._EMIT_HUSH:
+            print("  data/index/%s.json  %d 条" % (where, n))
+
+
 def build(slug):
+    if slug in recpack.RECPACK_PAGES:
+        build_recpack_group(recpack.pack_peers(slug))
+        return
+
     global \
         ICONS, \
         DEX, \
@@ -1659,9 +2061,6 @@ def build(slug):
         # **盘上那一份的 sha1，在展开之前算**：编辑台拿它与库里 docs 那一条的 hash
         # 比，而库里存的正是盘上这一份。拿展开后的算，主键骨架页会永远被判成过期。
         digest = src_hash(md)
-        # 主键骨架那种表区（「列：A | B | C」加一行一枚主键）展开成 `| 表头 |` 的表，
-        # 格子从记录上取，见 rows.py。这条渲染链只认后一种：骨架原样交进去不报错，
-        # 而是把整页的表静默画空，正文逐字保真两边都空、照样放行。
         ROW_KEYS, ROW_PERKS, ROW_SPOTS = {}, {}, {}
         ORIGINS = editmap.Origins()
         if rows.is_skeleton(md) and slug not in NEW:
@@ -1675,15 +2074,8 @@ def build(slug):
             die("「首屏图标：」要写一个整数，源稿写的是 %r" % eager)
         ICONS = Icons(outdir, int(eager) if eager else 0)
         TYPESET = flag_of(md, "说明排印")
-        # 首屏之后的记录另存，见 shell.split_rest
-        keep = meta_of(md, "首屏记录", required=False)
-        if keep and not (keep.isdigit() and int(keep) > 0):
-            die("「首屏记录：」要写一个正整数，源稿写的是 %r" % keep)
         PAGE = where
         CTX = layout.Page(slug, where, ICONS.html, origins=ORIGINS)
-        # 只给要被跨页引用的那些页建索引，与戳号同一条判据。
-        # 有没有页内搜索框按源稿那三个键定，与 render() 建工具条用的是同一批值：
-        # 「导航：是」才建，列组页与折线图页整块不建。
         searchable = (
             meta_of(md, "导航", required=False) == "是"
             and not re.search(r"^列组：", md, re.M)
@@ -1725,16 +2117,13 @@ def build(slug):
         else:
             out, title = render(md, slug, digest)
             (check_records if slug in NEW else check)(md, out, slug)
-        # 有图却没写「首屏图标：」时静默退回 0，首屏那几张就全带上 loading="lazy"，
-        # 要等布局算完才开始下载。漏写与「写 0」产出完全一样，页面上看不出区别，
-        # 所以这一位必须由源稿明说：新页面的作者要么量过首屏、要么确认首屏没有图。
         if ICONS.refs and not eager:
             die(
                 "%s 有 %d 处图标引用，源稿要写「首屏图标：N」"
                 "（首屏放不下就写 0）" % (slug, ICONS.refs)
             )
 
-        shell.emit(outdir, ORIGINS.seal(out), title, int(keep) if keep else 0)
+        shell.emit(outdir, ORIGINS.seal(out), title)
         n = ORIGINS.write(outdir)
         if n and not shell._EMIT_HUSH:
             print("  %s/%s  %d 处出处" % (where, editmap.FILE, n))
@@ -1761,8 +2150,16 @@ def main():
         die("references/docs/ 与 references/keys/ 下没有 .md 源稿")
     if len(slugs) > 3:
         shell.hush_emit(True)
+    built_packs: set[str] = set()
     for slug in slugs:
-        build(slug)
+        if slug in recpack.RECPACK_PAGES:
+            pname = recpack.pack_name(slug)
+            if pname in built_packs:
+                continue
+            built_packs.add(pname)
+            build_recpack_group(recpack.pack_peers(slug))
+        else:
+            build(slug)
     unbuilt()
     if len(slugs) > 3:
         print("%d 页" % len(slugs))

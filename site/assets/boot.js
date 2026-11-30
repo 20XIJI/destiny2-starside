@@ -1,0 +1,155 @@
+/* 站点统一 .json.gz 引导器：
+   经 Cache API（starside-data-v1）+ DecompressionStream('gzip') 加载并解压 JSON 载荷；
+   支持部署偏斜保护（tcbgw 缓存窗内收到新版本时按 data.v 写缓存并清理旧键，不污染旧 ?v=）；
+   file:// 或无 DecompressionStream 环境自动降级注入 fallbackJs。所有失败显式 reject。 */
+(function () {
+  'use strict';
+
+  var CACHE_NAME = 'starside-data-v1';
+  var mem = Object.create(null);
+  var inflight = Object.create(null);
+
+  function isLocalHost() {
+    return typeof location !== 'undefined'
+      && (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+  }
+
+  function decodeGz(buf) {
+    var head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+    if (head.length < 2 || head[0] !== 0x1f || head[1] !== 0x8b) {
+      return Promise.resolve(new TextDecoder().decode(buf));
+    }
+    if (typeof DecompressionStream !== 'function') {
+      return Promise.reject(new Error('浏览器不支持 DecompressionStream'));
+    }
+    return new Response(
+      new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))
+    ).text();
+  }
+
+  function loadScript(src, globalKey) {
+    if (globalKey && window[globalKey]) {
+      return Promise.resolve(window[globalKey]);
+    }
+    if (!src) {
+      return Promise.reject(new Error('缺少降级脚本地址'));
+    }
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = function () {
+        if (globalKey && !window[globalKey]) {
+          reject(new Error('降级脚本未提供 ' + globalKey + '：' + src));
+          return;
+        }
+        resolve(globalKey ? window[globalKey] : null);
+      };
+      s.onerror = function () {
+        if (s.parentNode) s.parentNode.removeChild(s);
+        reject(new Error('脚本载入失败：' + src));
+      };
+      document.head.appendChild(s);
+    });
+  }
+
+  function resolveUrl(url) {
+    var base = typeof document !== 'undefined' && document.baseURI
+      ? document.baseURI
+      : (typeof location !== 'undefined' ? location.href : 'https://starside.work/');
+    return new URL(url, base).href;
+  }
+
+  function load(url, ver, fallbackJs, globalKey) {
+    var absFull = resolveUrl(url);
+    var base = absFull.split('?')[0];
+    var v = ver ? String(ver) : '';
+    var reqUrl = v ? base + '?v=' + encodeURIComponent(v) : absFull;
+    var prefix = base + '?v=';
+
+    if (Object.prototype.hasOwnProperty.call(mem, base)) {
+      return Promise.resolve(mem[base]);
+    }
+    if (inflight[base]) {
+      return inflight[base];
+    }
+
+    var isFile = typeof location !== 'undefined' && location.protocol === 'file:';
+    if (isFile || typeof DecompressionStream !== 'function' || typeof fetch !== 'function') {
+      var fbUrl = fallbackJs ? resolveUrl(fallbackJs) : '';
+      var fbPromise = loadScript(fbUrl, globalKey).then(function (data) {
+        mem[base] = data;
+        delete inflight[base];
+        return data;
+      }, function (err) {
+        delete inflight[base];
+        throw err;
+      });
+      inflight[base] = fbPromise;
+      return fbPromise;
+    }
+
+    var useCache = !isLocalHost() && typeof caches !== 'undefined';
+    var hit = false;
+
+    var fromCache = (useCache && v)
+      ? caches.open(CACHE_NAME).then(function (c) {
+          return c.match(reqUrl).then(function (r) { return r ? r.arrayBuffer() : null; });
+        }).catch(function () { return null; })
+      : Promise.resolve(null);
+
+    var p = fromCache.then(function (buf) {
+      if (buf) {
+        hit = true;
+        return buf;
+      }
+      return fetch(reqUrl).then(function (r) {
+        if (!r.ok) {
+          throw new Error('HTTP ' + r.status + ' ' + reqUrl);
+        }
+        return r.arrayBuffer();
+      });
+    }).then(function (buf) {
+      return decodeGz(buf).then(function (txt) {
+        var data = JSON.parse(txt);
+        if (!data || typeof data !== 'object') {
+          throw new Error('数据格式错误：' + reqUrl);
+        }
+        var dataVer = (typeof data.v === 'string' && data.v) ? data.v : '';
+        var storeVer = dataVer || v;
+        var storeUrl = storeVer ? base + '?v=' + encodeURIComponent(storeVer) : base;
+        var skewed = !!(dataVer && v && dataVer !== v);
+
+        if (useCache && (!hit || skewed)) {
+          caches.open(CACHE_NAME).then(function (c) {
+            var putTask = storeVer ? c.put(storeUrl, new Response(buf)) : Promise.resolve();
+            return putTask.then(function () {
+              return c.keys();
+            }).then(function (ks) {
+              return Promise.all(ks.filter(function (k) {
+                var ku = typeof k === 'string' ? k : (k && k.url) || '';
+                return (ku === base || ku.indexOf(prefix) === 0) && ku !== storeUrl;
+              }).map(function (k) { return c.delete(k); }));
+            });
+          }).catch(function () {});
+        }
+        mem[base] = data;
+        delete inflight[base];
+        return data;
+      });
+    }).catch(function (err) {
+      if (useCache && hit) {
+        caches.open(CACHE_NAME).then(function (c) { return c.delete(reqUrl); }).catch(function () {});
+      }
+      delete inflight[base];
+      throw err;
+    });
+
+    inflight[base] = p;
+    return p;
+  }
+
+  var api = window.starsideBoot || {};
+  api.DATA_CACHE = CACHE_NAME;
+  api.load = load;
+  window.starsideBoot = api;
+})();

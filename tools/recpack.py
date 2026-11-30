@@ -1,0 +1,1912 @@
+#!/usr/bin/env python3
+"""RecPack 编译器与读取器：将全部 20 个 NEW 记录块页编成确定性 .json.gz，供 engine.js 与构建下游共用。
+
+所有 Destiny 领域逻辑留在 Python（rows.py / render.py / markup.py）；
+RecPack 只保存预解好的语义结构、去重表（icons/plugs/paths/lbls/recs/e）与源稿方言串。
+"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import os
+import re
+from typing import Any
+
+import editmap
+import icons as icons_mod
+import markup
+import render as layout
+import rows
+import shell
+
+# 全量 20 个 convert-doc.py::NEW 页面启用 RecPack。
+RECPACK_PAGES = frozenset(
+    {
+        "weapon-perks",
+        "farming-sets",
+        "legendary-primary",
+        "legendary-special",
+        "legendary-heavy",
+        "shopping-primary",
+        "shopping-special",
+        "shopping-heavy",
+        "shopping-other",
+        "exotic-armor",
+        "exotic-armors",
+        "exotic-weapon",
+        "exotic-weapons",
+        "arc",
+        "solar",
+        "void",
+        "stasis",
+        "strand",
+        "prismatic",
+        "class-abilities",
+    }
+)
+
+# 20 个 NEW 页均按单页独立分片（实测 exotic-weapon/weapons 合包 188.5 KB > 原 128.8 KB，
+# exotic-armor/armors 合包 117.3 KB > 原 83.2 KB，按 Re-plan if #3 拆为单页分片）。
+PACK_GROUPS: dict[str, tuple[str, ...]] = {}
+_SLUG_TO_PACK: dict[str, str] = {
+    slug: pname for pname, peers in PACK_GROUPS.items() for slug in peers
+}
+
+REC_DIR = os.path.join(shell.SITE, "assets", "rec")
+
+_PACK_ATTR = re.compile(
+    r'<main\b[^>]*\bdata-rec-pack="([^"]+)"[^>]*\bdata-rec-page="([^"]+)"'
+)
+_BR_RE = re.compile(r"<br\s*/?>")
+_IMG_TOKEN_RE = re.compile(r"!\[i:\d+(?::[a-z-]+)?\]")
+
+
+def pack_name(slug: str) -> str:
+    """页面 slug → RecPack 分片名（不含 .json.gz）。"""
+    return _SLUG_TO_PACK.get(slug, slug)
+
+
+def pack_peers(slug: str) -> tuple[str, ...]:
+    """返回与 slug 共享同一分片的全部页面 slug（有序）。"""
+    pname = pack_name(slug)
+    return PACK_GROUPS.get(pname, (slug,))
+
+
+def pack_rel_from_site(slug: str) -> str:
+    return "assets/rec/%s.json.gz" % pack_name(slug)
+
+
+def pack_abs_path(slug: str) -> str:
+    return os.path.join(shell.SITE, "assets", "rec", "%s.json.gz" % pack_name(slug))
+
+
+def detect_pack(html_text: str) -> tuple[str, str] | None:
+    """若 HTML 壳带 RecPack 引导属性，返回 (data-rec-pack, data-rec-page)，否则 None。"""
+    m = _PACK_ATTR.search(html_text)
+    return (m.group(1), m.group(2)) if m else None
+
+
+def load_pack(path: str) -> dict[str, Any]:
+    with open(path, "rb") as f:
+        return json.loads(gzip.decompress(f.read()).decode("utf-8"))
+
+
+def resolve_pack_path(page_html_path: str, pack_attr: str) -> str:
+    return os.path.normpath(os.path.join(os.path.dirname(page_html_path), pack_attr))
+
+
+class PackBuilder:
+    """一包 RecPack 的去重表与编译器（支持单页或成对共享多页）。"""
+
+    def __init__(self, outdir: str, origins: editmap.Origins) -> None:
+        self.outdir = outdir
+        self.origins = origins
+        self._icon_checker = markup.Icons(outdir, 0)
+        self.icons: list[Any] = []
+        self._icon_at: dict[str, int] = {}
+        self.plugs: list[list[Any]] = []
+        self._plug_at: dict[tuple[str, int | None], int] = {}
+        self.paths: list[str] = []
+        self._path_at: dict[str, int] = {}
+        self._e_inline_before: dict[int, str] = {}
+
+    def set_outdir(self, outdir: str) -> None:
+        self.outdir = outdir
+        self._icon_checker = markup.Icons(outdir, 0)
+
+    def add_icon(self, site_rel: str | None, sized: bool = False) -> int | None:
+        """校验图标存在与内容哈希，登记进 icons[]（站点根相对路径；sized 时附带宽高）并返回下标。"""
+        if not site_rel:
+            return None
+        norm = site_rel.replace("\\", "/").lstrip("/")
+        if norm in self._icon_at:
+            idx = self._icon_at[norm]
+            if sized and isinstance(self.icons[idx], str):
+                abs_path = os.path.join(shell.SITE, norm)
+                rel_from_page = os.path.relpath(abs_path, self.outdir).replace(
+                    os.sep, "/"
+                )
+                self._icon_checker.html(rel_from_page)
+                w, h = self._icon_checker.size[rel_from_page]
+                self.icons[idx] = [norm, w, h]
+            return idx
+        abs_path = os.path.join(shell.SITE, norm)
+        if not os.path.exists(abs_path):
+            return None
+        rel_from_page = os.path.relpath(abs_path, self.outdir).replace(os.sep, "/")
+        # 复用 markup.Icons 的内容 md5 复核与尺寸读取
+        self._icon_checker.html(rel_from_page)
+        w, h = self._icon_checker.size[rel_from_page]
+        idx = len(self.icons)
+        self.icons.append([norm, w, h] if sized else norm)
+        self._icon_at[norm] = idx
+        return idx
+
+    def icon_for_key(self, p: layout.Page, key: str, sized: bool = False) -> int | None:
+        got = rows.icon_file(key)
+        if not got or not os.path.exists(os.path.join(shell.SITE, got)):
+            rows.PROBLEMS.append((p.page, p.name(key), "图标", "%s 没有图" % key))
+            return None
+        return self.add_icon(got, sized=sized)
+
+    def rewrite_md_imgs(
+        self, md: str, from_outdir: bool = False, cls: str = "inl", sized: bool = True
+    ) -> str:
+        """把源稿或记录里的 ![](path) 登记进 icons[] 并改写为 ![i:idx] 或 ![i:idx:cls]。"""
+        if "![" not in md:
+            return md
+
+        def sub(m: re.Match[str]) -> str:
+            raw = m.group(1)
+            if from_outdir:
+                abs_p = os.path.normpath(os.path.join(self.outdir, raw))
+                site_rel = os.path.relpath(abs_p, shell.SITE).replace(os.sep, "/")
+            else:
+                site_rel = raw
+            idx = self.add_icon(site_rel, sized=sized)
+            if idx is None:
+                return ""
+            return "![i:%d:%s]" % (idx, cls) if cls else "![i:%d]" % idx
+
+        return markup.IMG.sub(sub, md)
+
+    def add_plug(self, name: str, icon_idx: int | None) -> int:
+        k = (name, icon_idx)
+        if k in self._plug_at:
+            return self._plug_at[k]
+        idx = len(self.plugs)
+        self.plugs.append([name, icon_idx] if icon_idx is not None else [name])
+        self._plug_at[k] = idx
+        return idx
+
+    def _add_path(self, path: str) -> int:
+        if path in self._path_at:
+            return self._path_at[path]
+        idx = len(self.paths)
+        self.paths.append(path)
+        self._path_at[path] = idx
+        return idx
+
+    def spots(
+        self,
+        *items: tuple[str, str, str] | None,
+        inline_text: str | None = None,
+    ) -> list[int] | None:
+        ids: list[int] = []
+        for sp in items:
+            if sp:
+                n = self.origins.one(*sp)
+                if n not in ids:
+                    ids.append(n)
+                if inline_text is not None and self.origins.rows[n][2] == inline_text:
+                    self._e_inline_before[n] = inline_text
+        return ids or None
+
+    def title_md(self, p: layout.Page, key: str) -> str:
+        if (rows.facts().at(key) or {}).get("onSets"):
+            return self.rewrite_md_imgs(p.name(key))
+        got = p.titles.get(key)
+        if got:
+            return self.rewrite_md_imgs(got)
+        return self.rewrite_md_imgs(
+            markup.spaced(markup.strip_pua(rows.name_of(key) or "").strip())
+        )
+
+    def name_md(self, key: str) -> str:
+        return self.rewrite_md_imgs(
+            markup.spaced(markup.strip_pua(rows.name_of(key) or "").strip())
+        )
+
+    def _compile_author_fields(
+        self, p: layout.Page, a: dict[str, Any], key: str, who: str
+    ) -> list[list[Any]]:
+        got_fields = [
+            (k, v)
+            for k, v in sorted(a.items())
+            if v
+            and not k.startswith(("explanation_", "aegis_", "lgpig_"))
+            and k not in layout.AU_PARAS
+            and k not in layout.AU_SKIP
+        ]
+        fields: list[list[Any]] = []
+        for k, v in got_fields:
+            txt = self.rewrite_md_imgs(str(v))
+            e_ids = self.spots(layout.au_spot(p, key, who, k), inline_text=txt)
+            fields.append([str(layout.AU_LABEL.get(k) or k), txt, e_ids])
+        return fields
+
+    def _compile_author_paras(
+        self,
+        p: layout.Page,
+        a: dict[str, Any],
+        key: str,
+        who: str,
+        paired: list[str] | tuple[str, ...] = (),
+        role_k: str = "role",
+        role_raw: str | None = None,
+    ) -> list[dict[str, Any]]:
+        paras_raw = [
+            (k, a[k]) for k in layout.AU_PARAS if a.get(k) and str(a[k]).strip()
+        ]
+        if who == "LGpig":
+            for tk in ("lgpig_tier_explanation", "评级理由"):
+                if a.get(tk) and str(a[tk]).strip():
+                    paras_raw.insert(0, (tk, a[tk]))
+        is_paired = bool(paired and len(paired) == len(paras_raw))
+        paras: list[dict[str, Any]] = []
+        if is_paired:
+            role_e = self.spots(layout.au_spot(p, key, who, role_k))
+            for t, (k, one) in zip(paired, paras_raw):
+                md_s = self.rewrite_md_imgs(str(one))
+                paras.append(
+                    {
+                        "tag": self.rewrite_md_imgs(t),
+                        "te": role_e,
+                        "md": md_s,
+                        "e": self.spots(
+                            layout.au_spot(p, key, who, k), inline_text=md_s
+                        ),
+                    }
+                )
+        else:
+            for k, one in paras_raw:
+                md_s = self.rewrite_md_imgs(str(one))
+                paras.append(
+                    {
+                        "md": md_s,
+                        "e": self.spots(
+                            layout.au_spot(p, key, who, k), inline_text=md_s
+                        ),
+                    }
+                )
+        return paras
+
+    def _author_rows(
+        self, p: layout.Page, key: str, first: str | None = None
+    ) -> list[dict[str, Any]]:
+        rec = rows.facts().at(key) or {}
+        au = rows.authors_of(rec)
+        out: list[dict[str, Any]] = []
+        for who, label, tier_key, cls in sorted(
+            layout.AUTHORS, key=lambda x: x[0] != first
+        ):
+            a = au.get(who)
+            if not a:
+                continue
+            tier_k = (
+                tier_key if tier_key in a else ("评级" if "评级" in a else tier_key)
+            )
+            role_k = "role" if "role" in a else ("定位" if "定位" in a else "role")
+            tier = a.get(tier_k)
+            role_raw = a.get(role_k)
+            role = [
+                x.strip()
+                for x in (role_raw or "").split(markup.CELL_BREAK)
+                if x.strip()
+            ]
+            fields = self._compile_author_fields(p, a, key, who)
+            paras = self._compile_author_paras(p, a, key, who, role, role_k, role_raw)
+            paired = bool(paras and "tag" in paras[0])
+
+            tags_obj = None
+            if not paired and role:
+                role_items = [self.rewrite_md_imgs(t) for t in role]
+                tags_obj = {
+                    "items": role_items,
+                    "e": self.spots(
+                        layout.au_spot(p, key, who, role_k),
+                        inline_text=markup.CELL_BREAK.join(role_items),
+                    )
+                    if role_raw
+                    else None,
+                }
+
+            tier_obj = None
+            tier_long = None
+            if tier and len(tier) <= 4:
+                tier_obj = {
+                    "t": str(tier),
+                    "c": cls,
+                    "e": self.spots(
+                        layout.au_spot(p, key, who, tier_k), inline_text=str(tier)
+                    ),
+                }
+            elif tier:
+                t_md = self.rewrite_md_imgs(str(tier))
+                tier_long = {
+                    "md": t_md,
+                    "e": self.spots(
+                        layout.au_spot(p, key, who, tier_k), inline_text=t_md
+                    ),
+                }
+
+            if not (tier_obj or tier_long or tags_obj or fields or paras):
+                continue
+            row_obj: dict[str, Any] = {"w": who.lower(), "l": label}
+            if tier_obj:
+                row_obj["t"] = tier_obj
+            if tier_long:
+                row_obj["tl"] = tier_long
+            if tags_obj:
+                row_obj["tg"] = tags_obj
+            if fields:
+                row_obj["f"] = fields
+            if paras:
+                row_obj["p"] = paras
+            out.append(row_obj)
+        return out
+
+    def _compile_exotic_au_box(
+        self, p: layout.Page, key: str, au: dict[str, Any], with_label: bool
+    ) -> dict[str, Any] | None:
+        if not au:
+            return None
+        tier_k = (
+            "lgpig_tier"
+            if "lgpig_tier" in au
+            else ("评级" if "评级" in au else "lgpig_tier")
+        )
+        role_k = "role" if "role" in au else ("定位" if "定位" in au else "role")
+        tier_raw = au.get(tier_k) or ""
+        role_raw = au.get(role_k) or ""
+        role_list = [x.strip() for x in role_raw.split(markup.CELL_BREAK) if x.strip()]
+
+        pills: list[list[Any]] = []
+        if tier_raw:
+            t_mark = self.spots(layout.au_spot(p, key, "LGpig", tier_k))
+            for seg in tier_raw.split(markup.CELL_BREAK):
+                seg = seg.strip()
+                if seg:
+                    pills.append([self.rewrite_md_imgs(seg), t_mark])
+        f_row = self._compile_author_fields(p, au, key, "LGpig")
+        verdict = self._compile_author_paras(
+            p, au, key, "LGpig", role_list, role_k, role_raw
+        )
+        has_why = bool(verdict and "tag" in verdict[0])
+        if not pills and role_list and not has_why:
+            r_mark = self.spots(layout.au_spot(p, key, "LGpig", role_k))
+            for seg in role_list:
+                pills.append([self.rewrite_md_imgs(seg), r_mark])
+        if not (pills or f_row or verdict):
+            return None
+        box: dict[str, Any] = {}
+        if with_label:
+            box["lbl"] = 1
+        if pills:
+            box["pills"] = pills
+        if f_row:
+            box["f"] = f_row
+        if verdict:
+            box["p"] = verdict
+        return box
+
+    def _compile_stats(self, p: layout.Page, key: str) -> list[list[Any]]:
+        rec = rows.facts().at(key) or {}
+        if layout.kind(key) in ("plug", "exotic", "weapon", "armor"):
+            return []
+        out: list[list[Any]] = []
+        cost = (rec.get("plug") or {}).get("energyCost")
+        if cost is None and p.zh(key).get("费用"):
+            md = self.rewrite_md_imgs(str(p.zh(key)["费用"]))
+            e_ids = self.spots(p.spot(key, "i18n/zh-CN/费用", "费用"), inline_text=md)
+            out.append(["cost_md", md, e_ids])
+        elif cost is not None:
+            out.append(
+                ["cost", "碎片消耗" if layout.kind(key) == "fragment" else "费用", cost]
+            )
+        if rec.get("onSets"):
+            got = rows.set_count(key)
+            if got:
+                out.append(["set", got])
+        if rec.get("site_superTier"):
+            out.append(["super", rec["site_superTier"]])
+        if rec.get("site_cooldownSeconds") is not None:
+            pvp = rec.get("site_cooldownSecondsPvp")
+            out.append(
+                [
+                    "cd",
+                    str(rec["site_cooldownSeconds"]),
+                    str(pvp) if pvp is not None else None,
+                ]
+            )
+        if rec.get("site_recoveryMultiplier") is not None:
+            out.append(["rec", str(rec["site_recoveryMultiplier"])])
+        attributes = p.zh(key).get("属性变化")
+        if attributes:
+            md = self.rewrite_md_imgs(str(attributes))
+            e_ids = self.spots(
+                p.spot(key, "i18n/zh-CN/属性变化", "属性变化"), inline_text=md
+            )
+            out.append(["attr", md, e_ids])
+        for s in rec.get("investmentStats") or ():
+            name = rows.zh(rows.facts().stats.get(str(s["statTypeHash"])) or {}).get(
+                "name", ""
+            )
+            if name == "星相能量容量":
+                out.append(["slots", int(s["value"])])
+            elif not attributes and name and "消耗" not in name and s["value"]:
+                out.append(["stat", name, int(s["value"])])
+        return out
+
+    def _compile_members(self, p: layout.Page, key: str) -> list[list[Any]]:
+        got = [str(m) for m in (rows.facts().at(key) or {}).get("members") or ()]
+        return [[self.icon_for_key(p, m, sized=True), self.name_md(m)] for m in got]
+
+    def _compile_member_text(self, p: layout.Page, key: str) -> list[list[Any]]:
+        rec = rows.facts().at(key) or {}
+        if not rows.combo(rec) or p.page not in rows.BODY:
+            return []
+        own = set(rows.heads(p.page))
+        out: list[list[Any]] = []
+        seen: set[str] = set()
+        for m in (rec.get("members") or ())[1:]:
+            got = rows.zh(rows.facts().at(str(m))).get("realgame_details", "").strip()
+            if got and str(m) not in own and got not in seen:
+                seen.add(got)
+                md = self.rewrite_md_imgs(got)
+                e_ids = self.spots(
+                    p.spot(str(m), "i18n/zh-CN/realgame_details", "说明"),
+                    inline_text=md,
+                )
+                out.append([md, e_ids])
+        return out
+
+    def _compile_subs(
+        self, p: layout.Page, key: str, include_enh_wt: bool = True
+    ) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        if include_enh_wt:
+            for i, e in enumerate((rows.facts().at(key) or {}).get("enhanced") or []):
+                by_list = [
+                    [
+                        self.icon_for_key(p, str(b), sized=True),
+                        layout.elem_token(str(b)),
+                        self.name_md(str(b)),
+                    ]
+                    for b in e["by"]
+                ]
+                md = self.rewrite_md_imgs(str(e["realgame_details"]))
+                e_ids = self.spots(
+                    p.spot(key, "enhanced/%d/realgame_details" % i, "星相强化"),
+                    inline_text=md,
+                )
+                out.append(
+                    {
+                        "t": "enh",
+                        "dn": "%s（%s）"
+                        % (p.name(key), "、".join(p.name(str(b)) for b in e["by"])),
+                        "by": by_list,
+                        "md": md,
+                        "e": e_ids,
+                    }
+                )
+            names = rows.type_names()
+            for i, w in enumerate(
+                (rows.facts().at(key) or {}).get("weaponTypes") or []
+            ):
+                who = "、".join(names.get(t, str(t)) for t in w["itemSubType"])
+                md = self.rewrite_md_imgs(str(w["realgame_details"]))
+                e_ids = self.spots(
+                    p.spot(
+                        key,
+                        "weaponTypes/%d/realgame_details" % i,
+                        "%s 上的说明" % who,
+                    ),
+                    inline_text=md,
+                )
+                out.append(
+                    {
+                        "t": "wt",
+                        "dn": "%s（%s）" % (p.name(key), who),
+                        "who": who,
+                        "md": md,
+                        "e": e_ids,
+                    }
+                )
+        for k in rows.subs_of(p.page, key):
+            z = p.zh(k)
+            if not z.get("site_when"):
+                markup.die("组合 %s 画成子行却没写 site_when" % k)
+            mem = [str(m) for m in (rows.facts().at(k) or {}).get("members") or ()][1:]
+            wh = self.rewrite_md_imgs(str(z["site_when"]))
+            we = self.spots(
+                p.spot(k, "i18n/zh-CN/site_when", "子行标题"), inline_text=wh
+            )
+            md = self.rewrite_md_imgs(str(z.get("realgame_details", "")))
+            e_ids = (
+                self.spots(
+                    p.spot(k, "i18n/zh-CN/realgame_details", "说明"), inline_text=md
+                )
+                if md
+                else None
+            )
+            mtxt = self._compile_member_text(p, k)
+            cb_obj: dict[str, Any] = {
+                "t": "cb",
+                "dn": p.name(k),
+                "wh": wh,
+                "we": we,
+                "mem": [
+                    [self.icon_for_key(p, m, sized=True), self.name_md(m)] for m in mem
+                ],
+                "md": md,
+                "e": e_ids,
+            }
+            if mtxt:
+                cb_obj["mtxt"] = mtxt
+            out.append(cb_obj)
+        return out
+
+    def _compile_perk_chips(self, p: layout.Page, key: str) -> dict[str, Any] | None:
+        got = rows.exotic_perks(key)
+        picked = {n for group in got.picks for n in group}
+        fix = [
+            [
+                self.icon_for_key(p, got.icons[n], sized=True),
+                markup.strip_pua(n),
+            ]
+            for n in got.names
+            if n not in picked
+        ]
+        picks = [
+            [
+                [
+                    self.icon_for_key(p, got.icons[n], sized=True),
+                    markup.strip_pua(n),
+                ]
+                for n in group
+            ]
+            for group in got.picks
+        ]
+        if not fix and not picks:
+            return None
+        res: dict[str, Any] = {}
+        if fix:
+            res["fix"] = fix
+        if picks:
+            res["picks"] = picks
+        return res
+
+    def _compile_catalyst_meta(self, key: str) -> list[str | None] | None:
+        ci = ((rows.facts().at(key) or {}).get("derived") or {}).get("catalystInfo")
+        if not ci:
+            return None
+        src = ci.get("source")
+        prog = ci.get("progress")
+        if not src and not prog:
+            return None
+        return [src, prog]
+
+    def compile_weapon(
+        self, p: layout.Page, key: str, rank: int, author: str
+    ) -> dict[str, Any]:
+        """编译单条 r-weapon 记录，字段语义与 render.rec_weapon() 100% 同源。"""
+        rec = rows.facts().at(key) or {}
+        au_all = rows.authors_of(rec)
+        A, L = au_all.get("Aegis") or {}, au_all.get("LGpig") or {}
+        d = rec.get("derived") or {}
+        arch = d.get("archetype")
+        frame = p.name(str(arch)) if arch else ""
+        rate = (
+            ((rows.facts().at(str(arch)) or {}).get("derived") or {})
+            .get("rate", {})
+            .get(str(rec.get("itemSubType")))
+            if arch
+            else None
+        )
+        el = rows.ELEMENT.get(rec.get("defaultDamageType") or 0)
+        ammo = rows.stat_of(rec, rows.AMMO_GEN)
+        gun_ico = self.icon_for_key(p, key)
+
+        mini: list[dict[str, Any]] = []
+        if el:
+            el_ico = self.add_icon(
+                layout.stem(icons_mod.ELEM[rec["defaultDamageType"]])
+            )
+            mini.append({"i": el_ico, "c": el[0], "t": el[1]})
+        if rate:
+            mini.append({"k": "射速", "v": str(rate)})
+        if ammo is not None:
+            mini.append({"k": "弹药生成", "v": str(ammo)})
+        if d.get("season"):
+            mini.append({"k": "赛季", "v": str(d["season"])})
+
+        facts_rows: list[list[Any]] = []
+        if frame:
+            short = frame
+            for tail in ("框架", "热量武器"):
+                if short.endswith(tail) and len(short) > len(tail):
+                    short = short[: -len(tail)]
+            facts_rows.append(
+                ["框架", {"i": self.icon_for_key(p, str(arch)), "t": short}]
+            )
+        if d.get("breakerType"):
+            facts_rows.append(
+                [
+                    "勇士",
+                    {
+                        "i": self.add_icon(rows.champ_path(d["breakerType"])),
+                        "t": layout.BREAKER_SHORT[d["breakerType"]],
+                    },
+                ]
+            )
+        src = A.get("aegis_source") or L.get("lgpig_source")
+        if src:
+            src_md = self.rewrite_md_imgs(str(src))
+            src_e = self.spots(
+                layout.au_spot(p, key, "Aegis", "aegis_source")
+                if A.get("aegis_source")
+                else layout.au_spot(p, key, "LGpig", "lgpig_source"),
+                inline_text=src_md,
+            )
+            facts_rows.append(["来源", {"md": src_md, "e": src_e}])
+
+        slots: list[dict[str, Any]] = []
+        for _, field in layout.SLOTS:
+            a, l_ = layout.picks(A.get(field)), layout.picks(L.get(field))
+            mark = dict(l_)
+            mark.update(dict(a))
+            order = [n for n, _ in a] + [n for n, _ in l_ if n not in dict(a)]
+            la, ll = {n for n, _ in a}, {n for n, _ in l_}
+            slot_items: list[list[Any]] = []
+            for n in order:
+                got = rows.resolve.perk_key(rows.facts(), [key], n)
+                if got is None:
+                    slot_items.append([n])
+                else:
+                    path = next(
+                        (rows.icon_file(h) for h in got if rows.icon_file(h)), None
+                    )
+                    p_ico = self.add_icon(path) if path else None
+                    p_idx = self.add_plug(n, p_ico)
+                    by = "al" if n in la and n in ll else "a" if n in la else "l"
+                    slot_items.append([p_idx, 1 if mark[n] else 0, by])
+            slot_e = self.spots(
+                layout.au_spot(p, key, "Aegis", field) if field in A else None,
+                layout.au_spot(p, key, "LGpig", field) if field in L else None,
+            )
+            slot_obj: dict[str, Any] = {"p": slot_items}
+            if slot_e:
+                slot_obj["e"] = slot_e
+            slots.append(slot_obj)
+
+        mws = [
+            x.strip()
+            for x in (A.get("masterwork") or "")
+            .replace("\n", markup.CELL_BREAK)
+            .split(markup.CELL_BREAK)
+            if x.strip()
+        ]
+        mw_items: list[list[Any]] = []
+        for mw in mws:
+            mwp = layout.masterwork_plug(key, mw)
+            if mwp:
+                mw_ico = self.icon_for_key(p, mwp)
+                mw_name = p.name(mwp).split("：", 1)[1]
+                mw_items.append([mw_ico, mw_name])
+            else:
+                mw_items.append([None, mw])
+        mw_e = (
+            self.spots(layout.au_spot(p, key, "Aegis", "masterwork"))
+            if "masterwork" in A
+            else None
+        )
+        mw_obj: dict[str, Any] = {"mw": mw_items}
+        if mw_e:
+            mw_obj["e"] = mw_e
+        slots.append(mw_obj)
+
+        au_rows = self._author_rows(p, key, author)
+        n_au = len(au_rows)
+        au_cls = " has-au has-au2" if n_au >= 2 else (" has-au" if n_au == 1 else "")
+
+        pri_tier = (
+            A.get("aegis_tier") if author == "Aegis" else L.get("lgpig_tier")
+        ) or ""
+        pri_tier_s = markup.text_of(markup.inline(pri_tier)).strip()
+        base_tier = re.sub(r"[（(][^）)]*[）)]", "", pri_tier_s).strip()
+        t_cls = "by-a" if author == "Aegis" else "by-l"
+        rank_obj: dict[str, Any] = {"n": rank}
+        if base_tier and len(base_tier) <= 4:
+            rank_obj["t"] = base_tier
+            rank_obj["tc"] = t_cls
+
+        attrs: dict[str, list[str]] = {}
+        if base_tier and len(base_tier) <= 4:
+            attrs["tier"] = [base_tier]
+        if el:
+            attrs["elem"] = [el[1]]
+        if d.get("breakerType"):
+            attrs["champ"] = [layout.BREAKER_SHORT[d["breakerType"]]]
+        attrs["both"] = ["双推" if (A and L) else "单评"]
+
+        id_obj: dict[str, Any] = {
+            "i": gun_ico,
+            "nm": self.title_md(p, key),
+            "mini": mini,
+        }
+        if key.isdigit():
+            id_obj["href"] = "../weapons/index.html?w=%s" % key
+
+        return {
+            "kind": "r-weapon",
+            "key": key,
+            "cls": "rec r-weapon" + au_cls,
+            "attrs": attrs,
+            "rank": rank_obj,
+            "id": id_obj,
+            "facts": facts_rows,
+            "slots": slots,
+            "au": au_rows,
+        }
+
+    def compile_plain(
+        self,
+        p: layout.Page,
+        key: str,
+        cols: list[str],
+        narrow: str,
+        fam: str,
+    ) -> dict[str, Any]:
+        z = p.zh(key)
+        field = (
+            "realgame_details"
+            if z.get("realgame_details") or not z.get("效果")
+            else "效果"
+        )
+        raw_body = markup.strip_pua(
+            z.get("realgame_details") or z.get("效果") or z.get("database_details", "")
+        )
+        body_md = self.rewrite_md_imgs(raw_body)
+        body_e = self.spots(
+            p.spot(key, "i18n/zh-CN/" + field, "说明"), inline_text=body_md
+        )
+        mem = self._compile_members(p, key)
+        mtxt = self._compile_member_text(p, key)
+        subs = self._compile_subs(p, key, include_enh_wt=True)
+
+        id_obj: dict[str, Any] = {
+            "i": self.icon_for_key(p, key, sized=True),
+            "nm": self.title_md(p, key),
+        }
+
+        if fam == "r-farm-exo":
+            au_rec = (rows.authors_of(rows.facts().at(key) or {}) or {}).get("LGpig") or {}
+            au_box = self._compile_exotic_au_box(p, key, au_rec, with_label=True)
+            attrs: dict[str, list[str]] = (
+                {"slot": ["永劫教派"]}
+                if z.get("itemTypeDisplayName") == "永劫教派模组"
+                else {}
+            )
+            obj: dict[str, Any] = {
+                "kind": "r-farm-plain",
+                "key": key,
+                "cls": "rec r-farm-exo",
+                "id": id_obj,
+                "body": [body_md, body_e],
+            }
+            if attrs:
+                obj["attrs"] = attrs
+            if mem:
+                obj["mem"] = mem
+            if mtxt:
+                obj["mtxt"] = mtxt
+            if subs:
+                obj["subs"] = subs
+            if au_box:
+                obj["au_box"] = au_box
+            return obj
+
+        au_rows = self._author_rows(p, key, "LGpig")
+        cls = "rec r-plain r-c%d%s%s" % (
+            len(cols),
+            narrow,
+            " has-au" if au_rows else "",
+        )
+        obj = {
+            "kind": "r-plain",
+            "key": key,
+            "cls": cls,
+            "id": id_obj,
+            "body": [body_md, body_e],
+        }
+        if mem:
+            obj["mem"] = mem
+        if mtxt:
+            obj["mtxt"] = mtxt
+        if subs:
+            obj["subs"] = subs
+        if "st" in cols:
+            obj["st"] = self._compile_stats(p, key)
+        if "src" in cols:
+            src_k = "site_source" if z.get("site_source") else "来源"
+            src_raw = z.get(src_k) or ""
+            src_md = self.rewrite_md_imgs(str(src_raw)) if src_raw else ""
+            src_e = (
+                self.spots(
+                    p.spot(key, "i18n/zh-CN/" + src_k, "来源"), inline_text=src_md
+                )
+                if src_raw
+                else None
+            )
+            obj["src"] = [src_md, src_e]
+        if au_rows:
+            obj["au"] = au_rows
+        return obj
+
+    def compile_exotic_farm(
+        self, p: layout.Page, key: str, rank: int
+    ) -> dict[str, Any]:
+        rec = rows.facts().at(key) or {}
+        z = p.zh(key)
+        au = (rows.authors_of(rec) or {}).get("LGpig") or {}
+        d = rec.get("derived") or {}
+        season = d.get("season")
+        el = rows.ELEMENT.get(rec.get("defaultDamageType") or 0)
+        is_armor = rec.get("itemType") == 2 or p.page == "exotic-armors"
+        href = (
+            (
+                "../weapons/index.html?s=armor&w=%s" % key
+                if is_armor
+                else "../weapons/index.html?w=%s" % key
+            )
+            if key.isdigit()
+            else None
+        )
+        gun_ico = self.icon_for_key(p, key, sized=True)
+        id_subs = [x for x in (z.get("itemTypeDisplayName"), "赛季 %s" % season if season else "") if x]
+        mini: list[dict[str, Any]] = []
+        if el and not is_armor:
+            mini.append(
+                {
+                    "i": self.add_icon(
+                        layout.stem(icons_mod.ELEM[rec["defaultDamageType"]])
+                    ),
+                    "c": el[0],
+                    "t": el[1],
+                }
+            )
+        if d.get("breakerType"):
+            mini.append(
+                {
+                    "i": self.add_icon(rows.champ_path(d["breakerType"])),
+                    "t": layout.BREAKER_SHORT[d["breakerType"]],
+                }
+            )
+        id_obj: dict[str, Any] = {
+            "i": gun_ico,
+            "nm": self.title_md(p, key),
+            "idx": rank,
+        }
+        if id_subs:
+            id_obj["subs"] = id_subs
+        if mini:
+            id_obj["mini"] = mini
+        if href:
+            id_obj["href"] = href
+
+        au_box = self._compile_exotic_au_box(p, key, au, with_label=False)
+        perk = (
+            self._compile_perk_chips(p, key) if layout.kind(key) == "exotic" else None
+        )
+
+        parts: list[list[Any]] = []
+        if layout.kind(key) == "exotic":
+            for k, t in rows.exotic_parts(key, z.get("realgame_details", "")):
+                md_s = self.rewrite_md_imgs(str(t))
+                e_ids = self.spots(
+                    p.spot(k, "i18n/zh-CN/realgame_details", "说明"), inline_text=md_s
+                )
+                parts.append([md_s, e_ids])
+        else:
+            field = (
+                "realgame_details"
+                if z.get("realgame_details") or not z.get("效果")
+                else "效果"
+            )
+            raw_t = markup.strip_pua(
+                z.get("realgame_details")
+                or z.get("效果")
+                or z.get("database_details", "")
+            )
+            if raw_t:
+                md_s = self.rewrite_md_imgs(raw_t)
+                e_ids = self.spots(
+                    p.spot(key, "i18n/zh-CN/" + field, "说明"), inline_text=md_s
+                )
+                parts.append([md_s, e_ids])
+
+        subs = self._compile_subs(p, key, include_enh_wt=False)
+        cat = self._compile_catalyst_meta(key)
+
+        tier_k = (
+            "lgpig_tier"
+            if "lgpig_tier" in au
+            else ("评级" if "评级" in au else "lgpig_tier")
+        )
+        role_k = "role" if "role" in au else ("定位" if "定位" in au else "role")
+        tiers, scenes, pairs = layout._farm_tiers_scenes(
+            au.get(tier_k) or "", au.get(role_k) or ""
+        )
+        attrs: dict[str, list[str]] = {}
+        if scenes:
+            attrs["scene"] = scenes
+        if is_armor:
+            slot = z.get("itemTypeDisplayName") or ""
+            if slot == "固有":
+                attrs["slot"] = ["职业金"]
+            elif key in ("796577360", "859709617", "2615220262"):
+                attrs["slot"] = [slot, "永劫教派"] if slot else ["永劫教派"]
+            elif slot:
+                attrs["slot"] = [slot]
+        else:
+            if tiers:
+                attrs["tier"] = tiers
+            if pairs:
+                attrs["pairs"] = pairs
+            if el:
+                attrs["elem"] = [el[1]]
+            if d.get("breakerType"):
+                attrs["champ"] = [layout.BREAKER_SHORT[d["breakerType"]]]
+
+        obj: dict[str, Any] = {
+            "kind": "r-farm-exo",
+            "key": key,
+            "cls": "rec r-farm-exo",
+            "id": id_obj,
+        }
+        if attrs:
+            obj["attrs"] = attrs
+        if au_box:
+            obj["au_box"] = au_box
+        if perk:
+            obj["perk"] = perk
+        if cat:
+            obj["cat"] = cat
+        if parts:
+            obj["parts"] = parts
+        if subs:
+            obj["subs"] = subs
+        return obj
+
+    def compile_exotic(self, p: layout.Page, key: str) -> dict[str, Any]:
+        rec = rows.facts().at(key) or {}
+        z = p.zh(key)
+        au = (rows.authors_of(rec) or {}).get("LGpig") or {}
+        d = rec.get("derived") or {}
+        season = d.get("season")
+        el = rows.ELEMENT.get(rec.get("defaultDamageType") or 0)
+        is_armor = rec.get("itemType") == 2 or p.page == "exotic-armor"
+        href = (
+            (
+                "../weapons/index.html?s=armor&w=%s" % key
+                if is_armor
+                else "../weapons/index.html?w=%s" % key
+            )
+            if key.isdigit()
+            else None
+        )
+        gun_ico = self.icon_for_key(p, key, sized=True)
+        id_subs = [x for x in (z.get("itemTypeDisplayName"), "赛季 %s" % season if season else "") if x]
+        mini: list[dict[str, Any]] = []
+        if el and not is_armor:
+            mini.append(
+                {
+                    "i": self.add_icon(
+                        layout.stem(icons_mod.ELEM[rec["defaultDamageType"]])
+                    ),
+                    "c": el[0],
+                    "t": el[1],
+                }
+            )
+        if d.get("breakerType"):
+            mini.append(
+                {
+                    "i": self.add_icon(rows.champ_path(d["breakerType"])),
+                    "t": layout.BREAKER_SHORT[d["breakerType"]],
+                }
+            )
+        id_obj: dict[str, Any] = {"i": gun_ico, "nm": self.title_md(p, key)}
+        if id_subs:
+            id_obj["subs"] = id_subs
+        if mini:
+            id_obj["mini"] = mini
+        if href:
+            id_obj["href"] = href
+
+        perk = self._compile_perk_chips(p, key)
+        parts: list[list[Any]] = []
+        for k, t in rows.exotic_parts(key, z.get("realgame_details", "")):
+            md_s = self.rewrite_md_imgs(str(t))
+            e_ids = self.spots(
+                p.spot(k, "i18n/zh-CN/realgame_details", "说明"), inline_text=md_s
+            )
+            parts.append([md_s, e_ids])
+        subs = self._compile_subs(p, key, include_enh_wt=False)
+        cat = self._compile_catalyst_meta(key)
+        au_box = self._compile_exotic_au_box(p, key, au, with_label=True)
+
+        tier_k = (
+            "lgpig_tier"
+            if "lgpig_tier" in au
+            else ("评级" if "评级" in au else "lgpig_tier")
+        )
+        role_k = "role" if "role" in au else ("定位" if "定位" in au else "role")
+        tiers, scenes, pairs = layout._farm_tiers_scenes(
+            au.get(tier_k) or "", au.get(role_k) or ""
+        )
+        attrs: dict[str, list[str]] = {}
+        if is_armor:
+            slot = z.get("itemTypeDisplayName") or ""
+            if slot == "固有":
+                attrs["slot"] = ["职业金"]
+            elif key in ("796577360", "859709617", "2615220262"):
+                attrs["slot"] = [slot, "永劫教派"] if slot else ["永劫教派"]
+            elif slot:
+                attrs["slot"] = [slot]
+            if scenes:
+                attrs["scene"] = scenes
+        else:
+            if scenes:
+                attrs["scene"] = scenes
+            if d.get("breakerType"):
+                attrs["champ"] = [layout.BREAKER_SHORT[d["breakerType"]]]
+            if tiers:
+                attrs["tier"] = tiers
+            if pairs:
+                attrs["pairs"] = pairs
+            if el:
+                attrs["elem"] = [el[1]]
+
+        obj: dict[str, Any] = {
+            "kind": "r-exotic",
+            "key": key,
+            "cls": "rec r-farm-exo",
+            "id": id_obj,
+        }
+        if attrs:
+            obj["attrs"] = attrs
+        if perk:
+            obj["perk"] = perk
+        if parts:
+            obj["parts"] = parts
+        if subs:
+            obj["subs"] = subs
+        if cat:
+            obj["cat"] = cat
+        if au_box:
+            obj["au_box"] = au_box
+        return obj
+
+    def compile_set_farm(self, p: layout.Page, key: str, rank: int) -> dict[str, Any]:
+        rec = rows.facts().at(key) or {}
+        z = p.zh(key)
+        au = (rows.authors_of(rec) or {}).get("LGpig") or {}
+        pieces = markup.text_of(layout.stats_of(p, key), collapse=True).strip()
+        id_obj: dict[str, Any] = {
+            "i": self.icon_for_key(p, key, sized=True),
+            "nm": self.title_md(p, key),
+            "idx": rank,
+        }
+        if pieces:
+            id_obj["piece"] = pieces
+
+        f_row = self._compile_author_fields(p, au, key, "LGpig")
+        verdict = self._compile_author_paras(p, au, key, "LGpig")
+        field = (
+            "realgame_details"
+            if z.get("realgame_details") or not z.get("效果")
+            else "效果"
+        )
+        raw_ef = markup.strip_pua(
+            z.get("realgame_details") or z.get("效果") or z.get("database_details", "")
+        )
+        ef_md = self.rewrite_md_imgs(raw_ef)
+        ef_e = (
+            self.spots(
+                p.spot(key, "i18n/zh-CN/" + field, "说明"), inline_text=ef_md
+            )
+            if raw_ef
+            else None
+        )
+
+        obj: dict[str, Any] = {
+            "kind": "r-farm-set",
+            "key": key,
+            "cls": "rec r-farm-set",
+            "id": id_obj,
+        }
+        if pieces:
+            obj["attrs"] = {"pieces": [pieces]}
+        if f_row:
+            obj["f"] = f_row
+        if verdict:
+            obj["p"] = verdict
+        if ef_md:
+            obj["ef"] = [ef_md, ef_e]
+        return obj
+
+    def _compile_spirit(self, p: layout.Page, key: str) -> dict[str, Any]:
+        md_s = self.rewrite_md_imgs(str(p.zh(key).get("realgame_details", "")))
+        e_ids = (
+            self.spots(
+                p.spot(key, "i18n/zh-CN/realgame_details", "说明"), inline_text=md_s
+            )
+            if md_s
+            else None
+        )
+        return {
+            "k": key,
+            "i": self.icon_for_key(p, key, sized=True),
+            "nm": self.title_md(p, key),
+            "md": md_s,
+            "e": e_ids,
+        }
+
+    def compile_class_items(
+        self, p: layout.Page, keys: list[str]
+    ) -> dict[str, Any]:
+        cols: dict[str, tuple[list[str], list[str]]] = {}
+        for k in keys:
+            got = (rows.facts().at(k) or {}).get("site_perkColumns")
+            if not got:
+                markup.die("%s 没有 site_perkColumns，两栏画不出来" % k)
+            cols[k] = ([str(x) for x in got[0]], [str(x) for x in got[1]])
+        shared = [set.intersection(*[set(cols[k][i]) for k in keys]) for i in (0, 1)]
+
+        def make_grp(
+            hdr: dict[str, Any], left: list[str], right: list[str]
+        ) -> dict[str, Any]:
+            items: list[dict[str, Any]] = []
+            for i in range(max(len(left), len(right))):
+                l_obj = self._compile_spirit(p, left[i]) if i < len(left) else None
+                r_obj = self._compile_spirit(p, right[i]) if i < len(right) else None
+                items.append(
+                    {
+                        "kind": "sp-row",
+                        "key": (l_obj["k"] if l_obj else (r_obj["k"] if r_obj else "")),
+                        "cls": "sp-row rec",
+                        "attrs": {"slot": ["职业金"]},
+                        "l": l_obj,
+                        "r": r_obj,
+                    }
+                )
+            return {"wrap": "ci", "hdr": hdr, "items": items}
+
+        groups_out = [
+            make_grp(
+                {
+                    "icons": [self.icon_for_key(p, k, sized=True) for k in keys],
+                    "dim": "三件职业物品都能开出",
+                },
+                [h for h in cols[keys[0]][0] if h in shared[0]],
+                [h for h in cols[keys[0]][1] if h in shared[1]],
+            )
+        ]
+        for k in keys:
+            groups_out.append(
+                make_grp(
+                    {
+                        "icons": [self.icon_for_key(p, k, sized=True)],
+                        "exo": self.name_md(k),
+                        "dim": p.zh(k).get("itemTypeDisplayName", ""),
+                    },
+                    [h for h in cols[k][0] if h not in shared[0]],
+                    [h for h in cols[k][1] if h not in shared[1]],
+                )
+            )
+        return {"head": None, "groups": groups_out, "keys": list(keys)}
+
+    def compile_matrix(
+        self, p: layout.Page, section: str
+    ) -> list[dict[str, Any]]:
+        got = rows.matrix(p.page)
+        out: list[dict[str, Any]] = []
+        for sec in got or ():
+            if sec["节"] != section:
+                continue
+            cols = [
+                [
+                    self.add_icon(c["图"], sized=True) if c.get("图") else None,
+                    c["名"],
+                ]
+                for c in sec["列"]
+            ]
+            mx_rows: list[dict[str, Any]] = []
+            for rk, cells in sec["行"].items():
+                p.matrix_rows.add(rk)
+                mx_rows.append(
+                    {
+                        "kind": "mx-row",
+                        "key": rk,
+                        "cls": "mx-row rec",
+                        "id": {
+                            "i": self.icon_for_key(p, rk, sized=True),
+                            "nm": self.name_md(rk),
+                        },
+                        "cells": [
+                            [self.icon_for_key(p, c, sized=True), self.name_md(c)]
+                            for c in cells
+                        ],
+                    }
+                )
+            out.append({"cols": cols, "rows": mx_rows})
+        return out
+
+    def compile_section_blocks(
+        self,
+        p: layout.Page,
+        groups: list[tuple[str | None, list[str]]],
+        section: str = "",
+        author: str = "Aegis",
+    ) -> dict[str, Any] | None:
+        keys = [k for _, ks in groups for k in ks]
+        if not keys:
+            return None
+        if all(layout.is_class_item(k) for k in keys):
+            return self.compile_class_items(p, keys)
+
+        mx_list = self.compile_matrix(p, section) if rows.matrix(p.page) else []
+
+        kinds = {layout.kind(k) for k in keys}
+        main_kind = max(
+            kinds, key=lambda k: sum(1 for x in keys if layout.kind(x) == k)
+        )
+        is_farm_exo = p.page in ("exotic-weapons", "exotic-armors")
+        is_farm_set = p.page == "farming-sets"
+        fam = (
+            "r-farm-exo"
+            if is_farm_exo
+            or main_kind == "exotic"
+            or p.page in ("exotic-weapon", "exotic-armor")
+            else "r-farm-set"
+            if is_farm_set
+            else "r-weapon"
+            if main_kind == "weapon"
+            else "r-plain"
+        )
+        cols: list[str] = []
+        narrow = ""
+        if fam == "r-plain":
+            vals = [markup.text_of(layout.stats_of(p, k)) for k in keys]
+            if any(vals):
+                cols.append("st")
+                narrow = " r-narrow" if max(len(v) for v in vals) <= 10 else ""
+            if any(
+                p.zh(k).get("site_source") or p.zh(k).get("来源") for k in keys
+            ):
+                cols.append("src")
+            heads = layout.HEADS[fam] + [
+                (("c", "数值") if c == "st" else ("c", "来源")) for c in cols
+            ]
+            head_spec: list[Any] = [
+                "r-plain r-c%d%s" % (len(cols), narrow),
+                [list(pair) for pair in heads],
+            ]
+        else:
+            heads = layout.HEADS[fam]
+            if p.page in ("exotic-weapon", "exotic-armor"):
+                heads = [("c", "异域装备"), ("l", "异域特性 · 机制详解 · 作者评价")]
+            head_spec = [fam, [list(pair) for pair in heads]]
+
+        out_groups: list[dict[str, Any]] = []
+        for label, ks in groups:
+            items_list: list[dict[str, Any]] = []
+            for i, k in enumerate(ks, 1):
+                if k in p.matrix_rows:
+                    continue
+                kd = layout.kind(k)
+                if is_farm_exo:
+                    items_list.append(self.compile_exotic_farm(p, k, i))
+                elif is_farm_set:
+                    items_list.append(self.compile_set_farm(p, k, i))
+                elif kd == "exotic":
+                    items_list.append(self.compile_exotic(p, k))
+                elif kd == "weapon":
+                    items_list.append(self.compile_weapon(p, k, i, author))
+                else:
+                    items_list.append(self.compile_plain(p, k, cols, narrow, fam))
+            out_groups.append(
+                {
+                    "l": self.rewrite_md_imgs(label) if label else None,
+                    "items": items_list,
+                }
+            )
+
+        res: dict[str, Any] = {"head": head_spec, "groups": out_groups}
+        if mx_list:
+            res["mx"] = mx_list
+        return res
+
+    def finalize(self, pages: dict[str, Any]) -> tuple[bytes, str]:
+        used_recs = {row[0] for row in self.origins.rows}
+        recs_out = {r: h for r, h in self.origins.recs.items() if r in used_recs}
+        rids = list(recs_out.keys())
+        rid_at = {r: i for i, r in enumerate(rids)}
+        key_names: dict[str, str] = {}
+        for page in pages.values():
+            for sec in page.get("secs") or ():
+                for grp in sec.get("groups") or ():
+                    for it in grp.get("items") or ():
+                        if it.get("kind") == "sp-row":
+                            for side in (it.get("l"), it.get("r")):
+                                if side and side.get("k") and side.get("k") not in key_names:
+                                    key_names[side["k"]] = _plain_inline(side.get("nm") or "")
+                        else:
+                            k = it.get("key")
+                            nm = item_display_name(it)
+                            if k and nm and k not in key_names:
+                                key_names[k] = nm
+        lbls: list[str] = []
+        lbl_at: dict[str, int] = {}
+        e_compact: list[list[Any]] = []
+        for idx, (rid, path, before, label) in enumerate(self.origins.rows):
+            b_val = None if idx in self._e_inline_before else before
+            bare = rid.split("/", 1)[1]
+            nm = key_names.get(bare, "")
+            pref = nm + " · "
+            lbl_val: int | str = label
+            if nm and label.startswith(pref):
+                suf = label[len(pref) :]
+                if suf not in lbl_at:
+                    lbl_at[suf] = len(lbls)
+                    lbls.append(suf)
+                lbl_val = lbl_at[suf]
+            e_compact.append([rid_at[rid], self._add_path(path), b_val, lbl_val])
+        body: dict[str, Any] = {
+            "icons": self.icons,
+            "plugs": self.plugs,
+            "paths": self.paths,
+            "lbls": lbls,
+            "recs": recs_out,
+            "e": e_compact,
+            "pages": pages,
+        }
+        raw = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode(
+            "utf-8"
+        )
+        ver = hashlib.md5(raw).hexdigest()[:8]
+        final = json.dumps(
+            {"v": ver, **body}, ensure_ascii=False, separators=(",", ":")
+        ).encode("utf-8")
+        gz = gzip.compress(final, compresslevel=9, mtime=0)
+        return gz, ver
+
+
+def write_pack(slug: str, gz_bytes: bytes) -> str:
+    os.makedirs(REC_DIR, exist_ok=True)
+    path = pack_abs_path(slug)
+    with open(path, "wb") as f:
+        f.write(gz_bytes)
+    return path
+
+
+# ── 下游读取辅助（build-search.py / build-home.py / vocab.py / check_terms.py） ──
+
+
+def _strip_img_tokens(md: str) -> str:
+    return _IMG_TOKEN_RE.sub("", md) if "![i:" in md else md
+
+
+def _plain_inline(md: str) -> str:
+    if not md:
+        return ""
+    s = markup.inline(_strip_img_tokens(md).strip(), rich=True).replace(
+        markup.CELL_BREAK, " "
+    )
+    return markup.text_of(_BR_RE.sub(" ", s), collapse=True)
+
+
+def _plain_prose(md: str) -> str:
+    if not md:
+        return ""
+    parts: list[str] = []
+    for para in markup.top_split(md.replace(rows.PARA, "\n\n"), "\n\n"):
+        lines = [
+            x.strip()
+            for x in markup.top_split(para.replace(markup.CELL_BREAK, "\n"), "\n")
+            if x.strip()
+        ]
+        if not lines:
+            continue
+        if all(x.startswith("- ") for x in lines):
+            parts.extend(_plain_inline(x[2:]) for x in lines)
+        else:
+            parts.extend(_plain_inline(x) for x in lines)
+    return " ".join(p for p in parts if p)
+
+
+def _plain_au_box(box: dict[str, Any] | None) -> list[str]:
+    if not box:
+        return []
+    parts: list[str] = []
+    if box.get("lbl"):
+        parts.append("小棒猪")
+    for pill in box.get("pills") or ():
+        parts.append(_plain_inline(pill[0]))
+    for fk, fv, _ in box.get("f") or ():
+        fv_txt = _plain_inline(str(fv).replace(markup.CELL_BREAK, "、")).replace(
+            "、/", " / "
+        )
+        parts.append(str(fk) + fv_txt)
+    for p_item in box.get("p") or ():
+        if p_item.get("tag"):
+            parts.append(_plain_inline(p_item["tag"]))
+        md = p_item.get("md") or ""
+        parts.append(
+            " ".join(_plain_inline(seg) for seg in md.split(markup.CELL_BREAK))
+        )
+    return parts
+
+
+def _plain_sub(sub: dict[str, Any]) -> str:
+    parts: list[str] = []
+    t = sub.get("t")
+    if t == "enh":
+        parts.append(
+            "关联星相："
+            + " 或 ".join(_plain_inline(b[2]) for b in sub.get("by") or ())
+        )
+    elif t == "wt":
+        parts.append("在 %s 上" % sub.get("who", ""))
+    elif t == "cb":
+        parts.append(_plain_inline(sub.get("wh") or ""))
+        for _, nm in sub.get("mem") or ():
+            parts.append(_plain_inline(nm))
+    if sub.get("md"):
+        parts.append(_plain_prose(sub["md"]))
+    for m_md, _ in sub.get("mtxt") or ():
+        parts.append(_plain_prose(m_md))
+    return re.sub(r"\s+", " ", " ".join(p for p in parts if p)).strip()
+
+
+def item_display_name(item: dict[str, Any]) -> str:
+    if item.get("kind") == "sp-row":
+        side = item.get("l") or item.get("r") or {}
+        return _plain_inline(side.get("nm") or "")
+    id_obj = item.get("id") or {}
+    return _plain_inline(id_obj.get("nm") or "")
+
+
+def item_primary_icon(item: dict[str, Any], pack: dict[str, Any]) -> str:
+    if item.get("kind") == "sp-row":
+        side = item.get("l") or item.get("r") or {}
+        idx = side.get("i")
+    else:
+        id_obj = item.get("id") or {}
+        idx = id_obj.get("i")
+    icons = pack.get("icons") or ()
+    if isinstance(idx, int) and 0 <= idx < len(icons):
+        entry = icons[idx]
+        return entry[0] if isinstance(entry, list) else str(entry)
+    return ""
+
+
+def item_primary_grade(item: dict[str, Any]) -> str:
+    rank = item.get("rank") or {}
+    if rank.get("t"):
+        return str(rank["t"])
+    au_box = item.get("au_box") or {}
+    if au_box.get("pills"):
+        return _plain_inline(au_box["pills"][0][0])
+    for au in item.get("au") or ():
+        if au.get("t"):
+            return str(au["t"].get("t") or "")
+        if au.get("tl"):
+            return _plain_inline(au["tl"].get("md") or "")
+        if au.get("tg") and au["tg"].get("items"):
+            return _plain_inline(au["tg"]["items"][0])
+    return ""
+
+
+def item_plain_text(item: dict[str, Any], pack: dict[str, Any]) -> str:
+    """按与 build-search.py::text(article_html) 一致的文本顺序提取条目全文。"""
+    kind = item.get("kind")
+    parts: list[str] = []
+
+    if kind == "sp-row":
+        for side in (item.get("l"), item.get("r")):
+            if not side:
+                continue
+            parts.append(_plain_inline(side.get("nm") or ""))
+            parts.append(_plain_prose(side.get("md") or ""))
+        return re.sub(r"\s+", " ", " ".join(p for p in parts if p)).strip()
+
+    if kind == "mx-row":
+        parts.append(item_display_name(item))
+        for _, nm in item.get("cells") or ():
+            parts.append(_plain_inline(nm))
+        return re.sub(r"\s+", " ", " ".join(p for p in parts if p)).strip()
+
+    if kind == "r-weapon":
+        rank = item.get("rank") or {}
+        if rank.get("t"):
+            parts.append("%s#%s" % (rank["t"], rank["n"]))
+        elif rank.get("n") is not None:
+            parts.append(str(rank["n"]))
+        id_obj = item.get("id") or {}
+        nm = item_display_name(item)
+        if nm:
+            parts.append(nm)
+        for m in id_obj.get("mini") or ():
+            if "t" in m:
+                parts.append(str(m["t"]))
+            elif "k" in m:
+                parts.append("%s %s" % (m["k"], m["v"]))
+        for dt, dd in item.get("facts") or ():
+            parts.append(str(dt))
+            if isinstance(dd, dict):
+                if "md" in dd:
+                    parts.append(_plain_inline(dd["md"]))
+                elif "t" in dd:
+                    parts.append(str(dd["t"]))
+        plugs: list[Any] = pack.get("plugs") or []
+        for slot in item.get("slots") or ():
+            if "p" in slot:
+                for entry in slot["p"]:
+                    if len(entry) == 1:
+                        parts.append(str(entry[0]))
+                    else:
+                        p_idx = entry[0]
+                        if 0 <= p_idx < len(plugs):
+                            parts.append(str(plugs[p_idx][0]))
+            elif "mw" in slot:
+                for _, mw_name in slot["mw"]:
+                    parts.append(str(mw_name))
+        for au in item.get("au") or ():
+            lbl = str(au.get("l") or "")
+            if au.get("t"):
+                parts.append(lbl + str(au["t"].get("t") or ""))
+            else:
+                parts.append(lbl)
+            if au.get("tl"):
+                parts.append(_plain_inline(au["tl"].get("md") or ""))
+            if au.get("tg"):
+                for tg in au["tg"].get("items") or ():
+                    parts.append(_plain_inline(tg))
+            for fk, fv, _ in au.get("f") or ():
+                fv_txt = _plain_inline(
+                    str(fv).replace(markup.CELL_BREAK, "、")
+                ).replace("、/", " / ")
+                parts.append(str(fk) + fv_txt)
+            for p_item in au.get("p") or ():
+                if p_item.get("tag"):
+                    parts.append(_plain_inline(p_item["tag"]))
+                md = p_item.get("md") or ""
+                parts.append(
+                    " ".join(_plain_inline(seg) for seg in md.split(markup.CELL_BREAK))
+                )
+        return re.sub(r"\s+", " ", "".join(parts)).strip()
+
+    # r-plain / r-farm-plain / r-farm-exo / r-exotic / r-farm-set
+    id_obj = item.get("id") or {}
+    nm = item_display_name(item)
+    if nm:
+        parts.append(nm)
+    for s in id_obj.get("subs") or ():
+        parts.append(str(s))
+    if id_obj.get("idx") is not None:
+        parts.append("#%s" % id_obj["idx"])
+    if id_obj.get("piece"):
+        parts.append(str(id_obj["piece"]))
+    for m in id_obj.get("mini") or ():
+        if "t" in m:
+            parts.append(str(m["t"]))
+
+    if kind in ("r-farm-exo", "r-exotic"):
+        if kind == "r-farm-exo":
+            parts.extend(_plain_au_box(item.get("au_box")))
+        perk = item.get("perk") or {}
+        for _, pn in perk.get("fix") or ():
+            parts.append(str(pn))
+        for grp in perk.get("picks") or ():
+            parts.append("%d 选 1" % len(grp))
+            for _, pn in grp:
+                parts.append(str(pn))
+        if kind == "r-exotic":
+            for md_s, _ in item.get("parts") or ():
+                parts.append(_plain_prose(md_s))
+            for sub in item.get("subs") or ():
+                parts.append(_plain_sub(sub))
+        cat = item.get("cat")
+        if cat:
+            if cat[0]:
+                parts.append("催化来源 " + str(cat[0]))
+            if cat[1]:
+                parts.append("解锁进度 " + str(cat[1]))
+        if kind == "r-farm-exo":
+            if item.get("parts") or item.get("subs"):
+                parts.append("完整机制与催化剂说明")
+            for md_s, _ in item.get("parts") or ():
+                parts.append(_plain_prose(md_s))
+            for sub in item.get("subs") or ():
+                parts.append(_plain_sub(sub))
+        else:
+            parts.extend(_plain_au_box(item.get("au_box")))
+        return re.sub(r"\s+", " ", " ".join(p for p in parts if p)).strip()
+
+    if kind == "r-farm-set":
+        for fk, fv, _ in item.get("f") or ():
+            fv_txt = _plain_inline(
+                str(fv).replace(markup.CELL_BREAK, "、")
+            ).replace("、/", " / ")
+            parts.append(str(fk) + fv_txt)
+        for p_item in item.get("p") or ():
+            md = p_item.get("md") or ""
+            parts.append(
+                " ".join(_plain_inline(seg) for seg in md.split(markup.CELL_BREAK))
+            )
+        if item.get("ef"):
+            parts.append(_plain_prose(item["ef"][0]))
+        return re.sub(r"\s+", " ", " ".join(p for p in parts if p)).strip()
+
+    # r-plain / r-farm-plain
+    for _, m_nm in item.get("mem") or ():
+        parts.append(_plain_inline(m_nm))
+    if item.get("body"):
+        parts.append(_plain_prose(item["body"][0]))
+    for m_md, _ in item.get("mtxt") or ():
+        parts.append(_plain_prose(m_md))
+    for sub in item.get("subs") or ():
+        parts.append(_plain_sub(sub))
+    for st in item.get("st") or ():
+        sk = st[0]
+        if sk == "cost_md":
+            parts.append("费用 " + _plain_inline(st[1]))
+        elif sk == "cost":
+            parts.append("%s %s" % (st[1], st[2]))
+        elif sk == "set":
+            parts.append(str(st[1]))
+        elif sk == "super":
+            parts.append("T%s 级超能" % st[1])
+        elif sk == "cd":
+            parts.append(
+                "基础冷却 %s%s 秒"
+                % (st[1], " [%s]" % st[2] if st[2] is not None else "")
+            )
+        elif sk == "rec":
+            parts.append("回复倍率 %s×" % st[1])
+        elif sk == "attr":
+            parts.append(_plain_prose(st[1]))
+        elif sk == "slots":
+            parts.append("碎片槽")
+        elif sk == "stat":
+            parts.append("%s %+d" % (st[1], st[2]))
+    if item.get("src") and item["src"][0]:
+        parts.append(_plain_inline(item["src"][0]))
+    if item.get("au_box"):
+        parts.extend(_plain_au_box(item["au_box"]))
+    for au in item.get("au") or ():
+        lbl = str(au.get("l") or "")
+        parts.append(lbl + (str(au["t"].get("t") or "") if au.get("t") else ""))
+        if au.get("tl"):
+            parts.append(_plain_inline(au["tl"].get("md") or ""))
+        if au.get("tg"):
+            for tg in au["tg"].get("items") or ():
+                parts.append(_plain_inline(tg))
+        for fk, fv, _ in au.get("f") or ():
+            parts.append(str(fk) + _plain_inline(str(fv)))
+        for p_item in au.get("p") or ():
+            if p_item.get("tag"):
+                parts.append(_plain_inline(p_item["tag"]))
+            parts.append(_plain_inline(p_item.get("md") or ""))
+    return re.sub(r"\s+", " ", " ".join(p for p in parts if p)).strip()
+
+
+def iter_page_sections(pack: dict[str, Any], page_slug: str):
+    """按分节产出 (sec_id, sec_title, items_list)（含 mx-row 与普通条目）。"""
+    page = (pack.get("pages") or {}).get(page_slug) or {}
+    for sec in page.get("secs") or ():
+        items: list[dict[str, Any]] = []
+        for grp in sec.get("groups") or ():
+            items.extend(grp.get("items") or ())
+        for mx in sec.get("mx") or ():
+            items.extend(mx.get("rows") or ())
+        yield sec["id"], _plain_inline(sec.get("t") or ""), items
+
+
+def iter_search_rows(pack: dict[str, Any], page_slug: str):
+    """按 build-search.py::items_of() 精确一致的条目集合产出 (sec_id, sec_title, name, full)。"""
+    page = (pack.get("pages") or {}).get(page_slug) or {}
+    for sec in page.get("secs") or ():
+        sid = sec["id"]
+        stitle = _plain_inline(sec.get("t") or "")
+        articles: list[dict[str, Any]] = []
+        for grp in sec.get("groups") or ():
+            articles.extend(grp.get("items") or ())
+        if not articles:
+            continue
+        # 1. 主条目 (<article class="...rec...">)
+        for it in articles:
+            yield sid, stitle, item_display_name(it), item_plain_text(it, pack)
+        # 2. 子行 (<div class="r-sub-row" data-name="...">)
+        for it in articles:
+            for sub in it.get("subs") or ():
+                if sub.get("dn"):
+                    yield sid, stitle, str(sub["dn"]), _plain_sub(sub)
+
+
+def iter_dialect_strings(pack: dict[str, Any]):
+    """遍历 RecPack 中所有源稿方言串，产出 (loc, text) 供 check_terms.py 校验。"""
+    def emit(loc: str, txt: Any):
+        if txt:
+            s = _strip_img_tokens(str(txt))
+            if s:
+                yield loc, s
+
+    for slug, page in sorted((pack.get("pages") or {}).items()):
+        for sec in page.get("secs") or ():
+            sid = sec.get("id", "?")
+            yield from emit("%s#%s:title" % (slug, sid), sec.get("t"))
+            for bi, blk in enumerate(sec.get("intro") or ()):
+                kind = blk[0]
+                if kind == "p":
+                    yield from emit("%s#%s:intro[%d]" % (slug, sid, bi), blk[2])
+                elif kind == "ul":
+                    for li_i, it in enumerate(blk[2]):
+                        txt = it[1] if isinstance(it, list) else it
+                        yield from emit(
+                            "%s#%s:intro[%d][%d]" % (slug, sid, bi, li_i), txt
+                        )
+                elif kind == "dl":
+                    for di, pair in enumerate(blk[2]):
+                        yield from emit(
+                            "%s#%s:intro[%d].dt[%d]" % (slug, sid, bi, di), pair[1]
+                        )
+                        yield from emit(
+                            "%s#%s:intro[%d].dd[%d]" % (slug, sid, bi, di), pair[3]
+                        )
+            for mi, mx in enumerate(sec.get("mx") or ()):
+                for ri, row in enumerate(mx.get("rows") or ()):
+                    yield from emit(
+                        "%s#%s:mx[%d][%d].nm" % (slug, sid, mi, ri),
+                        (row.get("id") or {}).get("nm"),
+                    )
+                    for ci, cell in enumerate(row.get("cells") or ()):
+                        yield from emit(
+                            "%s#%s:mx[%d][%d].c[%d]" % (slug, sid, mi, ri, ci), cell[1]
+                        )
+            for gi, grp in enumerate(sec.get("groups") or ()):
+                yield from emit("%s#%s:grp[%d]" % (slug, sid, gi), grp.get("l"))
+                for ii, item in enumerate(grp.get("items") or []):
+                    key = item.get("key", str(ii))
+                    if item.get("kind") == "sp-row":
+                        for side_k in ("l", "r"):
+                            side = item.get(side_k)
+                            if side:
+                                yield from emit(
+                                    "%s#%s:%s.%s.nm" % (slug, sid, key, side_k),
+                                    side.get("nm"),
+                                )
+                                yield from emit(
+                                    "%s#%s:%s.%s.md" % (slug, sid, key, side_k),
+                                    side.get("md"),
+                                )
+                        continue
+                    id_obj = item.get("id") or {}
+                    yield from emit("%s#%s:%s.nm" % (slug, sid, key), id_obj.get("nm"))
+                    if item.get("body"):
+                        yield from emit(
+                            "%s#%s:%s.body" % (slug, sid, key), item["body"][0]
+                        )
+                    for m_i, m_row in enumerate(item.get("mem") or []):
+                        yield from emit(
+                            "%s#%s:%s.mem[%d]" % (slug, sid, key, m_i), m_row[1]
+                        )
+                    for mt_i, mt_row in enumerate(item.get("mtxt") or []):
+                        yield from emit(
+                            "%s#%s:%s.mtxt[%d]" % (slug, sid, key, mt_i), mt_row[0]
+                        )
+                    for pi, p_row in enumerate(item.get("parts") or []):
+                        yield from emit(
+                            "%s#%s:%s.parts[%d]" % (slug, sid, key, pi), p_row[0]
+                        )
+                    for sub_i, sub in enumerate(item.get("subs") or []):
+                        yield from emit(
+                            "%s#%s:%s.sub[%d].wh" % (slug, sid, key, sub_i),
+                            sub.get("wh"),
+                        )
+                        yield from emit(
+                            "%s#%s:%s.sub[%d].md" % (slug, sid, key, sub_i),
+                            sub.get("md"),
+                        )
+                        for m_i, mt_row in enumerate(sub.get("mtxt") or []):
+                            yield from emit(
+                                "%s#%s:%s.sub[%d].mtxt[%d]"
+                                % (slug, sid, key, sub_i, m_i),
+                                mt_row[0],
+                            )
+                    for st_i, st in enumerate(item.get("st") or []):
+                        if st[0] in ("cost_md", "attr"):
+                            yield from emit(
+                                "%s#%s:%s.st[%d]" % (slug, sid, key, st_i), st[1]
+                            )
+                    if item.get("src"):
+                        yield from emit(
+                            "%s#%s:%s.src" % (slug, sid, key), item["src"][0]
+                        )
+                    if item.get("ef"):
+                        yield from emit(
+                            "%s#%s:%s.ef" % (slug, sid, key), item["ef"][0]
+                        )
+                    for fi, f_row in enumerate(item.get("f") or []):
+                        yield from emit("%s#%s:%s.f[%d]" % (slug, sid, key, fi), f_row[1])
+                    for pi, p_item in enumerate(item.get("p") or []):
+                        yield from emit(
+                            "%s#%s:%s.p[%d].tag" % (slug, sid, key, pi),
+                            p_item.get("tag"),
+                        )
+                        yield from emit(
+                            "%s#%s:%s.p[%d]" % (slug, sid, key, pi), p_item.get("md")
+                        )
+                    au_box = item.get("au_box") or {}
+                    for pi, pill in enumerate(au_box.get("pills") or []):
+                        yield from emit(
+                            "%s#%s:%s.au_box.pill[%d]" % (slug, sid, key, pi), pill[0]
+                        )
+                    for fi, f_row in enumerate(au_box.get("f") or []):
+                        yield from emit(
+                            "%s#%s:%s.au_box.f[%d]" % (slug, sid, key, fi), f_row[1]
+                        )
+                    for pi, p_item in enumerate(au_box.get("p") or ()):
+                        yield from emit(
+                            "%s#%s:%s.au_box.p[%d].tag" % (slug, sid, key, pi),
+                            p_item.get("tag"),
+                        )
+                        yield from emit(
+                            "%s#%s:%s.au_box.p[%d]" % (slug, sid, key, pi),
+                            p_item.get("md"),
+                        )
+                    facts_list: list[Any] = item.get("facts") or []
+                    for fi, (_, dd) in enumerate(facts_list):
+                        if isinstance(dd, dict) and dd.get("md"):
+                            yield from emit(
+                                "%s#%s:%s.fact[%d]" % (slug, sid, key, fi), dd["md"]
+                            )
+                    for ai, au in enumerate(item.get("au") or ()):
+                        if au.get("tl") and au["tl"].get("md"):
+                            yield from emit(
+                                "%s#%s:%s.au[%d].tl" % (slug, sid, key, ai),
+                                au["tl"]["md"],
+                            )
+                        if au.get("tg"):
+                            for ti, tg in enumerate(au["tg"].get("items") or ()):
+                                yield from emit(
+                                    "%s#%s:%s.au[%d].tg[%d]" % (slug, sid, key, ai, ti),
+                                    tg,
+                                )
+                        for fi, (_, fv, _) in enumerate(au.get("f") or ()):
+                            yield from emit(
+                                "%s#%s:%s.au[%d].f[%d]" % (slug, sid, key, ai, fi), fv
+                            )
+                        for pi, p_item in enumerate(au.get("p") or ()):
+                            yield from emit(
+                                "%s#%s:%s.au[%d].p[%d].tag" % (slug, sid, key, ai, pi),
+                                p_item.get("tag"),
+                            )
+                            yield from emit(
+                                "%s#%s:%s.au[%d].p[%d]" % (slug, sid, key, ai, pi),
+                                p_item.get("md"),
+                            )

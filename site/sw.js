@@ -14,7 +14,8 @@ var KEEP_CACHES = {
   'starside-ico-v1': 1,
   'starside-meta-v1': 1,
   'starside-wpn-v1': 1,
-  'starside-builds-v1': 1
+  'starside-builds-v1': 1,
+  'starside-data-v1': 1
 };
 var SEMANTIC_SKIP = {
   'assets/icons/dust.webp': 1,

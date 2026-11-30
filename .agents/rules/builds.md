@@ -22,7 +22,7 @@ paths:
 
 全目录收拢为 **5 个薄 HTML 壳 + 分层 `.json.gz`（`Cache API` `starside-builds-v1`）+ 唯一 JS 卡片/详情渲染模块**：
 - 5 个 HTML 壳：`builds/index.html`、`builds/sets/index.html`、`builds/view/index.html`、`builds/new/index.html`、`builds/new/set/index.html`（均进入 `shell.pages()`；`builds/view/index.html` 作为模板壳由 `check_shell.py` 显式豁免搜索直链检查，单套/合集条目改由 `build-search.py` 读 `data/index/builds-catalog.json` 写出 `builds/view/index.html?id=<season>/<slug>`）。
-- 载荷与渲染模块：`builds/boot.js`（统一 `.json.gz` + `Cache API` 引导器，低版本/file:// 兜底 `.js`）、`builds/card.js` + `builds/card.css`（索引页、合集页与装备库共用卡片渲染）、`builds/render.js`（统一详情页 DOM 渲染、SVG sprite、DIM URL 拼装与 `toMarkdown()`，不写入 `source.js`）、`builds/likes.js`（独立点赞脚本）。
+- 载荷与渲染模块：`builds/boot.js`（统一 `.json.gz` + `Cache API` 引导器，低版本/file:// 兜底 `.js`）、`builds/card.js` + `builds/card.css`（索引页、合集页与装备库共用卡片渲染）、`builds/render.js`（统一详情页 DOM 渲染、SVG sprite、DIM URL 拼装与 `toMarkdown()`，不写入 `source.js`）、`builds/likes.js`（独立点赞脚本）。`builds/view/index.html` 单 `<script defer>` 加载构建期由 `convert-build.py` 合并产出的 `builds/view.bundle.js`（含 `boot`/`tip`/`set`/`likes`/`render` 五个脚本）。
 - 赛季走目录：`references/builds/s29-凯旋纪念碑/` 里的配装编进 `builds/shards/s29.json.gz`，访问统一走 `builds/view/index.html?id=s29/<slug>`（旧静态链接 `/builds/s29/<slug>/index.html` 经 `site/404.html` 同步重定向并保留 `#set-N`）。`builds/view/index.html` 在 `<main>` 后紧邻 3 行同步内联脚本按赛季映射表挂接 `data-src`/`data-kind="build"`/`data-url`，保持 `shell.EDIT` 与 `admin/edit.js` 零改动。
 - 当前赛季只有 `shell.SEASON` 一处定义：只有这一季进 `builds/catalog.json.gz`（及中间态 `data/index/builds-catalog.json`）、索引页与全站搜索；旧赛季照常打进各自 `builds/shards/<season>.json.gz`，手里已有链接的人仍打得开。换季改那一个字符串。
 

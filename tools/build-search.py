@@ -31,6 +31,8 @@ unpack() 把它展开回每条带齐 u a l n x 的记录，匹配与渲染只认
 """
 
 import argparse
+import gzip
+import hashlib
 import html as htmllib
 import json
 import os
@@ -39,10 +41,13 @@ import re
 import markup
 import pagedex
 import pinyin
+import recpack
 import rows as rows_mod
 import shell
 
 OUT = os.path.join(shell.SITE, "assets", "search.js")
+OUT_GZ = os.path.join(shell.SITE, "assets", "search.json.gz")
+HERO_SEARCH_TAG = re.compile(r'<div class="hero-search"(?: data-search-ver="[^"]*")?>')
 
 # 带 id 的分节即一个跳转落点。嵌在里面的 section（护甲套装页的 .bonus）没有 id，
 # 所以按「有 id 的 section 起始标签」切块是安全的。
@@ -222,6 +227,28 @@ def scan(url):
     title = title_of(url, src)
     desc = markup.must(DESC.search(src), "%s 没有 description" % url).group(1)
 
+    rp = recpack.detect_pack(src)
+    if rp:
+        pack_path = recpack.resolve_pack_path(os.path.join(shell.SITE, url), rp[0])
+        pack = recpack.load_pack(pack_path)
+        seen = english(url)
+        rows = []
+        for anchor, sect, name, full in recpack.iter_search_rows(pack, rp[1]):
+            en = seen.get(name)
+            rows.append(
+                {
+                    "u": url,
+                    "a": anchor,
+                    "l": sect,
+                    "n": name,
+                    "x": "%s %s" % (full, en) if en else full,
+                }
+            )
+        page = {"u": url, "t": title, "d": desc}
+        if not has_search(url, src):
+            page["ns"] = 1
+        return page, rows
+
     cuts = [(m.start(), m.group(1)) for m in SECTION.finditer(src)]
     if not cuts:
         markup.die("%s 一个带 id 的分节都没有，链过去落不到位置" % url)
@@ -342,16 +369,35 @@ def main() -> int:
     body = "window.starsideIndex = [\n%s\n];\n" % ",\n".join(out)
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(body)
+    raw_data = ("[" + ",".join(out) + "]").encode("utf-8")
+    ver = hashlib.md5(raw_data).hexdigest()[:8]
+    gz_payload = ('{"v":"%s","data":' % ver).encode("utf-8") + raw_data + b"}"
+    gz_bytes = gzip.compress(gz_payload, compresslevel=9, mtime=0)
+    with open(OUT_GZ, "wb") as f:
+        f.write(gz_bytes)
+    home_path = os.path.join(shell.SITE, shell.HOME)
+    if os.path.isfile(home_path):
+        with open(home_path, encoding="utf-8") as f:
+            home_html = f.read()
+        updated, hits = HERO_SEARCH_TAG.subn(
+            '<div class="hero-search" data-search-ver="%s">' % ver, home_html, count=1
+        )
+        if hits != 1:
+            markup.die("site/index.html 找不到唯一的 .hero-search 容器")
+        if updated != home_html:
+            with open(home_path, "w", encoding="utf-8") as f:
+                f.write(updated)
     py = pinyin.emit()
     names, ens = pinyin.item_catalog()
     print(
-        "assets/search.js —— %.1f KB，%d 个页面 %d 个条目"
-        % (len(body.encode()) / 1024, page_count, total)
+        "assets/search.js —— %.1f KB（search.json.gz %.1f KB，v=%s），%d 个页面 %d 个条目"
+        % (len(body.encode()) / 1024, len(gz_bytes) / 1024, ver, page_count, total)
     )
     print(
-        "assets/pinyin.js —— %.1f KB，%d 个物品名 %d 个汉字 %d 个英文名"
+        "assets/pinyin.js —— %.1f KB（pinyin-dict.json.gz %.1f KB），%d 个物品名 %d 个汉字 %d 个英文名"
         % (
             len(py.encode()) / 1024,
+            os.path.getsize(pinyin.OUT_DICT) / 1024,
             len(names),
             len(pinyin.dict_chars()),
             sum(1 for e in ens if e),

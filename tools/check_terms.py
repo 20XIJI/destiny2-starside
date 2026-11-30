@@ -23,6 +23,7 @@ import sys
 import facts
 import items
 import markup
+import recpack
 import shell
 
 DOC_DIR = "references/docs"
@@ -95,6 +96,18 @@ def tint_classes(css: str) -> dict[str, tuple[str, bool]]:
     return out
 
 
+STYLE_BLOCK = re.compile(r"<style\b[^>]*>(.*?)</style>", re.S | re.I)
+
+
+def inline_style_classes(rel_html: str) -> set[str]:
+    """提取 HTML 内联 <style> 块中定义的 class 名。"""
+    full = os.path.join(shell.SITE, rel_html)
+    if not os.path.isfile(full):
+        return set()
+    blocks = STYLE_BLOCK.findall(read_site(rel_html))
+    return classes_in("\n".join(blocks)) if blocks else set()
+
+
 def sources() -> list[tuple[str, set[str]]]:
     """[(源稿相对路径, 该页可用的 class 集合)]。"""
     site = read_site("assets/site.css")
@@ -119,6 +132,7 @@ def sources() -> list[tuple[str, set[str]]]:
         parts = where.split("/")
         for i in range(len(parts)):
             ok |= sheet_classes(os.path.join(*parts[: i + 1], "style.css"))
+        ok |= inline_style_classes(os.path.join(where, "index.html"))
         out.append((rel, ok))
 
     build_ok = base | sheet_classes("builds/style.css")
@@ -187,6 +201,11 @@ def all_site_classes(site: str) -> set[str]:
             if name.endswith(".css"):
                 with open(os.path.join(dirpath, name), encoding="utf-8") as f:
                     ok |= classes_in(f.read())
+            elif name == "index.html":
+                with open(os.path.join(dirpath, name), encoding="utf-8") as f:
+                    blocks = STYLE_BLOCK.findall(f.read())
+                if blocks:
+                    ok |= classes_in("\n".join(blocks))
     return ok
 
 
@@ -547,7 +566,43 @@ def check_all(*, force: bool = False) -> tuple[list[str], int, set[str]]:
             if not table_errs:
                 next_files[key] = {"sha1": sig, "used": sorted(table_used)}
 
-    # 5. 护甲套装生成器 token + G4 死类清理 + G5 色板总览
+    # 5. RecPack 数据包（site/assets/rec/*.json.gz）内的 {token|…} 校验
+    rec_dir = os.path.join(shell.SITE, "assets", "rec")
+    if os.path.isdir(rec_dir):
+        all_ok_rec = all_site_classes(site)
+        for name in sorted(os.listdir(rec_dir)):
+            if not name.endswith(".json.gz"):
+                continue
+            pack_path = os.path.join(rec_dir, name)
+            key = "recpack:" + name
+            sig = _file_sha1(pack_path)
+            entry = cached_files.get(key)
+            if entry and entry.get("sha1") == sig:
+                rec_used = set(entry.get("used", ()))
+                used |= rec_used
+                if not (rec_used - all_ok_rec):
+                    next_files[key] = entry
+                    continue
+            pack = recpack.load_pack(pack_path)
+            rec_errs: list[str] = []
+            rec_used = set()
+            for loc, txt in recpack.iter_dialect_strings(pack):
+                errs, row_used = scan_text(
+                    "site/assets/rec/%s#%s" % (name, loc),
+                    txt,
+                    terms,
+                    g2_words,
+                    allowed_classes=all_ok_rec,
+                    with_line=False,
+                )
+                rec_errs.extend(errs)
+                rec_used |= row_used
+            bad.extend(rec_errs)
+            used |= rec_used
+            if not rec_errs:
+                next_files[key] = {"sha1": sig, "used": sorted(rec_used)}
+
+    # 6. 护甲套装生成器 token + G4 死类清理 + G5 色板总览
     used |= armor_sets_tokens(site, bad)
     for cls, (_, sole) in tint_classes(site).items():
         if sole and cls not in used:

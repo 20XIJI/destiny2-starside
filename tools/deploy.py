@@ -12,6 +12,7 @@
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 import pathlib
 import re
@@ -19,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from collections.abc import Iterable, Sequence
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
@@ -27,8 +29,24 @@ CLOUD = "destiny2-starside"  # 静态托管上的挂载路径，与 tcb app depl
 # 只发 site/ 下的文件，上传时去掉这一层：仓库里的 site/index.html 在站上是
 # destiny2-starside/index.html。源稿、工具、data/ 与云函数都在 site/ 之外。
 PREFIX = "site/"
-# 这两份由云函数定时写到托管上，本机那份是 tools/sync-*.js 的本地快照，发上去会盖掉线上较新的。
-SKIP = {"site/rotation/eververse.json", "site/rotation/xur.json"}
+# 不上传静态托管的本地文件：
+# 1. rotation/*.json 由云函数定时写到托管上，本地只是快照，上传会覆盖线上较新数据；
+# 2. 以下 10 份大体积 .js 兜底副本仅留作本地离线单测与 file:// 降级，线上已统一走对应 .json.gz。
+SKIP = {
+    "site/rotation/eververse.json",
+    "site/rotation/xur.json",
+    "site/builds/desc.js",
+    "site/builds/vocab.js",
+    "site/builds/catalog.js",
+    "site/builds/shards/s29.js",
+    "site/weapons/text.js",
+    "site/weapons/pool.js",
+    "site/weapons/index.js",
+    "site/assets/search.js",
+    "site/admin/terms.js",
+    "site/assets/pinyin.js",
+}
+DELETE_WORKERS = 6
 
 
 def keep(path: str) -> bool:
@@ -187,6 +205,77 @@ def plan(full: bool, base: str, target: str) -> "tuple[list[str], list[str]]":
     return files, gone
 
 
+def collapse_deletes(gone: Sequence[str], live: Iterable[str]) -> tuple[list[str], list[str]]:
+    """把已彻底清空的目录折成整目录删除，避免删整季/整目录时跑数百次 tcb delete。
+
+    只折叠同时满足两条的目录：
+    1. 目录下既无任何现存跟踪文件（live），也无任何 SKIP 路径（如 rotation/*.json）；
+    2. 至少包含 2 个待删文件（单文件删除直接删文件，不扩大删除半径）。
+    返回 (del_dirs, del_files)，均为去重排序列表且 del_dirs 之间互不嵌套。
+    """
+    if len(gone) < 2:
+        return [], sorted(set(gone))
+    protected: set[str] = set()
+    for p in list(live) + [s[len(PREFIX):] for s in SKIP if s.startswith(PREFIX)]:
+        parts = p.split("/")
+        protected.add(p)
+        for k in range(1, len(parts)):
+            protected.add("/".join(parts[:k]))
+
+    groups: dict[str | None, list[str]] = {}
+    for p in sorted(set(gone)):
+        parts = p.split("/")
+        target_dir: str | None = None
+        for k in range(1, len(parts)):
+            cand = "/".join(parts[:k])
+            if cand not in protected:
+                target_dir = cand
+                break
+        groups.setdefault(target_dir, []).append(p)
+
+    del_dirs: list[str] = []
+    del_files: list[str] = []
+    for d, members in groups.items():
+        if d is not None and len(members) >= 2:
+            del_dirs.append(d)
+        else:
+            del_files.extend(members)
+    return sorted(del_dirs), sorted(del_files)
+
+
+def delete_remote(del_dirs: Sequence[str], del_files: Sequence[str], env: str) -> None:
+    """执行远端删除：整目录走 --dir，多目标时并发（上限 DELETE_WORKERS）。"""
+    ops: list[tuple[tuple[str, ...], bool]] = []
+    for d in del_dirs:
+        ops.append((("hosting", "delete", f"{CLOUD}/{d}", "--dir"), True))
+    for p in del_files:
+        ops.append((("hosting", "delete", f"{CLOUD}/{p}"), False))
+    if not ops:
+        return
+    if len(ops) == 1:
+        cmd, confirm = ops[0]
+        tcb(*cmd, env=env, confirm=confirm)
+        return
+
+    def run_one(op: tuple[tuple[str, ...], bool]) -> subprocess.CompletedProcess[str]:
+        cmd, confirm = op
+        return subprocess.run(
+            ["tcb", *cmd, "-e", env],
+            cwd=ROOT,
+            input="y\n" if confirm else None,
+            text=True,
+            capture_output=True,
+        )
+
+    with ThreadPoolExecutor(max_workers=min(DELETE_WORKERS, len(ops))) as pool:
+        results = list(pool.map(run_one, ops))
+    for r in results:
+        if r.returncode:
+            sys.stderr.write(getattr(r, "stdout", None) or "")
+            sys.stderr.write(getattr(r, "stderr", None) or "")
+            sys.exit("tcb 失败，refs/deploy 不动，改完重跑即可")
+
+
 def unchanged(target: str) -> None:
     if git("rev-parse", "HEAD").strip() != target or git("status", "--porcelain").strip():
         sys.exit("部署准备期间 HEAD 或工作区变了，未继续部署，refs/deploy 不变")
@@ -223,10 +312,26 @@ def main() -> None:
             sys.exit("同步改动了源稿：先 npm run build 再 commit，然后部署")
     target = git("rev-parse", "HEAD").strip()
     files, gone = plan(full, base, target)
+    if len(gone) >= 2:
+        live = [p[len(PREFIX):] for p in git("ls-files", "-z").split("\0") if p.startswith(PREFIX)]
+        del_dirs, del_files = collapse_deletes(gone, live)
+    else:
+        del_dirs, del_files = [], list(gone)
 
-    print(f"发 {len(files)} 个文件" + (f"，删 {len(gone)} 个" if gone else ""))
-    for p in files + gone:
-        print(("  - " if p in gone else "  + ") + p)
+    if del_dirs:
+        del_note = f"，删 {len(gone)} 个（折为 {len(del_dirs)} 目录 + {len(del_files)} 文件）"
+    elif gone:
+        del_note = f"，删 {len(gone)} 个"
+    else:
+        del_note = ""
+    print(f"发 {len(files)} 个文件{del_note}")
+    for p in files:
+        print("  + " + p)
+    for d in del_dirs:
+        cnt = sum(1 for p in gone if p.startswith(d + "/"))
+        print(f"  - {d}/（整目录，{cnt} 个文件）")
+    for p in del_files:
+        print("  - " + p)
     if dry:
         return
 
@@ -261,9 +366,9 @@ def main() -> None:
                 errs.append(f"{action}: {why}")
         if errs:
             raise RuntimeError("重新发布轮换快照失败：" + "; ".join(errs))
-    for p in gone:
+    if del_dirs or del_files:
         unchanged(target)
-        tcb("hosting", "delete", f"{CLOUD}/{p}", env=env)
+        delete_remote(del_dirs, del_files, env)
 
     git("update-ref", REF, target)
     print(f"已记下 refs/deploy = {target[:7]}")

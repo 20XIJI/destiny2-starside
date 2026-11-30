@@ -202,7 +202,7 @@ def weapons_pack_versions(
 
 
 def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str], set[str]]:
-    """扫描全站 HTML（含 rest.html）与词表引用的图标：
+    """扫描全站 HTML、RecPack 与词表引用的图标：
     返回 (首页与配装用 assets/icons, 填表词表用 assets/icons, 其它页用 assets/icons, 全部本地目录图标)。"""
     builds_assets: set[str] = set()
     picker_assets: set[str] = set()
@@ -302,6 +302,23 @@ def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str], set
                         picker_assets.add(rel)
                     else:
                         local_icons.add(rel)
+
+    # RecPack 资料页数据包（site/assets/rec/*.json.gz）引用的全部图标一并收入。
+    rec_dir = site_root / "assets" / "rec"
+    if rec_dir.is_dir():
+        for rec_gz in sorted(rec_dir.glob("*.json.gz")):
+            rec_obj = json.loads(gzip.decompress(rec_gz.read_bytes()).decode("utf-8"))
+            for entry in rec_obj.get("icons") or ():
+                raw_src = entry[0] if isinstance(entry, list) else entry
+                if not isinstance(raw_src, str) or not raw_src:
+                    continue
+                rel = _norm_site_rel(site_root, raw_src, site_root)
+                if not rel or rel in SEMANTIC_SKIP or not rel.endswith((".webp", ".png")):
+                    continue
+                if rel.startswith("assets/icons/"):
+                    other_assets.add(rel)
+                else:
+                    local_icons.add(rel)
 
     return builds_assets, picker_assets, other_assets, local_icons
 

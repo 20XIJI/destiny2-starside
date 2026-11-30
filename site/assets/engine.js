@@ -1,0 +1,1466 @@
+/* RecPack 客户端渲染与按需水合引擎：
+   消费由 tools/recpack.py 编译的确定性 .json.gz（零领域逻辑，纯展示与水合）。
+   支持全部 20 个 NEW 记录块页（r-weapon / r-exotic / r-farm-exo / r-farm-plain / r-farm-set / r-plain / sp-row / mx-row）、
+   先过滤后水合、首屏同步水合 INITIAL_BATCH=12、IntersectionObserver 滚动增量水合、
+   以及与 admin/edit.js 的 editMap() / hydrateAll() 对接。同时兼容 Node 离线等价校验。 */
+(function () {
+  'use strict';
+
+  var INITIAL_BATCH = 12;
+  var SCROLL_BATCH = 16;
+  var IMG_TOK_RE = /!\[i:(\d+)(?::([a-z-]+))?\]/g;
+  var COND_END_RE = /[：:]$/;
+
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function escAttr(s) {
+    return escHtml(s).replace(/"/g, '&quot;');
+  }
+
+  function stripTags(html) {
+    return String(html)
+      .replace(/<br\s*\/?>/gi, ' ')
+      .replace(/<[^>]+>/g, '')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .replace(/&gt;/g, '>')
+      .replace(/&lt;/g, '<')
+      .replace(/&amp;/g, '&')
+      .replace(/\u00a0/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function wholeMarker(md) {
+    var m = /^\{([\w-]+)\|/.exec(md);
+    if (!m) return null;
+    var depth = 1;
+    var i = m[0].length;
+    var openRe = /\{([\w-]+)\|/g;
+    while (i < md.length) {
+      openRe.lastIndex = i;
+      var om = openRe.exec(md);
+      if (om && om.index === i) {
+        depth++;
+        i = openRe.lastIndex;
+        continue;
+      }
+      if (md.charCodeAt(i) === 125) {
+        depth--;
+        if (depth === 0) {
+          return i === md.length - 1 ? [m[1], md.slice(m[0].length, i)] : null;
+        }
+      }
+      i++;
+    }
+    return null;
+  }
+
+  function inline(md, rich) {
+    var s = String(md == null ? '' : md);
+    if (rich) {
+      if (s.indexOf('](') !== -1) {
+        s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (_, label, url) {
+          var ext = url.indexOf('http') === 0 ? ' target="_blank" rel="noopener"' : '';
+          return '<a href="' + url + '"' + ext + '>' + label + '</a>';
+        });
+      }
+      if (s.indexOf('~~') !== -1) {
+        s = s.replace(/~~(.+?)~~/g, '<s>$1</s>');
+      }
+      if (s.indexOf('*') !== -1) {
+        s = s.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+        s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
+      }
+    }
+    if (s.indexOf('{') === -1) return s;
+    var out = [];
+    var pos = 0;
+    var depth = 0;
+    var re = /\{([\w-]+)\||\}/g;
+    var m;
+    while ((m = re.exec(s)) !== null) {
+      if (m[1]) {
+        out.push(s.slice(pos, m.index));
+        out.push('<span class="' + m[1] + '">');
+        depth++;
+        pos = re.lastIndex;
+      } else if (depth > 0) {
+        out.push(s.slice(pos, m.index));
+        out.push('</span>');
+        depth--;
+        pos = re.lastIndex;
+      }
+    }
+    out.push(s.slice(pos));
+    if (depth !== 0) {
+      throw new Error('着色标记未闭合：' + s.slice(0, 120));
+    }
+    return out.join('');
+  }
+
+  function renderIcon(pack, idx, ctx, cls, sized) {
+    if (idx == null || !pack) return '';
+    var entry = pack.icons && pack.icons[idx];
+    if (!entry) return '';
+    var rel = Array.isArray(entry) ? entry[0] : entry;
+    var w = Array.isArray(entry) ? entry[1] : 0;
+    var h = Array.isArray(entry) ? entry[2] : 0;
+    var load = ctx.refs < ctx.eager ? 'fetchpriority="high"' : 'loading="lazy"';
+    ctx.refs++;
+    return '<img '
+      + (cls ? 'class="' + cls + '" ' : '')
+      + 'src="' + ctx.up + rel + '" alt=""'
+      + (sized && w && h ? ' width="' + w + '" height="' + h + '"' : '')
+      + ' ' + load + '>';
+  }
+
+  function line(md, rich, pack, ctx) {
+    if (!md) return '';
+    var s = String(md);
+    if (s.indexOf('![i:') === -1) {
+      return inline(s.trim(), rich !== false).replace(/\\\\/g, '<br>');
+    }
+    s = s.replace(IMG_TOK_RE, function (_, idx, cls) {
+      return '\x00' + idx + ':' + (cls || '') + '\x00';
+    });
+    var out = inline(s.trim(), rich !== false);
+    out = out.replace(/\x00(\d+):([a-z-]*)\x00/g, function (_, idx, cls) {
+      if (!pack || !ctx) return '';
+      return renderIcon(pack, Number(idx), ctx, cls, true);
+    });
+    return out.replace(/\\\\/g, '<br>');
+  }
+
+  function topSplit(text, sep) {
+    if (text.indexOf('{') === -1) return text.split(sep);
+    var out = [];
+    var depth = 0;
+    var start = 0;
+    var escSep = sep.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    var re = new RegExp('(\\{[\\w-]+\\|)|(\\})|' + escSep, 'g');
+    var m;
+    while ((m = re.exec(text)) !== null) {
+      if (m[1]) depth++;
+      else if (m[2]) { if (depth) depth--; }
+      else if (depth === 0) {
+        out.push(text.slice(start, m.index));
+        start = re.lastIndex;
+      }
+    }
+    out.push(text.slice(start));
+    return out;
+  }
+
+  function countStr(s, sub) {
+    var n = 0;
+    var pos = 0;
+    while ((pos = s.indexOf(sub, pos)) !== -1) { n++; pos += sub.length; }
+    return n;
+  }
+
+  function prose(text, eIds, pack, ctx) {
+    if (!text) return '';
+    var attr = eAttr(eIds);
+    var rich = !ctx || ctx.rich !== false;
+    var out = [];
+    var paras = topSplit(String(text).replace(/\\\\ \\\\/g, '\n\n'), '\n\n');
+    for (var pi = 0; pi < paras.length; pi++) {
+      var rawLines = topSplit(paras[pi].replace(/\\\\/g, '\n'), '\n');
+      var lines = [];
+      for (var li = 0; li < rawLines.length; li++) {
+        var tr = rawLines[li].trim();
+        if (tr) lines.push(tr);
+      }
+      if (!lines.length) continue;
+      var allBullet = true;
+      for (var bi = 0; bi < lines.length; bi++) {
+        if (lines[bi].slice(0, 2) !== '- ') { allBullet = false; break; }
+      }
+      if (allBullet) {
+        var lis = '';
+        for (var ui = 0; ui < lines.length; ui++) {
+          lis += '<li>' + line(lines[ui].slice(2), rich, pack, ctx) + '</li>';
+        }
+        out.push('<ul' + attr + '>' + lis + '</ul>');
+        continue;
+      }
+      var pieces = [];
+      var inlines = [];
+      var hasBlock = false;
+      for (var idx = 0; idx < lines.length; idx++) {
+        var ln = lines[idx];
+        var ch0 = ln.charAt(0);
+        if (ch0 === '・' || ln.slice(0, 2) === '- ' || ln.slice(0, 2) === '— ') {
+          if (inlines.length) {
+            pieces.push(inlines.join('<br>'));
+            inlines = [];
+          }
+          hasBlock = true;
+          pieces.push('<div class="bul">' + line(ln, rich, pack, ctx) + '</div>');
+        } else {
+          var r = line(ln, rich, pack, ctx);
+          if (
+            idx === 0 && lines.length > 1
+            && COND_END_RE.test(stripTags(r))
+            && countStr(r, '<span') === countStr(r, '</span>')
+            && countStr(r, '<a ') === countStr(r, '</a>')
+          ) {
+            r = '<span class="cond">' + r + '</span>';
+          }
+          inlines.push(r);
+        }
+      }
+      if (inlines.length) pieces.push(inlines.join('<br>'));
+      var inner = pieces.join('');
+      out.push(hasBlock ? '<div class="p"' + attr + '>' + inner + '</div>' : '<p' + attr + '>' + inner + '</p>');
+    }
+    return out.join('');
+  }
+
+  function wrapTag(tag, md, attrs, rich, pack, ctx) {
+    var trimmed = String(md || '').trim();
+    var hit = wholeMarker(trimmed);
+    if (hit) {
+      return '<' + tag + (attrs || '') + ' class="' + hit[0] + '">' + line(hit[1], rich !== false, pack, ctx) + '</' + tag + '>';
+    }
+    return '<' + tag + (attrs || '') + '>' + line(trimmed, rich !== false, pack, ctx) + '</' + tag + '>';
+  }
+
+  function eAttr(ids) {
+    if (!ids || !ids.length) return '';
+    return ' data-e="' + ids.join(',') + '"';
+  }
+
+  function facetAttrs(attrs) {
+    if (!attrs) return '';
+    var out = '';
+    var keys = Object.keys(attrs);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      var vals = attrs[k];
+      if (!vals || !vals.length) continue;
+      out += ' data-' + k + '="' + vals.map(escAttr).join('&#9;') + '"';
+    }
+    return out;
+  }
+
+  function renderAuthorFields(fs, pack, ctx) {
+    if (!fs || !fs.length) return '';
+    var fItems = '';
+    for (var i = 0; i < fs.length; i++) {
+      var af = fs[i];
+      var fv = line(af[1], ctx.rich, pack, ctx).replace(/<br>/g, '、').replace(/、\//g, ' / ');
+      fItems += '<div class="f-item"><span class="f-k">' + escHtml(af[0]) + '</span><b class="f-v"' + eAttr(af[2]) + '>' + fv + '</b></div>';
+    }
+    return '<div class="f-row">' + fItems + '</div>';
+  }
+
+  function renderAuthorParas(ps, pack, ctx) {
+    if (!ps || !ps.length) return '';
+    var body = '';
+    for (var i = 0; i < ps.length; i++) {
+      var ap = ps[i];
+      var segs = String(ap.md || '').split('\\\\');
+      var pHtml = segs.map(function (x) { return line(x, ctx.rich, pack, ctx); }).join('<br>');
+      if (ap.tag != null) {
+        body += '<p class="why"><b class="r-tag"' + eAttr(ap.te) + '>' + line(ap.tag, ctx.rich, pack, ctx)
+          + '</b><b class="why-t"' + eAttr(ap.e) + '>' + pHtml + '</b></p>';
+      } else {
+        body += '<p' + eAttr(ap.e) + '>' + pHtml + '</p>';
+      }
+    }
+    return body;
+  }
+
+  function renderAuthorRows(aus, pack, ctx) {
+    if (!aus || !aus.length) return '';
+    var auHtml = '';
+    for (var ai = 0; ai < aus.length; ai++) {
+      var au = aus[ai];
+      var badge = au.t
+        ? '<span class="r-tier ' + au.t.c + '"' + eAttr(au.t.e) + '>' + escHtml(au.t.t) + '</span>'
+        : '';
+      var tg = '';
+      if (au.tl) {
+        tg += '<div class="r-tier-long"' + eAttr(au.tl.e) + '>' + line(au.tl.md, ctx.rich, pack, ctx) + '</div>';
+      }
+      if (au.tg && au.tg.items && au.tg.items.length) {
+        var tgInner = '';
+        for (var ti = 0; ti < au.tg.items.length; ti++) {
+          tgInner += '<b class="r-tag">' + line(au.tg.items[ti], ctx.rich, pack, ctx) + '</b>';
+        }
+        tg += '<div class="r-tags"' + eAttr(au.tg.e) + '>' + tgInner + '</div>';
+      }
+      var body = renderAuthorFields(au.f, pack, ctx) + renderAuthorParas(au.p, pack, ctx);
+      auHtml += '<div class="r-cell r-mid x-au-who"><div class="x-au-name"><span class="w-' + au.w + '">'
+        + escHtml(au.l) + '</span>' + badge + '</div>' + tg + '</div>'
+        + '<div class="r-cell r-txt x-au-body">' + body + '</div>';
+    }
+    return auHtml;
+  }
+
+  function renderExoticAuBox(box, pack, ctx, wrapCls) {
+    if (!box) return '';
+    var pills = '';
+    var ps = box.pills || [];
+    for (var i = 0; i < ps.length; i++) {
+      pills += '<b class="pf-tier-pill"' + eAttr(ps[i][1]) + '>' + line(ps[i][0], ctx.rich, pack, ctx) + '</b>';
+    }
+    var fRow = renderAuthorFields(box.f, pack, ctx);
+    var verdict = renderAuthorParas(box.p, pack, ctx);
+    if (wrapCls) {
+      var head = '<div class="pf-verdict-head"><div class="pf-tiers">'
+        + (box.lbl ? '<span class="pf-au-lbl">小棒猪</span>' : '') + pills + '</div>' + fRow + '</div>';
+      var body = verdict ? '<div class="pf-verdict-body">' + verdict + '</div>' : '';
+      return '<div class="' + wrapCls + '">' + head + body + '</div>';
+    }
+    var vh = (pills || fRow)
+      ? '<div class="pf-verdict-head"><div class="pf-tiers">' + pills + '</div>' + fRow + '</div>'
+      : '';
+    var vb = verdict ? '<div class="pf-verdict-body">' + verdict + '</div>' : '';
+    return vh + vb;
+  }
+
+  function renderPerkChips(perk, pack, ctx) {
+    if (!perk) return '';
+    function one(pair) {
+      return '<span class="xp-1">' + renderIcon(pack, pair[0], ctx, '', true)
+        + '<span class="xp-n">' + escHtml(pair[1]) + '</span></span>';
+    }
+    var out = '';
+    if (perk.fix && perk.fix.length) {
+      out += '<div class="xp">' + perk.fix.map(one).join('') + '</div>';
+    }
+    var picks = perk.picks || [];
+    for (var i = 0; i < picks.length; i++) {
+      var grp = picks[i];
+      out += '<div class="xp"><span class="xp-pick"><b class="xp-of">' + grp.length + ' 选 1</b>'
+        + grp.map(one).join('') + '</span></div>';
+    }
+    return out;
+  }
+
+  function renderCatMeta(cat) {
+    if (!cat) return '';
+    var parts = '';
+    if (cat[0]) parts += '<div><dt>催化来源</dt><dd>' + escHtml(cat[0]) + '</dd></div>';
+    if (cat[1]) parts += '<div><dt>解锁进度</dt><dd>' + escHtml(cat[1]) + '</dd></div>';
+    return parts ? '<dl class="cat-meta">' + parts + '</dl>' : '';
+  }
+
+  function renderSubs(subs, pack, ctx) {
+    if (!subs || !subs.length) return '';
+    var out = '';
+    for (var i = 0; i < subs.length; i++) {
+      var sub = subs[i];
+      if (sub.t === 'enh') {
+        var who = (sub.by || []).map(function (b) {
+          return renderIcon(pack, b[0], ctx, '', true) + '<span class="' + b[1] + '">' + line(b[2], ctx.rich, pack, ctx) + '</span>';
+        }).join(' 或 ');
+        out += '<div class="r-sub-row" data-name="' + escAttr(sub.dn) + '">'
+          + '<div class="r-sub-h">关联星相：' + who + '</div>'
+          + prose(sub.md, sub.e, pack, ctx) + '</div>';
+      } else if (sub.t === 'wt') {
+        out += '<div class="r-sub-row" data-name="' + escAttr(sub.dn) + '">'
+          + '<div class="r-sub-h">在 <b>' + escHtml(sub.who) + '</b> 上</div>'
+          + prose(sub.md, sub.e, pack, ctx) + '</div>';
+      } else if (sub.t === 'cb') {
+        var mem = (sub.mem || []).map(function (m) {
+          return renderIcon(pack, m[0], ctx, '', true) + '<b>' + line(m[1], ctx.rich, pack, ctx) + '</b>';
+        }).join('');
+        var mtxt = '';
+        var mt = sub.mtxt || [];
+        for (var mi = 0; mi < mt.length; mi++) {
+          mtxt += prose(mt[mi][0], mt[mi][1], pack, ctx);
+        }
+        out += '<div class="r-sub-row" data-name="' + escAttr(sub.dn) + '">'
+          + '<div class="r-sub-h"><div' + eAttr(sub.we) + '>' + line(sub.wh, ctx.rich, pack, ctx) + '</div>' + mem + '</div>'
+          + prose(sub.md, sub.e, pack, ctx) + mtxt + '</div>';
+      }
+    }
+    return out;
+  }
+
+  function renderStats(stList, pack, ctx) {
+    if (!stList || !stList.length) return '';
+    var out = '';
+    for (var i = 0; i < stList.length; i++) {
+      var st = stList[i];
+      var k = st[0];
+      if (k === 'cost_md') {
+        out += '<div' + eAttr(st[2]) + '>费用 ' + line(st[1], ctx.rich, pack, ctx) + '</div>';
+      } else if (k === 'cost') {
+        out += '<div>' + escHtml(st[1]) + ' <b class="cost">' + escHtml(st[2]) + '</b></div>';
+      } else if (k === 'set') {
+        out += '<div><b>' + escHtml(st[1]) + '</b></div>';
+      } else if (k === 'super') {
+        out += '<div><b>T' + escHtml(st[1]) + '</b> 级超能</div>';
+      } else if (k === 'cd') {
+        out += '<div>基础冷却 <b>' + escHtml(st[1]) + '</b>'
+          + (st[2] != null ? ' <span class="pvp">[' + escHtml(st[2]) + ']</span>' : '') + ' 秒</div>';
+      } else if (k === 'rec') {
+        out += '<div>回复倍率 <b>' + escHtml(st[1]) + '×</b></div>';
+      } else if (k === 'attr') {
+        out += prose(st[1], st[2], pack, ctx);
+      } else if (k === 'slots') {
+        var pips = '';
+        for (var p = 0; p < st[1]; p++) pips += '<i></i>';
+        out += '<div class="r-slots">碎片槽 ' + pips + '</div>';
+      } else if (k === 'stat') {
+        out += '<div>' + escHtml(st[1]) + ' <b>' + (st[2] >= 0 ? '+' + st[2] : st[2]) + '</b></div>';
+      }
+    }
+    return out;
+  }
+
+  function renderIdCell(id, pack, ctx, nameCls, extra, sized) {
+    var ico = renderIcon(pack, id.i, ctx, '', sized);
+    var nm = line(id.nm || '', ctx.rich, pack, ctx);
+    if (id.href) {
+      nm = '<a class="r-link" href="' + escAttr(id.href) + '">' + nm + '</a>';
+    }
+    var subHtml = '';
+    if (id.subs && id.subs.length) {
+      subHtml = '<div class="r-sub">' + id.subs.map(function (s) { return '<span>' + escHtml(s) + '</span>'; }).join('') + '</div>';
+    }
+    return '<div class="r-cell r-id">'
+      + ico
+      + '<div class="r-nm ' + (nameCls || '') + '">' + nm + '</div>'
+      + subHtml
+      + (extra || '')
+      + '</div>';
+  }
+
+  function renderWeapon(item, pack, ctx) {
+    var rk = item.rank || {};
+    var rankHtml = rk.t
+      ? '<span class="r-tier ' + rk.tc + ' r-rank-t">' + escHtml(rk.t) + '</span><span class="r-rank-n">#' + rk.n + '</span>'
+      : String(rk.n);
+
+    var id = item.id || {};
+    var gun = renderIcon(pack, id.i, ctx, '', false);
+    var nm = line(id.nm || '', ctx.rich, pack, ctx);
+    if (id.href) {
+      nm = '<a class="r-link" href="' + escAttr(id.href) + '">' + nm + '</a>';
+    }
+    var mini = '';
+    var miniList = id.mini || [];
+    for (var mi = 0; mi < miniList.length; mi++) {
+      var m = miniList[mi];
+      if (m.t != null) {
+        mini += '<div>' + renderIcon(pack, m.i, ctx, '', false) + '<span class="' + m.c + '">' + escHtml(m.t) + '</span></div>';
+      } else {
+        mini += '<div>' + escHtml(m.k) + ' <b>' + escHtml(m.v) + '</b></div>';
+      }
+    }
+    var idCell = '<div class="r-cell r-id">'
+      + gun
+      + '<div class="r-nm ">' + nm + '</div>'
+      + '<div class="x-mini">' + mini + '</div>'
+      + '</div>';
+
+    var dl = '';
+    var facts = item.facts || [];
+    for (var fi = 0; fi < facts.length; fi++) {
+      var f = facts[fi];
+      var dd = f[1];
+      if (dd && dd.md != null) {
+        dl += '<dt>' + escHtml(f[0]) + '</dt><dd' + eAttr(dd.e) + '>' + line(dd.md, ctx.rich, pack, ctx) + '</dd>';
+      } else if (dd) {
+        dl += '<dt>' + escHtml(f[0]) + '</dt><dd>'
+          + (dd.i != null ? renderIcon(pack, dd.i, ctx, '', false) : '')
+          + escHtml(dd.t || '') + '</dd>';
+      }
+    }
+    var factsCell = '<div class="r-cell x-facts"><dl>' + dl + '</dl></div>';
+
+    var slotsHtml = '';
+    var slots = item.slots || [];
+    var plugs = pack.plugs || [];
+    for (var si = 0; si < slots.length; si++) {
+      var sl = slots[si];
+      var inner = '';
+      if (sl.p) {
+        for (var pi = 0; pi < sl.p.length; pi++) {
+          var pe = sl.p[pi];
+          if (pe.length === 1) {
+            inner += '<div class="r-plug-none">' + escHtml(pe[0]) + '</div>';
+          } else {
+            var plug = plugs[pe[0]] || [''];
+            var pName = plug[0];
+            var pIco = plug.length > 1 ? plug[1] : null;
+            var byCls = pe[2] === 'al' ? 'by-al' : pe[2] === 'a' ? 'by-a' : 'by-l';
+            var pLabel = pe[1] ? '<s>' + escHtml(pName) + '</s>' : escHtml(pName);
+            inner += '<div class="r-plug ' + byCls + '">'
+              + (pIco != null ? '<span class="ico">' + renderIcon(pack, pIco, ctx, '', false) + '</span>' : '')
+              + pLabel + '</div>';
+          }
+        }
+      } else if (sl.mw) {
+        for (var wi = 0; wi < sl.mw.length; wi++) {
+          var mw = sl.mw[wi];
+          inner += '<div class="r-plug r-mwp">'
+            + (mw[0] != null ? '<span class="ico">' + renderIcon(pack, mw[0], ctx, '', false) + '</span>' : '')
+            + escHtml(mw[1]) + '</div>';
+        }
+      }
+      slotsHtml += '<div class="r-cell r-mid r-slot"' + eAttr(sl.e) + '>' + inner + '</div>';
+    }
+
+    return '<article class="' + item.cls + '"' + facetAttrs(item.attrs) + '>'
+      + '<div class="r-cell r-mid r-rank">' + rankHtml + '</div>'
+      + idCell + factsCell + slotsHtml + renderAuthorRows(item.au, pack, ctx)
+      + '</article>';
+  }
+
+  function renderExoticId(id, pack, ctx, includeIdx) {
+    var ico = renderIcon(pack, id.i, ctx, '', true);
+    var extra = includeIdx && id.idx != null ? '<span class="pf-idx">#' + id.idx + '</span>' : '';
+    var miniList = id.mini || [];
+    if (miniList.length) {
+      var mb = '';
+      for (var i = 0; i < miniList.length; i++) {
+        var m = miniList[i];
+        mb += '<div>' + renderIcon(pack, m.i, ctx, '', false)
+          + (m.c ? '<span class="' + m.c + '">' + escHtml(m.t) + '</span>' : escHtml(m.t)) + '</div>';
+      }
+      extra += '<div class="x-mini">' + mb + '</div>';
+    }
+    var nm = line(id.nm || '', ctx.rich, pack, ctx);
+    if (id.href) nm = '<a class="r-link" href="' + escAttr(id.href) + '">' + nm + '</a>';
+    var subHtml = (id.subs && id.subs.length)
+      ? '<div class="r-sub">' + id.subs.map(function (s) { return '<span>' + escHtml(s) + '</span>'; }).join('') + '</div>'
+      : '';
+    return '<div class="r-cell r-id">' + ico + '<div class="r-nm exo">' + nm + '</div>' + subHtml + extra + '</div>';
+  }
+
+  function renderExoticFarm(item, pack, ctx) {
+    var head = renderExoticId(item.id || {}, pack, ctx, true);
+    var verdict = renderExoticAuBox(item.au_box, pack, ctx, '');
+    var perk = renderPerkChips(item.perk, pack, ctx);
+    var perkStrip = perk ? '<div class="pf-perk-strip">' + perk + '</div>' : '';
+    var text = '';
+    var parts = item.parts || [];
+    for (var i = 0; i < parts.length; i++) {
+      text += prose(parts[i][0], parts[i][1], pack, ctx);
+    }
+    var cb = renderSubs(item.subs, pack, ctx);
+    var mech = (text || cb)
+      ? '<details class="pf-mech"><summary>完整机制与催化剂说明</summary><div class="pf-mech-body">' + text + cb + '</div></details>'
+      : '';
+    return '<article class="' + item.cls + '"' + facetAttrs(item.attrs) + '>'
+      + head
+      + '<div class="r-cell r-farm-main">' + verdict + perkStrip + renderCatMeta(item.cat) + mech + '</div>'
+      + '</article>';
+  }
+
+  function renderExotic(item, pack, ctx) {
+    var head = renderExoticId(item.id || {}, pack, ctx, false);
+    var perk = renderPerkChips(item.perk, pack, ctx);
+    var text = '';
+    var parts = item.parts || [];
+    for (var i = 0; i < parts.length; i++) {
+      text += prose(parts[i][0], parts[i][1], pack, ctx);
+    }
+    var cb = renderSubs(item.subs, pack, ctx);
+    var auBox = renderExoticAuBox(item.au_box, pack, ctx, 'pf-exo-au');
+    return '<article class="' + item.cls + '"' + facetAttrs(item.attrs) + '>'
+      + head
+      + '<div class="r-cell r-farm-main"><div class="pf-mech-open">' + perk + text + cb + '</div>'
+      + renderCatMeta(item.cat) + auBox + '</div>'
+      + '</article>';
+  }
+
+  function renderSetFarm(item, pack, ctx) {
+    var id = item.id || {};
+    var extra = '<span class="pf-idx">#' + id.idx + '</span>'
+      + (id.piece ? '<b class="pf-piece-tag">' + escHtml(id.piece) + '</b>' : '');
+    var head = renderIdCell(id, pack, ctx, '', extra, true);
+    var fRow = renderAuthorFields(item.f, pack, ctx);
+    var verdict = renderAuthorParas(item.p, pack, ctx);
+    var vh = fRow ? '<div class="pf-verdict-head">' + fRow + '</div>' : '';
+    var vb = verdict ? '<div class="pf-verdict-body">' + verdict + '</div>' : '';
+    var ef = item.ef ? '<div class="pf-set-effect">' + prose(item.ef[0], item.ef[1], pack, ctx) + '</div>' : '';
+    return '<article class="' + item.cls + '"' + facetAttrs(item.attrs) + '>'
+      + head + '<div class="r-cell r-farm-main">' + vh + vb + ef + '</div></article>';
+  }
+
+  function renderPlainBody(item, pack, ctx) {
+    var out = '';
+    if (item.mem && item.mem.length) {
+      out += '<div class="mem">' + item.mem.map(function (m) {
+        return '<span class="mem-1">' + renderIcon(pack, m[0], ctx, '', true) + line(m[1], ctx.rich, pack, ctx) + '</span>';
+      }).join('') + '</div>';
+    }
+    if (item.body) out += prose(item.body[0], item.body[1], pack, ctx);
+    var mt = item.mtxt || [];
+    for (var i = 0; i < mt.length; i++) out += prose(mt[i][0], mt[i][1], pack, ctx);
+    out += renderSubs(item.subs, pack, ctx);
+    return out;
+  }
+
+  function renderPlain(item, pack, ctx) {
+    var body = renderPlainBody(item, pack, ctx);
+    if (item.kind === 'r-farm-plain') {
+      var head = renderIdCell(item.id || {}, pack, ctx, 'exo', '', true);
+      var auBox = renderExoticAuBox(item.au_box, pack, ctx, 'pf-exo-au');
+      return '<article class="' + item.cls + '"' + facetAttrs(item.attrs) + '>'
+        + head + '<div class="r-cell r-farm-main"><div class="pf-mech-open">' + body + '</div>' + auBox + '</div></article>';
+    }
+    var out = renderIdCell(item.id || {}, pack, ctx, '', '', true)
+      + '<div class="r-cell r-txt">' + body + '</div>';
+    if (item.st !== undefined) {
+      out += '<div class="r-cell r-mid r-val">' + renderStats(item.st, pack, ctx) + '</div>';
+    }
+    if (item.src !== undefined) {
+      out += '<div class="r-cell r-mid r-val"' + eAttr(item.src[1]) + '>' + line(item.src[0], ctx.rich, pack, ctx) + '</div>';
+    }
+    return '<article class="' + item.cls + '"' + facetAttrs(item.attrs) + '>'
+      + out + renderAuthorRows(item.au, pack, ctx) + '</article>';
+  }
+
+  function renderSpiritSide(side, pack, ctx) {
+    if (!side) return '<div class="r-cell r-id"></div><div class="r-cell r-txt"></div>';
+    return renderIdCell(side, pack, ctx, 'exo', '', true)
+      + '<div class="r-cell r-txt">' + prose(side.md, side.e, pack, ctx) + '</div>';
+  }
+
+  function renderSpRow(item, pack, ctx) {
+    return '<article class="' + item.cls + '"' + facetAttrs(item.attrs) + '>'
+      + renderSpiritSide(item.l, pack, ctx)
+      + renderSpiritSide(item.r, pack, ctx)
+      + '</article>';
+  }
+
+  function renderMxRow(item, pack, ctx) {
+    var id = item.id || {};
+    var cells = (item.cells || []).map(function (c) {
+      return '<div class="r-cell r-mid">' + renderIcon(pack, c[0], ctx, '', true) + '<span>' + line(c[1], ctx.rich, pack, ctx) + '</span></div>';
+    }).join('');
+    return '<div class="' + item.cls + '">'
+      + '<div class="r-cell r-id">' + renderIcon(pack, id.i, ctx, '', true) + '<div class="r-nm">' + line(id.nm || '', ctx.rich, pack, ctx) + '</div></div>'
+      + cells + '</div>';
+  }
+
+  function renderItem(item, pack, ctx) {
+    var k = item.kind;
+    if (k === 'r-weapon') return renderWeapon(item, pack, ctx);
+    if (k === 'r-farm-exo') return renderExoticFarm(item, pack, ctx);
+    if (k === 'r-exotic') return renderExotic(item, pack, ctx);
+    if (k === 'r-farm-set') return renderSetFarm(item, pack, ctx);
+    if (k === 'r-plain' || k === 'r-farm-plain') return renderPlain(item, pack, ctx);
+    if (k === 'sp-row') return renderSpRow(item, pack, ctx);
+    if (k === 'mx-row') return renderMxRow(item, pack, ctx);
+    throw new Error('未知 RecPack 记录类型：' + k);
+  }
+
+  function renderHead(headSpec) {
+    if (!headSpec) return '';
+    var cls = headSpec[0];
+    var cols = headSpec[1] || [];
+    var out = '<div class="r-head ' + cls + '">';
+    for (var i = 0; i < cols.length; i++) {
+      out += '<div class="' + cols[i][0] + '">' + escHtml(cols[i][1]) + '</div>';
+    }
+    return out + '</div>';
+  }
+
+  function renderCiHeaderHtml(hdr, pack, ctx) {
+    var icons = (hdr.icons || []).map(function (idx) {
+      return renderIcon(pack, idx, ctx, '', true);
+    }).join('');
+    var exo = hdr.exo ? '<span class="exo">' + line(hdr.exo, ctx.rich, pack, ctx) + '</span>' : '';
+    var dim = hdr.dim ? '<span class="dim">' + escHtml(hdr.dim) + '</span>' : '';
+    return '<h3 class="ci-h">' + icons + exo + dim + '</h3>'
+      + '<div class="sp-head"><h4>第一栏</h4><h4>第二栏</h4></div>';
+  }
+
+  function renderMxHeaderHtml(cols, pack, ctx) {
+    var inner = (cols || []).map(function (c) {
+      return '<div class="c">' + (c[0] != null ? renderIcon(pack, c[0], ctx, '', true) : '') + escHtml(c[1]) + '</div>';
+    }).join('');
+    return '<div class="mx-head"><div class="c">共享技能</div>' + inner + '</div>';
+  }
+
+  function deltaB(state, a, b) {
+    var start = Array.isArray(a) ? a[0] : a;
+    var end = Array.isArray(a) ? a[1] : (b == null ? start : b);
+    var diff = start - state.prev;
+    if (diff < 0) {
+      throw new Error('data-b 倒退：prev=' + state.prev + ' start=' + start);
+    }
+    var span = end - start;
+    state.prev = end;
+    return ' data-b="' + diff + (span ? '+' + span : '') + '"';
+  }
+
+  function renderIntro(blocks, bState, rich, pack, ctx) {
+    var out = '';
+    for (var i = 0; i < blocks.length; i++) {
+      var blk = blocks[i];
+      var kind = blk[0];
+      if (kind === 'p') {
+        out += wrapTag('p', blk[2], deltaB(bState, blk[1]), rich, pack, ctx);
+      } else if (kind === 'ul') {
+        var lis = '';
+        var list = blk[2] || [];
+        for (var j = 0; j < list.length; j++) {
+          lis += wrapTag('li', list[j][1], deltaB(bState, list[j][0]), rich, pack, ctx);
+        }
+        out += '<ul>' + lis + '</ul>';
+      } else if (kind === 'dl') {
+        var dls = '';
+        var pairs = blk[2] || [];
+        for (var k = 0; k < pairs.length; k++) {
+          var pr = pairs[k];
+          dls += wrapTag('dt', pr[1], deltaB(bState, pr[0]), rich, pack, ctx);
+          dls += wrapTag('dd', pr[3], deltaB(bState, pr[2]), rich, pack, ctx);
+        }
+        out += '<dl class="rules">' + dls + '</dl>';
+      }
+    }
+    return out;
+  }
+
+  function renderSectionHeaderHtml(sec, bState, rich, pack, ctx, includeHead) {
+    var chipAttr = '';
+    if (sec.skip) chipAttr = ' data-chip-skip';
+    else if (sec.short) chipAttr = ' data-chip="' + escAttr(sec.short) + '"';
+    var chipHtml = sec.chip
+      ? '<a class="chip" href="' + escAttr(sec.chip[1]) + '" target="_blank" rel="noopener">' + escHtml(sec.chip[0]) + '</a>'
+      : '';
+    var h2 = '<h2 class="sect-label"' + deltaB(bState, sec.b) + chipAttr + '>' + line(sec.t || '', rich, pack, ctx) + chipHtml + '</h2>';
+    var introHtml = sec.intro ? renderIntro(sec.intro, bState, rich, pack, ctx) : '';
+    if (sec.guide) {
+      var titlePlain = stripTags(line(sec.t || '', rich, pack, ctx));
+      introHtml = '<details class="pf-guide"><summary>展开' + escHtml(titlePlain)
+        + '</summary><div class="pf-guide-body">' + introHtml + '</div></details>';
+    }
+    return h2 + introHtml + (includeHead !== false ? renderHead(sec.head) : '');
+  }
+
+  function renderPageHtml(pack, pageSlug, opts) {
+    var page = pack.pages && pack.pages[pageSlug];
+    if (!page) throw new Error('RecPack 缺少页面：' + pageSlug);
+    var ctx = {
+      up: (opts && opts.up) || '../',
+      rich: page.rich !== false,
+      eager: page.eager || 0,
+      refs: 0
+    };
+    var bState = { prev: 0 };
+    var out = [];
+    var secs = page.secs || [];
+    for (var si = 0; si < secs.length; si++) {
+      var sec = secs[si];
+      var hasMx = !!(sec.mx && sec.mx.length);
+      var parts = ['<section class="block" id="' + sec.id + '">'];
+      parts.push(renderSectionHeaderHtml(sec, bState, ctx.rich, pack, ctx, !hasMx));
+      if (hasMx) {
+        for (var mi = 0; mi < sec.mx.length; mi++) {
+          var mx = sec.mx[mi];
+          var mRows = (mx.rows || []).map(function (r) { return renderItem(r, pack, ctx); }).join('');
+          parts.push('<div class="mx">' + renderMxHeaderHtml(mx.cols, pack, ctx) + mRows + '</div>');
+        }
+        if (sec.head) parts.push(renderHead(sec.head));
+      }
+      var groups = sec.groups || [];
+      for (var gi = 0; gi < groups.length; gi++) {
+        var grp = groups[gi];
+        var items = grp.items || [];
+        if (grp.wrap === 'ci') {
+          var ciBody = items.map(function (it) { return renderItem(it, pack, ctx); }).join('');
+          parts.push('<div class="ci-grp">' + renderCiHeaderHtml(grp.hdr || {}, pack, ctx) + ciBody + '</div>');
+        } else {
+          if (grp.l) parts.push('<div class="r-grp">' + line(grp.l, ctx.rich, pack, ctx) + '</div>');
+          for (var ii = 0; ii < items.length; ii++) {
+            parts.push(renderItem(items[ii], pack, ctx));
+          }
+        }
+      }
+      parts.push('</section>');
+      out.push(parts.join('\n'));
+    }
+    return out.join('\n');
+  }
+
+  function collectInlineBefore(pack) {
+    var byIdx = Object.create(null);
+    var keyNames = Object.create(null);
+    function reg(ids, text) {
+      if (!ids || text == null) return;
+      for (var i = 0; i < ids.length; i++) {
+        if (byIdx[ids[i]] === undefined) byIdx[ids[i]] = String(text);
+      }
+    }
+    function regFields(fs) {
+      if (!fs) return;
+      for (var i = 0; i < fs.length; i++) {
+        if (fs[i][2]) reg(fs[i][2], fs[i][1]);
+      }
+    }
+    function regParas(ps) {
+      if (!ps) return;
+      for (var i = 0; i < ps.length; i++) {
+        if (ps[i].e) reg(ps[i].e, ps[i].md);
+      }
+    }
+    var pages = pack.pages || {};
+    var slugs = Object.keys(pages);
+    for (var ps = 0; ps < slugs.length; ps++) {
+      var secs = pages[slugs[ps]].secs || [];
+      for (var si = 0; si < secs.length; si++) {
+        var groups = secs[si].groups || [];
+        for (var gi = 0; gi < groups.length; gi++) {
+          var items = groups[gi].items || [];
+          for (var ii = 0; ii < items.length; ii++) {
+            var it = items[ii];
+            if (it.kind === 'sp-row') {
+              var sides = [it.l, it.r];
+              for (var sdi = 0; sdi < sides.length; sdi++) {
+                var sd = sides[sdi];
+                if (!sd) continue;
+                if (sd.k && sd.nm && !keyNames[sd.k]) keyNames[sd.k] = stripTags(line(sd.nm, true));
+                if (sd.e) reg(sd.e, sd.md);
+              }
+              continue;
+            }
+            if (it.key && it.id && it.id.nm && !keyNames[it.key]) {
+              keyNames[it.key] = stripTags(line(it.id.nm, true));
+            }
+            if (it.body && it.body[1]) reg(it.body[1], it.body[0]);
+            var mtxt = it.mtxt || [];
+            for (var mt = 0; mt < mtxt.length; mt++) {
+              if (mtxt[mt][1]) reg(mtxt[mt][1], mtxt[mt][0]);
+            }
+            var parts = it.parts || [];
+            for (var pt = 0; pt < parts.length; pt++) {
+              if (parts[pt][1]) reg(parts[pt][1], parts[pt][0]);
+            }
+            var subs = it.subs || [];
+            for (var sb = 0; sb < subs.length; sb++) {
+              var sub = subs[sb];
+              if (sub.we) reg(sub.we, sub.wh);
+              if (sub.e) reg(sub.e, sub.md);
+              var sm = sub.mtxt || [];
+              for (var smi = 0; smi < sm.length; smi++) {
+                if (sm[smi][1]) reg(sm[smi][1], sm[smi][0]);
+              }
+            }
+            var stList = it.st || [];
+            for (var sti = 0; sti < stList.length; sti++) {
+              var st = stList[sti];
+              if ((st[0] === 'cost_md' || st[0] === 'attr') && st[2]) reg(st[2], st[1]);
+            }
+            if (it.src && it.src[1]) reg(it.src[1], it.src[0]);
+            if (it.ef && it.ef[1]) reg(it.ef[1], it.ef[0]);
+            regFields(it.f);
+            regParas(it.p);
+            if (it.au_box) {
+              regFields(it.au_box.f);
+              regParas(it.au_box.p);
+            }
+            var facts = it.facts || [];
+            for (var fi = 0; fi < facts.length; fi++) {
+              var dd = facts[fi][1];
+              if (dd && dd.md != null && dd.e) reg(dd.e, dd.md);
+            }
+            var aus = it.au || [];
+            for (var ai = 0; ai < aus.length; ai++) {
+              var au = aus[ai];
+              if (au.t && au.t.e) reg(au.t.e, au.t.t);
+              if (au.tl && au.tl.e) reg(au.tl.e, au.tl.md);
+              if (au.tg && au.tg.e && au.tg.items) reg(au.tg.e, au.tg.items.join('\\\\'));
+              regFields(au.f);
+              regParas(au.p);
+            }
+          }
+        }
+      }
+    }
+    return { before: byIdx, keyNames: keyNames };
+  }
+
+  function editMap(pack) {
+    var recs = pack.recs || {};
+    var rids = Object.keys(recs);
+    var paths = pack.paths || [];
+    var lbls = pack.lbls || [];
+    var info = collectInlineBefore(pack);
+    var eRaw = pack.e || [];
+    var eOut = [];
+    for (var i = 0; i < eRaw.length; i++) {
+      var row = eRaw[i];
+      var rid = typeof row[0] === 'number' ? rids[row[0]] : row[0];
+      var path = typeof row[1] === 'number' ? paths[row[1]] : row[1];
+      var before = row[2] === null ? (info.before[i] != null ? info.before[i] : '') : row[2];
+      var lbl = row[3];
+      if (typeof lbl === 'number') {
+        var bare = rid.split('/')[1] || '';
+        var nm = info.keyNames[bare] || '';
+        lbl = nm ? (nm + ' · ' + lbls[lbl]) : lbls[lbl];
+      }
+      eOut[i] = [rid, path, before, lbl];
+    }
+    return { recs: recs, e: eOut };
+  }
+
+  function itemName(item) {
+    if (item.kind === 'sp-row') {
+      var parts = [];
+      if (item.l && item.l.nm) parts.push(stripTags(line(item.l.nm, true)));
+      if (item.r && item.r.nm) parts.push(stripTags(line(item.r.nm, true)));
+      return parts.join(' ');
+    }
+    return stripTags(line((item.id && item.id.nm) || '', true));
+  }
+
+  function itemNames(item) {
+    if (item.kind === 'sp-row') {
+      var parts = [];
+      if (item.l && item.l.nm) {
+        var ln = stripTags(line(item.l.nm, true)).trim();
+        if (ln) parts.push(ln);
+      }
+      if (item.r && item.r.nm) {
+        var rn = stripTags(line(item.r.nm, true)).trim();
+        if (rn) parts.push(rn);
+      }
+      return parts;
+    }
+    var nm = stripTags(line((item.id && item.id.nm) || '', true)).trim();
+    return nm ? [nm] : [];
+  }
+
+  function pushAuBoxText(parts, box) {
+    if (!box) return;
+    if (box.lbl) parts.push('小棒猪');
+    var pills = box.pills || [];
+    for (var i = 0; i < pills.length; i++) parts.push(stripTags(line(pills[i][0], true)));
+    var fs = box.f || [];
+    for (var j = 0; j < fs.length; j++) parts.push(fs[j][0] + stripTags(line(fs[j][1], true)));
+    var ps = box.p || [];
+    for (var k = 0; k < ps.length; k++) {
+      if (ps[k].tag) parts.push(stripTags(line(ps[k].tag, true)));
+      parts.push(stripTags(line(ps[k].md, true)));
+    }
+  }
+
+  function pushSubsText(parts, subs) {
+    if (!subs) return;
+    for (var i = 0; i < subs.length; i++) {
+      var sub = subs[i];
+      if (sub.dn) parts.push(sub.dn);
+      if (sub.who) parts.push(sub.who);
+      if (sub.wh) parts.push(stripTags(line(sub.wh, true)));
+      if (sub.md) parts.push(stripTags(line(sub.md, true)));
+      var mt = sub.mtxt || [];
+      for (var j = 0; j < mt.length; j++) parts.push(stripTags(line(mt[j][0], true)));
+    }
+  }
+
+  function itemSearchText(item, pack) {
+    var parts = [];
+    var kind = item.kind;
+    if (kind === 'sp-row') {
+      var sides = [item.l, item.r];
+      for (var sdi = 0; sdi < sides.length; sdi++) {
+        var sd = sides[sdi];
+        if (!sd) continue;
+        if (sd.nm) parts.push(stripTags(line(sd.nm, true)));
+        if (sd.md) parts.push(stripTags(line(sd.md, true)));
+      }
+      return parts.join(' ').toLowerCase();
+    }
+    if (kind === 'mx-row') {
+      if (item.id && item.id.nm) parts.push(stripTags(line(item.id.nm, true)));
+      var cs = item.cells || [];
+      for (var ci = 0; ci < cs.length; ci++) parts.push(stripTags(line(cs[ci][1], true)));
+      return parts.join(' ').toLowerCase();
+    }
+    var rk = item.rank || {};
+    if (rk.t) parts.push(rk.t + '#' + rk.n);
+    else if (rk.n != null) parts.push(String(rk.n));
+    var id = item.id || {};
+    if (id.nm) parts.push(stripTags(line(id.nm, true)));
+    var idSubs = id.subs || [];
+    for (var isi = 0; isi < idSubs.length; isi++) parts.push(idSubs[isi]);
+    if (id.piece) parts.push(id.piece);
+    var mini = id.mini || [];
+    for (var mi = 0; mi < mini.length; mi++) {
+      parts.push(mini[mi].t != null ? mini[mi].t : (mini[mi].k + ' ' + mini[mi].v));
+    }
+    if (item.body) parts.push(stripTags(line(item.body[0], true)));
+    var mem = item.mem || [];
+    for (var mei = 0; mei < mem.length; mei++) parts.push(stripTags(line(mem[mei][1], true)));
+    var mtxt = item.mtxt || [];
+    for (var mti = 0; mti < mtxt.length; mti++) parts.push(stripTags(line(mtxt[mti][0], true)));
+    if (item.perk) {
+      var fix = item.perk.fix || [];
+      for (var pfi = 0; pfi < fix.length; pfi++) parts.push(fix[pfi][1]);
+      var pks = item.perk.picks || [];
+      for (var pki = 0; pki < pks.length; pki++) {
+        for (var pkj = 0; pkj < pks[pki].length; pkj++) parts.push(pks[pki][pkj][1]);
+      }
+    }
+    var ptList = item.parts || [];
+    for (var pti = 0; pti < ptList.length; pti++) parts.push(stripTags(line(ptList[pti][0], true)));
+    if (item.cat) {
+      if (item.cat[0]) parts.push(item.cat[0]);
+      if (item.cat[1]) parts.push(item.cat[1]);
+    }
+    pushSubsText(parts, item.subs);
+    if (item.src && item.src[0]) parts.push(stripTags(line(item.src[0], true)));
+    if (item.ef && item.ef[0]) parts.push(stripTags(line(item.ef[0], true)));
+    var fsTop = item.f || [];
+    for (var fti = 0; fti < fsTop.length; fti++) parts.push(fsTop[fti][0] + stripTags(line(fsTop[fti][1], true)));
+    var psTop = item.p || [];
+    for (var pti2 = 0; pti2 < psTop.length; pti2++) parts.push(stripTags(line(psTop[pti2].md, true)));
+    pushAuBoxText(parts, item.au_box);
+
+    var facts = item.facts || [];
+    for (var fi = 0; fi < facts.length; fi++) {
+      parts.push(facts[fi][0]);
+      var dd = facts[fi][1];
+      if (dd) parts.push(dd.md != null ? stripTags(line(dd.md, true)) : (dd.t || ''));
+    }
+    var plugs = pack.plugs || [];
+    var slots = item.slots || [];
+    for (var si = 0; si < slots.length; si++) {
+      var sl = slots[si];
+      if (sl.p) {
+        for (var pi = 0; pi < sl.p.length; pi++) {
+          var pe = sl.p[pi];
+          parts.push(pe.length === 1 ? pe[0] : ((plugs[pe[0]] && plugs[pe[0]][0]) || ''));
+        }
+      } else if (sl.mw) {
+        for (var wi = 0; wi < sl.mw.length; wi++) parts.push(sl.mw[wi][1]);
+      }
+    }
+    var aus = item.au || [];
+    for (var ai = 0; ai < aus.length; ai++) {
+      var au = aus[ai];
+      parts.push(au.l + (au.t ? au.t.t : ''));
+      if (au.tl) parts.push(stripTags(line(au.tl.md, true)));
+      if (au.tg && au.tg.items) {
+        for (var ti = 0; ti < au.tg.items.length; ti++) parts.push(stripTags(line(au.tg.items[ti], true)));
+      }
+      var fs = au.f || [];
+      for (var afi = 0; afi < fs.length; afi++) parts.push(fs[afi][0] + stripTags(line(fs[afi][1], true)));
+      var psList = au.p || [];
+      for (var api = 0; api < psList.length; api++) {
+        if (psList[api].tag) parts.push(stripTags(line(psList[api].tag, true)));
+        parts.push(stripTags(line(psList[api].md, true)));
+      }
+    }
+    return parts.join(' ').toLowerCase();
+  }
+
+  var api = {
+    INITIAL_BATCH: INITIAL_BATCH,
+    inline: inline,
+    line: line,
+    stripTags: stripTags,
+    itemNames: itemNames,
+    renderItem: renderItem,
+    renderPageHtml: renderPageHtml,
+    editMap: editMap,
+    active: false,
+    ready: null,
+    records: [],
+    hydrateSection: function () {},
+    hydrateAll: function () { return Promise.resolve(); },
+    applyFilter: function () { return { hits: 0, total: 0, sectionVisible: [] }; }
+  };
+
+  /* ── 浏览器端引导与窗口水合 ── */
+  function bootBrowser() {
+    var main = document.querySelector('main[data-rec-pack]');
+    if (!main) return;
+    var packUrl = main.getAttribute('data-rec-pack');
+    var packVer = main.getAttribute('data-rec-ver') || '';
+    var pageSlug = main.getAttribute('data-rec-page') || '';
+    var up = packUrl.replace(/assets\/rec\/.*$/, '');
+
+    api.active = true;
+    var pack = null;
+    var page = null;
+    var renderCtx = null;
+    var secMeta = [];
+    var records = [];
+    var observer = null;
+    var filterMode = false;
+    var cachedEditMap = null;
+
+    function materializeOne(rec) {
+      if (rec.el) return rec.el;
+      var tpl = document.createElement('template');
+      tpl.innerHTML = renderItem(rec.item, pack, renderCtx);
+      var node = tpl.content.firstElementChild;
+      rec.el = node;
+      var grp = secMeta[rec.secIdx].groups[rec.grpIdx];
+      var before = grp.endAnchor;
+      for (var k = rec.itemIdx + 1; k < grp.recs.length; k++) {
+        if (grp.recs[k].el) {
+          before = grp.recs[k].el;
+          break;
+        }
+      }
+      grp.hostEl.insertBefore(node, before);
+      return node;
+    }
+
+    function firstPendingGroup(sm) {
+      for (var gi = 0; gi < sm.groups.length; gi++) {
+        var list = sm.groups[gi].recs;
+        for (var ii = 0; ii < list.length; ii++) {
+          if (!list[ii].el) return sm.groups[gi];
+        }
+      }
+      return null;
+    }
+
+    function clearSentinel(sm) {
+      if (sm.sentinel && sm.sentinel.parentNode) {
+        sm.sentinel.parentNode.removeChild(sm.sentinel);
+      }
+      sm.sentinel = null;
+    }
+
+    function hydrateSectionBatch(secIdx, limit) {
+      var sm = secMeta[secIdx];
+      if (!sm) return 0;
+      var count = 0;
+      for (var gi = 0; gi < sm.groups.length && count < limit; gi++) {
+        var list = sm.groups[gi].recs;
+        for (var ii = 0; ii < list.length && count < limit; ii++) {
+          if (!list[ii].el) {
+            materializeOne(list[ii]);
+            count++;
+          }
+        }
+      }
+      return count;
+    }
+
+    function placeSentinels() {
+      if (observer) observer.disconnect();
+      if (filterMode) {
+        for (var fi = 0; fi < secMeta.length; fi++) clearSentinel(secMeta[fi]);
+        return;
+      }
+      var pendingSecs = [];
+      for (var si = 0; si < secMeta.length; si++) {
+        var sm = secMeta[si];
+        var grp = firstPendingGroup(sm);
+        if (!grp) {
+          clearSentinel(sm);
+        } else {
+          pendingSecs.push({ si: si, sm: sm, grp: grp });
+        }
+      }
+      if (!pendingSecs.length) return;
+      if (typeof IntersectionObserver !== 'function') {
+        hydrateAllSync();
+        return;
+      }
+      if (!observer) {
+        observer = new IntersectionObserver(function (entries) {
+          if (filterMode) return;
+          var triggered = [];
+          for (var i = 0; i < entries.length; i++) {
+            if (entries[i].isIntersecting) {
+              var idx = Number(entries[i].target.getAttribute('data-sec-idx'));
+              if (!isNaN(idx) && triggered.indexOf(idx) < 0) triggered.push(idx);
+            }
+          }
+          if (triggered.length) {
+            for (var j = 0; j < triggered.length; j++) {
+              hydrateSectionBatch(triggered[j], SCROLL_BATCH);
+            }
+            placeSentinels();
+          }
+        }, { rootMargin: '600px 0px' });
+      }
+      for (var pi = 0; pi < pendingSecs.length; pi++) {
+        var item = pendingSecs[pi];
+        if (!item.sm.sentinel) {
+          var s = document.createElement('div');
+          s.className = 'rec-sentinel';
+          s.setAttribute('aria-hidden', 'true');
+          s.setAttribute('data-sec-idx', String(item.si));
+          item.sm.sentinel = s;
+        }
+        item.grp.hostEl.insertBefore(item.sm.sentinel, item.grp.endAnchor);
+        observer.observe(item.sm.sentinel);
+      }
+    }
+
+    function hydrateBatch(limit) {
+      var count = 0;
+      for (var i = 0; i < records.length && count < limit; i++) {
+        if (!records[i].el) {
+          materializeOne(records[i]);
+          count++;
+        }
+      }
+      placeSentinels();
+    }
+
+    function hydrateSection(secId) {
+      for (var si = 0; si < secMeta.length; si++) {
+        if (secMeta[si].id !== secId) continue;
+        var grps = secMeta[si].groups;
+        for (var gi = 0; gi < grps.length; gi++) {
+          var list = grps[gi].recs;
+          for (var ii = 0; ii < list.length; ii++) {
+            if (!list[ii].el) materializeOne(list[ii]);
+          }
+        }
+        break;
+      }
+      placeSentinels();
+    }
+
+    function hydrateAllSync() {
+      for (var i = 0; i < records.length; i++) {
+        if (!records[i].el) materializeOne(records[i]);
+      }
+      placeSentinels();
+    }
+
+    function hasInitialFilter() {
+      try {
+        if (new URLSearchParams(location.search).get('q')) return true;
+        var st = history.state;
+        if (st && st.q) return true;
+        if (st && st.facets) {
+          var ks = Object.keys(st.facets);
+          for (var i = 0; i < ks.length; i++) {
+            if (st.facets[ks[i]] && st.facets[ks[i]].length) return true;
+          }
+        }
+      } catch (_) {}
+      return false;
+    }
+
+    function applyFilter(matchFn, active) {
+      filterMode = !!active;
+      if (filterMode) placeSentinels();
+      var hits = 0;
+      var secVisible = [];
+      for (var si = 0; si < secMeta.length; si++) {
+        var sm = secMeta[si];
+        var secHits = 0;
+        for (var gi = 0; gi < sm.groups.length; gi++) {
+          var grp = sm.groups[gi];
+          var grpHits = 0;
+          for (var ii = 0; ii < grp.recs.length; ii++) {
+            var rec = grp.recs[ii];
+            var ok = !filterMode || !!matchFn(rec, rec.idx);
+            if (ok) {
+              grpHits++;
+              secHits++;
+              hits++;
+              if (filterMode) {
+                var el = materializeOne(rec);
+                if (el.hidden) el.hidden = false;
+              } else if (rec.el && rec.el.hidden) {
+                rec.el.hidden = false;
+              }
+            } else if (rec.el && !rec.el.hidden) {
+              rec.el.hidden = true;
+            }
+          }
+          if (grp.labelEl) grp.labelEl.hidden = filterMode ? !grpHits : false;
+          if (grp.wrapEl) grp.wrapEl.hidden = filterMode ? !grpHits : false;
+        }
+        var empty = sm.hasItems && filterMode && !secHits;
+        sm.el.hidden = empty;
+        secVisible[si] = !empty;
+      }
+      if (!filterMode) {
+        var materialized = 0;
+        for (var i = 0; i < records.length; i++) {
+          if (records[i].el) materialized++;
+        }
+        if (materialized < INITIAL_BATCH) hydrateBatch(INITIAL_BATCH - materialized);
+        else placeSentinels();
+      }
+      return { hits: hits, total: records.length, sectionVisible: secVisible };
+    }
+
+    api.hydrateSection = hydrateSection;
+    api.hydrateAll = function () {
+      return api.ready.then(function () {
+        hydrateAllSync();
+      });
+    };
+    api.applyFilter = applyFilter;
+    api.editMap = function () {
+      if (!pack) return null;
+      if (!cachedEditMap) cachedEditMap = editMap(pack);
+      return cachedEditMap;
+    };
+
+    var boot = window.starsideBoot;
+    if (!boot || typeof boot.load !== 'function') {
+      api.ready = Promise.reject(new Error('缺少 starsideBoot'));
+      return;
+    }
+
+    api.ready = boot.load(packUrl, packVer).then(function (data) {
+      pack = data;
+      page = pack && pack.pages && pack.pages[pageSlug];
+      if (!page) throw new Error('RecPack 缺少页面数据：' + pageSlug);
+      renderCtx = {
+        up: up,
+        rich: page.rich !== false,
+        eager: page.eager || 0,
+        refs: 0
+      };
+
+      var bState = { prev: 0 };
+      var frag = document.createDocumentFragment();
+      var secs = page.secs || [];
+      var globalIdx = 0;
+
+      for (var si = 0; si < secs.length; si++) {
+        var sec = secs[si];
+        var hasMx = !!(sec.mx && sec.mx.length);
+        var secEl = document.createElement('section');
+        secEl.className = 'block';
+        secEl.id = sec.id;
+        secEl.innerHTML = renderSectionHeaderHtml(sec, bState, renderCtx.rich, pack, renderCtx, !hasMx);
+
+        var grpMetas = [];
+        var secItemCount = 0;
+
+        if (hasMx) {
+          for (var mi = 0; mi < sec.mx.length; mi++) {
+            var mx = sec.mx[mi];
+            var mxEl = document.createElement('div');
+            mxEl.className = 'mx';
+            mxEl.innerHTML = renderMxHeaderHtml(mx.cols, pack, renderCtx);
+            var mxEnd = document.createComment('');
+            mxEl.appendChild(mxEnd);
+            secEl.appendChild(mxEl);
+
+            var mxRecs = [];
+            var mxRows = mx.rows || [];
+            var mxGrpIdx = grpMetas.length;
+            for (var rmi = 0; rmi < mxRows.length; rmi++) {
+              var mItem = mxRows[rmi];
+              var mRec = {
+                idx: globalIdx++,
+                secIdx: si,
+                grpIdx: mxGrpIdx,
+                itemIdx: rmi,
+                item: mItem,
+                el: null,
+                name: itemName(mItem),
+                names: itemNames(mItem),
+                text: itemSearchText(mItem, pack),
+                attrs: mItem.attrs || {}
+              };
+              mxRecs.push(mRec);
+              records.push(mRec);
+              secItemCount++;
+            }
+            grpMetas.push({ labelEl: null, wrapEl: mxEl, hostEl: mxEl, endAnchor: mxEnd, recs: mxRecs });
+          }
+          if (sec.head) {
+            var hTpl = document.createElement('template');
+            hTpl.innerHTML = renderHead(sec.head);
+            secEl.appendChild(hTpl.content);
+          }
+        }
+
+        var groups = sec.groups || [];
+        for (var gi = 0; gi < groups.length; gi++) {
+          var grp = groups[gi];
+          var labelEl = null;
+          var wrapEl = null;
+          var hostEl = secEl;
+          if (grp.wrap === 'ci') {
+            wrapEl = document.createElement('div');
+            wrapEl.className = 'ci-grp';
+            wrapEl.innerHTML = renderCiHeaderHtml(grp.hdr || {}, pack, renderCtx);
+            secEl.appendChild(wrapEl);
+            hostEl = wrapEl;
+          } else if (grp.l) {
+            labelEl = document.createElement('div');
+            labelEl.className = 'r-grp';
+            labelEl.innerHTML = line(grp.l, renderCtx.rich, pack, renderCtx);
+            secEl.appendChild(labelEl);
+          }
+          var endAnchor = document.createComment('');
+          hostEl.appendChild(endAnchor);
+
+          var grpRecs = [];
+          var items = grp.items || [];
+          var thisGrpIdx = grpMetas.length;
+          for (var ii = 0; ii < items.length; ii++) {
+            var item = items[ii];
+            var recObj = {
+              idx: globalIdx++,
+              secIdx: si,
+              grpIdx: thisGrpIdx,
+              itemIdx: ii,
+              item: item,
+              el: null,
+              name: itemName(item),
+              names: itemNames(item),
+              text: itemSearchText(item, pack),
+              attrs: item.attrs || {}
+            };
+            grpRecs.push(recObj);
+            records.push(recObj);
+            secItemCount++;
+          }
+          grpMetas.push({ labelEl: labelEl, wrapEl: wrapEl, hostEl: hostEl, endAnchor: endAnchor, recs: grpRecs });
+        }
+        secMeta.push({ id: sec.id, el: secEl, groups: grpMetas, hasItems: secItemCount > 0, sentinel: null });
+        frag.appendChild(secEl);
+      }
+
+      api.records = records;
+      main.appendChild(frag);
+
+      if (!hasInitialFilter()) {
+        hydrateBatch(INITIAL_BATCH);
+        if (location.hash) {
+          var targetId = decodeURIComponent(location.hash.slice(1));
+          hydrateSection(targetId);
+          var targetEl = document.getElementById(targetId);
+          if (targetEl) targetEl.scrollIntoView();
+        }
+      }
+      document.dispatchEvent(new Event('starside:recpack'));
+      return api;
+    }).catch(function (err) {
+      console.error('RecPack 载入失败', err);
+      var msg = document.createElement('p');
+      msg.className = 'rest-wait';
+      msg.setAttribute('role', 'alert');
+      msg.textContent = '本页数据载入失败，请刷新重试。';
+      main.appendChild(msg);
+      document.dispatchEvent(new Event('starside:recpack'));
+      throw err;
+    });
+  }
+
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    window.starsideEngine = api;
+    bootBrowser();
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})();

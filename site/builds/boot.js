@@ -131,8 +131,8 @@
     return p;
   }
 
-  window.starsideBoot = {
-    CACHE: CACHE_NAME,
-    loadGz: loadGz
-  };
+  var api = window.starsideBoot || {};
+  api.CACHE = CACHE_NAME;
+  api.loadGz = loadGz;
+  window.starsideBoot = api;
 })();

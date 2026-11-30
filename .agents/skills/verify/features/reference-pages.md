@@ -31,5 +31,5 @@ Preconditions:
 ## Gotchas
 
 - Never pass Playwright's `:has-text(...)` pseudo-selector into `document.querySelector()` inside `--raw eval` (it throws `DOMException`); use `[...document.querySelectorAll(...)].find(...)` in `eval`.
-- Eight pages use `首屏记录：` + `rest.gz` / `rest.html` (`exotic-armor`, `exotic-armors`, `exotic-weapon`, `exotic-weapons`, `shopping-heavy`, `shopping-primary`, `shopping-special`, `weapon-perks`). Wait for `window.starsideRest` before asserting full-table counts on those pages.
+- Twenty `NEW` record-block pages use `RecPack` (`assets/rec/*.json.gz` + `assets/engine.js`, including `exotic-armor`, `exotic-armors`, `exotic-weapon`, `exotic-weapons`, `shopping-heavy`, `shopping-primary`, `shopping-special`, `weapon-perks`). Wait for `window.starsideEngine.ready` (and call `await window.starsideEngine.hydrateAll()` if asserting full-page DOM counts beyond `INITIAL_BATCH = 12`).
 - Never use `playwright-cli screenshot --full-page` on `/artifact-mods/index.html` or `/armor-sets/index.html` (`content-visibility: auto` renders off-screen rows blank); scroll with `behavior: 'instant'` and take a viewport screenshot.

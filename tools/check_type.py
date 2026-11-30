@@ -54,6 +54,27 @@ def handwritten() -> list[str]:
     return sorted(out)
 
 
+STYLE_BLOCK = re.compile(r"<style\b[^>]*>(.*?)</style>", re.S | re.I)
+
+
+def inline_styles() -> list[tuple[str, str]]:
+    """全站 HTML 内联 <style> 块：[(相对路径 + ' <style>', css 文本)]。"""
+    out: list[tuple[str, str]] = []
+    for rel in sorted(set(shell.pages()) | set(handwritten())):
+        full = os.path.join(shell.SITE, rel)
+        if not os.path.isfile(full):
+            continue
+        blocks = STYLE_BLOCK.findall(read(rel))
+        if blocks:
+            out.append((rel + " <style>", "\n".join(blocks)))
+    return out
+
+
+def css_sources() -> list[tuple[str, str]]:
+    """外链 .css 样式表 + 页面内联 <style> 块，供 T1/T2/T4/T5/T6 统一扫描。"""
+    return [(rel, read(rel)) for rel in css_files()] + inline_styles()
+
+
 def strip_comments(css: str) -> str:
     return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
 
@@ -83,8 +104,8 @@ def wide_tracking(css: str) -> list[tuple[str, str, float]]:
 
 def check_tracking(bad: list[str]) -> int:
     n = 0
-    for rel in css_files():
-        for sel, cls, em in wide_tracking(read(rel)):
+    for rel, css in css_sources():
+        for sel, cls, em in wide_tracking(css):
             if cls in LATIN:
                 continue
             n += 1
@@ -165,8 +186,8 @@ def nested_has(css: str) -> list[str]:
 
 def check_background(bad: list[str], colors: set[str]) -> int:
     n = 0
-    for rel in css_files():
-        text = strip_comments(read(rel))
+    for rel, css in css_sources():
+        text = strip_comments(css)
         for sel in nested_has(text):
             n += 1
             bad.append(
@@ -236,8 +257,8 @@ def out_of_scale_font_sizes(css: str) -> list[str]:
 
 def check_tokens(bad: list[str]) -> int:
     n = 0
-    for rel in css_files():
-        text = strip_comments(read(rel))
+    for rel, css in css_sources():
+        text = strip_comments(css)
         for px in fractional_font_sizes(text):
             n += 1
             bad.append("T4 %s：字号 %s 带小数像素，应归入整数字号阶梯" % (rel, px))
@@ -254,7 +275,11 @@ def check_tokens(bad: list[str]) -> int:
             n += 1
             bad.append("T4 %s：引用了已退役的 --fs-*，请直接写五档整数字号" % rel)
         if rel != "assets/site.css" and re.search(r"\.gen\b", text):
-            html_rel = os.path.join(os.path.dirname(rel), "index.html")
+            html_rel = (
+                rel[: -len(" <style>")]
+                if rel.endswith(" <style>")
+                else os.path.join(os.path.dirname(rel), "index.html")
+            )
             html_path = os.path.join(shell.SITE, html_rel)
             if os.path.isfile(html_path):
                 html = read(html_rel)
@@ -317,10 +342,10 @@ def narrow_prose_widths(css: str) -> list[tuple[str, str]]:
 
 def check_prose_width(bad: list[str]) -> int:
     n = 0
-    for rel in css_files():
+    for rel, css in css_sources():
         if rel.startswith(("assets/", "admin/", "builds/", "weapons/", "eververse/")):
             continue
-        for sel, val in narrow_prose_widths(read(rel)):
+        for sel, val in narrow_prose_widths(css):
             n += 1
             bad.append(
                 "T5 %s：%s 写了 max-width: %s，资料页正文应跟 --wrap 通栏对齐"
@@ -346,10 +371,10 @@ def invalid_wrap_values(css: str) -> list[str]:
 
 def check_wrap_tiers(bad: list[str]) -> int:
     n = 0
-    for rel in css_files():
+    for rel, css in css_sources():
         if rel == "assets/site.css":
             continue
-        for val in invalid_wrap_values(read(rel)):
+        for val in invalid_wrap_values(css):
             n += 1
             bad.append(
                 "T6 %s：--wrap: %s 不在两档白名单内（只允许 var(--wrap-std) / var(--wrap-wide)）"

@@ -10,12 +10,14 @@
                                      它读的是那些生成器刚写出的页面。
 """
 
+import gzip
 import html
 import json
 import os
 import re
 
 import markup
+import recpack
 import shell
 
 HOME = os.path.join(shell.SITE, "index.html")
@@ -311,9 +313,23 @@ REC_FARM_TIER = re.compile(r'<b class="pf-tier-pill"[^>]*>(.*?)</b>', re.S)
 def lg_list(slug):
     """LGpig 刷取清单：按分节 → [(名字, 图, 评级或定位)]，页内顺序即他的排序。
 
-    按记录排版的那几页一条记录一个 article.rec，评级在作者格的徽标上、定位在
-    标签上；还是表格的页面照旧按行取。
+    支持 RecPack（薄壳 + .json.gz）、静态 article.rec 与表格页。
     """
+    html_path = os.path.join(shell.SITE, slug, "index.html")
+    raw_html = read(slug + "/index.html")
+    rp = recpack.detect_pack(raw_html)
+    if rp:
+        pack = recpack.load_pack(recpack.resolve_pack_path(html_path, rp[0]))
+        out = []
+        for _, _, items in recpack.iter_page_sections(pack, rp[1]):
+            got = []
+            for it in items:
+                nm = recpack.item_display_name(it)
+                ico = recpack.item_primary_icon(it, pack)
+                if nm and ico:
+                    got.append((nm, ico, recpack.item_primary_grade(it)))
+            out.append(got)
+        return out
     out = []
     for _, sec in sections(slug):
         got = []
@@ -344,6 +360,10 @@ def lg_list(slug):
 
 
 def weapons_index():
+    gz_path = os.path.join(shell.SITE, "weapons", "index.json.gz")
+    if os.path.isfile(gz_path):
+        with open(gz_path, "rb") as f:
+            return json.loads(gzip.decompress(f.read()).decode("utf-8"))
     s = read("weapons/index.js")
     return json.loads(s[s.index("{") : s.rstrip().rstrip(";").rindex("}") + 1])
 
@@ -427,14 +447,25 @@ def build_sets(img):
 
 def perks(img):
     pool = {}
-    # 这一页按记录排版：一条记录一个 article.rec，名字与图各在格里
-    for _, sec in sections("weapon-perks"):
-        for m in REC.finditer(sec):
-            name, icon = REC_NAME.search(m.group(1)), REC_ICON.search(m.group(1))
-            if name and icon:
-                pool.setdefault(
-                    text(name.group(1)), re.sub(r"^(\.\./)+", "", icon.group(1))
-                )
+    html_path = os.path.join(shell.SITE, "weapon-perks", "index.html")
+    rp = recpack.detect_pack(read("weapon-perks/index.html"))
+    if rp:
+        pack = recpack.load_pack(recpack.resolve_pack_path(html_path, rp[0]))
+        for _, _, items in recpack.iter_page_sections(pack, rp[1]):
+            for it in items:
+                nm = recpack.item_display_name(it)
+                ico = recpack.item_primary_icon(it, pack)
+                if nm and ico:
+                    pool.setdefault(nm, ico)
+    else:
+        # 这一页按记录排版：一条记录一个 article.rec，名字与图各在格里
+        for _, sec in sections("weapon-perks"):
+            for m in REC.finditer(sec):
+                name, icon = REC_NAME.search(m.group(1)), REC_ICON.search(m.group(1))
+                if name and icon:
+                    pool.setdefault(
+                        text(name.group(1)), re.sub(r"^(\.\./)+", "", icon.group(1))
+                    )
     return pv_items(
         img, [([find("武器 PERK 页", pool, n)], n, "", "") for n in PICK_PERKS]
     )

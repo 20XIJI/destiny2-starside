@@ -19,6 +19,7 @@ import re
 
 import pagedex
 from pagedex import ELEM_PAGES
+import recpack
 import shell
 from markup import die, text_of
 
@@ -331,8 +332,18 @@ def check_landing(idx):
     for page in sources():
         if not searchable(page):
             continue
+        html_path = os.path.join(shell.SITE, *page.split('/'), 'index.html')
         # 首屏之后另存的记录要一并算上（shell.read_page）
-        html = shell.read_page(os.path.join(shell.SITE, *page.split('/'), 'index.html'))
+        html = shell.read_page(html_path)
+        rp = recpack.detect_pack(html)
+        if rp:
+            pack = recpack.load_pack(recpack.resolve_pack_path(html_path, rp[0]))
+            texts[page] = '\x00'.join(
+                recpack.item_plain_text(it, pack)
+                for _, _, items in recpack.iter_page_sections(pack, rp[1])
+                for it in items
+            )
+            continue
         # 条目之间用 \x00 隔开：过滤词里没有它，跨两条的命中不会凑出来。
         texts[page] = '\x00'.join(text_of(m, collapse=True)
                                    for pat in ITEM for m in pat.findall(html))

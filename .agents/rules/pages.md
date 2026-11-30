@@ -27,7 +27,7 @@ paths:
 
 `tools/convert-doc.py` 是通用的一篇 markdown 一个页面：`<slug>.md` → `<slug>/index.html`，源稿落在 `docs/` 还是 `keys/` 由 `shell.source_path()` 现找。加一篇资料就是挑一处丢一个 .md、建好输出目录与 `style.css`、跑一次脚本，再去首页 `index.html` 加一张卡片。`check_shell.py` 从两处现扫页面清单，不必回去登记。前两个生成器各自绑定一种数据形状（神器/模组/档位、分类/套装/2 件 4 件），这一个不绑，走的是通用文档结构。
 
-排版按 `design.md` 第四节：版心收敛为两档（默认主档 `--wrap-std: 1060px`，超宽档 `--wrap-wide: 1400px`），超宽页在 `:root` 写 `--wrap: var(--wrap-wide)`，正文与表格都走满本页版心（不在段落、列表、术语表上另加窄 `max-width`），同一页里列形相同的几张表用 `table-layout: fixed` 把列宽对齐。
+排版按 `design.md` 第四节：版心收敛为两档（默认主档 `--wrap-std: 1060px`，超宽档 `--wrap-wide: 1400px`），超宽页在 `:root` 写 `--wrap: var(--wrap-wide)`，正文与表格都走满本页版心（不在段落、列表、术语表上另加窄 `max-width`），同一页里列形相同的几张表用 `table-layout: fixed` 把列宽对齐。`<= 1.5 KB` 的页面 `style.css` 由 `shell.py` / `convert-doc.py` 直接内联进 `<style>`（不再发 `<link rel="stylesheet">`），并同步受 `check_type.py`、`check_terms.py` 与 `check_shell.py` 校验。
 
 给整格上色的 CSS 别写在 `td` 上。整格只有一个 `{标记|…}` 时 class 落在 `<td>` 本身（见下条），此时 `.gen tbody td:last-child` 这类三选择器会以权重压过单类的 `.amp`，整列着色静默退成默认色。基色给 `tbody` 由继承落下来，格子选择器只管排版，两者就不争同一个元素。`boss-hp/style.css` 里记着这条。
 
@@ -51,7 +51,6 @@ paths:
 | `跳转分行：` | 可选，chip 从这一节起另起一行，值写分节标题（图标不算），要配合 `导航：是` |
 | `列组：`／`默认列组：`／`互斥列组：` | 可选，见下 |
 | `首屏图标：` | 可选，前 N 张图标改用 `fetchpriority="high"`，其余 `loading="lazy"`；按实测定，缺省 0 |
-| `首屏记录：` | 可选，只把前 N 条记录留在 `index.html`，其余移进同目录的 `rest.gz`（gzip）与 `rest.html`（原样），页面上的内联脚本取回来插回原位（`shell.split_rest`）。给托管不压缩时上千 KB 的长页用，现有 8 页开启（`exotic-armor`/`exotic-armors`/`exotic-weapon`/`exotic-weapons`/`shopping-{primary,special,heavy}`/`weapon-perks`）。不开 JavaScript 的读者只看得到首屏那几条 |
 | `此刻：是` | 可选，见下 |
 | `说明排印：是` | 可选，每行末格（说明）按空行分段，每段交给 `markup.typeset()`：首行以冒号收尾的触发条件包进 `.cond`，素字数值包进 `<b>`。现在只有护甲模组页写 |
 | `推算器：是` | 可选，挂 `assets/armor-rng.js` 以在 `DOMContentLoaded` 挂载独立护甲分配推算器（`eververse/` 按需调 `ArmorRng.mount(...)`，独立页走 `mountAll()`） |
@@ -127,7 +126,7 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 ### 主键骨架
 
 只写主键的源稿（`references/keys/` 下除 `artifact-mods.md`、`armor-sets.md` 外的 21 页），行的内容在 `data/` 的记录上：改这些页的文案改记录，不改源稿。`convert-doc.py` 见到「列：」行时按 `SLUG in NEW` 分两路：
-- **记录块页（`render.py`，20 页）**：异域详表两页（`exotic-weapon`/`exotic-armor`）、异域刷取两页（`exotic-weapons`/`exotic-armors`）、六个元素页、职业技能与位移、武器 PERK、购物清单四页、传奇武器三页、刷取套装页（`farming-sets`）。`record_region()` 调用 `tools/render.py` 的 `Page.entry()`，直接从 `data/` 的记录产出 `<article class="rec">`（含 `.r-rail` 栏、`.r-body` 说明、`.r-subs` 增强或枪型子项、`.r-judge` 作者评语）并写入页面索引。
+- **记录块页（`render.py` + `recpack.py`，20 页）**：异域详表两页（`exotic-weapon`/`exotic-armor`）、异域刷取两页（`exotic-weapons`/`exotic-armors`）、六个元素页、职业技能与位移、武器 PERK、购物清单四页、传奇武器三页、刷取套装页（`farming-sets`）。`convert-doc.py` 与 `tools/recpack.py` 输出薄 HTML 壳（`<main data-src data-src-hash data-rec-pack data-rec-ver data-rec-page>`）及对应 `site/assets/rec/<slug>.json.gz`（内含预编译语义单元、`icons[]`/`plugs[]`/`paths[]`、`recs` SHA 与编辑坐标），前端由 `site/assets/engine.js` 先过滤后视口窗口水合；不生成 `edit.json` 与 `rest.*`，逐字保真与结构等价由 `tools/quality/recpack-equiv.cjs` 校验。
 - **宽表页（`rows.py`，1 页）**：`references/keys/` 下现仅剩 `armor-mods` 走 `tools/rows.py` 的 `expand()` 展开成 `| 表头 |` 表，其后照常走 `render_table()` 与 `check()`（`weapon-frames`、`pve-farming` 等普通宽表源稿在 `references/docs/`）。
 
 表区是「列：A | B | C」那一行加紧接着的连续非空行，遇空行或 `##` 结束。一行写 `主键 [主键…]  行标题`：第一枚是行首，其余是它盖住的 hash，两个空格之后是行标题。`== 组名 ==` 是横幅行。
@@ -149,9 +148,9 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 记录上取不出来的格子留空、记进 `rows.PROBLEMS`，全部页面写完后 `convert-doc.py` 一次报出并中止。缺什么补什么数据，不把这一格改成静默跳过。
 
 记录上的文字画到页面上时要标出处：生成器经 `editmap.Origins` 登记「主键 + 字段路径」，
-那个元素戴上 `data-e`，出处表写成 `<页目录>/edit.json`，就地编辑靠它找回那一格
+那个元素戴上 `data-e`。20 个 `NEW` 记录块页将出处表与 `recs` SHA 直接打进 `assets/rec/<slug>.json.gz`（由 `engine.editMap()` 暴露给 `edit.js`，源稿行号仍读 DOM `data-b`）；非 `NEW` 主键页（`armor-mods`、`armor-sets`、`artifact-mods`）仍写成 `<页目录>/edit.json`
 （见 `.agents/rules/backend.md`《主键页：改记录上的一格》）。四处在标：`rows.expand()`
-交出每格的出处、`convert-doc` 戴在 `<td>` 上；`render.py` 的 `Page.mark()`；神器模组页的
+交出每格的出处、`convert-doc` 戴在 `<td>` 上；`render.py` / `recpack.py`；神器模组页的
 `.mod-desc`；护甲套装页的来源、标签与 `.bonus-body`。只标站内写的字段，标到 manifest
 字段上当场中止。新加一处从记录取文字的渲染要一起标，不标的那一格线上改不了。
 产出里读这些元素的正则要容得下属性（`<b class="r-tag"[^>]*>`），写成裸标签会被

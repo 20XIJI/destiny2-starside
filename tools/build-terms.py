@@ -13,6 +13,8 @@
 """
 
 import argparse
+import gzip
+import hashlib
 import json
 import os
 import re
@@ -25,6 +27,7 @@ import markup
 import shell
 
 OUT = os.path.join(shell.SITE, "admin", "terms.js")
+OUT_GZ = os.path.join(shell.SITE, "admin", "terms.json.gz")
 TREE = os.path.join(shell.SITE, "admin", "pages.js")
 # 源稿方言与配装源稿形状的定义在站点里，云函数只 require 得到自己目录下的东西，所以
 # 各复制一份过去。两份逐字相同由 npm test 钉住；改规则改站点里那一份。
@@ -56,7 +59,7 @@ def j(v):
     return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
 
 
-def build():
+def build_data():
     with open(os.path.join(shell.SITE, "assets", "site.css"), encoding="utf-8") as f:
         css = f.read()
     # {类名: (它引的 --c-* 变量, 规则体是否只有 color)}。芯片按变量分组，
@@ -67,61 +70,64 @@ def build():
     used = check_terms.used_tokens(css, pairs)
 
     terms = [[w, t, b] for w, t, b in items.TERMS if b or t]
-    # G3 正查用的那一份：只参与反查的词（items.no_forward()）不送，构建不要求它们着色，
-    # 编辑台也不该提示。
     table = items.forward_terms()
-    # **一个名字在源稿里写得出几种形状，就送过去几行**。表的键是归一化过的，
-    # 源稿在汉字与拉丁之间补一个排版空格；Python 那侧靠 items.pattern() 把空格
-    # 允许回来，浏览器那侧按字面比对（1400 条现编译正则会拖垮逐行提示）。
-    # 展开由 items.variants() 出，与 pattern() 共用同一条边界判据——规则留在
-    # Python，浏览器只认数据。1394 条里 38 条中英混排，展开后多 166 行。
     words = sorted(
         ((v, tk) for w, tk in table.items() for v in items.variants(w)),
         key=lambda kv: (-len(kv[0]), kv[0]),
     )
+    extra = {}
+    for rel, ok in pairs:
+        more = sorted(ok - known)
+        if more:
+            extra[rel[len("references/") :].rsplit(".", 1)[0]] = more
+    return {
+        "terms": terms,
+        "tokens": {c: v for c, (v, _sole) in sorted(tint.items()) if c in used},
+        "classes": sorted(known),
+        "pageClasses": dict(sorted(extra.items())),
+        "guard": items.GUARD,
+        "keep": items.KEEP,
+        "g6": sorted(os.path.basename(p)[:-3] for p in items.pages()),
+        "items": [[w, tok, kind] for w, (tok, kind) in words],
+    }
 
+
+def build(data=None):
+    if data is None:
+        data = build_data()
     lines = [
         "// 由 tools/build-terms.py 生成，不手改。改词表改 items.py 的 TERMS 或 tools/items.json。",
         "window.starsideTerms = {",
     ]
     lines.append("terms: [")
-    lines += ["  %s," % j(t) for t in terms]
+    lines += ["  %s," % j(t) for t in data["terms"]]
     lines.append("],")
     lines.append("tokens: {")
-    # **芯片只列源稿里真写得出的那些**，判据与 G5 的色板页同一条（tint_classes
-    # 再用 used 收一道）。不收这一道时 50 枚里有 18 枚是外壳与组件的类——
-    # wordmark、site-foot、hero-sub、entry-stamp、tool-search、qq、pledge 这些，
-    # 全站 75 份源稿里一次都没出现过，点一下只会生成一个不该有的标记。
-    lines += [
-        "  %s: %s," % (j(c), j(v))
-        for c, (v, _sole) in sorted(tint.items())
-        if c in used
-    ]
+    lines += ["  %s: %s," % (j(c), j(v)) for c, v in data["tokens"].items()]
     lines.append("},")
-    # G4 按页判：站内每页再叠一层自己的样式表（{ico|…} 只在 ability-cooldown 有）。
-    # 只存相对 site.css 的增量——75 份各存一份全集就是把类名抄七十五遍。
-    lines.append("classes: %s," % j(sorted(known)))
-    extra = {}
-    for rel, ok in pairs:
-        more = sorted(ok - known)
-        if more:
-            # 键是源稿的 _id：去掉 references/ 前缀与扩展名（配装是 .json，
-            # 别处是 .md），与 sync.py 的 id_of() 同一条。
-            extra[rel[len("references/") :].rsplit(".", 1)[0]] = more
+    lines.append("classes: %s," % j(data["classes"]))
     lines.append("pageClasses: {")
-    lines += ["  %s: %s," % (j(k), j(v)) for k, v in sorted(extra.items())]
+    lines += ["  %s: %s," % (j(k), j(v)) for k, v in data["pageClasses"].items()]
     lines.append("},")
-    lines.append("guard: %s," % j(items.GUARD))
-    # G1 的白名单与 G3 的正查范围，两处都照 Python 那一侧原样带过去，不在前端另立。
-    lines.append("keep: %s," % j(items.KEEP))
-    lines.append("g6: %s," % j(sorted(os.path.basename(p)[:-3] for p in items.pages())))
+    lines.append("guard: %s," % j(data["guard"]))
+    lines.append("keep: %s," % j(data["keep"]))
+    lines.append("g6: %s," % j(data["g6"]))
     lines.append("items: [")
-    lines += ["  %s," % j([w, tok, kind]) for w, (tok, kind) in words]
+    lines += ["  %s," % j(row) for row in data["items"]]
     lines.append("]}\n")
     return "\n".join(lines)
 
 
-def tree():
+def build_gz(data=None):
+    if data is None:
+        data = build_data()
+    raw_data = j(data).encode("utf-8")
+    ver = hashlib.md5(raw_data).hexdigest()[:8]
+    payload = ('{"v":"%s","data":' % ver).encode("utf-8") + raw_data + b"}"
+    return gzip.compress(payload, compresslevel=9, mtime=0), ver
+
+
+def tree(terms_ver=None):
     """资料页的清单 → admin/pages.js。编辑台按它写页面的标题、分组与父页，不另立第四份清单。
 
     读者看到的结构由三处现成数据拼出来，各管一段：
@@ -206,6 +212,8 @@ def tree():
             "references/builds/ 下 %s 那一季的目录要恰好一个，现在是 %r"
             % (shell.SEASON, season)
         )
+    if terms_ver is None:
+        _, terms_ver = build_gz()
     return (
         "// 由 tools/build-terms.py 生成，不手改。编辑台的资料页清单，"
         "以及配装的职业、场景、强度、标签与分支五张表与当前赛季。\n"
@@ -223,6 +231,7 @@ def tree():
                 "season": season[0],
             }
         )
+        + "window.starsideTermsVer = %s\n" % j(terms_ver)
     )
 
 
@@ -320,14 +329,21 @@ def main():
     argparse.ArgumentParser(
         description=__doc__,
         allow_abbrev=False,
-        epilog="产出 admin/terms.js 与 admin/pages.js；资料产出应先生成；完整链运行 npm run build",
+        epilog="产出 admin/terms.js、admin/terms.json.gz 与 admin/pages.js；资料产出应先生成；完整链运行 npm run build",
     ).parse_args()
-    out = build()
+    data = build_data()
+    out = build(data)
     check(out)
+    gz, ver = build_gz(data)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(out)
-    print("admin/terms.js  %.1f KB" % (len(out.encode()) / 1024))
+    with open(OUT_GZ, "wb") as f:
+        f.write(gz)
+    print(
+        "admin/terms.js  %.1f KB（terms.json.gz %.1f KB，v=%s）"
+        % (len(out.encode()) / 1024, len(gz) / 1024, ver)
+    )
     recs_path = os.path.join(shell.ROOT, "tools", "xur-recs.json")
     with open(recs_path, "w", encoding="utf-8") as f:
         f.write(xur_recs())
@@ -344,7 +360,7 @@ def main():
                 os.path.relpath(src, shell.SITE),
             )
         )
-    pages = tree()
+    pages = tree(terms_ver=ver)
     with open(TREE, "w", encoding="utf-8") as f:
         f.write(pages)
     print(

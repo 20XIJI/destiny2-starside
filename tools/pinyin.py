@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import argparse
 import base64
+import gzip
+import hashlib
 import json
 import os
 import re
@@ -28,6 +30,8 @@ ROOT = shell.ROOT
 TABLE = os.path.join(ROOT, 'tools', 'pinyin.json')
 MATCH_JS = os.path.join(ROOT, 'tools', 'pinyin-match.js')
 OUT = os.path.join(shell.SITE, 'assets', 'pinyin.js')
+OUT_DICT = os.path.join(shell.SITE, 'assets', 'pinyin-dict.json.gz')
+OUT_MATCH = os.path.join(shell.SITE, 'assets', 'pinyin-match.js')
 HAN = re.compile(r'[\u4e00-\u9fff]')
 TONES = str.maketrans({
     'ā': 'a', 'á': 'a', 'ǎ': 'a', 'à': 'a',
@@ -159,8 +163,7 @@ def dict_chars() -> list[str]:
     return used_chars(item_catalog()[0] + weapon_extra_texts())
 
 
-def build() -> str:
-    """词典 + 中文白名单 + 英文名（与白名单同序）+ 匹配函数。"""
+def _parts() -> tuple[dict[str, str], list[str], list[str], str]:
     names, ens = item_catalog()
     table = load()
     used = dict_chars()
@@ -169,13 +172,19 @@ def build() -> str:
         markup.die('拼音表缺这些字：%s。跑 python3 tools/pinyin.py --distill'
                    % ''.join(missing))
     data = {ch: table[ch] for ch in used}
-    blob = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
-    items = json.dumps(names, ensure_ascii=False, separators=(',', ':'))
-    english = json.dumps(ens, ensure_ascii=False, separators=(',', ':'))
     with open(MATCH_JS, encoding='utf-8') as f:
         match = f.read()
     if not match.startswith('/*'):
         markup.die('tools/pinyin-match.js 形状不对')
+    return data, names, ens, match
+
+
+def build() -> str:
+    """词典 + 中文白名单 + 英文名（与白名单同序）+ 匹配函数。"""
+    data, names, ens, match = _parts()
+    blob = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
+    items = json.dumps(names, ensure_ascii=False, separators=(',', ':'))
+    english = json.dumps(ens, ensure_ascii=False, separators=(',', ':'))
     return (
         'window.starsidePinyin = %s;\n'
         'window.starsidePyItems = %s;\n'
@@ -183,11 +192,34 @@ def build() -> str:
     )
 
 
+def build_split() -> tuple[bytes, str, str]:
+    """拆分产出：pinyin-dict.json.gz（确定性 gzip）与 pinyin-match.js。"""
+    data, names, ens, match = _parts()
+    raw_inner = json.dumps(
+        {'d': data, 'w': names, 'e': ens}, ensure_ascii=False, separators=(',', ':')
+    ).encode('utf-8')
+    ver = hashlib.md5(raw_inner).hexdigest()[:8]
+    payload = json.dumps(
+        {'v': ver, 'd': data, 'w': names, 'e': ens},
+        ensure_ascii=False,
+        separators=(',', ':'),
+    ).encode('utf-8')
+    gz = gzip.compress(payload, compresslevel=9, mtime=0)
+    match_out = 'window.starsidePyVer = %s;\n%s' % (json.dumps(ver), match)
+    return gz, match_out, ver
+
+
 def emit(dest: str = OUT) -> str:
     body = build()
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     with open(dest, 'w', encoding='utf-8') as f:
         f.write(body)
+    if os.path.abspath(dest) == os.path.abspath(OUT):
+        gz, match_out, _ = build_split()
+        with open(OUT_DICT, 'wb') as f:
+            f.write(gz)
+        with open(OUT_MATCH, 'w', encoding='utf-8') as f:
+            f.write(match_out)
     return body
 
 

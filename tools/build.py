@@ -28,6 +28,7 @@ SHARED = (
     "tools/markup.py",
     "tools/shell.py",
     "tools/raid.py",
+    "tools/recpack.py",
     "tools/rows.py",
     "tools/resolve.py",
     "tools/render.py",
@@ -225,8 +226,9 @@ def main() -> int:
 
     card_re = re.compile(r"^卡片：(.*)$", re.M)
     link_re = re.compile(r"\[[^\]]+\]\((?!http)([^)#?]+/index\.html)\)")
+    where_re = re.compile(r"^路径：(.*)$", re.M)
 
-    def doc_refs(src: Path) -> list[Path]:
+    def doc_refs(src: Path, slug: str) -> list[Path]:
         text = src.read_text(encoding="utf-8")
         refs: list[str] = []
         for m in card_re.finditer(text):
@@ -238,6 +240,11 @@ def main() -> int:
             p = shell.source_path(ref_slug)
             if p is not None:
                 seen[Path(p)] = None
+        wm = where_re.search(text)
+        where = wm.group(1).strip() if wm else slug
+        page_css = ROOT / "site" / where / "style.css"
+        if page_css.is_file():
+            seen[page_css] = None
         return sorted(seen)
 
     slugs = doc_slugs(shell)
@@ -250,7 +257,9 @@ def main() -> int:
     for slug, path in slugs:
         key = "page:%s" % slug
         if dirty(
-            key, [path, *doc_refs(path), *page_gen, *core_facts, *lookup_facts], extra=notice_id
+            key,
+            [path, *doc_refs(path, slug), *page_gen, *core_facts, *lookup_facts],
+            extra=notice_id,
         ):
             page_dirty.append(slug)
     art_dirty = dirty(
@@ -344,6 +353,11 @@ def main() -> int:
             "tools/mod-variants.json",
             "tools/moves.json",
             "tools/artifacts.json",
+            "site/builds/boot.js",
+            "site/builds/tip.js",
+            "site/builds/set.js",
+            "site/builds/likes.js",
+            "site/builds/render.js",
         )
         + shared
         + all_facts,
@@ -420,6 +434,7 @@ def main() -> int:
         skipped += 1
 
     shard_gz_files = sorted((ROOT / "site" / "builds" / "shards").glob("*.json.gz"))
+    rec_gz_files = sorted((ROOT / "site" / "assets" / "rec").glob("*.json.gz"))
     packs_dirty = (
         dirty(
             "icon_packs",
@@ -436,6 +451,7 @@ def main() -> int:
                 "site/weapons/pool.json.gz",
             )
             + shard_gz_files
+            + rec_gz_files
             + icon_files,
         )
         or art_dirty
@@ -477,6 +493,8 @@ def main() -> int:
         invoke(load_tool("build-search.py"))
         ran = True
         executed += 1
+        file_cache.pop(str(ROOT / "site" / "index.html"), None)
+        next_stamp["home"] = digest_files(home_inputs, file_cache, next_stat=next_stat)
     else:
         skipped += 1
 
@@ -520,13 +538,15 @@ def main() -> int:
             "site/eververse/index.html",
             "site/eververse/app.js",
             "site/assets/armor-rng.js",
+            "site/assets/engine.js",
             "site/weapons/app.js",
             "design.md",
         )
         + shared
         + entity_facts
         + sources
-        + css_files,
+        + css_files
+        + rec_gz_files,
         extra=notice_id,
     )
     if ran or gates_dirty:
