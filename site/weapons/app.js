@@ -61,16 +61,178 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  /* ── 图标包：共享 boot_script 拉取的 SSIP 二进制包，按需懒建 Blob URL ── */
+  var WP = window.WPN_PACKS;
+  var PACK_MAP = Object.create(null);
+  var BLOB_URL = Object.create(null);
+  var PACK_WIRED = Object.create(null);
+  var PACK_FB_TIMER = 0;
+  var PACK_FB_MS = 1500;
+  var BLANK_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  var BOOT_UI_STEMS = Object.create(null);
+  (function () {
+    var i, k;
+    if (V.wm) { for (i = 0; i < V.wm.length; i++) { if (V.wm[i]) { BOOT_UI_STEMS[V.wm[i]] = 1; } } }
+    if (V.el) { for (k in V.el) { if (V.el[k][2]) { BOOT_UI_STEMS[V.el[k][2]] = 1; } } }
+    if (V.br) { for (k in V.br) { if (V.br[k][1]) { BOOT_UI_STEMS[V.br[k][1]] = 1; } } }
+    if (V.o) { for (k in V.o) { if (typeof V.o[k] === 'string' && V.o[k]) { BOOT_UI_STEMS[V.o[k]] = 1; } } }
+  }());
+
+  function packIngest(id, parsed) {
+    if (!parsed || !parsed.map) { return; }
+    var m = parsed.map;
+    for (var k in m) {
+      if (!PACK_MAP[k]) { PACK_MAP[k] = [parsed.u8, m[k][0], m[k][1]]; }
+    }
+    hydrateIcons(false);
+  }
+  function packUrl(key) {
+    if (BLOB_URL[key]) { return BLOB_URL[key]; }
+    var e = PACK_MAP[key];
+    if (!e || typeof URL === 'undefined' || !URL.createObjectURL) { return ''; }
+    var mime = key.slice(-4) === '.png' ? 'image/png' : 'image/webp';
+    var u = URL.createObjectURL(new Blob([e[0].subarray(e[1], e[1] + e[2])], { type: mime }));
+    BLOB_URL[key] = u;
+    return u;
+  }
+  function packTargets(group) {
+    if (group === 'direct') { return []; }
+    if (group === 'sets') { return ['sets']; }
+    if (group === 'armor') { return ['wpn-armor']; }
+    if (group === 'boot') { return ['wpn-boot']; }
+    if (group === 'pool') { return ['wpn-pool-0', 'wpn-pool-1']; }
+    if (group === 'wpn') {
+      /* wpn-boot 仍在途时先等它落地，避免冷屏超 220ms 时误拉 2.63 MB wpn-rest-* 堵死首屏连接。 */
+      if (WP && WP.ver && WP.ver['wpn-boot'] && !WP.loaded['wpn-boot'] && !WP.failed['wpn-boot']) {
+        return ['wpn-boot'];
+      }
+      return ['wpn-rest-0', 'wpn-rest-1', 'wpn-rest-2'];
+    }
+    return ['wpn-pool-0', 'wpn-pool-1'];
+  }
+  function packHasPending(ids) {
+    if (!WP || !WP.ver) { return false; }
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      if (WP.ver[id] && !WP.loaded[id] && !WP.failed[id]) { return true; }
+    }
+    return false;
+  }
+  function ensureIconPacks(ids, high) {
+    if (!WP || !WP.load || !WP.ver) { return; }
+    for (var i = 0; i < ids.length; i++) {
+      (function (id) {
+        if (!WP.ver[id] || WP.loaded[id] || WP.failed[id] || PACK_WIRED[id]) { return; }
+        PACK_WIRED[id] = 1;
+        WP.load(id, !!high).then(function (parsed) {
+          packIngest(id, parsed);
+        }, function () {
+          WP.failed[id] = 1;
+          hydrateIcons(false);
+        });
+      }(ids[i]));
+    }
+  }
+  function armPackFallback() {
+    if (PACK_FB_TIMER) { clearTimeout(PACK_FB_TIMER); PACK_FB_TIMER = 0; }
+    var nodes = document.querySelectorAll('img[data-ico-k]');
+    if (!nodes.length) { return; }
+    var now = Date.now(), next = Infinity;
+    for (var i = 0; i < nodes.length; i++) {
+      var dl = +(nodes[i].getAttribute('data-ico-dl') || 0);
+      if (dl && dl < next) { next = dl; }
+    }
+    var delay = next === Infinity ? PACK_FB_MS : Math.max(20, next - now);
+    PACK_FB_TIMER = setTimeout(function () {
+      PACK_FB_TIMER = 0;
+      hydrateIcons(false);
+    }, delay);
+  }
+  function hydrateIcons(forceFallback) {
+    var nodes = document.querySelectorAll('img[data-ico-k]');
+    var now = Date.now();
+    var needTrigger = Object.create(null);
+    for (var i = 0; i < nodes.length; i++) {
+      var img = nodes[i];
+      var k = img.getAttribute('data-ico-k');
+      var u = packUrl(k);
+      if (u) {
+        img.src = u;
+        img.removeAttribute('data-ico-k');
+        img.removeAttribute('data-ico-fb');
+        img.removeAttribute('data-ico-g');
+        img.removeAttribute('data-ico-dl');
+        continue;
+      }
+      var g = img.getAttribute('data-ico-g') || 'pool';
+      var dl = +(img.getAttribute('data-ico-dl') || 0);
+      var targets = packTargets(g);
+      var pending = !forceFallback && (!dl || now < dl) && packHasPending(targets);
+      if (pending) {
+        for (var j = 0; j < targets.length; j++) { needTrigger[targets[j]] = 1; }
+      } else {
+        var fb = img.getAttribute('data-ico-fb');
+        if (fb) { img.src = fb; }
+        img.removeAttribute('data-ico-k');
+        img.removeAttribute('data-ico-fb');
+        img.removeAttribute('data-ico-g');
+        img.removeAttribute('data-ico-dl');
+      }
+    }
+    var triggerList = Object.keys(needTrigger);
+    if (triggerList.length) { ensureIconPacks(triggerList, true); }
+    armPackFallback();
+  }
+  function normPackKey(path) {
+    return String(path).replace(/^(?:\.\.\/)+/, '').replace(/^\.\//, '');
+  }
+  function renderPackImg(key, fallback, cls, alt, eager, group) {
+    var blob = packUrl(key);
+    if (blob) {
+      return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + blob + '" alt="' + esc(alt || '') + '">';
+    }
+    var targets = packTargets(group);
+    if (WP && WP.load && packHasPending(targets)) {
+      ensureIconPacks(targets, eager === 2 || eager === true);
+      var dl = Date.now() + PACK_FB_MS;
+      if (!PACK_FB_TIMER) {
+        PACK_FB_TIMER = setTimeout(function () { PACK_FB_TIMER = 0; hydrateIcons(false); }, PACK_FB_MS);
+      }
+      return '<img' + (cls ? ' class="' + cls + '"' : '') + ' data-ico-k="' + esc(key) +
+        '" data-ico-fb="' + esc(fallback) + '" data-ico-g="' + esc(group) + '" data-ico-dl="' + dl +
+        '" src="' + BLANK_GIF + '" alt="' + esc(alt || '') + '">';
+    }
+    return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + esc(fallback) + '" alt="' +
+      esc(alt || '') + '"' + (eager === 2 ? ' fetchpriority="high"' : eager ? '' : ' loading="lazy"') + '>';
+  }
+  if (WP) {
+    if (WP.loaded) {
+      for (var _pid in WP.loaded) { packIngest(_pid, WP.loaded[_pid]); }
+    }
+    if (WP.inflight) {
+      for (var _iid in WP.inflight) {
+        (function (id) {
+          PACK_WIRED[id] = 1;
+          WP.inflight[id].then(function (parsed) {
+            packIngest(id, parsed);
+          }, function () {
+            WP.failed[id] = 1;
+            hydrateIcons(false);
+          });
+        }(_iid));
+      }
+    }
+  }
+
   /* 整路径的图（护甲套装那几枚在 armor-sets/icons/ 下，序号命名）。 */
   function pathImg(path, eager) {
     if (!path) { return ''; }
-    return '<img src="' + esc(path) + '" alt=""' +
-      (eager === 2 ? ' fetchpriority="high"' : eager ? '' : ' loading="lazy"') + '>';
+    return renderPackImg(normPackKey(path), path, '', '', eager, 'sets');
   }
-  function imgTag(stem, cls, alt, eager) {
+  function imgTag(stem, cls, alt, eager, group) {
     if (!stem) { return ''; }
-    return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + ICONS + stem + '.webp" alt="' +
-      esc(alt || '') + '"' + (eager === 2 ? ' fetchpriority="high"' : eager ? '' : ' loading="lazy"') + '>';
+    var g = group || (BOOT_UI_STEMS[stem] ? 'boot' : 'pool');
+    return renderPackImg('assets/icons/' + stem + '.webp', ICONS + stem + '.webp', cls, alt, eager, g);
   }
   /* 类型与弹药小图标引页内 sprite。外层 svg 要带上那枚 symbol 的 viewBox，
      否则没有固有尺寸，宽度按 300px 算。 */
@@ -176,6 +338,7 @@
     var job = loads[name];
     if (job && job.failed && !retry) { return false; }
     if (!job || job.failed) {
+      if (name === 'pool' && typeof ensureIconPacks === 'function') { ensureIconPacks(['wpn-pool-0', 'wpn-pool-1'], !!cb); }
       job = loads[name] = { cbs: job ? job.cbs : [], failed: false };
       var wpnVer = window.WPN && window.WPN.ver;
       function finish() {
@@ -1043,15 +1206,15 @@
   /* 叠层图标：底图、水印、阶级角标，可锻造画矢量徽章，暖金框由样式表画。 */
   var CRAFT_SVG = '<span class="craft" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M0 0H7V1.4L5.8 2.4V4.5L4.2 6.8H0ZM16 0H9V1.4L10.2 2.4V4.5L11.8 6.8H16ZM0 16H7V14.6L5.8 13.6V11.5L4.2 9.2H0ZM16 16H9V14.6L10.2 13.6V11.5L11.8 9.2H16Z"/></svg></span>';
   function gun(r, size, eager) {
-    var layers = imgTag(r[W_ICON], '', '', eager);
-    if (r[W_WM] >= 0) { layers += imgTag(V.wm[r[W_WM]], 'wm', '', eager); }
-    if (r[W_FLAG] & F_TIER) { layers += imgTag(V.o.tier, 'tier', '', eager); }
+    var layers = imgTag(r[W_ICON], '', '', eager, 'wpn');
+    if (r[W_WM] >= 0) { layers += imgTag(V.wm[r[W_WM]], 'wm', '', eager, 'boot'); }
+    if (r[W_FLAG] & F_TIER) { layers += imgTag(V.o.tier, 'tier', '', eager, 'boot'); }
     if (r[W_FLAG] & F_CRAFT) { layers += CRAFT_SVG; }
     return '<span class="gun' + (r[W_FLAG] & F_MW ? ' mw' : '') + (size ? ' ' + size : '') + '">' + layers + '</span>';
   }
   function armorGun(r, size, eager) {
-    var layers = imgTag(r[A_ICON], '', '', eager);
-    if (r[A_WM] >= 0) { layers += imgTag(V.wm[r[A_WM]], 'wm', '', eager); }
+    var layers = imgTag(r[A_ICON], '', '', eager, 'armor');
+    if (r[A_WM] >= 0) { layers += imgTag(V.wm[r[A_WM]], 'wm', '', eager, 'boot'); }
     return '<span class="gun' + (size ? ' ' + size : '') + '">' + layers + '</span>';
   }
 
@@ -3213,17 +3376,17 @@
       frameStatsHtml(i) + versionsHtml('wpn', i) + '</aside>');
     return '<article class="wpn-one' + (anim ? ' swap' : '') + '" data-el="' + r[W_EL] + '">' + parts.join('') + '</article>';
   }
-  function exoticBlock(x) {
+  function exoticBlock(x, direct) {
     /* c[2] 是选项组号：一个插槽只插得下一枚，同组的框起来并标出几选一，
        否则英勇利刃那四枚催化剂并排列着，读成四条都生效。 */
     var chips = x[0], loose = '', rows = [], i = 0;
     while (i < chips.length) {
       var g = chips[i][2];
-      if (g == null) { loose += chipHtml(chips[i]); i++; continue; }
+      if (g == null) { loose += chipHtml(chips[i], direct); i++; continue; }
       var j = i, box = '<span class="xp-pick"><b class="xp-of">';
       while (j < chips.length && chips[j][2] === g) { j++; }
       box += (j - i) + ' 选 1</b>';
-      for (var k = i; k < j; k++) { box += chipHtml(chips[k]); }
+      for (var k = i; k < j; k++) { box += chipHtml(chips[k], direct); }
       rows.push(box + '</span>');
       i = j;
     }
@@ -3235,7 +3398,7 @@
   }
   /* 类名不叫 xp：site.css 的 .xp 是资料页那一行的容器，带 margin-bottom，
      两个页面共用外壳样式表，用同名会给每枚 chip 多加一截下外边距 */
-  function chipHtml(c) { return '<span class="wpn-xp">' + imgTag(c[1], '', '', true) + esc(c[0]) + '</span>'; }
+  function chipHtml(c, direct) { return '<span class="wpn-xp">' + imgTag(c[1], '', '', true, direct ? 'direct' : 'pool') + esc(c[0]) + '</span>'; }
   function weaponSays(i) {
     if (!T || !T.au) { return null; }
     var r = WR[i], rep = r[W_REP];
@@ -3930,14 +4093,14 @@
     var qs = ['is:' + V.cls[a[A_CLS]], 'is:' + V.part[a[A_PART]], 'is:异域', 'season:' + a[A_SSN]];
     srcsOf(a, A_SRC).forEach(function (s) { facts.push(s); qs.push('source:' + s); });
     var perks = (T.ap[rep] || []).map(function (p) {
-      return '<div class="frame">' + (p[1] ? imgTag(p[1], '', '', true) : '<span></span>') + '<div><b>' + esc(p[0]) + '</b><p>' + esc(p[2]) + '</p></div></div>';
+      return '<div class="frame">' + (p[1] ? imgTag(p[1], '', '', true, 'direct') : '<span></span>') + '<div><b>' + esc(p[0]) + '</b><p>' + esc(p[2]) + '</p></div></div>';
     }).join('');
     var say = T.aau[i] || T.aau[rep];
     return '<article class="wpn-one' + (anim ? ' swap' : '') + '"><header class="one-head">' + armorGun(a, 'lg', 2) + '<div><h2 class="exo">' + esc(a[A_NAME]) +
       '</h2><p class="en">' + esc(enOf('armor', i)) + '</p><p class="lore">' + (T.fa[i] >= 0 ? esc(T.FL[T.fa[i]]) : '') +
       '</p></div><div class="one-acts"><button type="button" class="toggle" data-act="pin" aria-pressed="' +
       (isPinned('armor', i) ? 'true' : 'false') + '">' + (isPinned('armor', i) ? '已钉选' : '钉选') + '</button></div></header>' +
-      '<div class="one-main">' + (T.axs[rep] ? exoticBlock(T.axs[rep]) : '') +
+      '<div class="one-main">' + (T.axs[rep] ? exoticBlock(T.axs[rep], true) : '') +
       (say ? '<section><h3 class="sub-label">作者评语</h3><div class="says">' + saysHtml(say) + '</div></section>' : '') +
       (perks ? '<section><h3 class="sub-label">异域特性</h3>' + perks + '</section>' : '') +
       usedByHtml(a[A_H]) + '</div>' +
@@ -5076,7 +5239,14 @@
   }
   render();
   /* 词条池等 load 之后再取：先取会与首屏的图抢带宽，load 也要等它下完。说明不预取。 */
-  if (document.readyState === 'complete') { need('pool'); }
-  else { window.addEventListener('load', function () { need('pool'); }); }
+  function warmAfterLoad() {
+    need('pool');
+    ensureIconPacks(['wpn-pool-0', 'wpn-pool-1'], false);
+    setTimeout(function () {
+      ensureIconPacks(['wpn-rest-0', 'wpn-rest-1', 'wpn-rest-2', 'wpn-armor', 'sets'], false);
+    }, 120);
+  }
+  if (document.readyState === 'complete') { warmAfterLoad(); }
+  else { window.addEventListener('load', warmAfterLoad); }
 
 }());

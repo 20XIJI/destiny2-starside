@@ -4454,6 +4454,91 @@ def _merge_test_stamp(
     return out
 
 
+class IconPacks(unittest.TestCase):
+    """全站无重复二进制图标包（SSIP）与 Service Worker 契约。"""
+
+    def test_ssip_encode_decode_roundtrip_and_rejects_corrupt_buffers(self):
+        import iconpacks
+
+        samples = [
+            ("assets/icons/a.webp", b"\x00\x01\x02RIFFWEBP"),
+            ("armor-sets/icons/001.png", b"\x89PNG\r\n\x1a\n" + bytes(range(64))),
+            ("dps/icons/empty.webp", b""),
+        ]
+        blob = iconpacks.encode_pack(samples)
+        self.assertEqual(iconpacks.encode_pack(list(reversed(samples))), blob)
+        self.assertEqual(iconpacks.decode_pack(blob), dict(samples))
+        for bad in (b"", b"BAD!", blob[:10], blob[:-1], blob + b"\x00"):
+            with self.assertRaises(ValueError):
+                iconpacks.decode_pack(bad)
+
+    def test_disk_packs_are_disjoint_consistent_and_synced_with_weapons_and_sw(self):
+        import gzip
+        import iconpacks
+
+        site_root = TOOLS.parent / "site"
+        packs_dir = site_root / "assets" / "packs"
+        manifest = json.loads(gzip.decompress((packs_dir / "index.json.gz").read_bytes()).decode("utf-8"))
+        sw_ver = (packs_dir / "sw-ver.js").read_text(encoding="utf-8").strip()
+        self.assertEqual(sw_ver, 'self.SS_PACK_VER = "%s";' % manifest["ver"])
+
+        disk_bins = {p.stem for p in packs_dir.glob("*.bin")}
+        self.assertEqual(
+            disk_bins,
+            set(manifest["packs"].keys()),
+            "site/assets/packs 下存在清单外孤儿 .bin 或缺失包",
+        )
+
+        # 建立清单反向映射，确认每张打包图标都能从 manifest 精确查回所属包
+        rev_files: dict[str, str] = {}
+        for pid, stems in (manifest.get("a") or {}).items():
+            for s in stems:
+                rev_files[f"assets/icons/{s}.webp"] = pid
+        for pid, paths in (manifest.get("m") or {}).items():
+            for rel in paths:
+                rev_files[rel] = pid
+        dirs_map: dict[str, str] = manifest.get("dirs") or {}
+
+        seen: dict[str, str] = {}
+        for pid, want_ver in manifest["packs"].items():
+            blob = (packs_dir / f"{pid}.bin").read_bytes()
+            self.assertEqual(iconpacks.pack_version(blob), want_ver, f"{pid}.bin 版本号与清单不一致")
+            unpacked = iconpacks.decode_pack(blob)
+            self.assertTrue(unpacked, f"{pid}.bin 不应为空")
+            for rel, raw in unpacked.items():
+                self.assertNotIn(rel, iconpacks.SEMANTIC_SKIP, f"语义名图标不应进不可变包：{rel}")
+                self.assertNotIn(rel, seen, f"图标重复打包：{rel} 同时在 {seen.get(rel)} 与 {pid}")
+                seen[rel] = pid
+                self.assertEqual(raw, (site_root / rel).read_bytes(), f"{pid}.bin 中 {rel} 字节与盘上不一致")
+                mapped = rev_files.get(rel)
+                if mapped is None:
+                    for pref, dpid in dirs_map.items():
+                        if rel.startswith(pref):
+                            mapped = dpid
+                            break
+                self.assertEqual(mapped, pid, f"清单未能将 {rel} 映射回 {pid}（实际 {mapped}）")
+
+        # 装备库页壳内嵌的 8 个包版本号必须键集合完整且与清单逐项一致
+        wpn_html = (site_root / "weapons" / "index.html").read_text(encoding="utf-8")
+        m = re.search(r"PV=(\{[^}]+\})", wpn_html)
+        self.assertIsNotNone(m, "weapons/index.html 缺少图标包版本号字典 PV")
+        assert m is not None
+        pv = json.loads(m.group(1))
+        self.assertEqual(set(pv.keys()), set(iconpacks._WEAPONS_PACK_IDS), "weapons/index.html PV 键集合不完整")
+        for pid, ver in pv.items():
+            self.assertEqual(ver, manifest["packs"].get(pid), f"weapons/index.html 中 {pid} 版本与清单不一致")
+
+        # rota.js 里的裸 icons/*.webp 必须全部进包，不留 dir_map 漏网图标
+        rota_txt = (site_root / "assets" / "rota.js").read_text(encoding="utf-8")
+        for m_rel in re.findall(r"['\"](icons/[0-9a-f]{10}\.webp)['\"]", rota_txt):
+            self.assertIn(f"rotation/{m_rel}", seen, f"rota.js 引用的 rotation/{m_rel} 未进包")
+
+        # sw.js 必须可被 deploy.py 安全剥注释与去缩进
+        sw_src = (site_root / "sw.js").read_text(encoding="utf-8")
+        self.assertTrue(deploy.strippable(sw_src), "site/sw.js 字符串含 /* 或 */")
+        self.assertTrue(deploy.dedentable("sw.js", deploy.uncomment(sw_src)), "site/sw.js 含反引号或续行反斜杠")
+
+
 def _corpus_digests(root: Path) -> dict[str, str]:
     """8 个全站语料/产物校验类的输入依赖指纹。输入未变则跳过整类，失败永不入缓存。"""
     def files(*rels: str) -> list[Path]:
@@ -4494,6 +4579,7 @@ def _corpus_digests(root: Path) -> dict[str, str]:
         + weapons_site
         + files(
             "tools/build-weapons.py",
+            "tools/iconpacks.py",
             "tools/facts.py",
             "tools/resolve.py",
             "tools/shell.py",

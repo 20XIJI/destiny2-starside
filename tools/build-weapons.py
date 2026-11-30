@@ -22,6 +22,7 @@ import re
 import sys
 
 import icons
+import iconpacks
 import items
 import markup
 import resolve
@@ -1709,11 +1710,12 @@ def build(facts):
         "mark_miss": b.mark_miss,
         "orphans": b.orphans,
     }
+    pack_vers = iconpacks.weapons_pack_versions(index, pool, shell.SITE)
     out = {
         "weapons/index.js": js("WPN", index),
         "weapons/pool.js": js("WPN_POOL", pool),
         "weapons/text.js": js("WPN_TEXT", text),
-        "weapons/index.html": page(stats, glyphs, ver),
+        "weapons/index.html": page(stats, glyphs, ver, pack_vers),
     }
     return out, stats
 
@@ -1850,17 +1852,49 @@ def gz_json(js_body):
     return gzip.compress(raw, compresslevel=9, mtime=0)
 
 
-def boot_script(ver):
-    """首屏异步载入 index.json.gz（校验版本与结构通过后再写 Cache API，坏缓存自动清除自愈），
+def boot_script(ver, pack_vers):
+    """首屏异步并行载入 index.json.gz 与首包图标 .bin（校验通过后写入 Cache API，坏缓存自愈），
     就绪后拉起 app.js；不支持 DecompressionStream 的旧浏览器无缝降级 index.js。"""
+    pv_json = json.dumps(pack_vers, ensure_ascii=False, separators=(",", ":"))
     return (
         "<script>(function(){"
-        'var V="%s",C="starside-wpn-v1",L=location.hostname==="localhost"||location.hostname==="127.0.0.1";'
+        'var V="%s",C="starside-wpn-v1",PC="starside-packs-v1",PV=%s,'
+        'L=location.hostname==="localhost"||location.hostname==="127.0.0.1",'
+        'FILE=location.protocol==="file:";'
         "function ok(d){return !!(d&&d.ver===V&&d.v&&Array.isArray(d.v.qt)&&Array.isArray(d.w)&&Array.isArray(d.a)&&Array.isArray(d.t))}"
         "function fail(e){if(e)console.error(e);var r=document.getElementById(\"find\");if(r)r.innerHTML='<p class=\"empty\">武器数据载入失败，请刷新重试。</p>'}"
+        "function parsePack(b){var u=new Uint8Array(b);if(u.byteLength<8||u[0]!==83||u[1]!==83||u[2]!==73||u[3]!==80)throw Error(\"pack magic\");"
+        "var h=new DataView(b).getUint32(4,true);if(8+h>u.byteLength)throw Error(\"pack hdr\");"
+        'var es=JSON.parse(new TextDecoder().decode(u.subarray(8,8+h))),off=8+h,m=Object.create(null);'
+        "for(var i=0;i<es.length;i++){var n=es[i][1];if(off+n>u.byteLength)throw Error(\"pack body\");m[es[i][0]]=[off,n];off+=n}"
+        "return {u8:u,map:m}}"
+        "var WP=FILE||typeof fetch!==\"function\"?null:{ver:PV,cache:PC,loaded:{},inflight:{},failed:{},parse:parsePack};"
+        "window.WPN_PACKS=WP;"
+        "if(WP){WP.load=function(id,hi){"
+        "if(WP.loaded[id])return Promise.resolve(WP.loaded[id]);"
+        "if(WP.inflight[id])return WP.inflight[id];"
+        "var pv=PV[id];if(!pv){WP.failed[id]=1;return Promise.reject(Error(\"pack skip\"))}"
+        'var u=new URL("../assets/packs/"+id+".bin?v="+pv,location.href).href,hit=false,'
+        'useC=!L&&typeof caches!=="undefined";'
+        "var p=(useC?caches.open(PC).then(function(c){return c.match(u).then(function(r){return r?r.arrayBuffer():null})}):Promise.resolve(null))"
+        ".catch(function(){return null})"
+        ".then(function(b){if(b){hit=true;return b}return fetch(u,hi?{priority:\"high\"}:undefined).then(function(r){"
+        "if(!r.ok)throw Error(r.status+\" \"+id);return r.arrayBuffer()})})"
+        ".then(function(b){var d=parsePack(b);"
+        "if(useC&&!hit){caches.open(PC).then(function(c){return c.put(u,new Response(b)).then(function(){return c.keys()}).then(function(ks){"
+        'var needle="/"+id+".bin?v=";'
+        "return Promise.all(ks.filter(function(k){return k.url.indexOf(needle)!==-1&&k.url!==u}).map(function(k){return c.delete(k)}))})}).catch(function(){})}"
+        "WP.loaded[id]=d;delete WP.inflight[id];return d})"
+        ".catch(function(e){if(useC&&hit){caches.open(PC).then(function(c){return c.delete(u)}).catch(function(){})}"
+        "WP.failed[id]=1;delete WP.inflight[id];throw e});"
+        "WP.inflight[id]=p;return p}}"
+        "var sc=(new URLSearchParams(location.search)).get(\"s\")||\"wpn\";"
+        'var bootIds=sc==="sets"?["sets"]:sc==="armor"?["wpn-armor","wpn-boot"]:["wpn-boot"];'
+        "var bootWait=!WP?Promise.resolve():Promise.all(bootIds.map(function(id){return WP.load(id,true).catch(function(){})}));"
         "function run(){var s=document.createElement(\"script\");s.src=\"app.js\";s.onerror=function(){fail(Error(\"app.js\"))};document.head.appendChild(s)}"
+        "function launch(){Promise.race([bootWait,new Promise(function(r){setTimeout(r,220)})]).then(run)}"
         "function fb(e){if(e)console.error(e);var s=document.createElement(\"script\");s.src=\"index.js?v=\"+V;"
-        "s.onload=function(){if(!ok(window.WPN)){window.WPN=null;fail(Error(\"index.js ver\"));return}run()};"
+        "s.onload=function(){if(!ok(window.WPN)){window.WPN=null;fail(Error(\"index.js ver\"));return}launch()};"
         "s.onerror=function(){fail(Error(\"index.js\"))};document.head.appendChild(s)}"
         "function dec(b){var h=new Uint8Array(b,0,2);if(h[0]!==31||h[1]!==139)return Promise.resolve(new TextDecoder().decode(b));"
         'return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text()}'
@@ -1876,11 +1910,11 @@ def boot_script(ver):
         'return Promise.all(ks.filter(function(k){return k.url.indexOf("index.json.gz")!==-1&&k.url!==u}).map(function(k){return c.delete(k)}))})})'
         ".catch(function(){})}return d})})"
         ".catch(function(e){if(useC&&hit){caches.open(C).then(function(c){return c.delete(u)}).catch(function(){})}throw e})"
-        ".then(function(d){window.WPN=d;run()},fb)})()</script>"
-    ) % ver
+        ".then(function(d){window.WPN=d;launch()},fb)})()</script>"
+    ) % (ver, pv_json)
 
 
-def page(stats, glyphs, ver):
+def page(stats, glyphs, ver, pack_vers):
     head = shell.head("装备库 · Starside", DESC, sky=True)
     nav = shell.nav("装备库")
     first = (
@@ -1917,7 +1951,7 @@ def page(stats, glyphs, ver):
         % (stats["weapons"], stats["armor"], skeleton()),
         "</main>",
         sprite(glyphs),
-        boot_script(ver),
+        boot_script(ver, pack_vers),
         shell.foot(
             stamp(),
             first,

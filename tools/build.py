@@ -356,13 +356,26 @@ def main() -> int:
     else:
         skipped += 1
 
+    icon_files = [
+        p
+        for p in sorted((ROOT / "site").rglob("*"))
+        if p.is_file() and p.suffix in (".webp", ".png") and "packs" not in p.parts
+    ]
+    wpn_icon_dirs = {
+        ROOT / "site" / "assets" / "icons",
+        ROOT / "site" / "armor-sets" / "icons",
+    }
+    wpn_icon_files = [p for p in icon_files if p.parent in wpn_icon_dirs]
+
     weapons_dirty = dirty(
         "weapons",
         all_facts
         + index_files
         + build_json
+        + wpn_icon_files
         + under(
             "tools/build-weapons.py",
+            "tools/iconpacks.py",
             "tools/type-icons.json",
             "tools/items.py",
             "tools/items.json",
@@ -402,6 +415,36 @@ def main() -> int:
         for p in home_inputs:
             file_cache.pop(str(p), None)
         next_stamp["home"] = digest_files(home_inputs, file_cache, next_stat=next_stat)
+    else:
+        skipped += 1
+
+    packs_dirty = (
+        dirty(
+            "icon_packs",
+            under(
+                "tools/iconpacks.py",
+                "tools/build-icon-packs.py",
+                "site/assets/rota.js",
+                "site/eververse/index.html",
+                "site/builds/vocab.js",
+                "site/weapons/index.json.gz",
+                "site/weapons/pool.json.gz",
+            )
+            + icon_files,
+        )
+        or art_dirty
+        or sets_dirty
+        or bool(page_dirty)
+        or notices_dirty
+        or builds_dirty
+        or weapons_dirty
+        or home_dirty
+        or not (ROOT / "site" / "assets" / "packs" / "index.json.gz").is_file()
+    )
+    if packs_dirty:
+        invoke(load_tool("build-icon-packs.py"))
+        ran = True
+        executed += 1
     else:
         skipped += 1
 

@@ -908,3 +908,206 @@ test('home search defers index load until interaction, sets role=presentation, a
     '英文/拼音别名命中非装备库页面时 ?q= 应当改传中文条目名'
   )
 })
+
+test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallback/cache errors, and skips non-icons', async () => {
+  const swSrc = fs.readFileSync(path.join(site, 'sw.js'), 'utf8')
+  const ORIGIN = 'https://starside.work'
+  const store = new Map()
+  let failCacheOpen = false
+  const netHits = []
+
+  class FakeResponse {
+    constructor(body, init = {}) {
+      this._buf = Buffer.isBuffer(body)
+        ? body
+        : body instanceof Uint8Array
+          ? Buffer.from(body.buffer, body.byteOffset, body.byteLength)
+          : body instanceof ArrayBuffer
+            ? Buffer.from(new Uint8Array(body))
+            : Buffer.from(String(body || ''))
+      this.status = init.status || 200
+      this.ok = this.status >= 200 && this.status < 300
+      this.type = init.type || 'basic'
+      this.headers = init.headers || {}
+    }
+    clone() { return new FakeResponse(Buffer.from(this._buf), { status: this.status, type: this.type, headers: this.headers }) }
+    async arrayBuffer() { return this._buf.buffer.slice(this._buf.byteOffset, this._buf.byteOffset + this._buf.byteLength) }
+    async text() { return this._buf.toString('utf8') }
+  }
+
+  function makeCache(name) {
+    if (!store.has(name)) store.set(name, new Map())
+    const bucket = store.get(name)
+    return {
+      async match(req) {
+        const key = typeof req === 'string' ? req : req.url
+        const hit = bucket.get(key)
+        return hit ? hit.clone() : undefined
+      },
+      async put(req, res) {
+        const key = typeof req === 'string' ? req : req.url
+        bucket.set(key, res.clone())
+      },
+      async delete(req) {
+        const key = typeof req === 'string' ? req : req.url
+        return bucket.delete(key)
+      },
+      async keys() {
+        return Array.from(bucket.keys()).map((u) => ({ url: u }))
+      },
+    }
+  }
+
+  const fakeCaches = {
+    async open(name) {
+      if (failCacheOpen) throw new Error('StorageQuotaError')
+      return makeCache(name)
+    },
+    async keys() { return Array.from(store.keys()) },
+    async delete(name) { return store.delete(name) },
+  }
+
+  async function fakeFetch(req) {
+    const url = typeof req === 'string' ? req : req.url
+    netHits.push(url)
+    const u = new URL(url)
+    const rel = decodeURIComponent(u.pathname.replace(/^\//, ''))
+    const disk = path.join(site, rel)
+    if (fs.existsSync(disk)) {
+      const raw = fs.readFileSync(disk)
+      return new FakeResponse(raw.slice(0, 2).equals(Buffer.from([0x1f, 0x8b])) ? zlib.gunzipSync(raw) : raw, { status: 200, type: 'basic' })
+    }
+    if (rel === 'rotation/icons/deadbeef00.webp') {
+      return new FakeResponse(Buffer.from('RIFFFAKEWEBP'), { status: 200, type: 'basic' })
+    }
+    return new FakeResponse('not found', { status: 404, type: 'basic' })
+  }
+
+  const listeners = {}
+  let claimed = false
+  const ctx = {
+    self: null,
+    URL,
+    Uint8Array,
+    DataView,
+    TextDecoder,
+    JSON,
+    Promise,
+    Error,
+    Response: FakeResponse,
+    caches: fakeCaches,
+    fetch: fakeFetch,
+    location: { origin: ORIGIN },
+    registration: { scope: ORIGIN + '/' },
+    clients: { async claim() { claimed = true } },
+    async skipWaiting() {},
+    importScripts(p) {
+      const target = path.join(site, p.replace(/^\.\//, ''))
+      vm.runInContext(fs.readFileSync(target, 'utf8'), ctx)
+    },
+    addEventListener(type, fn) { listeners[type] = fn },
+  }
+  ctx.self = ctx
+  vm.createContext(ctx)
+  vm.runInContext(
+    swSrc + '\nthis._sw = { PACK_VER, SEMANTIC_SKIP, HASHED_WEBP, FONT_WOFF2, MAX_MEM_PACKS, parsePack, expandManifest, lookupPack, rememberPack, memPacks, memOrder, inflightPacks };',
+    ctx,
+    { filename: 'sw.js' }
+  )
+  const sw = ctx._sw
+  assert.ok(sw.PACK_VER && sw.PACK_VER.length === 10, 'sw-ver.js 应当提供 10 位清单版本')
+  assert.ok(listeners.install && listeners.activate && listeners.fetch, 'sw.js 应注册 install/activate/fetch')
+
+  const rawManifest = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'assets/packs/index.json.gz'))).toString('utf8'))
+  assert.equal(rawManifest.ver, sw.PACK_VER)
+  const manifest = sw.expandManifest(rawManifest)
+
+  function dispatchFetch(relPath, method = 'GET') {
+    let responded = null
+    listeners.fetch({
+      request: { method, url: ORIGIN + '/' + relPath },
+      respondWith(p) { responded = p },
+    })
+    return responded
+  }
+
+  // 1. 打包图标命中：走真实 fetch 事件从 wpn-boot.bin 与 sets.bin 解包，字节与磁盘一致
+  for (const pid of ['wpn-boot', 'sets']) {
+    const bin = fs.readFileSync(path.join(site, 'assets/packs', pid + '.bin'))
+    const ab = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength)
+    const parsed = sw.parsePack(ab)
+    const first = Object.keys(parsed.map)[0]
+    assert.equal(sw.lookupPack(manifest, first), pid)
+    const respP = dispatchFetch(first)
+    assert.ok(respP, `${first} 应被 SW 拦截`)
+    const resp = await respP
+    assert.equal(resp.status, 200)
+    assert.deepEqual(Buffer.from(await resp.arrayBuffer()), fs.readFileSync(path.join(site, first)))
+  }
+
+  // 2. dir_map 目录内未进包的哈希图：应降级进 CACHE_IMMUTABLE，第二次命中缓存不回源
+  netHits.length = 0
+  const miss1 = await dispatchFetch('rotation/icons/deadbeef00.webp')
+  assert.equal(miss1.status, 200)
+  assert.equal(netHits.filter((u) => u.endsWith('deadbeef00.webp')).length, 1, '首次未进包图应回源一次')
+  netHits.length = 0
+  const miss2 = await dispatchFetch('rotation/icons/deadbeef00.webp')
+  assert.equal(miss2.status, 200)
+  assert.equal(netHits.filter((u) => u.endsWith('deadbeef00.webp')).length, 0, '二次应命中 starside-ico-v1 不再回源')
+
+  // 3. 语义名货币图标、HTML、动态 JSON 与 POST 请求全部透传不拦截
+  for (const passthrough of ['assets/icons/dust.webp', 'assets/icons/coin.webp', 'weapons/index.html', 'rotation/eververse.json']) {
+    assert.equal(dispatchFetch(passthrough), null, `${passthrough} 应透传不被 SW 拦截`)
+  }
+  assert.equal(dispatchFetch('assets/fonts/chakra-petch-600.woff2', 'POST'), null)
+
+  // 4. caches.open() 抛错时，字体请求降级网络不炸，且 inflightPacks 不被毒化
+  failCacheOpen = true
+  const fontRes = await dispatchFetch('assets/fonts/chakra-petch-600.woff2')
+  assert.equal(fontRes.status, 200, 'caches.open 失败时字体请求应降级回源成功')
+  assert.equal(Object.keys(sw.inflightPacks).length, 0, 'inflightPacks 不应残留失败句柄')
+  failCacheOpen = false
+
+  // 5. activate 清理旧版包缓存与无关桶，保留 starside-wpn-v1
+  store.set('legacy-cache-v0', new Map([['x', new FakeResponse('old')]]))
+  store.set('starside-wpn-v1', new Map([['keep', new FakeResponse('wpn')]]))
+  makeCache('starside-packs-v1').put(ORIGIN + '/assets/packs/wpn-boot.bin?v=00000000', new FakeResponse('stale'))
+  let actDone = null
+  listeners.activate({ waitUntil(p) { actDone = p } })
+  await actDone
+  assert.equal(claimed, true)
+  assert.equal(store.has('legacy-cache-v0'), false, '无关旧桶应被清理')
+  assert.equal(store.has('starside-wpn-v1'), true, '装备库数据桶应保留')
+  assert.equal(store.get('starside-packs-v1').has(ORIGIN + '/assets/packs/wpn-boot.bin?v=00000000'), false, '过期包版本应被驱逐')
+
+  // 6. LRU 内存上限生效
+  for (let i = 0; i < sw.MAX_MEM_PACKS + 3; i++) {
+    sw.rememberPack('p' + i, { u8: new Uint8Array(0), map: {} })
+  }
+  assert.equal(sw.memOrder.length, sw.MAX_MEM_PACKS)
+  assert.equal(sw.memPacks.p0, undefined, '最早的包应当被 LRU 淘汰')
+  assert.ok(sw.memPacks['p' + (sw.MAX_MEM_PACKS + 2)], '最新的包应当保留在内存中')
+})
+
+test('weapons boot_script disables WPN_PACKS cleanly on file:// without hanging icons', () => {
+  const html = fs.readFileSync(path.join(site, 'weapons/index.html'), 'utf8')
+  const m = html.match(/<script>\(function\(\)\{var V="[^"]+",C="starside-wpn-v1"[\s\S]*?<\/script>/)
+  assert.ok(m, 'weapons/index.html 缺少 boot_script')
+  const js = m[0].replace(/^<script>|<\/script>$/g, '')
+  const appended = []
+  const ctx = {
+    location: { hostname: '', protocol: 'file:', href: 'file:///site/weapons/index.html', search: '' },
+    window: null,
+    document: {
+      head: { appendChild(s) { appended.push(s.src) } },
+      createElement() { return {} },
+      getElementById() { return null },
+    },
+    URL, URLSearchParams, Promise, Uint8Array, DataView, TextDecoder, JSON, Error, setTimeout, console,
+    fetch() { throw new Error('file:// should not fetch') },
+  }
+  ctx.window = ctx
+  vm.runInNewContext(js, ctx)
+  assert.equal(ctx.window.WPN_PACKS, null, 'file:// 下 WPN_PACKS 应为 null，避免 1500ms 空白占位')
+  assert.ok(appended.some((s) => s.startsWith('index.js?v=')), 'file:// 应降级加载 index.js')
+})

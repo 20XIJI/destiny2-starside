@@ -335,6 +335,24 @@ def announce_tag(nid=None):
 # 全站一次性更新公告：由前置 ID 比对跳过已读访客，未读时才加载 assets/notice.js 弹出居中 <dialog>。
 ANNOUNCE = announce_tag()
 
+# 全站图标加速 Service Worker 注册：跳过 file:// 与本地开发（带 ?sw=1 启用供验证），
+# 支持 ?nosw=1 一键注销。路径从 site.css 推算，兼容任意目录深度。
+SW = (
+    "<script>(function(){"
+    'if(!("serviceWorker"in navigator))return;'
+    "var h=location.hostname,p=location.protocol,q=location.search;"
+    'if(p!=="https:"&&p!=="http:")return;'
+    "if(/[?&]nosw=1(?:&|$)/.test(q)){navigator.serviceWorker.getRegistrations()"
+    ".then(function(rs){rs.forEach(function(r){r.unregister()})});return}"
+    'if((h==="localhost"||h==="127.0.0.1")&&!/[?&]sw=1(?:&|$)/.test(q))return;'
+    "var l=document.querySelector('link[href$=\"assets/site.css\"]');"
+    "if(!l)return;"
+    'var u=new URL(l.href.replace("assets/site.css","sw.js"));'
+    'window.addEventListener("load",function(){'
+    'navigator.serviceWorker.register(u.href,{scope:new URL("./",u).href,updateViaCache:"none"}).catch(function(){})'
+    "})})()</script>"
+)
+
 
 # 三条杠站标
 MARK = '<span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>'
@@ -692,6 +710,7 @@ def foot(stamp, first, source=None, thanks=None):
         EDIT,
         NOTICE,
         ANNOUNCE,
+        SW,
         "</body>",
         "</html>",
         "",

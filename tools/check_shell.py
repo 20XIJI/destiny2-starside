@@ -93,6 +93,7 @@ def invariants(home=False):
         shell.EDIT,
         shell.NOTICE,
         shell.ANNOUNCE,
+        shell.SW,
     ]
     if home:
         return frags + foot
