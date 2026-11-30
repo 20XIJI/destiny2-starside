@@ -3,13 +3,19 @@ paths:
   - "site/assets/app.js"
   - "site/assets/chart.js"
   - "site/assets/rota.js"
+  - "site/assets/spark.js"
   - "site/assets/home.js"
+  - "site/assets/notice.js"
+  - "site/assets/armor-rng.js"
   - "site/assets/sky.js"
   - "site/assets/sky-core.js"
   - "site/assets/sky-page.js"
   - "site/assets/search.js"
   - "site/assets/pinyin.js"
+  - "site/dps-ranking/filter.js"
+  - "site/sw.js"
   - "tools/build-search.py"
+  - "tools/build-notices.py"
   - "tools/pinyin.py"
   - "tools/pinyin-match.js"
 ---
@@ -20,9 +26,10 @@ paths:
 分节高亮与列组开关。
 改 `assets/app.js` 或 `tools/build-search.py` 之前读这一份。
 
-页面专属的几段拆成同目录下的 ES 模块，由 `app.js` 认出该页的 `data-*` 时动态
-`import()`：`chart.js`（折线图，只有压光伤害页）、`rota.js`（轮盘，只有轮换速查表）、
-`home.js`（首页那只全站搜索框）。按页按需加载，`app.js` 保持精简。
+页面专属的几段拆成按需 ES 模块，由 `app.js` 认出该页的 `data-*` 或结构时动态
+`import()`：`chart.js`（压光伤害页观测仪）、`rota.js`（轮换速查表与周期定位）、
+`spark.js`（多列表内联迷你条形图）、`../dps-ranking/filter.js`（DPS 排行筛选条）、
+`home.js`（首页全站搜索框）与 `sky.js`（首页星空）。按页按需加载，`app.js` 保持精简。
 
 星空分三个文件。`sky-core.js` 是公共件：恒星、星座、光点、流星、银河雾的画法，加上
 `rng`、`token` 这类小工具，`sky.js` 与 `sky-page.js` 各自 import；恒星与星座怎么生成由各页自己写。
@@ -94,9 +101,9 @@ paths:
 DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命中数。
 `check_quality.cjs` 钉住标旗、枯萎囤积的顺序、以及搜「卡鲁斯大帝」不跳。
 
-英文名接在全文末尾，从 `data/` 记录的 `i18n.en.name` 取——那一份是 manifest 蒸馏来的，
-4302 个条目里 2589 条接上了。**只进全文那一格，不上页面**：站点是中文站，英文名在正文里
-出现一次都会破坏版式。代价 33 KB，索引空闲预取、不进首屏。`check_quality.cjs` 用
+英文名接在全文末尾，从 `data/` 记录的 `i18n.en.name` 取——那一份是 manifest 蒸馏来的
+（当前索引 4697 条条目）。**只进全文那一格，不上页面**：站点是中文站，英文名在正文里
+出现一次都会破坏版式。索引空闲预取、不进首屏。`check_quality.cjs` 用
 `home.js` 的 `unpack()` 展开索引后钉着这一条——掉了的症状是「搜中文照样能搜到」，
 没有人会发现。同一条测试也查展开结果：每个条目挂得上页面与分节，全文里不剩 `¶`。
 
@@ -129,7 +136,7 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 
 | 来源 | 谁补的 |
 |---|---|
-| 全站搜索的命中项 | `app.js`，过滤词就是读者输入的那个 |
+| 全站搜索的命中项 | `home.js`，过滤词就是读者输入的那个 |
 | 配装页的每一格 | `convert-build.py` 的 `item()`，过滤词取自词表 |
 | 资料页正文里的站内链接 | `convert-doc.py` 的 `land()`，文字在目标页是行标题时才补 |
 
@@ -153,10 +160,10 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 
 命中项的链接写成 `<页面>?q=<词>#<锚点>`。落到那一页由那一页自己的搜索框接手过滤
 （`app.js` 的 `filter()`），所以索引不必知道条目落在页面里的哪一行，锚点给到分节即可；
-没有搜索框的六个页面只滚到分节。先过滤再滚：defer 脚本在解析完成后、锚点定位前执行，
+没有搜索框的页面（索引带 `ns:1` 标记）只滚到分节。先过滤再滚：defer 脚本在解析完成后、锚点定位前执行，
 顺序天然是对的。
 
-索引不进首屏，由 `home.js` 注入一个 `<script>` 取回。它 1167 KB，站上不压缩传输，
+索引不进首屏，由 `home.js` 注入一个 `<script>` 取回。它约 1.61 MB（1,648 KB），站上不压缩传输，
 进首屏就把首页拖成全站最重的一页。取回的时机有两个：`load` 之后的
 `requestIdleCallback` 预取，以及首次聚焦搜索框。前者让想搜的人不必等，后者兜住
 空闲回调一直不来的情况。取不到时在计数位上报出来，不留一个搜不出东西的空框。
@@ -176,7 +183,7 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 | `data-noun` | 模组 | 套装 | 条目 |
 | `data-chip-label` | 神器 | 分类 | 分节 |
 
-源稿写「首屏记录：」的页面（购物清单三页，见 `shell.split_rest`），首屏之后的记录另行
+源稿写「首屏记录：」的页面（现 8 页：`exotic-armor`/`exotic-armors`/`exotic-weapon`/`exotic-weapons`/`shopping-{primary,special,heavy}`/`weapon-perks`，见 `shell.split_rest`），首屏之后的记录另行
 加载。加载期间与失败时搜索提示结果不完整；`window.starsideRest` 成功后，`app.js` 重收
 条目（`collect()`）、重算「加载时有条目的分节」，按搜索框里现有的查询再过一遍；带 `#`
 进来、读者还没滚动过的，再跳一次锚点。`edit.js` 进编辑态之前等同一个 Promise：
@@ -202,6 +209,6 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 第二个来源。同行多选取并集、行间取交集，再与搜索框取交集；`filter()` 里那句命中判断
 因此接上一个 `facetPass(i)`，隐藏与空节收起全都复用现成的那几段。
 
-`.toolbar` 带 `data-chart` 时走折线图模式（压光伤害页），同样不建搜索与分节 chip：从 `.gen` 表现读数据画 SVG，画完由 `tuck()` 收起源表（见《资料文档页》那一条）。横轴恒为源稿给的全区间，不做缩放开关；工具条上只有一枚预设标注的开关，图例本身兼作每条曲线的显隐开关。坐标系固定 1000×580，SVG 用 `width: 100%` + `height: auto` 等比缩放，指针的屏幕横坐标与数据横坐标之间因此只差一个常数比例，换算不必读 viewBox。读数框必须 `pointer-events: none`：它跟着指针走，能接事件就等于每帧给 SVG 发一次 `pointerleave`，读数闪成一片。
+`.toolbar` 带 `data-chart` 时走压光观测仪模式（压光伤害页），同样不建搜索与分节 chip：从 `.gen` 表现读数据画 SVG，画完由 `tuck()` 收起源表（见《资料文档页》那一条），并通过面板头栏「数据表」按钮支持按需原地展开完整数值。面板提供三视图切换（`mult` 伤害倍率、`marginal` 每光收益、`ehp` 等效怪血量）、实战区缩放开关（`.zoom`，`-50~+20`）、预设标注开关（仅倍率视图显示）、曲线图例显隐开关与底部光等差滑杆（`.cd-slider`）及读数面板。SVG 坐标系固定 `960×320`，等比缩放；浮层读数框 `pointer-events: none` 以免抢占指针事件导致抖动。
 图表模块载入期间预留图表位置并隐藏源表；模块失败时显示错误并恢复源表。无 JavaScript 时源表照常可读。
 

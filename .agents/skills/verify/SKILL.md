@@ -72,14 +72,16 @@ Drive the browser through `playwright-cli -s="$RUN_ID"` from inside `$SCRATCH`:
   ```
 - **Dismiss or expect the first-visit site notice modal (`dialog.ss-notice`):** a fresh browser session with empty `localStorage`/`sessionStorage` opens `dialog.ss-notice` automatically on top of every non-`/notices/` page via `assets/notice.js`. Unless you are explicitly testing the notice modal (`notices-and-raids.md`), click `.ss-notice-ok` (`知道了`) once after first load so subsequent clicks are not intercepted by the modal backdrop.
 - **Prefer stable handles:**
-  - Global search (Home): `getByRole('combobox', { name: '搜索全站资料' })`, `#hero-hits`, `.hero-search .tool-count`
+  - Global search (Home): `getByRole('combobox', { name: '搜索全站资料' })`, `.hero-scope-btn[data-mode]`, `#hero-hits`, `.hero-search .tool-count`
   - Site notice modal: `dialog.ss-notice`, `#ss-notice-title`, `.ss-notice-ok`, `.ss-notice-x`
-  - Reference page toolbar: `.toolbar .tool-search`, `.toolbar .tool-count`, `.toolbar .tool-chips a.chip`, `.toolbar .tool-chips button.toggle`, `.chart-seg [data-mode]`
-  - Weapons armory (`/weapons/index.html`): `.wpn-scope [data-act="scope"]`, `.wpn-input`, `.wpn-count`, `.wpn-quick [data-act="preset"]`, `.wpn-conds [data-act="unpill"]`, `[data-act="open"]`, `[data-act="perk"]`, `[data-act="statsmode"]`
-  - Builds directory (`/builds/index.html`): `[data-facet="职业"] button`, `[data-facet="场景"] button`, `[data-facet="强度"] button`, `[data-facet-tuck] details.drop`
-  - Build forge (`/builds/new/index.html`): `[data-key="配装名"]`, `[data-key="推荐人"]`, `[data-slot]`, `#src`, `#out`, `#imp`, `#in`, `#send`
-  - Eververse / Xûr / Ada-1 (`/eververse/index.html`): `.ev-scope [data-tab]`, `#ev-cur-cycle`, `#ev-next-reset`, `#ev-last-fetch`, `#ev-pane-eververse`, `#ev-primary`
-  - Admin gate (`/admin/index.html`): `#gate`, `#login`, `#f-pw`, `#gate-user`, `#gate-pw`, `#pw-toggle`, `#gate-tip`, `#stranger`, `#top`, `#tabs [data-view]`
+  - Reference page toolbar: `.toolbar .tool-search`, `.toolbar .tool-count`, `.toolbar .tool-chips a.chip`, `.toolbar .tool-chips button.toggle`, `.chart-seg [data-mode]`, `.dps-filters button.toggle`, `details.class-filter`
+  - Armor 3.0 calculator (`/armor-rng/index.html` & `#xur-armor-calc`): `[data-pick-mod]`, `[data-pick-pri]`, `[data-pick-arch]`, `[data-pick-tert]`, `[data-ac="status"]`, `[data-ruler-toggle="1"]`, `[data-prio-stat]`
+  - Weapons armory (`/weapons/index.html`): `.wpn-scope [data-act="scope"]`, `.wpn-input`, `.wpn-count`, `.wpn-quick [data-act="preset"]`, `.wpn-conds [data-act="unpill"]`, `[data-act="open"]`, `[data-act="perk"]`, `[data-act="cat"]`, `[data-act="statsmode"]`, `.stats-box`
+  - Builds directory & single-shell view (`/builds/index.html`, `/builds/sets/index.html`, `/builds/view/index.html?id=s29/<slug>`): `[data-facet="职业"|"属性"|"场景"|"标签"|"强度"] button`, `button[data-hide-by="Aegis"]`, `button[data-facet-reset]`, `ul.entries li:not([hidden]) a.entry`, `button.op.shot[data-shot]`, `dialog.shot-dlg`, `.dpanel`, `[data-setview]`
+  - Build forge (`/builds/new/index.html`, `/builds/new/set/index.html`): `[data-key="配装名"]`, `[data-key="推荐人"]`, `[data-slot]`, `.picker .picker-grid button.item`, `#open-import`, `#imp-dlg`, `#in`, `#do-import`, `#src`, `#out`, `#send`
+  - Eververse / Xûr / Ada-1 (`/eververse/index.html`): `.ev-scope [data-tab]`, `#ev-cur-cycle`, `#ev-next-reset`, `#ev-last-fetch`, `#ev-pane-eververse`, `#ev-primary`, `#xur-armor-calc [data-ac="status"]`
+  - Admin gate (`/admin/index.html`): `#gate`, `#login`, `#f-pw`, `#gate-user`, `#gate-pw`, `#pw-toggle`, `#gate-tip`, `#stranger`, `#top`, `#tabs [data-view]`, `#sync-shop`
+  - Icon packs & Service Worker: `?sw=1` (opt-in SW on `127.0.0.1`), `?nosw=1` (unregister kill-switch), `window.WPN_PACKS`, `starside-packs-v1` / `starside-ico-v1` / `starside-builds-v1`
 - **Scrolling and `content-visibility: auto`:** `site.css` sets `scroll-behavior: smooth` on `html`, and long pages (`artifact-mods/`, `armor-sets/`, `builds/sets/`) apply `content-visibility: auto` to off-screen rows. Always scroll with `behavior: 'instant'` before reading layout or taking a viewport screenshot:
   ```bash
   playwright-cli -s="$RUN_ID" --raw eval "window.scrollTo({top: 2400, behavior: 'instant'}); window.scrollY"

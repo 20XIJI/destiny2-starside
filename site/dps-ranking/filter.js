@@ -80,7 +80,15 @@ export default function init(heads) {
   group.appendChild(sep);
 
   var catBtns = {};
-  ['通用', '专精', '辅助'].forEach(function (cat) {
+  var catOrder = ['通用', '专精', '支援'];
+  var cats = catIdx < 0 ? [] : Array.from(new Set(rows.map(function (row) {
+    return row.children[catIdx].textContent.trim();
+  }).filter(Boolean))).sort(function (a, b) {
+    var ia = catOrder.indexOf(a);
+    var ib = catOrder.indexOf(b);
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+  });
+  cats.forEach(function (cat) {
     var btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'toggle';

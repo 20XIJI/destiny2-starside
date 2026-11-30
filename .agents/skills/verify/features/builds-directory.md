@@ -1,35 +1,36 @@
-# Builds directory & facet filtering
+# Builds directory & single-shell viewer
 
-The Builds Directory (`/builds/index.html` and `/builds/sets/index.html`) lets a user browse seasonal build recommendations and multi-build sets, filter them across five dimensions (class, scene, tier, branch, tag) plus free-text/pinyin search, and open a build detail page with hover tooltips and DIM export links.
+The Builds Directory (`/builds/index.html` and `/builds/sets/index.html`) loads `catalog.json.gz` via `builds/boot.js` + `builds/card.js`, exposes an open 5-axis exclusive facet console (`职业`, `属性`, `场景`, `标签`, `强度`) with a default-on `隐藏 Aegis` toggle and full-equipment Chinese/pinyin search (`data-q`), and opens every solo build or multi-build set inside the unified single-shell viewer (`/builds/view/index.html?id=s29/<slug>` via `builds/shards/s29.json.gz` + `builds/render.js`) with `.dpanel` hover tooltips, `shot.js` PNG share cards, and `.to-wpn` armory links.
 
 ## Sub-features
 
-- `builds-facets-bar` filters builds by single-select centered bars (`职业`, `场景`, `强度`), regrouping overlapping `突袭、地牢` cards into a single grid when a specific scene (`突袭` or `地牢`) is selected and restoring exact original order (`ord`) when reset to `全部`.
-- `builds-facets-tuck` filters builds by multi-select tucked facets (`分支`, `标签`) inside the `筛选` `<details class="drop">` menu and updates the active filter badge count `b` on the summary button.
-- `builds-empty-reset` displays the `.tool-empty` status box and `重置筛选` button when combined filters + search yield 0 matches, and restores all cards when clicked.
-- `builds-detail` opens a build detail page (`/builds/s29/<slug>/index.html`) or build set page, shows item hover descriptions (`builds/tip.js`), and provides `复制配装`, `截图`, and `DIM` actions.
+- `builds-console` renders 5 open single-select facet bars (`职业`, `属性`, `场景`, `标签`, `强度`, no `全部` buttons — click active button again to clear), default-on `button[data-hide-by="Aegis"][aria-pressed="true"]`, `button[data-facet-reset]` (`重置`, preserves `隐藏 Aegis`), and full-equipment Chinese/pinyin search (`li[data-q]`, lazy-loading `assets/pinyin.js`).
+- `builds-regroup` moves overlapping `突袭\t地牢` cards into the selected scene block while preserving `ord` order, and shows `.scene-share` prompts when relevant.
+- `builds-empty-reset` displays `.tool-empty` with `button.op` (`清空筛选`) when combined filters + search yield 0 matches, clearing all filters AND turning `隐藏 Aegis` off (`aria-pressed="false"`).
+- `builds-view-detail` renders solo builds and multi-build sets in `/builds/view/index.html?id=s29/<slug>`, synchronously attaching `main[data-src]` / `data-kind="build"`, displaying `.dpanel` hover tooltips (`desc-live.json.gz`), `.to-wpn` links (`../../weapons/index.html?w=…`), S2 `.head-acts` (`点赞`, `复制配装`, `导入 DIM`, `截图` -> `dialog.shot-dlg` with `仅配置`/`复制图片`/`保存 PNG`/`关闭`), and `[data-setview]` single-vs-all toggling on sets.
 
 ## How to get to it (user POV)
 
-- Click the `配装推荐` or `配装合集` card on the home page, or navigate to `http://127.0.0.1:$PORT/builds/index.html`.
-- From `/builds/index.html`, click the `配装合集` portal in `.head-portals` to switch to `/builds/sets/index.html`.
+- Click `配装推荐` or `配装合集` on the home page, or navigate directly to `http://127.0.0.1:$PORT/builds/index.html` or `/builds/sets/index.html`.
+- From `/builds/index.html`, click a visible card (`ul.entries li:not([hidden]) a.entry`) to open `/builds/view/index.html?id=s29/<slug>`, or use `.head-portals` to jump to `配装合集` / `投稿配装`.
 
 ## Driving it with playwright-cli
 
 Preconditions:
 
 - Starside is healthy at `http://127.0.0.1:$PORT/builds/index.html`.
-- CloudBase API requests are stubbed.
+- CloudBase API requests are stubbed (`{"today":12,"total":3456,"likes":{}}`) and `dialog.ss-notice` is dismissed.
 
-- **Open Builds Directory.** Navigate to `/builds/index.html`. Run `playwright-cli -s="$RUN_ID" goto "http://127.0.0.1:$PORT/builds/index.html"`. The heading reads `配装推荐`, the three centered facet bars (`职业`, `场景`, `强度`) are populated by `assets/app.js`, and `[data-facet-tuck] details.drop` renders the `筛选` trigger.
-- **Scene regrouping (`builds-facets-bar`).** Click `地牢` in `[data-facet="场景"]`. Run `playwright-cli -s="$RUN_ID" click "[data-facet='场景'] button[data-v='地牢']"` and `playwright-cli -s="$RUN_ID" --raw eval "document.querySelector('.toolbar .tool-count').textContent + '|' + document.querySelectorAll('section.block:not([hidden])').length"`. Overlapping `突袭\t地牢` cards are moved into the `地牢` section (`1` visible section block) and `.tool-count` shows the matching ratio. Click `全部` in `[data-facet="场景"]` and verify via `eval` that cards return to their original sections in ascending `ord` order.
-- **Tucked multi-select facets (`builds-facets-tuck`).** Open the `筛选` menu and select `棱镜` and `虚空`. Run `playwright-cli -s="$RUN_ID" click "[data-facet-tuck] summary.toggle"`, `playwright-cli -s="$RUN_ID" click "[data-facet-tuck] button[data-v='棱镜']"`, and `playwright-cli -s="$RUN_ID" click "[data-facet-tuck] button[data-v='虚空']"`. Run `playwright-cli -s="$RUN_ID" --raw eval "document.querySelector('[data-facet-tuck] summary.toggle b').textContent"`. The badge reads `2` and the menu stays open so multiple options can be toggled.
-- **Zero-match & reset (`builds-empty-reset`).** Enter `不存在的配装词xyz` into `.toolbar .tool-search`. Run `playwright-cli -s="$RUN_ID" fill ".toolbar .tool-search" "不存在的配装词xyz"` and `playwright-cli -s="$RUN_ID" --raw eval "!document.querySelector('.tool-empty').hidden + '|' + document.querySelector('.toolbar .tool-count').textContent"`. `.tool-empty` is visible (`true|0 / …`). Click `重置筛选`: run `playwright-cli -s="$RUN_ID" click ".tool-empty button.op"` and confirm `.tool-count` is empty (`""`), `[data-facet-tuck] summary.toggle b` is `""`, and all sections are visible again.
-- **Build detail & hover tooltip (`builds-detail`).** Click the first build card (`a.entry`). Run `playwright-cli -s="$RUN_ID" click "ul.entries a.entry >> nth=0"` and `playwright-cli -s="$RUN_ID" hover "a.item[data-d] >> nth=0"`. Wait for `desc.js` to load, then run `playwright-cli -s="$RUN_ID" --raw eval "document.querySelector('.item-tip') && document.querySelector('.item-tip').textContent.slice(0, 30)"`. The floating `.item-tip` panel displays the item's in-site description.
-- **Proof.** Capture the filtered Builds Directory state and the build detail tooltip state. Run `playwright-cli -s="$RUN_ID" snapshot --filename="evidence/builds-detail.yaml"` and `playwright-cli -s="$RUN_ID" screenshot --filename="evidence/builds-detail.png"`.
+- **Open Builds Directory & verify 5-axis console (`builds-console`).** Navigate to `/builds/index.html`, wait for `ul.entries li:not([hidden]) a.entry`, and run `playwright-cli -s="$RUN_ID" --raw eval "() => ({bars: document.querySelectorAll('.facet-dims .facet-bar').length, hideAegis: document.querySelector('[data-hide-by=\"Aegis\"]')?.getAttribute('aria-pressed'), cards: document.querySelectorAll('ul.entries a.entry').length})"`. Expect `bars: 5`, `hideAegis: "true"`, and `cards > 0`.
+- **Scene regrouping & 5-axis filter (`builds-regroup`).** Click `[data-facet='场景'] button[data-v='地牢']` and `[data-facet='属性'] button[data-v='虚空']`; confirm `section.block:not([hidden])` collapses to `1` block and `.toolbar .tool-count` updates. Click `[data-facet='场景'] button[data-v='地牢']` again to deselect (no `全部` button) and verify cards return to original sections in `ord` order.
+- **Zero-match & `清空筛选` reset (`builds-empty-reset`).** Fill `.toolbar .tool-search` with `不存在的配装xyz`, verify `!document.querySelector('.tool-empty').hidden` and `.tool-empty button.op` reads `清空筛选`, then click `.tool-empty button.op` and verify filters reset and `隐藏 Aegis` becomes `aria-pressed="false"`.
+- **Single-shell detail, `.dpanel` tooltip, `.to-wpn`, & `shot.js` modal (`builds-view-detail`).** Click the first visible card (`ul.entries li:not([hidden]) a.entry >> nth=0`) and wait for `a.item[data-d]`. Hover `a.item[data-d] >> nth=0` and verify `location.pathname === '/builds/view/index.html'`, `main[data-src]` starts with `builds/s29-`, `.dpanel .dp-body` is populated, and `.rig a.to-wpn` links to `../../weapons/index.html?w=…`. Click `button.op.shot[data-shot]` and wait for `dialog.shot-dlg[open] .shot-body img[src^="blob:"]`; verify action buttons (`仅配置`, `复制图片`, `保存 PNG`, `关闭`).
+- **Build set view (`builds-view-detail`).** Navigate to `/builds/sets/index.html`, click `ul.entries li:not([hidden]) a.entry >> nth=0`, wait for `[data-setview]`, and verify `.set-one` sections render inside `/builds/view/index.html?id=s29/<slug>`.
+- **Proof.** Capture the single-shell detail or screenshot modal: `playwright-cli -s="$RUN_ID" snapshot --filename="evidence/builds-detail.yaml"` and `playwright-cli -s="$RUN_ID" screenshot --filename="evidence/builds-detail.png"`.
 
 ## Gotchas
 
-- All facet buttons on `/builds/index.html` are built at runtime by `assets/app.js` scanning `li[data-*]`; the static HTML only contains empty `<nav class="facet-bar" data-facet="…">` containers.
-- Empty `.sub-label` headings (for class subsections that exist only as landing targets for `regroup()`) are hidden on initial load by `trimSubs()`.
-- Hover tooltips in build details read per-page `desc.js` (`data-desc="desc.js"`) unless disabled via `localStorage.tipoff`.
+- `button[data-hide-by="Aegis"]` defaults to `aria-pressed="true"`, so DOM-first cards (such as Aegis builds) can be `[hidden]`. Always target visible cards with `ul.entries li:not([hidden]) a.entry` before clicking.
+- Build cards and facet buttons are rendered dynamically from `builds/catalog.json.gz` via `builds/boot.js` + `builds/card.js` (and detail pages from `builds/shards/s29.json.gz` + `builds/render.js`); always wait for `ul.entries a.entry` or `a.item[data-d]` after navigation.
+- Hover descriptions render inside `<aside class="dpanel">` (not `.item-tip`) loaded from `builds/desc-live.json.gz` (unless `localStorage.tipoff` is set).
+- Legacy `/builds/s29/<slug>/index.html` URLs were removed in favor of `/builds/view/index.html?id=s29/<slug>` (redirected via `site/404.html` in production).

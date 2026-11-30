@@ -4,11 +4,14 @@ paths:
   - "site/admin/**/*"
   - "tools/sync.py"
   - "tools/build-terms.py"
+  - "tools/editmap.py"
+  - "tools/ship.sh"
+  - "tools/ship.py"
 ---
 
 # 后端与在线编辑台
 
-管那支云函数与 `/admin/` 那一屏：访问计数、点赞、投稿、认证、角色、三张表、
+管那支云函数与 `/admin/` 那一屏：访问计数、点赞、投稿、认证、角色、四张核心表（全库 7 张集合）、
 就地编辑、审核台，以及本机与库之间的对账。
 改 `functions/api/`、`admin/` 下任一文件、`tools/sync.py` 或 `tools/build-terms.py`
 之前读这一份。
@@ -31,7 +34,7 @@ runtime 比整站首屏还大。
 | 读计数 | `GET ?a=stats` | 首页页脚那句「今日 X 位访客 · 累计 Y」 |
 | 点赞 | `POST {a:"like",id,actor,seq,before,on}` / `GET ?a=likes` | `likes` 的聚合数；`counters` 的浏览器状态 |
 | 投稿 | `POST {a:"sub",md}` | `subs`，`ok` 三档：0 待审、1 通过、-1 驳回 |
-| 编辑台读写 | `POST {a:"boot"/"body"/"docs"/"chg"/"pend"/"edits"/"emark"/"eds"…}` | 带 Bearer，见《在线编辑台》 |
+| 编辑台读写 | `POST {a:"boot"/"body"/"chg"/"pend"/"edits"/"emark"/"eds"…}` | 带 Bearer，见《在线编辑台》 |
 | 本机对账 | `POST {a:"pull"/"push"/"list"/"mark"/"landed",k}`，记录那一路 `rpull`/`rpush`/`rdrop`/`rlanded` | 要 `ADMIN_TOKEN` |
 
 本机那几个动作要 `k`，与云函数的 `ADMIN_TOKEN` 环境变量比对。
@@ -151,7 +154,7 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 首页不给卡片）。编辑与审核都在线上做，落盘、构建与部署仍在本机：闸门是 Python，
 搬不上云函数。
 
-五个文件手写，不进生成器：`admin/index.html`、`admin/shared.js`、`admin/admin.js`、`admin/sky.js`、`admin/style.css`；
+八个文件手写，不进生成器：`admin/index.html`、`admin/shared.js`、`admin/admin.js`、`admin/sky.js`、`admin/style.css`、`admin/dialect.js`、`admin/edit.js`、`admin/edit.css`；
 另有生成物 `admin/terms.js` 与 `admin/pages.js`。颜色、字体只引 `assets/site.css` 的
 token，按钮、列表、收件箱与登录页都写在 `admin/style.css`，不借资料页的 `.op` /
 `.toggle`（理由见 design.md 五之二）。
@@ -208,19 +211,20 @@ markdown → 记录 → markdown 走一趟，规范出来与库里不同时 `fet
 `facts.dump()` 落盘。撞车的记录不写旁置文件，逐格把两边的文字打在终端里，
 `--mine` / `--theirs` 同样认记录的 `_id`。
 
-日常一轮就是 `tools/ship.sh "提交信息"`，它按序跑这六步，任一步失败即停：
+日常一轮就是 `tools/ship.sh "提交信息"`（转发至 `tools/ship.py`），按序跑完并在末尾并行部署与推送，任一步失败即停：
 
 ```
+python3 tools/build.py --normalize-only
 python3 tools/sync.py
-npm run build
-npm test
+python3 tools/build.py
+python3 tools/run_tests.py --all
 git add -A && git commit           # 工作区干净时跳过，也就不必给信息
-python3 tools/deploy.py            # 末尾自动再对一次账
-git push
+# 以下两步并行执行：
+python3 tools/deploy.py --no-sync
+git push --porcelain
 ```
 
-末尾那趟对账拉回东西就报错退出：拉回来的源稿既不在这次的 commit 里，也没上站，
-再跑一次 `ship.sh` 收掉。
+前导 `sync.py` 负责三方对账并检查冲突；若拉回了新的线上改动，构建、测试与提交都会顺带纳入，不会漏出本次发布。
 
 #### 认证：裸 HTTP，不引 SDK
 
@@ -313,7 +317,7 @@ editors  { _id: uid, name, lv, at }
 三枚按钮都按 `state` 分路——把 `live` 换成 `pass`，保存就写去 `subs`（改动落不了盘）、
 申请移除整个消失、撤回换成一枚后端必拒的死按钮。并档由 `bucket()` 一处做。
 
-`docs` 与 `subs` 在编辑台首屏由单发 `boot` 一并带回（同一次鉴权、同一云函数实例内并发查库，避免先 `me` 再三并发触发多次冷启动与重复 `/auth/v1/user/me`）；列表阶段只传 `source.js` 的 `summary()` 轻摘要而不下发整篇 `md`，点开某条进入收件箱时再走 `body` 按需取单条正文。改动历史（`edits` 中 `ok != 0`）不随首屏下发，切到「记录」或「编辑者」标签时再走 `edits { closed: 1 }` 按需补齐。前端在发请求前先解码 JWT `exp`，距过期不足 60 秒时先静默刷新，省去一次 `forbidden` 往返；云函数对 `@cloudbase/manager-node`、`eververse.js` 与 `xur.js` 按需 `require`，响应头带 `access-control-max-age: 86400`。`docs` / `subs` / `me` 旧动作保持向后兼容。
+`docs` 与 `subs` 在编辑台首屏由单发 `boot` 一并带回（同一次鉴权、同一云函数实例内并发查库，避免先 `me` 再三并发触发多次冷启动与重复 `/auth/v1/user/me`）；列表阶段只传 `source.js` 的 `summary()` 轻摘要而不下发整篇 `md`，点开某条进入收件箱时再走 `body` 按需取单条正文。改动历史（`edits` 中 `ok != 0`）不随首屏下发，切到「记录」或「编辑者」标签时再走 `edits { closed: 1 }` 按需补齐。前端在发请求前先解码 JWT `exp`，距过期不足 60 秒时先静默刷新，省去一次 `forbidden` 往返；云函数对 `@cloudbase/manager-node`、`eververse.js` 与 `xur.js` 按需 `require`，响应头带 `access-control-max-age: 86400`。旧动作中仅保留 `me`（`docs`/`subs` 已从路由移除）。
 
 一处改动一条记录，不是一份文稿。`blk` 是源稿行号、`cell` 是格号（`-1` 即整块，
 段落、列表项与表格整行都走它；用 `-1` 不用 `null` 是因为那一列要参与 `where` 查询），
@@ -614,7 +618,7 @@ N 条提案、D 篇通过文档须满足 `N <= 49` 且 `2*N + 2*D + 2 <= 100`，
 同一份；只参与反查的词不送）。改一处两边同时生效。芯片那一份再用 `used_tokens()` 返回的 `used` 收一道，与 G5 的色板页同一条
 判据：不收时 50 枚里有 18 枚是外壳与组件的类（`wordmark`、`site-foot`、`entry-stamp`、
 `tool-search`…），全站源稿里一次都没出现过，点一下只会生成一个不该有的标记。
-收完剩 32 枚。一条记录一行，与 `assets/search.js` 同理，按行写让 git 存得下增量。
+收完剩 33 枚。一条记录一行，与 `assets/search.js` 同理，按行写让 git 存得下增量。
 
 浏览器里另加两条本地闸门查不到的：花括号闭合，以及表格行的格数与表头一致。
 切格要记花括号深度，`{ico|…}` 内部也有竖线。
