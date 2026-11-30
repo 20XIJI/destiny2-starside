@@ -31,14 +31,14 @@
 <h1>站内公告</h1>
 </header>
 
-<main data-src="docs/notices" data-src-hash="627c102a389ce719ad206ab6c9cac99f7f005f0c">
+<main data-src="docs/notices" data-src-hash="f6ebd7fda6afdae6cb297443a7639dfbc0e8a073">
 <section class="block" id="sec-1">
-<h2 class="sect-label" data-b="6">2026.11.30 · 全站加载速度与浏览体验全面提速</h2>
+<h2 class="sect-label" data-b="6">2026.11.30 · 全站加载更轻更快，长页浏览与检索全面提速</h2>
 <ul>
-<li data-b="2"><strong><a href="../shopping-primary/index.html">图鉴与刷取清单</a></strong>：异域图鉴、购物清单、传说武器与元素技能等 20 个长页改为按需分批展现与本地持久化，页面加载体积最高缩减超 90%，筛选与站内跳转即刻出结果，长页滚动不再卡顿。</li>
-<li data-b="1"><strong><a href="../builds/index.html">配装推荐</a></strong>：重构配装详情浏览体验，在各套 S29 配装间切换更轻更快、更省流量，旧分享链接自动无缝跳转。</li>
-<li data-b="1"><strong><a href="../index.html">全站搜索与拼音检索</a></strong>：首页全站索引与拼音词典体积缩减约七成并持久化至本地浏览器，再次打开与跨页检索无需重复下载。</li>
-<li data-b="1"><strong><a href="../weapons/index.html">全站图标与页面响应</a></strong>：近五千枚装备与技能图标改为按需打包缓存，二次打开装备库、配装与资料页图标秒出；同步精简各页样式与脚本加载，缩短首屏等待。</li>
+<li data-b="2"><strong><a href="../shopping-primary/index.html">图鉴与刷取清单</a></strong>：异域图鉴、购物清单、传说武器与元素分支等 20 个长页改为滑到哪看哪，打开体积最高缩减九成，筛选和跳转立刻出结果，滚动不再卡顿。</li>
+<li data-b="1"><strong><a href="../builds/index.html">配装推荐</a></strong>：点开与切换各套 S29 配装无需整页重载，浏览更轻更快、更省流量，旧分享链接照常打开。</li>
+<li data-b="1"><strong><a href="../index.html">首页全站搜索</a></strong>：全站搜索与拼音检索体积缩减约七成，搜过一次后下次打开无需再等下载，跨页查找更顺手。</li>
+<li data-b="1"><strong><a href="../weapons/index.html">全站图标与打开速度</a></strong>：装备库、配装与各资料页的图标改为随用随存，再次打开几乎秒出，整体开页等待更短。</li>
 </ul>
 </section>
 <section class="block" id="sec-2">
@@ -81,7 +81,7 @@
 <script>(function(){var d=new Date(Date.now()+288e5).toISOString().slice(0,10);var o=document.getElementById("sv"),f=1;try{f=localStorage.getItem("svd")===d?0:1;if(f)localStorage.setItem("svd",d)}catch(_){}if(!f){if(!o)return;try{var c=localStorage.getItem("svt")||"",i=c.indexOf("|"),a=Date.now()-c.slice(0,i);if(i>0&&a>=0&&a<6e5){o.textContent=c.slice(i+1);return}}catch(_){}}var r=f?fetch("https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api",{method:"POST",body:JSON.stringify({a:"hit",s:o?1:0})}):fetch("https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api?a=stats");r.then(function(x){return x.json()}).then(function(s){if(o){var t="今日 "+s.today+" 位访客 · 累计 "+s.total;o.textContent=t;try{localStorage.setItem("svt",Date.now()+"|"+t)}catch(_){}}},function(x){if(o)o.textContent="访客统计暂不可用"})})()</script>
 <script>try{if(localStorage.sa_at&&document.querySelector("main[data-src]")){var l=document.querySelector('link[href$="assets/site.css"]');if(l)import(l.href.replace("assets/site.css","admin/edit.js"))}}catch(_){}</script>
 <script>if(/\.tcloudbase(app)?\.com$/.test(location.hostname))import(new URL("test-notice.js",document.querySelector("[rel=icon]").href))</script>
-<script>try{if(window===top){var _s=0;try{_s=localStorage.getItem("sn")==="2026.11.30-efb8356e"||sessionStorage.getItem("sn")==="2026.11.30-efb8356e"}catch(_){}if(!_s){var l=document.querySelector('link[href$="assets/site.css"]');if(l)import(l.href.replace("assets/site.css","assets/notice.js"))}}}catch(_){}</script>
+<script>try{if(window===top){var _s=0;try{_s=localStorage.getItem("sn")==="2026.11.30-e9e4dff4"||sessionStorage.getItem("sn")==="2026.11.30-e9e4dff4"}catch(_){}if(!_s){var l=document.querySelector('link[href$="assets/site.css"]');if(l)import(l.href.replace("assets/site.css","assets/notice.js"))}}}catch(_){}</script>
 <script>(function(){if(!("serviceWorker"in navigator))return;var h=location.hostname,p=location.protocol,q=location.search;if(p!=="https:"&&p!=="http:")return;if(/[?&]nosw=1(?:&|$)/.test(q)){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()})});return}if((h==="localhost"||h==="127.0.0.1")&&!/[?&]sw=1(?:&|$)/.test(q))return;var l=document.querySelector('link[href$="assets/site.css"]');if(!l)return;var u=new URL(l.href.replace("assets/site.css","sw.js"));window.addEventListener("load",function(){navigator.serviceWorker.register(u.href,{scope:new URL("./",u).href,updateViaCache:"none"}).catch(function(){})})})()</script>
 </body>
 </html>
