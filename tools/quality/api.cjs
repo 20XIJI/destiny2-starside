@@ -46,10 +46,10 @@ function likeIndexedDB() {
 }
 
 test('likes: refresh retries an unacknowledged write without counting twice', async () => {
-  const html = fs.readFileSync(path.join(site, 'builds/s29/zqqoqjsb-warlock/index.html'), 'utf8')
-  const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-    .map((m) => m[1]).find((s) => s.includes('starside-likes'))
-  assert.ok(script, 'generated build page must contain the like client')
+  const html = fs.readFileSync(path.join(site, 'builds/view/index.html'), 'utf8')
+  assert.match(html, /<script src="\.\.\/likes\.js"[^>]*defer><\/script>/, 'generated build view page must reference likes.js')
+  const script = fs.readFileSync(path.join(site, 'builds/likes.js'), 'utf8')
+  assert.ok(script.includes('starside-likes'), 'likes.js must contain the IndexedDB lock')
   const id = 's29_example'
   const h = harness({ likes: [{ _id: id, n: 10 }] })
   const data = new Map()
@@ -794,10 +794,10 @@ test('the visitor count is read from the database once a minute per instance', a
 
 
 test('build like waits for the existing count before allowing a cancellation', async () => {
-  const html = fs.readFileSync(path.join(site, 'builds/s29/00vivy2a-hunter/index.html'), 'utf8')
-  const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
-    .map((m) => m[1]).find((s) => s.includes('document.querySelectorAll("[data-like]")'))
-  assert.ok(code)
+  const html = fs.readFileSync(path.join(site, 'builds/view/index.html'), 'utf8')
+  assert.match(html, /<script src="\.\.\/likes\.js"[^>]*defer><\/script>/, 'generated build view page must reference likes.js')
+  const code = fs.readFileSync(path.join(site, 'builds/likes.js'), 'utf8')
+  assert.ok(code.includes('querySelectorAll'))
   const id = 's29_00vivy2a-hunter'
   const storage = { ['lk' + id]: '1' }
   const number = { textContent: '' }

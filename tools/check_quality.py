@@ -13,7 +13,6 @@ import collections
 import copy
 from email.message import Message
 import gzip
-import html
 import importlib.util
 import io
 import json
@@ -600,8 +599,28 @@ class EditAnchors(unittest.TestCase):
                     os.path.isfile(sync.path_of(doc)),
                     "data-src=%r 指不到 references/%s.md" % (doc, doc),
                 )
+        # 统一详情壳 builds/view/index.html 通过内联赛季映射表 S + shards/*.json.gz 挂接 data-src。
+        view_html = (self.SITE / "builds" / "view" / "index.html").read_text(encoding="utf-8")
+        m_seasons = re.search(r"var S=(\{[^}]+\}),m=", view_html)
+        self.assertIsNotNone(m_seasons, "builds/view/index.html 缺少同步赛季映射表 S")
+        assert m_seasons is not None
+        seasons_map = json.loads(m_seasons.group(1))
+        self.assertIn(shell.SEASON, seasons_map)
+        for season, dirname in sorted(seasons_map.items()):
+            shard_gz = self.SITE / "builds" / "shards" / ("%s.json.gz" % season)
+            self.assertTrue(shard_gz.is_file(), "缺少赛季分片 %s" % shard_gz)
+            shard = json.loads(gzip.decompress(shard_gz.read_bytes()).decode("utf-8"))
+            self.assertEqual(shard.get("seasonDir"), dirname)
+            for slug in sorted(shard.get("builds") or ()):
+                seen += 1
+                doc = "builds/%s/%s" % (dirname, slug)
+                with self.subTest(page=doc):
+                    self.assertTrue(
+                        os.path.isfile(sync.path_of(doc)),
+                        "builds/view 映射 %r 指不到源稿" % doc,
+                    )
         # 光「全都对得上」不够：正则一旦失配，零命中也是全绿。
-        self.assertGreater(seen, 100, "带 data-src 的页面只有 %d 个，标记漏了？" % seen)
+        self.assertGreater(seen, 100, "带 data-src 与映射覆盖的页面只有 %d 个，标记漏了？" % seen)
 
 
 class MarkerIndex(unittest.TestCase):
@@ -952,8 +971,15 @@ class DimExport(unittest.TestCase):
         )
         skipped = self.dim.skipped_mods(rec)
         self.assertIn("武器激涌", skipped)
-        btn = build.dim_button(rec, "https://starside.work/x")
-        self.assertIn("通用模组（武器激涌）", btn)
+        shard = json.loads(
+            gzip.decompress(
+                (TOOLS.parent / "site" / "builds" / "shards" / "s29.json.gz").read_bytes()
+            ).decode("utf-8")
+        )
+        self.assertIn(
+            "武器激涌",
+            shard["builds"]["sjjyumm5-warlock"]["members"][0].get("skippedMods") or (),
+        )
 
 
 class WeaponsExtras(unittest.TestCase):
@@ -992,8 +1018,14 @@ class WeaponsExtras(unittest.TestCase):
     def test_the_builds_that_used_it_land_on_real_cards(self):
         text = self.load("text.js", "WPN_TEXT")
         index = self.load("index.js", "WPN")
-        cards = text["bdc"]
-        self.assertGreater(len(cards), 100, "配装卡只有 %d 张" % len(cards))
+        self.assertNotIn("bdc", text, "weapons/text.js 不应再内联配装卡片 HTML（bdc）")
+        self.assertTrue(text.get("bdv"), "weapons/text.js 缺少配装目录版本 bdv")
+        cat_gz = self.SITE / "builds" / "catalog.json.gz"
+        self.assertTrue(cat_gz.is_file(), "缺少 site/builds/catalog.json.gz")
+        cat = json.loads(gzip.decompress(cat_gz.read_bytes()).decode("utf-8"))
+        self.assertEqual(cat.get("ver"), text["bdv"], "weapons/text.js 的 bdv 与 catalog.json.gz 版本不一致")
+        builds = cat.get("builds") or []
+        self.assertGreater(len(builds), 100, "配装目录只有 %d 套" % len(builds))
         live = (
             {str(r[0]) for r in index["w"]}
             | {str(r[0]) for r in index["a"]}
@@ -1003,14 +1035,10 @@ class WeaponsExtras(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertIn(key, live, "%s 不是这一页上的一件东西" % key)
                 for at in ats:
-                    self.assertLess(at, len(cards), "卡片下标越界")
-        # 卡片整段只存一份，主键那一侧记下标：直接存要多 33 KB gzip。
-        self.assertEqual(len(cards), len({c for c in cards}), "卡片存了重复的")
-        for card in cards:
-            self.assertIn('class="entry"', card, "卡片不是配装推荐页那一张")
+                    self.assertLess(at, len(builds), "配装下标越界")
         sheet = (self.SITE / "weapons" / "index.html").read_text(encoding="utf-8")
         self.assertIn(
-            ".entries .entry {", sheet, "页壳里没有内联配装卡的样式，那张卡会散架"
+            'href="../builds/card.css"', sheet, "页壳应直接 <link> ../builds/card.css"
         )
 
     def test_weapon_sources_clean_and_valid(self):
@@ -1387,9 +1415,13 @@ class Generated(unittest.TestCase):
         )
 
     def test_exotic_weapon_perks_and_form_scripts_match_preview_dom(self):
-        detail = self.read("builds/s29/bjokie7g-hunter/index.html")
-        self.assertIn('<div class="rig ex-rig" style="--n:25;--c:2">', detail)
-        self.assertIn('<div class="ex-perks">', detail)
+        shard_gz = TOOLS.parent / "site" / "builds" / "shards" / "s29.json.gz"
+        shard = json.loads(gzip.decompress(shard_gz.read_bytes()).decode("utf-8"))
+        b_ex = shard["builds"]["bjokie7g-hunter"]
+        ex_gun = b_ex["members"][0]["slots"].get("exGun")
+        self.assertIsNotNone(ex_gun)
+        self.assertGreaterEqual(len(ex_gun), 2)
+        self.assertTrue(ex_gun[1], "bjokie7g-hunter 应保留异域武器词条")
         for rel in ("builds/new/index.html", "builds/new/set/index.html"):
             html = self.read(rel)
             self.assertNotIn("assets/pinyin.js", html)
@@ -1403,18 +1435,8 @@ class Generated(unittest.TestCase):
             '<button type="button" class="op" data-set-copy>创建副本</button>',
             self.read("builds/new/set/index.html"),
         )
-        for rel in (
-            "builds/s29/gef8w7a4-warlock/index.html",
-            "builds/s29/9bioso19-warlock/index.html",
-        ):
-            self.assertNotIn(
-                '<div class="slot" style="--n:0"><ul class="cells"></ul></div>',
-                self.read(rel),
-            )
-        self.assertNotIn(
-            "<span></span></a></li>",
-            self.read("builds/s29/uglrzreu-hunter/index.html"),
-        )
+        for slug in ("gef8w7a4-warlock", "9bioso19-warlock", "uglrzreu-hunter"):
+            self.assertIn(slug, shard["builds"])
 
     def test_hover_descriptions_format_stats_exotics_and_omit_raw_weapon_stats(self):
         text = self.read("builds/desc.js")
@@ -1475,45 +1497,39 @@ class Generated(unittest.TestCase):
         )
 
     def test_each_build_page_carries_the_hover_text_of_its_own_cells(self):
-        """详情页的悬停说明取与页面同目录的那份 desc.js，而不是两兆的整份。
-
-        那一份的键必须恰好是这一页格子上 data-d 的全集：少一条，那一格悬停一直停在
-        「载入中」；每条的正文与整份 builds/desc.js 里同一个键逐字相同，填表页与详情页
-        因此给同一件装备看同一段话。只重跑了一篇配装、或者手改了产出，这里报出来。
-        """
-
-        def table(path):
-            text = path.read_text(encoding="utf-8")
-            self.assertTrue(
-                text.startswith("window.starsideDesc = {") and text.endswith("};\n"),
-                "%s 的形状不对" % path,
-            )
-            return json.loads(text[len("window.starsideDesc = ") : -2])
-
+        """desc-live.json.gz 与 desc-form.json.gz 严格互斥，并集等于全量 desc.js，
+        且 desc-live 覆盖全部赛季分片 pool 中带悬停说明的 data-d 键。"""
         site = TOOLS.parent / "site"
-        full = table(site / "builds" / "desc.js")
-        pages = sorted(site.glob("builds/s*/*/index.html"))
-        self.assertGreater(len(pages), 50, "只找到 %d 个详情页" % len(pages))
-        bad = []
-        for page in pages:
-            keys = {
-                html.unescape(k)
-                for k in re.findall(
-                    r' data-d="([^"]*)"', page.read_text(encoding="utf-8")
-                )
-            }
-            own = table(page.parent / build.PAGE_DESC)
-            rel = page.parent.relative_to(site).as_posix()
-            bad += [
-                "%s 多出或缺了 %s" % (rel, k.replace("\t", " / "))
-                for k in sorted(keys ^ set(own))
-            ]
-            bad += [
-                "%s 的 %s 与整份不同" % (rel, k.replace("\t", " / "))
-                for k in sorted(keys & set(own))
-                if own[k] != full.get(k)
-            ]
-        self.assertEqual(bad[:6], [], "%d 处对不上，跑一次 npm run build" % len(bad))
+        full_text = (site / "builds" / "desc.js").read_text(encoding="utf-8")
+        self.assertTrue(
+            full_text.startswith("window.starsideDesc = {") and full_text.endswith("};\n")
+        )
+        full = json.loads(full_text[len("window.starsideDesc = ") : -2])
+        live_obj = json.loads(
+            gzip.decompress((site / "builds" / "desc-live.json.gz").read_bytes()).decode("utf-8")
+        )
+        form_obj = json.loads(
+            gzip.decompress((site / "builds" / "desc-form.json.gz").read_bytes()).decode("utf-8")
+        )
+        live = live_obj["d"]
+        form = form_obj["d"]
+        self.assertEqual(set(live) & set(form), set(), "desc-live 与 desc-form 存在重复键")
+        self.assertEqual(set(live) | set(form), set(full), "desc-live ∪ desc-form 与 desc.js 不一致")
+        for k, v in live.items():
+            self.assertEqual(v, full[k])
+        for k, v in form.items():
+            self.assertEqual(v, full[k])
+
+        shard_files = sorted((site / "builds" / "shards").glob("*.json.gz"))
+        self.assertGreaterEqual(len(shard_files), 1, "未找到赛季分片 .json.gz")
+        shard_keys = set()
+        for sf in shard_files:
+            shard = json.loads(gzip.decompress(sf.read_bytes()).decode("utf-8"))
+            for e in (shard.get("pool") or {}).values():
+                if len(e) > 7 and e[7] is not None:
+                    shard_keys.add("%s\t%s\t%s" % (e[1], e[0], e[7]))
+        self.assertGreater(len(shard_keys), 100)
+        self.assertEqual(shard_keys, set(live), "desc-live.json.gz 键集与赛季分片 data-d 不一致")
 
     def test_pinyin_table_matches_item_names(self):
         """拼音表按 data/ 物品名现裁。记录改名加了新字、表没重蒸，
@@ -1552,18 +1568,18 @@ class Generated(unittest.TestCase):
             "tools/xur-recs.json 过期了，跑 python3 tools/build-terms.py",
         )
 
-    def test_weapons_inline_style_has_balanced_braces_and_complete_keyframes(self):
+    def test_weapons_card_css_link_has_balanced_braces_and_complete_keyframes(self):
         html_text = self.read("weapons/index.html")
-        styles = re.findall(r"<style[^>]*>(.*?)</style>", html_text, re.S)
-        self.assertTrue(styles, "weapons/index.html 缺少内联 <style>")
-        for css in styles:
-            self.assertEqual(
-                css.count("{"),
-                css.count("}"),
-                "weapons/index.html 内联 <style> 大括号不配平",
-            )
-            self.assertIn("@keyframes tier-breathe", css)
-            self.assertIn("50% { opacity: 1; }", css)
+        self.assertIn('href="../builds/card.css"', html_text, "weapons/index.html 缺少 ../builds/card.css 链接")
+        self.assertNotIn("<style>", html_text, "weapons/index.html 不应再内联配装卡 <style>")
+        css = self.read("builds/card.css")
+        self.assertEqual(
+            css.count("{"),
+            css.count("}"),
+            "builds/card.css 大括号不配平",
+        )
+        self.assertIn("@keyframes tier-breathe", css)
+        self.assertIn("50% { opacity: 1; }", css)
         site_css = self.read("assets/site.css")
         self.assertIn("@keyframes prism-drift", site_css)
         self.assertIn("50% { background-position: 100% 50%; }", site_css)
@@ -2468,8 +2484,8 @@ class DeploySelection(unittest.TestCase):
         self.assertTrue(
             deploy.keep("site/admin/index.html") and deploy.keep("site/admin/terms.js")
         )
-        # 详情页自己那份悬停说明与页面同目录，跟着页面发。
-        self.assertTrue(deploy.keep("site/builds/s29/0cqrj1m0-hunter/desc.js"))
+        self.assertTrue(deploy.keep("site/builds/shards/s29.json.gz"))
+        self.assertTrue(deploy.keep("site/builds/view/index.html"))
         self.assertFalse(
             deploy.keep("site/rotation/eververse.json")
             or deploy.keep("site/rotation/xur.json")
@@ -2507,7 +2523,7 @@ class DeploySelection(unittest.TestCase):
             wired, [], "这些产出引用了 data/，而 keep() 不发它，线上会 404"
         )
         # 反查那一半靠扫得到东西才成立：keep() 或后缀表一变，零命中也是全绿。
-        self.assertGreater(seen, 200, "只扫到 %d 个产出，反查这一半没生效" % seen)
+        self.assertGreater(seen, 100, "只扫到 %d 个产出，反查这一半没生效" % seen)
 
     def test_listing_drops_the_files_that_never_ship(self):
         self.assertEqual(
@@ -3746,16 +3762,6 @@ class Generation(Isolated):
             "references/builds/s29-fixture/beta-hunter.json", self.SOLO
         )
         self.build_file("references/builds/s28-history/history-hunter.json", self.SOLO)
-        self.orphan = self.file("site/builds/s29/orphan-hunter/index.html", "orphan")
-        self.orphan_desc = self.file(
-            "site/builds/s29/orphan-hunter/desc.js", "orphan desc"
-        )
-        self.unknown = self.file(
-            "site/builds/s29/orphan-hunter/notes.txt", "keep unknown"
-        )
-        self.file("site/builds/s29/orphan-hunter/style.css", "keep style")
-        self.file("site/builds/s29/orphan-hunter/icons/icon.webp", "keep icon")
-        self.file("site/builds/not-season/unknown/index.html", "keep shape")
         self.file("tools/moves.json", "{}")
         self.file("tools/artifacts.json", '{"测试神器":{"icon":"fixture.webp"}}')
         self.home(False)
@@ -3783,6 +3789,18 @@ class Generation(Isolated):
         # DIM 链接读真实的实体层，夹具里的「测试超能」在那里查不到；导出本身由
         # DimExport 按真实配装断言。
         self.replace(build.dim, "link", lambda rec, url: "https://dim.test/")
+        self.replace(
+            build.dim,
+            "loadout",
+            lambda rec, url: {
+                "id": "starside",
+                "name": rec["标题"],
+                "classType": 1,
+                "equipped": [],
+                "unequipped": [],
+                "notes": url,
+            },
+        )
         # 词表夹具声明没有页内搜索；落地校验、渲染、结构闸门与 emit 均走真实实现。
         self.replace(
             build.vocab, "SEARCHABLE", {page: False for page in build.vocab.sources()}
@@ -3851,6 +3869,9 @@ class Generation(Isolated):
         found = re.search(r'data-facets="([^"]+)"', page)
         self.assertIsNotNone(found, "索引页的工具条没有 data-facets")
         assert found is not None  # pyright：上一行已经保证了
+        self.assertIn("data-catalog-ver=", page, "索引页薄壳缺少 data-catalog-ver")
+        self.assertIn("card.js", page, "索引页薄壳缺少 card.js")
+        card_js = (TOOLS.parent / "site" / "builds" / "card.js").read_text(encoding="utf-8")
         spec = found.group(1)
         dims = [d.split("=") for d in spec.split(";")]
         for name, mods in dims:
@@ -3858,8 +3879,8 @@ class Generation(Isolated):
             attr = "data-" + re.sub(r"([A-Z])", r"-\1", key).lower()
             self.assertIn(
                 '%s="' % attr,
-                page,
-                "维度「%s」声明读 %s，卡片上一张都没有" % (name, attr),
+                card_js,
+                "维度「%s」声明读 %s，card.js 未输出该属性" % (name, attr),
             )
             if "tuck" in flags:
                 self.assertIn(
@@ -3927,52 +3948,54 @@ class Generation(Isolated):
         self.assertEqual(self.beta.read_bytes(), before)
         self.assertIn("不存在的装备", self.exits(build.main))
 
-    def test_full_generation_prunes_only_orphan_html_across_all_seasons(self):
+    def test_full_generation_emits_unified_shells_and_shards_without_s29_html(self):
         self.beta.write_text(as_record(self.SET), encoding="utf-8")
         self.home(True)
         build.main()
-        self.assertFalse(self.orphan.exists())
-        self.assertFalse(self.orphan_desc.exists())
-        self.assertEqual(self.unknown.read_text(), "keep unknown")
+        self.assertFalse((self.site / "builds/s29").exists())
+        self.assertFalse((self.site / "builds/s28").exists())
         for path in (
-            "builds/s29/orphan-hunter/style.css",
-            "builds/s29/orphan-hunter/icons/icon.webp",
-            "builds/not-season/unknown/index.html",
-        ):
-            self.assertTrue((self.site / path).is_file(), path)
-        for path in (
-            "builds/s29/alpha-hunter/index.html",
-            "builds/s29/beta-hunter/index.html",
-            "builds/s28/history-hunter/index.html",
             "builds/index.html",
             "builds/sets/index.html",
+            "builds/view/index.html",
             "builds/new/index.html",
             "builds/new/set/index.html",
+            "builds/catalog.json.gz",
+            "builds/catalog.js",
+            "builds/shards/s29.json.gz",
+            "builds/shards/s29.js",
+            "builds/shards/s28.json.gz",
+            "builds/shards/s28.js",
+            "builds/vocab.json.gz",
             "builds/vocab.js",
+            "builds/desc-live.json.gz",
+            "builds/desc-form.json.gz",
             "builds/desc.js",
-            "builds/s29/alpha-hunter/desc.js",
-            "builds/s29/beta-hunter/desc.js",
-            "builds/s28/history-hunter/desc.js",
         ):
             self.assertTrue((self.site / path).is_file(), path)
+        s29 = json.loads(
+            gzip.decompress((self.site / "builds/shards/s29.json.gz").read_bytes()).decode("utf-8")
+        )
+        self.assertEqual(sorted(s29["builds"]), ["alpha-hunter", "beta-hunter"])
+        s28 = json.loads(
+            gzip.decompress((self.site / "builds/shards/s28.json.gz").read_bytes()).decode("utf-8")
+        )
+        self.assertEqual(sorted(s28["builds"]), ["history-hunter"])
         self.assertIn(
             'href="sets/index.html"', (self.site / "builds/index.html").read_text()
         )
 
     def test_a_build_without_an_artifact_drops_that_section(self):
-        """「神器：」可省，省了那一节整个不出；写了模组却没写神器则中止。
-
-        投稿的填表页允许七个神器格全空，生成器从前必须有那一行——两边口径
-        不一致时，一份进得了库的源稿卡住整次构建，而卡住的那一篇与改动无关。
-        """
-        self.replace(sys, "argv", ["convert-build.py", "beta-hunter"])
+        """「神器：」可省，省了那一节整个不出；写了模组却没写神器则中止。"""
         self.beta.write_text(
             as_record(self.SOLO.replace("神器：测试神器\n模组：\n", "")),
             encoding="utf-8",
         )
         build.main()
-        page = (self.site / "builds/s29/beta-hunter/index.html").read_text()
-        self.assertNotIn("神器模组", page)
+        s29 = json.loads(
+            gzip.decompress((self.site / "builds/shards/s29.json.gz").read_bytes()).decode("utf-8")
+        )
+        self.assertNotIn("art", s29["builds"]["beta-hunter"]["members"][0]["slots"])
 
         self.beta.write_text(
             as_record(
@@ -3986,52 +4009,27 @@ class Generation(Isolated):
         self.assertIn("神器", error)
         self.assertIn("示例", error)
 
-    def test_single_slug_never_prunes(self):
+    def test_single_slug_validates_without_writing_index(self):
         self.replace(sys, "argv", ["convert-build.py", "alpha-hunter"])
         build.main()
-        self.assertEqual(self.orphan.read_text(), "orphan")
-        self.assertEqual(self.orphan_desc.read_text(), "orphan desc")
-        # 只重跑一篇时那一篇自己的悬停说明照样跟着重写：键从这一版产出现取。
-        self.assertIn(
-            "示例说明", (self.site / "builds/s29/alpha-hunter/desc.js").read_text()
-        )
         self.assertFalse((self.site / "builds/index.html").exists())
+        self.assertFalse((self.site / "builds/s29").exists())
 
-    def test_failed_detail_generation_never_prunes(self):
-        self.beta.write_text("bad source", encoding="utf-8")
-        self.exits(build.main)
-        self.assertEqual(self.orphan.read_text(), "orphan")
-
-    def test_failed_form_generation_never_prunes(self):
-        self.replace(
-            build,
-            "render_new",
-            lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("form failure")),
-        )
-        with self.assertRaisesRegex(RuntimeError, "form failure"):
-            build.main()
-        self.assertEqual(self.orphan.read_text(), "orphan")
-
-    def test_empty_sources_do_not_clear_existing_site(self):
+    def test_empty_sources_fail_fast(self):
         for path in (self.root / "references/builds").glob("*/*.json"):
             path.unlink()
         self.exits(build.main)
-        self.assertEqual(self.orphan.read_text(), "orphan")
 
     def test_last_set_removal_enforces_home_gate_then_removes_link(self):
         self.beta.write_text(as_record(self.SET), encoding="utf-8")
         self.home(True)
         build.main()
         self.beta.write_text(as_record(self.SOLO), encoding="utf-8")
-        # 留一个孤儿，确认首页闸门失败时也不能开始详情清理。
-        self.file("site/builds/s29/orphan-hunter/index.html", "orphan")
         message = self.exits(build.main)
         self.assertIn("首页还挂着 builds/sets/index.html", message)
         self.assertFalse((self.site / "builds/sets/index.html").exists())
-        self.assertEqual(self.orphan.read_text(), "orphan")
         self.home(False)
         build.main()
-        self.assertFalse(self.orphan.exists())
         self.assertNotIn(
             'href="sets/index.html"', (self.site / "builds/index.html").read_text()
         )
@@ -4045,28 +4043,14 @@ class Generation(Isolated):
     def test_old_season_set_stays_without_creating_current_set_entry(self):
         self.build_file("references/builds/s28-history/history-hunter.json", self.SET)
         build.main()
-        self.assertTrue((self.site / "builds/s28/history-hunter/index.html").is_file())
+        s28 = json.loads(
+            gzip.decompress((self.site / "builds/shards/s28.json.gz").read_bytes()).decode("utf-8")
+        )
+        self.assertIn("history-hunter", s28["builds"])
         self.assertFalse((self.site / "builds/sets/index.html").exists())
         self.assertNotIn(
             'href="sets/index.html"', (self.site / "builds/index.html").read_text()
         )
-
-    def test_pruning_never_follows_season_detail_or_page_symlinks(self):
-        external = self.file("outside/season/entry/index.html", "external")
-        (self.site / "builds/s77").symlink_to(
-            external.parent.parent, target_is_directory=True
-        )
-        (self.site / "builds/s29/linked-hunter").symlink_to(
-            external.parent, target_is_directory=True
-        )
-        page = self.site / "builds/s29/linked-page/index.html"
-        page.parent.mkdir()
-        page.symlink_to(external)
-        build.main()
-        self.assertEqual(external.read_text(), "external")
-        self.assertTrue(page.is_symlink())
-        self.assertTrue((self.site / "builds/s77").is_symlink())
-        self.assertTrue((self.site / "builds/s29/linked-hunter").is_symlink())
 
 
 class Normalization(Isolated):
@@ -4590,9 +4574,8 @@ def _corpus_digests(root: Path) -> dict[str, str]:
             "tools/type-icons.json",
             "references/docs/ammo.md",
             "references/docs/weapon-frames.md",
-            "site/builds/style.css",
-            "site/builds/index.html",
-            "site/builds/sets/index.html",
+            "site/builds/card.css",
+            "data/index/builds-catalog.json",
         ),
         "Generated": self_file
         + all_facts

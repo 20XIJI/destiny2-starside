@@ -270,7 +270,9 @@
   }
 
   // 灌一份进去，返回「没人动过」的基线。抛出去由调用方接：两边报错的落点不同。
-  function mountForm (w, md, reviewer) {
+  async function mountForm (w, md, reviewer) {
+    if (w.starsideFormReady) await w.starsideFormReady
+    if (!w.starsideForm) throw new Error('填表页未就绪')
     // 审核意见那一栏与只归审核员的那几个场景都在这里立起来：填表页默认收着
     // 它们，投稿的人因此看不到。带守卫——读者浏览器里缓存着的旧 form.js 没有这个方法。
     // **排在 load() 之前**：load 里的 pressTags() 只按得下没藏起来的按钮，

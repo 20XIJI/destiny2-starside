@@ -1111,3 +1111,32 @@ test('weapons boot_script disables WPN_PACKS cleanly on file:// without hanging 
   assert.equal(ctx.window.WPN_PACKS, null, 'file:// 下 WPN_PACKS 应为 null，避免 1500ms 空白占位')
   assert.ok(appended.some((s) => s.startsWith('index.js?v=')), 'file:// 应降级加载 index.js')
 })
+
+test('builds/card.js renders real catalog.json.gz into solo and set index grids with drop targets', () => {
+  const cat = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'builds/catalog.json.gz'))).toString('utf8'))
+  const cardCtx = { window: {} }
+  vm.createContext(cardCtx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'builds/card.js'), 'utf8'), cardCtx)
+  const { renderIndexHtml } = cardCtx.window.starsideCard
+
+  const soloCount = cat.builds.filter((b) => !b.set).length
+  const setCount = cat.builds.filter((b) => b.set > 0).length
+  assert.ok(soloCount > 100 && setCount > 50, `配装数量异常：solo=${soloCount}, set=${setCount}`)
+
+  const soloHtml = renderIndexHtml(cat, { sets: false, up: 1 })
+  const setHtml = renderIndexHtml(cat, { sets: true, up: 2 })
+  assert.equal((soloHtml.match(/<li class="b-/g) || []).length, soloCount, '单套渲染卡片数与 catalog 不一致')
+  assert.equal((setHtml.match(/<li class="b-/g) || []).length, setCount, '合集渲染卡片数与 catalog 不一致')
+  assert.match(soloHtml, /data-like="s29_/, '单套卡缺少 s29_<slug> 点赞锚点')
+  assert.match(setHtml, /<span class="n-sets">\d+ 套<\/span>/, '合集卡缺少套数角标')
+  assert.match(setHtml, /<div class="set-stages">/, '合集卡缺少阶段时间轴')
+
+  // 索引页声明的每一个 data-facets 属性都必须出现在渲染出的卡片上
+  const indexPage = fs.readFileSync(path.join(site, 'builds/index.html'), 'utf8')
+  const spec = indexPage.match(/data-facets="([^"]+)"/)[1]
+  for (const part of spec.split(';')) {
+    const key = part.split('=')[1].split(':')[0]
+    const attr = 'data-' + key.replace(/([A-Z])/g, '-$1').toLowerCase()
+    assert.ok(soloHtml.includes(attr + '="'), `card.js 渲染结果缺少筛选属性 ${attr}`)
+  }
+})

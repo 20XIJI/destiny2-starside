@@ -19,11 +19,11 @@ paths:
 
 `builds/` 由 `tools/convert-build.py` 从 `references/builds/<赛季>/<slug>.json` 生成，**不手改**。
 
-赛季走目录：`references/builds/s29-凯旋纪念碑/` 里的配装出到 `builds/s29/<slug>/`，
-「凯旋纪念碑」直接落成面包屑与徽章文字，不另建「赛季名 → 拉丁 slug」的对应表。
-当前赛季只有 `shell.SEASON` 一处定义：只有这一季进 `shell.pages()`，索引页、
-全站搜索与外壳闸门因此只收它；旧赛季照常生成（外壳不与全站分叉），站内点不到，
-手里已有链接的人仍打得开。换季改那一个字符串。
+全目录收拢为 **5 个薄 HTML 壳 + 分层 `.json.gz`（`Cache API` `starside-builds-v1`）+ 唯一 JS 卡片/详情渲染模块**：
+- 5 个 HTML 壳：`builds/index.html`、`builds/sets/index.html`、`builds/view/index.html`、`builds/new/index.html`、`builds/new/set/index.html`（均进入 `shell.pages()`；`builds/view/index.html` 作为模板壳由 `check_shell.py` 显式豁免搜索直链检查，单套/合集条目改由 `build-search.py` 读 `data/index/builds-catalog.json` 写出 `builds/view/index.html?id=<season>/<slug>`）。
+- 载荷与渲染模块：`builds/boot.js`（统一 `.json.gz` + `Cache API` 引导器，低版本/file:// 兜底 `.js`）、`builds/card.js` + `builds/card.css`（索引页、合集页与装备库共用卡片渲染）、`builds/render.js`（统一详情页 DOM 渲染、SVG sprite、DIM URL 拼装与 `toMarkdown()`，不写入 `source.js`）、`builds/likes.js`（独立点赞脚本）。
+- 赛季走目录：`references/builds/s29-凯旋纪念碑/` 里的配装编进 `builds/shards/s29.json.gz`，访问统一走 `builds/view/index.html?id=s29/<slug>`（旧静态链接 `/builds/s29/<slug>/index.html` 经 `site/404.html` 同步重定向并保留 `#set-N`）。`builds/view/index.html` 在 `<main>` 后紧邻 3 行同步内联脚本按赛季映射表挂接 `data-src`/`data-kind="build"`/`data-url`，保持 `shell.EDIT` 与 `admin/edit.js` 零改动。
+- 当前赛季只有 `shell.SEASON` 一处定义：只有这一季进 `builds/catalog.json.gz`（及中间态 `data/index/builds-catalog.json`）、索引页与全站搜索；旧赛季照常打进各自 `builds/shards/<season>.json.gz`，手里已有链接的人仍打得开。换季改那一个字符串。
 
 源稿只写名字，图标、链接与着色由词表查出来。所以这个生成器排在三个资料生成器
 之后、`build-search.py` 之前。`tools/vocab.py` 读三个资料生成器写出的 `data/index/` 页面索引建表，槽位 → 允许的来源页写在
@@ -220,21 +220,21 @@ md5 命名，与护甲模组页自己的图标同放 `armor-mods/icons/`：同�
 .core-mosaic img`）：外层给单枚图定的尺寸是 (0,2,1)，单类压不过，不指名整块会被拉回
 96 而四枚图叠着溢出去。
 
-产出与单套同一个命名空间（`builds/<赛季>/<slug>/`），所以 `shell.pages()` 的详情页那一段、
-点赞、搜索、`sync.py` 的 `land()`／`sweep()`、云函数写死的三段 `_id` 正则全都不用改。
+详情页统一走 `builds/view/index.html?id=<赛季>/<slug>`，但点赞键、就地编辑 `data-url`、`sync.py` 的 `land()`／`sweep()` 以及云函数写死的三段 `_id` 正则仍沿用与单套一致的逻辑命名空间（`builds/<赛季>/<slug>/`）。
 另出两页：`builds/sets/index.html` 与 `builds/new/set/index.html`，两条固定路径写在 `pages()` 里。
 
 索引页两张共用 `render_index(sets=…)` 一份实现，逐层同形：一张网格、四维筛选 chip，
 两页只差 `data-noun` 一个字。跨职业的合集在职业那一维上站 `MIXED`（多职业）那一格。
 
-详情页默认逐套查看（左目录右配装），一枚按钮展开全部。N 套全部写进 HTML，收起 N−1 套由
-`builds/set.js` 在加载时施加，与列组页、折线图页「默认隐藏不写进 HTML」同一条约定：无 JS
-时它天然就是竖排，全部可读，`#set-3` 照旧跳得到。选中哪一套只认 hash，发出去的链接因此直达
-那一套。视图开关落在左栏的头上、不做成 `.toolbar`：那一套由 `app.js` 建，而配装页不引它。
-`content-visibility` 套在 `.set-one` 上而不是 `.set-wrap`，后者含着 sticky 的左栏。
+详情页默认逐套查看（左目录右配装），一枚按钮展开全部。`builds/render.js` 将 N 套成员全部
+渲染进 `.set-body`，随后调用 `builds/set.js` 施加默认收起 N−1 套的视图状态。选中哪一套只认
+hash，`#set-3` 直达对应成员。视图开关落在左栏的头上、不做成 `.toolbar`：那一套由 `app.js` 建，
+而配装页不引它。`content-visibility` 套在 `.set-one` 上而不是 `.set-wrap`，后者含着 sticky 的左栏。
 
-复制按钮跟着每一套走（游戏里导入是一套一套的），`<pre class="src">` 一套一份，
-装的是 `solo_src()` 补齐了继承键之后的完整单套源稿：不补的话粘进配装工具，推荐人与强度是空的。
+复制按钮跟着每一套走（游戏里导入是一套一套的），点击时由 `builds/render.js` 的
+`toMarkdown(build, idx, shard.pool)` 现场拼出补齐继承键（推荐人、强度、场景等）后的完整单套源稿
+并写入剪贴板（无 Clipboard API 时降级展开 `pre.src-fallback` 选中）：不补的话粘进配装工具，
+推荐人与强度是空的。
 
 指纹那五项（`builds/source.js` 的 `same()`）只按头部取（`md.split(/\n# /)[0]`）。不切的话
 `^职业：` `^分支：` 全文扫，会静默抓到第一套成员的：调换前两套的顺序再投，指纹就变了、
@@ -262,9 +262,9 @@ md5 命名，与护甲模组页自己的图标同放 `armor-mods/icons/`：同�
 全站搜索一套配装只进一条记录，只收配装名：搜「元素虹吸」该命中神器模组页那一条
 正主，而不是同时命中带了它的每一套配装。想被搜到就把词写进配装名里。
 
-配装详情页的面包屑要写出 `parent_href`。它在 `builds/<赛季>/<slug>/` 下，索引在
-`builds/`，隔着两级；`shell.nav()` 缺省的 `../index.html` 会指到 `builds/<赛季>/`，
-那里没有页面。
+统一详情薄壳 `builds/view/index.html` 位于 `builds/view/`，面向上级 `builds/index.html` 与
+`builds/sets/index.html` 隔着一级；静态壳由 `shell.nav(..., parent_href="../index.html")` 产出基础面包屑，
+再由 `builds/render.js` 的 `updateNav()` 按单套或合集切换上级链接并在当前页标题前插入赛季段 `.step`。
 
 索引页 `builds/index.html` **按场景分大节、按职业分小节**，节内先按强度
 （`meta` → `强力` → `创意`）、同档再按更新时间降序。八十几张卡不分节就是一面卡墙：
@@ -343,24 +343,18 @@ md5 命名，与护甲模组页自己的图标同放 `armor-mods/icons/`：同�
 
 指到一件装备，就地摆出它在站内那一页上的说明，配装详情页与填表页共用
 `builds/tip.js`，实现只留一份。契约只有一条：格子上带 `data-d`，值是
-「页面\t名字\t分节」：详情页由 `convert-build.py` 的 `item()` 写，填表页由
+「页面\t名字\t分节」：详情页由 `render.js` 按赛季分片 `pool` 写，填表页由
 `form.js` 的 `fill()` 写，脚本本身因此不必认识行、槽位与词表。分节那一段解决同名
 不同效果：「玻璃拱顶」的 2 件与 4 件是两条效果，名字一样。
 
-说明另存文件，不进 `vocab.js`，也不进页面。两种页取两份，都由 `convert-build.py`
-从同一张 `desc_table()` 写出，同一个键在两处逐字相同：
+说明另存文件，不进 `vocab.json.gz`，也不进页面。`convert-build.py` 从同一张 `desc_table()` 拆出两份键严格互斥的 `.json.gz`（并保留全量 `builds/desc.js` 兜底）：
 
-| 页 | 取哪一份 | 大小 |
+| 文件 | 内容 | 加载方 |
 |---|---|---|
-| 详情页（单套与合集） | 与 `index.html` 同目录的 `desc.js`（`PAGE_DESC`），只收这一页格子上 `data-d` 用到的那些键，`page_desc()` 从产出现取 | 中位 40 条、22 KB，最大 131 条、71 KB |
-| 填表页两页 | `builds/desc.js`，整张表：候选可能是词表里的任何一条 | 4283 条、2 MB |
+| `builds/desc-live.json.gz` | 全部已发布配装分片 `pool` 中实际用到的 `data-d` 键（~887 条、~119 KB gz） | `builds/view/index.html`（`data-live`）与填表页一阶按需拉取 |
+| `builds/desc-form.json.gz` | 仅填表候选独用的其余说明（~2827 条、~296 KB gz） | 填表页（`data-form`）在 `desc-live` 未命中时二阶按需拉取 |
 
-详情页不取整份：站上的文件不压缩也不走 CDN 缓存，两兆在 1.6 Mbps 下要十三秒。
-取哪一份由引 `tip.js` 的那个 `<script>` 声明：详情页写 `data-desc="desc.js"`（相对页面
-解析，生成器的 `TIP_JS`），填表页不写，`tip.js` 按自己的 `src` 取同目录的整份。
-`data-d` 的键不在表里即中止构建：那一格悬停会一直停在「载入中」。`npm test` 的
-`Generated` 逐页比对「本页那份的键 = 本页 `data-d` 的全集，正文 = 整份里的同一条」；
-清孤儿详情页时 `prune_details()` 连它一起清。
+`tip.js` 通过 `builds/boot.js` 按需加载并缓存到 `starside-builds-v1` 桶，不进首屏、不提前预取。任何 `data-d` 键不在 `desc_table()` 中即中止构建；`npm test` 的 `Generated` 校验 `desc-live` 与 `desc-form` 零重叠、并集等于全量 `desc.js`，且 `desc-live` 覆盖全部赛季分片 `data-d` 键。
 
 照 `assets/search.js` 那条约定：不进首屏、不提前预取，仅在首次悬停或键盘聚焦到格子时按需加载。
 说明还没到时面板照样立起来，名字照写，正文写「说明载入中…」，到了就地换成说明；
@@ -378,9 +372,8 @@ md5 命名，与护甲模组页自己的图标同放 `armor-mods/icons/`：同�
 
 契约只有一条：**页面出一枚带 `data-shot` 的按钮，值是要截的那一块的选择器**。
 `tip.js` 按它从按钮往上 `closest()` 找——合集一页 N 套，往上找才不会拿到第一套。
-三处由 `convert-build.py` 的 `SHOT` / `SHOT_CHIP` 写：详情页 `main`、合集里每一套
-`.set-one`、填表页 `#sheet`。整份合集不给这一枚，与「复制配装」同一个道理。
-`check()` 钉住「几套配装就该有几枚按钮，且指得着自己那一块」。
+三处截图入口分别由 `builds/render.js`（单套详情 `main`、合集每套 `.set-one`）与
+`convert-build.py`（填表页 `#sheet`）写出。整份合集不给这一枚，与「复制配装」同一个道理。
 
 | | 取值 | 依据 |
 |---|---|---|

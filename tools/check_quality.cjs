@@ -6,5 +6,6 @@ require('./quality/admin.cjs')
 require('./quality/frontend.cjs')
 require('./quality/weapons.cjs')
 require('./quality/rotation.cjs')
+require('./quality/builds-equiv.cjs')
 
 main().catch((error) => { console.error(error); process.exitCode = 1 })

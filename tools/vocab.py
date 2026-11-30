@@ -14,6 +14,7 @@
 import hashlib
 import json
 import os
+import posixpath
 import re
 
 import pagedex
@@ -125,6 +126,8 @@ def build():
                 # 是另一件东西。混进来，「异域武器：狂暴」会查到一枚词条。
                 continue
             e = dict(row, page=page, token=got['token'])
+            if e.get('icon'):
+                e['icon'] = posixpath.normpath(e['icon'])
             idx.setdefault(key_of(row['name']), []).append(e)
             for h in row['keys']:
                 BY_KEY.setdefault(str(h), []).append(e)

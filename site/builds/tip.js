@@ -9,15 +9,21 @@
    说明另存文件，不进页面也不进词表。照 assets/search.js 那条约定，不提前预取，
    仅在首次悬停或聚焦到格子时按需加载；还没到时面板写「载入中」，到了就地补上。
 
-   取哪一份由引这份脚本的 <script> 声明：详情页写 data-desc，指向与页面同目录的
-   那份（只含本页格子用到的几十条，二十来 KB）；填表页不写，候选可能是词表里任何
-   一条，取与这份脚本同在 builds/ 下的整份 desc.js（两兆）。 */
+   详情页通过 data-live 拉取 builds/desc-live.json.gz；填表页另带 data-form，
+   未命中 live 表时再按需二阶拉取 builds/desc-form.json.gz（file:// 等环境兜底 builds/desc.js）。 */
 (function () {
   'use strict';
   var me = document.currentScript;
-  var SRC = me.dataset.desc ? new URL(me.dataset.desc, document.baseURI).href
-    : me.src.replace(/[^/]*$/, 'desc.js');
-  var box = null, asked = false, failed = false, off = 0, now = null, px = -1, py = -1;
+  var BASE = me.src.replace(/[^/]*$/, '');
+  var LIVE_VER = me.dataset.live || '';
+  var FORM_VER = me.dataset.form || '';
+  var HAS_FORM = 'form' in me.dataset;
+  var LIVE_URL = BASE + 'desc-live.json.gz' + (LIVE_VER ? '?v=' + LIVE_VER : '');
+  var FORM_URL = BASE + 'desc-form.json.gz' + (FORM_VER ? '?v=' + FORM_VER : '');
+  var FALLBACK_JS = BASE + 'desc.js';
+  var box = null, off = 0, now = null, px = -1, py = -1;
+  var liveReady = false, liveLoading = false, liveFailed = false;
+  var formReady = false, formLoading = false, formFailed = false;
 
   /* 关掉之后连说明都不预取——填表页那份两兆，不想看详情的人不该下它。
      开关记在 localStorage，与点赞去重同一条约定：换浏览器要重新关一次。 */
@@ -25,23 +31,66 @@
     try { return localStorage.getItem('tipoff') === '1'; } catch (_) { return false; }
   }
 
-  function load() {
-    if (window.starsideDesc || asked) return;
-    asked = true;
-    failed = false;
-    var s = document.createElement('script');
-    s.src = SRC;
-    // 取回来时把当前指着的那一条补画上：面板里那句「载入中」就地换成说明。
-    s.onload = function () { if (now) show(now); };
-    // 取不到就在面板里写明，下一次悬停再取一次；不写的话面板一直停在「载入中」。
-    s.onerror = function () {
-      s.remove();
-      asked = false;
-      failed = true;
-      console.error('悬停详情：取不到 ' + SRC);
+  function mergeDesc(res) {
+    var d = res && res.d && typeof res.d === 'object' ? res.d : res;
+    if (!d || typeof d !== 'object') return false;
+    var dst = window.starsideDesc || (window.starsideDesc = {});
+    Object.keys(d).forEach(function (k) { dst[k] = d[k]; });
+    return !(res && res.d);
+  }
+
+  function loadForm() {
+    if (!HAS_FORM || formReady || formLoading) return;
+    if (!window.starsideBoot) {
+      formFailed = true;
+      console.error('悬停详情：缺少 builds/boot.js');
       if (now) show(now);
-    };
-    document.head.appendChild(s);
+      return;
+    }
+    formLoading = true;
+    formFailed = false;
+    window.starsideBoot.loadGz(FORM_URL, FALLBACK_JS, 'starsideDesc').then(function (res) {
+      mergeDesc(res);
+      formReady = true;
+      formLoading = false;
+      if (now) show(now);
+    }).catch(function (err) {
+      formLoading = false;
+      formFailed = true;
+      console.error('悬停详情：取不到 ' + FORM_URL, err);
+      if (now) show(now);
+    });
+  }
+
+  function load() {
+    if (liveReady) {
+      if (now && HAS_FORM && !formReady && !formLoading) {
+        var k = now.dataset.d;
+        if (k && !(window.starsideDesc && window.starsideDesc[k])) loadForm();
+      }
+      return;
+    }
+    if (liveLoading) return;
+    if (!window.starsideBoot) {
+      liveFailed = true;
+      console.error('悬停详情：缺少 builds/boot.js');
+      if (now) show(now);
+      return;
+    }
+    liveLoading = true;
+    liveFailed = false;
+    window.starsideBoot.loadGz(LIVE_URL, FALLBACK_JS, 'starsideDesc').then(function (res) {
+      var fullFallback = mergeDesc(res);
+      liveReady = true;
+      liveLoading = false;
+      if (fullFallback) formReady = true;
+      if (now) show(now);
+    }).catch(function (err) {
+      liveLoading = false;
+      liveFailed = true;
+      console.error('悬停详情：取不到 ' + LIVE_URL, err);
+      if (now) show(now);
+    });
   }
 
   function hide() {
@@ -60,8 +109,15 @@
      都不出，读者分不清是没有说明还是还在路上。说明表到了而里面没有这一条，才不弹。 */
   function show(el) {
     var key = el.dataset.d, t = window.starsideDesc;
-    var html = !t ? '<p>' + (failed ? '说明载入失败，移开指针后重新悬停可重试' : '说明载入中…') + '</p>'
-      : key ? t[key] : '';
+    var html = '';
+    if (!liveReady) {
+      html = '<p>' + (liveFailed ? '说明载入失败，移开指针后重新悬停可重试' : '说明载入中…') + '</p>';
+    } else if (key && t && t[key]) {
+      html = t[key];
+    } else if (key && HAS_FORM && !formReady) {
+      if (!formLoading && !formFailed) loadForm();
+      html = '<p>' + (formFailed ? '说明载入失败，移开指针后重新悬停可重试' : '说明载入中…') + '</p>';
+    }
     if (!html) {
       if (box) box.remove();
       return;
@@ -210,5 +266,5 @@
 
   // 填表页关掉选择器时要连面板一起收：那一整块连同它的末栏都从文档里摘掉了，
   // 面板留在变量里指着一个已经不在的父节点。
-  window.starsideTip = { hide: hide };
+  window.starsideTip = { hide: hide, paint: paint };
 })();

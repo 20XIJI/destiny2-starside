@@ -854,154 +854,17 @@ def set_rows(b, htmls):
 
 # ── 用过这一件的配装 ─────────────────────────────────────────────────
 def builds_by_key():
-    """`({主键: [卡片下标…]}, [卡片 HTML…])`：站上每一套配装用过的每一枚主键。
-
-    配装源稿的槽位值写成「名字#主键」（见 .agents/rules/builds.md），所以这里按
-    主键收，不按名字——同名不同物（故我在的狼群弹药与加拉尔号角的那一条）按名字
-    收会把两把枪的配装混成一堆。
-
-    合集一份源稿装 N 套，每一套各算一次，链接都指向合集那一页。
-    """
-    sys.path.insert(0, os.path.join(shell.ROOT, "tools"))
-    import migrate
-
-    out = collections.defaultdict(list)
-    cards = build_cards()
-    cards_seen = {k: v[1] for k, v in sorted(cards.items())}
-
-    def keys(node, got):
-        if isinstance(node, dict):
-            if node.get("主键"):
-                got.add(str(node["主键"]))
-            for v in node.values():
-                keys(v, got)
-        elif isinstance(node, list):
-            for v in node:
-                keys(v, got)
-        return got
-
-    for path in migrate.sources():
-        dirname = os.path.basename(os.path.dirname(path))
-        hit = re.match(r"^(s\d+)-", dirname)
-        if not hit:
-            markup.die("赛季目录要写成「s29-赛季名」，现在叫 %r" % dirname)
-        slug = os.path.basename(path)[: -len(".json")]
-        rec = migrate.load(path)
-        card = cards.get("%s/%s" % (hit.group(1), slug))
-        if card is None:
-            markup.die(
-                "配装索引页上找不到 %s/%s，先跑一次 convert-build.py"
-                % (hit.group(1), slug)
-            )
-        for block in migrate.blocks(rec):
-            for key in sorted(keys(block, set())):
-                out[key].append(card)
-    # 一套配装可能在同一枚主键上出现两次（两格同物），去重后按更新时间倒序、再按标题。
-    at, cards = {}, []
-    for key, v in cards_seen.items():
-        at[key] = len(cards)
-        cards.append(v)
-
-    def once(v):
-        seen, got = set(), []
-        for r in v:
-            if r[0] in seen:
-                continue
-            seen.add(r[0])
-            got.append(r)
-        # 先按强度（meta > 强力 > 创意），同档按更新时间倒序。
-        return [
-            at[x[0]]
-            for x in sorted(
-                got, key=lambda r: (r[2][0], [-int(n) for n in r[2][1].split(".")])
-            )
-        ]
-
-    return {k: once(v) for k, v in out.items()}, cards
-
-
-# 卡片那一族的选择器。**样式不抄第二份**：从 builds/style.css 里现取这几条内联进
-# 页壳，配装推荐页改一处，这一页跟着变。强度光环、合集马赛克、「3 套」角标都在内。
-CARD_SEL = re.compile(
-    r"\.entry\b|\.entry-foot|\.entry-stamp|\.likes\b|"
-    r"\.core-mosaic|\.n-sets|data-tier|\.entries\b|"
-    r"@keyframes tier-breathe"
-)
-
-
-def card_css():
-    """配装卡那一族的样式，从配装页的样式表里现取。"""
-    with open(os.path.join(shell.SITE, "builds", "style.css"), encoding="utf-8") as f:
-        sheet = f.read()
-    block_rx = re.compile(r"([^{}]+)\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}")
-    got = [
-        m.group(0).strip()
-        for m in block_rx.finditer(sheet)
-        if CARD_SEL.search(m.group(1))
-    ]
-    if len(got) < 20:
-        markup.die("从 builds/style.css 里取不到配装卡的样式，只取到 %d 段" % len(got))
-    return "\n".join(got)
-
-
-# 强度的排序：读者先要「现在最强的那一套」。三档之外（没写强度的）沉底。
-TIER_AT = {"meta": 0, "强力": 1, "创意": 2}
-
-CARD = re.compile(
-    r'<li class="b-[a-z]+"[^>]*data-branch="([^"]*)"[^>]*data-cls="([^"]*)"[^>]*>\s*'
-    r'<a class="entry" href="([^"]+)">.*?</a>\s*</li>',
-    re.S,
-)
-
-
-def build_cards():
-    """配装索引页上每一张卡：`{赛季/slug: {…}}`。
-
-    **从那一页的产出现取**，与 build-home.py 取首页预览同一条：标题、推荐人、描述、
-    标签与更新时间都是渲染器算出来的（描述剥过标记、标签按场景收过），照着源稿
-    再算一遍就是把那一段逻辑抄了第二份。
-    """
-    out = {}
-    # 两页都读：合集那 10 套只在 builds/sets/index.html 上，它深一层，图的前缀也深一层。
-    for where, up in (
-        (("builds", "index.html"), "../"),
-        (("builds", "sets", "index.html"), "../../"),
-    ):
-        with open(os.path.join(shell.SITE, *where), encoding="utf-8") as f:
-            page_html = f.read()
-        out.update(cards_in(page_html, up))
-    if not out:
-        markup.die("配装索引页上一张卡都没有，先跑一次 convert-build.py")
-    return out
-
-
-def cards_in(page_html, up):
-    """一页上的每一张卡：`{赛季/slug: (键, 卡片 HTML, 更新时间)}`。
-
-    **整张卡原样搬过来**，不按字段拆了再拼：强度光环、审核意见、合集的马赛克与
-    「3 套」角标都长在这份结构上，拆一次就要在这一页把那几样各写一遍。
-    图与链接的相对路径按 up 改写到 weapons/ 这一层。
-    """
-    out = {}
-    for one in CARD.finditer(page_html):
-        href = one.group(3).lstrip("./")
-        key = href[: -len("/index.html")]
-        html = one.group(0)
-        if not html.rstrip().endswith("</li>"):
-            html = html.rstrip() + "</li>"
-        html = html.replace('href="%s"' % one.group(3), 'href="../builds/%s"' % href)
-        html = html.replace('src="%s' % up, 'src="../')
-        stamp_ = re.search(r'<span class="entry-stamp">更新 ([\d.]+)</span>', html)
-        tier = re.search(r'data-tier="([^"]*)"', html)
-        out[key] = (
-            key,
-            html,
-            (
-                TIER_AT.get(tier.group(1) if tier else "", 9),
-                stamp_.group(1) if stamp_ else "",
-            ),
-        )
-    return out
+    """读取 convert-build.py 产出的 data/index/builds-catalog.json，返回 ({主键: [配装下标…]}, catalog_ver)。"""
+    path = os.path.join(shell.ROOT, "data", "index", "builds-catalog.json")
+    if not os.path.isfile(path):
+        markup.die("找不到 data/index/builds-catalog.json，先跑一次 convert-build.py")
+    with open(path, encoding="utf-8") as f:
+        cat = json.load(f)
+    by_key = cat.get("byKey")
+    ver = cat.get("ver")
+    if not isinstance(by_key, dict) or not ver:
+        markup.die("data/index/builds-catalog.json 缺少 byKey 或 ver，先重跑 convert-build.py")
+    return by_key, ver
 
 
 def rolls_of(F, h):
@@ -1685,11 +1548,9 @@ def build(facts):
     # 用过这一件的配装：按主键收，详情里画在最底下。**只收站上真有的那几页**，
     # 配装源稿里别的主键（碎片、模组、技能）这一页上没有对应的一件东西。
     live = set(order) | set(aorder) | {r[0] for r in srows}
-    # 卡片整段只存一份，主键那一侧记下标：819 枚主键平均各指着 4 张卡，
-    # 直接存就是把同一张卡存了三千多遍（text.js gzip 因此多 33 KB）。
-    by_key, cards = builds_by_key()
+    by_key, bdv = builds_by_key()
     text["bd"] = {h: v for h, v in by_key.items() if h in live}
-    text["bdc"] = cards
+    text["bdv"] = bdv
     index = {"v": vocab, "w": wrows, "a": arows, "t": srows}
     ver = hashlib.md5(
         (
@@ -1915,7 +1776,12 @@ def boot_script(ver, pack_vers):
 
 
 def page(stats, glyphs, ver, pack_vers):
-    head = shell.head("装备库 · Starside", DESC, sky=True)
+    head = shell.head(
+        "装备库 · Starside",
+        DESC,
+        sky=True,
+        sheets=["../builds/card.css", "style.css"],
+    )
     nav = shell.nav("装备库")
     first = (
         "基础数据取自 Bungie manifest，面板属性随 Perk 与阶级实时计算；方括号内为 PvP 数值。"
@@ -1929,11 +1795,7 @@ def page(stats, glyphs, ver, pack_vers):
     body = [
         head.replace(
             "</head>",
-            '<link rel="preload" href="app.js" as="script">\n'
-            # 配装卡那一族的样式内联进来，不抄第二份：详情里「用过它的配装」
-            # 摆的就是配装推荐页那张卡，强度光环、审核意见、合集马赛克与
-            # 「3 套」角标都长在那份结构上。
-            "<style>%s</style>\n</head>" % card_css(),
+            '<link rel="preload" href="app.js" as="script">\n</head>',
         ),
         nav,
         # 星空窗从页眉画到范围开关的下沿，搜索框留在窗的尾巴里；范围开关不是 sticky 的，

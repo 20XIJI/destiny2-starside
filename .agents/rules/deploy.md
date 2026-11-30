@@ -30,15 +30,16 @@ paths:
 - **大体积纯数据载荷走预压缩 `.json.gz` + 客户端 `DecompressionStream('gzip')`**：
   - 生成器以 `gzip.compress(raw, compresslevel=9, mtime=0)` 输出确定性 `.json.gz`（保留 `.js` 作旧浏览器兜底与离线单测输入）。
   - 客户端解压前必须检查魔数前两字节 `0x1f 0x8b`，避免未来切换支持自动压缩的 CDN 后发生双解压报错。
-  - 装备库 `weapons/{index,pool,text}.json.gz` 将首次进入+详情数据量从 `3.18 MB` 压至 `713 KB`（-78%）。
+  - 装备库 `weapons/{index,pool,text}.json.gz` 将首次进入+详情数据量从 `3.18 MB` 压至 `660 KB`（移除 `text["bdc"]` 后再降 ~105 KB gz）。
+  - 配装子系统 `builds/{catalog,vocab,desc-live,desc-form}.json.gz` 与 `builds/shards/<season>.json.gz` 统一经 `builds/boot.js` 解压并持久缓存至 `starside-builds-v1`（已登记于 `site/sw.js` `KEEP_CACHES`），替代原 508 份静态详情 HTML/单页 `desc.js`；旧外链 `/builds/s29/<slug>/index.html` 走 `site/404.html` 零残桩重定向至 `builds/view/index.html?id=s29/<slug>`。
 - **按构建版本号 `ver` 写入浏览器 `Cache API`**：
   - 缓存键绑定 `?v=<ver>`，发版变版本号时自动清理同名前缀旧缓存；`localhost` / `127.0.0.1` 跳过持久缓存以保证本地开发实时性。
 - **按需懒加载非首屏大索引**：
   - 装备库 `assets/pinyin.js`（157 KB）仅在搜索框聚焦/输入或 URL 带 `q=` 时动态载入，不阻塞首屏。
 - **全站无重复二进制图标包（`SSIP` `.bin`）+ 严格白名单 Service Worker（`site/sw.js`）**：
-  - `tools/iconpacks.py` + `tools/build-icon-packs.py` 将全站引用图标按「1 图标 → 1 包、零重复」无损拼接至 `site/assets/packs/*.bin`（共 24 包、约 8.80 MB）与紧凑清单 `index.json.gz`（71.3 KB），语义名货币图标（`dust/coin/glimmer/silver.webp`）排除出包。
+  - `tools/iconpacks.py` + `tools/build-icon-packs.py` 将全站引用图标按「1 图标 → 1 包、零重复」无损拼接至 `site/assets/packs/*.bin`（共 25 包、约 8.80 MB，含 `builds-core.bin` 与填表独用 `builds-picker.bin`）与紧凑清单 `index.json.gz`（71.4 KB），语义名货币图标（`dust/coin/glimmer/silver.webp`）排除出包。
   - 装备库 `weapons/index.html` 在 `boot_script` 内按当前范围与 `index.json.gz` 并行拉取首包（如 `wpn-boot.bin` 339 KB），`weapons/app.js` 按需懒建 `Blob URL` 并在 `load` 后静默预热其余分片，与 `sw.js` 共用 `starside-packs-v1` `Cache API` 桶。
   - `site/sw.js` 通过 `shell.SW` 在全站注册（`file://` 与默认 `localhost` 跳过，`?sw=1` 本地强制启用、`?nosw=1` 一键注销）：只拦截打包清单内图标、内容哈希 `.webp` 与 `.woff2` 字体；HTML/JS/CSS/JSON、`/api` 与 `rotation/*` 全部透传。
 - **后续可扩展方向**：
-  - `assets/search.js`（1.28 MB → 406 KB gz）、`builds/{vocab,desc}.js`（2.75 MB → 560 KB gz）迁移 `.json.gz`；
-  - `builds/index.html`、`builds/sets/index.html` 接入 `rest.gz` 分片。
+  - `assets/search.js`（1.61 MB）迁移 `.json.gz`；
+  - 确认线上稳定后在 `deploy.py SKIP` 中停传 `builds/{catalog,vocab,desc}.js` 与 `builds/shards/*.js` 兜底副本。

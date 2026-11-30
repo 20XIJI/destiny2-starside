@@ -979,17 +979,26 @@ test('weapons: usedByHtml toggles Aegis builds cleanly and evaluate defers text.
   assert.equal(inserted.some((el) => /\/weapons\/text\.js(?:\?|$)/.test(String(el.src))), true,
     '零命中降级回查说明时应当触发载入 text.js')
 
-  // 3. usedByHtml toggles Aegis builds & strips accidental author URL
-  B.setT({
-    bd: { '123': [0, 1] },
-    bdc: [
-      '<li data-by="Aegis"><span class="nm">Aegis | https://youtube.com/@a</span></li>',
-      '<li data-by="路人甲"><span class="nm">路人甲</span></li>'
+  // 5. usedByHtml renders via builds/card.js + catalog and toggles Aegis builds
+  const cardCtx = { window: {} }
+  vm.createContext(cardCtx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'builds/card.js'), 'utf8'), cardCtx)
+  ctx.window.starsideCard = cardCtx.window.starsideCard
+  ctx.window.starsideCatalog = {
+    ver: 'testver',
+    season: 's29',
+    classes: ['猎人', '泰坦', '术士'],
+    clsIcons: { 猎人: 0, 泰坦: 0, 术士: 0 },
+    icons: ['assets/icons/test.webp'],
+    builds: [
+      { id: 's29/aegis-one', s: 's29', slug: 'aegis-one', t: 'Aegis 速通', u: '2026.11.8', by: ['Aegis'], cls: '猎人', br: '虚空', sc: ['突袭'], tr: 'meta', tag: ['输出'], set: 0, d: '测试', v: null, core: [0], strip: [], st: [], q: [] },
+      { id: 's29/other-one', s: 's29', slug: 'other-one', t: '路人甲配装', u: '2026.11.8', by: ['路人甲'], cls: '泰坦', br: '烈日', sc: ['地牢'], tr: '强力', tag: ['输出'], set: 0, d: '测试', v: null, core: [0], strip: [], st: [], q: [] }
     ]
-  })
+  }
+  B.setT({ bd: { '123': [0, 1] }, bdv: 'testver' })
   B.S.hideAegis = false
   const allHtml = B.usedByHtml('123')
-  assert.doesNotMatch(allHtml, /https:\/\/youtube\.com/)
+  assert.match(allHtml, /href="\.\.\/builds\/view\/index\.html\?id=s29\/aegis-one"/)
   assert.match(allHtml, /隐藏 Aegis \(1\)/)
   assert.match(allHtml, /<b class="n">2<\/b>/)
 

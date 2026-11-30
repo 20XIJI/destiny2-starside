@@ -100,7 +100,7 @@ function adminApi(extra) {
   return { api: sandbox.module.exports, shared: sandbox.window.starsideShared, terms: sandbox.window.starsideTerms }
 }
 
-test('admin/shared.js provides all shared helpers standalone without admin.js', () => {
+test('admin/shared.js provides all shared helpers standalone without admin.js', async () => {
   const sandbox = { console, module: { exports: {} }, window: {} }
   vm.createContext(sandbox)
   for (const rel of ['admin/dialect.js', 'builds/source.js', 'admin/shared.js']) {
@@ -114,6 +114,28 @@ test('admin/shared.js provides all shared helpers standalone without admin.js', 
   assert.equal(S.slotOf('# 配装\n'), 'one')
   assert.equal(S.formSrc('set'), 'builds/new/set/index.html')
   assert.equal(S.say({ message: 'no doc' }), '库中没有这一篇，请刷新')
+
+  // mountForm 必须等待 starsideFormReady 解析完成后再调用 review/load，并返回归一化后的基线
+  const calls = []
+  let removed = false
+  let readyResolve
+  const ready = new Promise((resolve) => { readyResolve = resolve })
+  const fakeWin = {
+    starsideFormReady: ready,
+    starsideForm: null,
+    document: { getElementById: (id) => (id === 'send' ? { remove() { removed = true } } : null) }
+  }
+  const mountP = S.mountForm(fakeWin, '# 旧稿\n', true)
+  fakeWin.starsideForm = {
+    review(on) { calls.push(['review', on]) },
+    load(md) { calls.push(['load', md]) },
+    read() { return '# 归一化稿\n' }
+  }
+  readyResolve(fakeWin.starsideForm)
+  const base = await mountP
+  assert.deepEqual(calls, [['review', true], ['load', '# 旧稿\n']])
+  assert.equal(removed, true)
+  assert.equal(base, '# 归一化稿\n')
 })
 
 test('admin.js edSay translates editor errors and falls back to shared MSG without throwing', () => {
@@ -222,33 +244,25 @@ test('a live build whose body did not come back never falls back to the submissi
 // ——那一行长到把配装名挤成一个省略号，而填表页那一侧 lacking() 非空即 return，
 // 这几份合集一个字都改不回去。三道闸门与 npm test 当时全绿。
 function buildSources() {
-  // 源稿是结构化记录，而填表页与审核台认的是 markdown。**读产出里那段导出文本**，
-  // 不读源稿：生成器交给填表页的正是它（<pre id="src"> / <pre class="src">），
-  // 这条测试问的也正是「表单接不接受生成器给它的那一份」。
-  const dir = path.join(site, 'builds')
+  // 源稿是结构化记录，而填表页与审核台认的是 markdown。读赛季分片并通过 render.js::toMarkdown
+  // 还原生成器与详情页交给填表页的那一份导出文本。
+  const zlib = require('zlib')
+  const render = require(path.join(site, 'builds/render.js'))
+  const shardsDir = path.join(site, 'builds/shards')
   const out = []
-  for (const season of fs.readdirSync(dir)) {
-    const sd = path.join(dir, season)
-    if (!/^s\d+$/.test(season) || !fs.statSync(sd).isDirectory()) continue
-    for (const slug of fs.readdirSync(sd)) {
-      const page = path.join(sd, slug, 'index.html')
-      if (!fs.existsSync(page)) continue
-      const html = fs.readFileSync(page, 'utf8')
-      const blocks = html.match(/<pre (?:id="src"|class="src") hidden>([^]*?)<\/pre>/g) || []
-      blocks.forEach((block, i) => {
-        const body = block.replace(/^<pre [^>]*>/, '').replace(/<\/pre>$/, '')
-        out.push([`${slug}${blocks.length > 1 ? '#' + (i + 1) : ''}`, unescapeHtml(body)])
+  for (const name of fs.readdirSync(shardsDir).sort()) {
+    if (!name.endsWith('.json.gz')) continue
+    const shard = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(shardsDir, name))).toString('utf8'))
+    for (const [slug, b] of Object.entries(shard.builds || {})) {
+      const members = b.members || []
+      members.forEach((_, i) => {
+        out.push([`${slug}${members.length > 1 ? '#' + (i + 1) : ''}`, render.toMarkdown(b, i, shard.pool)])
       })
     }
   }
   // 光「一条都没报」不够：读不到源稿时零命中也是全绿。
-  assert.ok(out.length > 50, `builds/ 下只读到 ${out.length} 段导出文本，路径变了？`)
+  assert.ok(out.length > 50, `builds/shards/ 下只读到 ${out.length} 段导出文本，路径变了？`)
   return out
-}
-
-function unescapeHtml(text) {
-  return text.replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')
 }
 
 /* 填表页非空即不许投，审核台照着列「缺 …」，两处读的都是 builds/source.js 的

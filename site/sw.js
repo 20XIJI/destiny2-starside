@@ -13,7 +13,8 @@ var KEEP_CACHES = {
   'starside-packs-v1': 1,
   'starside-ico-v1': 1,
   'starside-meta-v1': 1,
-  'starside-wpn-v1': 1
+  'starside-wpn-v1': 1,
+  'starside-builds-v1': 1
 };
 var SEMANTIC_SKIP = {
   'assets/icons/dust.webp': 1,

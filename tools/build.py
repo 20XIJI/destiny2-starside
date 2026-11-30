@@ -367,27 +367,28 @@ def main() -> int:
     }
     wpn_icon_files = [p for p in icon_files if p.parent in wpn_icon_dirs]
 
-    weapons_dirty = dirty(
-        "weapons",
-        all_facts
-        + index_files
-        + build_json
-        + wpn_icon_files
-        + under(
-            "tools/build-weapons.py",
-            "tools/iconpacks.py",
-            "tools/type-icons.json",
-            "tools/items.py",
-            "tools/items.json",
-            "tools/perks.json",
-            "references/docs/ammo.md",
-            "references/docs/weapon-frames.md",
-            "site/builds/style.css",
-            "site/builds/index.html",
-            "site/builds/sets/index.html",
+    weapons_dirty = (
+        dirty(
+            "weapons",
+            all_facts
+            + index_files
+            + build_json
+            + wpn_icon_files
+            + under(
+                "tools/build-weapons.py",
+                "tools/iconpacks.py",
+                "tools/type-icons.json",
+                "tools/items.py",
+                "tools/items.json",
+                "tools/perks.json",
+                "references/docs/ammo.md",
+                "references/docs/weapon-frames.md",
+                "data/index/builds-catalog.json",
+            )
+            + shared,
+            extra=notice_id,
         )
-        + shared,
-        extra=notice_id,
+        or builds_dirty
     )
     if weapons_dirty:
         invoke(load_tool("build-weapons.py"))
@@ -418,6 +419,7 @@ def main() -> int:
     else:
         skipped += 1
 
+    shard_gz_files = sorted((ROOT / "site" / "builds" / "shards").glob("*.json.gz"))
     packs_dirty = (
         dirty(
             "icon_packs",
@@ -427,9 +429,13 @@ def main() -> int:
                 "site/assets/rota.js",
                 "site/eververse/index.html",
                 "site/builds/vocab.js",
+                "site/builds/vocab.json.gz",
+                "site/builds/catalog.json.gz",
+                "data/index/builds-catalog.json",
                 "site/weapons/index.json.gz",
                 "site/weapons/pool.json.gz",
             )
+            + shard_gz_files
             + icon_files,
         )
         or art_dirty
@@ -458,6 +464,7 @@ def main() -> int:
                 "tools/pinyin.json",
                 "tools/pinyin-match.js",
                 "site/eververse/index.html",
+                "data/index/builds-catalog.json",
             ),
         )
         or art_dirty

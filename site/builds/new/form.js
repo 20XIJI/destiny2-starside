@@ -196,22 +196,24 @@
   }
   if (typeof document === 'undefined') return;
 
-  var V = window.starsideVocab;
+  var me = document.currentScript;
   var sheet = document.getElementById('sheet');
   var out = document.getElementById('out');
-  if (!V || !sheet || !out) return;
+  if (!sheet || !out) return;
 
+  /* 图标路径按站根写。**前缀从 site.css 那个 <link> 上现取**：两页深浅不同
+     （builds/new/ 与 builds/new/set/），写死一个会让深的那页整页图标 404。 */
+  var cssLink = document.querySelector('link[href$="assets/site.css"]');
+  var UP = cssLink ? cssLink.getAttribute('href').replace(/assets\/site\.css$/, '')
+    : '../../';
+
+  function init(V) {
   /* 两页共用这一份：#sheet 上带 data-set 的是合集那一页（builds/new/set/）。
      **pen 是「一套配装」那一层的范围**——合集页的页顶另有一层合集自己的输入位，
      resetAll() 与 val() 不能把它们一起清掉。单套页 pen === sheet，行为逐字不变。 */
   var SETS = 'set' in sheet.dataset;
   var pen = sheet.querySelector('.set-body') || sheet;
   var hd = document.getElementById('set-head') || sheet;
-  /* 图标路径按站根写。**前缀从 site.css 那个 <link> 上现取**：两页深浅不同
-     （builds/new/ 与 builds/new/set/），写死一个会让深的那页整页图标 404。 */
-  var cssLink = document.querySelector('link[href$="assets/site.css"]');
-  var UP = cssLink ? cssLink.getAttribute('href').replace(/assets\/site\.css$/, '')
-    : '../../';
   var BRANCH = { 电弧: 'arc', 烈日: 'solar', 虚空: 'void',
                  冰影: 'stasis', 缚丝: 'strand', 棱镜: 'prismatic' };
   var PARTS = ['头盔', '护臂', '胸甲', '腿部', '职业物品'];
@@ -2562,4 +2564,31 @@
   write();
   grow();
   blank = out.value;
+  return window.starsideForm;
+  }
+
+  var vVer = (me && me.dataset && me.dataset.vocab) || '';
+  var vocabUrl = UP + 'builds/vocab.json.gz' + (vVer ? '?v=' + vVer : '');
+  var fallbackVocabUrl = UP + 'builds/vocab.js' + (vVer ? '?v=' + vVer : '');
+  window.starsideFormReady = (window.starsideVocab
+    ? Promise.resolve(window.starsideVocab)
+    : (window.starsideBoot
+      ? window.starsideBoot.loadGz(vocabUrl, fallbackVocabUrl, 'starsideVocab')
+      : Promise.reject(new Error('缺少 builds/boot.js'))))
+    .then(function (vocab) {
+      window.starsideVocab = vocab;
+      return init(vocab);
+    })
+    .catch(function (err) {
+      console.error('配装词表载入失败：', err);
+      var msg = (err && err.message) ? err.message : String(err);
+      var tip = document.getElementById('copy-tip');
+      if (tip) tip.textContent = '词表载入失败，请刷新重试：' + msg;
+      var banner = document.createElement('p');
+      banner.className = 'form-load-err';
+      banner.setAttribute('role', 'alert');
+      banner.textContent = '配装词表载入失败，请刷新页面重试（' + msg + '）';
+      sheet.insertBefore(banner, sheet.firstChild);
+      throw err;
+    });
 }());

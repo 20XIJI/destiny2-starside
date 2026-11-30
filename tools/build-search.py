@@ -159,12 +159,6 @@ def items_of(chunk, anchor, tables=True):
     return out
 
 
-# 配装页每套只进一条记录，四十个槽位名不进索引：搜「元素虹吸」该命中神器模组页
-# 那一条正主，而不是同时命中带了它的每一套配装。描述与标签同样不收——想被搜到就
-# 把词写进配装名里。合集同理，只进合集名那一条。
-BUILD = re.compile(r"^builds/s\d+/")
-
-
 def read(url):
     """整页 HTML，首屏之后另存的记录并回来（shell.read_page）。"""
     return shell.read_page(os.path.join(shell.SITE, url))
@@ -314,41 +308,37 @@ def main() -> int:
         allow_abbrev=False,
         epilog="产出 assets/search.js；资料产出应先生成；完整链运行 npm run build",
     ).parse_args()
-    out, total = [], 0
+    out, total, page_count = [], 0, 0
     last: dict[str, str] = {}
     ddc = compendium_urls()
     for url in shell.pages():
-        if url == shell.HOME:
-            continue  # 首页本身就是搜索框所在的那一页，不必搜出自己
-        if BUILD.match(url):
-            # 只读标题与作者，不跑整趟 scan()：合集页里一套一个 <section id>，那些分节
-            # 没有标题也不该出条目，扫它们除了报错什么也换不来。
-            src = read(url)
-            authors = list(
-                dict.fromkeys(
-                    markup.text_of(a, collapse=True)
-                    for a in re.findall(
-                        r'<span class="who"><span class="nm">([^<]+)</span>', src
-                    )
-                )
-            )
-            out.append(
-                line(
-                    {
-                        "u": url,
-                        "t": title_of(url, src),
-                        "d": ("推荐者：" + " · ".join(authors)) if authors else "",
-                        "ns": 1,
-                    }
-                )
-            )
-            continue
+        if url in (shell.HOME, "builds/view/index.html"):
+            continue  # 首页本身是搜索框所在页；builds/view/ 是空壳模板，具体配装由目录索引展开
         page, rows = scan(url)
         if url in ddc:
             page["c"] = 1
         out.append(line(page))
         out += pack(rows, last)
         total += len(rows)
+        page_count += 1
+    cat_path = os.path.join(shell.ROOT, "data", "index", "builds-catalog.json")
+    if not os.path.isfile(cat_path):
+        markup.die("找不到 data/index/builds-catalog.json，请先运行 tools/convert-build.py")
+    with open(cat_path, encoding="utf-8") as f:
+        cat = json.load(f)
+    for b in cat.get("builds") or ():
+        authors = list(dict.fromkeys(b.get("by") or ()))
+        out.append(
+            line(
+                {
+                    "u": "builds/view/index.html?id=%s" % b["id"],
+                    "t": b["t"],
+                    "d": ("推荐者：" + " · ".join(authors)) if authors else "",
+                    "ns": 1,
+                }
+            )
+        )
+        page_count += 1
     body = "window.starsideIndex = [\n%s\n];\n" % ",\n".join(out)
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(body)
@@ -356,7 +346,7 @@ def main() -> int:
     names, ens = pinyin.item_catalog()
     print(
         "assets/search.js —— %.1f KB，%d 个页面 %d 个条目"
-        % (len(body.encode()) / 1024, len(shell.pages()) - 1, total)
+        % (len(body.encode()) / 1024, page_count, total)
     )
     print(
         "assets/pinyin.js —— %.1f KB，%d 个物品名 %d 个汉字 %d 个英文名"

@@ -379,26 +379,38 @@ def weapons(img):
 
 
 def builds_top(slug, n):
-    h = read(slug + "/index.html")
+    cat_path = os.path.join(shell.ROOT, "data", "index", "builds-catalog.json")
+    need(os.path.isfile(cat_path), "首页预览：找不到 data/index/builds-catalog.json，先跑 convert-build.py")
+    with open(cat_path, encoding="utf-8") as f:
+        cat = json.load(f)
+    sets = slug == "builds/sets"
+    icons = cat.get("icons") or []
+    scenes = cat.get("scenes") or []
+    classes = list(cat.get("classes") or ()) + ["多职业"]
+    live = [b for b in (cat.get("builds") or []) if bool(b.get("set")) == sets]
     out = []
-    for m in re.finditer(
-        r'<li class="(b-[a-z]+)"([^>]*)>\s*<a class="entry"[^>]*>\s*<span class="node">(.*?)<h3>(.*?)</h3>',
-        h,
-        re.S,
-    ):
-        if 'data-by="Aegis"' in m.group(2):
-            continue
-        sets = re.findall(r'<span class="n-sets">([^<]*)</span>', m.group(3))
-        out.append(
-            (
-                text(m.group(4)),
-                m.group(1),
-                near(slug, re.findall(r'src="([^"]+)"', m.group(3))[0]),
-                sets[0] if sets else "",
-            )
-        )
-        if len(out) == n:
-            break
+    for top in scenes:
+        pool = [b for b in live if b.get("sc") and b["sc"][0] == top]
+        for cls in classes:
+            for b in pool:
+                if b.get("cls") != cls:
+                    continue
+                if "Aegis" in (b.get("by") or ()):
+                    continue
+                core = b.get("core") or []
+                need(core and 0 <= core[0] < len(icons), "首页预览：%s 的 %s 缺少核心图" % (slug, b.get("id")))
+                br_slug = markup.BRANCH.get(b.get("br"), "")
+                need(br_slug, "首页预览：%s 的 %s 分支无效：%r" % (slug, b.get("id"), b.get("br")))
+                out.append(
+                    (
+                        b["t"],
+                        "b-" + br_slug,
+                        icons[core[0]],
+                        "%d 套" % b["set"] if sets else "",
+                    )
+                )
+                if len(out) == n:
+                    return out
     need(len(out) == n, "首页预览：%s 取不到 %d 套" % (slug, n))
     return out
 

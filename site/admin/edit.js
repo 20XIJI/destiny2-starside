@@ -981,13 +981,17 @@
     pane.appendChild(bar)
 
     var fr = el('iframe')
+    var currentPane = pane
     // 地址与灌入都走 shared.js 那一份：review() 排在 load() 之前、基线取归一化之后
     // 读回来的那一份，两条规矩写在那里一处。
     fr.src = HERE + window.starsideShared.formSrc(kind)
-    fr.onload = function () {
+    fr.onload = async function () {
       try {
-        S.buildBase = window.starsideShared.mountForm(fr.contentWindow, md, S.me.lv >= 2)
-      } catch (err) { msg.textContent = '载入失败：' + err.message }
+        var base = await window.starsideShared.mountForm(fr.contentWindow, md, S.me.lv >= 2)
+        if (pane === currentPane) S.buildBase = base
+      } catch (err) {
+        if (pane === currentPane) msg.textContent = '载入失败：' + err.message
+      }
     }
     pane.appendChild(fr)
     document.body.appendChild(pane)

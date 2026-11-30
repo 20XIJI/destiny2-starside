@@ -408,6 +408,51 @@
   }
   var P = null, T = null, PVP = null, PIDX = {}, SIDX = null, HSTAT = null;
   var PERK_FX = null, perkFxWait = null;
+  var BD_CAT = null, bdCatLoading = false, bdCatFailed = false;
+  function loadBuildScript(rel, readyFn) {
+    if (readyFn()) { return Promise.resolve(); }
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = new URL(rel, HERE).href;
+      s.onload = function () {
+        if (readyFn()) { resolve(); }
+        else { reject(new Error('脚本未初始化：' + rel)); }
+      };
+      s.onerror = function () {
+        s.remove();
+        reject(new Error('脚本载入失败：' + rel));
+      };
+      document.head.appendChild(s);
+    });
+  }
+  function needBuildsCatalog() {
+    if ((BD_CAT || window.starsideCatalog) && window.starsideCard) {
+      if (!BD_CAT && window.starsideCatalog) { BD_CAT = window.starsideCatalog; }
+      return;
+    }
+    if (bdCatLoading) { return; }
+    bdCatLoading = true;
+    bdCatFailed = false;
+    Promise.all([
+      loadBuildScript('../builds/boot.js', function () { return !!window.starsideBoot; }),
+      loadBuildScript('../builds/card.js', function () { return !!window.starsideCard; })
+    ]).then(function () {
+      var v = (T && T.bdv) ? '?v=' + encodeURIComponent(T.bdv) : '';
+      var gzUrl = new URL('../builds/catalog.json.gz' + v, HERE).href;
+      var jsUrl = new URL('../builds/catalog.js' + v, HERE).href;
+      return window.starsideBoot.loadGz(gzUrl, jsUrl, 'starsideCatalog');
+    }).then(function (cat) {
+      BD_CAT = cat;
+      bdCatLoading = false;
+      bdCatFailed = false;
+      if (S.sel != null) { renderDetail(); }
+    }).catch(function (err) {
+      bdCatLoading = false;
+      bdCatFailed = true;
+      console.error('配装目录载入失败', err);
+      if (S.sel != null) { renderDetail(); }
+    });
+  }
   function poolReady() {
     P = window.WPN_POOL;
     for (var i = 0; i < P.p.length; i++) { PIDX[P.p[i][P_HASH]] = i; }
@@ -3215,15 +3260,32 @@
   function usedByHtml(hash) {
     var got = T && T.bd ? T.bd[String(hash)] : null;
     if (!got || !got.length) { return ''; }
+    var cat = BD_CAT || window.starsideCatalog;
+    if (!cat || !window.starsideCard) {
+      if (bdCatFailed) {
+        return '<section><h3 class="sub-label">用过它的配装<b class="n">' + got.length +
+          '</b></h3><p class="src">配装目录载入失败，请刷新重试。</p></section>';
+      }
+      needBuildsCatalog();
+      return '<section><h3 class="sub-label">用过它的配装<b class="n">' + got.length +
+        '</b></h3><p class="src">配装载入中…</p></section>';
+    }
     var aegisCount = 0;
     var allCards = [];
     var otherCards = [];
+    var builds = cat.builds || [];
     for (var idx = 0; idx < got.length; idx++) {
-      var html = T.bdc[got[idx]].replace(/(<span class="nm">[^<]*?)\s*\|\s*https?:\/\/[^<]+(<\/span>)/g, '$1$2');
+      var b = builds[got[idx]];
+      if (!b) { continue; }
+      var html = window.starsideCard.cardHtml(b, cat, {
+        prefix: '../',
+        hrefPrefix: '../builds/'
+      });
       allCards.push(html);
-      if (/\bdata-by="[^"]*\bAegis\b/.test(html)) { aegisCount++; }
+      if (b.by && b.by.indexOf('Aegis') !== -1) { aegisCount++; }
       else { otherCards.push(html); }
     }
+    if (!allCards.length) { return ''; }
     var cards = S.hideAegis && aegisCount ? otherCards : allCards;
     var countText = S.hideAegis && aegisCount ? (cards.length + ' / ' + allCards.length) : String(allCards.length);
     var toggleBtn = aegisCount

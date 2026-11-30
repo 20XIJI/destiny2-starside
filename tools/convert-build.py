@@ -1,4 +1,4 @@
-"""配装推荐：references/builds/<赛季>/<slug>.json → builds/<赛季号>/<slug>/index.html。
+"""配装推荐：references/builds/<赛季>/<slug>.json → builds/{catalog,shards,view,index,sets,new}。
 
 用法：python3 tools/convert-build.py [slug]，省略 slug 即全部。
 
@@ -6,28 +6,29 @@
 生成器必须排在三个资料生成器之后、build-search.py 之前。查不到的名字当场中止：
 错别字与站内改名因此暴露在构建时，而不是让页面上出现一个没图没链接的格子。
 
-赛季走目录：references/builds/s29-凯旋纪念碑/ 里的配装出到 builds/s29/ 下，
-「凯旋纪念碑」直接落成面包屑与徽章文字，不另建「赛季名 → 拉丁 slug」的对应表。
-SEASON 是当前赛季，只有它的配装进索引页与全站搜索；旧赛季照常生成（外壳因此不
-分叉），但站内点不到，手里已有链接的人仍打得开。
+赛季走目录：references/builds/s29-凯旋纪念碑/ 里的配装编进 builds/shards/s29.json.gz，
+由统一详情壳 builds/view/index.html?id=s29/<slug> 渲染；「凯旋纪念碑」直接落成面包屑
+与徽章文字。SEASON 是当前赛季，只有它的配装进目录索引页与全站搜索；旧赛季照常打进
+各自赛季分片，手里已有链接的人仍打得开。
 """
 
+import gzip
+import hashlib
 import json
 import os
 import re
 import sys
+from html import escape
 from urllib.parse import quote
 
 import dim
-import resolve
 import icons
 import items
 import migrate
+import resolve
 import rows
 import shell
 import vocab
-from html import escape, unescape
-
 from markup import (
     BRANCH,
     CLASSES,
@@ -38,7 +39,6 @@ from markup import (
     TIERS,
     die,
     inline,
-    loading_attr,
     must,
     source_context,
     strip_pua,
@@ -48,9 +48,6 @@ from markup import (
 
 SRC_DIR = shell.BUILD_DIR
 OUT_DIR = "builds"
-# 详情页自己那份悬停说明，与 index.html 同目录；页面在 tip.js 的 <script data-desc>
-# 上写这个名字，prune_details() 清孤儿时连它一起清。
-PAGE_DESC = "desc.js"
 SEASON = shell.SEASON  # 当前赛季只有一处定义，见 shell.py
 
 # 六维恒为六格，顺序钉死：游戏内就是这个顺序，配装之间横着比才对得上位置。
@@ -142,76 +139,12 @@ def names(rec, key, required=True):
     return [x.strip() for x in migrate.show(v).split("、") if x.strip()]
 
 
-# 格档 → 图标边长。主角格（异域、传说枪、套装）56，配料格 32，rig 里的 Perk 24。
-# 两档的判据见 builds/style.css：主角格图左名右 13px，配料格 32px + 11.5px 不折行。
-CELL_ICON = {
-    "item": 32,
-    "item gun": 56,
-    "item gear": 56,
-    "item set": 56,
-    "item perk-cell": 24,
-}
-
-
-def icon_of(e, size, eager=False):
-    """词表条目的图标。图标一律是正方形，宽高只用来占位与定宽高比，所以按显示
-    尺寸写；文件本身在它自己那一页里已经复核过「文件名即内容 md5」。
-
-    首屏优先级走 markup.loading_attr()，判据与三个资料生成器同一处。**这一页
-    只有页头那枚核心图算首屏**：格子里那四十来张排在一屏之下，而给首屏图片加
-    loading="lazy" 会让它们等布局算完才开始下载，是反模式。格子那一批要不要
-    也放开，得按 1440×900 实测数，没量之前不猜。
-    """
-    if not e["icon"]:
-        return ""
-    return '<img src="%s%s" alt="" width="%d" height="%d" %s>' % (
-        UP,
-        e["icon"],
-        size,
-        size,
-        loading_attr(0 if eager else 1, 1),
-    )
-
-
 def query(text):
     """?q= 的值。汉字原样写进 href：浏览器导航时按页面编码（UTF-8）自己转成百分号，
     目标页 location.search 读到的与 quote() 那一份逐字相同，而一个汉字原样 3 字节、
     百分号写法 9 字节。ASCII 仍走 quote()：空格、&、#、+ 在查询串里各有意思，
     原样写会被读成分隔符（URLSearchParams 把 + 读成空格）。"""
     return "".join(c if ord(c) > 127 else quote(c) for c in text)
-
-
-def item(idx, slot, name, prefer, kind=None, cls="item", bare=False, tail="", label=""):
-    """一格：图标 + 名字，整格是指向资料页的链接。着色由词表给，不由源稿写。
-
-    bare 只出格子本身，不套 <li>——一把枪与它的两个 Perk 要包在同一个 <li> 里，
-    才不会在换行时被拆到两行去。tail 接在名字后面（套装的「2 件」）。
-
-    label 换掉显示的名字，查表仍按 name 走：元素那一格查的是分支页上「那个职业」
-    的分节图（一枚图编码职业与元素两件事），显示的却该是分支名。
-    """
-    e = vocab.pick(idx, name, slot, kind=kind, prefer=prefer)
-    icon = icon_of(e, CELL_ICON[cls])
-    shown = label or e["name"]
-    label = '<span class="%s">%s</span>' % (e["token"], shown) if e["token"] else shown
-    sub = ('<span class="sub">%s</span>' % e["sub"]) if e.get("sub") else ""
-    # 带页内搜索框的页面加 ?q=：落地先过滤到那一行再滚，不然读者落在一整节里
-    # 还得自己找。app.js 的 filter() 接这个参数，与全站搜索的命中链接同一套。
-    q = ("?q=%s" % query(e["q"])) if e["q"] and vocab.searchable(e["page"]) else ""
-    # 悬停详情认的是 data-d：「页面\t名字\t分节」，builds/tip.js 拿它去 desc.js 里查。
-    # 制表符在属性里写成 &#9;，源码里看得见；查得到说明的格子才写这一位，别的
-    # 格子上多一个空属性只会让人以为它该弹而没弹。
-    d = (
-        ' data-d="%s"'
-        % escape("%s\t%s\t%s" % (e["page"], e["name"], e["kind"])).replace("\t", "&#9;")
-        if e.get("desc")
-        else ""
-    )
-    cell = (
-        '<a class="%s"%s href="%s%s/index.html%s#%s">%s<span class="nm">%s%s%s</span></a>'
-        % (cls, d, UP, e["page"], q, e["anchor"], icon, label, sub, tail)
-    )
-    return cell if bare else "<li>%s</li>" % cell
 
 
 # 面板与六维的小图标：站内没有部位与属性的图，这两套自己画。图形语义一律 CSS/SVG
@@ -290,47 +223,13 @@ def extra(kind):
     return {n: "builds/icons/%s" % m["icon"] for n, m in table.items()}
 
 
-def move_cell(name, table):
-    """位移技能的格子：有图有名，但不是链接——站内没有可跳的页面。"""
-    if name not in table:
-        die(
-            "「移动：%s」不在位移技能表里。官方叫法见 tools/moves.json：%s"
-            % (name, "、".join(sorted(table)))
-        )
-    return (
-        '<li><span class="item move">'
-        '<img src="%s%s" alt="" width="32" height="32" loading="lazy">'
-        '<span class="nm">%s</span></span></li>' % (UP, table[name], name)
-    )
-
-
-def group(title, cells, key=None, cols=None, tool="", icon="", head=""):
-    """一个面板：标题 + 若干格。
-
-    --n 同时是两件事：格子网格的列数，以及这个面板在行里占的份额（护甲那五个
-    部位是唯一的例外，它们列数恒为 1、三枚模组竖排，见 render() 里 cols=1 那一处）。
-
-    同一行里各面板的格子等宽不是自然发生的：面板还有 18px 固定开销与格间的
-    8px 沟，样式表把它们写进 flex-basis 才成立，见 builds/style.css 的 .slot。
-
-    head 整个替掉标题那一行的内容，给填表页放神器选择器用：详情页把神器名写在
-    标题位上，填表页就得在同一个位置选它，两页的行数因此一致。
-    """
+def group(title, cells, key=None, cols=None, tool="", head=""):
+    """填表页的一个面板：标题 + 若干格。"""
     n = len(cells) if cols is None else cols
     if head:
         bar = ["<h3>%s</h3>" % head]
     elif title:
-        # 神器那枚图与它统辖的模组图同为 32px：20px 时这一节的身份比节里任何
-        # 一枚模组都弱，读者先看见模组才看见它属于哪件神器。
-        mark = (
-            '<img class="gl-img" src="%s%s" alt="" width="32" height="32">' % (UP, icon)
-            if icon
-            else glyph(key or title)
-        )
-        bar = [
-            "<h3%s>%s<span>%s</span>%s</h3>"
-            % (' class="art"' if icon else "", mark, title, tool)
-        ]
+        bar = ["<h3>%s<span>%s</span>%s</h3>" % (glyph(key or title), title, tool)]
     else:
         bar = []
     return (
@@ -352,100 +251,20 @@ def row(panels, cls=""):
     )
 
 
-def wpn_link(scope, raw_key, perks=()):
-    """直达装备库链接：武器可附带 &perks=，异域护甲走 s=armor，护甲套装走 s=sets。"""
-    k = raw_key.split("#", 1)[1].strip() if "#" in str(raw_key) else str(raw_key or "").strip()
-    if not k:
-        return ""
-    if scope == "sets":
-        if not k.startswith("set:"):
-            return ""
-        qs = "s=sets&w=%s" % quote(k)
-    elif scope == "armor":
-        if not k.isdigit():
-            return ""
-        qs = "s=armor&w=%s" % k
-    else:
-        if not k.isdigit():
-            return ""
-        qs = "w=%s" % k
-        pks = [
-            p.split("#", 1)[1].strip()
-            for p in perks
-            if "#" in str(p) and p.split("#", 1)[1].strip().isdigit()
-        ]
-        if pks:
-            qs += "&perks=%s" % ",".join(pks)
-    return (
-        '<a class="to-wpn" href="%sweapons/index.html?%s" '
-        'title="在装备库中查看与模拟属性" aria-label="在装备库中查看">装备库 ↗</a>'
-        % (UP, qs)
-    )
-
-
 def rig_of(cells, tool=""):
-    """一把枪与它的 Perk 包成一组，换行时不会被拆开——「岁时之巅」跟「聚合充能」
-    分处两行时，读者对不上哪个 Perk 属于哪把枪。
-
-    --n 是这一组在行里的份额，按格子实际需要的宽度加权，不按格数：枪是主角格
-    （56px 的图 + 13px 的名字），Perk 是配料格（24px + 11px）。等分会让独占一组的
-    异域枪只拿到七分之一行宽，「英勇利刃」四个字折成两行。
-
-    **权重是 15 与 10，不是 16 与 10。**枪在组内占 1.5 个单位
-    （builds/style.css 的 `.rig > .item.gun { flex: 1.5 }`），15∶10 才与它成比例；
-    16 会让独占一组的异域枪比传说组里的枪宽 3.0px。
-
-    --c 是本组露出来的格数，样式表拿它算 flex-basis 里那份固定开销
-    （面板 18px + 格间 8px × (c-1)）。--n 在这里是加权份额、不是格数，
-    所以这两个数必须分开给。
-    """
+    """一把枪与它的 Perk 包成一组，供填表页武器行使用。"""
     live = [c for c in cells if " hidden" not in c]
-    guns = sum(1 for c in live if "item gun" in c)
+    guns_n = sum(1 for c in live if "item gun" in c)
     return '<div class="rig" style="--n:%d;--c:%d">%s%s</div>' % (
-        guns * 15 + (len(live) - guns) * 10,
+        guns_n * 15 + (len(live) - guns_n) * 10,
         len(live),
         "".join(cells),
         tool,
     )
 
 
-def people(rec, link=True):
-    """推荐人：一行一个，`名字 | 链接`，链接可省。
-
-    link=False 出纯文本那一版，给索引页用：那张卡整张是一个 <a>，里面再套一个
-    会被 HTML 解析器在内层处把外层关掉，卡片右半边就不再是通往配装的链接。
-    """
-    out = []
-    for line in rec.get("推荐人") or ():
-        parts = [x.strip() for x in line.split("|")]
-        name, url = parts[0], parts[1] if len(parts) > 1 else ""
-        if not name:
-            die("「推荐人：」的名字不能空")
-        if len(parts) > 2:
-            die("「推荐人：」最多两段（名字 | 链接），源稿写的是 %r" % line)
-        body = '<span class="nm">%s</span>' % name
-        out.append(
-            '<a class="who" href="%s" target="_blank" rel="noopener">%s</a>'
-            % (url, body)
-            if url and link
-            else '<span class="who">%s</span>' % body
-        )
-    if not out:
-        die("源稿缺「推荐人：」一行")
-    return out
-
-
-def card_cls(idx, cls):
-    """卡片身份带的职业图：单职业出 16px 图标，多职业叠三枚 13px 图标。"""
-    if cls in CLASSES:
-        return icon_of(vocab.pick(idx, cls, "职业", kind="分节"), 16)
-    return '<span class="cls-tri">%s</span>' % "".join(
-        icon_of(vocab.pick(idx, c, "职业", kind="分节"), 13) for c in CLASSES
-    )
-
-
-def solo_strip(idx, md):
-    """单套卡片底部一行三件：金装 ｜ 金枪 ｜ 超能（24px 图 + 名字，无副名）。"""
+def solo_strip_data(idx, md):
+    """单套卡片底部三格核心装备数据：[(图标路径, 名称, token, cls), ...]。"""
     branch = branch_of(md)
     prefer = "elements/%s" % BRANCH[branch]
     ex_armor = exotic_armor(md)
@@ -454,13 +273,7 @@ def solo_strip(idx, md):
     supers = names(md, "超能", required=False)
 
     def cell(e, token="", cls=""):
-        ic = '<span class="pv-ic">%s</span>' % icon_of(e, 24) if e["icon"] else ""
-        nm = '<span class="%s">%s</span>' % (token, e["name"]) if token else e["name"]
-        return '<span class="pv-it%s">%s<span class="pv-nm">%s</span></span>' % (
-            " " + cls if cls else "",
-            ic,
-            nm,
-        )
+        return (e["icon"] or "", e["name"], token, cls)
 
     cells = []
     if ex_armor:
@@ -486,16 +299,13 @@ def solo_strip(idx, md):
                 cls="b-%s" % BRANCH[branch],
             )
         )
-    cells = cells[:3]
-    while len(cells) < 3:
-        cells.append('<span class="pv-it pv-empty" aria-hidden="true"></span>')
-    return '<div class="card-strip">%s</div>' % "".join(cells)
+    return cells[:3]
 
 
-def set_stages(idx, scenes, members, mixed=False):
-    """合集卡片底部三行阶段时间轴：序号 + 22px 核心图 + 阶段名 + 定位/职业 + 金装·金枪·超能。"""
+def set_stages_data(idx, scenes, members, mixed=False):
+    """合集卡片底部三行阶段数据：[(branch_slug, 核心图路径, 阶段名, [rk, cls, text], [[cls, name], ...]), ...]。"""
     rows_out = []
-    for n, m in enumerate(members[:3], 1):
+    for m in members[:3]:
         mb = branch_of(m)
         prefer = "elements/%s" % BRANCH[mb]
         mt = must_title(m, "合集里每一套都要有「标题」")
@@ -507,107 +317,67 @@ def set_stages(idx, scenes, members, mixed=False):
                 if "输出" in role_raw
                 else ("mech" if "机制" in role_raw else "util")
             )
-            r_badge = '<em class="st-role" data-rk="%s">%s</em>' % (rk, role_raw)
+            badge = [rk, "", role_raw]
         elif mixed:
-            r_badge = '<em class="st-role">%s</em>' % class_of(m)
+            badge = ["", "", class_of(m)]
         else:
-            r_badge = '<em class="st-role %s">%s</em>' % (ELEMENT_TOKEN[mb], mb)
+            badge = ["", ELEMENT_TOKEN[mb], mb]
         gear = []
         ea = exotic_armor(m)
         if ea:
             gear.append(
-                '<span class="exotic">%s</span>'
-                % vocab.pick(idx, ea[0], "异域护甲", prefer=prefer)["name"]
+                ["exotic", vocab.pick(idx, ea[0], "异域护甲", prefer=prefer)["name"]]
             )
         eg, _ = exotic_gun(m)
         lg = guns(m)
         if eg:
             gear.append(
-                '<span class="exotic">%s</span>'
-                % vocab.pick(idx, eg, "异域武器", prefer=prefer)["name"]
+                ["exotic", vocab.pick(idx, eg, "异域武器", prefer=prefer)["name"]]
             )
         elif lg:
             gear.append(
-                '<span class="st-leg">%s</span>'
-                % vocab.pick(idx, lg[0]["名字"], "传说武器", prefer=prefer)["name"]
+                [
+                    "st-leg",
+                    vocab.pick(idx, lg[0]["名字"], "传说武器", prefer=prefer)["name"],
+                ]
             )
         sp = names(m, "超能", required=False)
         if sp:
             gear.append(
-                '<span class="%s">%s</span>'
-                % (
+                [
                     ELEMENT_TOKEN[mb],
                     vocab.pick(idx, sp[0], "超能", prefer=prefer)["name"],
-                )
+                ]
             )
-        gear_html = (
-            (
-                '<span class="st-gear">%s</span>'
-                % '<i class="st-sep">·</i>'.join(gear[:3])
-            )
-            if gear
-            else ""
-        )
         rows_out.append(
-            '<div class="st-row b-%s"><i class="st-idx">0%d</i>%s'
-            '<span class="st-nm">%s</span>%s%s</div>'
-            % (BRANCH[mb], n, icon_of(core_of(idx, m), 22), mt, r_badge, gear_html)
-        )
-    return '<div class="set-stages">%s</div>' % "".join(rows_out)
-
-
-def sets_of(idx, spec):
-    """「埃希恩记忆 2 件 × 玻璃拱顶 2 件」或「埃希恩记忆 4 件」。
-
-    **可省。**有些配装本来就不钉死套装（「套装不是 4vog 就行」），省了那一格不出，
-    与「神器：」同一条。"""
-    if not spec:
-        return []
-    cells = []
-    for seg in spec.split("×"):
-        m = must(
-            re.match(r"^(.+?)\s*([24])\s*件$", seg.strip()),
-            "「套装：」要写「套装名 N 件」，N 是 2 或 4，源稿写的是 %r" % seg,
-        )
-        seg_name = m.group(1).strip()
-        link = wpn_link("sets", seg_name)
-        cells.append(
-            "<li>%s%s</li>"
-            % (
-                item(
-                    idx,
-                    "套装",
-                    seg_name,
-                    "",
-                    kind="%s 件" % m.group(2),
-                    cls="item set",
-                    bare=True,
-                    tail='<span class="pc">%s 件</span>' % m.group(2),
-                ),
-                link,
+            (
+                BRANCH[mb],
+                core_of(idx, m)["icon"] or "",
+                mt,
+                badge,
+                gear[:3],
             )
         )
-    if len(cells) not in (1, 2):
-        die("「套装：」最多两段，源稿写的是 %r" % spec)
-    return cells
+    return rows_out
 
 
-def stats_of(spec):
-    parts = [x.strip() for x in spec.split("｜")]
-    if len(parts) != len(STATS):
-        die("「六维：」要写六格、用「｜」隔开，源稿写的是 %d 格" % len(parts))
-    out = []
-    for want, cell in zip(STATS, parts):
-        if not cell.startswith(want):
-            die(
-                "「六维：」第 %d 格要以「%s」开头，源稿写的是 %r"
-                % (STATS.index(want) + 1, want, cell)
-            )
-        out.append(
-            '<li>%s<span class="nm">%s</span><span class="val">%s</span></li>'
-            % (glyph(want), want, cell[len(want) :].strip() or "—")
-        )
-    return out
+def extract_item_keys(rec):
+    """提取配装（或合集所有成员）槽位中的全部去重主键，供装备库「用过它的配装」索引。"""
+    got = set()
+
+    def walk(node):
+        if isinstance(node, dict):
+            if node.get("主键"):
+                got.add(str(node["主键"]))
+            for v in node.values():
+                walk(v)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v)
+
+    for block in migrate.blocks(rec):
+        walk(block)
+    return sorted(got)
 
 
 # 三个分类轴的显示名。取值在 markup.py 一处定义（build-terms.py 要把同一批表
@@ -773,31 +543,6 @@ def core_pick(idx, md, prefer):
     return vocab.pick(idx, hit[0][0], hit[0][1], kind=hit[0][2], prefer=prefer)
 
 
-def facet(label, tags):
-    """铭牌下面的一栏：一行小标签 + 若干 chip。
-
-    一条都没有就整栏不出：宗师/终极、日常、功能性那三个场景没有标签集，留一个
-    光杆小标签比不写更难读。场景那一栏不会空——scene_of() 必填。
-    """
-    if not tags:
-        return ""
-    return '<div><p class="by-label">%s</p><ul class="tags">%s</ul></div>' % (
-        label,
-        "".join("<li>%s</li>" % t for t in tags),
-    )
-
-
-def facets(scenes, tags):
-    """铭牌下面那两栏。标签那一栏可以空（三个场景没有标签集），场景那一栏不会。
-
-    **收两个现成的表，不自己去解析源稿**：单套与合集取这两个值的路子不一样
-    （合集的标签是各套并起来去重的），让这里再解析一遍就得为合集另开一条路，
-    于是同一块版面有了两种拼法。
-    """
-    rows = facet(FACETS[0][1], scenes) + facet("标签", tags)
-    return '<div class="facets">%s</div>' % rows if rows else ""
-
-
 def section_of(rec, name):
     """取一个散文分节的正文。记录里它就是一个字段，不必再切边界。"""
     return ((rec.get("节") or {}).get(name) or "").strip()
@@ -810,40 +555,6 @@ def prose(text):
         for b in re.split(r"\n\s*\n", text)
         if b.strip()
     ]
-
-
-def verdict(md):
-    """审核意见：站方对整套配装的判词，横贯版心落在页头与第一个分节之间。
-
-    没有就整块不出，与 facet() 同一条约定。**它是分节不是头部键**：头部键的值只能
-    占一行，而这一段与注解一样想写多长写多长、能分段。
-
-    它不进页头：页头那两列写的是这套配装的身份（谁推荐的、什么职业、什么强度），
-    审核意见是另一个人对它的话，混进去读者分不出是谁在说。
-    """
-    v = section_of(md, "审核意见")
-    if not v:
-        return ""
-    return (
-        '<aside class="verdict"><p class="by-label">审核意见</p>\n%s\n</aside>'
-        % "\n".join(prose(v))
-    )
-
-
-def stats_card(spec):
-    """六维那张小卡：三列两行，跟着护甲主角行走。
-
-    它不走 group()——那里出的是 <ul class="cells">，格子形状与 .item 绑死；
-    六维的六格是数值不是条目，各自一套版式。
-
-    不给标题：同一行的异域与套装两个面板都没有标题，多出一行「六维」会让这张卡
-    的六格整体下沉，与旁边的格子对不齐；每一格里已经写着属性名。
-    """
-    return (
-        ['<div class="slot stats-card" style="--n:3">', '<ul class="stats">']
-        + stats_of(spec)
-        + ["</ul>", "</div>"]
-    )
 
 
 def branch_of(md):
@@ -953,24 +664,6 @@ def core_of(idx, md):
     return core_pick(idx, md, "elements/%s" % BRANCH[branch_of(md)])
 
 
-def core_mosaic(cores, size, eager=False):
-    """合集那枚图：各套的核心拼成的马赛克。
-
-    **一枚时就是那一枚，不套壳**——单套配装的页头是一枚 96px 的图，只有一套
-    核心的合集没有理由长得不一样。两枚横排居中成一条带，三枚上二下一，四枚
-    二乘二：flex 换行加两向居中就出这三种，不必按数目各写一套规则。
-    外框带 2px 描边（共 4px）与 2px 间隙，所以单块边长是 (size - 6) // 2。
-    """
-    if len(cores) == 1:
-        return icon_of(cores[0], size, eager)
-    tile = (size - 6) // 2
-    return '<span class="core-mosaic" style="--sz:%dpx;--tile:%dpx">%s</span>' % (
-        size,
-        tile,
-        "".join(icon_of(c, tile, eager) for c in cores),
-    )
-
-
 def set_facts(idx, head, members):
     """一份合集摊平之后的四件事：强调色取哪个分支、拼图那几枚核心、职业、标签。
 
@@ -999,23 +692,6 @@ def set_facts(idx, head, members):
     return branch, cores, who, roles
 
 
-INHERITED = ("推荐人", "更新", "场景", "强度")
-
-
-def solo_src(head, rec):
-    """「复制这一套」给的那一份：成员记录补上从合集头部继承的那几个键，写成
-    markdown 粘回配装工具就是一份完整的单套源稿。少了它们，导入之后推荐人与
-    强度是空的。
-
-    这一份是**导出格式**，不是源稿：填表页的导入认 markdown，所以在这里写回去。"""
-    got = dict(rec)
-    got.pop("成员", None)
-    for key in INHERITED:
-        if key not in got and key in head:
-            got[key] = head[key]
-    return migrate.write(got).rstrip("\n")
-
-
 def finish(o, scripts):
     """收尾：把 <script defer> 接在 </body> 之前。shell.foot() 已经吐了
     </body></html>，直接往后接会让它跑到文档外面去。scripts 里一项是路径，
@@ -1038,594 +714,16 @@ def finish(o, scripts):
     return out.replace("\n</body>\n", "\n" + tags + "</body>\n")
 
 
-def blocks_of(idx, mv, arts, md, ns=""):
-    """五个分节：职业、武器、神器模组、护甲、注解。单套与合集里的每一套共用。
-
-    ns 是分节 id 的前缀——一份合集里 N 套各有五节，不加前缀 id 就撞了。单套传空串。
-    """
-    branch = branch_of(md)
-    prefer = "elements/%s" % BRANCH[branch]
-    ex_gun, ex_perks = exotic_gun(md)
-    ex_armor = exotic_armor(md)
-    o = []
-    # 职业：一行是身份与主动技能（职业 · 超能 · 技能），一行是子职业树（星相 ·
-    # 碎片）。「技能」收的是手雷、近战、移动与职业技能——游戏里是四个键位，在配装
-    # 表里是同一档信息，分成四个面板会把一行豁成四段。「移动」不查这套表：站内还
-    # 没有位移技能的资料页。
-    #
-    # **身份那两格排在最前，星相跟碎片同行。**它们同属子职业树，读者是一起看的；
-    # 碎片独占一行时那五格宽到 193px，与上一行的 130px 差 50%。两行都是 7 份，
-    # 格宽因此落在 130 与 133，整节读作一块。
-    skills = []
-    for key in ("手雷", "近战"):
-        for n in names(md, key, required=False):
-            skills.append(item(idx, key, n, prefer))
-    if meta(md, "移动", required=False):
-        skills.append(move_cell(meta(md, "移动"), mv))
-    for n in names(md, "职业技能", required=False):
-        skills.append(item(idx, "职业技能", n, prefer))
-    who = class_of(md)
-    ident = [
-        item(idx, "职业", who, prefer, kind="分节"),
-        item(idx, "元素", who, prefer, kind="分节", label=branch),
-    ]
-    o += [
-        '<section class="block" id="%ssec-1">' % ns,
-        '<h2 class="sect-label">职业</h2>',
-    ]
-    o += row(
-        group("职业", ident, key="职业")
-        # 「超能：」后面空着是这一套没有超能（多职业配装），格子空着画，与星相、碎片同一条
-        + group("超能", [item(idx, "超能", n, prefer) for n in names(md, "超能")])
-        + group("技能", skills)
-    )
-    o += row(
-        group("星相", [item(idx, "星相", n, prefer) for n in names(md, "星相")])
-        + group("碎片", [item(idx, "碎片", n, prefer) for n in names(md, "碎片")])
-    )
-    o += ["</section>", ""]
-
-    # 武器：一把枪一组。面板不给标题——上面那行 sect-label 已经写着「武器」，再写一遍
-    # 「武器与 Perk」是噪声，格子形状（56px 图的是枪，24px 图的是 Perk）自己说明身份。
-    rigs = []
-    if ex_gun:
-        gun_cell = item(idx, "异域武器", ex_gun, prefer, cls="item gun", bare=True)
-        ex_link = wpn_link("wpn", ex_gun, ex_perks)
-        if ex_perks:
-            p_cells = "".join(
-                item(idx, ex_perk_slot(p), p, prefer, cls="item perk-cell", bare=True)
-                for p in ex_perks
-            )
-            rigs.append(
-                '<div class="rig ex-rig" style="--n:25;--c:2">%s<div class="ex-perks">%s</div>%s</div>'
-                % (gun_cell, p_cells, ex_link)
-            )
-        else:
-            rigs.append(rig_of([gun_cell], tool=ex_link))
-    for gun in guns(md):
-        cells = [item(idx, "传说武器", gun["名字"], prefer, cls="item gun", bare=True)]
-        cells += [
-            item(idx, "Perk", p, prefer, cls="item perk-cell", bare=True)
-            for p in gun["词条"]
-        ]
-        rigs.append(rig_of(cells, tool=wpn_link("wpn", gun["名字"], gun["词条"])))
-    o += (
-        [
-            '<section class="block" id="%ssec-2">' % ns,
-            '<h2 class="sect-label">武器</h2>',
-        ]
-        + row(rigs)
-        + ["</section>", ""]
-    )
-
-    # 神器模组页的 7 个分节就是 7 件神器，模组归属写在分节标题上。源稿先写用的是
-    # 哪一件，模组按它限定——「电介质」在加密数据盘与废墟石板下各有一条，不限定
-    # 就只能猜；限定之后，混进别件神器的模组当场中止。
-    #
-    # 「神器：」与「模组：」都可省，缺任一这一节整个不出：合集里的某一套不带神器
-    # 模组是常事，而一个空面板读起来是「这套神器一枚模组都不装」，那不是源稿说的
-    # 意思。**只写神器不写模组也走这一条**——填表页的 NEED 不管这两项，投稿本来就
-    # 能这么投。反过来写了模组却没写神器仍然中止——模组归属正是靠神器定的，猜不得。
-    art = meta(md, "神器", required=False)
-    picked = names(md, "模组", required=False)
-    if art and picked:
-        mods = [item(idx, "神器", n, prefer, kind=art) for n in picked]
-        o += [
-            '<section class="block" id="%ssec-3">' % ns,
-            '<h2 class="sect-label">神器模组</h2>',
-        ]
-        # 源稿按 design.md 三节在汉字与拉丁之间补空格（NPA 斥力调节器），官方物品表
-        # 蒸馏出来的神器表没有那个空格，两侧都归一化才对得上。
-        table = {items.norm(n): p for n, p in arts.items()}
-        if items.norm(art) not in table:
-            die(
-                "「神器：%s」不在神器表里。站内那一页的七个分节即是全部：%s"
-                % (art, "、".join(sorted(arts)))
-            )
-        o += row(group(art, mods, icon=table[items.norm(art)]))
-        o += ["</section>", ""]
-    elif picked:
-        die("写了「模组：」却没写「神器：」，模组归属定不下来%s" % where(md))
-
-    # 护甲：主角行（异域护甲 + 套装）不拉满——它最多三格，拉满会让一格宽到 500px；
-    # 格子封顶、左对齐，行末那半截空档给六维那张卡。部位行五个部位并排，每列三枚
-    # 模组竖排，合起来是一张 5×3 的矩阵，那是这一页的视觉重心。
-    # 异域职业物品一件装备带两条异域词条，站内把词条各自列成一条，所以它在这里
-    # 占一格、两条上下并排——摊成两格会读成穿了两件异域。
-    # 异域职业物品：职业物品本身一格，它那两条之灵在下面并排一行——两条各从
-    # 自己的一栏里开，摊成三格会读成穿了三件异域。
-    lead = (
-        [
-            '<li class="pair">%s%s%s</li>'
-            % (
-                item(idx, "异域护甲", ex_armor[0], prefer, cls="item gear", bare=True),
-                '<div class="spirits">%s</div>'
-                % "".join(
-                    item(idx, "异域护甲", n, prefer, cls="item gear", bare=True)
-                    for n in ex_armor[1:]
-                )
-                if len(ex_armor) > 1
-                else "",
-                wpn_link("armor", ex_armor[0]),
-            )
-        ]
-        if ex_armor
-        else []
-    )
-    lead += sets_of(idx, meta(md, "套装", required=False))
-    o += [
-        '<section class="block" id="%ssec-4">' % ns,
-        '<h2 class="sect-label">护甲</h2>',
-    ]
-    # 六维挂在主角行右端：异域与套装最多占三格，剩下的半行本来是空的。套装可能
-    # 是两格（4 件同时给 2 件效果），那时这张卡换行落下去，见 .slot-row.lead 的
-    # flex-wrap。
-    # 带之灵的那一格横跨两列（职业物品在左、两条之灵在右），所以这一行的列数比
-    # 格数多一：不加这一列，套装那一格会被挤到下一行去。
-    o += row(
-        (
-            group("", lead, cols=len(lead) + (1 if len(ex_armor) > 1 else 0))
-            if lead
-            else []
-        )
-        + stats_card(meta(md, "六维")),
-        cls="lead",
-    )
-    parts = []
-    for part in PARTS:
-        got = names(md, part, required=False)
-        if got:
-            parts.append(
-                group(
-                    PART_LABEL[part],
-                    [item(idx, "护甲模组", n, prefer, kind=part) for n in got],
-                    key=part,
-                    cols=1,
-                )
-            )
-    if parts:
-        o += row([x for panel in parts for x in panel])
-    o += ["</section>", ""]
-
-    note = section_of(md, "注解")
-    if note:
-        o += [
-            '<section class="block" id="%ssec-5">' % ns,
-            '<h2 class="sect-label">注解</h2>',
-        ]
-        o += prose(note)
-        o += ["</section>", ""]
-    return o
-
-
-# doc_id 是这一篇在库里的 _id，由 build() 一处算好传下来。**不能拿 season 现拼**：
-# 产出目录是 s29，而源稿目录（也就是 _id 那一截）是 s29-凯旋纪念碑，两者不是一回事。
-def render(idx, mv, arts, md, slug, season, name_cn, doc_id):
-    """一份源稿一个页面。带「成员」即合集，走另一条路。"""
-    head, members = split_set(md)
-    if members:
-        return render_set(idx, mv, arts, head, members, slug, season, name_cn, doc_id)
-    return render_solo(idx, mv, arts, md, slug, season, name_cn, doc_id)
-
-
-def render_solo(idx, mv, arts, md, slug, season, name_cn, doc_id):
-    title = must_title(md, "源稿里必须有「标题」")
-    stamp, desc = stamp_of(md), meta(md, "描述", required=False)
-    # 描述在这一页是正文（首页卡片与 meta 也用它），所以允许写着色标记：
-    # 正文走 inline()，meta 与卡片用剥干净的那一份，不然标记会漏进 <meta>。
-    desc_text = text_of(inline(desc, rich=True), collapse=True)
-    branch, cat, scenes = branch_of(md), tier_of(md), scene_of(md)
-    class_of(md)  # 职业写错时先报那一句，别让下面的 core_pick 先撞上
-    prefer = "elements/%s" % BRANCH[branch]
-    core_e = core_pick(idx, md, prefer)
-
-    o = [
-        shell.head(
-            "%s · %s · Starside" % (title, SITE_SECTION),
-            desc_text,
-            up=3,
-            sheets=["../../style.css"],
-        ),
-        shell.nav(
-            title, up=3, parent=[SITE_SECTION, name_cn], parent_href="../../index.html"
-        ),
-        # 分支色驱动整页的 UI 强调色：区段那枚方块、页头竖线、格子悬停的左缘都跟着
-        # 走。--accent 是 design.md 写明「子页面覆盖这一个即可换色」的槽位，六个元素
-        # 页就是这么做的；这里不新增任何渲染色。
-        # data-tier 给强度框用（builds/style.css），与索引卡上那份同一套样式。
-        # data-src 是这一篇在库里的 _id，data-kind 说它该走哪条编辑路：
-        # shell.EDIT 的判据是「有令牌 + main[data-src]」，两件都成立才拉 edit.js。
-        # 配装页没有 data-b，逐格编辑无从落脚，所以 kind 写 build，走整篇替换那条。
-        # **索引页与填表页一律不加**：填表页被编辑台当 iframe 载进来，带上它就是
-        # 每换一条配装白下一次 edit.js。
-        '<main class="b-%s" data-tier="%s" data-src="%s" data-kind="build">'
-        % (BRANCH[branch], cat, doc_id),
-        # 页头去盒：核心异域在左，一道由 align-items: stretch 撑满高度的竖线，右侧
-        # 是配装名与铭牌。与全站 .page-head 同形（h1 + 一道发丝线），与首页
-        # .wordmark-row 同语言。
-        '<header class="build-head">',
-        # 推荐人跟着核心那枚图走：他是这套配装的出处，与标题、铭牌、描述不是一
-        # 类信息。竖线左边一列因此写成「图 + 谁推荐的」。
-        # 核心图包一层 .node：强度框画在它的 ::before/::after 上，与索引卡同形。
-        # 不包的话框只能挂在 .core 上，而 .core 是竖排的一整列（图 + 推荐人）。
-        '<div class="core"><span class="node">%s</span>'
-        '<p class="by-label">推荐者：</p>%s</div>'
-        % (icon_of(core_e, 96, eager=True), "".join(people(md))),
-        '<div class="build-id">',
-        # 标题那一行右端挂三枚动作：点赞、复制与详情开关。它们是对整套
-        # 配装的操作，与标题同级；挂在推荐者下面时读者会以为赞的是那个人。
-        # 开关的按下状态由 tip.js 从 localStorage 现读，写不进产出，所以这里
-        # 只出一个空位——与点赞那个数同一条约定。
-        '<div class="id-row"><h1>%s</h1><div class="head-acts">%s%s%s%s%s</div></div>'
-        % (
-            title,
-            like_box(season, slug, button=True),
-            '<button class="op copy" type="button">复制配装</button>',
-            dim_button(md, page_url(season, slug)),
-            SHOT % "main",
-            TIP_SW,
-        ),
-        # 铭牌一行读完这套配装的身份：职业 · 元素 · 强度。强度接在这里而不是另起
-        # 一栏标签——它只有一个值，占一整栏显得空。
-        '<p class="cls">%s%s · %s · %s<span class="season">%s · %s</span></p>'
-        % (
-            icon_of(vocab.pick(idx, meta(md, "职业"), "职业", kind="分节"), 32),
-            class_of(md),
-            '<span class="%s">%s</span>' % (ELEMENT_TOKEN[branch], branch),
-            cat,
-            season.upper(),
-            name_cn,
-        ),
-        '<p class="desc">%s</p>' % inline(desc, rich=True) if desc else "",
-        # 场景与标签分两栏各带一行：混在一排里读者分不出「地牢」说的是在哪打、
-        # 「推图」说的是这套配装干什么用的。宗师/终极 那三个场景没有标签，那一栏
-        # 整个不出——空的 .facets 在 .build-id 那道 grid 里照样占一个 gap。
-        facets(scenes, tags_of(md, scenes)),
-        "</div>",
-        # 「复制配装」复制的就是这一份：剥掉着色标记的源稿，粘回配装工具能直接
-        # 导入。站内没有第二处存它，所以它落在页面上而不是另拉一个文件。
-        # 这一格是给填表页「导入」用的导出文本，认 markdown，所以写回去。
-        '<pre id="src" hidden>%s</pre>' % escape(uncolor(migrate.write(md))),
-        "</header>",
-        "",
-        verdict(md),
-    ]
-    o += blocks_of(idx, mv, arts, md)
-    o += [
-        "</main>",
-        "",
-        LIKE_JS,
-        COPY_JS,
-        shell.foot(
-            stamp,
-            "，%s" % meta(md, "页脚", required=False)
-            if meta(md, "页脚", required=False)
-            else "",
-        ),
-    ]
-    return finish(o, [TIP_JS]), title
-
-
 def page_url(season, slug):
-    return "%s/%s/%s/%s/index.html" % (shell.SITE_URL, OUT_DIR, season, slug)
+    return "%s/%s/view/index.html?id=%s/%s" % (shell.SITE_URL, OUT_DIR, season, slug)
 
 
-def dim_button(md, url):
-    """导入 DIM：链接在构建时算好，整套配装序列化进查询串，点开即是 DIM 的配装
-    编辑器。与复制、截图并排，同为带框的 .op。"""
-    skipped = dim.skipped_mods(md)
-    tip = (
-        ' title="通用模组（%s）未指定属性变体，导入后需在 DIM 内手动选择"'
-        % escape("、".join(skipped), quote=True)
-        if skipped
-        else ""
-    )
-    return (
-        '<a class="op dim" href="%s"%s target="_blank" rel="noopener">导入 DIM</a>'
-        % (escape(dim.link(md, url)), tip)
-    )
-
-
-def one_of(idx, mv, arts, head, scenes, md, n, url):
-    """合集里的一套：页头 + 五个分节，整块包在 <section class="set-one"> 里。
-
-    页头不给 96px 核心图与推荐人——那两样属于整份合集、写在页顶，每套重复一遍会
-    与左栏那列图打架。铭牌末位写标签；单套写在那个位置的是强度，而强度对整份
-    合集只有一个值，已经写在页顶的铭牌上。
-    """
-    title = must_title(md, "合集里每一套都要有「标题」")
-    branch, who = branch_of(md), class_of(md)
-    desc = meta(md, "描述", required=False)
-    role = "、".join(tags_of(md, scenes))
-    o = [
-        '<section class="set-one b-%s" id="set-%d">' % (BRANCH[branch], n),
-        '<header class="one-head">',
-        '<div class="id-row"><h2>%s</h2><div class="head-acts">'
-        '<button class="op copy" type="button">复制配装</button>%s%s</div></div>'
-        % (title, dim_button(md, "%s#set-%d" % (url, n)), SHOT % ".set-one"),
-        '<p class="cls">%s%s · <span class="%s">%s</span>%s</p>'
-        % (
-            icon_of(vocab.pick(idx, who, "职业", kind="分节"), 32),
-            who,
-            ELEMENT_TOKEN[branch],
-            branch,
-            " · " + role if role else "",
-        ),
-    ]
-    if desc:
-        o.append('<p class="desc">%s</p>' % inline(desc, rich=True))
-    # 复制按钮取的就是这一份。每套各存一份，按钮按 .set-one 就近找，
-    # 与单套页那个 <pre id="src"> 同一条约定。
-    o += [
-        "</header>",
-        '<pre class="src" hidden>%s</pre>' % escape(uncolor(solo_src(head, md))),
-        "",
-    ]
-    o += blocks_of(idx, mv, arts, md, ns="set%d-" % n)
-    o += ["</section>", ""]
-    return o
-
-
-def render_set(idx, mv, arts, head, members, slug, season, name_cn, doc_id):
-    """合集详情页：页顶是整份合集，往下左目录右配装。
-
-    **N 套全部写进 HTML，主从视图下收起 N−1 套由 builds/set.js 在加载时施加**
-    ——与列组页、折线图页「默认隐藏不写进 HTML」同一条约定。无 JS 时它天然就是
-    竖排，全部可读，#set-3 照旧跳得到。
-    """
-    title = must_title(head, "合集源稿里必须有「标题」")
-    stamp, desc = stamp_of(head), meta(head, "描述", required=False)
-    desc_text = text_of(inline(desc, rich=True), collapse=True)
-    cat = tier_of(head)
-    scenes = scene_of(head)
-    branch, cores, who, roles = set_facts(idx, head, members)
-    badge = (
-        "%s%s" % (icon_of(vocab.pick(idx, who[0], "职业", kind="分节"), 32), who[0])
-        if len(who) == 1
-        else MIXED
-    )
-
-    o = [
-        shell.head(
-            "%s · %s · Starside" % (title, SETS_SECTION),
-            desc_text,
-            up=3,
-            sheets=["../../style.css"],
-        ),
-        shell.nav(
-            title,
-            up=3,
-            parent=[SETS_SECTION, name_cn],
-            parent_href="../../sets/index.html",
-        ),
-        # data-src / data-kind 与单套页同一条，见 render_solo() 那一处的说明。
-        '<main class="set b-%s" data-tier="%s" data-src="%s" data-kind="build">'
-        % (BRANCH[branch], cat, doc_id),
-        '<header class="build-head">',
-        # 核心图包一层 .node：强度框画在它的 ::before/::after 上，与索引卡同形。
-        # 不包的话框只能挂在 .core 上，而 .core 是竖排的一整列（图 + 推荐人）。
-        '<div class="core"><span class="node">%s</span>'
-        '<p class="by-label">推荐者：</p>%s</div>'
-        % (core_mosaic(cores, 96, eager=True), "".join(people(head))),
-        '<div class="build-id">',
-        # 复制不在这一排：游戏里导入是一套一套的，整份合集复制出去粘不回任何
-        # 地方。那枚按钮跟着每一套走，见 one_of()。
-        '<div class="id-row"><h1>%s</h1><div class="head-acts">%s%s</div></div>'
-        % (title, like_box(season, slug, button=True), TIP_SW),
-        '<p class="cls">%s · %d 套 · %s<span class="season">%s · %s</span></p>'
-        % (badge, len(members), cat, season.upper(), name_cn),
-        '<p class="desc">%s</p>' % inline(desc, rich=True) if desc else "",
-        facets(scenes, roles),
-        "</div>",
-        "</header>",
-        "",
-        verdict(head),
-    ]
-
-    why = section_of(head, "合集介绍")
-    if why:
-        o += [
-            '<section class="block" id="why">',
-            '<h2 class="sect-label">合集介绍</h2>',
-        ]
-        o += prose(why)
-        o += ["</section>", ""]
-
-    # 视图开关落在左栏的头上，不做成 .toolbar：那一套由 app.js 建，而配装页不引
-    # app.js（引了就为一枚按钮多下 5 KB）。契约只有 data-setview 一条。
-    o += [
-        '<div class="set-wrap">',
-        '<nav class="set-list" aria-label="合集内的配装">',
-        '<p class="by-label">%d 套<button class="toggle viewsw" type="button" '
-        'data-setview aria-pressed="false">展开全部</button></p>' % len(members),
-        "<ol>",
-    ]
-    for n, m in enumerate(members, 1):
-        mt = must_title(m, "合集里每一套都要有「标题」")
-        mb = branch_of(m)
-        mtags = "、".join(tags_of(m, scenes))
-        # 一行三列：图 / 职业·元素 / 名字·标签。**职业与元素单占中间那一列**，
-        # 挤进副名那一行时 208px 的目录只剩得下一个标签，标签整段被省略号吃掉。
-        o += [
-            '<li class="b-%s"><a href="#set-%d">%s'
-            '<i class="who">%s<em class="%s">%s</em></i>'
-            "<b>%s</b>%s</a></li>"
-            % (
-                BRANCH[mb],
-                n,
-                icon_of(core_of(idx, m), 32),
-                class_of(m),
-                ELEMENT_TOKEN[mb],
-                mb,
-                mt,
-                "<span>%s</span>" % mtags if mtags else "",
-            )
-        ]
-    o += ["</ol>", "</nav>", '<div class="set-body">']
-    for n, m in enumerate(members, 1):
-        o += one_of(idx, mv, arts, head, scenes, m, n, page_url(season, slug))
-    o += ["</div>", "</div>", ""]
-
-    o += [
-        "</main>",
-        "",
-        LIKE_JS,
-        COPY_JS,
-        shell.foot(
-            stamp,
-            "，%s" % meta(head, "页脚", required=False)
-            if meta(head, "页脚", required=False)
-            else "",
-        ),
-    ]
-    return finish(o, [TIP_JS, "../../set.js"]), title
-
-
-# 详情开关，缺省开着。**按下状态由 tip.js 现读 localStorage**，生成器只出空位。
-# 两种壳：详情页与点赞、复制同排，用 .head-acts 那套素框；填表页在右下角那一条
-# 里，与另外四枚同为 chip。契约只有 data-tip-sw 一条。
-TIP_SW = '<button class="toggle tipsw" type="button" data-tip-sw>详情开关</button>'
 TIP_SW_CHIP = (
     '<button id="tipsw" class="toggle" type="button" data-tip-sw>详情开关</button>'
 )
-# 详情页引 tip.js 时带上本页那份说明的相对路径；填表页不带，tip.js 取整份 builds/desc.js。
-TIP_JS = ("../../tip.js", ' data-desc="%s"' % PAGE_DESC)
-
-# 截图：把这一块渲染成一张图，弹在页面上。**data-shot 的值就是要截的那一块的选择器**
-# ——tip.js 按它从按钮往上找（合集一页 N 套，往上找才不会拿到第一套）。两种壳与
-# TIP_SW 同理。整份合集不给这一枚：与复制同一个道理，见 render_set() 那处的注释。
-SHOT = '<button class="op shot" type="button" data-shot="%s">截图</button>'
 SHOT_CHIP = (
     '<button id="shot" class="op" type="button" data-shot="#sheet">截图</button>'
 )
-
-
-# 点赞：数只有运行时才知道，写不进产出，所以跟资料页的当前时刻高亮同一条约定
-# ——生成器只出一个带 data-like 的空位，数由这段脚本填。详情页给按钮，索引页
-# 只给数字（卡片整张是 <a>，里面套 <button> 不成立）。
-# 一次取回全站的赞数：配装几十套，分页请求反而更慢。
-# 本地状态与待确认操作存同一键；IndexedDB 事务协调跨标签页的序号。
-# 赞数按小时缓存；写入确认后清掉本地缓存并重读，不猜测一次未知写入是否已计入。
-LIKE_JS = (
-    "<script>(function(){"
-    'var C=[].slice.call(document.querySelectorAll("[data-like]"));if(!C.length)return;'
-    'function show(el,v){(el.querySelector("b")||el).textContent=v}'
-    'function key(id){return "lk"+id}'
-    "var H=new Date(Date.now()+288e5).toISOString().slice(0,13),M=null,loadError=null;"
-    'function save(){try{localStorage.setItem("lkm",JSON.stringify({h:H,m:M}))}catch(_){}}'
-    'function state(id){var s=localStorage.getItem(key(id));'
-    'if(!s)return {on:false};if(s=="1")return {on:true};'
-    'var v=JSON.parse(s);if(!v||typeof v.on!="boolean"||'
-    '!/^[a-f0-9]{32}$/.test(v.actor)||!Number.isSafeInteger(v.seq)||v.seq<0||'
-    '(v.pending!==undefined&&v.pending!==true))'
-    'throw Error("点赞状态损坏");return v}'
-    'function render(el){if(el.dataset.likeError)return;'
-    'try{var s=state(el.dataset.like);if(el.tagName=="BUTTON"){'
-    'el.setAttribute("aria-pressed",s.on?"true":"false");'
-    'if(!window.indexedDB||!window.crypto||!crypto.getRandomValues){el.disabled=true;'
-    'show(el,"浏览器不支持安全点赞");return}}'
-    'show(el,s.pending?(el.tagName=="BUTTON"?"结果未知（点击重试确认）":"结果未知"):M?(M[el.dataset.like]||0):loadError?"取不到："+loadError+(el.tagName=="BUTTON"?"（点击重试）":""):"载入中")}'
-    'catch(x){el.dataset.likeError="1";if(el.tagName=="BUTTON")el.disabled=true;'
-    'show(el,"本地状态不可用："+x)}}'
-    'function paint(){C.forEach(render)}'
-    'function buttons(disabled){C.forEach(function(el){if(el.tagName=="BUTTON"'
-    '&&!el.dataset.likeError&&window.indexedDB&&window.crypto&&crypto.getRandomValues)el.disabled=disabled})}'
-    'function json(r){if(!r.ok)throw Error("HTTP "+r.status);return r.json()}'
-    'function sync(fn){return new Promise(function(resolve,reject){'
-    'var cancelled=false,open=indexedDB.open("starside-likes",1);'
-    'open.onupgradeneeded=function(){open.result.createObjectStore("lock")};'
-    'open.onblocked=function(){cancelled=true;reject(Error("本地数据库被阻塞"))};'
-    'open.onerror=function(){reject(open.error)};'
-    'open.onsuccess=function(){var db=open.result,tx;if(cancelled){db.close();return}'
-    'try{tx=db.transaction("lock","readwrite")}'
-    'catch(x){db.close();reject(x);return}var value,err;'
-    'tx.objectStore("lock").get("lock").onsuccess=function(){try{value=fn()}'
-    'catch(x){err=x;tx.abort()}};'
-    'tx.oncomplete=function(){db.close();resolve(value)};'
-    'tx.onabort=tx.onerror=function(){db.close();reject(err||tx.error||Error("本地事务失败"))}'
-    '}})}'
-    'function load(){buttons(true);fetch("%s?a=likes").then(json).then(function(m){'
-    'if(!m||typeof m!="object"||Array.isArray(m)||m.error)throw Error(m&&m.error||"赞数格式错误");'
-    'M=m;loadError=null;save();paint();buttons(false)}).catch(function(x){M=null;loadError=x;paint();buttons(false)})}'
-    'var c=null;try{c=JSON.parse(localStorage.getItem("lkm")||"null")}catch(_){}'
-    'if(c&&c.h===H&&c.m&&typeof c.m=="object"&&!Array.isArray(c.m)){'
-    'M=c.m;paint();buttons(false)}else{paint();load()}'
-    'window.addEventListener("storage",function(e){if(e.key&&e.key.slice(0,2)=="lk")paint()});'
-    'document.addEventListener("click",function(e){'
-    'var b=e.target.closest&&e.target.closest("button.like");if(!b||b.disabled)return;'
-    'var id=b.dataset.like,same=C.filter(function(el){return el.dataset.like==id}),'
-    'bs=same.filter(function(el){return el.tagName=="BUTTON"});'
-    'bs.forEach(function(el){el.disabled=true});'
-    'var s;sync(function(){var v=state(id);if(!v.pending){if(!M)return null;'
-    'if(!v.actor){var bytes=new Uint8Array(16);crypto.getRandomValues(bytes);'
-    'v.actor=Array.from(bytes,function(x){return x.toString(16).padStart(2,"0")}).join("");v.seq=0}'
-    'if(!Number.isSafeInteger(v.seq+1))throw Error("点赞序号已用尽");'
-    'v.pending=true;localStorage.setItem(key(id),JSON.stringify(v))}return v'
-    '}).then(function(v){s=v;if(!s){load();return null}same.forEach(render);'
-    'return fetch("%s",{method:"POST",headers:{"content-type":"application/json"},'
-    'body:JSON.stringify({a:"like",id:id,actor:s.actor,seq:s.seq+1,before:s.on,on:!s.on})}).then(json)'
-    '}).then(function(r){if(!s)return;if(!r||r.ok!==1)throw Error(r&&r.error||"点赞响应错误");'
-    'return sync(function(){var v=state(id);'
-    'if(!v.pending||v.actor!==s.actor||v.seq!==s.seq)return false;'
-    'localStorage.removeItem("lkm");'
-    'localStorage.setItem(key(id),JSON.stringify({on:!s.on,actor:s.actor,seq:s.seq+1}));return true'
-    '}).then(function(changed){if(changed){M=null;load()}else same.forEach(render)})'
-    '}).catch(function(x){same.forEach(function(el){show(el,s?"结果未知，点击重试确认："+x:'
-    '"本地事务失败，请刷新检查待确认状态："+x)})})'
-    '.finally(function(){bs.forEach(function(el){if(!el.dataset.likeError)el.disabled=false})})})})()</script>'
-    % (shell.API, shell.API)
-)
-
-
-# 复制配装：把页面上那份剥了着色标记的源稿放进剪贴板，粘回配装工具能直接导入。
-# 非安全上下文（file:// 双击打开）下 navigator.clipboard 是 undefined，那时把源稿
-# 显出来并选中，让人自己按一下——不吞掉，别让人以为复制成功了。
-COPY_JS = (
-    "<script>(function(){"
-    "function tip(b,t){b.dataset.tip=t;setTimeout(function(){delete b.dataset.tip},1600)}"
-    # 合集里一套一份源稿，就近找；单套页只有一份，落回 #src。
-    'document.addEventListener("click",function(e){'
-    'var b=e.target.closest&&e.target.closest("button.copy");if(!b)return;'
-    'var one=b.closest(".set-one"),'
-    's=one?one.querySelector("pre.src"):document.getElementById("src");if(!s)return;'
-    "if(!navigator.clipboard){s.hidden=false;var r=document.createRange();"
-    "r.selectNode(s);getSelection().removeAllRanges();getSelection().addRange(r);"
-    'tip(b,"\u5df2\u9009\u4e2d\uff0c\u6309 \u2318C");return}'
-    "navigator.clipboard.writeText(s.textContent).then("
-    'function(){tip(b,"\u5df2\u590d\u5236")},'
-    'function(x){tip(b,"\u590d\u5236\u5931\u8d25 "+x.name)})})})()</script>'
-)
-
-
-def like_box(season, slug, button):
-    """点赞位。id 是「赛季_slug」，与后端那条 ^[a-z0-9]+_[a-z0-9-]+$ 对上。"""
-    at = "%s_%s" % (season, slug)
-    if not button:
-        return '<span class="likes" data-like="%s"></span>' % at
-    return (
-        '<button class="op like" type="button" data-like="%s" aria-pressed="false" disabled>'
-        '<span aria-hidden="true">\u2665\ufe0e</span> <b></b></button>' % at
-    )
 
 
 SITE_SECTION = "配装推荐"
@@ -1642,7 +740,6 @@ FORM_NAME = "配装工具"
 # 入口在合集索引页标题右边。
 SET_FORM_NAME = "合集工具"
 INDEX_DESC = "按场景分节的 Destiny 2 配装推荐：职业、武器、护甲、神器模组与六维属性，每一格都链回站内资料页。"
-UP = "../../../"
 
 
 def season_dirs():
@@ -1679,156 +776,643 @@ def gear_terms(md, members):
     return seen
 
 
-def build(idx, descs, dirname, season, name_cn, slug):
+def _parse_by(rec):
+    out = []
+    for line in rec.get("推荐人") or ():
+        parts = [x.strip() for x in line.split("|")]
+        name, url = parts[0], parts[1] if len(parts) > 1 else ""
+        if not name:
+            die("「推荐人：」的名字不能空")
+        if len(parts) > 2:
+            die("「推荐人：」最多两段（名字 | 链接），源稿写的是 %r" % line)
+        out.append([name, url] if url else [name])
+    if not out:
+        die("源稿缺「推荐人：」一行")
+    return out
+
+
+def validate_prose(slug, frags):
+    """散文着色与残留标记闸门：覆盖描述、注解、合集介绍与审核意见。"""
+    if not frags:
+        return
+    naked = items.naked_text(frags)
+    mech_names = items.Names(w for w in items.MECH if w not in items.LOOSE)
+    left = sorted(
+        {w for _, _, w in items.hits_in(naked, items.MECH, mech_names, keys=False)}
+    )
+    if left:
+        die(
+            "%s 的描述或注解里这些术语没着色：%s\n"
+            "  写成 {token|词}，token 见 items.py 的 MECH" % (slug, "、".join(left))
+        )
+    for frag in frags:
+        if "{" in frag:
+            die("%s 有没转换的着色标记" % slug)
+
+
+def validate_member(idx, descs, mv, arts_raw, rec, scenes, url, slug):
+    """单套（或合集内成员）全量构建校验：词表、移动、神器、套装、六维、DIM 与悬停说明覆盖。"""
+    must_title(rec, "配装源稿必须有「标题」")
+    branch = branch_of(rec)
+    who = class_of(rec)
+    prefer = "elements/%s" % BRANCH[branch]
+    tags_of(rec, scenes)
+    core_pick(idx, rec, prefer)
+
+    used_entries = [
+        vocab.pick(idx, who, "职业", kind="分节"),
+        vocab.pick(idx, who, "元素", kind="分节", prefer=prefer),
+    ]
+    for key in ("超能", "星相", "碎片"):
+        for n in names(rec, key):
+            used_entries.append(vocab.pick(idx, n, key, prefer=prefer))
+    for key in ("手雷", "近战", "职业技能"):
+        for n in names(rec, key, required=False):
+            used_entries.append(vocab.pick(idx, n, key, prefer=prefer))
+    mv_val = meta(rec, "移动", required=False)
+    if mv_val and mv_val not in mv:
+        die(
+            "「移动：%s」不在位移技能表里。官方叫法见 tools/moves.json：%s"
+            % (mv_val, "、".join(sorted(mv)))
+        )
+
+    ex_g, ex_p = exotic_gun(rec)
+    if ex_g:
+        used_entries.append(vocab.pick(idx, ex_g, "异域武器", prefer=prefer))
+        for p in ex_p:
+            used_entries.append(vocab.pick(idx, p, ex_perk_slot(p), prefer=prefer))
+    for g in guns(rec):
+        used_entries.append(vocab.pick(idx, g["名字"], "传说武器", prefer=prefer))
+        for p in g["词条"]:
+            used_entries.append(vocab.pick(idx, p, "Perk", prefer=prefer))
+
+    for n in exotic_armor(rec):
+        used_entries.append(vocab.pick(idx, n, "异域护甲", prefer=prefer))
+
+    sets_spec = meta(rec, "套装", required=False)
+    if sets_spec:
+        segs = sets_spec.split("×")
+        if len(segs) not in (1, 2):
+            die("「套装：」最多两段，源稿写的是 %r" % sets_spec)
+        for seg in segs:
+            m = must(
+                re.match(r"^(.+?)\s*([24])\s*件$", seg.strip()),
+                "「套装：」要写「套装名 N 件」，N 是 2 或 4，源稿写的是 %r" % seg,
+            )
+            used_entries.append(
+                vocab.pick(idx, m.group(1).strip(), "套装", kind="%s 件" % m.group(2), prefer="")
+            )
+
+    for part in PARTS:
+        for n in names(rec, part, required=False):
+            used_entries.append(vocab.pick(idx, n, "护甲模组", prefer=prefer, kind=part))
+
+    art = meta(rec, "神器", required=False)
+    picked = names(rec, "模组", required=False)
+    if art and picked:
+        if items.norm(art) not in arts_raw:
+            die("「神器：%s」不在神器表里" % art)
+        for n in picked:
+            used_entries.append(vocab.pick(idx, n, "神器", prefer=prefer, kind=art))
+    elif picked:
+        die("写了「模组：」却没写「神器：」，模组归属定不下来%s" % where(rec))
+
+    stat_parts = [x.strip() for x in meta(rec, "六维").split("｜")]
+    if len(stat_parts) != len(STATS):
+        die("「六维：」要写六格、用「｜」隔开，源稿写的是 %d 格" % len(stat_parts))
+    for want, cell in zip(STATS, stat_parts):
+        if not cell.startswith(want):
+            die(
+                "「六维：」第 %d 格要以「%s」开头，源稿写的是 %r"
+                % (STATS.index(want) + 1, want, cell)
+            )
+
+    dim.loadout(rec, url)
+
+    keys = {
+        "%s\t%s\t%s" % (e["page"], e["name"], e["kind"])
+        for e in used_entries
+        if e.get("desc")
+    }
+    lost = [k.replace("\t", " / ") for k in sorted(keys) if k not in descs]
+    if lost:
+        die("%s 有 %d 格的悬停说明不在说明表里：%s" % (slug, len(lost), "、".join(lost[:6])))
+    return keys
+
+
+def build(idx, descs, mv, arts_raw, dirname, season, slug):
     src = os.path.join(SRC_DIR, dirname, slug + ".json")
     with source_context(os.path.relpath(os.path.realpath(src), shell.ROOT)):
-        outdir = os.path.join(shell.SITE, OUT_DIR, season, slug)
-        os.makedirs(outdir, exist_ok=True)
         md = migrate.load(src)
-        # _id 与 sync.py 的 id_of() 同一条：references/ 下的相对路径去掉 .md，
-        # 所以那一截是源稿目录名 dirname，不是产出目录用的 season。
-        out, title = render(
-            idx,
-            extra("移动"),
-            extra("神器本体"),
-            md,
-            slug,
-            season,
-            name_cn,
-            "builds/%s/%s" % (dirname, slug),
-        )
-        check(out, slug)
-        shell.emit(outdir, out, title)
-        page_desc(outdir, out, descs)
         head, members = split_set(md)
+        title = must_title(
+            head, "合集源稿里必须有「标题」" if members else "源稿里必须有「标题」"
+        )
+        stamp = stamp_of(head)
+        tier = tier_of(head)
+        scenes = scene_of(head)
+        by_pairs = _parse_by(head)
+        base_url = page_url(season, slug)
+
+        prose_frags = []
+        h_desc = meta(head, "描述", required=False)
+        if h_desc:
+            prose_frags.append(inline(h_desc, rich=True))
+        h_verdict = section_of(head, "审核意见")
+        if h_verdict:
+            prose_frags.append("\n".join(prose(h_verdict)))
+        if members:
+            h_intro = section_of(head, "合集介绍")
+            if h_intro:
+                prose_frags.append("\n".join(prose(h_intro)))
+
+        desc_keys = set()
+        for i, rec in enumerate(members or [md], 1):
+            m_url = "%s#set-%d" % (base_url, i) if members else base_url
+            desc_keys |= validate_member(idx, descs, mv, arts_raw, rec, scenes, m_url, slug)
+            if members:
+                m_desc = meta(rec, "描述", required=False)
+                if m_desc:
+                    prose_frags.append(inline(m_desc, rich=True))
+            m_note = section_of(rec, "注解")
+            if m_note:
+                prose_frags.append("\n".join(prose(m_note)))
+        validate_prose(slug, prose_frags)
+
         if members:
             branch, cores, who, roles = set_facts(idx, head, members)
-            # 跨职业的合集要有一个自己的格：索引页那一维由 app.js 读卡片的 data-cls，
-            # 三个职业里挑不出它该站哪一格。
             cls = who[0] if len(who) == 1 else MIXED
-            core = core_mosaic(cores, 64)
-            # 场景写在合集头部（整份一个），标签每套一个、并起来去重。
-            scenes, tags = scene_of(head), roles
-            preview = set_stages(idx, scenes, members, mixed=(cls == MIXED))
+            core_icons = [c["icon"] or "" for c in cores]
+            tags = roles
+            strip_data = []
+            stages_data = set_stages_data(idx, scenes, members, mixed=(cls == MIXED))
         else:
-            branch = meta(md, "分支")
-            core = icon_of(core_pick(idx, md, "elements/%s" % BRANCH[branch]), 64)
+            branch = branch_of(md)
+            core_icons = [core_pick(idx, md, "elements/%s" % BRANCH[branch])["icon"] or ""]
             cls = class_of(md)
-            scenes = scene_of(md)
             tags = tags_of(md, scenes)
-            preview = solo_strip(idx, md)
+            strip_data = solo_strip_data(idx, md)
+            stages_data = []
         return {
-            "u": "%s/%s/%s/index.html" % (OUT_DIR, season, slug),
             "t": title,
             "season": season,
             "slug": slug,
-            "stamp": meta(head, "更新"),
-            "desc": text_of(
-                inline(meta(head, "描述", required=False), rich=True), collapse=True
-            ),
+            "stamp": stamp,
+            "desc": text_of(inline(h_desc, rich=True), collapse=True),
             "class": cls,
-            "cls_ic": card_cls(idx, cls),
             "tags": tags,
             "scene": scenes,
-            "tier": tier_of(head),
+            "tier": tier,
             "branch": BRANCH[branch],
             "branch_cn": branch,
             "verdict": text_of(
-                inline(" ".join(section_of(head, "审核意见").split()), rich=True),
+                inline(" ".join(h_verdict.split()), rich=True),
                 collapse=True,
             ),
-            "by": "".join(people(head, link=False)),
-            "authors": [x.split("|")[0].strip() for x in head.get("推荐人") or ()],
-            "core": core,
-            "preview": preview,
+            "authors": [pair[0] for pair in by_pairs],
+            "core_icons": core_icons,
+            "strip_data": strip_data,
+            "stages_data": stages_data,
             "gear": gear_terms(md, members),
+            "item_keys": extract_item_keys(md),
             "set": len(members),
+            "desc_keys": sorted(desc_keys),
+            "md": md,
         }
 
 
-def core_node(html, up):
-    return '<span class="node">%s</span>' % html.replace(UP, up)
+def render_shards(idx, descs, made):
+    """按赛季写出详情数据包 site/builds/shards/<season>.json.gz 与本地 .js 兜底。"""
+    mv = {n: os.path.normpath(p).replace("\\", "/") for n, p in extra("移动").items()}
+    arts_raw = {
+        items.norm(n): os.path.normpath(p).replace("\\", "/")
+        for n, p in extra("神器本体").items()
+    }
+    by_season = {}
+    for m in made:
+        by_season.setdefault(m["season"], []).append(m)
+
+    out_dir = os.path.join(shell.SITE, OUT_DIR, "shards")
+    os.makedirs(out_dir, exist_ok=True)
+    vers = {}
+    all_live_keys = set()
+    for dirname, season, name_cn in season_dirs():
+        items_in = sorted(by_season.get(season, ()), key=lambda x: x["slug"])
+        if not items_in:
+            continue
+        pool = {}
+        pool_at = {}
+
+        def pool_key(e, raw_show):
+            q_val = query(e["q"]) if e["q"] and vocab.searchable(e["page"]) else ""
+            ic = os.path.normpath(e["icon"]).replace("\\", "/") if e.get("icon") else ""
+            d_kind = e["kind"] if e.get("desc") else None
+            tup = (
+                e["name"],
+                e["page"],
+                e["anchor"],
+                q_val,
+                ic,
+                e["token"],
+                e.get("sub", ""),
+                d_kind,
+                raw_show,
+            )
+            k = pool_at.get(tup)
+            if k is None:
+                k = "k%d" % len(pool)
+                pool_at[tup] = k
+                pool[k] = list(tup)
+            return k
+
+        cls_pool = {}
+        elem_pool = {}
+        used_moves = {}
+        used_arts = {}
+
+        def pack_member(rec, url, scenes):
+            branch = branch_of(rec)
+            prefer = "elements/%s" % BRANCH[branch]
+            who = class_of(rec)
+            if who not in cls_pool:
+                cls_pool[who] = pool_key(vocab.pick(idx, who, "职业", kind="分节"), who)
+            eb_key = "%s\t%s" % (who, branch)
+            if eb_key not in elem_pool:
+                elem_pool[eb_key] = pool_key(
+                    vocab.pick(idx, who, "元素", kind="分节", prefer=prefer), who
+                )
+            sects = rec.get("节") or {}
+            cls_sect = sects.get("职业") or {}
+            wpn_sect = sects.get("武器") or {}
+            arm_sect = sects.get("护甲") or {}
+            art_sect = sects.get("神器") or {}
+            stat_sect = sects.get("六维") or {}
+
+            cls_raw = migrate.show(cls_sect["职业"])
+            cls_k = pool_key(vocab.pick(idx, cls_raw, "职业", kind="分节"), cls_raw)
+            core_e = core_pick(idx, rec, prefer)
+            core_k = pool_key(core_e, core_e["name"])
+            core_name = meta(rec, "核心")
+
+            slots = {}
+            for cn, en in (
+                ("超能", "super"),
+                ("星相", "aspect"),
+                ("碎片", "fragment"),
+                ("手雷", "grenade"),
+                ("近战", "melee"),
+                ("职业技能", "classAbility"),
+            ):
+                if cn in cls_sect:
+                    slots[en] = [
+                        pool_key(vocab.pick(idx, n, cn, prefer=prefer), n)
+                        for n in names(rec, cn, required=False)
+                    ]
+            if "移动" in cls_sect:
+                mv_names = names(rec, "移动", required=False)
+                slots["move"] = mv_names
+                for mn in mv_names:
+                    if mn in mv:
+                        used_moves[mn] = mv[mn]
+            if "异域武器" in wpn_sect:
+                ex_g, ex_p = exotic_gun(rec)
+                gk = pool_key(vocab.pick(idx, ex_g, "异域武器", prefer=prefer), ex_g)
+                pk = [
+                    pool_key(vocab.pick(idx, p, ex_perk_slot(p), prefer=prefer), p)
+                    for p in ex_p
+                ]
+                slots["exGun"] = [gk, pk] if pk else [gk]
+            if "传说武器" in wpn_sect:
+                g_list = []
+                for g in guns(rec):
+                    gk = pool_key(
+                        vocab.pick(idx, g["名字"], "传说武器", prefer=prefer), g["名字"]
+                    )
+                    pk = [
+                        pool_key(vocab.pick(idx, p, "Perk", prefer=prefer), p)
+                        for p in g["词条"]
+                    ]
+                    g_list.append([gk, pk] if pk else [gk])
+                slots["guns"] = g_list
+            if "异域护甲" in arm_sect:
+                slots["exArmor"] = [
+                    pool_key(vocab.pick(idx, n, "异域护甲", prefer=prefer), n)
+                    for n in exotic_armor(rec)
+                ]
+            if "套装" in arm_sect:
+                s_list = []
+                for x in arm_sect["套装"]:
+                    raw_s = migrate.show(x)
+                    cnt = x["件数"]
+                    s_list.append(
+                        [
+                            pool_key(
+                                vocab.pick(idx, raw_s, "套装", kind=cnt, prefer=""), raw_s
+                            ),
+                            cnt,
+                        ]
+                    )
+                slots["sets"] = s_list
+            parts_map = {}
+            for part in PARTS:
+                if part in arm_sect:
+                    parts_map[part] = [
+                        pool_key(
+                            vocab.pick(idx, n, "护甲模组", prefer=prefer, kind=part), n
+                        )
+                        for n in names(rec, part, required=False)
+                    ]
+            if parts_map:
+                slots["parts"] = parts_map
+            if "神器" in art_sect:
+                art_name = meta(rec, "神器", required=False)
+                slots["art"] = art_name
+                norm_art = items.norm(art_name)
+                if norm_art in arts_raw:
+                    used_arts[art_name] = arts_raw[norm_art]
+                if "模组" in art_sect:
+                    slots["artMods"] = [
+                        pool_key(
+                            vocab.pick(idx, n, "神器", prefer=prefer, kind=art_name), n
+                        )
+                        for n in names(rec, "模组", required=False)
+                    ]
+
+            mem = {
+                "t": must_title(rec, "配装源稿必须有「标题」"),
+                "cls": who,
+                "clsKey": cls_k,
+                "br": branch,
+                "core": core_k,
+                "slots": slots,
+                "dim": dim.loadout(rec, url),
+            }
+            if core_name != core_e["name"]:
+                mem["coreName"] = core_name
+            mtags = tags_of(rec, scenes)
+            if mtags:
+                mem["tag"] = mtags
+            if "描述" in rec:
+                desc_raw = rec["描述"]
+                if desc_raw:
+                    mem["descHtml"] = inline(desc_raw, rich=True)
+                mem["descMd"] = uncolor(desc_raw)
+            if "六维" in stat_sect:
+                s_parts = [x.strip() for x in stat_sect["六维"].split("｜")]
+                mem["stats"] = [
+                    cell[len(want) :].strip() for want, cell in zip(STATS, s_parts)
+                ]
+            if "注解" in sects:
+                n_raw = sects["注解"]
+                if n_raw.strip():
+                    mem["notesHtml"] = "\n".join(prose(n_raw.strip()))
+                mem["notesMd"] = uncolor(n_raw)
+            empty_sects = [
+                sn for sn, sv in sects.items() if isinstance(sv, dict) and not sv
+            ]
+            if empty_sects:
+                mem["emptySects"] = empty_sects
+            skipped = dim.skipped_mods(rec)
+            if skipped:
+                mem["skippedMods"] = skipped
+            return mem
+
+        builds_map = {}
+        for m in items_in:
+            md = m["md"]
+            slug = m["slug"]
+            head, members = split_set(md)
+            scenes = scene_of(head)
+            base_url = page_url(season, slug)
+            foot_note = meta(head, "页脚", required=False)
+            if members:
+                _, cores, _, roles = set_facts(idx, head, members)
+                entry = {
+                    "t": must_title(head, "合集源稿里必须有「标题」"),
+                    "u": meta(head, "更新"),
+                    "by": _parse_by(head),
+                    "sc": scenes,
+                    "tr": tier_of(head),
+                    "set": len(members),
+                    "cores": [pool_key(c, c["name"]) for c in cores],
+                    "members": [
+                        pack_member(mem, "%s#set-%d" % (base_url, i), scenes)
+                        for i, mem in enumerate(members, 1)
+                    ],
+                }
+                if roles:
+                    entry["tag"] = roles
+                h_desc = meta(head, "描述", required=False)
+                if h_desc:
+                    entry["descHtml"] = inline(h_desc, rich=True)
+                h_verdict = section_of(head, "审核意见")
+                if h_verdict:
+                    entry["verdictHtml"] = "\n".join(prose(h_verdict))
+                h_intro = section_of(head, "合集介绍")
+                if h_intro:
+                    entry["introHtml"] = "\n".join(prose(h_intro))
+            else:
+                entry = {
+                    "u": meta(md, "更新"),
+                    "by": _parse_by(md),
+                    "sc": scenes,
+                    "tr": tier_of(md),
+                    "set": 0,
+                    "members": [pack_member(md, base_url, scenes)],
+                }
+                sects = md.get("节") or {}
+                if "审核意见" in sects:
+                    v_raw = sects["审核意见"]
+                    if v_raw.strip():
+                        entry["verdictHtml"] = "\n".join(prose(v_raw.strip()))
+                    entry["verdictMd"] = uncolor(v_raw)
+            if foot_note:
+                entry["foot"] = foot_note
+            builds_map[slug] = entry
+
+        payload = {
+            "season": season,
+            "seasonCn": name_cn,
+            "seasonDir": dirname,
+            "pool": pool,
+            "clsPool": cls_pool,
+            "elemPool": elem_pool,
+            "moves": used_moves,
+            "arts": used_arts,
+            "builds": builds_map,
+        }
+        gz_path = os.path.join(out_dir, "%s.json.gz" % season)
+        ver, gz_len = write_gz(gz_path, payload)
+        full = {"ver": ver, **payload}
+        raw_json = json.dumps(
+            full, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+        )
+        with open(
+            os.path.join(out_dir, "%s.js" % season), "w", encoding="utf-8"
+        ) as f:
+            f.write("window.starsideShard_%s = %s;\n" % (season, raw_json))
+        shard_keys = {
+            "%s\t%s\t%s" % (e[1], e[0], e[7])
+            for e in pool.values()
+            if e[7] is not None
+        }
+        lost = [k.replace("\t", " / ") for k in sorted(shard_keys) if k not in descs]
+        if lost:
+            die(
+                "builds/shards/%s.json.gz 有 %d 格的悬停说明不在说明表里：%s"
+                % (season, len(lost), "、".join(lost[:6]))
+            )
+        all_live_keys |= shard_keys
+        vers[season] = ver
+        print(
+            "builds/shards/%s.json.gz —— %.1f KB（ver=%s，%d 套配装，pool %d 项）"
+            % (season, gz_len / 1024, ver, len(builds_map), len(pool))
+        )
+    return vers, all_live_keys
 
 
-def card_tags(scenes, tags):
-    roles, sc = [], ['<i class="sc">%s</i>' % t for t in scenes]
-    for t in tags:
-        rk = "dps" if "输出" in t else ("mech" if "机制" in t else "util")
-        roles.append('<i class="role" data-rk="%s">%s</i>' % (rk, t))
-    return '<span class="tags">%s%s</span>' % ("".join(roles), "".join(sc))
+def render_view(stamp, shard_vers, live_ver=""):
+    """统一配装详情薄壳：site/builds/view/index.html。
+
+    <main> 后紧邻 3 行同步内联脚本按 ?id=s29/<slug> 立即挂接 data-src/data-kind/data-url，
+    确保 shell.EDIT 与 admin/edit.js 无需任何修改即可识别就地编辑目标。
+    """
+    seasons_map = {sn: dn for dn, sn, _ in season_dirs()}
+    seasons_js = json.dumps(seasons_map, ensure_ascii=False, separators=(",", ":"))
+    shards_attr = escape(
+        json.dumps(shard_vers, ensure_ascii=False, separators=(",", ":")), quote=True
+    )
+    seasons_attr = escape(seasons_js, quote=True)
+    sync_boot = (
+        "<script>(function(){\n"
+        'var S=%s,m=document.getElementById("build-view"),p=(new URLSearchParams(location.search).get("id")||"").split("/");\n'
+        'if(m&&p.length===2&&Object.prototype.hasOwnProperty.call(S,p[0])&&/^[a-z0-9][a-z0-9-]*$/.test(p[1])){m.dataset.src="builds/"+S[p[0]]+"/"+p[1];m.dataset.kind="build";m.dataset.url="/builds/"+p[0]+"/"+p[1]+"/index.html"}\n'
+        "})()</script>" % seasons_js
+    )
+    o = [
+        shell.head(
+            "配装详情 · %s · Starside" % SITE_SECTION,
+            INDEX_DESC,
+            app_js=False,
+            up=2,
+            sheets=["../style.css"],
+        ),
+        shell.nav(
+            "配装详情",
+            up=2,
+            parent=[SITE_SECTION],
+            parent_href="../index.html",
+        ),
+        '<main id="build-view" data-shards="%s" data-seasons="%s">'
+        '<noscript><p class="empty">配装详情需启用 JavaScript 运行。</p></noscript>'
+        "</main>" % (shards_attr, seasons_attr),
+        sync_boot,
+        "",
+        shell.foot(stamp, ""),
+    ]
+    out = finish(
+        o,
+        [
+            "../boot.js",
+            ("../tip.js", ' data-live="%s"' % live_ver),
+            "../set.js",
+            ("../likes.js", ' data-api="%s"' % shell.API),
+            "../render.js",
+        ],
+    )
+    outdir = os.path.join(shell.SITE, OUT_DIR, "view")
+    os.makedirs(outdir, exist_ok=True)
+    shell.emit(outdir, out, "配装详情")
 
 
-def card(m, href, up, sets):
-    """索引页的一张卡。两页共用。"""
-    prefix = "../" * up
-    more = (
-        '<span class="set-more">+%d 套</span>' % (m["set"] - 3)
-        if sets and m["set"] > 3 and m["class"] == MIXED
-        else (
-            '<span class="set-more">+%d 套阶段</span>' % (m["set"] - 3)
-            if sets and m["set"] > 3
-            else ""
+def render_catalog(idx, made):
+    """写出 site/builds/catalog.json.gz（含本地 .js 兜底）与构建中间态 data/index/builds-catalog.json。"""
+    live = [m for m in made if m["season"] == SEASON]
+    live.sort(
+        key=lambda m: (
+            TIERS.index(m["tier"]),
+            tuple(-int(x) for x in m["stamp"].split(".")),
+            m["slug"],
         )
     )
-    say = (
-        '<p title="%s">%s</p>' % (escape(m["desc"], quote=True), m["desc"])
-        if m["desc"]
-        else ""
-    ) + (
-        '<span class="verdict" title="%s"><b>审核意见</b>%s</span>'
-        % (escape(m["verdict"], quote=True), m["verdict"])
-        if m["verdict"]
-        else ""
+    icons_list = []
+    icon_at = {}
+
+    def icon_id(path):
+        if not path:
+            return -1
+        norm = os.path.normpath(path).replace("\\", "/")
+        if norm not in icon_at:
+            icon_at[norm] = len(icons_list)
+            icons_list.append(norm)
+        return icon_at[norm]
+
+    present = {m["class"] for m in live}
+    need_cls = CLASSES if MIXED in present else tuple(c for c in CLASSES if c in present)
+    cls_icons = {
+        c: icon_id(vocab.pick(idx, c, "职业", kind="分节")["icon"]) for c in need_cls
+    }
+    seasons = {sn: dn for dn, sn, _ in season_dirs()}
+    builds_list = []
+    by_key = {}
+    for b_idx, m in enumerate(live):
+        builds_list.append(
+            {
+                "id": "%s/%s" % (m["season"], m["slug"]),
+                "s": m["season"],
+                "slug": m["slug"],
+                "t": m["t"],
+                "u": m["stamp"],
+                "by": m["authors"],
+                "cls": m["class"],
+                "br": m["branch_cn"],
+                "sc": m["scene"],
+                "tr": m["tier"],
+                "tag": m["tags"],
+                "set": m["set"],
+                "d": m["desc"],
+                "v": m["verdict"] or None,
+                "core": [icon_id(p) for p in m["core_icons"] if p],
+                "strip": [
+                    [icon_id(ic), nm, tok, cls]
+                    for ic, nm, tok, cls in m["strip_data"]
+                ],
+                "st": [
+                    [br_slug, icon_id(ic), mt, badge, gear]
+                    for br_slug, ic, mt, badge, gear in m["stages_data"]
+                ],
+                "q": m["gear"],
+            }
+        )
+        for k in m["item_keys"]:
+            by_key.setdefault(k, []).append(b_idx)
+
+    payload = {
+        "season": SEASON,
+        "seasons": seasons,
+        "scenes": list(SCENES),
+        "classes": list(CLASSES),
+        "clsIcons": cls_icons,
+        "icons": icons_list,
+        "builds": builds_list,
+        "byKey": by_key,
+    }
+    out_dir = os.path.join(shell.SITE, OUT_DIR)
+    os.makedirs(out_dir, exist_ok=True)
+    ver, _ = write_gz(os.path.join(out_dir, "catalog.json.gz"), payload)
+    full = {"ver": ver, **payload}
+    raw_json = json.dumps(
+        full, ensure_ascii=False, separators=(",", ":"), sort_keys=True
     )
-    return [
-        '<li class="b-%s" data-branch="%s" data-scene="%s" data-cls="%s"'
-        ' data-tier="%s" data-by="%s"%s%s>'
-        % (
-            m["branch"],
-            m["branch_cn"],
-            TAB.join(m["scene"]),
-            m["class"],
-            m["tier"],
-            TAB.join(m["authors"]),
-            ' data-tag="%s"' % TAB.join(m["tags"]) if m["tags"] else "",
-            ' data-q="%s"' % TAB.join(escape(x, quote=True) for x in m["gear"])
-            if m.get("gear")
-            else "",
-        ),
-        '<a class="entry" href="%s">' % (href % (m["season"], m["slug"])),
-        core_node(m["core"], prefix),
-        '<div class="entry-body">',
-        '<div class="card-top">',
-        '<span class="n-sets">%d 套</span>' % m["set"] if sets else "",
-        "<h3>%s</h3>" % m["t"],
-        '<span class="entry-foot">%s'
-        '<span class="entry-stamp">更新 %s</span>%s</span>'
-        % (more, m["stamp"], like_box(m["season"], m["slug"], button=False)),
-        "</div>",
-        '<div class="id-ribbon">'
-        '<span class="id-cls">%s<b>%s</b><span class="id-sep">·</span>'
-        '<em class="%s">%s</em></span>'
-        '<span class="id-dot" aria-hidden="true"></span>'
-        "%s"
-        '<span class="id-dot" aria-hidden="true"></span>'
-        '<span class="id-tier" data-t="%s">%s</span>'
-        "%s</div>"
-        % (
-            m["cls_ic"].replace(UP, prefix),
-            m["class"],
-            ELEMENT_TOKEN[m["branch_cn"]],
-            m["branch_cn"],
-            m["by"],
-            m["tier"],
-            m["tier"],
-            card_tags(m["scene"], m["tags"]),
-        ),
-        '<div class="say">%s</div>' % say if say else "",
-        m["preview"].replace(UP, prefix),
-        "</div>",
-        "</a>",
-        "</li>",
-    ]
+    with open(os.path.join(out_dir, "catalog.js"), "w", encoding="utf-8") as f:
+        f.write("window.starsideCatalog = %s;\n" % raw_json)
+    idx_dir = os.path.join(shell.ROOT, "data", "index")
+    os.makedirs(idx_dir, exist_ok=True)
+    with open(
+        os.path.join(idx_dir, "builds-catalog.json"), "w", encoding="utf-8"
+    ) as f:
+        f.write(raw_json + "\n")
+    return ver
 
 
 def stamp_key(s):
@@ -1877,39 +1461,11 @@ def facet_icons(idx, live, up, sets):
     )
 
 
-def render_index(idx, made, sets=False):
-    """配装的两张索引页，同一份实现：
+def render_index(idx, made, sets=False, catalog_ver=""):
+    """配装的两张索引页薄壳：builds/index.html 与 builds/sets/index.html。
 
-        builds/index.html       单套配装
-        builds/sets/index.html  合集
-
-    两页逐层同形，只差 data-noun 一个字，所以不分家。
-
-    **场景分大节**，节内 meta 在前、再按更新时间降序。分节跟着主轴走：场景是读者
-    第一个要拿的主意，页面的分块就该是同一刀。八十几张卡不分节就是一面卡墙——默认
-    视图一个地标都没有，读者只能靠工具条，而工具条一旦出问题整页就读不成了。
-
-    **一节一个场景**，多场景的配装（SCENES 只放行 raid、地牢 这一个组合）落在它
-    第一个场景那一节。所以默认视图里 raid 那一节就是 raid + raid·地牢，没有第三节。
-    选定「地牢」时由 app.js 把这批搬到地牢那一节去，选回「全部」再搬回来。
-    **搬的是卡不是复制**：DOM 里每张卡始终只有一份，点赞、计数与截图都只算一次。
-
-    **合并落在职业小节这一层**，所以点 raid 之后仍只有一组「猎人/泰坦/术士」。
-    每个场景节的小节按「这个场景下所有配装」的职业集合出，不只按本节现有的那些
-    ——搬过来的卡要有落点。空出来的那张网格不显形，它的小标题由 app.js 收起。
-
-    # 强度已显示在身份带（.id-tier）与头像框（builds/style.css）上。
-
-    **五个维度全部写成卡片上的 data 属性**：app.js 那边因此只剩一个通用提取器，
-    不需要认识这一页长什么样。
-
-    **职业、场景与强度渲染到页面里，各占一排居中的素字开关。**这三维是读者一进来
-    就要拿的主意，摊开比收起来更好认。分支、标签是低频检索，收进同一块面板
-    （声明里的 :tuck），一枚触发器钉在主轴的左缘。四个空容器都由这里给，
-    app.js 见了就往里填——放哪由页面说了算，app.js 不认识任何一维的名字。
-
-    **卡片是横式的，一排两张**（形状见 builds/style.css）。左为核心图，右为标题、
-    身份带、一句话简介／审核意见与底部装备条（合集为三行阶段切装时间轴）。
+    卡片数据与分节网格由 boot.js → catalog.json.gz → card.js 在客户端渲染，
+    渲染完毕后再动态加载 assets/app.js 与挂载 likes.js。
     """
     live = [m for m in made if m["season"] == SEASON and bool(m["set"]) == sets]
     if not live:
@@ -1920,8 +1476,6 @@ def render_index(idx, made, sets=False):
     stamp = max((m["stamp"] for m in live), key=stamp_key)
     name = SETS_SECTION if sets else SITE_SECTION
     up = 2 if sets else 1
-    # 合集页在 builds/sets/ 下，卡片要多退一层才回得到 builds/<赛季>/。
-    href = "../%s/%s/index.html" if sets else "%s/%s/index.html"
     n_solo = sum(1 for m in made if m["season"] == SEASON and not m["set"])
     n_sets = sum(1 for m in made if m["season"] == SEASON and m["set"])
     nav_cards = []
@@ -1963,14 +1517,15 @@ def render_index(idx, made, sets=False):
     )
     cls_icons, elem_icons = facet_icons(idx, live, up, sets)
     has_aegis = any("Aegis" in m["authors"] for m in live)
+    bp = "../" if sets else ""
     o = [
         shell.head(
             "%s · Starside" % name,
             SETS_DESC if sets else INDEX_DESC,
-            app_js=True,
+            app_js=False,
             up=up,
             sky=True,
-            sheets=["../style.css"] if sets else None,
+            sheets=["../style.css", "../card.css"] if sets else ["style.css", "card.css"],
         ),
         shell.nav(
             name,
@@ -1979,7 +1534,6 @@ def render_index(idx, made, sets=False):
             parent_href="../index.html",
         ),
         shell.page_head(name, aside=aside),
-        # 两层原生发丝控台：上行通栏搜索 + 左缘灯条开关，下行五维互斥全明面铺开，选中以底轨小星芒标示。
         '<div class="facet-block">',
         '<div class="facet-top">',
         '<div class="facet-search-box">',
@@ -2018,62 +1572,21 @@ def render_index(idx, made, sets=False):
         '<nav class="facet-bar" data-facet="强度" data-no-all data-no-label aria-label="强度"></nav>',
         "</div>",
         "</div>",
-        "<main>",
-    ]
-    # 节内先按强度（TIERS 的顺序即 meta、强力、创意），同档再按更新时间降序。
-    # stamp 是 YYYY.M.D，段位宽不定，按字符串排会把 2026.9.9 排到 2026.10.1
-    # 前面，拆成整数元组再比。
-    live.sort(
-        key=lambda m: (
-            TIERS.index(m["tier"]),
-            tuple(-int(x) for x in m["stamp"].split(".")),
-        )
-    )
-    # 大节即场景的取值组合。顺序按 SCENES，同一个首场景下单值在前、组合在后，
-    # 于是 raid 与 raid·地牢 相邻。**不硬编码那个组合**：CO_SCENES 改了自动跟着改。
-    n = 0
-    for top in SCENES:
-        # 多场景的配装归它第一个场景那一节，每张卡只出现一次。
-        pool = [m for m in live if m["scene"][0] == top]
-        if not pool:
-            continue
-        n += 1
-        # data-scene 上写这一节的场景取值：app.js 按它判断该并进谁。判据现取，
-        # 不在前端再写一份场景表。
-        # 标题写这一节里**实际出现过的场景**的并集：突袭那一节装着「只打突袭」与
-        # 「突袭、地牢通用」两种，只写「突袭」会让读者以为通用的那批不在这儿。
-        # 并集现取，不硬编码——CO_SCENES 改了自动跟着改；地牢那一节只有单值的
-        # 配装，并集就还是「地牢」。
-        shown = [x for x in SCENES if any(x in m["scene"] for m in pool)]
-        o += [
-            '<section class="block" id="sec-%d" data-scene="%s">' % (n, top),
-            '<h2 class="sect-label">%s</h2>' % " &amp; ".join(shown),
-        ]
-        # 小节按「这个场景下所有配装」的职业集合出，不只按 pool：选定这个场景时
-        # app.js 会把别节里也属于它的那批搬进来（raid·地牢 → 地牢），要有落点。
-        kin = [m for m in live if top in m["scene"]]
-        for cls in CLASSES + (MIXED,):
-            if not any(m["class"] == cls for m in kin):
-                continue
-            o += [
-                '<h3 class="sub-label">%s</h3>' % cls,
-                '<ul class="entries" data-cls="%s">' % cls,
-            ]
-            for m in pool:
-                if m["class"] == cls:
-                    o += card(m, href, up, sets)
-            o += ["</ul>"]
-        o += ["</section>", ""]
-    o += [""]
-    o += [
-        "</main>",
+        '<main data-catalog-ver="%s" data-sets="%d" data-up="%d">'
+        '<section id="builds-list" aria-label="%s">'
+        '<noscript><p class="empty">%s需启用 JavaScript 运行。</p></noscript>'
+        "</section></main>" % (catalog_ver, 1 if sets else 0, up, name, name),
         "",
-        LIKE_JS,
         shell.foot(stamp, "，配装由推荐人提供，随赛季更新。"),
     ]
-    out = "\n".join(x for x in o if x != "") + "\n"
-    # **自己建目录**：合集索引页只在有合集时才出，站上从零变一时那个目录还不在，
-    # 而 shell.emit() 只管写文件——撞上的是一句 FileNotFoundError。
+    out = finish(
+        o,
+        [
+            (bp + "boot.js", ""),
+            (bp + "card.js", ""),
+            (bp + "likes.js", ' data-api="%s"' % shell.API),
+        ],
+    )
     outdir = (
         os.path.join(shell.SITE, OUT_DIR, "sets")
         if sets
@@ -2156,6 +1669,22 @@ def wearable_armor(idx):
     return out
 
 
+def write_gz(path, payload):
+    """写出确定性 .json.gz（compresslevel=9, mtime=0），返回 (10 位内容哈希 ver, 字节数)。"""
+    seed = json.dumps(
+        payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+    ).encode("utf-8")
+    ver = hashlib.md5(seed).hexdigest()[:10]
+    full = {"ver": ver, **payload}
+    raw = json.dumps(
+        full, ensure_ascii=False, separators=(",", ":"), sort_keys=True
+    ).encode("utf-8")
+    blob = gzip.compress(raw, compresslevel=9, mtime=0)
+    with open(path, "wb") as f:
+        f.write(blob)
+    return ver, len(blob)
+
+
 def render_vocab(idx):
     """builds/vocab.js：填表页的词表。
 
@@ -2219,17 +1748,26 @@ def render_vocab(idx):
         owner[("__%s__" % kind,)] = kind
         slots[kind] = kind
     rows = []
+    lists_obj = {}
     perk_at = {}
     for key, slot in owner.items():
         cells = []
+        parsed_rows = []
         for i, cols in enumerate(sorted(by_slot.get(slot, ()))):
             cols = list(cols)
             while cols and cols[-1] == "":
                 cols.pop()
+            parsed_rows.append(cols)
             cells.append(json.dumps(cols, ensure_ascii=False))
             if slot == "Perk":
                 perk_at[cols[0]] = i
+        lists_obj[slot] = parsed_rows
         rows.append("%s:[%s]" % (json.dumps(slot, ensure_ascii=False), ",".join(cells)))
+    perks_obj = weapon_perks(idx, perk_at)
+    spirits_obj = spirit_columns(idx)
+    exotic_cols_obj = exotic_columns(idx)
+    buckets_obj = weapon_buckets(idx)
+    dim_obj = dim_lookup(by_slot)
     # **分节括注的切分符号是契约**：由 vocab.KIND_TAIL 一处定义并发给前端。
     body = (
         "window.starsideVocab = {\nsep: %s,\nlists: {\n%s\n},\nslots: %s,"
@@ -2238,20 +1776,41 @@ def render_vocab(idx):
             json.dumps(vocab.KIND_TAIL, ensure_ascii=False),
             ",\n".join(rows),
             json.dumps(slots, ensure_ascii=False),
-            json.dumps(weapon_perks(idx, perk_at), ensure_ascii=False, sort_keys=True),
-            json.dumps(spirit_columns(idx), ensure_ascii=False, sort_keys=True),
-            json.dumps(exotic_columns(idx), ensure_ascii=False, sort_keys=True),
-            json.dumps(weapon_buckets(idx), ensure_ascii=False, sort_keys=True),
-            json.dumps(dim_lookup(by_slot), ensure_ascii=False, sort_keys=True),
+            json.dumps(perks_obj, ensure_ascii=False, sort_keys=True),
+            json.dumps(spirits_obj, ensure_ascii=False, sort_keys=True),
+            json.dumps(exotic_cols_obj, ensure_ascii=False, sort_keys=True),
+            json.dumps(buckets_obj, ensure_ascii=False, sort_keys=True),
+            json.dumps(dim_obj, ensure_ascii=False, sort_keys=True),
         )
     )
     path = os.path.join(shell.SITE, OUT_DIR, "vocab.js")
     with open(path, "w", encoding="utf-8") as f:
         f.write(body)
-    print(
-        "builds/vocab.js —— %.1f KB，%d 个槽位共 %d 份列表"
-        % (len(body.encode()) / 1024, len(slots), len(owner))
+    gz_path = os.path.join(shell.SITE, OUT_DIR, "vocab.json.gz")
+    vocab_ver, gz_len = write_gz(
+        gz_path,
+        {
+            "sep": vocab.KIND_TAIL,
+            "lists": lists_obj,
+            "slots": slots,
+            "perks": perks_obj,
+            "spirits": spirits_obj,
+            "exoticCols": exotic_cols_obj,
+            "buckets": buckets_obj,
+            "dim": dim_obj,
+        },
     )
+    print(
+        "builds/vocab.js —— %.1f KB（vocab.json.gz %.1f KB，ver=%s），%d 个槽位共 %d 份列表"
+        % (
+            len(body.encode()) / 1024,
+            gz_len / 1024,
+            vocab_ver,
+            len(slots),
+            len(owner),
+        )
+    )
+    return vocab_ver
 
 
 def dim_lookup(by_slot):
@@ -2506,33 +2065,34 @@ def desc_js(table):
     return "window.starsideDesc = {\n%s\n};\n" % ",\n".join(rows)
 
 
-def render_desc(table):
-    """builds/desc.js：填表页的候选可能是词表里的任何一条，所以它拿整张表。"""
+def render_desc(table, live_keys):
+    """builds/desc.js（兜底）+ builds/desc-live.json.gz / builds/desc-form.json.gz（两份键严格互斥）。"""
     body = desc_js(table)
     path = os.path.join(shell.SITE, OUT_DIR, "desc.js")
     with open(path, "w", encoding="utf-8") as f:
         f.write(body)
-    print(
-        "builds/desc.js —— %.1f KB，%d 条说明" % (len(body.encode()) / 1024, len(table))
+    live_table = {k: table[k] for k in sorted(live_keys) if k in table}
+    form_table = {k: v for k, v in sorted(table.items()) if k not in live_keys}
+    live_ver, live_gz = write_gz(
+        os.path.join(shell.SITE, OUT_DIR, "desc-live.json.gz"),
+        {"d": live_table},
     )
-
-
-def page_desc(outdir, out, table):
-    """详情页自己那份说明，与 index.html 同目录：只收这一页格子上 data-d 用到的
-    那几十条。整份 desc.js 两兆，一页平均只用得到其中二十来 KB；站上的文件不压缩，
-    两兆在 1.6 Mbps 下要十三秒。
-
-    键从产出里现取，与 tip.js 读的是同一个属性。查不到的键当场中止：那一格悬停
-    会一直停在「载入中」，页面上看不出是漏了。"""
-    keys = sorted({unescape(k) for k in re.findall(r' data-d="([^"]*)"', out)})
-    lost = [k.replace("\t", " / ") for k in keys if k not in table]
-    if lost:
-        die(
-            "%s 有 %d 格的悬停说明不在说明表里：%s"
-            % (os.path.relpath(outdir, shell.SITE), len(lost), "、".join(lost[:6]))
+    form_ver, form_gz = write_gz(
+        os.path.join(shell.SITE, OUT_DIR, "desc-form.json.gz"),
+        {"d": form_table},
+    )
+    print(
+        "builds/desc.js —— %.1f KB，%d 条说明（desc-live.json.gz %.1f KB/%d 条，desc-form.json.gz %.1f KB/%d 条）"
+        % (
+            len(body.encode()) / 1024,
+            len(table),
+            live_gz / 1024,
+            len(live_table),
+            form_gz / 1024,
+            len(form_table),
         )
-    with open(os.path.join(outdir, PAGE_DESC), "w", encoding="utf-8") as f:
-        f.write(desc_js({k: table[k] for k in keys}))
+    )
+    return live_ver, form_ver
 
 
 def slot_cell(
@@ -2934,7 +2494,7 @@ VERDICT_BOX = (
 )
 
 
-def render_new(stamp, name_cn, sets=False):
+def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver=""):
     """填表页。sets 为真时出 builds/new/set/，否则出 builds/new/。
 
     产出的是**与详情页同构的空槽版面**——同一套 group()/row()/glyph()，同一批
@@ -3027,18 +2587,18 @@ def render_new(stamp, name_cn, sets=False):
         o += ["</div>", ""]  # 收 .set-wrap
     o += ["</main>", "", shell.foot(stamp, "，候选条目与站内资料共用词表。")]
     o = [x for x in o if x != ""]
-    # vocab.js 与 tip.js 在 builds/ 下，form.js 在 builds/new/ 下——
-    # 两处深浅差一层，前缀因此各算各的。form.js 读源稿形状走 builds/source.js、
-    # 判读着色标记走 admin/dialect.js，两份都排在它前面。
+    # boot.js 与 tip.js 在 builds/ 下，form.js 在 builds/new/ 下——
+    # 两处深浅差一层，前缀因此各算各的。form.js 经 boot.js 异步拉 vocab.json.gz，
+    # 读源稿形状走 builds/source.js、判读着色标记走 admin/dialect.js，两份都排在它前面。
     back = "../" * (up - 1)
     out = finish(
         o,
         [
-            back + "vocab.js",
-            back + "tip.js",
+            back + "boot.js",
+            (back + "tip.js", ' data-live="%s" data-form="%s"' % (live_ver, form_ver)),
             back + "source.js",
             "../" * up + "admin/dialect.js",
-            "../" * (up - 2) + "form.js",
+            ("../" * (up - 2) + "form.js", ' data-vocab="%s"' % vocab_ver),
         ],
     )
     outdir = (
@@ -3048,58 +2608,6 @@ def render_new(stamp, name_cn, sets=False):
     )
     os.makedirs(outdir, exist_ok=True)
     shell.emit(outdir, out, name)
-
-
-def check(out, slug):
-    """结构闸门。正文没有可比的连续文本（全是查表补出来的图标与链接），
-    所以这里查的是「该有的段都在、标记都转干净了」。
-
-    另加一条着色闸门，只管人写的那几段散文（描述、注解与审核意见）：槽位那些名字由查表
-    着色，不归源稿管；散文的元素机制用 items.MECH 减去 items.LOOSE 检查，
-    语义有歧义的词由作者写显式标记。"""
-    prose = (
-        re.findall(r'<p class="desc">(.*?)</p>', out, re.S)
-        # 按分节标题认，不按 sec-N：编号跟着分节增减挪位，
-        # 挪错了这一条静默不查任何东西。
-        + re.findall(r'<h2 class="sect-label">注解</h2>(.*?)</section>', out, re.S)
-        # 合集介绍与注解同为作者写的散文，一样归源稿管。漏了它，
-        # 合集正文里的术语裸着也过得去——配装源稿不进 G3 正查。
-        + re.findall(r'<h2 class="sect-label">合集介绍</h2>(.*?)</section>', out, re.S)
-        # 审核意见也是人写的散文，与描述、注解同一条：术语裸着就是漏了。
-        + re.findall(r'<aside class="verdict">(.*?)</aside>', out, re.S)
-    )
-    naked = items.naked_text(prose)
-    # 判据走 items.hits_in，与 --builds 那一趟自动着色同一条：裸子串判断认不得
-    # GUARD，「治愈裂痕」里的「治愈」自动着色照 GUARD 跳过、这里照子串报错，
-    # 撞上的源稿怎么改都过不去。
-    names = items.Names(w for w in items.MECH if w not in items.LOOSE)
-    left = sorted(
-        {w for _, _, w in items.hits_in(naked, items.MECH, names, keys=False)}
-    )
-    if left:
-        die(
-            "%s 的描述或注解里这些术语没着色：%s\n"
-            "  写成 {token|词}，token 见 items.py 的 MECH" % (slug, "、".join(left))
-        )
-    for want in ("<h1>", 'class="build-head"', 'class="stats"'):
-        if want not in out:
-            die("%s 的产出里缺 %s" % (slug, want))
-    if "{" in out[out.index("<main") : out.index("</main>")]:
-        die("%s 有没转换的着色标记" % slug)
-    # 面板的 --n 同时是格子列数与行内份额，缺了它整行会塌成等宽，眼睛查不出来。
-    if out.count('<div class="slot"') != out.count('<div class="slot" style="--n:'):
-        die("%s 有面板没写 --n" % slug)
-    # 截图按钮一套配装一枚，且 data-shot 指得着自己那一块。合集里 N 套就该有 N 枚：
-    # 少一枚是某一套截不了，而页面照常渲染，眼睛查不出来。
-    want = out.count('<section class="set-one') or 1
-    got = out.count("data-shot=")
-    if got != want:
-        die("%s 有 %d 套配装却有 %d 枚截图按钮" % (slug, want, got))
-    for pick in re.findall(r'data-shot="([^"]+)"', out):
-        if pick == "main" and "<main" not in out:
-            die("%s 的截图按钮指向 main，页面里却没有" % slug)
-        if pick == ".set-one" and 'class="set-one' not in out:
-            die("%s 的截图按钮指向 .set-one，页面里却没有" % slug)
 
 
 def sync_home(counts):
@@ -3136,43 +2644,6 @@ def sync_home(counts):
         f.write(home)
 
 
-def prune_details(expected):
-    """只清理无源稿的标准详情页（index.html 与它那份 PAGE_DESC），保留目录、
-    未知资产与所有符号链接。"""
-    root = os.path.join(shell.SITE, OUT_DIR)
-    if os.path.islink(root):
-        return
-    with os.scandir(root) as seasons:
-        for season in seasons:
-            if not re.fullmatch(r"s[0-9]+", season.name) or not season.is_dir(
-                follow_symlinks=False
-            ):
-                continue
-            with os.scandir(season.path) as details:
-                for detail in details:
-                    if not re.fullmatch(
-                        r"[a-z0-9][a-z0-9-]*", detail.name
-                    ) or not detail.is_dir(follow_symlinks=False):
-                        continue
-                    rel = "%s/%s/%s/index.html" % (OUT_DIR, season.name, detail.name)
-                    if rel in expected:
-                        continue
-                    with os.scandir(detail.path) as files:
-                        for page in files:
-                            if page.name in ("index.html", PAGE_DESC) and page.is_file(
-                                follow_symlinks=False
-                            ):
-                                os.remove(page.path)
-                                print(
-                                    "清除无源稿配装页：%s/%s/%s/%s"
-                                    % (OUT_DIR, season.name, detail.name, page.name)
-                                )
-                    with os.scandir(detail.path) as rem:
-                        empty = not any(rem)
-                    if empty:
-                        os.rmdir(detail.path)
-
-
 def main():
     if len(sys.argv) > 2:
         die(__doc__)
@@ -3186,30 +2657,52 @@ def main():
     EX_IDX = idx
     vocab.check_landing(idx)  # 链接落地不许滤成空页
     descs = desc_table(idx)
+    mv = {n: os.path.normpath(p).replace("\\", "/") for n, p in extra("移动").items()}
+    arts_raw = {
+        items.norm(n): os.path.normpath(p).replace("\\", "/")
+        for n, p in extra("神器本体").items()
+    }
     made = []
-    for dirname, season, name_cn in season_dirs():
+    for dirname, season, _ in season_dirs():
         for f in sorted(os.listdir(os.path.join(SRC_DIR, dirname))):
             if not f.endswith(".json") or (only and f[:-5] != only):
                 continue
-            made.append(build(idx, descs, dirname, season, name_cn, f[:-5]))
+            made.append(build(idx, descs, mv, arts_raw, dirname, season, f[:-5]))
     if not made:
         die("没有配装源稿可生成" + ("：找不到 %s.json" % only if only else ""))
     if not only:
-        render_index(idx, made)
+        catalog_ver = render_catalog(idx, made)
+        render_index(idx, made, catalog_ver=catalog_ver)
         # 没有合集就不出那一页：出一张空索引不如不出。shell.pages() 用同一条
         # 判据，两处因此不会一个出页一个不收。
         if any(m["set"] for m in made if m["season"] == SEASON):
-            render_index(idx, made, sets=True)
-        render_vocab(idx)
-        render_desc(descs)
+            render_index(idx, made, sets=True, catalog_ver=catalog_ver)
+        vocab_ver = render_vocab(idx)
+        shard_vers, live_keys = render_shards(idx, descs, made)
+        live_ver, form_ver = render_desc(descs, live_keys)
         here = [n for _, sn, n in season_dirs() if sn == SEASON]
         if not here:
             die(
                 "references/builds/ 下没有 %s- 开头的赛季目录，填表页写不出赛季名。"
                 "换季时先建目录再改 shell.SEASON" % SEASON
             )
-        render_new(max((m["stamp"] for m in made), key=stamp_key), here[0])
-        render_new(max((m["stamp"] for m in made), key=stamp_key), here[0], sets=True)
+        latest_stamp = max((m["stamp"] for m in made), key=stamp_key)
+        render_view(latest_stamp, shard_vers, live_ver=live_ver)
+        render_new(
+            latest_stamp,
+            here[0],
+            vocab_ver=vocab_ver,
+            live_ver=live_ver,
+            form_ver=form_ver,
+        )
+        render_new(
+            latest_stamp,
+            here[0],
+            sets=True,
+            vocab_ver=vocab_ver,
+            live_ver=live_ver,
+            form_ver=form_ver,
+        )
         live = [m for m in made if m["season"] == SEASON]
         if not any(m["set"] for m in live):
             old_sets = os.path.join(shell.SITE, OUT_DIR, "sets", "index.html")
@@ -3225,8 +2718,6 @@ def main():
                 "builds/sets/index.html": ("合集", len([m for m in live if m["set"]])),
             }
         )
-        # 全赛季源稿决定保留集合；当前赛季的 shell.pages() 不能拿来删旧赛季页。
-        prune_details({m["u"] for m in made})
     live = [m for m in made if m["season"] == SEASON]
     print(
         "配装 %d 套，当前赛季 %s %d 套（其中 %d 个合集）"
@@ -3243,7 +2734,7 @@ def main():
             print("  …另 %d 处" % (len(drift) - 12))
     if only:
         print(
-            "仅更新匹配的配装详情；未更新目录、首页、搜索与关联词表。发布前运行 npm run build"
+            "单篇模式仅校验匹配的源稿，未重写分片、目录、首页、搜索与关联词表。发布前运行 npm run build"
         )
     shell.hush_emit(False)
 

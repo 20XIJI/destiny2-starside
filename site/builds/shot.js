@@ -211,7 +211,10 @@ function extractMeta(root, opts) {
     parts.push(opts.review ? '待审预览' : '配装工具预览');
     right = parts.join(' · ');
   } else {
-    const path = location.pathname.replace(/\/index\.html$/, '');
+    const rawUrl = (root.dataset && root.dataset.url)
+      || (document.querySelector('main') && document.querySelector('main').dataset.url)
+      || location.pathname;
+    const path = rawUrl.replace(/\/index\.html$/, '');
     const sitePath = path.includes('/builds/')
       ? 'starside.work' + path + (isSetItem && root.id ? '#' + root.id : '')
       : 'starside.work';

@@ -10,8 +10,8 @@ index.html。本脚本从 shell.py 现取不变片段去比对每一个页面—
 页面清单取自 shell.pages()，从 references/docs/ 与 references/keys/ 现扫，新增一篇不必回来改这个文件。
 """
 
-import glob
 import gzip
+import json
 import os
 import re
 import sys
@@ -123,15 +123,14 @@ def check_home_meta(home_src, bad):
             bad.append("%s：页脚写 %s，首页卡片写 %s" % (page, got.group(1), want))
 
     counts = {"builds/index.html": 0, "builds/sets/index.html": 0}
-    for path in sorted(
-        glob.glob(os.path.join(shell.SITE, "builds", shell.SEASON, "*", "index.html"))
-    ):
-        with open(path, encoding="utf-8") as f:
-            key = (
-                "builds/sets/index.html"
-                if '<main class="set ' in f.read()
-                else "builds/index.html"
-            )
+    cat_path = os.path.join(shell.ROOT, "data", "index", "builds-catalog.json")
+    if not os.path.isfile(cat_path):
+        bad.append("找不到 data/index/builds-catalog.json，请先跑 tools/convert-build.py")
+    else:
+        with open(cat_path, encoding="utf-8") as f:
+            cat = json.load(f)
+        for b in cat.get("builds") or ():
+            key = "builds/sets/index.html" if b.get("set") else "builds/index.html"
             counts[key] += 1
     for href, want in counts.items():
         card = re.search(
@@ -256,7 +255,7 @@ def main() -> int:
             if "assets/pinyin.js" not in form_js_src:
                 bad.append("%s：form.js 未按需加载 pinyin.js，候选的拼音检索会失效" % rel)
 
-        if rel != shell.HOME and '"%s"' % rel not in index:
+        if rel not in (shell.HOME, "builds/view/index.html") and '"%s"' % rel not in index:
             bad.append("%s：不在全站搜索索引里，跑一次 tools/build-search.py" % rel)
 
     if home_src:

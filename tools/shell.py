@@ -103,24 +103,25 @@ def pages():
         out.append("%s/index.html" % (where.group(1).strip() if where else slug))
     # 合集索引页只在真有合集时才出，也只在那时进清单——一个都没有时出一张空
     # 索引不如不出，而清单里挂一个不存在的页面会让外壳闸门当场报错。判据与
-    # convert-build.py 的 main() 同一条。
-    detail, has_set = [], False
+    # convert-build.py 的 main() 同一条。配装详情收拢为统一单壳 builds/view/index.html。
+    has_set = False
     for season in sorted(os.listdir(BUILD_DIR)):
         if not season.startswith(SEASON + "-"):
             continue
         for name in sorted(os.listdir(os.path.join(BUILD_DIR, season))):
             if not name.endswith(".json"):
                 continue
-            detail.append("builds/%s/%s/index.html" % (SEASON, name[:-5]))
             with open(os.path.join(BUILD_DIR, season, name), encoding="utf-8") as f:
-                # 配装源稿是结构化记录：合集的判据是「成员」非空，不再扫文本。
                 if json.load(f).get("成员"):
                     has_set = True
+                    break
+        if has_set:
+            break
     out.append("builds/index.html")
     if has_set:
         out.append("builds/sets/index.html")
-    out += ["builds/new/index.html", "builds/new/set/index.html"]
-    return out + detail
+    out += ["builds/view/index.html", "builds/new/index.html", "builds/new/set/index.html"]
+    return out
 
 
 SITE_NAME = "Starside"

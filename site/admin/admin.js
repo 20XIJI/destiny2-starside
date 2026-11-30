@@ -1093,7 +1093,10 @@
       b.textContent = '生成中'
       var done = function () { b.disabled = false; b.textContent = was }
       var capture = function (opts) {
-        return stageFrame(kindOf()).contentWindow.starsideForm.shot(opts)
+        var w = stageFrame(kindOf()).contentWindow
+        return Promise.resolve(w.starsideFormReady).then(function () {
+          return w.starsideForm.shot(opts)
+        })
       }
       Promise.resolve().then(function () {
         return capture()
@@ -1289,13 +1292,16 @@
   }
   function fitForm (fr) {
     var d = fr.contentDocument
-    var st = d.createElement('style')
-    st.textContent = '.site-head,.site-foot{display:none!important}'
-      + 'body{min-height:0!important;background:transparent!important}'
-      + 'main{padding-top:4px!important}'
-    d.head.appendChild(st)
     var fit = function () { if (!fr.hidden) fr.style.height = d.documentElement.scrollHeight + 'px' }
-    new fr.contentWindow.ResizeObserver(fit).observe(d.body)
+    if (!fr.dataset.fitted) {
+      fr.dataset.fitted = '1'
+      var st = d.createElement('style')
+      st.textContent = '.site-head,.site-foot{display:none!important}'
+        + 'body{min-height:0!important;background:transparent!important}'
+        + 'main{padding-top:4px!important}'
+      d.head.appendChild(st)
+      new fr.contentWindow.ResizeObserver(fit).observe(d.body)
+    }
     fit()
   }
 
@@ -1329,21 +1335,29 @@
   // **同一份就原地不动**：load() 会把 iframe 里滚到哪儿、光标在哪一格全部重置，
   // 而保存成功、换筛选、换标签都会再走一遍这里。判据是「灌进去的那一份没变」，
   // 不是「填表页里没变」——人正改着的那些字要留住。
+  var feedToken = 0
   function feed (md, onerr) {
     var kind = slotOf(md)
     if (md === formFed) { stageFrame(kind); return }
     var fr = stageFrame(kind)
-    var go = function () {
+    var myFeed = ++feedToken
+    var go = async function () {
+      if (myFeed !== feedToken) return
       try {
+        var base = await mountForm(fr.contentWindow, md, S.me.lv >= 2)
+        if (myFeed !== feedToken) return
         formFed = md
-        formBase = mountForm(fr.contentWindow, md, S.me.lv >= 2)
-      } catch (err) { onerr(err) }
+        formBase = base
+        fitForm(fr)
+      } catch (err) {
+        if (myFeed === feedToken) onerr(err)
+      }
     }
     if (fr.dataset.ready) go()
     else {
       fr.onload = function () {
         fr.dataset.ready = '1'
-        try { fitForm(fr) } catch (err) { onerr(err) }
+        try { fitForm(fr) } catch (err) { if (myFeed === feedToken) onerr(err) }
         go()
       }
     }

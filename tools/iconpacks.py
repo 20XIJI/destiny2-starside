@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import collections
+import gzip
 import hashlib
 import json
 import os
@@ -200,10 +201,11 @@ def weapons_pack_versions(
     }
 
 
-def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str]]:
-    """扫描全站 HTML（含 rest.html）引用的图标：
-    返回 (首页与配装用 assets/icons, 其它页用 assets/icons, 全部本地目录图标)。"""
+def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str], set[str]]:
+    """扫描全站 HTML（含 rest.html）与词表引用的图标：
+    返回 (首页与配装用 assets/icons, 填表词表用 assets/icons, 其它页用 assets/icons, 全部本地目录图标)。"""
     builds_assets: set[str] = set()
+    picker_assets: set[str] = set()
     other_assets: set[str] = set()
     local_icons: set[str] = set()
 
@@ -250,20 +252,58 @@ def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str]]:
                 if cand.is_file():
                     local_icons.add(f"rotation/icons/{h}.webp")
 
-    # 配装填表页从 builds/vocab.js 动态渲染候选图标（含 armor-mods/icons/、builds/icons/ 等）。
-    vocab_js = site_root / "builds" / "vocab.js"
-    if vocab_js.is_file():
-        vocab_txt = vocab_js.read_text(encoding="utf-8", errors="ignore")
-        for m in re.findall(r'"((?:[a-z0-9-]+/)*icons/[^"]+\.(?:webp|png))"', vocab_txt):
-            rel = _norm_site_rel(site_root, m, site_root)
-            if not rel or rel in SEMANTIC_SKIP:
-                continue
-            if rel.startswith("assets/icons/"):
-                builds_assets.add(rel)
-            else:
-                local_icons.add(rel)
+    # 配装目录（data/index/builds-catalog.json 或 site/builds/catalog.json.gz）与赛季详情包
+    # （site/builds/shards/*.json.gz）里的全部图标归入 builds-core / 本地目录包。
+    def _add_build_icon(raw_src: str) -> None:
+        if not isinstance(raw_src, str) or not raw_src:
+            return
+        rel = _norm_site_rel(site_root, raw_src, site_root)
+        if not rel or rel in SEMANTIC_SKIP or not rel.endswith((".webp", ".png")):
+            return
+        if rel.startswith("assets/icons/"):
+            builds_assets.add(rel)
+        else:
+            local_icons.add(rel)
 
-    return builds_assets, other_assets, local_icons
+    cat_json = site_root.parent / "data" / "index" / "builds-catalog.json"
+    cat_gz = site_root / "builds" / "catalog.json.gz"
+    cat_obj = None
+    if cat_json.is_file():
+        cat_obj = json.loads(cat_json.read_text(encoding="utf-8"))
+    elif cat_gz.is_file():
+        cat_obj = json.loads(gzip.decompress(cat_gz.read_bytes()).decode("utf-8"))
+    if cat_obj:
+        for ic in cat_obj.get("icons") or ():
+            _add_build_icon(ic)
+
+    shards_dir = site_root / "builds" / "shards"
+    if shards_dir.is_dir():
+        for shard_gz in sorted(shards_dir.glob("*.json.gz")):
+            shard_obj = json.loads(gzip.decompress(shard_gz.read_bytes()).decode("utf-8"))
+            for entry in (shard_obj.get("pool") or {}).values():
+                if len(entry) > 4:
+                    _add_build_icon(entry[4])
+            for ic in (shard_obj.get("moves") or {}).values():
+                _add_build_icon(ic)
+            for ic in (shard_obj.get("arts") or {}).values():
+                _add_build_icon(ic)
+
+    # 配装填表页从 builds/vocab.json.gz 动态渲染候选图标（含 armor-mods/icons/、builds/icons/ 等）。
+    vocab_gz = site_root / "builds" / "vocab.json.gz"
+    if vocab_gz.is_file():
+        vocab_obj = json.loads(gzip.decompress(vocab_gz.read_bytes()).decode("utf-8"))
+        for rows in (vocab_obj.get("lists") or {}).values():
+            for row in rows:
+                if len(row) > 3 and isinstance(row[3], str) and row[3]:
+                    rel = _norm_site_rel(site_root, row[3], site_root)
+                    if not rel or rel in SEMANTIC_SKIP:
+                        continue
+                    if rel.startswith("assets/icons/"):
+                        picker_assets.add(rel)
+                    else:
+                        local_icons.add(rel)
+
+    return builds_assets, picker_assets, other_assets, local_icons
 
 
 def site_partition(
@@ -280,13 +320,19 @@ def site_partition(
     packs = weapons_partition(index_obj, pool_obj, site_root)
     claimed = {rel for rels in packs.values() for rel in rels}
 
-    builds_assets, other_assets, local_icons = _scan_html_icons(site_root)
+    builds_assets, picker_assets, other_assets, local_icons = _scan_html_icons(site_root)
 
     # 6. builds-core：首页与配装页用到但不在装备库里的 assets/icons/
     builds_only = sorted(builds_assets - claimed)
     if builds_only:
         packs["builds-core"] = builds_only
         claimed.update(builds_only)
+
+    # 6b. builds-picker：填表词表独用（首页与已发布配装页未用到）的 assets/icons/
+    picker_only = sorted(picker_assets - claimed)
+    if picker_only:
+        packs["builds-picker"] = picker_only
+        claimed.update(picker_only)
 
     # 7. docs-assets-*：其余资料页用到但尚未归属的 assets/icons/
     docs_only = sorted(other_assets - claimed)
