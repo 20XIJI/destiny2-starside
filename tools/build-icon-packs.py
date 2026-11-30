@@ -62,7 +62,8 @@ def build(site_dir: str | Path = shell.SITE) -> dict:
             stale.unlink()
             removed += 1
 
-    manifest = iconpacks.build_manifest(packs, versions, dir_map)
+    page_packs = iconpacks.page_cold_packs(packs, site_root)
+    manifest = iconpacks.build_manifest(packs, versions, dir_map, page_packs)
     manifest_raw = json.dumps(
         manifest, ensure_ascii=False, separators=(",", ":")
     ).encode("utf-8")

@@ -1296,10 +1296,17 @@ def render_view(stamp, shard_vers, live_ver=""):
     build_view_bundle()
     seasons_map = {sn: dn for dn, sn, _ in season_dirs()}
     seasons_js = json.dumps(seasons_map, ensure_ascii=False, separators=(",", ":"))
-    shards_attr = escape(
-        json.dumps(shard_vers, ensure_ascii=False, separators=(",", ":")), quote=True
-    )
+    shards_js = json.dumps(shard_vers, ensure_ascii=False, separators=(",", ":"))
+    shards_attr = escape(shards_js, quote=True)
     seasons_attr = escape(seasons_js, quote=True)
+    pre_shard = (
+        '<script>(function(){if(location.protocol==="file:"||typeof DecompressionStream!=="function"||typeof fetch!=="function")return;'
+        'var V=%s,p=(new URLSearchParams(location.search).get("id")||"").split("/");'
+        'if(p.length!==2||!Object.prototype.hasOwnProperty.call(V,p[0])||!/^[a-z0-9][a-z0-9-]*$/.test(p[1]))return;'
+        'var sv=V[p[0]],r=new URL("../shards/"+p[0]+".json.gz"+(sv?"?v="+encodeURIComponent(sv):""),document.baseURI).href,loc=location.hostname==="localhost"||location.hostname==="127.0.0.1";'
+        '(window.__ssPre=window.__ssPre||{})[r]=(!loc&&typeof caches!=="undefined"?caches.open("starside-builds-v1").then(function(c){return c.match(r).then(function(x){return x?x.arrayBuffer().then(function(b){return{b:b,h:true}}):null})}).catch(function(){return null}):Promise.resolve(null)).then(function(hit){if(hit)return hit;return fetch(r,{priority:"high"}).then(function(x){if(!x.ok)throw Error("HTTP "+x.status+" "+r);return x.arrayBuffer().then(function(b){return{b:b,h:false}})})}).catch(function(e){return{e:e}})})()</script>'
+        % shards_js
+    )
     sync_boot = (
         "<script>(function(){\n"
         'var S=%s,m=document.getElementById("build-view"),p=(new URLSearchParams(location.search).get("id")||"").split("/");\n'
@@ -1313,6 +1320,7 @@ def render_view(stamp, shard_vers, live_ver=""):
             app_js=False,
             up=2,
             sheets=["../style.css"],
+            pre_head=pre_shard,
         ),
         shell.nav(
             "配装详情",

@@ -332,6 +332,7 @@ def head(
     rec_css=False,
     outdir=None,
     engine_js=False,
+    pre_head="",
 ):
     """<!doctype> 到 <body> 为止。title 已含 · Starside 后缀。
 
@@ -371,8 +372,10 @@ def head(
         '<link rel="preload" href="%sassets/fonts/chakra-petch-600.woff2" '
         'as="font" type="font/woff2" crossorigin>' % at,
         '<link rel="icon" href="%sassets/favicon.svg" type="image/svg+xml">' % at,
-        '<link rel="stylesheet" href="%sassets/site.css">' % at,
     ]
+    if pre_head:
+        o.append(pre_head)
+    o.append('<link rel="stylesheet" href="%sassets/site.css">' % at)
     if rec_css:
         o.append('<link rel="stylesheet" href="%sassets/rec.css">' % at)
     if sheets is None:

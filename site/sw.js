@@ -95,7 +95,17 @@ function expandManifest(raw) {
   for (var pref in rawDirs) {
     dirs.push([pref, rawDirs[pref]]);
   }
-  return { ver: raw.ver, packs: raw.packs || {}, dirs: dirs, files: files };
+  var pagePacks = Object.create(null);
+  var rawPages = raw.p || {};
+  for (var pk in rawPages) {
+    var set = Object.create(null);
+    list = rawPages[pk];
+    for (i = 0; i < list.length; i++) {
+      set[list[i]] = 1;
+    }
+    pagePacks[pk] = set;
+  }
+  return { ver: raw.ver, packs: raw.packs || {}, dirs: dirs, files: files, pagePacks: pagePacks };
 }
 
 function loadManifest() {
@@ -222,26 +232,81 @@ function fallbackIcon(request, rel) {
   return fetch(request);
 }
 
+function pageKeyFromReferrer(referrer) {
+  if (!referrer) { return null; }
+  var u;
+  try { u = new URL(referrer); } catch { return null; }
+  if (u.origin !== self.location.origin) { return null; }
+  var base = scopePath();
+  if (u.pathname.indexOf(base) !== 0) { return null; }
+  var rel;
+  try { rel = decodeURIComponent(u.pathname.slice(base.length)); } catch { return null; }
+  if (rel === 'index.html') { return ''; }
+  if (rel.slice(-11) === '/index.html') { return rel.slice(0, -10); }
+  return rel;
+}
+
+function allowColdPack(manifest, pid, referrer) {
+  var key = pageKeyFromReferrer(referrer);
+  if (key === null) {
+    return pid === 'sets' || pid.indexOf('local-') === 0;
+  }
+  var allow = manifest.pagePacks && manifest.pagePacks[key];
+  return !!(allow && allow[pid]);
+}
+
+function loadCachedPack(manifest, id) {
+  if (memPacks[id]) {
+    rememberPack(id, memPacks[id]);
+    return Promise.resolve(memPacks[id]);
+  }
+  if (inflightPacks[id]) { return inflightPacks[id]; }
+  var ver = manifest.packs[id];
+  if (!ver) { return Promise.resolve(null); }
+  var url = scopeUrl() + 'assets/packs/' + id + '.bin?v=' + ver;
+  return caches.open(CACHE_PACKS).then(function (cache) {
+    return cache.match(url).then(function (res) {
+      if (!res) { return null; }
+      return res.arrayBuffer().then(function (buf) {
+        var parsed = parsePack(buf);
+        rememberPack(id, parsed);
+        return parsed;
+      }).catch(function () {
+        cache.delete(url).catch(function () {});
+        return null;
+      });
+    });
+  }).catch(function () { return null; });
+}
+
+function packResponse(pack, request, rel) {
+  var entry = pack.map[rel];
+  if (!entry) { return fallbackIcon(request, rel); }
+  var mime = rel.slice(-4) === '.png' ? 'image/png' : 'image/webp';
+  return new Response(pack.u8.subarray(entry[0], entry[0] + entry[1]), {
+    status: 200,
+    headers: {
+      'Content-Type': mime,
+      'Cache-Control': 'public, max-age=31536000, immutable'
+    }
+  });
+}
+
 function serveIcon(request, rel) {
   return loadManifest().then(function (manifest) {
     var pid = lookupPack(manifest, rel);
-    if (pid) {
-      return loadPack(manifest, pid).then(function (pack) {
-        var entry = pack.map[rel];
-        if (!entry) { return fallbackIcon(request, rel); }
-        var mime = rel.slice(-4) === '.png' ? 'image/png' : 'image/webp';
-        return new Response(pack.u8.subarray(entry[0], entry[0] + entry[1]), {
-          status: 200,
-          headers: {
-            'Content-Type': mime,
-            'Cache-Control': 'public, max-age=31536000, immutable'
-          }
-        });
-      }).catch(function () {
+    if (!pid) { return fallbackIcon(request, rel); }
+    return loadCachedPack(manifest, pid).then(function (cached) {
+      if (cached) { return packResponse(cached, request, rel); }
+      if (!allowColdPack(manifest, pid, request.referrer)) {
         return fallbackIcon(request, rel);
+      }
+      return loadPack(manifest, pid).then(function (pack) {
+        return packResponse(pack, request, rel);
       });
-    }
-    return fallbackIcon(request, rel);
+    }).catch(function () {
+      return fallbackIcon(request, rel);
+    });
   });
 }
 

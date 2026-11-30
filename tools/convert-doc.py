@@ -14,6 +14,7 @@
 """
 
 from html import escape
+import json
 import os
 import re
 import sys
@@ -1904,6 +1905,12 @@ def render_recpack_shell(meta_info, ver):
     title = meta_info["title"]
     pack_rel = ("../" * up) + recpack.pack_rel_from_site(slug)
     full = "%s · Starside" % title
+    pre_rec = (
+        '<script>(function(){if(location.protocol==="file:"||typeof DecompressionStream!=="function"||typeof fetch!=="function")return;'
+        'var a=new URL(%s,document.baseURI).href.split("?")[0],v=%s,r=v?a+"?v="+encodeURIComponent(v):a,loc=location.hostname==="localhost"||location.hostname==="127.0.0.1";'
+        '(window.__ssPre=window.__ssPre||{})[r]=(!loc&&typeof caches!=="undefined"?caches.open("starside-data-v1").then(function(c){return c.match(r).then(function(x){return x?x.arrayBuffer().then(function(b){return{b:b,h:true}}):null})}).catch(function(){return null}):Promise.resolve(null)).then(function(hit){if(hit)return hit;return fetch(r,{priority:"high"}).then(function(x){if(!x.ok)throw Error("HTTP "+x.status+" "+r);return x.arrayBuffer().then(function(b){return{b:b,h:false}})})}).catch(function(e){return{e:e}})})()</script>'
+        % (json.dumps(pack_rel), json.dumps(ver))
+    )
     o = [
         shell.head(
             full,
@@ -1914,6 +1921,7 @@ def render_recpack_shell(meta_info, ver):
             rec_css=True,
             outdir=meta_info["outdir"],
             engine_js=True,
+            pre_head=pre_rec,
         ),
         shell.nav(
             title,

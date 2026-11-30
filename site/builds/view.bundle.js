@@ -77,16 +77,29 @@
     var prefix = base + '?v=';
     var useCache = !IS_LOCAL && typeof caches !== 'undefined';
     var hit = false;
+    var pre = (typeof window !== 'undefined' && window.__ssPre && window.__ssPre[absUrl]) || null;
+    if (pre) {
+      delete window.__ssPre[absUrl];
+    }
 
-    var fromCache = useCache
-      ? caches.open(CACHE_NAME).then(function (c) {
-          return c.match(absUrl).then(function (r) { return r ? r.arrayBuffer() : null; });
-        }).catch(function () { return null; })
-      : Promise.resolve(null);
+    var fromCache = pre
+      ? pre.then(function (res) {
+          if (res && res.e) { throw res.e; }
+          if (res && res.b) {
+            hit = !!res.h;
+            return res.b;
+          }
+          return null;
+        })
+      : (useCache
+          ? caches.open(CACHE_NAME).then(function (c) {
+              return c.match(absUrl).then(function (r) { return r ? r.arrayBuffer() : null; });
+            }).catch(function () { return null; })
+          : Promise.resolve(null));
 
     var p = fromCache.then(function (buf) {
       if (buf) {
-        hit = true;
+        if (!pre) { hit = true; }
         return buf;
       }
       return fetch(absUrl).then(function (r) {

@@ -1127,7 +1127,7 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   ctx.self = ctx
   vm.createContext(ctx)
   vm.runInContext(
-    swSrc + '\nthis._sw = { PACK_VER, SEMANTIC_SKIP, HASHED_WEBP, FONT_WOFF2, MAX_MEM_PACKS, parsePack, expandManifest, lookupPack, rememberPack, memPacks, memOrder, inflightPacks };',
+    swSrc + '\nthis._sw = { PACK_VER, SEMANTIC_SKIP, HASHED_WEBP, FONT_WOFF2, MAX_MEM_PACKS, parsePack, expandManifest, lookupPack, pageKeyFromReferrer, allowColdPack, rememberPack, memPacks, memOrder, inflightPacks };',
     ctx,
     { filename: 'sw.js' }
   )
@@ -1139,27 +1139,74 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   assert.equal(rawManifest.ver, sw.PACK_VER)
   const manifest = sw.expandManifest(rawManifest)
 
-  function dispatchFetch(relPath, method = 'GET') {
+  function dispatchFetch(relPath, method = 'GET', referrer = '') {
     let responded = null
     listeners.fetch({
-      request: { method, url: ORIGIN + '/' + relPath },
+      request: { method, url: ORIGIN + '/' + relPath, referrer },
       respondWith(p) { responded = p },
     })
     return responded
   }
 
-  // 1. 打包图标命中：走真实 fetch 事件从 wpn-boot.bin 与 sets.bin 解包，字节与磁盘一致
-  for (const pid of ['wpn-boot', 'sets']) {
-    const bin = fs.readFileSync(path.join(site, 'assets/packs', pid + '.bin'))
-    const ab = bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength)
-    const parsed = sw.parsePack(ab)
-    const first = Object.keys(parsed.map)[0]
-    assert.equal(sw.lookupPack(manifest, first), pid)
-    const respP = dispatchFetch(first)
-    assert.ok(respP, `${first} 应被 SW 拦截`)
-    const resp = await respP
-    assert.equal(resp.status, 200)
-    assert.deepEqual(Buffer.from(await resp.arrayBuffer()), fs.readFileSync(path.join(site, first)))
+  // 1a. 稀疏引用页冷未命中大包时，不拉整包，改为单图回源并落 starside-ico-v1
+  const wpnBootBin = fs.readFileSync(path.join(site, 'assets/packs/wpn-boot.bin'))
+  const wpnBootParsed = sw.parsePack(wpnBootBin.buffer.slice(wpnBootBin.byteOffset, wpnBootBin.byteOffset + wpnBootBin.byteLength))
+  const wpnBootIcon = Object.keys(wpnBootParsed.map)[0]
+  assert.equal(sw.lookupPack(manifest, wpnBootIcon), 'wpn-boot')
+  netHits.length = 0
+  const sparseRes = await dispatchFetch(wpnBootIcon, 'GET', ORIGIN + '/raid-guides/salvations-edge/index.html')
+  assert.equal(sparseRes.status, 200)
+  assert.deepEqual(Buffer.from(await sparseRes.arrayBuffer()), fs.readFileSync(path.join(site, wpnBootIcon)))
+  assert.equal(netHits.some((u) => u.includes('/assets/packs/wpn-boot.bin')), false, '稀疏页冷态不应拉取整包 wpn-boot.bin')
+  assert.equal(netHits.some((u) => u.endsWith('/' + wpnBootIcon)), true, '稀疏页冷态应单图直出')
+
+  // 1b. 无 referrer 时，跨区大包不冷拉，但 sets/local-* 专属包允许冷拉
+  assert.equal(sw.allowColdPack(manifest, 'wpn-boot', ''), false)
+  assert.equal(sw.allowColdPack(manifest, 'sets', ''), true)
+  assert.equal(sw.allowColdPack(manifest, 'local-dps-ranking', ''), true)
+
+  // 1c. 高密度页冷未命中允许整包拉取，且包落盘后稀疏页也能 0 网络切片命中
+  const setsBin = fs.readFileSync(path.join(site, 'assets/packs/sets.bin'))
+  const setsParsed = sw.parsePack(setsBin.buffer.slice(setsBin.byteOffset, setsBin.byteOffset + setsBin.byteLength))
+  const setsIcon = Object.keys(setsParsed.map)[0]
+  netHits.length = 0
+  const denseRes = await dispatchFetch(setsIcon, 'GET', ORIGIN + '/armor-sets/index.html')
+  assert.equal(denseRes.status, 200)
+  assert.deepEqual(Buffer.from(await denseRes.arrayBuffer()), fs.readFileSync(path.join(site, setsIcon)))
+  assert.equal(netHits.some((u) => u.includes('/assets/packs/sets.bin')), true, '高密度页冷态应拉取整包 sets.bin')
+
+  // 包已在 starside-packs-v1 / 内存缓存时，即使是稀疏页也直接从包切片返回、零网络请求
+  netHits.length = 0
+  const warmSparseRes = await dispatchFetch(setsIcon, 'GET', ORIGIN + '/index.html')
+  assert.equal(warmSparseRes.status, 200)
+  assert.deepEqual(Buffer.from(await warmSparseRes.arrayBuffer()), fs.readFileSync(path.join(site, setsIcon)))
+  assert.equal(netHits.length, 0, '包已缓存后稀疏页应零网络直接切片返回')
+
+  // 1d. 并发命中 inflightPacks 且 .bin 拉取失败时，所有在途请求都应降级单图 200，不抛错也不重复拉包
+  const dpsBin = fs.readFileSync(path.join(site, 'assets/packs/local-dps-ranking.bin'))
+  const dpsParsed = sw.parsePack(dpsBin.buffer.slice(dpsBin.byteOffset, dpsBin.byteOffset + dpsBin.byteLength))
+  const [dpsIcon1, dpsIcon2] = Object.keys(dpsParsed.map)
+  const origFetch = ctx.fetch
+  let failPackHits = 0
+  ctx.fetch = async (reqOrUrl) => {
+    const u = typeof reqOrUrl === 'string' ? reqOrUrl : reqOrUrl.url
+    if (u.includes('/assets/packs/local-dps-ranking.bin')) {
+      failPackHits++
+      await new Promise((r) => setTimeout(r, 10))
+      return { ok: false, status: 503, type: 'basic' }
+    }
+    return origFetch(reqOrUrl)
+  }
+  try {
+    const [r1, r2] = await Promise.all([
+      dispatchFetch(dpsIcon1, 'GET', ORIGIN + '/dps-ranking/index.html'),
+      dispatchFetch(dpsIcon2, 'GET', ORIGIN + '/dps-ranking/index.html'),
+    ])
+    assert.equal(r1.status, 200, '首个并发请求在 .bin 失败时应降级单图返回 200')
+    assert.equal(r2.status, 200, '命中 inflightPacks 的并发请求在 .bin 失败时也应降级单图返回 200')
+    assert.equal(failPackHits, 1, '并发请求共享同一在途 .bin，不应触发重复拉包风暴')
+  } finally {
+    ctx.fetch = origFetch
   }
 
   // 2. dir_map 目录内未进包的哈希图：应降级进 CACHE_IMMUTABLE，第二次命中缓存不回源
@@ -1286,4 +1333,60 @@ test('exotic-armor sp-row exposes individual spirit names for pinyin matching (c
     if (names.some((nm) => py.hit(nm, ['ckzl']))) ckzlHits++
   }
   assert.ok(ckzlHits > 0, 'sp-row 拆分后的独立名应能被拼音 ckzl 命中「刺客之灵」')
+})
+
+test('assets/boot.js and builds/boot.js reuse window.__ssPre without duplicate fetch and propagate errors', async () => {
+  const payload = JSON.stringify({ v: 'abc12345', ver: 'abc12345', ok: 1 })
+  const gz = zlib.gzipSync(Buffer.from(payload, 'utf8'))
+  const gzAb = gz.buffer.slice(gz.byteOffset, gz.byteOffset + gz.byteLength)
+
+  async function runBoot(scriptRel) {
+    let netCalls = 0
+    let putCalls = 0
+    const cacheMap = new Map()
+    const ctx = {
+      URL, Promise, Uint8Array, TextDecoder, JSON, Error, Blob, Response, DecompressionStream,
+      location: { hostname: 'starside.work', protocol: 'https:', href: 'https://starside.work/exotic-weapons/index.html' },
+      document: { baseURI: 'https://starside.work/exotic-weapons/index.html' },
+      caches: {
+        async open() {
+          return {
+            async match(u) { return cacheMap.get(u) || null },
+            async put(u, r) { putCalls++; cacheMap.set(u, r) },
+            async keys() { return [...cacheMap.keys()].map((url) => ({ url })) },
+            async delete(k) { cacheMap.delete(typeof k === 'string' ? k : k.url) },
+          }
+        },
+      },
+      fetch() { netCalls++; throw new Error('should not issue duplicate fetch when __ssPre exists') },
+      window: null,
+    }
+    ctx.window = ctx
+    vm.createContext(ctx)
+    vm.runInContext(fs.readFileSync(path.join(site, scriptRel), 'utf8'), ctx)
+    return { ctx, getNet: () => netCalls, getPut: () => putCalls }
+  }
+
+  // 1. assets/boot.js: 消费冷未命中 __ssPre（写缓存、不重复 fetch）+ 透传错误
+  const a1 = await runBoot('assets/boot.js')
+  const urlA = 'https://starside.work/assets/rec/demo.json.gz?v=abc12345'
+  a1.ctx.window.__ssPre = { [urlA]: Promise.resolve({ b: gzAb, h: false }) }
+  const dataA = await a1.ctx.window.starsideBoot.load('../assets/rec/demo.json.gz', 'abc12345')
+  assert.equal(dataA.ok, 1)
+  assert.equal(a1.getNet(), 0, 'assets/boot.js 应复用 __ssPre 不重复发请求')
+  assert.equal(a1.getPut(), 1, '冷未命中 __ssPre 应写入 Cache API')
+  assert.equal(a1.ctx.window.__ssPre[urlA], undefined, '__ssPre 消费后应清理')
+
+  const urlAErr = 'https://starside.work/assets/rec/err.json.gz?v=abc12345'
+  a1.ctx.window.__ssPre = { [urlAErr]: Promise.resolve({ e: new Error('HTTP 503') }) }
+  await assert.rejects(() => a1.ctx.window.starsideBoot.load('../assets/rec/err.json.gz', 'abc12345'), /HTTP 503/)
+
+  // 2. builds/boot.js: 消费热命中 __ssPre（跳过重复 put、不发网络）
+  const b1 = await runBoot('builds/boot.js')
+  const urlB = 'https://starside.work/builds/shards/s29.json.gz?v=abc12345'
+  b1.ctx.window.__ssPre = { [urlB]: Promise.resolve({ b: gzAb, h: true }) }
+  const dataB = await b1.ctx.window.starsideBoot.loadGz('/builds/shards/s29.json.gz?v=abc12345')
+  assert.equal(dataB.ok, 1)
+  assert.equal(b1.getNet(), 0, 'builds/boot.js 应复用 __ssPre 不重复发请求')
+  assert.equal(b1.getPut(), 0, '热命中 __ssPre 不应重复写 Cache API')
 })

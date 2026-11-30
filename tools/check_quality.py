@@ -4580,6 +4580,15 @@ class IconPacks(unittest.TestCase):
         for pid, ver in pv.items():
             self.assertEqual(ver, manifest["packs"].get(pid), f"weapons/index.html 中 {pid} 版本与清单不一致")
 
+        # 清单冷拉白名单 p 必须存在，且高密度页放行、稀疏攻略/首页不放行跨区大包
+        page_packs = manifest.get("p") or {}
+        self.assertIn("dps-ranking/", page_packs)
+        self.assertIn("local-dps-ranking", page_packs["dps-ranking/"])
+        self.assertIn("exotic-weapons/", page_packs)
+        self.assertIn("wpn-pool-0", page_packs["exotic-weapons/"])
+        self.assertNotIn("wpn-rest-0", page_packs.get("raid-guides/salvations-edge/", []))
+        self.assertNotIn("wpn-pool-0", page_packs.get("", []))
+
         # rota.js 里的裸 icons/*.webp 必须全部进包，不留 dir_map 漏网图标
         rota_txt = (site_root / "assets" / "rota.js").read_text(encoding="utf-8")
         for m_rel in re.findall(r"['\"](icons/[0-9a-f]{10}\.webp)['\"]", rota_txt):

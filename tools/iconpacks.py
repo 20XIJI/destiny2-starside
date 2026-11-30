@@ -25,6 +25,10 @@ WEAPONS_POOL_SHARDS = 2
 WEAPONS_REST_SHARDS = 3
 DOCS_ASSETS_SHARD_BYTES = 750 * 1024
 LOCAL_DIR_MIN_FILES = 15
+# 冷态按页密度门控阈值：仅当单页命中某包图标数 >= 20 或有效字节占比 >= 35% 时，
+# 才允许 SW 在包未缓存时整包拉取；稀疏命中改为直出单张 .webp 并落 starside-ico-v1。
+COLD_PACK_MIN_ICONS = 20
+COLD_PACK_MIN_RATIO = 0.35
 
 # 语义命名的图标不进不可变打包，保留网络直出以便原地替换。
 SEMANTIC_SKIP = frozenset(
@@ -397,10 +401,121 @@ def site_partition(
     return packs, dir_map
 
 
+def _page_key(rel_html: str) -> str:
+    """将站内 HTML 相对路径归一化为 SW referrer 匹配的目录键（""、"dps-ranking/" 等）。"""
+    if rel_html == "index.html":
+        return ""
+    if rel_html.endswith("/index.html"):
+        return rel_html[: -len("index.html")]
+    return rel_html
+
+
+def page_cold_packs(
+    packs: dict[str, list[str]], site_dir: str | Path
+) -> dict[str, list[str]]:
+    """计算每个页面允许 SW 在冷态直接拉取整包的 pack_id 白名单。
+
+    只在单页命中某包的图标数 >= COLD_PACK_MIN_ICONS 或有效字节占比 >= COLD_PACK_MIN_RATIO
+    时放行整包冷拉；其余稀疏命中页面（如攻略页、首页、单套配装页）走单图直出，
+    避免 1–3 张图标拖下 800–966 KB 跨区大包。
+    """
+    site_root = Path(site_dir).resolve()
+    rel_to_pack: dict[str, str] = {}
+    file_sizes: dict[str, int] = {}
+    pack_sizes: dict[str, int] = {}
+    for pid, rels in packs.items():
+        total = 0
+        for rel in rels:
+            rel_to_pack[rel] = pid
+            sz = (site_root / rel).stat().st_size
+            file_sizes[rel] = sz
+            total += sz
+        pack_sizes[pid] = total
+
+    page_icons: dict[str, set[str]] = collections.defaultdict(set)
+
+    def _add(pkey: str, raw_src: str, base_dir: Path) -> None:
+        if not isinstance(raw_src, str) or not raw_src:
+            return
+        rel = _norm_site_rel(base_dir, raw_src, site_root)
+        if rel and rel in rel_to_pack:
+            page_icons[pkey].add(rel)
+
+    rec_page_re = re.compile(r'data-rec-page="([^"]+)"')
+    for html in sorted(site_root.rglob("*.html")):
+        rel_html = html.relative_to(site_root).as_posix()
+        pkey = _page_key(rel_html)
+        txt = html.read_text(encoding="utf-8", errors="ignore")
+        for src in _IMG_SRC.findall(txt):
+            _add(pkey, src, html.parent)
+        m_rec = rec_page_re.search(txt)
+        if m_rec:
+            rec_gz = site_root / "assets" / "rec" / f"{m_rec.group(1)}.json.gz"
+            if rec_gz.is_file():
+                rec_obj = json.loads(
+                    gzip.decompress(rec_gz.read_bytes()).decode("utf-8")
+                )
+                for entry in rec_obj.get("icons") or ():
+                    raw_src = entry[0] if isinstance(entry, list) else entry
+                    _add(pkey, raw_src, site_root)
+
+    # 动态渲染页：配装目录页、配装填表页与周常轮换页（builds/view/ 单次只看 1 套配装，不按整季计）
+    cat_json = site_root.parent / "data" / "index" / "builds-catalog.json"
+    cat_gz = site_root / "builds" / "catalog.json.gz"
+    cat_obj = None
+    if cat_json.is_file():
+        cat_obj = json.loads(cat_json.read_text(encoding="utf-8"))
+    elif cat_gz.is_file():
+        cat_obj = json.loads(gzip.decompress(cat_gz.read_bytes()).decode("utf-8"))
+    if cat_obj:
+        for ic in cat_obj.get("icons") or ():
+            _add("builds/", ic, site_root)
+            _add("builds/sets/", ic, site_root)
+
+    vocab_gz = site_root / "builds" / "vocab.json.gz"
+    if vocab_gz.is_file():
+        vocab_obj = json.loads(gzip.decompress(vocab_gz.read_bytes()).decode("utf-8"))
+        for rows in (vocab_obj.get("lists") or {}).values():
+            for row in rows:
+                if len(row) > 3 and isinstance(row[3], str) and row[3]:
+                    _add("builds/new/", row[3], site_root)
+                    _add("builds/new/set/", row[3], site_root)
+
+    rota_js = site_root / "assets" / "rota.js"
+    if rota_js.is_file():
+        rota_txt = rota_js.read_text(encoding="utf-8", errors="ignore")
+        for h in re.findall(r"['\"]([0-9a-f]{10})['\"]", rota_txt):
+            _add("rotation/", f"rotation/icons/{h}.webp", site_root)
+        for m in re.findall(
+            r"['\"]((?:(?:\.\./)?[a-z0-9-]+/)?icons/[0-9a-f]{10}\.webp)['\"]", rota_txt
+        ):
+            _add("rotation/", m, site_root / "rotation")
+
+    allow: dict[str, list[str]] = {}
+    for pkey, rels in sorted(page_icons.items()):
+        by_pack: dict[str, list[str]] = collections.defaultdict(list)
+        for rel in rels:
+            by_pack[rel_to_pack[rel]].append(rel)
+        chosen: list[str] = []
+        for pid, prs in sorted(by_pack.items()):
+            pb = pack_sizes.get(pid, 0)
+            if pb <= 0:
+                continue
+            used = sum(file_sizes[r] for r in prs)
+            if len(prs) >= COLD_PACK_MIN_ICONS or (used / pb) >= COLD_PACK_MIN_RATIO:
+                chosen.append(pid)
+        if chosen:
+            allow[pkey] = chosen
+    return allow
+
+
 def build_manifest(
-    packs: dict[str, list[str]], versions: dict[str, str], dir_map: dict[str, str]
+    packs: dict[str, list[str]],
+    versions: dict[str, str],
+    dir_map: dict[str, str],
+    page_packs: dict[str, list[str]] | None = None,
 ) -> dict:
-    """生成给 Service Worker 使用的紧凑清单（dir 前缀 + assets/icons stem 列表 + misc 列表）。"""
+    """生成给 Service Worker 使用的紧凑清单（dir 前缀 + assets/icons stem 列表 + misc 列表 + 冷拉白名单）。"""
     assets_files: dict[str, list[str]] = {}
     misc_files: dict[str, list[str]] = {}
 
@@ -420,12 +535,22 @@ def build_manifest(
         if others:
             misc_files[pid] = others
 
-    ver_seed = "|".join(f"{pid}:{versions[pid]}" for pid in sorted(versions))
-    ver = hashlib.md5(ver_seed.encode("utf-8")).hexdigest()[:10]
-    return {
+    norm_pages = {
+        k: sorted(v) for k, v in sorted((page_packs or {}).items()) if v
+    }
+    ver_parts = [f"{pid}:{versions[pid]}" for pid in sorted(versions)]
+    if norm_pages:
+        ver_parts.append(
+            "p:" + json.dumps(norm_pages, ensure_ascii=False, separators=(",", ":"))
+        )
+    ver = hashlib.md5("|".join(ver_parts).encode("utf-8")).hexdigest()[:10]
+    out: dict = {
         "ver": ver,
         "packs": {pid: versions[pid] for pid in sorted(versions)},
         "dirs": dict(sorted(dir_map.items())),
         "a": assets_files,
         "m": misc_files,
     }
+    if norm_pages:
+        out["p"] = norm_pages
+    return out
