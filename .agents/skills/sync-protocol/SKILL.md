@@ -20,15 +20,15 @@ This skill checks the safety promises of Starside's bidirectional sync between t
 
 ## Coverage Record & Sync Commit
 
-- **Last verified sync commit:** `48d35f42`
+- **Last verified sync commit:** `62ffee49`
 - **Covered files and functions:**
-  - `tools/sync.py`: `plan()`, `recs_in_db()`, `sync_recs()`, `_recs_commit()`, `land()`, `deletions()`, `sweep()`, `sync()`, `take_docs()`
-  - `functions/api/index.js`: `bsave`, `bdrop`, `smark`, `push` (`baseHash`), `drop` (`baseHash` + post-tx `subs` cleanup), `landed`, `rpush`, `rdrop`
+  - `tools/sync.py`: `plan()`, `docs_in_db()`, `recs_in_db()`, `sync_recs()`, `_recs_commit()`, `land()`, `deletions()`, `sweep()`, `sync()`, `take_docs()`
+  - `functions/api/index.js`: `runTx()`, `checked()`, `bsave`, `bdrop`, `smark`, `push` (`baseHash`), `drop` (`baseHash` + post-tx `subs` cleanup), `landed`, `rpush`, `rdrop`
 
 Before trusting a pass, check whether any covered file changed after the sync commit:
 
 ```bash
-git diff --stat 48d35f42..HEAD -- tools/sync.py functions/api/index.js
+git diff --stat 62ffee49..HEAD -- tools/sync.py functions/api/index.js
 ```
 
 Only move the sync commit above forward after you confirm that `model/SyncProtocol.tla` and `scripts/verify_sync.py` still accurately describe every covered function at the new commit.
@@ -58,9 +58,9 @@ Always read every TLA+ result through `/statechart`:
 
 - **What is verified:**
   - `plan(d, r, b)` is proved over **unbounded** hashes (`Int >= 0`) in Z3, and `tools/sync.py:plan` is tested on the complete 64-tuple equality quotient (`{None, 'h1', 'h2', 'h3'}^3`), which covers every possible string hash tuple.
-  - `SyncProtocol.tla` exhaustively checks all reachable interleavings (1,538 states) of 1 build document across initial version `v1`, local edit `vl`, two sequential online edits `vr1 -> vr2`, local delete, `bdrop`/`smark(ok=1)` approval, `sync()` snapshot/sweep/land/reconcile stages, post-tx crashes in `drop` (`index.js:1457 -> 1464`) and local delete (`sync.py:498`), and `take_docs(--mine)`.
+  - `SyncProtocol.tla` exhaustively checks all reachable interleavings (859 states) of 1 build document across initial version `v1`, local edit `vl`, two sequential online edits `vr1 -> vr2`, local delete, `bdrop`/`smark(ok=1)` approval, `sync()` two-phase `pull(heads=1)` → `sweep`/`land` → conditional `pull(heads=0)` (`SyncFetchBodies`) → reconcile stages, post-tx crashes in `drop` (`index.js:1414 -> 1430`) and local delete (`sync.py:454`), and `take_docs(--mine)` with CAS `baseHash`.
 - **What is left out:**
-  - Multi-document cross-file interactions, CloudBase pagination/network timeouts, `rpush`/`rdrop` per-record non-transactional TOCTOU interleavings (not yet in the TLA+ model), `take_docs(--theirs)`, and `smark` non-transactional slug duplicate check (`index.js:889-893`).
+  - Multi-document cross-file interactions, CloudBase pagination/network timeouts, `rpush` `baseHash === ''` non-transactional insert TOCTOU (`rdrop` is now transactional via `runTx` as of `f7d77b1f`), `take_recs()`, `take_docs(--theirs)`, and `smark` non-transactional slug duplicate check.
   - `verify_sync.py` stubs the CloudBase HTTP boundary (`sync.api`) with exact `index.js` CAS semantics rather than calling production CloudBase.
 
 ## Telling a Real Bug from a Modeling Error
@@ -69,9 +69,9 @@ Always read every TLA+ result through `/statechart`:
 2. **Never weaken an invariant to make TLC pass.** If the replay reproduces the failure in real code, keep the invariant intact and report the bug (or fix the product code if the user asked for a fix, then re-verify).
 3. **Updating after an intentional protocol change:** update the affected action in `model/SyncProtocol.tla` (and its label in `model/SyncProtocol.view.mjs`) or the spec in `scripts/verify_sync.py`, re-run both checks, confirm each invariant still catches a deliberate broken variant, and then update **Last verified sync commit** above.
 
-## Known Findings at Sync Commit `48d35f42`
+## Status at Sync Commit `62ffee49`
 
-Both findings below are reproduced directly on live code at `48d35f42` and are intentionally left failing until product code is fixed:
+Zero open formal findings. Both findings previously recorded at `48d35f42` were fixed in `8b92126c` and verified passing at `62ffee49`:
 
-1. **`NoSilentOverwrite` (`tools/sync.py:674`, `take_docs(--mine)`):** `take_docs()` calls `send(doc_id, disk[doc_id])` without `base_hash`, so `functions/api/index.js:1316-1317` skips the CAS transaction. If an online editor saves `vr2` after `take_docs()` pulls `vr1`, `--mine` silently overwrites `vr2` without conflict.
-2. **`sync_recs` `heads=True` double-hash (`tools/sync.py:343-391`, `_recs_commit`):** When `recs_in_db(heads=True)` returns raw SHA-1 hashes and `need_bodies=False`, `_recs_commit` passes `sha1(db[rid])` to `rpush` (line 389) and `rdrop` (line 391), sending `sha1(sha1(json))` as `baseHash` instead of `sha1(json)`.
+1. **`NoSilentOverwrite` (`take_docs(--mine)`):** Fixed in `8b92126c` (`tools/sync.py:705` now passes `base_hash=hashes.get(doc_id, '')` and `drop` passes `baseHash=hashes[doc_id]`; CloudBase `push`/`drop` enforce CAS via `runTx` in `functions/api/index.js:1269-1281, 1414-1425`).
+2. **`sync_recs` `heads=True` double-hash (`_recs_commit`):** Fixed in `8b92126c` (`recs_in_db` returns `(hashes, bodies, landed)` and `_recs_commit` passes `hashes.get(rid, '')` / `hashes[rid]` directly without re-hashing).

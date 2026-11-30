@@ -18,6 +18,7 @@ export const state = (v) => {
   if (v.syncPc === "drop_doc_done") return "Sync: remote doc deleted (subs still present)";
   if (v.syncPc === "drop_subs_done") return "Sync: remote doc and subs deleted (local file left)";
   if (v.syncPc === "after_sweep") return "Sync: ready to land and reconcile";
+  if (v.syncPc === "bodies_fetched") return "Sync: remote bodies fetched";
   if (v.syncPc === "pulled_disk") return "Sync: pulled remote to disk (landed pending)";
   if (v.syncPc === "take_mine_loaded") return "Operator: --mine snapshot loaded";
   return v.syncPc;
@@ -39,11 +40,12 @@ export const step = (action) => {
     case "SweepRemoveLocal": return "sweep removes local file";
     case "SweepCrashBeforeLocal": return "crash before local delete";
     case "SweepSkip": return "sweep has no deletion";
+    case "SyncFetchBodies": return "sync fetches full remote bodies";
     case "LandAndFinishNoPull": return "reconcile (same/push/drop/stuck)";
     case "LandAndPullWriteDisk": return "pull writes remote to disk";
     case "PullCommitLanded": return "pull records landed and baseline";
     case "TakeMineLoad": return "operator starts --mine";
-    case "TakeMineSend": return "operator pushes --mine (no baseHash)";
+    case "TakeMineSend": return "operator pushes --mine (CAS)";
     default: return action;
   }
 };

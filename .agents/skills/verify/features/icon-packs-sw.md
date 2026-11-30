@@ -5,7 +5,7 @@ Starside bundles all referenced site icons without duplication into `site/assets
 ## Sub-features
 
 - `sw-register` registers `site/sw.js` with `updateViaCache: "none"` on `https:` (and on `localhost`/`127.0.0.1` only when `?sw=1` is present) and activates cleanly (`navigator.serviceWorker.controller` non-null).
-- `sw-pack-intercept` collapses 100+ icon requests on heavy static pages (`/dps-ranking/index.html`, `/builds/index.html`, `/armor-sets/index.html`, `/rotation/index.html`) into single `.bin` pack fetches (`starside-packs-v1`) with `0` individual icon requests, and serves warm reloads with `0` network icon/pack requests.
+- `sw-pack-intercept` collapses 100+ icon requests on icon-heavy pages (`/dps-ranking/index.html`, `/armor-sets/index.html`, `/rotation/index.html`, and dynamically rendered `/builds/index.html` spanning multiple packs) into `.bin` pack fetches (`starside-packs-v1`) with `0` individual packed icon requests, and serves warm reloads with `0` network icon/pack/font requests.
 - `sw-canvas-safe` serves same-origin icon `Response` objects that draw cleanly onto `<canvas>` (`toDataURL` succeeds without taint errors, preserving `builds/shot.js`).
 - `sw-kill-switch` unregisters all active Service Workers when visiting any page with `?nosw=1`.
 
@@ -30,5 +30,5 @@ Preconditions:
 ## Gotchas
 
 - `shell.SW` intentionally skips registration on `localhost` / `127.0.0.1` without `?sw=1` so local editing is never obscured by stale SW caches.
-- Semantic currency icons (`assets/icons/{dust,coin,glimmer,silver}.webp`) and all non-icon resources (HTML, JS, CSS, JSON, `.gz`, `.bin`, `/api`, `rotation/*`) are strictly passed through by `sw.js` and never cached by it.
+- `sw.js` intercepts and caches `assets/fonts/*.woff2` (in `starside-ico-v1`) as well as packed `.webp` / `armor-sets/icons/*.png` icons (including `rotation/icons/*.webp` via `local-rotation.bin`), and internally caches `assets/packs/index.json.gz?v=` (`starside-meta-v1`) and `*.bin?v=` (`starside-packs-v1`). Semantic currency icons (`assets/icons/{dust,coin,glimmer,silver}.webp`) and other non-icon/non-font resources (HTML, JS, CSS, JSON, `rotation/*.json`, `/api`) pass through uncached by `sw.js`.
 - On `file://`, `shell.SW` skips registration and `/weapons/index.html` sets `window.WPN_PACKS = null` so icons fall back immediately to native relative paths with zero timeout stall.

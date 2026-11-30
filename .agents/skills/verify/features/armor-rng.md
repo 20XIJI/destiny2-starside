@@ -10,7 +10,7 @@ The Armor 3.0 Calculator (`/armor-rng/index.html`, also embedded inside `/everve
 
 ## How to get to it (user POV)
 
-- Click the `护甲 3.0 推算` card on the home page or navigate directly to `http://127.0.0.1:$PORT/armor-rng/index.html`.
+- Click the `护甲属性推算` card on the home page or navigate directly to `http://127.0.0.1:$PORT/armor-rng/index.html`.
 - Click `查看 23 列权重矩阵与完整原理 →` (`.xur-rng-doc-link`) inside `/eververse/index.html#xur`.
 
 ## Driving it with playwright-cli
@@ -45,4 +45,4 @@ Preconditions:
 ## Gotchas
 
 - Ambiguous observations that still match multiple roll columns open the secondary verification row (`[data-ac="verify"].is-open` with `[data-pick-arch2]`), whereas unambiguous observations lock directly (`verifyOpen === false`). Do not click `[data-pick-arch2]` unless `[data-ac="verify"].is-open` is present.
-- Ghost mod selection persists in `localStorage['starside:armor-rng:mod1']`; clear `localStorage` if verifying default blank state.
+- Ghost mod selection persists in `localStorage['starside:armor-rng:mod1']`; clearing `localStorage` restores the pre-populated default example (`mod1=11` 高能者, `pri1=1`, `arch1=5` 枪手, `tert1=4` 超能, immediately `state="locked"`), not a blank form.

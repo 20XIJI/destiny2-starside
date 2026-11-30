@@ -13,8 +13,8 @@
  *   - CloudBase docs[id] (md + landed), approved create sub (subs ok=1 drop=0),
  *     and deletion request sub (subs drop=1, ok in none/pending/approved)
  *   - Real network/transaction boundaries and crash points:
- *       * sync.py:sync()          — pull+list -> sweep() -> land() -> push/pull/drop -> landed
- *       * sync.py:take_docs()     — --mine resolution (unconditional push, no baseHash)
+ *       * sync.py:sync()          — pull(heads=1)+list -> sweep() -> land() -> [pull(heads=0)] -> push/pull/drop -> landed
+ *       * sync.py:take_docs()     — --mine resolution (mark drop ok=-1 -> CAS push with baseHash)
  *       * index.js:bsave/bdrop/smark(drop) — online editor actions interleaving at any step
  *       * index.js:drop           — tx removes docs[id], THEN non-tx cleanup removes ok=1 subs
  *
@@ -221,14 +221,35 @@ SweepSkip ==
                  snapDoc, snapLanded, snapSubOk, snapDrop,
                  goneInRun, conflictInRun, sweptClean, silentOverwrite, unilateralLocalDel>>
 
-LandAndFinishNoPull ==
+\* sync.py:478-516: land() writes approved create subs, then if pull/stuck/conflict
+\* needs remote bodies (r # NONE), sync() performs a second pull(heads=0) round-trip
+\* and filters out goneInRun before re-planning.
+SyncFetchBodies ==
   /\ syncPc = "after_sweep"
   /\ LET landedDisk ==
            IF snapSubOk # NONE /\ ~goneInRun /\ ~conflictInRun /\ disk = NONE
            THEN snapSubOk ELSE disk
          r == IF goneInRun THEN NONE ELSE snapDoc
+         needBodies == r # NONE /\ (conflictInRun \/ Plan(landedDisk, r, base) \in {"pull", "stuck"})
+     IN  /\ needBodies
+         /\ disk' = landedDisk
+         /\ snapDoc' = IF goneInRun THEN NONE ELSE doc
+         /\ snapLanded' = IF goneInRun THEN NONE ELSE landed
+         /\ syncPc' = "bodies_fetched"
+         /\ UNCHANGED <<base, doc, landed, subOk, dropSub,
+                        snapSubOk, snapDrop, goneInRun, conflictInRun,
+                        sweptClean, silentOverwrite, unilateralLocalDel>>
+
+LandAndFinishNoPull ==
+  /\ syncPc \in {"after_sweep", "bodies_fetched"}
+  /\ LET landedDisk ==
+           IF syncPc = "after_sweep" /\ snapSubOk # NONE /\ ~goneInRun /\ ~conflictInRun /\ disk = NONE
+           THEN snapSubOk ELSE disk
+         r == IF goneInRun THEN NONE ELSE snapDoc
          act == IF conflictInRun THEN "skip" ELSE Plan(landedDisk, r, base)
-     IN  /\ act # "pull"
+         needBodies == syncPc = "after_sweep" /\ r # NONE /\ (conflictInRun \/ act \in {"pull", "stuck"})
+     IN  /\ ~needBodies
+         /\ act # "pull"
          /\ CASE act = "skip" \/ act = "stuck" ->
                 /\ disk' = landedDisk
                 /\ ResetSync
@@ -278,13 +299,10 @@ LandAndFinishNoPull ==
                   /\ UNCHANGED <<base, doc, landed, subOk, dropSub, sweptClean, silentOverwrite, unilateralLocalDel>>
 
 LandAndPullWriteDisk ==
-  /\ syncPc = "after_sweep"
+  /\ syncPc = "bodies_fetched"
   /\ ~conflictInRun
-  /\ LET landedDisk ==
-           IF snapSubOk # NONE /\ ~goneInRun /\ ~conflictInRun /\ disk = NONE
-           THEN snapSubOk ELSE disk
-         r == IF goneInRun THEN NONE ELSE snapDoc
-     IN  /\ Plan(landedDisk, r, base) = "pull"
+  /\ LET r == IF goneInRun THEN NONE ELSE snapDoc
+     IN  /\ Plan(disk, r, base) = "pull"
          /\ disk' = r
          /\ syncPc' = "pulled_disk"
          /\ UNCHANGED <<base, doc, landed, subOk, dropSub,
@@ -307,8 +325,9 @@ PullCommitLanded ==
        /\ ResetSync
        /\ UNCHANGED <<disk, doc, landed, subOk, dropSub, sweptClean, silentOverwrite, unilateralLocalDel>>
 
-\* ── Conflict resolution: tools/sync.py:649-676 take_docs(ids, mine=True) ──
-\* sync.py:650-655 loads snapshot; sync.py:674 calls send(doc_id, disk[doc_id]) WITHOUT base_hash.
+\* ── Conflict resolution: tools/sync.py:680-715 take_docs(ids, mine=True) ──
+\* sync.py:681 loads heads snapshot; sync.py:693 marks approved drop subs ok=-1;
+\* sync.py:705 calls send(doc_id, disk[doc_id], base_hash=hashes.get(doc_id, '')).
 
 TakeMineLoad ==
   /\ syncPc = "idle"
@@ -325,15 +344,18 @@ TakeMineLoad ==
 
 TakeMineSend ==
   /\ syncPc = "take_mine_loaded"
-  \* If doc changed AFTER TakeMineLoad (doc # snapDoc), send() without base_hash
-  \* unconditionally overwrites the unseen concurrent remote edit!
-  /\ silentOverwrite' = (silentOverwrite \/ (doc # snapDoc /\ doc # NONE))
-  /\ doc' = disk
-  /\ landed' = disk
-  /\ base' = disk
+  \* CloudBase push checks baseHash via runTx CAS (index.js:1269-1281):
+  \* succeeds only if doc = snapDoc; otherwise rejects with conflict.
   /\ dropSub' = IF snapDrop THEN "none" ELSE dropSub
-  /\ ResetSync
-  /\ UNCHANGED <<disk, subOk, sweptClean, unilateralLocalDel>>
+  /\ IF doc = snapDoc THEN
+       /\ doc' = disk
+       /\ landed' = disk
+       /\ base' = disk
+       /\ ResetSync
+       /\ UNCHANGED <<disk, subOk, sweptClean, silentOverwrite, unilateralLocalDel>>
+     ELSE
+       /\ ResetSync
+       /\ UNCHANGED <<disk, base, doc, landed, subOk, sweptClean, silentOverwrite, unilateralLocalDel>>
 
 Next ==
   \/ EditorBsave
@@ -350,6 +372,7 @@ Next ==
   \/ SweepRemoveLocal
   \/ SweepCrashBeforeLocal
   \/ SweepSkip
+  \/ SyncFetchBodies
   \/ LandAndFinishNoPull
   \/ LandAndPullWriteDisk
   \/ PullCommitLanded
@@ -368,7 +391,7 @@ TypeOK ==
   /\ subOk \in Versions
   /\ dropSub \in {"none", "pending", "approved"}
   /\ syncPc \in {"idle", "snap", "drop_doc_done", "drop_subs_done",
-                 "after_sweep", "pulled_disk", "take_mine_loaded"}
+                 "after_sweep", "bodies_fetched", "pulled_disk", "take_mine_loaded"}
 
 NoDeleteResurrection ==
   sweptClean => disk = NONE

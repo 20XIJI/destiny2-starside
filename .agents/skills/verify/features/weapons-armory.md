@@ -4,9 +4,9 @@ The Weapons Armory (`/weapons/index.html`) lets a user search and filter 2,208 w
 
 ## Sub-features
 
-- `wpn-gz-packs` boots `window.WPN` from `index.json.gz` via `DecompressionStream('gzip')` (falling back to `index.js`) in parallel with `window.WPN_PACKS` (`assets/packs/wpn-boot.bin` / `wpn-armor.bin` / `sets.bin`, lazily hydrated to `blob:` URLs), and warms `wpn-pool-0..1` and `wpn-rest-0..2` after `load`.
+- `wpn-gz-packs` boots `window.WPN` from `index.json.gz` via `DecompressionStream('gzip')` (falling back to `index.js`) in parallel with `window.WPN_PACKS` (`wpn-boot.bin` on weapons, `wpn-armor.bin` + `wpn-boot.bin` on `?s=armor`, `sets.bin` on `?s=sets`, lazily hydrated to `blob:` URLs), and warms `pool.json.gz`, `wpn-pool-0..1`, `wpn-rest-0..2`, `wpn-armor`, and `sets` after `load`.
 - `wpn-scope` switches between `武器`, `异域护甲` (`?s=armor`), and `护甲套装` (`?s=sets`) scopes and updates the card grid and quick filters.
-- `wpn-query` filters items by DIM syntax (`is:`, `perk:`, strict `perk1:`/`perk2:`, `col1:`–`col5:`, `stat:`, `breaker:`, `aegis:`, `lgpig:`), mutually exclusive quick-filter preset icons, and removable condition pills (with 120 ms input debounce).
+- `wpn-query` filters items by DIM syntax (`is:`, `perk:`, strict `perk1:`/`perk2:`, `col1:`–`col5:`, `stat:`, `breaker:`, `aegis:`, `lgpig:`), per-group (`slot`/`ty`/`el`/`br`/`cls`) mutually exclusive quick-filter preset icons, lazy pinyin search, and removable condition pills (with 120 ms input debounce).
 - `wpn-detail-perks` opens a weapon's split view (`.wpn-split`), loads `pool.json.gz` and `text.json.gz`, recalculates `.stats-box` stats and URL state (`?w=…&p=…&cat=…`) when perks, catalyst (`.col.col-cat` `[data-act="cat"]`), masterwork, or tier (`T1`–`T5`) change, and renders `.cat-meta` (`催化来源` / `解锁进度`).
 - `wpn-pvp` switches `.stats-box` between `PvE` (`.stats-list`) and `PvP` (`.pvp-stats` TTK / optimal kill metrics via lazy-loaded `pvp.js`).
 

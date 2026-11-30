@@ -30,7 +30,7 @@ Preconditions:
   playwright-cli -s="$RUN_ID" click "#f-pw button[type='submit']"
   ```
   Verify `!document.getElementById('stranger').hidden` and `#my-uid` reads `uid-stranger-1`.
-- **Verify authorized review queue & sign-out (`admin-boot-queue`).** Update the API stub to `{"me":{"uid":"uid-admin-1","name":"测试超管","lv":4},"docs":[],"subs":[],"edits":[],"more":0}` and click `#reload`. Verify `!document.getElementById('top').hidden`, `#me-name` reads `测试超管`, `!document.getElementById('sync-shop').hidden`, and `!document.querySelector('[data-view="eds"]').hidden`. Click `#out` and verify `#login` reappears and `localStorage.getItem('sa_at')` is cleared.
+- **Verify authorized review queue & sign-out (`admin-boot-queue`).** Run `playwright-cli -s="$RUN_ID" unroute "https://*.service.tcloudbase.com/api*"` before registering the `lv: 4` API stub (`{"me":{"uid":"uid-admin-1","name":"测试超管","lv":4},"docs":[],"subs":[],"edits":[],"more":0}`) so route handlers do not stack, then click `#reload`. Verify `!document.getElementById('top').hidden`, `#me-name` reads `测试超管`, `!document.getElementById('sync-shop').hidden`, and `!document.querySelector('[data-view="eds"]').hidden`. Click `#out` and verify `!document.getElementById('gate').hidden`, `!document.documentElement.classList.contains('signed')`, `!document.getElementById('login').hidden`, and `!localStorage.getItem('sa_at')`.
 - **Proof.** Capture the login gate or unlocked admin workspace: `playwright-cli -s="$RUN_ID" snapshot --filename="evidence/admin-gate.yaml"` and `playwright-cli -s="$RUN_ID" screenshot --filename="evidence/admin-gate.png"`.
 
 ## Gotchas
