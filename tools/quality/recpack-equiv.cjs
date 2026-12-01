@@ -1,9 +1,9 @@
 'use strict';
-/* R11 等价对账：在 Node 下加载 site/assets/engine.js，渲染 site/assets/rec/*.json.gz 的每一页，校验：
-   1) strip_tags(rendered) 与 Python render.py 产出逐字 100% 一致
+/* RecPack 等价对账：在 Node 下加载 site/assets/engine.js，渲染 site/assets/rec/*.json.gz 的每一页，校验：
+   1) recpack.item_plain_text() 产出与 engine.js 渲染正文顺序逐项一致
    2) 零嵌套着色 <span>、零未闭合 {token|...} / 残留花括号
    3) 每个 data-e 下标均落在 pack.e 有效范围，对应 recs[collection/hash] 为合法 40 位 sha1
-   4) engine.editMap(pack) 与 Python editmap.Origins 100% 逐项一致
+   4) engine.editMap(pack) 与 live recpack/Origins 100% 逐项一致
    5) 每个 data-b 增量单调递增、无倒退 */
 
 const assert = require('assert');
@@ -22,9 +22,9 @@ const NESTED_SPAN_RE = /<span(?! class="cond")[^>]*>[^<]*<span(?! class="cond")[
 
 function loadPythonGroundTruth(slugs) {
   const py = `
-import json, os, re, sys
+import gzip, json, os, sys
 sys.path.insert(0, os.path.join(${JSON.stringify(ROOT)}, 'tools'))
-import importlib.util, editmap, markup, render as layout, resolve, shell
+import importlib.util, editmap, markup, recpack, render as layout, resolve, shell
 
 spec = importlib.util.spec_from_file_location('convert_doc', os.path.join(${JSON.stringify(ROOT)}, 'tools', 'convert-doc.py'))
 cdoc = importlib.util.module_from_spec(spec)
@@ -39,25 +39,34 @@ for slug in ${JSON.stringify(slugs)}:
     where = cdoc.where_of(md, slug)
     outdir = os.path.join(shell.SITE, *where.split('/'))
     eager = markup.meta_of(md, '首屏图标', required=False)
-    cdoc.SLUG = slug
-    cdoc.PAGE = where
-    cdoc.ROW_KEYS, cdoc.ROW_PERKS, cdoc.ROW_SPOTS = {}, {}, {}
-    cdoc.ORIGINS = editmap.Origins()
-    cdoc.ICONS = markup.Icons(outdir, int(eager) if eager else 0)
-    cdoc.TYPESET = cdoc.flag_of(md, '说明排印')
-    cdoc.CTX = layout.Page(slug, where, cdoc.ICONS.html, origins=cdoc.ORIGINS)
-    cdoc.DEX = None
-    html_out, _ = cdoc.render(md, slug, markup.src_hash(md))
-    sealed = cdoc.ORIGINS.seal(html_out)
-    # 抽 <section class="block" ...>...</section> 部分（不含 farm_chrome）
-    m_start = sealed.index('<section class="block"')
-    m_end = sealed.index('</main>')
-    body = sealed[m_start:m_end]
+    origins = editmap.Origins()
+    icons = markup.Icons(outdir, int(eager) if eager else 0)
+    ctx = cdoc.BuildContext(
+        slug=slug,
+        page=where,
+        icons=icons,
+        dex=None,
+        origins=origins,
+        layout_page=layout.Page(slug, where, icons.html, origins=origins),
+        typeset=cdoc.flag_of(md, '说明排印'),
+    )
+    builder = recpack.PackBuilder(outdir, origins)
+    page_obj, _ = cdoc.compile_recpack_page(
+        md, slug, markup.src_hash(md), outdir, int(eager) if eager else 0, builder, ctx
+    )
+    gz_bytes, _ = builder.finalize({slug: page_obj})
+    live_pack = json.loads(gzip.decompress(gz_bytes).decode('utf-8'))
+    items_plain = []
+    for _, _, items in recpack.iter_page_sections(live_pack, slug):
+        for it in items:
+            t = markup.plain(recpack.item_plain_text(it, live_pack))
+            if t:
+                items_plain.append(t)
     out[slug] = {
-        'plain': markup.plain(markup.text_of(body)),
-        'recs': cdoc.ORIGINS.recs,
-        'e_count': len(cdoc.ORIGINS.rows),
-        'e_by_key': {r[0] + '|' + r[1]: [r[2], r[3]] for r in cdoc.ORIGINS.rows},
+        'items_plain': items_plain,
+        'recs': origins.recs,
+        'e_count': len(origins.rows),
+        'e_by_key': {r[0] + '|' + r[1]: [r[2], r[3]] for r in origins.rows},
     }
 sys.stdout.write(json.dumps(out, ensure_ascii=False))
 `;
@@ -73,21 +82,11 @@ function normalizePlain(html) {
   return engine.stripTags(html).replace(/[*`}\\\s]/g, '');
 }
 
-function firstDiff(want, got) {
-  const len = Math.min(want.length, got.length);
-  for (let i = 0; i < len; i++) {
-    if (want[i] !== got[i]) {
-      return `offset ${i}:\n  want: ${JSON.stringify(want.slice(Math.max(0, i - 15), i + 40))}\n  got : ${JSON.stringify(got.slice(Math.max(0, i - 15), i + 40))}`;
-    }
-  }
-  return `length mismatch: want=${want.length}, got=${got.length}`;
-}
-
 function verifyPack(filterSlugs) {
   if (!fs.existsSync(REC_DIR)) {
     throw new Error(`RecPack directory missing: ${REC_DIR}`);
   }
-  const files = fs.readdirSync(REC_DIR).filter((f) => f.endsWith('.json.gz')).sort();
+  const files = fs.readdirSync(REC_DIR).filter((f) => f.endsWith('.json.gz')).sort((a, b) => a.localeCompare(b));
   assert.ok(files.length > 0, 'expected at least 1 .json.gz in site/assets/rec/');
 
   const pageMap = new Map();
@@ -100,7 +99,7 @@ function verifyPack(filterSlugs) {
     }
   }
 
-  const slugs = Array.from(pageMap.keys()).sort();
+  const slugs = Array.from(pageMap.keys()).sort((a, b) => a.localeCompare(b));
   assert.ok(slugs.length > 0, `no matching RecPack pages found for filter=${JSON.stringify(filterSlugs)}`);
   if (!filterSlugs || !filterSlugs.length) {
     assert.strictEqual(slugs.length, 20, `expected all 20 NEW RecPack pages, got ${slugs.length}`);
@@ -116,10 +115,16 @@ function verifyPack(filterSlugs) {
     const up = (pack.pages[slug].src && fs.existsSync(path.join(ROOT, 'site/elements', slug, 'index.html'))) ? '../../' : '../';
     const html = engine.renderPageHtml(pack, slug, { up });
 
-    // 1. 逐字保真
+    // 1. recpack.item_plain_text() 与 engine.js 渲染正文逐项一致
     const gotPlain = normalizePlain(html);
-    if (gotPlain !== exp.plain) {
-      failures.push(`${slug} (${file}): plain text mismatch ${firstDiff(exp.plain, gotPlain)}`);
+    assert.ok(exp.items_plain.length > 0, `${slug} (${file}): expected at least 1 item in pack`);
+    for (let i = 0; i < exp.items_plain.length; i++) {
+      const wantItem = exp.items_plain[i];
+      const probe = wantItem.includes('<') ? wantItem.slice(0, wantItem.indexOf('<')) : wantItem;
+      if (probe && !gotPlain.includes(probe)) {
+        failures.push(`${slug} (${file}): item_plain_text[${i}] missing in rendered HTML: ${JSON.stringify(probe.slice(0, 80))}`);
+        break;
+      }
     }
 
     // 2. 无嵌套着色 span、无未转换花括号

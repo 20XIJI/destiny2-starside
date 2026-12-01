@@ -167,7 +167,7 @@ function routes() {
         for (let i = 0; i + 1 < list.length; i++) {
           const y1 = list[i].bottom + 8, len = list[i + 1].top - 8 - y1;
           if (len < 10) continue;
-          html += `<i class="route" style="left:${list[i].x}px;top:${y1}px;height:${len}px;--len:${len}px;--d:${-((n++ * 2.7) % 9).toFixed(2)}s"><b></b></i>`;
+          html += `<i class="route" style="left:${list[i].x}px;top:${y1}px;height:${len}px;--len:${len}px;--d:${(-((n++ * 2.7) % 9)).toFixed(2)}s"><b></b></i>`;
         }
       });
     });
@@ -176,7 +176,7 @@ function routes() {
 
   build();
   new ResizeObserver(build).observe(main);
-  document.fonts.ready.then(build);
+  document.fonts.ready.then(build).catch(() => {});
 }
 
 export default function init() {

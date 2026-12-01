@@ -207,21 +207,6 @@ def english(url):
     return _EN[page]
 
 
-def has_search(url, src):
-    """产出在运行时是否渲染页内筛选框：没有的话首页跳转不拼 ?q=。"""
-    if url == "weapons/index.html":
-        return True
-    tb = re.search(r'<div class="toolbar"([^>]*)>', src)
-    if not tb:
-        return False
-    attrs = tb.group(1)
-    return (
-        "data-chart=" not in attrs
-        and "data-cols=" not in attrs
-        and ("data-item=" in attrs or "data-section=" not in attrs)
-    )
-
-
 def scan(url):
     src = read(url)
     title = title_of(url, src)
@@ -245,7 +230,7 @@ def scan(url):
                 }
             )
         page = {"u": url, "t": title, "d": desc}
-        if not has_search(url, src):
+        if not shell.has_search(src, url):
             page["ns"] = 1
         return page, rows
 
@@ -275,7 +260,7 @@ def scan(url):
                 }
             )
     page = {"u": url, "t": title, "d": desc}
-    if not has_search(url, src):
+    if not shell.has_search(src, url):
         page["ns"] = 1
     return page, rows
 

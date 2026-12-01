@@ -1,8 +1,7 @@
 'use strict'
 const {
-  assert, fs, path, vm, crypto, zlib, root, site, copy, digest,
-  test, harness, md, submission, edit, reviewSeed, jobs, rejectedBatch,
-  funcSource, tableRows,
+  assert, fs, path, vm, zlib, site,
+  test, funcSource,
 } = require('./harness.cjs')
 
 test('app.js and the page-specific modules it lazy-loads stay in step', () => {
@@ -1147,6 +1146,11 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
     })
     return responded
   }
+  async function fetchHandled(relPath, method = 'GET', referrer = '') {
+    const p = dispatchFetch(relPath, method, referrer)
+    assert.ok(p, `${relPath} 应被 SW 拦截`)
+    return Promise.resolve(p)
+  }
 
   // 1a. 稀疏引用页冷未命中大包时，不拉整包，改为单图回源并落 starside-ico-v1
   const wpnBootBin = fs.readFileSync(path.join(site, 'assets/packs/wpn-boot.bin'))
@@ -1154,7 +1158,7 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   const wpnBootIcon = Object.keys(wpnBootParsed.map)[0]
   assert.equal(sw.lookupPack(manifest, wpnBootIcon), 'wpn-boot')
   netHits.length = 0
-  const sparseRes = await dispatchFetch(wpnBootIcon, 'GET', ORIGIN + '/raid-guides/salvations-edge/index.html')
+  const sparseRes = await fetchHandled(wpnBootIcon, 'GET', ORIGIN + '/raid-guides/salvations-edge/index.html')
   assert.equal(sparseRes.status, 200)
   assert.deepEqual(Buffer.from(await sparseRes.arrayBuffer()), fs.readFileSync(path.join(site, wpnBootIcon)))
   assert.equal(netHits.some((u) => u.includes('/assets/packs/wpn-boot.bin')), false, '稀疏页冷态不应拉取整包 wpn-boot.bin')
@@ -1170,14 +1174,14 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   const setsParsed = sw.parsePack(setsBin.buffer.slice(setsBin.byteOffset, setsBin.byteOffset + setsBin.byteLength))
   const setsIcon = Object.keys(setsParsed.map)[0]
   netHits.length = 0
-  const denseRes = await dispatchFetch(setsIcon, 'GET', ORIGIN + '/armor-sets/index.html')
+  const denseRes = await fetchHandled(setsIcon, 'GET', ORIGIN + '/armor-sets/index.html')
   assert.equal(denseRes.status, 200)
   assert.deepEqual(Buffer.from(await denseRes.arrayBuffer()), fs.readFileSync(path.join(site, setsIcon)))
   assert.equal(netHits.some((u) => u.includes('/assets/packs/sets.bin')), true, '高密度页冷态应拉取整包 sets.bin')
 
   // 包已在 starside-packs-v1 / 内存缓存时，即使是稀疏页也直接从包切片返回、零网络请求
   netHits.length = 0
-  const warmSparseRes = await dispatchFetch(setsIcon, 'GET', ORIGIN + '/index.html')
+  const warmSparseRes = await fetchHandled(setsIcon, 'GET', ORIGIN + '/index.html')
   assert.equal(warmSparseRes.status, 200)
   assert.deepEqual(Buffer.from(await warmSparseRes.arrayBuffer()), fs.readFileSync(path.join(site, setsIcon)))
   assert.equal(netHits.length, 0, '包已缓存后稀疏页应零网络直接切片返回')
@@ -1199,8 +1203,8 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   }
   try {
     const [r1, r2] = await Promise.all([
-      dispatchFetch(dpsIcon1, 'GET', ORIGIN + '/dps-ranking/index.html'),
-      dispatchFetch(dpsIcon2, 'GET', ORIGIN + '/dps-ranking/index.html'),
+      fetchHandled(dpsIcon1, 'GET', ORIGIN + '/dps-ranking/index.html'),
+      fetchHandled(dpsIcon2, 'GET', ORIGIN + '/dps-ranking/index.html'),
     ])
     assert.equal(r1.status, 200, '首个并发请求在 .bin 失败时应降级单图返回 200')
     assert.equal(r2.status, 200, '命中 inflightPacks 的并发请求在 .bin 失败时也应降级单图返回 200')
@@ -1211,11 +1215,11 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
 
   // 2. dir_map 目录内未进包的哈希图：应降级进 CACHE_IMMUTABLE，第二次命中缓存不回源
   netHits.length = 0
-  const miss1 = await dispatchFetch('rotation/icons/deadbeef00.webp')
+  const miss1 = await fetchHandled('rotation/icons/deadbeef00.webp')
   assert.equal(miss1.status, 200)
   assert.equal(netHits.filter((u) => u.endsWith('deadbeef00.webp')).length, 1, '首次未进包图应回源一次')
   netHits.length = 0
-  const miss2 = await dispatchFetch('rotation/icons/deadbeef00.webp')
+  const miss2 = await fetchHandled('rotation/icons/deadbeef00.webp')
   assert.equal(miss2.status, 200)
   assert.equal(netHits.filter((u) => u.endsWith('deadbeef00.webp')).length, 0, '二次应命中 starside-ico-v1 不再回源')
 
@@ -1227,7 +1231,7 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
 
   // 4. caches.open() 抛错时，字体请求降级网络不炸，且 inflightPacks 不被毒化
   failCacheOpen = true
-  const fontRes = await dispatchFetch('assets/fonts/chakra-petch-600.woff2')
+  const fontRes = await fetchHandled('assets/fonts/chakra-petch-600.woff2')
   assert.equal(fontRes.status, 200, 'caches.open 失败时字体请求应降级回源成功')
   assert.equal(Object.keys(sw.inflightPacks).length, 0, 'inflightPacks 不应残留失败句柄')
   failCacheOpen = false
@@ -1235,10 +1239,10 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   // 5. activate 清理旧版包缓存与无关桶，保留 starside-wpn-v1
   store.set('legacy-cache-v0', new Map([['x', new FakeResponse('old')]]))
   store.set('starside-wpn-v1', new Map([['keep', new FakeResponse('wpn')]]))
-  makeCache('starside-packs-v1').put(ORIGIN + '/assets/packs/wpn-boot.bin?v=00000000', new FakeResponse('stale'))
-  let actDone = null
-  listeners.activate({ waitUntil(p) { actDone = p } })
-  await actDone
+  await makeCache('starside-packs-v1').put(ORIGIN + '/assets/packs/wpn-boot.bin?v=00000000', new FakeResponse('stale'))
+  await new Promise((resolve) => {
+    listeners.activate({ waitUntil(p) { resolve(p) } })
+  })
   assert.equal(claimed, true)
   assert.equal(store.has('legacy-cache-v0'), false, '无关旧桶应被清理')
   assert.equal(store.has('starside-wpn-v1'), true, '装备库数据桶应保留')

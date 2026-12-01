@@ -21,10 +21,13 @@
     of      只有子条目给：它挂在哪一行的主键下（异域的 PERK 列）
 """
 
+from __future__ import annotations
+
 import json
 import os
 import posixpath
 import re
+from typing import Any, Iterable, Sequence
 
 import shell
 from markup import die, text_of
@@ -82,7 +85,7 @@ CLS = re.compile(r'class="([^"]+)"')
 IMG = re.compile(r'<img[^>]*src="([^"]+)"')
 
 
-def site_path(page, src):
+def site_path(page: str, src: str) -> str:
     """页面里一枚 <img> 的 src → 索引里的图标路径，相对站根。
 
     elements/arc 页上的 `../../assets/icons/x.webp` 记成 `assets/icons/x.webp`，
@@ -96,7 +99,7 @@ def site_path(page, src):
 BMARK = re.compile(r' data-b="[^"]*"')
 
 
-def tds(body):
+def tds(body: str) -> list[tuple[str, str]]:
     """一行里 <th> 之后那些格：(class, 内部 HTML)。"""
     return [
         (hit.group(1) if (hit := CLS.search(a)) else "", inner)
@@ -115,7 +118,7 @@ VALUE_CLS = ("cd", "cost")
 NO_DESC = ("shopping-primary", "shopping-special", "shopping-heavy", "shopping-other")
 
 
-def panel(cells):
+def panel(cells: Sequence[tuple[str, str]]) -> tuple[str, str]:
     """(说明 HTML, 数值 HTML)。
 
     **说明是第一个裸 <td>。**列数在同一页里都不定——起源特性那一节比同页别的分节
@@ -135,7 +138,7 @@ def panel(cells):
     return desc, " ".join(val)
 
 
-def wrap(desc, val):
+def wrap(desc: str, val: str) -> str:
     """表格行的说明是一段带 <br> 的行内 HTML，套一层 <p> 才与神器模组、护甲套装
     那两处的多段 <p> 同形——面板一套样式管两种。数值排在说明上方一行。"""
     if not desc and not val:
@@ -146,7 +149,7 @@ def wrap(desc, val):
 class Index:
     """一页的条目登记处。生成器渲染时 add()，收尾 write()。"""
 
-    def __init__(self, page, token="", searchable=False):
+    def __init__(self, page: str, token: str = "", searchable: bool = False) -> None:
         self.page = page
         self.token = token
         # 这一页有没有页内搜索框。**由生成器按源稿的键明说**：convert-doc 看
@@ -154,22 +157,22 @@ class Index:
         # 里。从产出 HTML 上数 class="toolbar" 也能得到同样的答案，但那是把
         # 源稿里现成的结构化事实绕道渲染结果再猜回来。
         self.searchable = searchable
-        self.rows = []
+        self.rows: list[dict[str, Any]] = []
 
     def add(
         self,
         *,
-        keys=(),
-        anchor="",
-        kind="",
-        name="",
-        icon="",
-        sub="",
-        q=None,
-        pos="",
-        desc="",
-        of="",
-    ):
+        keys: Iterable[str] = (),
+        anchor: str = "",
+        kind: str = "",
+        name: str = "",
+        icon: str = "",
+        sub: str = "",
+        q: str | None = None,
+        pos: str = "",
+        desc: str = "",
+        of: str = "",
+    ) -> None:
         # q 缺省跟着 name 走；显式给空串表示这一条不参与页内过滤（分节标题那一类）。
         self.rows.append(
             {
@@ -186,7 +189,7 @@ class Index:
             }
         )
 
-    def write(self):
+    def write(self) -> tuple[str, int]:
         os.makedirs(OUT_DIR, exist_ok=True)
         path = os.path.join(OUT_DIR, self.page.replace("/", "__") + ".json")
         body = ",\n".join(
@@ -210,7 +213,7 @@ class Index:
         return path, len(self.rows)
 
 
-def must_read(page):
+def must_read(page: str) -> dict[str, Any]:
     """读一页的索引，没有就中止。索引由生成器写出，缺了说明那一页还没生成，
     静默回空会让下游拿着半份词表继续跑。"""
     got = read(page)
@@ -219,7 +222,7 @@ def must_read(page):
     return got
 
 
-def read(page):
+def read(page: str) -> dict[str, Any] | None:
     path = os.path.join(OUT_DIR, page.replace("/", "__") + ".json")
     if not os.path.exists(path):
         return None

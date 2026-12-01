@@ -2,26 +2,20 @@
 window.WPN_PVP = function (H) {
   'use strict';
 
-  var D = H.D, V = H.V, WR = H.WR, S = H.S, body = H.body;
+  var V = H.V, WR = H.WR, S = H.S, body = H.body;
   var W_H = H.W_H, W_AMMO = H.W_AMMO, P_HASH = H.P_HASH, P_ICON = H.P_ICON;
-  var STAT_HASH = H.STAT_HASH, TYPE_EN = H.TYPE_EN, RANGE = H.RANGE, RELOAD = H.RELOAD;
+  var STAT_HASH = H.STAT_HASH, TYPE_EN = H.TYPE_EN;
   var PVP_CHRONO_PERKS = H.PVP_CHRONO_PERKS, AUTO_PERKS = H.AUTO_PERKS;
   var esc = H.esc, imgTag = H.imgTag, typeName = H.typeName, frameOf = H.frameOf, frameKey = H.frameKey;
   var isExotic = H.isExotic, ammoEn = H.ammoEn, poolRow = H.poolRow, cellsOf = H.cellsOf;
   var isEnhancedPlug = H.isEnhancedPlug, plugName = H.plugName, rollOf = H.rollOf, compute = H.compute;
   var effStatVal = H.effStatVal, rangeMeters = H.rangeMeters, reloadSeconds = H.reloadSeconds;
   var handlingTimes = H.handlingTimes;
-  var ensurePerkFx = H.ensurePerkFx, perkSpec = H.perkSpec, resolvedPerkSpec = H.resolvedPerkSpec;
+  var ensurePerkFx = H.ensurePerkFx, resolvedPerkSpec = H.resolvedPerkSpec;
   var resolveAmmoSpec = H.resolveAmmoSpec, fxAll = H.fxAll, fxDmgOf = H.fxDmgOf, fxMulOf = H.fxMulOf;
   var perkStepOf = H.perkStepOf, perkSteps = H.perkSteps, pickStep = H.pickStep;
   var calculateOverflowSteps = H.calculateOverflowSteps, renderDetail = H.renderDetail;
 
-  function pvpDmg(typeZh, frameZh) {
-    var t = PVP_FRAMES[TYPE_EN[typeZh]];
-    if (!t) { return null; }
-    var k = frameKey(frameZh);
-    return (k && t[k]) || null;
-  }
   var PVP_HP = 230, PVP_EPS = 1e-9, PVP_INTRA_BURST = 0.0667;
   var PVP_BOW_A = { bodyDmg: 219.81, headDmg: 256.92 };
   var PVP_BOW_B = { bodyDmg: 216.17, headDmg: 290.34 };

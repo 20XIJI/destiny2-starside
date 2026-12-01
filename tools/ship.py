@@ -46,6 +46,56 @@ def git_out(*args: str) -> str:
     return p.stdout.strip() if p.returncode == 0 else ""
 
 
+ALLOWED_UNTRACKED_PREFIXES = (
+    "site/",
+    "references/",
+    "data/",
+    "tools/",
+    "functions/",
+    ".agents/",
+)
+FORBIDDEN_UNTRACKED_RE = re.compile(
+    r"(^|/)\.env(\.|$)|(^|/)\.DS_Store$|\.(log|tmp|bak|swp)$", re.I
+)
+
+
+def stage_changes() -> tuple[int, str, str]:
+    """安全暂存：已追踪改动走 git add -u，未追踪文件须落在已知目录白名单内，拒绝误提交游离文件。"""
+    p = subprocess.run(
+        ["git", "status", "--porcelain", "-uall", "-z"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if p.returncode != 0:
+        return p.returncode, p.stdout, p.stderr
+    untracked: list[str] = []
+    for entry in p.stdout.split("\0"):
+        if entry.startswith("?? "):
+            untracked.append(entry[3:])
+    stray = [
+        path
+        for path in untracked
+        if not path.startswith(ALLOWED_UNTRACKED_PREFIXES)
+        or FORBIDDEN_UNTRACKED_RE.search(path)
+    ]
+    if stray:
+        return (
+            1,
+            "",
+            "发现预期外的未追踪文件，已中止提交（请先清理或手动暂存）：\n  "
+            + "\n  ".join(stray),
+        )
+    c1, o1, e1, _ = run_cmd(["git", "add", "-u"])
+    if c1 != 0:
+        return c1, o1, e1
+    if untracked:
+        c2, o2, e2, _ = run_cmd(["git", "add", "--", *untracked])
+        if c2 != 0:
+            return c2, o2, e2
+    return 0, "", ""
+
+
 def main() -> int:
     t_total = time.perf_counter()
     msg = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -98,9 +148,9 @@ def main() -> int:
                 time.perf_counter() - t0,
                 '工作区有改动，需要提交信息：tools/ship.sh "…"',
             )
-        c1, o1, e1, _ = run_cmd(["git", "add", "-A"])
+        c1, o1, e1 = stage_changes()
         if c1 != 0:
-            return fail("commit", time.perf_counter() - t0, "git add 失败", o1, e1)
+            return fail("commit", time.perf_counter() - t0, "安全暂存失败", o1, e1)
         c2, o2, e2, _ = run_cmd(["git", "commit", "-q", "-m", msg])
         dt_c = time.perf_counter() - t0
         if c2 != 0:

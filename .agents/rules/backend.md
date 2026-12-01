@@ -21,7 +21,7 @@ paths:
 
 站点只有一个后端：`functions/api/`，一支 Node 云函数挂在 CloudBase 的 HTTP 访问
 服务上（`https://<envId>.service.tcloudbase.com/api`），管三件事：访问计数、配装
-点赞、配装投稿。前端一律用裸 `fetch` 打它，**不引 CloudBase 的 JS SDK**：那份
+点赞、配装投稿。入口 `functions/api/index.js` 按域转发到 `functions/api/routes/{auth,edits,builds,rotation}.js`，轮换公共工具 `functions/api/shop-common.js` 由 `tools/build-terms.py` 从 `tools/sync-shop-common.js` 复制（不手改）。前端一律用裸 `fetch` 打它，**不引 CloudBase 的 JS SDK**：那份
 runtime 比整站首屏还大。
 
 接口地址只有 `shell.API` 一处定义。资料页由 `shell.foot()` 带上，配装页与填表页
@@ -218,7 +218,7 @@ python3 tools/build.py --normalize-only
 python3 tools/sync.py
 python3 tools/build.py
 python3 tools/run_tests.py --all
-git add -A && git commit           # 工作区干净时跳过，也就不必给信息
+# 安全暂存（git add -u + 已知目录白名单未追踪文件，遇游离文件即中止）&& git commit
 # 以下两步并行执行：
 python3 tools/deploy.py --no-sync
 git push --porcelain
@@ -298,7 +298,7 @@ refresh 换一遍再打，重试只放一次：换完还被拒就是真的过期
 #### 四张表
 
 ```
-docs     { _id, md, at, by, hash, landed }                一篇一条，源稿的工作副本
+docs     { _id, md, meta, at, by, hash, landed }          一篇一条，源稿的工作副本（配装同步落盘 meta 摘要）
 recs     { _id, json, at, by, hash, landed }              一条记录一条，站内文字的工作副本
 edits    { _id, doc, blk, cell, before, after, ctx, by, uid, at, ok, okBy }
          { _id, doc, rec, path, label, kind: 'rec', before, after, … }   记录上的一格
@@ -317,7 +317,7 @@ editors  { _id: uid, name, lv, at }
 三枚按钮都按 `state` 分路——把 `live` 换成 `pass`，保存就写去 `subs`（改动落不了盘）、
 申请移除整个消失、撤回换成一枚后端必拒的死按钮。并档由 `bucket()` 一处做。
 
-`docs` 与 `subs` 在编辑台首屏由单发 `boot` 一并带回（同一次鉴权、同一云函数实例内并发查库，避免先 `me` 再三并发触发多次冷启动与重复 `/auth/v1/user/me`）；列表阶段只传 `source.js` 的 `summary()` 轻摘要而不下发整篇 `md`，点开某条进入收件箱时再走 `body` 按需取单条正文。改动历史（`edits` 中 `ok != 0`）不随首屏下发，切到「记录」或「编辑者」标签时再走 `edits { closed: 1 }` 按需补齐。前端在发请求前先解码 JWT `exp`，距过期不足 60 秒时先静默刷新，省去一次 `forbidden` 往返；云函数对 `@cloudbase/manager-node`、`eververse.js` 与 `xur.js` 按需 `require`，响应头带 `access-control-max-age: 86400`。旧动作中仅保留 `me`（`docs`/`subs` 已从路由移除）。
+`docs` 与 `subs` 在编辑台首屏由单发 `boot` 一并带回（同一次鉴权、同一云函数实例内并发查库，避免先 `me` 再三并发触发多次冷启动与重复 `/auth/v1/user/me`）；`push`/`bsave`/`smark` 写入配装文档时同步持久化 `docs.meta` 轻摘要，`boot` 优先直读 `docs.meta`（仅存量旧文档缺失 `meta` 时回退解析 `md`），列表阶段不下发整篇 `md`，点开某条进入收件箱时再走 `body` 按需取单条正文。改动历史（`edits` 中 `ok != 0`）不随首屏下发，切到「记录」或「编辑者」标签时再走 `edits { closed: 1 }` 按需补齐。前端在发请求前先解码 JWT `exp`，距过期不足 60 秒时先静默刷新，省去一次 `forbidden` 往返；云函数对 `@cloudbase/manager-node`、`eververse.js` 与 `xur.js` 按需 `require`，响应头带 `access-control-max-age: 86400`。旧动作中仅保留 `me`（`docs`/`subs` 已从路由移除）。
 
 一处改动一条记录，不是一份文稿。`blk` 是源稿行号、`cell` 是格号（`-1` 即整块，
 段落、列表项与表格整行都走它；用 `-1` 不用 `null` 是因为那一列要参与 `where` 查询），

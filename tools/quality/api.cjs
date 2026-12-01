@@ -2,7 +2,7 @@
 const {
   assert, fs, path, vm, crypto, zlib, root, site, copy, digest,
   test, harness, md, submission, edit, reviewSeed, jobs, rejectedBatch,
-  funcSource, tableRows,
+  funcSource,
 } = require('./harness.cjs')
 
 test('likes: lost acknowledgements, replay, and legacy unlikes preserve counts', async () => {
@@ -740,7 +740,7 @@ test('an editor cannot mint someone at or above their own level', async () => {
   h.signIn('lv3', 3, 'u3')
   assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'new', lv: 4 })).error, 'bad lv', '不许造出与自己同级的')
   assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'new', lv: 5 })).error, 'bad lv', '不许造出高于自己的')
-  assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'u4', lv: 1 })).error, 'forbidden', '不许动与自己同级的人')
+  assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'u4', lv: 1 })).error, 'no permission', '不许动与自己同级的人')
   assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'new', lv: 3 })).error, undefined, 'lv 3 该造得出来')
   // 降权或移除后立即清掉 wc 缓存，不留 5 分钟高权限空窗
   assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'u3', lv: 1 })).ok, 1)
@@ -1074,6 +1074,26 @@ test('boot returns lightweight summaries, pending edits only, body fetches singl
   assert.equal(opt.headers['access-control-max-age'], '86400')
   const src = fs.readFileSync(path.join(root, 'functions/api/index.js'), 'utf8')
   assert.doesNotMatch(src, /^const Manager = require\('@cloudbase\/manager-node'\)/m)
+})
+
+test('unexpected TypeError is sanitized to server error and boot prefers persisted docs.meta', async () => {
+  const savedMeta = { name: '预存摘要', cls: '术士', tier: 'T1', set: false, note: 0 }
+  const h = harness({
+    docs: [
+      { _id: 'builds/s29-test/cached-warlock', md: '# 不应被重解析\n', meta: savedMeta, hash: 'h1', at: '1' }
+    ]
+  })
+  h.signIn('ed', 2, 'u2')
+  const booted = await h.as('ed', { a: 'boot' })
+  const row = booted.docs.find((d) => d._id === 'builds/s29-test/cached-warlock')
+  assert.deepEqual(row.meta, savedMeta, 'boot 应直接复用已持久化的 docs.meta')
+
+  const hErr = harness({}, {
+    query() { throw new TypeError('simulated internal null deref') }
+  })
+  hErr.signIn('ed', 2, 'u2')
+  const res = await hErr.as('ed', { a: 'edits' })
+  assert.equal(res.error, 'server error', '非预期内部 TypeError 必须脱敏为 server error')
 })
 
 

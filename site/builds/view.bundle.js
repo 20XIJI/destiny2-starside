@@ -179,7 +179,7 @@
   /* 关掉之后连说明都不预取——填表页那份两兆，不想看详情的人不该下它。
      开关记在 localStorage，与点赞去重同一条约定：换浏览器要重新关一次。 */
   function shut() {
-    try { return localStorage.getItem('tipoff') === '1'; } catch (_) { return false; }
+    try { return localStorage.getItem('tipoff') === '1'; } catch { return false; }
   }
 
   function mergeDesc(res) {
@@ -292,6 +292,7 @@
       // 滑回来就看到说明压在选择器上面。次序恒为格子、选择器、说明。
       var host = el.closest('.slot-row') || el.closest('.block')
         || el.closest('.one-head') || el.closest('.build-head');
+      if (!host) return;
       var next = host.nextElementSibling;
       if (next && next.classList.contains('picker')) host = next;
       host.insertAdjacentElement('afterend', box);
@@ -353,7 +354,7 @@
 
   document.addEventListener('click', function (e) {
     if (!e.target.closest || !e.target.closest('[data-tip-sw]')) return;
-    try { localStorage.setItem('tipoff', shut() ? '0' : '1'); } catch (_) {}
+    try { localStorage.setItem('tipoff', shut() ? '0' : '1'); } catch {}
     if (shut()) hide();
     else load();
     paint();
@@ -399,7 +400,7 @@
     btn.disabled = true;
     say(btn, '生成中');
     var preview = !!document.getElementById('sheet');
-    import(SHOT).then(function (m) {
+    void import(SHOT).then(function (m) {
       return m.shot(root, { preview: preview })
         .then(function (r) {
           m.show(r, {
@@ -412,7 +413,7 @@
     }).catch(function (err) {
       say(btn, '截图失败：' + err.message);
       console.error(err);
-    }).then(function () { btn.disabled = false; });
+    }).finally(function () { btn.disabled = false; });
   });
 
   // 填表页关掉选择器时要连面板一起收：那一整块连同它的末栏都从文档里摘掉了，

@@ -1,28 +1,8 @@
 'use strict'
 const {
-  assert, fs, path, vm, crypto, zlib, root, site, copy, digest,
-  test, harness, md, submission, edit, reviewSeed, jobs, rejectedBatch,
-  funcSource, tableRows,
+  assert, fs, path, vm, zlib, root, site,
+  test, funcSource, tableRows,
 } = require('./harness.cjs')
-
-// 切格在 JS 侧有三份：云函数与 edit.js 的 cellSpans()（应当逐字相同）、admin.js 的
-// cells()（前端闸门数格数用的那份，{ 的判据与 } 的钳位都不一样）。拿全部真表格行现跑
-// 对住，不用快照——scratchpad 里那份断言正是因为把对面的结果冻成了快照，改了实现
-// 照样全绿。
-//
-// Python 那一份不在这里：起 python 就破了这份套件「不启动子进程」的承诺。它与「语料
-// 保持规整」这个前提由 check_quality.py 的 CellSplitting 管。
-
-function splitter(file, name) {
-  const ctx = {}
-  vm.createContext(ctx)
-  // admin.js 的 cells() 用到模块里的 OPEN 与 openAt，一并带上。
-  const deps = name === 'cells'
-    ? "var OPEN=/^\\{([\\w-]+)\\|/;function openAt(s,i){return s.charAt(i)==='{'?OPEN.exec(s.slice(i)):null}\n"
-    : ''
-  vm.runInContext(deps + funcSource(file, name) + `\nthis.f=${name}`, ctx)
-  return ctx.f
-}
 
 
 test('the shared modules are byte-identical in both places they have to live', () => {
@@ -138,20 +118,29 @@ test('admin/shared.js provides all shared helpers standalone without admin.js', 
   assert.equal(base, '# 归一化稿\n')
 })
 
-test('admin.js edSay translates editor errors and falls back to shared MSG without throwing', () => {
-  const sandbox = { console, module: { exports: {} }, window: {} }
+test('admin.js edSay uses shared MSG and kindOf returns one before body load', () => {
+  const sandbox = { console, module: { exports: {} }, window: {}, BODY_CACHE: {}, EMPTY_META: {} }
   vm.createContext(sandbox)
   for (const rel of ['admin/dialect.js', 'builds/source.js', 'admin/shared.js']) {
     vm.runInContext(fs.readFileSync(path.join(site, rel), 'utf8'), sandbox, { filename: rel })
   }
-  const code = funcSource('admin/admin.js', 'SH') + '\n'
-    + fs.readFileSync(path.join(site, 'admin/admin.js'), 'utf8').match(/  var ED_MSG = \{[^\n]+\}/)[0] + '\n'
-    + funcSource('admin/admin.js', 'edSay')
+  const code = [
+    funcSource('admin/admin.js', 'SH'),
+    funcSource('admin/admin.js', 'B'),
+    funcSource('admin/admin.js', 'bodyKey'),
+    funcSource('admin/admin.js', 'cachedBody'),
+    funcSource('admin/admin.js', 'hasBody'),
+    funcSource('admin/admin.js', 'metaOf'),
+    funcSource('admin/admin.js', 'kindOf'),
+    funcSource('admin/admin.js', 'edSay'),
+  ].join('\n')
   vm.runInContext(code, sandbox)
-  assert.equal(sandbox.edSay({ message: 'forbidden' }), '只能调整级别低于本人的编辑者')
-  assert.equal(sandbox.edSay({ message: 'bad uid' }), 'UID 不能为空')
+  assert.ok(sandbox.SH().MSG['no permission'], 'shared.js MSG must define no permission')
+  assert.equal(sandbox.edSay({ message: 'no permission' }), sandbox.SH().MSG['no permission'])
   assert.equal(sandbox.edSay({ message: 'no doc' }), '库中没有这一篇，请刷新')
   assert.equal(sandbox.edSay({ message: 'custom error' }), 'custom error')
+  assert.equal(sandbox.kindOf({ id: 'builds/s29/a', doc: { _id: 'builds/s29/a' }, meta: { set: false } }), 'one', 'unloaded single build must map to FORM_WRAP key one')
+  assert.equal(sandbox.kindOf({ id: 'builds/s29/s', doc: { _id: 'builds/s29/s' }, meta: { set: true } }), 'set', 'unloaded build set must map to FORM_WRAP key set')
 })
 
 // 汉字与拉丁之间那个排版空格的插入点，与 items.py 的 pattern() 同一条判据。
@@ -393,7 +382,7 @@ test('form pages contain every focusMissing target and starsidePy.hit matches it
         getPropertyValue: (k) => vars[k] || '',
         setProperty: (k, v) => { vars[k] = String(v) },
       },
-      querySelectorAll: (sel) => sel === '.cells > li:has(.item:not(.empty))' ? new Array(filledLiCount) : [],
+      querySelectorAll: (sel) => sel === '.cells > li:has(.item:not(.empty))' ? Array.from({ length: filledLiCount }) : [],
       querySelector: (sel) => sel === '.pair > .spirits .item:not(.empty)' && hasSpirit ? {} : null,
       getN: () => vars['--n'],
     }
@@ -412,7 +401,7 @@ test('form pages contain every focusMissing target and starsidePy.hit matches it
         if (sel === '.ex-perks .item:not(.empty)') return perkCount > 0 ? {} : null
         return null
       },
-      querySelectorAll: (sel) => sel === '.item.perk-cell:not(.empty)' ? new Array(perkCount) : [],
+      querySelectorAll: (sel) => sel === '.item.perk-cell:not(.empty)' ? Array.from({ length: perkCount }) : [],
       getVars: () => ({ n: vars['--n'], c: vars['--c'] }),
     }
   }
@@ -479,12 +468,12 @@ test('a pending or approved removal leaves one row, a rejected one gives the bui
   const asking = api.builds(docs,
     [one, { _id: 's2', drop: 1, ok: 0, season: 's29-x', slug: 'a-hunter', md: '# 甲\n', at: '2' },
       { _id: 's3', ok: 0, season: 's29-x', slug: 'a-hunter', md: '# 甲\n', at: '3' }])
-  assert.deepEqual(Array.from(asking, (b) => b.sub._id).sort(), ['s2', 's3'])
+  assert.deepEqual(Array.from(asking, (b) => b.sub._id).sort((a, b) => a.localeCompare(b)), ['s2', 's3'])
   assert.deepEqual(Array.from(asking, (b) => b.state), ['wait', 'wait'])
 
   const kept = api.builds(docs,
     [one, { _id: 's2', drop: 1, ok: -1, season: 's29-x', slug: 'a-hunter', md: '# 甲\n', at: '2' }])
-  assert.deepEqual(Array.from(kept, (b) => b.state).sort(), ['live', 'no'])
+  assert.deepEqual(Array.from(kept, (b) => b.state).sort((a, b) => a.localeCompare(b)), ['live', 'no'])
 })
 
 // 更新那一路通过时沿用旧的 season/slug，首投与更新是两条 ok=1 的投稿指着同一篇。
@@ -498,7 +487,7 @@ test('a build updated after going live lists once, under its latest approval', (
   const live = Array.from(rows).filter((b) => b.state === 'live')
   assert.deepEqual(live.map((b) => b.sub._id), ['s2'])
   assert.equal(live[0].at, '5', '时间仍取两边较新的那个')
-  assert.deepEqual(Array.from(rows, (b) => b.state).sort(), ['live', 'no'])
+  assert.deepEqual(Array.from(rows, (b) => b.state).sort((a, b) => a.localeCompare(b)), ['live', 'no'])
 })
 
 // 编辑台只在登录真的失效时清令牌。refresh() 报 forbidden 就是那个判据：报多了，一次断网

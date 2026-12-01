@@ -1,8 +1,6 @@
 'use strict'
 const { ROTATION_SLOTS, ADA_SLOTS, XUR_SLOTS } = require('./rotation-slots.cjs')
-const { assert, fs, path, vm, crypto, zlib, root, site, copy, digest,
-  test, harness, md, submission, edit, reviewSeed, jobs, rejectedBatch,
-  funcSource, tableRows } = require('./harness.cjs')
+const { assert, fs, path, vm, root, site, test, harness } = require('./harness.cjs')
 
 test('eververse: timer trigger syncs 26 validated items into counters/rotation and publishes rotation/eververse.json to static hosting', async () => {
   const { EVERVERSE_FEED_URL, ADA_FEED_URL } = require(path.join(root, 'tools/sync-eververse.js'))

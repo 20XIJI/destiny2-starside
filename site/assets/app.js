@@ -32,49 +32,11 @@
       throw e;
     });
   }
-  var pyState = 0;
-  var pyWait = [];
-  function ensurePinyin(cb) {
-    if (window.starsidePy) return;
-    if (cb && pyWait.indexOf(cb) < 0) pyWait.push(cb);
-    if (pyState) return;
-    pyState = 1;
-    var useGz = typeof location !== 'undefined' && location.protocol !== 'file:'
-      && typeof DecompressionStream === 'function' && typeof fetch === 'function';
-    function done() {
-      pyState = 2;
-      var q = pyWait.splice(0);
-      q.forEach(function (fn) { fn(); });
+  var loadPinyin = function (cb) {
+    if (window.starsideBoot && typeof window.starsideBoot.ensurePinyin === 'function') {
+      window.starsideBoot.ensurePinyin(cb, { base: HERE });
     }
-    function fail(err) {
-      pyState = 0;
-      pyWait.length = 0;
-      if (err) console.error('拼音词典载入失败', err);
-    }
-    function loadMatch() {
-      var s = document.createElement('script');
-      s.src = new URL(useGz ? 'pinyin-match.js' : 'pinyin.js', HERE).href;
-      s.onload = function () {
-        if (window.starsidePy) { done(); return; }
-        if (window.starsidePyReady && typeof window.starsidePyReady.then === 'function') {
-          window.starsidePyReady.then(done, fail);
-          return;
-        }
-        fail(new Error('starsidePy 未初始化'));
-      };
-      s.onerror = function () { fail(new Error('载入失败：' + s.src)); };
-      document.head.appendChild(s);
-    }
-    if (useGz && !(window.starsideBoot && typeof window.starsideBoot.load === 'function')) {
-      var b = document.createElement('script');
-      b.src = new URL('boot.js', HERE).href;
-      b.onload = loadMatch;
-      b.onerror = function () { fail(new Error('载入失败：' + b.src)); };
-      document.head.appendChild(b);
-      return;
-    }
-    loadMatch();
-  }
+  };
 
   var head = document.querySelector('.site-head');
   var slot = document.querySelector('.toolbar');
@@ -158,7 +120,7 @@
       if (/^\d+s$/.test(th.textContent.trim())) a.push(i);
       return a;
     }, []);
-    if (spk.length > 1) lazy('spark.js').then(function (m) { m.default(heads, spk); });
+    if (spk.length > 1) lazy('spark.js').then(function (m) { m.default(heads, spk); }).catch(function (e) { console.error(e); });
 
     function apply() {
       var sel = [];
@@ -202,7 +164,7 @@
     press();
     apply();
     if (document.querySelector('main[data-src="docs/dps-ranking"]')) {
-      lazy('../dps-ranking/filter.js').then(function (m) { m.default(heads); });
+      lazy('../dps-ranking/filter.js').then(function (m) { m.default(heads); }).catch(function (e) { console.error(e); });
     }
     document.documentElement.classList.remove('cols-loading');
   }
@@ -265,7 +227,7 @@
   if (slot && slot.dataset.rota !== undefined) {
     var rt = document.querySelector('.gen[data-rota]');
     if (rt || document.querySelector('.gen[data-cycle]')) {
-      lazy('rota.js').then(function (m) { m.default(rt, { tuck: tuck }); });
+      lazy('rota.js').then(function (m) { m.default(rt, { tuck: tuck }); }).catch(function (e) { console.error(e); });
     }
   }
 
@@ -311,8 +273,8 @@
 
   var hero = document.querySelector('.hero-search');
   if (hero) {
-    lazy('home.js').then(function (m) { m.default(hero, { words: words, hit: hit, ensurePinyin: ensurePinyin }); });
-    lazy('sky.js').then(function (m) { m.default(); });
+    lazy('home.js').then(function (m) { m.default(hero, { words: words, hit: hit, ensurePinyin: loadPinyin }); }).catch(function (e) { console.error(e); });
+    lazy('sky.js').then(function (m) { m.default(); }).catch(function (e) { console.error(e); });
     measure();
     return;
   }
@@ -488,10 +450,10 @@
   search.setAttribute('aria-label', '搜索' + NOUN);
   function onPyReady() { if (search.value) filter(search.value); }
   search.addEventListener('focus', function () {
-    if (!window.starsidePy) ensurePinyin(onPyReady);
+    if (!window.starsidePy) loadPinyin(onPyReady);
   });
   search.addEventListener('input', function () {
-    if (!window.starsidePy) ensurePinyin(onPyReady);
+    if (!window.starsidePy) loadPinyin(onPyReady);
   });
   search.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
@@ -605,7 +567,7 @@
     ['wheel', 'touchstart', 'keydown'].forEach(function (t) {
       addEventListener(t, unpin, { once: true, passive: true });
     });
-    try { history.replaceState(history.state, '', a.getAttribute('href')); } catch (e) {}
+    try { history.replaceState(history.state, '', a.getAttribute('href')); } catch {}
   });
 
   if (ITEM) {
@@ -1044,7 +1006,7 @@
       var st = { q: query, facets: picked };
       if (hideBtn) st.hideBy = hideOn;
       history.replaceState(Object.assign({}, history.state, st), '');
-    } catch (e) {}
+    } catch {}
   }
 
   /* 当前分节高亮：把视口顶端裁到 sticky 下沿，落在剩下那块里最靠上的分节即当前。
@@ -1103,7 +1065,7 @@
   function scrollToHash() {
     if (hashScrolled || !eng || !location.hash || window.scrollY > 0) return;
     var id;
-    try { id = decodeURIComponent(location.hash.slice(1)); } catch (_) { id = location.hash.slice(1); }
+    try { id = decodeURIComponent(location.hash.slice(1)); } catch { id = location.hash.slice(1); }
     var el = id && document.getElementById(id);
     if (el && !el.hidden) {
       hashScrolled = true;
@@ -1134,11 +1096,11 @@
       if (d.groups && picked[d.name].length === 1) regroup(picked[d.name][0]);
     });
     search.value = kept.q || '';
-    if (search.value) ensurePinyin(function () { if (search.value) filter(search.value); });
+    if (search.value) loadPinyin(function () { if (search.value) filter(search.value); });
     filter(search.value);
   } else if (came && ITEM) {
     search.value = came;
-    ensurePinyin(function () { if (search.value) { filter(search.value); scrollToHash(); } });
+    loadPinyin(function () { if (search.value) { filter(search.value); scrollToHash(); } });
     filter(came);
   } else if (hideOn && ITEM) {
     filter('');

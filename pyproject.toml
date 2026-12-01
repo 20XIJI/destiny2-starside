@@ -1,0 +1,9 @@
+[tool.pyright]
+include = ["tools"]
+extraPaths = ["tools"]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
+
+[tool.ruff]
+target-version = "py313"
+line-length = 120

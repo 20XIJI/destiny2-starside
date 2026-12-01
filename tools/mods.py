@@ -25,10 +25,10 @@ import hashlib
 import json
 import os
 import re
-import subprocess
 import sys
 import urllib.request
 
+import io_util
 import items
 import resolve
 import pagedex
@@ -191,7 +191,6 @@ def arts():
     排版空格）由 arts_of() 从索引现取，配装源稿按它查。
     """
     facts = resolve.shared()[0]
-    shown_by = library()
     lib = {h: v for h, v in facts.items.items()
            if 'tiers' in (v.get('derived') or {})}
     old = {}
@@ -201,15 +200,15 @@ def arts():
     keep = arts_of()
     table = {}
     for h, v in lib.items():
-        row = shown_by.get(h) or {}
-        shown = keep.get(items.norm(row.get('name_zh', '')))
+        shown = keep.get(items.norm(resolve.text(v)))
         if not shown:
             continue
-        url = row.get('icon') or ''
+        art = resolve.icon_path(v) or ''
+        url = ICON_BASE + art if art else ''
         if not url:
             die('%s 没有图标地址' % shown)
         was = old.get(shown, {})
-        table[shown] = {'hash': str(v['hash']), 'url': url,
+        table[shown] = {'hash': str(h), 'url': url,
                         'icon': was.get('icon', '') if was.get('url') == url else ''}
     if len(table) != len(keep):
         die('神器应有 %d 件，实际 %d 件：%s'
@@ -277,23 +276,24 @@ def icons(table_path=None, icon_dir=None):
         raw = fetch(meta['url'])
         # 编码参数与站内其余图标一致；哈希按编码之后的字节算——先编码再命名，
         # 顺序反了文件名对不上内容。
-        src = os.path.join(icon_dir, '_tmp' + os.path.splitext(meta['url'])[1])
-        with open(src, 'wb') as f:
-            f.write(raw)
-        webp = os.path.join(icon_dir, '_tmp.webp')
-        subprocess.run(['cwebp', '-quiet', '-q', '82', '-alpha_q', '100',
-                        '-resize', '64', '0', src, '-o', webp], check=True)
-        with open(webp, 'rb') as f:
-            data = f.read()
+        data = io_util.to_webp(
+            raw,
+            ext=os.path.splitext(meta['url'])[1],
+            quality=82,
+            alpha_quality=100,
+            resize=(64, 0),
+        )
         final = hashlib.md5(data).hexdigest()[:10] + '.webp'
-        os.replace(webp, os.path.join(icon_dir, final))
-        os.remove(src)
+        io_util.atomic_write(os.path.join(icon_dir, final), data)
         meta['icon'] = final
         got += 1
     with open(table_path, 'w', encoding='utf-8') as f:
         json.dump(table, f, ensure_ascii=False, indent=0, sort_keys=True)
-    sizes = {img_size(open(os.path.join(icon_dir, m['icon']), 'rb').read())
-             for m in table.values() if m.get('icon')}
+    sizes = set()
+    for m in table.values():
+        if m.get('icon'):
+            with open(os.path.join(icon_dir, m['icon']), 'rb') as f:
+                sizes.add(img_size(f.read()))
     print('%s —— 新取 %d 枚，图标合计 %d 枚，尺寸 %s'
           % (os.path.relpath(icon_dir, shell.SITE), got,
              len({m['icon'] for m in table.values() if m.get('icon')}),

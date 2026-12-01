@@ -8,13 +8,13 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 
 | 目录 / 文件 | 职责与改法 |
 |---|---|
-| `site/` | 唯一部署目录。仅 `index.html`、`404.html`、`sw.js`、`assets/`（含手写 `boot.js`、`engine.js`、`test-notice.js`；不含生成物 `search.{js,json.gz}`、`pinyin.js`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.{js,json.gz}`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{boot,card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含生成物 `builds/view.bundle.js`）与 `weapons/{app,pvp}.js`、`weapons/perk-fx.json` 等脚本样式手写；其余 HTML 与数据载荷由生成器产出 |
+| `site/` | 唯一部署目录。仅 `index.html`、`404.html`、`sw.js`、`assets/`（含手写 `boot.js`、`engine.js`、`test-notice.js`；不含生成物 `search.{js,json.gz}`、`pinyin.js`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.{js,json.gz}`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{boot,card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含构建拼接物 `builds/view.bundle.js`）与 `weapons/{app,pvp}.js`、`weapons/perk-fx.json` 等脚本样式手写；其余 HTML、数据载荷与拼接脚本由生成器产出 |
 | `references/docs/` | 散文与表资料页源稿（45 篇），改文案直接改 `.md` |
 | `references/keys/` | 主键骨架源稿（23 篇，含 `artifact-mods.md`、`armor-sets.md`），改行文案改 `data/` 记录 |
 | `references/builds/` | 按赛季存放配装源稿 JSON；`references/pages/` 存矩阵映射 |
 | `data/` | 构建输入层（不上线）：五张实体 JSON + `minted.json` + `lookup/` + `index/`（每次构建重写，不入库）+ `ddc/`。读取统一走 `resolve.Facts`、`resolve.text()`、`resolve.icon_path()` |
-| `tools/` | 生成器、数据工具、离线测试与三道构建闸门 |
-| `functions/api/` | CloudBase 云函数；`dialect.js`、`source.js`、`eververse.js`、`xur.js`、`xur-recs.json` 由 `tools/build-terms.py` 从主源码复制，**不手改** |
+| `tools/` | 生成器、数据工具、共享基础层 `tools/io_util.py`、离线测试与三道构建闸门；根目录 `pyproject.toml` 与 `.oxlintrc.json` 固化 `ruff`/`pyright`/`oxlint` 配置 |
+| `functions/api/` | CloudBase 云函数：`index.js` 聚合 `routes/{auth,edits,builds,rotation}.js`；`dialect.js`、`source.js`、`shop-common.js`、`eververse.js`、`xur.js`、`xur-recs.json` 由 `tools/build-terms.py` 从主源码复制，**不手改** |
 
 `.gitignore` 对 `references/` 采用「全忽略 + 白名单」，仅放行 `docs/`、`keys/`、`builds/` 与 `pages/`；新增源稿须落入对应子目录。
 
@@ -41,7 +41,7 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 ```bash
 npm start                                     # 本地静态预览（serve site -l 3000 -c ../serve.json）
 npm run build                                 # 增量构建（--force / --all 全量重建；--normalize-only 仅纠正源稿）
-npm test                                      # Python unittest + Node offline 回归（发版/改云函数必跑）
+npm test                                      # Python unittest + Node offline 回归（-- --all 追加全量语料 + ruff/pyright/oxlint）
 
 python3 tools/convert-doc.py [slug]           # 通用资料页（省略 slug 即全部）
 python3 tools/convert-artifact-mods.py        # 神器模组页

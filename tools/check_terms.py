@@ -175,10 +175,10 @@ def mask_handwritten(rel: str, src: str) -> str:
         )
         src = re.sub(r"<style\b[^>]*>.*?</style>", _mask_spaces, src, flags=re.S | re.I)
         src = re.sub(r"<[^>]+>", _mask_html_tag, src)
-    else:
-        src = re.sub(r"/\*.*?\*/", _mask_spaces, src, flags=re.S)
-        src = re.sub(r"//[^\n]*", _mask_spaces, src)
-    return re.sub(r'https?://[^\s"\'<>]+', _mask_spaces, src)
+        return re.sub(r'https?://[^\s"\'<>]+', _mask_spaces, src)
+    src = re.sub(r"/\*.*?\*/", _mask_spaces, src, flags=re.S)
+    src = re.sub(r'https?://[^\s"\'<>]+', _mask_spaces, src)
+    return re.sub(r"//[^\n]*", _mask_spaces, src)
 
 
 def _iter_table_texts(table: str):

@@ -981,6 +981,207 @@ def build(idx, descs, mv, arts_raw, dirname, season, slug):
         }
 
 
+def _pack_member(idx, rec, url, scenes, pool_key, cls_pool, elem_pool, mv, used_moves, arts_raw, used_arts):
+    branch = branch_of(rec)
+    prefer = "elements/%s" % BRANCH[branch]
+    who = class_of(rec)
+    if who not in cls_pool:
+        cls_pool[who] = pool_key(vocab.pick(idx, who, "职业", kind="分节"), who)
+    eb_key = "%s\t%s" % (who, branch)
+    if eb_key not in elem_pool:
+        elem_pool[eb_key] = pool_key(
+            vocab.pick(idx, who, "元素", kind="分节", prefer=prefer), who
+        )
+    sects = rec.get("节") or {}
+    cls_sect = sects.get("职业") or {}
+    wpn_sect = sects.get("武器") or {}
+    arm_sect = sects.get("护甲") or {}
+    art_sect = sects.get("神器") or {}
+    stat_sect = sects.get("六维") or {}
+
+    cls_raw = migrate.show(cls_sect["职业"])
+    cls_k = pool_key(vocab.pick(idx, cls_raw, "职业", kind="分节"), cls_raw)
+    core_e = core_pick(idx, rec, prefer)
+    core_k = pool_key(core_e, core_e["name"])
+    core_name = meta(rec, "核心")
+
+    slots = {}
+    for cn, en in (
+        ("超能", "super"),
+        ("星相", "aspect"),
+        ("碎片", "fragment"),
+        ("手雷", "grenade"),
+        ("近战", "melee"),
+        ("职业技能", "classAbility"),
+    ):
+        if cn in cls_sect:
+            slots[en] = [
+                pool_key(vocab.pick(idx, n, cn, prefer=prefer), n)
+                for n in names(rec, cn, required=False)
+            ]
+    if "移动" in cls_sect:
+        mv_names = names(rec, "移动", required=False)
+        slots["move"] = mv_names
+        for mn in mv_names:
+            if mn in mv:
+                used_moves[mn] = mv[mn]
+    if "异域武器" in wpn_sect:
+        ex_g, ex_p = exotic_gun(rec)
+        gk = pool_key(vocab.pick(idx, ex_g, "异域武器", prefer=prefer), ex_g)
+        pk = [
+            pool_key(vocab.pick(idx, p, ex_perk_slot(p), prefer=prefer), p)
+            for p in ex_p
+        ]
+        slots["exGun"] = [gk, pk] if pk else [gk]
+    if "传说武器" in wpn_sect:
+        g_list = []
+        for g in guns(rec):
+            gk = pool_key(
+                vocab.pick(idx, g["名字"], "传说武器", prefer=prefer), g["名字"]
+            )
+            pk = [
+                pool_key(vocab.pick(idx, p, "Perk", prefer=prefer), p)
+                for p in g["词条"]
+            ]
+            g_list.append([gk, pk] if pk else [gk])
+        slots["guns"] = g_list
+    if "异域护甲" in arm_sect:
+        slots["exArmor"] = [
+            pool_key(vocab.pick(idx, n, "异域护甲", prefer=prefer), n)
+            for n in exotic_armor(rec)
+        ]
+    if "套装" in arm_sect:
+        s_list = []
+        for x in arm_sect["套装"]:
+            raw_s = migrate.show(x)
+            cnt = x["件数"]
+            s_list.append(
+                [
+                    pool_key(
+                        vocab.pick(idx, raw_s, "套装", kind=cnt, prefer=""), raw_s
+                    ),
+                    cnt,
+                ]
+            )
+        slots["sets"] = s_list
+    parts_map = {}
+    for part in PARTS:
+        if part in arm_sect:
+            parts_map[part] = [
+                pool_key(
+                    vocab.pick(idx, n, "护甲模组", prefer=prefer, kind=part), n
+                )
+                for n in names(rec, part, required=False)
+            ]
+    if parts_map:
+        slots["parts"] = parts_map
+    if "神器" in art_sect:
+        art_name = meta(rec, "神器", required=False)
+        slots["art"] = art_name
+        norm_art = items.norm(art_name)
+        if norm_art in arts_raw:
+            used_arts[art_name] = arts_raw[norm_art]
+        if "模组" in art_sect:
+            slots["artMods"] = [
+                pool_key(
+                    vocab.pick(idx, n, "神器", prefer=prefer, kind=art_name), n
+                )
+                for n in names(rec, "模组", required=False)
+            ]
+
+    mem = {
+        "t": must_title(rec, "配装源稿必须有「标题」"),
+        "cls": who,
+        "clsKey": cls_k,
+        "br": branch,
+        "core": core_k,
+        "slots": slots,
+        "dim": dim.loadout(rec, url),
+    }
+    if core_name != core_e["name"]:
+        mem["coreName"] = core_name
+    mtags = tags_of(rec, scenes)
+    if mtags:
+        mem["tag"] = mtags
+    if "描述" in rec:
+        desc_raw = rec["描述"]
+        if desc_raw:
+            mem["descHtml"] = inline(desc_raw, rich=True)
+        mem["descMd"] = uncolor(desc_raw)
+    if "六维" in stat_sect:
+        s_parts = [x.strip() for x in stat_sect["六维"].split("｜")]
+        mem["stats"] = [
+            cell[len(want) :].strip() for want, cell in zip(STATS, s_parts)
+        ]
+    if "注解" in sects:
+        n_raw = sects["注解"]
+        if n_raw.strip():
+            mem["notesHtml"] = "\n".join(prose(n_raw.strip()))
+        mem["notesMd"] = uncolor(n_raw)
+    empty_sects = [
+        sn for sn, sv in sects.items() if isinstance(sv, dict) and not sv
+    ]
+    if empty_sects:
+        mem["emptySects"] = empty_sects
+    skipped = dim.skipped_mods(rec)
+    if skipped:
+        mem["skippedMods"] = skipped
+    return mem
+
+
+def _pack_build_entry(idx, season, m, pool_key, pack_one):
+    md = m["md"]
+    slug = m["slug"]
+    head, members = split_set(md)
+    scenes = scene_of(head)
+    base_url = page_url(season, slug)
+    foot_note = meta(head, "页脚", required=False)
+    if members:
+        _, cores, _, roles = set_facts(idx, head, members)
+        entry = {
+            "t": must_title(head, "合集源稿里必须有「标题」"),
+            "u": meta(head, "更新"),
+            "by": _parse_by(head),
+            "sc": scenes,
+            "tr": tier_of(head),
+            "set": len(members),
+            "cores": [pool_key(c, c["name"]) for c in cores],
+            "members": [
+                pack_one(mem, "%s#set-%d" % (base_url, i), scenes)
+                for i, mem in enumerate(members, 1)
+            ],
+        }
+        if roles:
+            entry["tag"] = roles
+        h_desc = meta(head, "描述", required=False)
+        if h_desc:
+            entry["descHtml"] = inline(h_desc, rich=True)
+        h_verdict = section_of(head, "审核意见")
+        if h_verdict:
+            entry["verdictHtml"] = "\n".join(prose(h_verdict))
+        h_intro = section_of(head, "合集介绍")
+        if h_intro:
+            entry["introHtml"] = "\n".join(prose(h_intro))
+    else:
+        entry = {
+            "u": meta(md, "更新"),
+            "by": _parse_by(md),
+            "sc": scenes,
+            "tr": tier_of(md),
+            "set": 0,
+            "members": [pack_one(md, base_url, scenes)],
+        }
+        sects = md.get("节") or {}
+        if "审核意见" in sects:
+            v_raw = sects["审核意见"]
+            if v_raw.strip():
+                entry["verdictHtml"] = "\n".join(prose(v_raw.strip()))
+            entry["verdictMd"] = uncolor(v_raw)
+    if foot_note:
+        entry["foot"] = foot_note
+    return entry
+
+
 def render_shards(idx, descs, made):
     """按赛季写出详情数据包 site/builds/shards/<season>.json.gz 与本地 .js 兜底。"""
     mv = {n: os.path.normpath(p).replace("\\", "/") for n, p in extra("移动").items()}
@@ -1030,205 +1231,16 @@ def render_shards(idx, descs, made):
         used_moves = {}
         used_arts = {}
 
-        def pack_member(rec, url, scenes):
-            branch = branch_of(rec)
-            prefer = "elements/%s" % BRANCH[branch]
-            who = class_of(rec)
-            if who not in cls_pool:
-                cls_pool[who] = pool_key(vocab.pick(idx, who, "职业", kind="分节"), who)
-            eb_key = "%s\t%s" % (who, branch)
-            if eb_key not in elem_pool:
-                elem_pool[eb_key] = pool_key(
-                    vocab.pick(idx, who, "元素", kind="分节", prefer=prefer), who
-                )
-            sects = rec.get("节") or {}
-            cls_sect = sects.get("职业") or {}
-            wpn_sect = sects.get("武器") or {}
-            arm_sect = sects.get("护甲") or {}
-            art_sect = sects.get("神器") or {}
-            stat_sect = sects.get("六维") or {}
+        def pack_one(rec, url, scenes):
+            return _pack_member(
+                idx, rec, url, scenes, pool_key,
+                cls_pool, elem_pool, mv, used_moves, arts_raw, used_arts,
+            )
 
-            cls_raw = migrate.show(cls_sect["职业"])
-            cls_k = pool_key(vocab.pick(idx, cls_raw, "职业", kind="分节"), cls_raw)
-            core_e = core_pick(idx, rec, prefer)
-            core_k = pool_key(core_e, core_e["name"])
-            core_name = meta(rec, "核心")
-
-            slots = {}
-            for cn, en in (
-                ("超能", "super"),
-                ("星相", "aspect"),
-                ("碎片", "fragment"),
-                ("手雷", "grenade"),
-                ("近战", "melee"),
-                ("职业技能", "classAbility"),
-            ):
-                if cn in cls_sect:
-                    slots[en] = [
-                        pool_key(vocab.pick(idx, n, cn, prefer=prefer), n)
-                        for n in names(rec, cn, required=False)
-                    ]
-            if "移动" in cls_sect:
-                mv_names = names(rec, "移动", required=False)
-                slots["move"] = mv_names
-                for mn in mv_names:
-                    if mn in mv:
-                        used_moves[mn] = mv[mn]
-            if "异域武器" in wpn_sect:
-                ex_g, ex_p = exotic_gun(rec)
-                gk = pool_key(vocab.pick(idx, ex_g, "异域武器", prefer=prefer), ex_g)
-                pk = [
-                    pool_key(vocab.pick(idx, p, ex_perk_slot(p), prefer=prefer), p)
-                    for p in ex_p
-                ]
-                slots["exGun"] = [gk, pk] if pk else [gk]
-            if "传说武器" in wpn_sect:
-                g_list = []
-                for g in guns(rec):
-                    gk = pool_key(
-                        vocab.pick(idx, g["名字"], "传说武器", prefer=prefer), g["名字"]
-                    )
-                    pk = [
-                        pool_key(vocab.pick(idx, p, "Perk", prefer=prefer), p)
-                        for p in g["词条"]
-                    ]
-                    g_list.append([gk, pk] if pk else [gk])
-                slots["guns"] = g_list
-            if "异域护甲" in arm_sect:
-                slots["exArmor"] = [
-                    pool_key(vocab.pick(idx, n, "异域护甲", prefer=prefer), n)
-                    for n in exotic_armor(rec)
-                ]
-            if "套装" in arm_sect:
-                s_list = []
-                for x in arm_sect["套装"]:
-                    raw_s = migrate.show(x)
-                    cnt = x["件数"]
-                    s_list.append(
-                        [
-                            pool_key(
-                                vocab.pick(idx, raw_s, "套装", kind=cnt, prefer=""), raw_s
-                            ),
-                            cnt,
-                        ]
-                    )
-                slots["sets"] = s_list
-            parts_map = {}
-            for part in PARTS:
-                if part in arm_sect:
-                    parts_map[part] = [
-                        pool_key(
-                            vocab.pick(idx, n, "护甲模组", prefer=prefer, kind=part), n
-                        )
-                        for n in names(rec, part, required=False)
-                    ]
-            if parts_map:
-                slots["parts"] = parts_map
-            if "神器" in art_sect:
-                art_name = meta(rec, "神器", required=False)
-                slots["art"] = art_name
-                norm_art = items.norm(art_name)
-                if norm_art in arts_raw:
-                    used_arts[art_name] = arts_raw[norm_art]
-                if "模组" in art_sect:
-                    slots["artMods"] = [
-                        pool_key(
-                            vocab.pick(idx, n, "神器", prefer=prefer, kind=art_name), n
-                        )
-                        for n in names(rec, "模组", required=False)
-                    ]
-
-            mem = {
-                "t": must_title(rec, "配装源稿必须有「标题」"),
-                "cls": who,
-                "clsKey": cls_k,
-                "br": branch,
-                "core": core_k,
-                "slots": slots,
-                "dim": dim.loadout(rec, url),
-            }
-            if core_name != core_e["name"]:
-                mem["coreName"] = core_name
-            mtags = tags_of(rec, scenes)
-            if mtags:
-                mem["tag"] = mtags
-            if "描述" in rec:
-                desc_raw = rec["描述"]
-                if desc_raw:
-                    mem["descHtml"] = inline(desc_raw, rich=True)
-                mem["descMd"] = uncolor(desc_raw)
-            if "六维" in stat_sect:
-                s_parts = [x.strip() for x in stat_sect["六维"].split("｜")]
-                mem["stats"] = [
-                    cell[len(want) :].strip() for want, cell in zip(STATS, s_parts)
-                ]
-            if "注解" in sects:
-                n_raw = sects["注解"]
-                if n_raw.strip():
-                    mem["notesHtml"] = "\n".join(prose(n_raw.strip()))
-                mem["notesMd"] = uncolor(n_raw)
-            empty_sects = [
-                sn for sn, sv in sects.items() if isinstance(sv, dict) and not sv
-            ]
-            if empty_sects:
-                mem["emptySects"] = empty_sects
-            skipped = dim.skipped_mods(rec)
-            if skipped:
-                mem["skippedMods"] = skipped
-            return mem
-
-        builds_map = {}
-        for m in items_in:
-            md = m["md"]
-            slug = m["slug"]
-            head, members = split_set(md)
-            scenes = scene_of(head)
-            base_url = page_url(season, slug)
-            foot_note = meta(head, "页脚", required=False)
-            if members:
-                _, cores, _, roles = set_facts(idx, head, members)
-                entry = {
-                    "t": must_title(head, "合集源稿里必须有「标题」"),
-                    "u": meta(head, "更新"),
-                    "by": _parse_by(head),
-                    "sc": scenes,
-                    "tr": tier_of(head),
-                    "set": len(members),
-                    "cores": [pool_key(c, c["name"]) for c in cores],
-                    "members": [
-                        pack_member(mem, "%s#set-%d" % (base_url, i), scenes)
-                        for i, mem in enumerate(members, 1)
-                    ],
-                }
-                if roles:
-                    entry["tag"] = roles
-                h_desc = meta(head, "描述", required=False)
-                if h_desc:
-                    entry["descHtml"] = inline(h_desc, rich=True)
-                h_verdict = section_of(head, "审核意见")
-                if h_verdict:
-                    entry["verdictHtml"] = "\n".join(prose(h_verdict))
-                h_intro = section_of(head, "合集介绍")
-                if h_intro:
-                    entry["introHtml"] = "\n".join(prose(h_intro))
-            else:
-                entry = {
-                    "u": meta(md, "更新"),
-                    "by": _parse_by(md),
-                    "sc": scenes,
-                    "tr": tier_of(md),
-                    "set": 0,
-                    "members": [pack_member(md, base_url, scenes)],
-                }
-                sects = md.get("节") or {}
-                if "审核意见" in sects:
-                    v_raw = sects["审核意见"]
-                    if v_raw.strip():
-                        entry["verdictHtml"] = "\n".join(prose(v_raw.strip()))
-                    entry["verdictMd"] = uncolor(v_raw)
-            if foot_note:
-                entry["foot"] = foot_note
-            builds_map[slug] = entry
+        builds_map = {
+            m["slug"]: _pack_build_entry(idx, season, m, pool_key, pack_one)
+            for m in items_in
+        }
 
         payload = {
             "season": season,
@@ -1299,13 +1311,17 @@ def render_view(stamp, shard_vers, live_ver=""):
     shards_js = json.dumps(shard_vers, ensure_ascii=False, separators=(",", ":"))
     shards_attr = escape(shards_js, quote=True)
     seasons_attr = escape(seasons_js, quote=True)
-    pre_shard = (
-        '<script>(function(){if(location.protocol==="file:"||typeof DecompressionStream!=="function"||typeof fetch!=="function")return;'
-        'var V=%s,p=(new URLSearchParams(location.search).get("id")||"").split("/");'
-        'if(p.length!==2||!Object.prototype.hasOwnProperty.call(V,p[0])||!/^[a-z0-9][a-z0-9-]*$/.test(p[1]))return;'
-        'var sv=V[p[0]],r=new URL("../shards/"+p[0]+".json.gz"+(sv?"?v="+encodeURIComponent(sv):""),document.baseURI).href,loc=location.hostname==="localhost"||location.hostname==="127.0.0.1";'
-        '(window.__ssPre=window.__ssPre||{})[r]=(!loc&&typeof caches!=="undefined"?caches.open("starside-builds-v1").then(function(c){return c.match(r).then(function(x){return x?x.arrayBuffer().then(function(b){return{b:b,h:true}}):null})}).catch(function(){return null}):Promise.resolve(null)).then(function(hit){if(hit)return hit;return fetch(r,{priority:"high"}).then(function(x){if(!x.ok)throw Error("HTTP "+x.status+" "+r);return x.arrayBuffer().then(function(b){return{b:b,h:false}})})}).catch(function(e){return{e:e}})})()</script>'
-        % shards_js
+    pre_shard = shell.emit_sspre(
+        "starside-builds-v1",
+        'new URL("../shards/"+p[0]+".json.gz"+(sv?"?v="+encodeURIComponent(sv):""),document.baseURI).href',
+        init_js=(
+            'var V=%s,p=(new URLSearchParams(location.search).get("id")||"").split("/");'
+            % shards_js
+        ),
+        extra_guard=(
+            'if(p.length!==2||!Object.prototype.hasOwnProperty.call(V,p[0])||!/^[a-z0-9][a-z0-9-]*$/.test(p[1]))return;'
+            "var sv=V[p[0]];"
+        ),
     )
     sync_boot = (
         "<script>(function(){\n"
@@ -1319,7 +1335,7 @@ def render_view(stamp, shard_vers, live_ver=""):
             INDEX_DESC,
             app_js=False,
             up=2,
-            sheets=["../style.css"],
+            sheets=["../style.css", "../card.css"],
             pre_head=pre_shard,
         ),
         shell.nav(
@@ -2164,16 +2180,7 @@ def slot_cell(
     return cell if bare else "<li%s>%s</li>" % (mark, cell)
 
 
-def new_blocks():
-    """填表页的五个分节：与详情页同构的空槽版面。单套那一页与合集那一页共用。
-
-    候选不写进 HTML：两千条选项写进来就是把词表抄了第二份，由 form.js 按
-    builds/vocab.js 建。这里因此只有骨架，没有一个装备名。
-    """
-    o = []
-    # 身份那两格就是职业与分支的选择器。**它们不走 fill()**：两格的内容由 state
-    # 算出来（元素那一格用的是分支页上「那个职业」的分节图，换职业要跟着换），
-    # 所以选中只改 state，画由 mirror() 一处负责。
+def _new_class_section():
     ident = [
         '<li><button type="button" class="item empty" data-mirror="职业" '
         'data-slot="职业" data-kind="分节" aria-expanded="false">'
@@ -2182,67 +2189,48 @@ def new_blocks():
         'data-slot="元素" data-kind="分节" aria-expanded="false">'
         '<span class="nm">元素</span></button></li>',
     ]
-    o += ['<section class="block" id="sec-1">', '<h2 class="sect-label">职业</h2>']
-    o += row(
-        group("职业", ident, key="职业")
-        + group("超能", [slot_cell("超能")])
-        + group(
-            "技能",
-            [
-                slot_cell("手雷", label="手雷"),
-                slot_cell("近战", label="近战"),
-                slot_cell("职业技能", label="职业技能"),
-                # 移动默认收起：绝大多数配装不指定跳跃方式，
-                # 常驻一个空格子只是噪声。按钮叫出来才有。
-                slot_cell("移动", label="移动", hidden=True, addable="移动"),
-            ],
-            cols=3,
-            tool='<button type="button" class="op slot-tool" data-add="移动">'
-            "＋ 移动</button>",
+    return (
+        ['<section class="block" id="sec-1">', '<h2 class="sect-label">职业</h2>']
+        + row(
+            group("职业", ident, key="职业")
+            + group("超能", [slot_cell("超能")])
+            + group(
+                "技能",
+                [
+                    slot_cell("手雷", label="手雷"),
+                    slot_cell("近战", label="近战"),
+                    slot_cell("职业技能", label="职业技能"),
+                    slot_cell("移动", label="移动", hidden=True, addable="移动"),
+                ],
+                cols=3,
+                tool='<button type="button" class="op slot-tool" data-add="移动">'
+                "＋ 移动</button>",
+            )
         )
-    )
-    # 碎片格数按配装变（棱镜五枚，别的分支可能少一枚或多到六枚），所以出满上限
-    # 六格、默认显示五格，多的收起来，由标题右边那个计数器加减。
-    o += row(
-        group("星相", [slot_cell("星相")] * 2)
-        + group(
-            "碎片",
-            [slot_cell("碎片", hidden=i >= 5) for i in range(6)],
-            cols=5,
-            tool='<span class="slot-count" data-count="碎片">'
-            '<button type="button" class="op" data-step="-1" aria-label="减少一格">−</button>'
-            "<b>5</b>"
-            '<button type="button" class="op" data-step="1" aria-label="增加一格">+</button>'
-            "</span>",
+        + row(
+            group("星相", [slot_cell("星相")] * 2)
+            + group(
+                "碎片",
+                [slot_cell("碎片", hidden=i >= 5) for i in range(6)],
+                cols=5,
+                tool='<span class="slot-count" data-count="碎片">'
+                '<button type="button" class="op" data-step="-1" aria-label="减少一格">−</button>'
+                "<b>5</b>"
+                '<button type="button" class="op" data-step="1" aria-label="增加一格">+</button>'
+                "</span>",
+            )
         )
+        + ["</section>", ""]
     )
-    o += ["</section>", ""]
 
-    o += ['<section class="block" id="sec-2">', '<h2 class="sect-label">武器</h2>']
 
+def _new_weapon_section():
     def gun_rig(name):
-        # Perk 那两格只列「武器 PERK」：一把枪的两列可选 Perk 就是这一类。起源特性
-        # 是另一条线（一把枪固定带一个，随出处走），混在同一份候选里挑不出来，
-        # 所以单给一格、默认收起，按 ＋ 才出来。
         return rig_of(
             [
                 slot_cell(name, cls="item gun", label=name, bare=True),
-                slot_cell(
-                    "Perk",
-                    kind="武器 PERK",
-                    cls="item perk-cell",
-                    label="Perk 1",
-                    bare=True,
-                    col="1",
-                ),
-                slot_cell(
-                    "Perk",
-                    kind="武器 PERK",
-                    cls="item perk-cell",
-                    label="Perk 2",
-                    bare=True,
-                    col="2",
-                ),
+                slot_cell("Perk", kind="武器 PERK", cls="item perk-cell", label="Perk 1", bare=True, col="1"),
+                slot_cell("Perk", kind="武器 PERK", cls="item perk-cell", label="Perk 2", bare=True, col="2"),
                 slot_cell(
                     "Perk",
                     kind="起源特性",
@@ -2259,52 +2247,31 @@ def new_blocks():
             "＋</button>",
         )
 
-    # 异域那一组：枪在左，它选得出来的词条在右边竖排两行——与异域职业物品的两条
-    # 之灵同一种读法。一栏一格，候选按 data-col 收到它自己那一栏；选不出词条的
-    # 异域（141 把里 56 把）一格都不出。收放由 form.js 按词表判，不给按钮：
-    # 那是游戏规则不是版面偏好。--n / --c 由 form.js 的 sizeExRig() 跟着改。
     ex = (
         '<div class="rig ex-rig" style="--n:15;--c:1">'
         + slot_cell("异域武器", cls="item gun", label="异域武器", bare=True)
         + '<div class="ex-perks" hidden>'
-        + slot_cell(
-            "异域词条",
-            cls="item perk-cell",
-            label="词条",
-            bare=True,
-            hidden=True,
-            col="1",
-        )
-        + slot_cell(
-            "异域词条",
-            cls="item perk-cell",
-            label="词条",
-            bare=True,
-            hidden=True,
-            col="2",
-        )
+        + slot_cell("异域词条", cls="item perk-cell", label="词条", bare=True, hidden=True, col="1")
+        + slot_cell("异域词条", cls="item perk-cell", label="词条", bare=True, hidden=True, col="2")
         + "</div></div>"
     )
-    o += row([ex, gun_rig("传说武器"), gun_rig("传说武器")])
-    o += ["</section>", ""]
+    return (
+        ['<section class="block" id="sec-2">', '<h2 class="sect-label">武器</h2>']
+        + row([ex, gun_rig("传说武器"), gun_rig("传说武器")])
+        + ["</section>", ""]
+    )
 
-    # 神器先选件，七个模组按它限定——「电介质」在加密数据盘与废墟石板下各有一条。
-    # **选择器落在标题位，与详情页同构。**详情页把神器名写在面板标题上，这里就在
-    # 同一个位置选它；单独占一行 lead 会让填表页比详情页多一行，且那一行只有一格
-    # 宽，右缘上多出一个断口。
+
+def _new_artifact_section():
     pick = slot_cell("神器", kind="__art__", cls="item", label="选择神器", bare=True)
-    o += ['<section class="block" id="sec-3">', '<h2 class="sect-label">神器模组</h2>']
-    # 神器盘上七个插槽的档位上限：前两个只插得下一级，中间三个到二级，
-    # 最后两个到三级。**这是游戏规则，不是版面偏好**，所以写在格子上，
-    # 由 form.js 按它收候选，不给按钮。
-    o += row(group("", [slot_cell("神器", tier=str(t)) for t in ART_TIERS], head=pick))
-    o += ["</section>", ""]
+    return (
+        ['<section class="block" id="sec-3">', '<h2 class="sect-label">神器模组</h2>']
+        + row(group("", [slot_cell("神器", tier=str(t)) for t in ART_TIERS], head=pick))
+        + ["</section>", ""]
+    )
 
-    o += ['<section class="block" id="sec-4">', '<h2 class="sect-label">护甲</h2>']
-    # 六维与详情页同一张卡、同一个形状，一格就是「图 + 名 + 值」。**值那一格是
-    # 按钮**：写法与数值要四个 chip 加两个数值框，摆进格子里要三倍宽，摆进选择器
-    # 里格子就还是详情页那个尺寸——与这一页别处「点空槽 → 就地展开选择器」同一
-    # 套动作。
+
+def _new_armor_section():
     stats = ['<div class="slot stats-card" style="--n:3">', '<ul class="stats">']
     stats += [
         '<li><button type="button" class="stat" data-stat="%s" data-mode="~" '
@@ -2313,10 +2280,6 @@ def new_blocks():
         for k in STATS
     ]
     stats += ["</ul>", "</div>"]
-    # 异域护甲那一格下面备着两个之灵槽：选中异域职业物品时它们自己冒出来，选别的
-    # 异域时收回去。候选按 data-col 收到它自己那一栏的 8 条——一件职业物品两栏各
-    # 开一条，从 36 条里随便挑两条在游戏里开不出来。收放由 form.js 按词表判，
-    # 不给按钮：那是游戏规则不是版面偏好。
     armor = (
         '<li class="pair">'
         + slot_cell("异域护甲", cls="item gear", label="异域护甲", bare=True)
@@ -2325,40 +2288,52 @@ def new_blocks():
         + slot_cell("异域护甲", cls="item gear", label="之灵", bare=True, col="2")
         + "</div></li>"
     )
-    o += row(
-        group(
-            "",
-            [
-                armor,
-                slot_cell("套装", cls="item set", label="套装"),
-                slot_cell("套装", cls="item set", label="套装（可选）"),
-            ],
-        )
-        + stats,
-        cls="lead",
-    )
-    o += row(
-        [
-            x
-            for part in PARTS
-            for x in group(
-                PART_LABEL[part],
-                [slot_cell("护甲模组", kind=part)] * 3,
-                key=part,
-                cols=1,
+    return (
+        ['<section class="block" id="sec-4">', '<h2 class="sect-label">护甲</h2>']
+        + row(
+            group(
+                "",
+                [
+                    armor,
+                    slot_cell("套装", cls="item set", label="套装"),
+                    slot_cell("套装", cls="item set", label="套装（可选）"),
+                ],
             )
+            + stats,
+            cls="lead",
+        )
+        + row(
+            [
+                x
+                for part in PARTS
+                for x in group(
+                    PART_LABEL[part],
+                    [slot_cell("护甲模组", kind=part)] * 3,
+                    key=part,
+                    cols=1,
+                )
+            ]
+        )
+        + ["</section>", ""]
+    )
+
+
+def new_blocks():
+    """填表页的五个分节：与详情页同构的空槽版面。单套那一页与合集那一页共用。"""
+    return (
+        _new_class_section()
+        + _new_weapon_section()
+        + _new_artifact_section()
+        + _new_armor_section()
+        + [
+            '<section class="block" id="sec-5">',
+            '<h2 class="sect-label">注解</h2>',
+            '<textarea data-key="注解" rows="4" '
+            'placeholder="备选装备、打法要点等补充说明" aria-label="注解"></textarea>',
+            "</section>",
+            "",
         ]
     )
-    o += ["</section>", ""]
-    o += [
-        '<section class="block" id="sec-5">',
-        '<h2 class="sect-label">注解</h2>',
-        '<textarea data-key="注解" rows="4" '
-        'placeholder="备选装备、打法要点等补充说明" aria-label="注解"></textarea>',
-        "</section>",
-        "",
-    ]
-    return o
 
 
 def set_form_head(name_cn):
@@ -2543,9 +2518,13 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
     # 外壳两页共用，页头各写各的。**不切片**：按下标取前几项时，将来在
     # shell.nav() 与 <main> 之间插一行就会静默丢掉 <main>，而填表页不跑 check()，
     # 没有闸门接得住。
+    back = "../" * (up - 1)
     o = [
         shell.head(
-            "%s · Starside" % name, desc, up=up, sheets=["../" * (up - 1) + "style.css"]
+            "%s · Starside" % name,
+            desc,
+            up=up,
+            sheets=[back + "style.css", back + "card.css"],
         ),
         shell.nav(
             name,

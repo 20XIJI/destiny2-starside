@@ -1036,14 +1036,8 @@ def quick_types(wrows, types):
     return sorted(facets.values(), key=lambda entry: (entry[3], order[entry[0]]))
 
 
-def build(facts):
-    """{相对路径: 文本}。纯函数：测试与 main() 共用。"""
-    b = Build(facts)
-    F = facts
-    with open(TYPE_ICONS, encoding="utf-8") as f:
-        glyphs = json.load(f)
-
-    # ── 武器 ────────────────────────────────────────────────────────
+def build_weapons(b, F, sources, source_idx):
+    """阶段 1：武器归组、排序、词条栏、催化与作者评级。"""
     weapons = {h: r for h, r in F.items.items() if r.get("itemType") == 3}
     info = {}
     for h, r in weapons.items():
@@ -1089,7 +1083,6 @@ def build(facts):
                 merged.setdefault(k, v)
         for h in members:
             info[h]["group_authors"] = merged
-            # 评级写在组合上时（故我在），卡片徽标与开屏排序取最好的那一条
             info[h]["rated"] = merged or (
                 info[h]["rolls"][0]["au"] if info[h]["rolls"] else {}
             )
@@ -1131,7 +1124,7 @@ def build(facts):
     for h in order:
         fams[info[h]["stripped"]].append(h)
     fam_list, fam_of = [], {}
-    for name, members in fams.items():
+    for _, members in fams.items():
         members.sort(
             key=lambda h: (
                 -info[h]["season"],
@@ -1145,7 +1138,6 @@ def build(facts):
         fam_list.append([row_of[h] for h in members])
 
     frames, frame_idx = [], {}
-    sources, source_idx = [], {}
     wrows, wpool, wtext_fl, wauthors, xs, cats_text, cats_info = [], {}, {}, {}, {}, {}, {}
     elements = set()
     amods, arts, _ = artifact_mods(F)
@@ -1160,7 +1152,6 @@ def build(facts):
                 % (h, r["itemSubType"])
             )
         traits = traits_of(F, r, precise)
-        # 通用的那几枚每把枪都一样，页面上从模组表里取，不逐把记。
         own = [k for k, m in enumerate(amods) if not m[3] and fits(m[5], traits)]
         fr_h = str(d["archetype"])
         if fr_h not in frame_idx:
@@ -1243,13 +1234,17 @@ def build(facts):
             rows_e = []
             for e in effs:
                 ic_stem = os.path.splitext(e.get("icon") or "")[0]
-                has_ic = bool(ic_stem and os.path.exists(os.path.join(shell.SITE, "assets", "icons", ic_stem + ".webp")))
+                has_ic = bool(
+                    ic_stem
+                    and os.path.exists(
+                        os.path.join(shell.SITE, "assets", "icons", ic_stem + ".webp")
+                    )
+                )
                 entry = [b.text(e), b.say(b.text(e, "database_details"))]
                 if has_ic:
                     entry.append(ic_stem + ".webp")
                 rows_e.append(entry)
             cat_effs[str(c)] = rows_e
-        # 同一把枪若混有旧版无词条「升级大师杰作」壳或同名同效果重复催化，在此去重。
         if len(raw_cats) > 1 and any(cat_effs[str(c)] for c in raw_cats):
             raw_cats = [c for c in raw_cats if cat_effs[str(c)]]
         dedup_cats, seen_cat_sig = [], set()
@@ -1292,13 +1287,32 @@ def build(facts):
         if r["inventory"]["tierType"] == 6:
             xs[h] = exotic_block(b, h)
 
-    # ── 异域护甲 ────────────────────────────────────────────────────
+    return {
+        "weapons": weapons,
+        "order": order,
+        "reps": reps,
+        "rep_of": rep_of,
+        "fam_list": fam_list,
+        "frames": frames,
+        "elements": elements,
+        "amods": amods,
+        "arts": arts,
+        "wrows": wrows,
+        "wpool": wpool,
+        "wtext_fl": wtext_fl,
+        "wauthors": wauthors,
+        "xs": xs,
+        "cats_text": cats_text,
+        "cats_info": cats_info,
+    }
+
+
+def build_armor(b, F, sources, source_idx, xs):
+    """阶段 2：异域护甲归组、排序、词条与作者评级。"""
     armor = {h: r for h, r in F.items.items() if r.get("itemType") == 2}
     agroups = collections.defaultdict(list)
     for h, r in armor.items():
-        agroups[
-            (b.text(r), (r.get("derived") or {}).get("season") or 0)
-        ].append(h)
+        agroups[(b.text(r), (r.get("derived") or {}).get("season") or 0)].append(h)
     arep_of, areps, aauth = {}, [], {}
     for members in agroups.values():
         rep = max(
@@ -1344,7 +1358,6 @@ def build(facts):
     arows, aperks, atext_fl, aauthors = [], {}, {}, {}
     for h in aorder:
         r = armor[h]
-        zh = r["i18n"][resolve.ZH]
         authors = aauth.get(arep_of[h]) or {}
         lg = authors.get("LGpig") or {}
         srcs = sources_of(F, h, authors)
@@ -1396,49 +1409,22 @@ def build(facts):
                 aauthors[h] = blocks
         xs[h] = exotic_block(b, h)
 
-    # ── 词表 ────────────────────────────────────────────────────────
-    types = {}
-    for h, r in weapons.items():
-        types.setdefault(
-            r["itemSubType"],
-            [b.text(r, "itemTypeDisplayName"), GLYPH[r["itemSubType"]]],
-        )
-    watermarks = Table()
-    en_w, en_a = [], []
-    for row in wrows:
-        row[11] = watermarks.of(row[11]) if row[11] else -1
-        en = row.pop()
-        en_w.append("" if en == row[1] else en)
-    for row in arows:
-        row[6] = watermarks.of(row[6]) if row[6] else -1
-        en = row.pop()
-        en_a.append("" if en == row[1] else en)
-    vocab = {
-        "el": {
-            e: [rows.ELEMENT[e][1], rows.ELEMENT[e][0], stem(icons.ELEM[e])]
-            for e in sorted(elements)
-        },
-        "br": {k: [v, stem(icons.CHAMP[k])] for k, v in icons.BREAKER.items()},
-        "am": {k: list(v) for k, v in AMMO.items()},
-        "ty": types,
-        "qt": quick_types(wrows, types),
-        "slot": list(SLOT.values()),
-        "rar": RARITY,
-        "fr": frames,
-        "src": sources,
-        "wm": watermarks.items,
-        "cls": [CLASS[k] for k in sorted(CLASS)],
-        "part": list(PART.values()),
-        "o": {"tier": stem(icons.CHROME["tier"])},
-        "fam": fam_list,
-        "afam": afam_list,
-        "isen": is_aliases(weapons, armor, types),
+    return {
+        "armor": armor,
+        "aorder": aorder,
+        "areps": areps,
+        "arep_of": arep_of,
+        "afam_list": afam_list,
+        "arows": arows,
+        "aperks": aperks,
+        "atext_fl": atext_fl,
+        "aauthors": aauthors,
     }
 
-    # ── 编码：插件与词条栏用下标，重复的表只存一份 ────────────────────
+
+def encode_pool(b, w_data, en_w, en_a):
+    """阶段 3：词条池、属性组、大师杰作与模组下标编码。"""
     pidx = {h: i for i, h in enumerate(b.plugs)}
-    # 属性一律记下标：属性表只收各属性组里上页面的那几项，别的属性不画，插件上
-    # 挂着的那几条随之丢掉。
     sidx = {h: i for i, h in enumerate(b.stats)}
 
     def stat_pairs(pairs):
@@ -1453,11 +1439,11 @@ def build(facts):
         gh: [[sidx[str(x[0])]] + x[1:] for x in rows_] for gh, rows_ in b.groups.items()
     }
     cell_lists, mw_lists, mod_lists = Table(), Table(), Table()
-    # 固有单列一档：它不进枪管弹匣那一截属性，也不算 Perk 1／Perk 2。
     role_code = {"stat": 0, "trait": 1, "origin": 2, "intrinsic": 3}
     wp = []
     frame_rows, art_lists = Table(), Table()
-    for h in order:
+    wpool = w_data["wpool"]
+    for h in w_data["order"]:
         group, base, cols, (tiered, rec, opts), mods, cats, frame, own = wpool[h]
         enc_cols, bits = [], []
         for label, role, cells in cols:
@@ -1474,7 +1460,6 @@ def build(facts):
             ]
             for o in opts
         ]
-        # 基础投资值按属性组的行排：没有这一项的写 null（那一行不上页面）。
         have = dict(base)
         base = [have.get(x[0]) for x in b.groups[group]]
         wp.append(
@@ -1504,29 +1489,38 @@ def build(facts):
         "w": wp,
         "fr2": frame_rows.items,
         "brick": brick_table(),
-        "am": [m[:4] for m in amods],
-        "an": arts,
+        "am": [m[:4] for m in w_data["amods"]],
+        "an": w_data["arts"],
         "AM": art_lists.items,
         "en": en_w,
         "aen": en_a,
     }
+    return pool, pidx
 
+
+def encode_text(b, w_data, a_data, pidx):
+    """阶段 4：说明正文、作者点评、护甲套装与关联配装编码。"""
+    order = w_data["order"]
+    aorder = a_data["aorder"]
+    rep_of = w_data["rep_of"]
+    arep_of = a_data["arep_of"]
+    xs = w_data["xs"]
     htmls, flavors = Table(), Table()
     wrow = {h: i for i, h in enumerate(order)}
     arow = {h: i for i, h in enumerate(aorder)}
     text = {
         "pd": [b.plug_text.get(h, "") for h in b.plugs],
         "ps": [htmls.of(b.plug_site[h]) if h in b.plug_site else -1 for h in b.plugs],
-        "fw": [flavors.of(wtext_fl[h]) if h in wtext_fl else -1 for h in order],
-        "fa": [flavors.of(atext_fl[h]) if h in atext_fl else -1 for h in aorder],
-        "au": {wrow[h]: v for h, v in wauthors.items()},
-        "aau": {arow[h]: v for h, v in aauthors.items()},
+        "fw": [flavors.of(w_data["wtext_fl"][h]) if h in w_data["wtext_fl"] else -1 for h in order],
+        "fa": [flavors.of(a_data["atext_fl"][h]) if h in a_data["atext_fl"] else -1 for h in aorder],
+        "au": {wrow[h]: v for h, v in w_data["wauthors"].items()},
+        "aau": {arow[h]: v for h, v in a_data["aauthors"].items()},
         "xs": {wrow[h]: v for h, v in xs.items() if h in wrow and rep_of[h] == h},
         "axs": {arow[h]: v for h, v in xs.items() if h in arow and arep_of[h] == h},
-        "cp": {pidx[h]: v for h, v in cats_text.items()},
-        "ci": {wrow[h]: v for h, v in cats_info.items() if h in wrow},
-        "ap": {arow[h]: v for h, v in aperks.items() if arep_of[h] == h},
-        "amd": [htmls.of(m[4]) if m[4] else -1 for m in amods],
+        "cp": {pidx[h]: v for h, v in w_data["cats_text"].items()},
+        "ci": {wrow[h]: v for h, v in w_data["cats_info"].items() if h in wrow},
+        "ap": {arow[h]: v for h, v in a_data["aperks"].items() if arep_of[h] == h},
+        "amd": [htmls.of(m[4]) if m[4] else -1 for m in w_data["amods"]],
     }
     pvps = {}
     for h in b.plugs:
@@ -1545,12 +1539,83 @@ def build(facts):
     text["st"] = stexts
     text["H"] = htmls.items
     text["FL"] = flavors.items
-    # 用过这一件的配装：按主键收，详情里画在最底下。**只收站上真有的那几页**，
-    # 配装源稿里别的主键（碎片、模组、技能）这一页上没有对应的一件东西。
     live = set(order) | set(aorder) | {r[0] for r in srows}
     by_key, bdv = builds_by_key()
     text["bd"] = {h: v for h, v in by_key.items() if h in live}
     text["bdv"] = bdv
+    return text, srows
+
+
+def validate_perk_fx(pool, fx_path=None):
+    """校验 site/weapons/perk-fx.json 中的全部词条哈希均存在于 pool.p。"""
+    path = fx_path or os.path.join(shell.SITE, "weapons", "perk-fx.json")
+    if not os.path.isfile(path):
+        return
+    with open(path, encoding="utf-8") as f:
+        fx = json.load(f)
+    pool_hashes = {str(p[0]) for p in pool["p"]}
+    stale = sorted(k for k in fx if str(k) not in pool_hashes)
+    if stale:
+        markup.die(
+            "weapons/perk-fx.json 含 %d 个不在 pool.p 中的过期词条哈希：%s"
+            % (len(stale), "、".join(stale[:10]))
+        )
+
+
+def build(facts):
+    """{相对路径: 文本}。纯函数：测试与 main() 共用。"""
+    b = Build(facts)
+    F = facts
+    with open(TYPE_ICONS, encoding="utf-8") as f:
+        glyphs = json.load(f)
+
+    sources, source_idx = [], {}
+    w_data = build_weapons(b, F, sources, source_idx)
+    a_data = build_armor(b, F, sources, source_idx, w_data["xs"])
+
+    weapons = w_data["weapons"]
+    wrows = w_data["wrows"]
+    arows = a_data["arows"]
+    types = {}
+    for _, r in weapons.items():
+        types.setdefault(
+            r["itemSubType"],
+            [b.text(r, "itemTypeDisplayName"), GLYPH[r["itemSubType"]]],
+        )
+    watermarks = Table()
+    en_w, en_a = [], []
+    for row in wrows:
+        row[11] = watermarks.of(row[11]) if row[11] else -1
+        en = row.pop()
+        en_w.append("" if en == row[1] else en)
+    for row in arows:
+        row[6] = watermarks.of(row[6]) if row[6] else -1
+        en = row.pop()
+        en_a.append("" if en == row[1] else en)
+    vocab = {
+        "el": {
+            e: [rows.ELEMENT[e][1], rows.ELEMENT[e][0], stem(icons.ELEM[e])]
+            for e in sorted(w_data["elements"])
+        },
+        "br": {k: [v, stem(icons.CHAMP[k])] for k, v in icons.BREAKER.items()},
+        "am": {k: list(v) for k, v in AMMO.items()},
+        "ty": types,
+        "qt": quick_types(wrows, types),
+        "slot": list(SLOT.values()),
+        "rar": RARITY,
+        "fr": w_data["frames"],
+        "src": sources,
+        "wm": watermarks.items,
+        "cls": [CLASS[k] for k in sorted(CLASS)],
+        "part": list(PART.values()),
+        "o": {"tier": stem(icons.CHROME["tier"])},
+        "fam": w_data["fam_list"],
+        "afam": a_data["afam_list"],
+        "isen": is_aliases(weapons, a_data["armor"], types),
+    }
+
+    pool, pidx = encode_pool(b, w_data, en_w, en_a)
+    text, srows = encode_text(b, w_data, a_data, pidx)
     index = {"v": vocab, "w": wrows, "a": arows, "t": srows}
     ver = hashlib.md5(
         (
@@ -1564,12 +1629,13 @@ def build(facts):
     text["ver"] = ver
     stats = {
         "weapons": len(wrows),
-        "cards": len(reps),
+        "cards": len(w_data["reps"]),
         "armor": len(arows),
-        "armor_cards": len(areps),
+        "armor_cards": len(a_data["areps"]),
         "sets": len(srows),
         "mark_miss": b.mark_miss,
         "orphans": b.orphans,
+        "pool": pool,
     }
     pack_vers = iconpacks.weapons_pack_versions(index, pool, shell.SITE)
     out = {
@@ -1833,6 +1899,8 @@ def self_check(stats):
             "作者推荐里 %d 个词条名落不到池里（基线 %d）：\n  %s"
             % (miss, MARK_MISS_BASELINE, "\n  ".join(stats["mark_miss"]))
         )
+    if "pool" in stats:
+        validate_perk_fx(stats["pool"])
 
 
 def main() -> int:

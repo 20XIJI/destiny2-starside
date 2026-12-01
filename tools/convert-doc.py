@@ -13,11 +13,13 @@
 解析不上的结构、对不上的正文一律抛错中止，不出半成品。
 """
 
+from dataclasses import dataclass, field
 from html import escape
 import json
 import os
 import re
 import sys
+from typing import Any, Sequence
 from urllib.parse import quote
 
 import editmap
@@ -48,33 +50,6 @@ from markup import (
     whole_marker,
 )
 
-
-# 按记录的种类排版的那几页：源稿只写主键，格子与列都由记录决定（见 render.py）。
-# 其余页面走下面那条表格渲染链，一个字不动。
-NEW = frozenset(
-    {
-        "weapon-perks",
-        "farming-sets",
-        "legendary-primary",
-        "legendary-special",
-        "legendary-heavy",
-        "shopping-primary",
-        "shopping-special",
-        "shopping-heavy",
-        "shopping-other",
-        "exotic-armor",
-        "exotic-armors",
-        "exotic-weapon",
-        "exotic-weapons",
-        "arc",
-        "solar",
-        "void",
-        "stasis",
-        "strand",
-        "prismatic",
-        "class-abilities",
-    }
-)
 
 # 刷取与购物清单子页：同级切换条与声明式多维筛选（app.js data-facets）。
 FARM_GROUPS = (
@@ -130,8 +105,6 @@ FARM_FACETS = {
 }
 FARM_GUIDE_SECS = frozenset({"评级说明", "说明", "排序说明"})
 COLS = re.compile(r"^列：")
-CTX = None  # render.Page，build() 里装上
-SLUG = ""
 
 # 头部的「键：值」行。键名固定，正文行不会被误认。
 META_KEYS = (
@@ -217,21 +190,41 @@ ROTA_LINE = re.compile(r"^轮换：(.*)$", re.M)
 # 落成表上的 data-cycle，由 assets/rota.js 按本机时钟高亮当前行。
 CYCLE_LINE = re.compile(r"^周期：(.*)$", re.M)
 
-# 主键骨架那种源稿展开之后，表格行的行号（0 起）→ 源稿那一行写的主键，
-# 以及这一行「异域 PERK」格里每个名字的主键。有这两份就不必按名字去戳。
-ROW_KEYS: dict[int, list[str]] = {}
-ROW_PERKS: dict[int, dict[str, str]] = {}
-# 同一批行里每一格的出处：站内写的那几格是 (主键, 字段路径, 标签)，别的格是 None。
-ROW_SPOTS: dict[int, list] = {}
-# 本页的出处表（editmap.Origins），由 build() 装上，写页面之后落成 edit.json。
-ORIGINS: "editmap.Origins | None" = None
-# 本页的索引与当前分节（锚点, 标签）。与 ICONS 同一种写法：渲染要用、又隔着两层
-# 函数，所以由 build() 与 render() 逐层装上，不改中间那两个签名。
-DEX = None
-PAGE = ""
-SECTION = ("", "")
-ICONS: "Icons | None" = None  # 当前页面的图标登记处，由 build() 装上
-TYPESET = False  # 「说明排印：是」：每行末格走 markup.typeset()，由 build() 装上
+@dataclass
+class BuildContext:
+    """单页构建上下文：替代模块级可变全局，隔离每次 build() 的页面状态。"""
+
+    slug: str = ""
+    page: str = ""
+    icons: Icons | None = None
+    dex: pagedex.Index | None = None
+    row_keys: dict[int, list[str]] = field(default_factory=dict)
+    row_perks: dict[int, dict[str, str]] = field(default_factory=dict)
+    row_spots: dict[int, list[tuple[str, str, str] | None]] = field(
+        default_factory=dict
+    )
+    origins: editmap.Origins | None = None
+    layout_page: layout.Page | None = None
+    typeset: bool = False
+    section: tuple[str, str] = ("", "")
+    rows_state: rows.RowsState = field(default_factory=rows.get_state)
+
+    def raid_hooks(self) -> raid.RaidHooks:
+        if self.icons is None:
+            die("图标登记处还没装上，无法渲染副本页")
+        return raid.RaidHooks(
+            icons=self.icons,
+            scale_of=scale_of,
+            tier_of=tier_of,
+            grouped=grouped,
+            split_cells=split_cells,
+            is_rule=is_rule,
+            render_blocks=lambda *a, **kw: render_blocks(*a, ctx=self, **kw),
+            where_of=where_of,
+            doc_id_of=doc_id_of,
+            scale_line=SCALE_LINE,
+            meta_line=META_LINE,
+        )
 
 
 CELL_BREAK = "\\\\"  # 表格单元格里的换行标记，见 render_table()
@@ -241,15 +234,17 @@ BR = re.compile(r"<br\s*/?>")  # 渲染后那一格里的换行，切组合行�
 ROW_LINK = re.compile(r"\[([^\]]+)\]\((?!http)([^)#?]+/index\.html)\)")
 
 
-def anchors_of(path):
+def anchors_of(path: str | None) -> dict[str, str]:
     """一篇源稿的「行标题 → 分节锚点」。从源稿现算，不读产出——同一次构建里
     产出可能还是上一版，锚点会指错分节。锚点即分节序号，与 render() 一致。
 
     主键骨架那种源稿的行标题写在主键后面两个空格之后。
     """
+    if not path:
+        return {}
     if path not in _ANCHORS:
-        table = {}
-        if path and os.path.exists(path):
+        table: dict[str, str] = {}
+        if os.path.exists(path):
             with open(path, encoding="utf-8") as f:
                 doc = f.read()
             n, skeleton = 0, False
@@ -279,7 +274,7 @@ def anchors_of(path):
 _ANCHORS: dict[str, dict[str, str]] = {}
 
 
-def land(md, slug):
+def land(md: str, slug: str) -> str:
     """站内链接落到行上：`[电光手雷](../arc/index.html)` →
     `…/index.html?q=电光手雷#sec-3`。文字在目标页找不到同名行就原样留着。
 
@@ -288,7 +283,7 @@ def land(md, slug):
     """
     here = os.path.dirname(where_of(md, slug))
 
-    def fix(m):
+    def fix(m: re.Match[str]) -> str:
         text, url = m.group(1), m.group(2)
         target = os.path.normpath(os.path.join(here, os.path.dirname(url)))
         table = anchors_of(shell.source_path(os.path.basename(target)))
@@ -302,19 +297,21 @@ def land(md, slug):
     return ROW_LINK.sub(fix, md)
 
 
-def icon_sub(md):
+def icon_sub(md: str, ctx: BuildContext | None = None) -> str:
     """把 ![](icons/x.png) 换成 <img>。图标登记处由 build() 装上。"""
-    icons = ICONS
+    icons = ctx.icons if ctx is not None else None
     return IMG.sub(lambda m: icons.html(m.group(1)), md) if icons else md
 
 
-def wrap(tag, md, attrs=""):
+def wrap(
+    tag: str, md: str, attrs: str = "", ctx: BuildContext | None = None
+) -> str:
     """一个块的内容整体只有一个标记时，class 落在块上，不套一层 span。
 
     <th class="t-red">红血</th> 比 <th><span class="t-red">红血</span></th> 干净，
     p.note、p.formula 同理。
     """
-    md = icon_sub(md.strip())
+    md = icon_sub(md.strip(), ctx)
     hit = whole_marker(md)
     if hit:
         return '<%s%s class="%s">%s</%s>' % (
@@ -328,7 +325,7 @@ def wrap(tag, md, attrs=""):
 
 
 # ── 解析 ────────────────────────────────────────────────────────────────
-def broke(cell):
+def broke(cell: str) -> str:
     r"""单元格里的 \\ 换成 <br>。
 
     一行源稿就是一行表格，所以格内换行只能靠标记。选 \\ 是因为中文正文、数值与
@@ -337,13 +334,13 @@ def broke(cell):
     return cell.replace(CELL_BREAK, "<br>")
 
 
-def split_cells(row):
+def split_cells(row: str) -> list[str]:
     """表格行按 | 切分成每一格的文本。切格规则只有 markup.cells() 一处定义。"""
     row = row.strip()
     return [row[a:b].strip() for a, b in (markup.cells(row) or [])]
 
 
-def is_rule(cells):
+def is_rule(cells: list[str]) -> bool:
     """表头下的 |---|---| 分隔行，以及行组之间的 --- 分隔行。"""
     return all(re.fullmatch(r":?-{3,}:?", c or "") for c in cells) and any(cells)
 
@@ -351,7 +348,7 @@ def is_rule(cells):
 LANE = re.compile(r"^==\s*(.+?)\s*==$")
 
 
-def lane_of(cells):
+def lane_of(cells: list[str]) -> str | None:
     """表内横幅行 `| == 近战技能 == |`：一格写组名，跨满整表宽。
 
     源表每个职业下面是三块横幅分节（近战技能／超能技能／星相），末列同一列复用
@@ -366,7 +363,7 @@ def lane_of(cells):
     return m.group(1) if m else None
 
 
-def colkey(name):
+def colkey(name: str) -> str:
     """列名按去掉排版件比对：空格、格内换行 \\ 与图标都不算列名的一部分。
 
     表头里的空格是折行点（页面样式表给表头上了 word-break: keep-all，中文只在
@@ -380,12 +377,12 @@ def colkey(name):
 NUM = re.compile(r"\d+(?:\.\d+)?")
 
 
-def num(t):
+def num(t: str) -> int | float:
     """整数写成 int，小数写成 float。生命值是整数、伤害倍率是小数，两种都要分档。"""
     return float(t) if "." in t else int(t)
 
 
-def scale_of(spec):
+def scale_of(spec: str) -> tuple[str, list[int | float]]:
     """「色阶：列名 阈值 阈值 …」→ (列名, [阈值])。阈值须升序。
 
     阈值写在源稿里、一张表一套：分档是内容判断（多少算高血量随体系而变），
@@ -407,13 +404,13 @@ def scale_of(spec):
     return col, vals
 
 
-def marks_of(md):
+def marks_of(md: str) -> list[tuple[str, list[int]]]:
     """「标注：列名 值 值 …」→ [(列名, [值])]，可写多行，一列一行。
 
     图表默认标出的几个点，落成表上的 data-marks，由 assets/app.js 画。写在源稿里
     而不是 app.js 里：标哪几个点是内容判断（哪些光等差值得记住），与阈值同理。
     """
-    out = []
+    out: list[tuple[str, list[int]]] = []
     for spec in re.findall(r"^标注：(.*)$", md, re.M):
         parts = spec.split()
         cut = len(parts)
@@ -423,7 +420,7 @@ def marks_of(md):
         if not col or not nums:
             die("「标注：」要写成「列名 值 值 …」：%r" % spec)
         # 同一个值写两遍不报错，去重即可——列表是手写的，重复只是手滑
-        seen = []
+        seen: list[int] = []
         for n in (int(v) for v in nums):
             if n not in seen:
                 seen.append(n)
@@ -431,7 +428,7 @@ def marks_of(md):
     return out
 
 
-def columns_of(md):
+def columns_of(md: str) -> tuple[dict[str, str], list[str]]:
     """「列组：组名 = 列名、列名 …」→ ({列名: 组名}, [组名])。
 
     列太多的表靠列组分批显示：工具条按组给出开关，读者自己拼视图。这里只把归属
@@ -439,7 +436,8 @@ def columns_of(md):
 
     没有声明就返回空，其余资料页的产出一个字不变。
     """
-    groups, order = {}, []
+    groups: dict[str, str] = {}
+    order: list[str] = []
     for spec in re.findall(r"^列组：(.*)$", md, re.M):
         name, sep, cols = (s.strip() for s in spec.partition("="))
         if not sep or not name or not cols:
@@ -455,7 +453,7 @@ def columns_of(md):
     return groups, order
 
 
-def grouped(n):
+def grouped(n: str | int) -> str:
     """大数按三位一组切开，组间距由 CSS 给，**不插入逗号字符**。
 
     逗号进文本会破坏保真比对（源稿 12117、产出 12,117），就得在 check() 里给
@@ -467,7 +465,7 @@ def grouped(n):
     t = str(n)
     if len(t) <= 4:
         return t
-    parts = []
+    parts: list[str] = []
     while len(t) > 3:
         parts.insert(0, t[-3:])
         t = t[:-3]
@@ -475,12 +473,12 @@ def grouped(n):
     return "".join('<span class="g">%s</span>' % p for p in parts)
 
 
-def tier_of(text, bounds):
+def tier_of(text: str, bounds: Sequence[int | float]) -> int | None:
     """数值落在第几档，1 起。不是纯数值就返回 None，不硬套。"""
-    plain = re.sub(r"<[^>]+>", "", text).strip().replace(",", "")
-    if not NUM.fullmatch(plain):
+    plain_txt = re.sub(r"<[^>]+>", "", text).strip().replace(",", "")
+    if not NUM.fullmatch(plain_txt):
         return None
-    v = num(plain)
+    v = num(plain_txt)
     tier = 1
     for b in bounds:
         if v >= b:
@@ -489,17 +487,18 @@ def tier_of(text, bounds):
 
 
 def render_table(
-    lines,
-    scales=None,
-    groups=None,
-    marks=None,
-    curves=None,
-    rota=None,
-    base=0,
-    cycle=None,
-    default=None,
-    initial_rules=None,
-):
+    lines: list[str],
+    scales: dict[str, list[int | float]] | None = None,
+    groups: dict[str, str] | None = None,
+    marks: list[tuple[str, list[int]]] | None = None,
+    curves: list[str] | None = None,
+    rota: str | None = None,
+    base: int = 0,
+    cycle: str | None = None,
+    default: list[str] | None = None,
+    initial_rules: list[str] | None = None,
+    ctx: BuildContext | None = None,
+) -> list[str]:
     """markdown 表格 → <table class="gen">。
 
     第一行是表头，第二行是 |---| 分隔。正文里再出现一行 --- 就另起一个 <tbody>，
@@ -623,8 +622,9 @@ def render_table(
     # <tr> 必然带号，「没有 data-b 就是上一行 +1」那条不会跨表接到上一张去。
     if groups and initial_rules is not None:
         fixed = groups[colkey(head[0])]
+        default_set = default or ()
         for i, col in enumerate(head, 1):
-            if groups[colkey(col)] == fixed or groups[colkey(col)] in default:
+            if groups[colkey(col)] == fixed or groups[colkey(col)] in default_set:
                 continue
             initial_rules.extend(
                 (
@@ -640,6 +640,7 @@ def render_table(
             "th",
             broke(c),
             ' scope="col"' + (' data-g="%s"' % groups[colkey(c)] if groups else ""),
+            ctx=ctx,
         )
         for c in head
     ]
@@ -651,6 +652,12 @@ def render_table(
     band = 1
     prev = None
     lane = ""
+    row_keys = ctx.row_keys if ctx is not None else {}
+    row_spots = ctx.row_spots if ctx is not None else {}
+    row_perks = ctx.row_perks if ctx is not None else {}
+    origins = ctx.origins if ctx is not None else None
+    typeset_on = ctx.typeset if ctx is not None else False
+    dex = ctx.dex if ctx is not None else None
     for ri, (cells, n) in enumerate(zip(rows, span)):
         # lines[0] 是表头、lines[1] 是分隔行。**连号就不戳**：一张表的行在源稿里
         # 本来连着，逐行戳一遍 413 行的表要多出一千多字节 gzip。省掉的那些由
@@ -673,7 +680,10 @@ def render_table(
                 % (
                     mark,
                     wrap(
-                        "th", broke(cells), ' colspan="%d" scope="colgroup"' % len(head)
+                        "th",
+                        broke(cells),
+                        ' colspan="%d" scope="colgroup"' % len(head),
+                        ctx=ctx,
                     ),
                 ),
             ]
@@ -685,12 +695,12 @@ def render_table(
         if n:
             band ^= 1  # 每遇到一个新行标题翻一次
             attrs = ' scope="row"' + (' rowspan="%d"' % n if n > 1 else "")
-            row.append(wrap("th", broke(cells[0]), attrs))
+            row.append(wrap("th", broke(cells[0]), attrs, ctx=ctx))
             # 行标题指向的那件东西的主键。戳在 <tr> 上不戳在 <th> 上：合并块里
             # 只有第一行有 <th>，而整块说的是同一件东西。
             # **取渲染后那一格**，与索引里的名字同一份：源稿原文里格内换行还是
             # 字面的两个反斜杠，拿它去查源稿线索一个都对不上（复刻那几把就是这么漏的）。
-            stamp = ROW_KEYS.get(at) or []
+            stamp = row_keys.get(at) or []
         for ci, c in enumerate(cells[1:], start=1):
             if ci in tiers:
                 tier = tier_of(c, tiers[ci])
@@ -702,21 +712,26 @@ def render_table(
                 text = grouped(int(c)) if "." not in c else c
                 row.append('<td data-tier="%d">%s</td>' % (tier, text))
                 continue
-            spot = (ROW_SPOTS.get(at) or [None] * len(cells))[ci]
+            spot = (row_spots.get(at) or [None] * len(cells))[ci]
             row.append(
-                wrap("td", broke(c), ORIGINS.attr(spot) if spot and ORIGINS else "")
+                wrap(
+                    "td",
+                    broke(c),
+                    origins.attr(spot) if spot and origins else "",
+                    ctx=ctx,
+                )
             )
         # 索引拿排印之前那一份：配装悬停与装备库读它，.cond、<b> 与费用方块只给本页
         indexed = "".join(row)
-        if TYPESET:
+        if typeset_on:
             row[-1] = typeset_cell(row[-1])
         row = [cost_cell(c) for c in row]
         prev = at
         body = "".join(row)
-        if DEX is not None and n:
+        if dex is not None and ctx is not None and n:
             # 名字取**渲染后**那一格，不取源稿原文：着色标记要剥掉、格内换行已经
             # 变成 <br>，与 vocab 从产出的 <th> 取文那一份才对得上。
-            index_row(DEX, row[0], stamp, indexed, lane, ROW_PERKS.get(at))
+            index_row(dex, row[0], stamp, indexed, lane, ctx, row_perks.get(at))
         o.append(
             "<tr%s%s>%s</tr>" % (mark, ' data-band="%d"' % band if banded else "", body)
         )
@@ -728,7 +743,7 @@ CELL = re.compile(r"^(<td[^>]*>)(.*)(</td>)$", re.S)
 COST_CELL = re.compile(r'^(<td[^>]*class="cost"[^>]*>)(\d)(</td>)$')
 
 
-def typeset_cell(td):
+def typeset_cell(td: str) -> str:
     """末格（说明）按空行分段，每段交给 markup.typeset()。整格只有一个标记、class
     落在 <td> 上的那种不动：拆成段落会把那个 class 管着的文字挪出它的作用范围。"""
     hit = CELL.match(td)
@@ -739,7 +754,7 @@ def typeset_cell(td):
     return hit.group(1) + body + hit.group(3)
 
 
-def cost_cell(td):
+def cost_cell(td: str) -> str:
     """单个数字的耗费格前面画同样多枚方块，数字照写。几档耗费（「1–2–3」）只写字。"""
     hit = COST_CELL.match(td)
     if not hit:
@@ -753,25 +768,34 @@ def cost_cell(td):
     )
 
 
-def index_row(dex, title, stamp, body, lane, perks=None):
+def index_row(
+    dex: pagedex.Index,
+    title: str,
+    stamp: list[str],
+    body: str,
+    lane: str,
+    ctx: BuildContext,
+    perks: dict[str, str] | None = None,
+) -> None:
     """一行 → 索引里的条目。说明用 vocab 那三个现成的抽法，不另写一份。"""
-    anchor, label = SECTION
-    mine = () if PAGE in pagedex.NO_DESC else pagedex.tds(body)
+    anchor, label = ctx.section
+    page = ctx.page
+    mine = () if page in pagedex.NO_DESC else pagedex.tds(body)
     icon = pagedex.IMG.search(body)
     shown = text_of(title, collapse=True)
     # 落不到库里主键上的行合成一个，规则在 rows.minted() 一处定义。
-    keys = list(stamp) or ([rows.minted(PAGE, shown)] if shown else [])
+    keys = list(stamp) or ([rows.minted(page, shown)] if shown else [])
     dex.add(
         keys=keys,
         anchor=anchor,
         kind=lane or label,
         name=shown,
-        icon=pagedex.site_path(PAGE, icon.group(1)) if icon else "",
+        icon=pagedex.site_path(page, icon.group(1)) if icon else "",
         desc=pagedex.wrap(*pagedex.panel(mine)),
     )
 
 
-def cards_of(spec, up):
+def cards_of(spec: str, up: int) -> list[str]:
     """「卡片：slug、slug」→ 实内容预览卡（pve-farming 总览页）。
 
     标题、描述、更新时间、条目规模与前排装备图标均从目标源稿与 data/ 现取，不重抄。
@@ -868,7 +892,7 @@ def cards_of(spec, up):
     return o
 
 
-def farm_chrome(slug, up):
+def farm_chrome(slug: str, up: int) -> list[str]:
     """刷取与购物清单子页顶部的同级切换条与声明式筛选栏容器。"""
     prefix = "../" * up
     out = []
@@ -909,14 +933,15 @@ def farm_chrome(slug, up):
     return out
 
 
-def guides_of(spec):
+def guides_of(spec: str, ctx: BuildContext | None = None) -> list[str]:
     """「攻略：标题 | icons/x.jpg | 链接 | 注解」→ 一张攻略图卡。
 
     与「卡片：」的分工：那一条指向站内的资料页、文字从对方源稿现读；这一条的标题
     与配图站内没有第二份，只能写在这一行上。注解可省。链接以 http(s):// 开头时
     作为站外文档新开标签页；站内相对路径（*.html）同窗跳转。
     """
-    if ICONS is None:
+    icons = ctx.icons if ctx is not None else None
+    if icons is None:
         die("图标登记处还没装上，「攻略：」取不到图的尺寸")
     parts = [x.strip() for x in spec.split("|")]
     if len(parts) not in (3, 4):
@@ -930,7 +955,7 @@ def guides_of(spec):
     return [
         "<li>",
         '<a class="guide" href="%s"%s>' % (url, attrs),
-        ICONS.html(img, cls="guide-shot"),
+        icons.html(img, cls="guide-shot"),
         '<span class="guide-name">%s%s</span>'
         % (name, '<span class="guide-tag">%s</span>' % tag if tag else ""),
         "</a>",
@@ -938,9 +963,13 @@ def guides_of(spec):
     ]
 
 
-def _parse_record_groups(lines):
-    """解析一节的主键行 → groups，同时登记 CTX.titles 与 DEX。"""
-    groups, cur, covered = [], None, {}
+def _parse_record_groups(
+    lines: list[str], ctx: BuildContext
+) -> tuple[layout.Page, list[tuple[str | None, list[str]]]]:
+    """解析一节的主键行 → groups，同时登记 layout_page.titles 与 dex。"""
+    groups: list[tuple[str | None, list[str]]] = []
+    cur: tuple[str | None, list[str]] | None = None
+    covered: dict[str, list[str]] = {}
     for raw in lines:
         line = raw.strip()
         if not line or COLS.match(line):
@@ -952,7 +981,7 @@ def _parse_record_groups(lines):
             continue
         hit = REC_ROW.match(line)
         if not hit:
-            die("%s 的主键区里有认不出的行：%r" % (PAGE, line[:60]))
+            die("%s 的主键区里有认不出的行：%r" % (ctx.page, line[:60]))
         if cur is None:
             cur = (None, [])
             groups.append(cur)
@@ -960,42 +989,42 @@ def _parse_record_groups(lines):
         key = all_keys[0]
         if len(all_keys) > 1:
             covered[key] = all_keys
-        ctx0 = CTX
-        if ctx0 is not None:
-            ctx0.titles[key] = hit.group(2).strip()  # 行标题以源稿为准
+        if ctx.layout_page is not None:
+            ctx.layout_page.titles[key] = hit.group(2).strip()  # 行标题以源稿为准
         cur[1].append(key)
 
-    ctx = CTX
-    if ctx is None:
-        die("record_region() 在 build() 之前跑了：CTX 还没装上")
-    dex = DEX
+    page_ctx = ctx.layout_page
+    if page_ctx is None:
+        die("_parse_record_groups() 在 build() 之前跑了：layout_page 还没装上")
+    dex = ctx.dex
     if dex is not None:
-        anchor, label = SECTION
+        anchor, label = ctx.section
+        page = ctx.page
 
-        def put(key, kind, q=None):
+        def put(key: str, kind: str, q: str | None = None) -> None:
             icon = rows.icon_file(key)
             dex.add(
                 keys=covered.get(key, [key]),
                 anchor=anchor,
                 kind=kind,
-                name=ctx.name(key),
-                icon=pagedex.site_path(PAGE, rows.rel(icon, PAGE)) if icon else "",
+                name=page_ctx.name(key),
+                icon=pagedex.site_path(page, rows.rel(icon, page)) if icon else "",
                 # 配装填表页的悬停面板读这一段；缺了面板整块不出
-                desc=layout.panel_of(ctx, key),
+                desc=layout.panel_of(page_ctx, key),
                 **({} if q is None else {"q": q}),
             )
 
-        for lane, keys in groups:
+        for lane_lbl, keys in groups:
             for key in keys:
                 if layout.is_class_item(key):
-                    put(key, lane or label, q="")
+                    put(key, lane_lbl or label, q="")
                     for col in (rows.facts().at(key) or {}).get(
                         "site_perkColumns"
                     ) or ():
                         for spirit in col:
-                            put(str(spirit), lane or label)
+                            put(str(spirit), lane_lbl or label)
                     continue
-                put(key, lane or label)
+                put(key, lane_lbl or label)
                 for nm, ik in rows.exotic_pool(key).items():
                     ico = rows.icon_file(ik)
                     dex.add(
@@ -1003,64 +1032,56 @@ def _parse_record_groups(lines):
                         anchor=anchor,
                         kind="异域词条",
                         name=nm,
-                        q=ctx.name(key),
-                        icon=pagedex.site_path(PAGE, rows.rel(ico, PAGE))
+                        q=page_ctx.name(key),
+                        icon=pagedex.site_path(page, rows.rel(ico, page))
                         if ico
                         else "",
-                        desc=layout.panel_of(ctx, ik),
+                        desc=layout.panel_of(page_ctx, ik),
                     )
                 for e in (rows.facts().at(key) or {}).get("enhanced") or ():
-                    desc = ctx.prose(e["realgame_details"])
+                    desc = page_ctx.prose(e["realgame_details"])
                     for by in e["by"]:
+                        by_ico = rows.icon_file(str(by))
                         dex.add(
                             keys=[key],
                             anchor=anchor,
-                            kind=lane or label,
-                            name="%s（%s）" % (ctx.name(key), ctx.name(str(by))),
-                            icon=pagedex.site_path(
-                                PAGE, rows.rel(rows.icon_file(str(by)), PAGE)
-                            )
-                            if rows.icon_file(str(by))
+                            kind=lane_lbl or label,
+                            name="%s（%s）" % (page_ctx.name(key), page_ctx.name(str(by))),
+                            icon=pagedex.site_path(page, rows.rel(by_ico, page))
+                            if by_ico
                             else "",
-                            q=ctx.name(key),
+                            q=page_ctx.name(key),
                             desc=desc,
                         )
-                for sub in rows.subs_of(SLUG, key):
+                for sub in rows.subs_of(ctx.slug, key):
                     ico = rows.icon_file(sub)
                     dex.add(
                         keys=[sub],
                         anchor=anchor,
-                        kind=lane or label,
-                        name=ctx.name(sub),
-                        q=ctx.name(key),
-                        icon=pagedex.site_path(PAGE, rows.rel(ico, PAGE))
+                        kind=lane_lbl or label,
+                        name=page_ctx.name(sub),
+                        q=page_ctx.name(key),
+                        icon=pagedex.site_path(page, rows.rel(ico, page))
                         if ico
                         else "",
-                        desc=layout.panel_of(ctx, sub),
+                        desc=layout.panel_of(page_ctx, sub),
                     )
-    return ctx, groups
-
-
-def record_region(lines):
-    """一节里的主键行 → 版式，行同时登记进页面索引。"""
-    ctx, groups = _parse_record_groups(lines)
-    return [
-        layout.section_blocks(ctx, groups, SECTION[1], rows.AUTHORED.get(SLUG, "Aegis"))
-    ]
+    return page_ctx, groups
 
 
 def render_blocks(
-    chunk,
-    scales=None,
-    groups=None,
-    marks=None,
-    curves=None,
-    up=0,
-    rota=None,
-    base=0,
-    default=None,
-    initial_rules=None,
-):
+    chunk: str,
+    scales: dict[str, list[int | float]] | None = None,
+    groups: dict[str, str] | None = None,
+    marks: list[tuple[str, list[int]]] | None = None,
+    curves: list[str] | None = None,
+    up: int = 0,
+    rota: str | None = None,
+    base: int = 0,
+    default: list[str] | None = None,
+    initial_rules: list[str] | None = None,
+    ctx: BuildContext | None = None,
+) -> list[str]:
     """分节正文 → 段落、列表、定义列表、表格、卡片。
 
     base 是 chunk 第一行在源稿里的行号，每个块据此落一个 data-b。
@@ -1092,23 +1113,9 @@ def render_blocks(
         if line.startswith("攻略："):  # 连着的几行合成一个 <ul>
             o.append('<ul class="guides">')
             while i < len(lines) and lines[i].startswith("攻略："):
-                o += guides_of(lines[i].rstrip()[len("攻略：") :])
+                o += guides_of(lines[i].rstrip()[len("攻略：") :], ctx=ctx)
                 i += 1
             o.append("</ul>")
-            continue
-
-        if SLUG in NEW and (
-            REC_ROW.match(line) or COLS.match(line) or LANE.match(line)
-        ):
-            start = i
-            while i < len(lines):
-                one = lines[i].strip()
-                if one and not (
-                    REC_ROW.match(one) or COLS.match(one) or LANE.match(one)
-                ):
-                    break
-                i += 1
-            o += record_region(lines[start:i])
             continue
 
         if line.lstrip().startswith("|"):
@@ -1126,6 +1133,7 @@ def render_blocks(
                 cycle=cycle,
                 default=default,
                 initial_rules=initial_rules,
+                ctx=ctx,
             )
             cycle = None
             continue
@@ -1136,7 +1144,7 @@ def render_blocks(
         if i + 1 < len(lines) and lines[i + 1].startswith(": "):
             o.append('<dl class="rules">')
             while i + 1 < len(lines) and lines[i + 1].startswith(": "):
-                o.append(wrap("dt", lines[i], bmark(base + i)))
+                o.append(wrap("dt", lines[i], bmark(base + i), ctx=ctx))
                 i += 1
                 dstart = i
                 defn = []
@@ -1154,7 +1162,12 @@ def render_blocks(
                     else:
                         break
                 o.append(
-                    wrap("dd", "<br>".join(defn), bmark(base + dstart, base + i - 1))
+                    wrap(
+                        "dd",
+                        "<br>".join(defn),
+                        bmark(base + dstart, base + i - 1),
+                        ctx=ctx,
+                    )
                 )
                 while i < len(lines) and not lines[i].strip():
                     i += 1
@@ -1170,7 +1183,7 @@ def render_blocks(
             while i < len(lines) and lines[i].startswith("- "):
                 item = lines[i][2:]
                 hit = markup.LEAF.match(item)
-                html = wrap("li", item, bmark(base + i))
+                html = wrap("li", item, bmark(base + i), ctx=ctx)
                 if hit and (hit.group(1), hit.group(2)) == prev:
                     html = html.replace(
                         'class="%s"' % hit.group(1),
@@ -1198,12 +1211,13 @@ def render_blocks(
                 "p",
                 "<br>".join(ln.strip() for ln in lines[start:i]),
                 bmark(base + start, base + i - 1),
+                ctx=ctx,
             )
         )
     return o
 
 
-def flag_of(md, key):
+def flag_of(md: str, key: str) -> bool:
     """布尔键只认「是」。写「否」当场报错，不静默当真——不需要就整行删掉。"""
     v = meta_of(md, key, required=False)
     if v and v != "是":
@@ -1211,12 +1225,12 @@ def flag_of(md, key):
     return bool(v)
 
 
-def where_of(md, slug):
+def where_of(md: str, slug: str) -> str:
     """「路径：」把页面挂到子目录里（elements/arc）；缺省是 slug 本身、挂在站点根下。"""
     return meta_of(md, "路径", required=False) or slug
 
 
-def doc_id_of(slug):
+def doc_id_of(slug: str) -> str:
     """这一篇在库里的 `_id`：源稿落在 docs/ 还是 keys/ 就写哪一处。
 
     产出目录（elements/arc）与源稿路径（keys/arc）不是同一个，就地编辑靠这一位
@@ -1226,7 +1240,11 @@ def doc_id_of(slug):
     return shell.doc_id(path) if path else "docs/%s" % slug
 
 
-def render(md, slug, digest):
+def render(
+    md: str, slug: str, digest: str, ctx: BuildContext | None = None
+) -> tuple[str, str]:
+    if ctx is None:
+        ctx = BuildContext(slug=slug, page=where_of(md, slug))
     # digest 由调用方给：它是**盘上那份源稿**的 sha1，而这里的 md 可能已经把骨架
     # 展开成表了。库里存的是盘上那一份，两边要对得上。
     md = land(md, slug)
@@ -1235,7 +1253,7 @@ def render(md, slug, digest):
         die("源稿第一行必须是「# 页面标题」")
     title = m.group(1).strip()
 
-    def meta(key, required=True):
+    def meta(key: str, required: bool = True) -> str:
         return meta_of(md, key, required)
 
     desc, stamp, foot = meta("描述"), meta("更新"), meta("页脚", required=False)
@@ -1248,7 +1266,7 @@ def render(md, slug, digest):
     toolbar, default, initial_rules = None, [], []
     if groups:
 
-        def listed(key, required=True):
+        def listed(key: str, required: bool = True) -> list[str]:
             names = [g.strip() for g in meta(key, required).split("、") if g.strip()]
             for g in names:
                 if g not in order:
@@ -1303,11 +1321,11 @@ def render(md, slug, digest):
         # 两处 if 分开写是为了保住属性顺序：既有页面的产出因此零 diff。
         # 按记录排版的那几页没有 markdown 表格，条目是 article.rec
         has_items = (
-            bool(re.search(r"^\|[-\s|]+\|$", md, re.M)) or slug in NEW
+            bool(re.search(r"^\|[-\s|]+\|$", md, re.M))
         ) and not ROTA_LINE.search(md)
         nav = {"data-section": ".block"}
         if has_items:
-            nav["data-item"] = ".rec" if slug in NEW else ".gen tbody tr:not(.lane)"
+            nav["data-item"] = ".gen tbody tr:not(.lane)"
         if slug in NO_CHIPS:
             nav["data-label"] = ""
         else:
@@ -1341,7 +1359,6 @@ def render(md, slug, digest):
             app_js=toolbar is not None,
             up=up,
             sky=True,
-            rec_css=slug in NEW,
             outdir=os.path.join(shell.SITE, where),
         ),
         shell.nav(
@@ -1412,30 +1429,29 @@ def render(md, slug, digest):
                 hit.group(1),
             )
         # 分节标题里也允许放图标：源表每个职业段前有一枚职业徽章，标题是它的位置
-        head_html = inline(icon_sub(label), rich=True)
+        head_html = inline(icon_sub(label, ctx), rich=True)
         sec_title = text_of(head_html, collapse=True)
         chip_attr = ""
-        if SLUG.startswith(("legendary-", "shopping-")) and sec_title in SKIP_CHIP_TITLES:
+        if ctx.slug.startswith(("legendary-", "shopping-")) and sec_title in SKIP_CHIP_TITLES:
             chip_attr = " data-chip-skip"
-        elif sec_title in CHIP_SHORT.get(SLUG, {}):
-            chip_attr = ' data-chip="%s"' % escape(CHIP_SHORT[SLUG][sec_title], quote=True)
+        elif sec_title in CHIP_SHORT.get(ctx.slug, {}):
+            chip_attr = ' data-chip="%s"' % escape(CHIP_SHORT[ctx.slug][sec_title], quote=True)
         o.append('<h2 class="sect-label"%s%s>%s%s</h2>' % (bmark(at), chip_attr, head_html, chip))
         if si == 1 and flag_of(md, "推算器"):
             o.append('<div class="armor-calc" data-armor-calc></div>')
-        global SECTION
-        SECTION = ("sec-%d" % si, sec_title)
-        dex = DEX
+        ctx.section = ("sec-%d" % si, sec_title)
+        dex = ctx.dex
         if dex is not None:
             head_icon = pagedex.IMG.search(head_html)
-            if head_icon and SECTION[1]:
+            if head_icon and ctx.section[1]:
                 # 分节标题自带的图标也进索引：配装页首要用真的职业图标。
                 # **不带过滤词**：拿分节名去页内过滤会把整页行滤光，落地是一张空页。
                 dex.add(
-                    keys=[rows.minted(PAGE, "分节/" + SECTION[1])],
-                    anchor=SECTION[0],
+                    keys=[rows.minted(ctx.page, "分节/" + ctx.section[1])],
+                    anchor=ctx.section[0],
                     kind="分节",
-                    name=SECTION[1],
-                    icon=pagedex.site_path(PAGE, head_icon.group(1)),
+                    name=ctx.section[1],
+                    icon=pagedex.site_path(ctx.page, head_icon.group(1)),
                     q="",
                 )
         inner = render_blocks(
@@ -1449,12 +1465,13 @@ def render(md, slug, digest):
             at + 1,
             default=default,
             initial_rules=initial_rules,
+            ctx=ctx,
         )
-        if slug in FARM_FACETS and SECTION[1] in FARM_GUIDE_SECS and not COLS.search(chunk):
+        if slug in FARM_FACETS and ctx.section[1] in FARM_GUIDE_SECS and not COLS.search(chunk):
             o.append(
                 '<details class="pf-guide"><summary>展开%s</summary>'
                 '<div class="pf-guide-body">%s</div></details>'
-                % (SECTION[1], "".join(inner))
+                % (ctx.section[1], "".join(inner))
             )
         else:
             o += inner
@@ -1509,41 +1526,7 @@ def render(md, slug, digest):
 
 
 # ── 自检 ────────────────────────────────────────────────────────────────
-def check_records(md, out, slug):
-    """按记录排版的那几页：正文不在源稿里，逐字保真换成三条。
-
-    一、源稿列的每一枚主键都在产出里露了名字；二、没有没转换的着色标记；
-    三、span 不嵌套。行的内容对不对由 render.py 取数那一侧保证——它取不到就中止。
-    """
-    ctx = CTX
-    if ctx is None:
-        die("check_records() 在 build() 之前跑了：CTX 还没装上")
-    keys = []
-    for raw in md.split("\n"):
-        hit = REC_ROW.match(raw.strip())
-        if hit:
-            keys.append(hit.group(1).split()[0])
-    main = out[out.index("<main ") : out.index("</main>")]
-    # 两侧同样归一化：中文与拉丁之间那个排版空格是渲染加的，不算内容（design.md 三节）
-    got = plain(text_of(main))
-    # 名字本身可能带着色标记与格内换行，两侧都取渲染后的纯文本
-    want = {k: plain(text_of(ctx.title_html(k))) for k in keys}
-    missing = [k for k in keys if want[k] and want[k] not in got]
-    if missing:
-        die(
-            "%s 有 %d 枚主键没画出来：%s"
-            % (
-                slug,
-                len(missing),
-                "、".join("%s（%s）" % (k, want[k]) for k in missing[:5]),
-            )
-        )
-    if "{" in main or "}" in main:
-        die("%s 有没转换的着色标记" % slug)
-    no_nested_span(main, "%s（检查 wrap() 的整块判定）" % slug)
-
-
-def check(md, out, slug):
+def check(md: str, out: str, slug: str) -> None:
     """正文逐字保真：产出剥掉标签后与源稿逐字相等。
 
     两侧同样归一化：去空格，去 markdown 的标记字符（这些在页面上由字重、颜色与
@@ -1631,10 +1614,12 @@ def check_changelog_acts(md: str, rel: str) -> None:
         prev = act
 
 
-def _compile_intro_and_recs(chunk, base, builder):
+def _compile_intro_and_recs(
+    chunk: str, base: int, builder: recpack.PackBuilder, ctx: BuildContext
+) -> tuple[list[Any], dict[str, Any] | None]:
     """解析 RecPack 分节正文：收集 intro 块（带绝对行号）与主键区数据。"""
-    intro = []
-    block_data = None
+    intro: list[Any] = []
+    block_data: dict[str, Any] | None = None
     lines = chunk.split("\n")
     i = 0
     while i < len(lines):
@@ -1651,9 +1636,9 @@ def _compile_intro_and_recs(chunk, base, builder):
                 ):
                     break
                 i += 1
-            ctx, groups = _parse_record_groups(lines[start:i])
+            page_ctx, groups = _parse_record_groups(lines[start:i], ctx)
             block_data = builder.compile_section_blocks(
-                ctx, groups, SECTION[1], rows.AUTHORED.get(SLUG, "Aegis")
+                page_ctx, groups, ctx.section[1], rows.AUTHORED.get(ctx.slug, "Aegis")
             )
             continue
         if i + 1 < len(lines) and lines[i + 1].startswith(": "):
@@ -1730,7 +1715,15 @@ def _compile_intro_and_recs(chunk, base, builder):
     return intro, block_data
 
 
-def compile_recpack_page(md, slug, digest, outdir, eager_n, builder):
+def compile_recpack_page(
+    md: str,
+    slug: str,
+    digest: str,
+    outdir: str,
+    eager_n: int,
+    builder: recpack.PackBuilder,
+    ctx: BuildContext,
+) -> tuple[dict[str, Any], dict[str, Any]]:
     """编译单个 RecPack 页面的数据结构与薄壳元数据（不落盘，支持多页共包）。"""
     md = land(md, slug)
     m = re.match(r"^#\s+(.+)$", md.split("\n")[0])
@@ -1738,7 +1731,7 @@ def compile_recpack_page(md, slug, digest, outdir, eager_n, builder):
         die("源稿第一行必须是「# 页面标题」")
     title = m.group(1).strip()
 
-    def meta(key, required=True):
+    def meta(key: str, required: bool = True) -> str:
         return meta_of(md, key, required)
 
     desc, stamp, foot = meta("描述"), meta("更新"), meta("页脚", required=False)
@@ -1747,7 +1740,7 @@ def compile_recpack_page(md, slug, digest, outdir, eager_n, builder):
     if not re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}", stamp):
         die("「更新：」要写成 YYYY.M.D，源稿写的是 %r" % stamp)
 
-    toolbar = None
+    toolbar: dict[str, str] | None = None
     if flag_of(md, "导航"):
         nav = {"data-section": ".block", "data-item": ".rec"}
         if slug in NO_CHIPS:
@@ -1786,8 +1779,7 @@ def compile_recpack_page(md, slug, digest, outdir, eager_n, builder):
         offs.append(off)
         off += part.count("\n")
 
-    builder.set_outdir(outdir)
-    secs = []
+    secs: list[dict[str, Any]] = []
     got_keys: set[str] = set()
     for si, part in enumerate(parts[1:], 1):
         head, _, chunk = part.partition("\n")
@@ -1797,37 +1789,36 @@ def compile_recpack_page(md, slug, digest, outdir, eager_n, builder):
         if hit:
             label = label[: hit.start()]
             chip = [hit.group(1), hit.group(2)]
-        head_html = inline(icon_sub(label), rich=True)
+        head_html = inline(icon_sub(label, ctx), rich=True)
         sec_title = text_of(head_html, collapse=True)
-        global SECTION
-        SECTION = ("sec-%d" % si, sec_title)
-        dex = DEX
+        ctx.section = ("sec-%d" % si, sec_title)
+        dex = ctx.dex
         if dex is not None:
             head_icon = pagedex.IMG.search(head_html)
-            if head_icon and SECTION[1]:
+            if head_icon and ctx.section[1]:
                 dex.add(
-                    keys=[rows.minted(PAGE, "分节/" + SECTION[1])],
-                    anchor=SECTION[0],
+                    keys=[rows.minted(ctx.page, "分节/" + ctx.section[1])],
+                    anchor=ctx.section[0],
                     kind="分节",
-                    name=SECTION[1],
-                    icon=pagedex.site_path(PAGE, head_icon.group(1)),
+                    name=ctx.section[1],
+                    icon=pagedex.site_path(ctx.page, head_icon.group(1)),
                     q="",
                 )
         label_packed = builder.rewrite_md_imgs(
             label, from_outdir=True, cls="", sized=True
         )
-        intro, block_data = _compile_intro_and_recs(chunk, at + 1, builder)
-        sec_obj = {
+        intro, block_data = _compile_intro_and_recs(chunk, at + 1, builder, ctx)
+        sec_obj: dict[str, Any] = {
             "id": "sec-%d" % si,
             "b": at,
             "t": label_packed,
         }
         if chip:
             sec_obj["chip"] = chip
-        if SLUG.startswith(("legendary-", "shopping-")) and sec_title in SKIP_CHIP_TITLES:
+        if ctx.slug.startswith(("legendary-", "shopping-")) and sec_title in SKIP_CHIP_TITLES:
             sec_obj["skip"] = 1
-        elif sec_title in CHIP_SHORT.get(SLUG, {}):
-            sec_obj["short"] = CHIP_SHORT[SLUG][sec_title]
+        elif sec_title in CHIP_SHORT.get(ctx.slug, {}):
+            sec_obj["short"] = CHIP_SHORT[ctx.slug][sec_title]
         if slug in FARM_FACETS and sec_title in FARM_GUIDE_SECS and not COLS.search(chunk):
             sec_obj["guide"] = 1
         if intro:
@@ -1853,15 +1844,15 @@ def compile_recpack_page(md, slug, digest, outdir, eager_n, builder):
 
     # 校验：源稿里的每枚主键都已编进 RecPack
     want_keys = [
-        REC_ROW.match(raw.strip()).group(1).split()[0]  # type: ignore[union-attr]
+        m_row.group(1).split()[0]
         for raw in md.split("\n")
-        if REC_ROW.match(raw.strip())
+        if (m_row := REC_ROW.match(raw.strip())) is not None
     ]
     missing = [k for k in want_keys if k not in got_keys]
     if missing:
         die("%s 有 %d 枚主键没编进 RecPack：%s" % (slug, len(missing), "、".join(missing[:5])))
 
-    page_obj = {
+    page_obj: dict[str, Any] = {
         "src": doc_id_of(slug),
         "sh": digest,
         "rich": True,
@@ -1871,7 +1862,7 @@ def compile_recpack_page(md, slug, digest, outdir, eager_n, builder):
     if slug in FARM_FACETS:
         page_obj["facets"] = FARM_FACETS[slug]
 
-    shell_meta = {
+    shell_meta: dict[str, Any] = {
         "slug": slug,
         "where": where,
         "outdir": outdir,
@@ -1898,18 +1889,18 @@ def compile_recpack_page(md, slug, digest, outdir, eager_n, builder):
     return page_obj, shell_meta
 
 
-def render_recpack_shell(meta_info, ver):
+def render_recpack_shell(meta_info: dict[str, Any], ver: str) -> str:
     """根据 RecPack 版本号渲染薄 HTML 壳。"""
     slug = meta_info["slug"]
     up = meta_info["up"]
     title = meta_info["title"]
     pack_rel = ("../" * up) + recpack.pack_rel_from_site(slug)
     full = "%s · Starside" % title
-    pre_rec = (
-        '<script>(function(){if(location.protocol==="file:"||typeof DecompressionStream!=="function"||typeof fetch!=="function")return;'
-        'var a=new URL(%s,document.baseURI).href.split("?")[0],v=%s,r=v?a+"?v="+encodeURIComponent(v):a,loc=location.hostname==="localhost"||location.hostname==="127.0.0.1";'
-        '(window.__ssPre=window.__ssPre||{})[r]=(!loc&&typeof caches!=="undefined"?caches.open("starside-data-v1").then(function(c){return c.match(r).then(function(x){return x?x.arrayBuffer().then(function(b){return{b:b,h:true}}):null})}).catch(function(){return null}):Promise.resolve(null)).then(function(hit){if(hit)return hit;return fetch(r,{priority:"high"}).then(function(x){if(!x.ok)throw Error("HTTP "+x.status+" "+r);return x.arrayBuffer().then(function(b){return{b:b,h:false}})})}).catch(function(e){return{e:e}})})()</script>'
-        % (json.dumps(pack_rel), json.dumps(ver))
+    pre_rec = shell.emit_sspre(
+        "starside-data-v1",
+        'v?a+"?v="+encodeURIComponent(v):a',
+        init_js='var a=new URL(%s,document.baseURI).href.split("?")[0],v=%s;'
+        % (json.dumps(pack_rel), json.dumps(ver)),
     )
     o = [
         shell.head(
@@ -1970,93 +1961,74 @@ def render_recpack_shell(meta_info, ver):
     return "\n".join(o)
 
 
-def build_recpack_group(peer_slugs):
-    """编译共享同一 RecPack .json.gz 的一个或一组页面，并写出数据包与各页薄壳。"""
-    global ICONS, DEX, PAGE, ROW_KEYS, ROW_PERKS, ROW_SPOTS, ORIGINS, CTX, SLUG, TYPESET
-    ORIGINS = editmap.Origins()
-    builder = recpack.PackBuilder(shell.SITE, ORIGINS)
-    pages_data = {}
-    metas = []
-    dex_list = []
+def build_recpack_page(slug: str) -> None:
+    """编译单个 RecPack 页面并写出数据包与薄壳。"""
+    origins = editmap.Origins()
+    src = shell.source_path(slug) or os.path.join(shell.DOC_DIR, slug + ".md")
+    with source_context(os.path.relpath(os.path.realpath(src), shell.ROOT)):
+        if not os.path.exists(src):
+            die("找不到源稿 %s" % src)
+        with open(src, encoding="utf-8") as f:
+            md = f.read()
+        where = where_of(md, slug)
+        digest = src_hash(md)
+        outdir = os.path.join(shell.SITE, *where.split("/"))
+        if not os.path.isdir(outdir):
+            die("输出目录不存在：%s/（新页面要先建目录并写 style.css）" % where)
+        eager = meta_of(md, "首屏图标", required=False)
+        if not eager or not eager.isdigit():
+            die(
+                "%s 为 RecPack 页面，源稿要写「首屏图标：N」（首屏放不下就写 0）"
+                % slug
+            )
+        icons = Icons(outdir, int(eager))
+        searchable = (
+            meta_of(md, "导航", required=False) == "是"
+            and not re.search(r"^列组：", md, re.M)
+            and meta_of(md, "图表", required=False) != "是"
+        )
+        dex = (
+            pagedex.Index(where, pagedex.TOKENS[where], searchable)
+            if where in pagedex.TOKENS
+            else None
+        )
+        ctx = BuildContext(
+            slug=slug,
+            page=where,
+            icons=icons,
+            dex=dex,
+            origins=origins,
+            layout_page=layout.Page(slug, where, icons.html, origins=origins),
+            typeset=flag_of(md, "说明排印"),
+        )
+        builder = recpack.PackBuilder(outdir, origins)
+        page_obj, meta_info = compile_recpack_page(
+            md, slug, digest, outdir, int(eager), builder, ctx
+        )
 
-    for slug in peer_slugs:
-        SLUG = slug
-        src = shell.source_path(slug) or os.path.join(shell.DOC_DIR, slug + ".md")
-        with source_context(os.path.relpath(os.path.realpath(src), shell.ROOT)):
-            if not os.path.exists(src):
-                die("找不到源稿 %s" % src)
-            with open(src, encoding="utf-8") as f:
-                md = f.read()
-            where = where_of(md, slug)
-            digest = src_hash(md)
-            ROW_KEYS, ROW_PERKS, ROW_SPOTS = {}, {}, {}
-            outdir = os.path.join(shell.SITE, *where.split("/"))
-            if not os.path.isdir(outdir):
-                die("输出目录不存在：%s/（新页面要先建目录并写 style.css）" % where)
-            eager = meta_of(md, "首屏图标", required=False)
-            if not eager or not eager.isdigit():
-                die(
-                    "%s 为 RecPack 页面，源稿要写「首屏图标：N」（首屏放不下就写 0）"
-                    % slug
-                )
-            ICONS = Icons(outdir, int(eager))
-            TYPESET = flag_of(md, "说明排印")
-            PAGE = where
-            CTX = layout.Page(slug, where, ICONS.html, origins=ORIGINS)
-            searchable = (
-                meta_of(md, "导航", required=False) == "是"
-                and not re.search(r"^列组：", md, re.M)
-                and meta_of(md, "图表", required=False) != "是"
-            )
-            DEX = (
-                pagedex.Index(where, pagedex.TOKENS[where], searchable)
-                if where in pagedex.TOKENS
-                else None
-            )
-            page_obj, shell_meta = compile_recpack_page(
-                md, slug, digest, outdir, int(eager), builder
-            )
-            pages_data[slug] = page_obj
-            metas.append(shell_meta)
-            if DEX is not None:
-                dex_list.append((where, DEX))
-
-    gz_bytes, ver = builder.finalize(pages_data)
-    pack_path = recpack.write_pack(peer_slugs[0], gz_bytes)
-    for meta_info in metas:
-        out = render_recpack_shell(meta_info, ver)
-        shell.emit(meta_info["outdir"], out, meta_info["title"])
-        stale_edit = os.path.join(meta_info["outdir"], editmap.FILE)
-        if os.path.exists(stale_edit):
-            os.remove(stale_edit)
+    gz_bytes, ver = builder.finalize({slug: page_obj})
+    pack_path = recpack.write_pack(slug, gz_bytes)
+    out = render_recpack_shell(meta_info, ver)
+    shell.emit(meta_info["outdir"], out, meta_info["title"])
+    stale_edit = os.path.join(meta_info["outdir"], editmap.FILE)
+    if os.path.exists(stale_edit):
+        os.remove(stale_edit)
     if not shell._EMIT_HUSH:
         print(
             "  %s —— %.1f KB (v=%s)"
             % (os.path.relpath(pack_path, shell.SITE), len(gz_bytes) / 1024, ver)
         )
-    for where, dex in dex_list:
-        _, n = dex.write()  # noqa
+    if ctx.dex is not None:
+        _, n = ctx.dex.write()
         if not shell._EMIT_HUSH:
             print("  data/index/%s.json  %d 条" % (where, n))
 
 
-def build(slug):
+def build(slug: str) -> None:
     if slug in recpack.RECPACK_PAGES:
-        build_recpack_group(recpack.pack_peers(slug))
+        build_recpack_page(slug)
         return
 
-    global \
-        ICONS, \
-        DEX, \
-        PAGE, \
-        ROW_KEYS, \
-        ROW_PERKS, \
-        ROW_SPOTS, \
-        ORIGINS, \
-        CTX, \
-        SLUG
-    global TYPESET
-    SLUG = slug
     src = shell.source_path(slug) or os.path.join(shell.DOC_DIR, slug + ".md")
     with source_context(os.path.relpath(os.path.realpath(src), shell.ROOT)):
         if not os.path.exists(src):
@@ -2069,10 +2041,12 @@ def build(slug):
         # **盘上那一份的 sha1，在展开之前算**：编辑台拿它与库里 docs 那一条的 hash
         # 比，而库里存的正是盘上这一份。拿展开后的算，主键骨架页会永远被判成过期。
         digest = src_hash(md)
-        ROW_KEYS, ROW_PERKS, ROW_SPOTS = {}, {}, {}
-        ORIGINS = editmap.Origins()
-        if rows.is_skeleton(md) and slug not in NEW:
-            md, ROW_KEYS, ROW_PERKS, ROW_SPOTS = rows.expand(md, slug, where)
+        row_keys: dict[int, list[str]] = {}
+        row_perks: dict[int, dict[str, str]] = {}
+        row_spots: dict[int, list[tuple[str, str, str] | None]] = {}
+        origins = editmap.Origins()
+        if rows.is_skeleton(md):
+            md, row_keys, row_perks, row_spots = rows.expand(md, slug, where)
 
         outdir = os.path.join(shell.SITE, *where.split("/"))
         if not os.path.isdir(outdir):
@@ -2080,70 +2054,58 @@ def build(slug):
         eager = meta_of(md, "首屏图标", required=False)
         if eager and not eager.isdigit():
             die("「首屏图标：」要写一个整数，源稿写的是 %r" % eager)
-        ICONS = Icons(outdir, int(eager) if eager else 0)
-        TYPESET = flag_of(md, "说明排印")
-        PAGE = where
-        CTX = layout.Page(slug, where, ICONS.html, origins=ORIGINS)
+        icons = Icons(outdir, int(eager) if eager else 0)
         searchable = (
             meta_of(md, "导航", required=False) == "是"
             and not re.search(r"^列组：", md, re.M)
             and meta_of(md, "图表", required=False) != "是"
         )
-        DEX = (
+        dex = (
             pagedex.Index(where, pagedex.TOKENS[where], searchable)
             if where in pagedex.TOKENS
             else None
         )
+        ctx = BuildContext(
+            slug=slug,
+            page=where,
+            icons=icons,
+            dex=dex,
+            row_keys=row_keys,
+            row_perks=row_perks,
+            row_spots=row_spots,
+            origins=origins,
+            layout_page=layout.Page(slug, where, icons.html, origins=origins),
+            typeset=flag_of(md, "说明排印"),
+        )
 
         layout_mode = meta_of(md, "版式", required=False)
         if layout_mode == "副本":
-            out, title = raid.render(
-                md,
-                slug,
-                digest,
-                icons=ICONS,
-                scale_of=scale_of,
-                tier_of=tier_of,
-                grouped=grouped,
-                split_cells=split_cells,
-                is_rule=is_rule,
-                render_blocks=render_blocks,
-                where_of=where_of,
-                doc_id_of=doc_id_of,
-                scale_line=SCALE_LINE,
-                meta_line=META_LINE,
-            )
-            raid.check(
-                md,
-                out,
-                slug,
-                split_cells=split_cells,
-                is_rule=is_rule,
-                scale_line=SCALE_LINE,
-                meta_line=META_LINE,
-            )
+            hooks = ctx.raid_hooks()
+            out, title = raid.render(md, slug, digest, hooks)
+            raid.check(md, out, slug, hooks)
         else:
-            out, title = render(md, slug, digest)
-            (check_records if slug in NEW else check)(md, out, slug)
-        if ICONS.refs and not eager:
+            out, title = render(md, slug, digest, ctx=ctx)
+            check(md, out, slug)
+        if icons.refs and not eager:
             die(
                 "%s 有 %d 处图标引用，源稿要写「首屏图标：N」"
-                "（首屏放不下就写 0）" % (slug, ICONS.refs)
+                "（首屏放不下就写 0）" % (slug, icons.refs)
             )
 
-        shell.emit(outdir, ORIGINS.seal(out), title)
-        n = ORIGINS.write(outdir)
+        shell.emit(outdir, origins.seal(out), title)
+        n = origins.write(outdir)
         if n and not shell._EMIT_HUSH:
             print("  %s/%s  %d 处出处" % (where, editmap.FILE, n))
-        if DEX is not None:
-            _, n = DEX.write()  # noqa
+        if ctx.dex is not None:
+            _, n = ctx.dex.write()
             if not shell._EMIT_HUSH:
                 print("  data/index/%s.json  %d 条" % (where, n))
 
 
-def main():
+def main() -> None:
     if len(sys.argv) > 2:
-        die(__doc__)
+        die(__doc__ or "")
+    rows.reset_state()
     if len(sys.argv) == 2:
         build(sys.argv[1])
         unbuilt()
@@ -2158,23 +2120,15 @@ def main():
         die("references/docs/ 与 references/keys/ 下没有 .md 源稿")
     if len(slugs) > 3:
         shell.hush_emit(True)
-    built_packs: set[str] = set()
     for slug in slugs:
-        if slug in recpack.RECPACK_PAGES:
-            pname = recpack.pack_name(slug)
-            if pname in built_packs:
-                continue
-            built_packs.add(pname)
-            build_recpack_group(recpack.pack_peers(slug))
-        else:
-            build(slug)
+        build(slug)
     unbuilt()
     if len(slugs) > 3:
         print("%d 页" % len(slugs))
     shell.hush_emit(False)
 
 
-def unbuilt():
+def unbuilt() -> None:
     """记录上取不出来的格子。页面照写（那一格留空），全部写完再一次报出并中止。"""
     if rows.PROBLEMS:
         die(

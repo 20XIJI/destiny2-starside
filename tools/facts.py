@@ -71,6 +71,7 @@ import os
 import re
 import sys
 
+import io_util
 import shell
 from markup import REC_ROW, die
 
@@ -981,7 +982,6 @@ def trim(kept, plugs, sets, root):
                 or ('artifact_perks' in cat and key not in seed and key not in slotted)
                 or key in cheap):
             del kept[key]
-    gone = {int(k) for k in want | set(kept) if k not in kept} | set()
     live = {int(k) for k in kept}
     for row in kept.values():
         for e in (row.get('sockets') or {}).get('socketEntries') or ():
@@ -1013,7 +1013,13 @@ def trim(kept, plugs, sets, root):
     for h in list(plugs):
         if h not in keep_sets:
             del plugs[h]
-    return gone
+
+
+SOCKET_TYPE_UI = frozenset({
+    'insertAction', 'visibility', 'isPreviewEnabled', 'overridesUiAppearance',
+    'hideDuplicateReusablePlugs', 'avoidDuplicatesOnInitialization',
+    'alwaysRandomizeSockets', 'currencyScalars',
+})
 
 
 def carry_site(path, payload):
@@ -1034,10 +1040,7 @@ def carry_site(path, payload):
     # 判会把「这一条没蒸出来、别的条蒸出来了」的键当成站内写的带回来——改成只收异域
     # 护甲的插槽之后，5700 件传说护甲的旧 sockets 就是这样整批赖着不走的。
     # DROPPED 那批整张表都不再产出，不加进来会被当成「站内写的」整批带回来。
-    made = ({k for row in payload.values() for k in row} | DROPPED
-            | {'insertAction', 'visibility', 'isPreviewEnabled', 'overridesUiAppearance',
-               'hideDuplicateReusablePlugs', 'avoidDuplicatesOnInitialization',
-               'alwaysRandomizeSockets', 'currencyScalars'})
+    made = {k for row in payload.values() for k in row} | DROPPED | SOCKET_TYPE_UI
     made_text = {lang: {f for row in payload.values()
                         for f in (row.get('i18n') or {}).get(lang, ())}
                  for lang in ('zh-CN', 'en')}
@@ -1068,12 +1071,10 @@ def dump(path, payload):
     **记录里不写 `hash`**：键就是它，30058 条逐条核对过零例外。写下来是同一个
     事实存两处，也是 1.1 MB。
     """
-    os.makedirs(os.path.dirname(path), exist_ok=True)
     rows = ',\n'.join(
         '  %s: %s' % (json.dumps(k), json.dumps(v, ensure_ascii=False, sort_keys=True))
         for k, v in sorted(payload.items(), key=lambda kv: int(kv[0])))
-    with open(path, 'w', encoding='utf-8') as f:
-        f.write('{\n%s\n}\n' % rows)
+    io_util.atomic_write(path, '{\n%s\n}\n' % rows)
     return os.path.getsize(path)
 
 
@@ -1277,7 +1278,7 @@ def artifacts_of(items, plug_sets, socket_types):
     return out
 
 
-def distill(src):
+def _distill_items(src):
     items = load(src, 'zh', 'DestinyInventoryItemDefinition')
     other = load(src, 'en', 'DestinyInventoryItemDefinition')
     if set(items) != set(other):
@@ -1293,21 +1294,15 @@ def distill(src):
                 and not IS_SUBCLASS(item)):
             continue
         if item.get('itemSubType') == ORNAMENT:
-            # 皮肤：站内没有一页列它们，3688 条只占位置。指向它们的引用一律不写，
-            # 见 sockets_of() 与下面的 plug-sets。
             gone.add(int(h))
             continue
         kept[h] = project(h, item, other[h])
-    # 神器本体不在投影范围里（itemType 28，也没有 plug 块），可 artifacts.json 引用
-    # 到它、名字与图标要取得到，所以下面按引用补进来。英文那一份在整表丢掉之前
-    # 先把这几条留住。
     art_en = {h: other[h] for h, v in items.items()
               if v.get('itemTypeAndTierDisplayName') == ARTIFACT_TIER}
     del other
     gc.collect()
 
     for h, row in kept.items():
-        # 子职业的属性组没有读者：配装导出 DIM 只读它的插槽。
         got = None if IS_SUBCLASS(items[h]) else stats_of(items[h])
         if got:
             row['stats'] = got
@@ -1324,18 +1319,12 @@ def distill(src):
     for h, row in kept.items():
         item = items[h]
         if item.get('breakerType'):
-            # manifest 自己标了的照搬进 derived——消费方只读 derived 那一位，
-            # 只给武器算会漏掉 `3387424189` 过载霰弹枪这一条。
             row.setdefault('derived', {})['breakerType'] = item['breakerType']
-        # **异域护甲的插槽也收**：用于查固有与特征栏的异域 Perk。传说护甲不收：
-        # 站内没有一页按件列它们，而 5700 件的插槽要多占 7 MB。
         if (item.get('itemType') == 3 or (item.get('itemType') == 2 and EXOTIC(item))
                 or IS_SUBCLASS(item)):
             got = sockets_of(item, socket_types, gone)
             if got:
                 row['sockets'] = got
-            # 范围从**写下来的那一份**取，不从原始 socketEntries 取：外观那几栏
-            # 只留了栏位，它们的插件清单不该再被收进 plug-sets。
             entries: list = list((got or {}).get('socketEntries') or ())  # type: ignore[arg-type]
             for e in entries:
                 if 'socketTypeHash' in e:
@@ -1346,8 +1335,6 @@ def distill(src):
         if item.get('itemType') != 3:
             continue
         derived = row.setdefault('derived', {})
-        # 固有框架提成一位。2208 把枪每一把都要显示它（站内「框架」那一列正是它，
-        # 实测吻合 99.5%），藏在 sockets 里要遍历 intrinsics 栏才拿得到。
         for e in (item.get('sockets') or {}).get('socketEntries') or ():
             if socket_kind(e, socket_types) != 'intrinsics':
                 continue
@@ -1359,8 +1346,6 @@ def distill(src):
                 derived['archetype'] = head
             break
         if EXOTIC(item):
-            # 催化剂是异域独有的。传说武器的大师杰作槽里装的是「1 阶：冲击」那
-            # 三十二枚属性档位，按同一条路查会把它们当成催化剂。
             got = catalysts_of(item, items, socket_types, plug_sets, own_cats)
             if got:
                 derived['catalyst'] = got
@@ -1373,8 +1358,6 @@ def distill(src):
                     derived['catalystInfo'] = cinfo
         breaker = breaker_of(item, socket_types, perk_breaker, items)
         if breaker:
-            # 推出来的，不是 manifest 的 breakerType——根上那一位是 Bungie 自己写的，
-            # 全表只有 18 条非 0；这一位覆盖 2208 把。
             derived['breakerType'] = breaker
         kinds = {socket_kind(e, socket_types)
                  for e in (item.get('sockets') or {}).get('socketEntries') or ()}
@@ -1388,20 +1371,14 @@ def distill(src):
     for key, (tiers, shadow) in arts.items():
         if key not in kept:
             kept[key] = project(key, items[key], art_en[key])
-        # 档位是**我们从影子条目的插槽推出来的**，不是 Bungie 给神器本体写的字段，
-        # 所以进 derived。它的键就是本体的 itemHash——单出一张表等于同一个实体
-        # 在两处各有一条记录。
         kept[key].setdefault('derived', {})['tiers'] = tiers
-        # 玩家背包里那件神器是影子条目，不是本体：DIM 按这枚 hash 认神器、往它的
-        # 七个槽里插模组（DIM 8.138.0 起）。影子自己一条记录，带原样的插槽；本体
-        # 指过去，读者从配装写的神器名走到本体，再走到这里。
         kept[key]['derived']['socketed'] = shadow
         kept[shadow] = project(shadow, items[shadow], art_en[shadow])
         got = sockets_of(items[shadow], socket_types, gone)
         if not got:
             die('神器 %s 的影子条目 %s 没有插槽' % (key, shadow))
         kept[shadow]['sockets'] = got
-        entries: list = list(got['socketEntries'])  # type: ignore[arg-type]
+        entries = list(got['socketEntries'])  # type: ignore[arg-type]
         for e in entries:
             if 'socketTypeHash' in e:
                 want_types.add(str(e['socketTypeHash']))
@@ -1409,6 +1386,10 @@ def distill(src):
                 if e.get(field):
                     want_sets.add(str(e[field]))
 
+    return items, kept, gone, socket_types, plug_sets, want_sets, want_types
+
+
+def _distill_lookups(src, kept, gone, socket_types, plug_sets, want_sets, want_types):
     plugs = {}
     for h in want_sets:
         rows = []
@@ -1417,9 +1398,6 @@ def distill(src):
                 continue
             one: dict[str, object] = {'plugItemHash': p['plugItemHash']}
             if not p.get('currentlyCanRoll'):
-                # 「这一枚已经开不出来了」。**这份 manifest 里武器一枚都没标**：
-                # 全库 4416 项全在护甲的 plug-set 上，而护甲插槽不收，所以这一位
-                # 写下来是 0 处。留着，收护甲插槽那天它就有用了。
                 one['currentlyCanRoll'] = False
             rows.append(one)
         one = {f: v for f, v in plug_sets[h].items() if f not in SKIP}
@@ -1428,13 +1406,7 @@ def distill(src):
     types = {}
     for h in want_types:
         st = socket_types.get(h) or {}
-        one: dict[str, object] = {}
-        # 插槽类型上那几位是「这一栏在界面上怎么表现」——插入动作、可不可预览、
-        # 要不要盖掉外观、随不随机——站内一个读者都没有，占 124 KB。
-        ui = ('insertAction', 'visibility', 'isPreviewEnabled', 'overridesUiAppearance',
-              'hideDuplicateReusablePlugs', 'avoidDuplicatesOnInitialization',
-              'alwaysRandomizeSockets', 'currencyScalars')
-        one.update({f: v for f, v in st.items() if f not in SKIP and f not in ui})
+        one = {f: v for f, v in st.items() if f not in SKIP and f not in SOCKET_TYPE_UI}
         wl = [{'categoryHash': w['categoryHash'],
                'categoryIdentifier': w['categoryIdentifier']}
               for w in st.get('plugWhitelist') or ()]
@@ -1455,22 +1427,17 @@ def distill(src):
             kind = SOCKET_KIND.get(ident, 'other')
         one['derived'] = {'kind': kind}
         types[h] = one
-    del socket_types, plug_sets
-    gc.collect()
 
-    # 只收被物品引用到的那 84 组，与另两张查表同一口径。整张 112 组存过一版，
-    # 多出来的 28 组一个引用都没有——查表的范围就该是「有人查」。
     want_groups = {str((r.get('stats') or {}).get('statGroupHash'))
                    for r in kept.values() if r.get('stats')}
     groups = {}
     for h, g in load(src, 'zh', 'DestinyStatGroupDefinition').items():
         if h not in want_groups:
             continue
-        one: dict[str, object] = {f: v for f, v in g.items() if f not in SKIP}
+        one = {f: v for f, v in g.items() if f not in SKIP}
         one['scaledStats'] = [{
             'statHash': s['statHash'],
             'maximumValue': s['maximumValue'],
-            # 标记该属性是否为非 0–100 量纲（如射速、弹匣、蓄力时间）。
             'displayAsNumeric': s['displayAsNumeric'],
             'displayInterpolation': [{'value': pt['value'], 'weight': pt['weight']}
                                      for pt in s.get('displayInterpolation') or ()],
@@ -1479,12 +1446,6 @@ def distill(src):
 
     rates_of(kept, groups)
 
-    # 来源那一句写在**收藏条目**上：物品自己的 displaySource 在复刻武器上一律是
-    # 「随机特性：此物品无法从收藏品再次获取」，分不出版本；collectible 的
-    # sourceString 才写着「来源：众神殿」，那正是站内源稿标版本用的那个词。
-    #
-    # 它并进物品记录，不单出一张表：9238 件物品对 9238 条收藏条目，**严格一对一、
-    # 零共用**——两张表就是同一个实体记两处，还多一次 join。
     coll_zh = load(src, 'zh', 'DestinyCollectibleDefinition')
     coll_en = load(src, 'en', 'DestinyCollectibleDefinition')
     for row in kept.values():
@@ -1493,15 +1454,14 @@ def distill(src):
         if not c:
             continue
         if c.get('sourceHash'):
-            # 来源的主键。站内「来源」那一列今天写的是中文散文，接上这一位之后
-            # 那一列也能从主键派生。
             row['sourceHash'] = c['sourceHash']
         for lang, text in i18n_of(('sourceString', c.get('sourceString'),
                                    (coll_en.get(h) or c).get('sourceString'))).items():
             row.setdefault('i18n', {}).setdefault(lang, {}).update(text)
-    del coll_zh, coll_en
-    gc.collect()
+    return plugs, types, groups
 
+
+def _distill_sets_perks(src, items):
     sets_zh = load(src, 'zh', 'DestinyEquipableItemSetDefinition')
     sets_en = load(src, 'en', 'DestinyEquipableItemSetDefinition')
     perks_zh = load(src, 'zh', 'DestinySandboxPerkDefinition')
@@ -1514,14 +1474,9 @@ def distill(src):
             if ph not in perks_zh:
                 die('套装 %s 的 %d 件效果 %s 不在 SandboxPerk 表里'
                     % (h, p['requiredSetCount'], ph))
-            # 效果的名字、说明与图标**不抄在这里**：指向 sandbox-perks 那一条即可，
-            # 112 条全在库里。
             bonuses.append({'requiredSetCount': p['requiredSetCount'],
                             'perk': ['sandbox-perks', ph]})
-        # **成员件不收成记录**：收下它们就要把 840 件传说护甲一起留在库里，而站内
-        # 只有配装导出 DIM 读它们，读的也只是「哪个职业、哪个部位是哪一件」三个数。
-        # 那三个数从成员件上现取，存在套装这一侧。
-        one = {'setPerks': bonuses}
+        one: dict[str, object] = {'setPerks': bonuses}
         pieces = []
         for ih in s.get('setItems') or ():
             it = items.get(str(ih))
@@ -1537,23 +1492,14 @@ def distill(src):
             one['i18n'] = text
         sets[h] = one
 
-    # **收全，不按 isDisplayable 筛。**物品记录的 `perks[].perkHash` 是物品表通向
-    # 这张表的唯一连接键，筛掉 670 种之后那条链有 3513 处指空，而其中 8 条带着
-    # 框架说明（`224136176` 的「在垂直方向上的后坐轨迹更加规则。可进行4发点射。」）。
-    # 引用图自洽比表小一点重要。
-    perks = {}
-    for h, v in perks_zh.items():
-        if v.get('redacted'):
-            continue
-        perks[h] = plain(h, v, perks_en.get(h))
-    del sets_zh, sets_en, perks_zh, perks_en
-    gc.collect()
+    perks = {
+        h: plain(h, v, perks_en.get(h))
+        for h, v in perks_zh.items()
+        if not v.get('redacted')
+    }
 
     traits_zh = load(src, 'zh', 'DestinyTraitDefinition')
     traits_en = load(src, 'en', 'DestinyTraitDefinition')
-    # 全表 554 条里 508 条两种语言的名字都是空串。站内按名字查这张表，那 508 条
-    # 永远查不到；物品记录上又没有指向 traits 的键（`traitHashes` 零读者，没收），
-    # 所以它们既进不来也出不去。只留叫得出名字的 46 条。
     traits = {}
     for h, v in traits_zh.items():
         if v.get('redacted'):
@@ -1561,11 +1507,8 @@ def distill(src):
         dp = v.get('displayProperties') or {}
         if not (dp.get('name') or '').strip():
             continue
-        # 46 条里 35 条是 keyword（游戏内的状态：不稳定、冻结、超凡），另 11 条是
-        # 分类标签（光能增益、赛季），那 11 条的 displayHint 是空串。
         extra = {'displayHint': v['displayHint']} if v.get('displayHint') else None
         traits[h] = plain(h, v, traits_en.get(h), extra)
-    del traits_zh, traits_en
 
     stats_zh = load(src, 'zh', 'DestinyStatDefinition')
     stats_en = load(src, 'en', 'DestinyStatDefinition')
@@ -1577,12 +1520,36 @@ def distill(src):
         if int(h) in LOWER_IS_BETTER:
             one['derived'] = {'lowerIsBetter': True}
         stats[h] = one
-    del stats_zh, stats_en, items
+    return sets, perks, traits, stats
+
+
+def _write_tables(out):
+    lookups = ('plug-sets.json', 'socket-types.json', 'stat-groups.json')
+    for name, payload, _ in out:
+        carry_site(os.path.join(LOOKUP_DIR if name in lookups else OUT_DIR, name), payload)
+    link({n[:-5]: p for n, p, _ in out}, os.path.join(shell.SITE, 'assets', 'icons'))
+    total = 0
+    for name, payload, unit in out:
+        where = LOOKUP_DIR if name in lookups else OUT_DIR
+        size = dump(os.path.join(where, name), payload)
+        total += size
+        print('%-38s %6d %s  %9.1f KB'
+              % (os.path.relpath(os.path.join(where, name), shell.ROOT),
+                 len(payload), unit, size / 1024))
+    print('%-38s %9.1f KB' % ('合计', total / 1024))
+
+
+def distill(src):
+    items, kept, gone, socket_types, plug_sets, want_sets, want_types = _distill_items(src)
+    plugs, types, groups = _distill_lookups(
+        src, kept, gone, socket_types, plug_sets, want_sets, want_types)
+    del socket_types, plug_sets
     gc.collect()
-
+    sets, perks, traits, stats = _distill_sets_perks(src, items)
+    del items
+    gc.collect()
     trim(kept, plugs, sets, shell.ROOT)
-
-    out = (
+    _write_tables((
         ('inventory-items.json', kept, '条'),
         ('sandbox-perks.json', perks, '条'),
         ('traits.json', traits, '条'),
@@ -1591,22 +1558,7 @@ def distill(src):
         ('plug-sets.json', plugs, '份'),
         ('socket-types.json', types, '种'),
         ('stat-groups.json', groups, '组'),
-    )
-    # 实体表落 data/，构建期字典落 data/lookup/——后者不是实体：没有页面或配装
-    # 指向它们，而且 hash 空间与实体撞号（plug-sets 最小号是 1，socket-types 里有 0）。
-    LOOKUPS = ('plug-sets.json', 'socket-types.json', 'stat-groups.json')
-    for name, payload, _ in out:
-        carry_site(os.path.join(LOOKUP_DIR if name in LOOKUPS else OUT_DIR, name), payload)
-    link({n[:-5]: p for n, p, _ in out}, os.path.join(shell.SITE, 'assets', 'icons'))
-    total = 0
-    for name, payload, unit in out:
-        where = LOOKUP_DIR if name in LOOKUPS else OUT_DIR
-        size = dump(os.path.join(where, name), payload)
-        total += size
-        print('%-38s %6d %s  %9.1f KB'
-              % (os.path.relpath(os.path.join(where, name), shell.ROOT),
-                 len(payload), unit, size / 1024))
-    print('%-38s %9.1f KB' % ('合计', total / 1024))
+    ))
 
 
 def relink():

@@ -46,6 +46,14 @@
     return n
   }
 
+  function parseJson (r) {
+    return r.json().then(function (j) {
+      return { ok: r.ok, status: r.status, j: j }
+    }, function () {
+      return { ok: r.ok, status: r.status, j: null }
+    })
+  }
+
   // ── 后端 ───────────────────────────────────────────────────────────
   function call (a, body, retry) {
     return fetch(API, {
@@ -55,12 +63,14 @@
         authorization: 'Bearer ' + (localStorage.getItem('sa_at') || '')
       },
       body: JSON.stringify(Object.assign({ a: a }, body || {}))
-    }).then(function (r) { return r.json() }).then(function (j) {
+    }).then(parseJson).then(function (x) {
+      var j = x.j
       // 与编辑台同一条：只有令牌那一类才值得换一张再打，权限不足回的是另一个词。
       if (j && j.error === 'forbidden' && !retry) {
         return refresh().then(function () { return call(a, body, 1) })
       }
       if (j && j.error) throw new Error(j.error)
+      if (!x.ok || !j) throw new Error('HTTP ' + x.status)
       return j
     })
   }
@@ -76,11 +86,9 @@
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: rt })
-    }).then(function (r) {
-      return r.json().then(function (j) { return { ok: r.ok, status: r.status, j: j } })
-    }).then(function (x) {
+    }).then(parseJson).then(function (x) {
       renewing = null
-      if (x.ok && x.j.access_token) {
+      if (x.ok && x.j && x.j.access_token) {
         localStorage.setItem('sa_at', x.j.access_token)
         if (x.j.refresh_token) localStorage.setItem('sa_rt', x.j.refresh_token)
         return
@@ -349,8 +357,8 @@
     }
     if (kind === 'LI') return /^- .+$/.test(text) ? bare(text.slice(2)) : null
     if (kind === 'DD') {
-      if (!/^: /.test(rows[0]) || !/^: /.test(rows[rows.length - 1])) return null
-      if (rows.some(function (s) { return s.trim() && !/^: /.test(s) })) return null
+      if (!rows[0].startsWith(': ') || !rows[rows.length - 1].startsWith(': ')) return null
+      if (rows.some(function (s) { return s.trim() && !s.startsWith(': ') })) return null
       return bare(rows.map(function (s) { return s.replace(/^: /, '') }).join('\n'))
     }
     if (kind !== 'P' && kind !== 'DT') return null
@@ -362,14 +370,14 @@
   function bounded (kind, start, end) {
     var prev = S.lines[start - 1] || ''
     var next = S.lines[end + 1] || ''
-    if (kind === 'DT') return start === end && /^: /.test(next)
+    if (kind === 'DT') return start === end && next.startsWith(': ')
     if (kind === 'DD') {
-      return !/^: /.test(prev) && !(prev === '' && /^: /.test(S.lines[start - 2] || ''))
-        && !/^: /.test(next) && !(next === '' && /^: /.test(S.lines[end + 2] || ''))
+      return !prev.startsWith(': ') && !(prev === '' && (S.lines[start - 2] || '').startsWith(': '))
+        && !next.startsWith(': ') && !(next === '' && (S.lines[end + 2] || '').startsWith(': '))
     }
     if (kind !== 'P') return true
     var prose = function (s) { return !!s.trim() && !/^(?:#{1,6}\s|\s*\||- |: )/.test(s) }
-    return !prose(prev) && !prose(next) && !/^: /.test(next)
+    return !prose(prev) && !prose(next) && !next.startsWith(': ')
   }
 
   function resolve (node) {
@@ -452,7 +460,11 @@
   }
   function safeUrl (raw) {
     var u = unesc(raw).trim()
-    if (!u || /[\u0000-\u0020\u007f"'<>\\]/.test(u) || /^\/\//.test(u)) return ''
+    if (!u || /["'<>\\]/.test(u) || u.startsWith('//')) return ''
+    for (var i = 0; i < u.length; i++) {
+      var code = u.charCodeAt(i)
+      if (code <= 0x20 || code === 0x7f) return ''
+    }
     var noEnt = u.replace(/&[#a-z0-9]+;?/gi, '')
     var head = noEnt.split(/[/?#]/, 1)[0]
     if (head.indexOf(':') !== -1 && !/^https?:$/i.test(head)) return ''
@@ -1075,8 +1087,8 @@
     // 资料页与配装页共用这一枚与它的位置（.se-chip 那条 margin-left: auto 把它推到
     // 站头最右端），点下去分两条路：资料页逐格改，配装页整篇替换。
     chip.onclick = KIND === 'build'
-      ? function () { buildOpen(chip) }
-      : function () { toggle(chip) }
+      ? function () { void buildOpen(chip) }
+      : function () { void toggle(chip) }
     // 通往审核台的那条边。编辑态里发现一处该改、想顺手看看别人提了什么时，
     // 不必回首页再找入口。
     var desk = el('a', 'chip se-desk', '编辑台')

@@ -7,11 +7,12 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import html as htmllib
 import os
 import posixpath
 import re
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 import markup
 import resolve
@@ -327,13 +328,30 @@ def _link_weapons_and_sets(md_frag: str, at_root: str) -> str:
     return out
 
 
+@dataclass(frozen=True)
+class RaidHooks:
+    """由 convert-doc.py 注入的副本页解析/渲染回调与图标登记处。"""
+
+    icons: markup.Icons
+    scale_of: Callable[[str], tuple[str, list[int | float]]]
+    tier_of: Callable[[str, Sequence[int | float]], int | None]
+    grouped: Callable[[str | int], str]
+    split_cells: Callable[[str], list[str]]
+    is_rule: Callable[[list[str]], bool]
+    render_blocks: Callable[..., list[str]]
+    where_of: Callable[[str, str], str]
+    doc_id_of: Callable[[str], str]
+    scale_line: re.Pattern[str]
+    meta_line: re.Pattern[str]
+
+
 def _render_boss_card(
     cells: list[str],
     headers: list[str],
-    scales: dict[str, list[float]],
-    icons: Any,
-    tier_of: Callable[[str, list[float]], int | None],
-    grouped: Callable[[str], str],
+    scales: dict[str, list[int | float]],
+    icons: markup.Icons,
+    tier_of: Callable[[str, Sequence[int | float]], int | None],
+    grouped: Callable[[str | int], str],
     row_attr: str,
 ) -> str:
     padded = list(cells) + [""] * max(0, len(headers) - len(cells))
@@ -582,18 +600,7 @@ def render(
     md: str,
     slug: str,
     digest: str,
-    *,
-    icons: Any,
-    scale_of: Callable[[str], tuple[str, list[float]]],
-    tier_of: Callable[[str, list[float]], int | None],
-    grouped: Callable[[str], str],
-    split_cells: Callable[[str], list[str]],
-    is_rule: Callable[[list[str]], bool],
-    render_blocks: Callable[..., list[str]],
-    where_of: Callable[[str, str], str],
-    doc_id_of: Callable[[str], str],
-    scale_line: re.Pattern[str],
-    meta_line: re.Pattern[str],
+    hooks: RaidHooks,
 ) -> tuple[str, str]:
     """将副本攻略与掉落源稿渲染为均衡居中的 Raid/Dungeon 详情页。"""
     m = re.match(r"^#\s+(.+)$", md.split("\n")[0])
@@ -607,11 +614,11 @@ def render(
     thanks = meta_of(md, "鸣谢", required=False)
     mark = meta_of(md, "待测标记", required=False)
     src = meta_of(md, "数据源", required=False)
-    where = where_of(md, slug)
+    where = hooks.where_of(md, slug)
     up = where.count("/") + 1
     at_root = "../" * up
 
-    body = meta_line.sub("", md[md.index("\n") :])
+    body = hooks.meta_line.sub("", md[md.index("\n") :])
     sections = _split_sections(body)
 
     guide_section: tuple[str, list[tuple[int, str, str, str, str]], int] | None = None
@@ -631,7 +638,7 @@ def render(
     sub_rel = where.removeprefix("raid-guides/") + "/index.html"
     _, raw_cover = _guide_map().get(sub_rel, ("副本", ""))
     cover_src = posixpath.normpath("../" + raw_cover) if raw_cover else ""
-    cover_html = icons.html(cover_src, cls="rg-hero-art") if cover_src else ""
+    cover_html = hooks.icons.html(cover_src, cls="rg-hero-art") if cover_src else ""
 
     full = "%s · Starside" % title
     o: list[str] = [
@@ -647,7 +654,7 @@ def render(
             ],
         ),
         shell.page_head(title),
-        '<main data-src="%s" data-src-hash="%s">' % (doc_id_of(slug), digest),
+        '<main data-src="%s" data-src-hash="%s">' % (hooks.doc_id_of(slug), digest),
     ]
 
     # ── 先提取首领与掉落行，用来填充 Hero 摘要 + 按顺序登记图标 ──
@@ -656,27 +663,27 @@ def render(
     boss_cards: list[str] = []
     if boss_section is not None:
         _, b_chunk, b_at = boss_section
-        scales: dict[str, list[float]] = {}
-        for hit in scale_line.finditer(b_chunk):
-            col, bounds = scale_of(hit.group(1).strip())
+        scales: dict[str, list[int | float]] = {}
+        for hit in hooks.scale_line.finditer(b_chunk):
+            col, bounds = hooks.scale_of(hit.group(1).strip())
             scales[col] = bounds
-        b_clean = scale_line.sub("", b_chunk)
+        b_clean = hooks.scale_line.sub("", b_chunk)
         b_prose, b_tables = _split_tables_and_prose(b_clean)
         b_table_off = b_tables[0][0] if b_tables else len(b_clean.splitlines())
         boss_prose_pre = [(p, t) for p, t in b_prose if p < b_table_off]
         boss_prose_post = [(p, t) for p, t in b_prose if p > b_table_off]
         if b_tables:
             t_off, t_lines = b_tables[0]
-            headers, brows = _parse_table(t_lines, split_cells, is_rule)
+            headers, brows = _parse_table(t_lines, hooks.split_cells, hooks.is_rule)
             for ri, row in enumerate(brows):
                 boss_cards.append(
                     _render_boss_card(
                         row,
                         headers,
                         scales,
-                        icons,
-                        tier_of,
-                        grouped,
+                        hooks.icons,
+                        hooks.tier_of,
+                        hooks.grouped,
                         bmark(b_at + 1 + t_off + 2 + ri),
                     )
                 )
@@ -707,13 +714,13 @@ def render(
                     break
         if l_tables:
             t_off, t_lines = l_tables[0]
-            _, erows = _parse_table(t_lines, split_cells, is_rule)
+            _, erows = _parse_table(t_lines, hooks.split_cells, hooks.is_rule)
             for ei, row in enumerate(erows, 1):
                 enc_cards.append(
                     _render_loot_row(
                         ei,
                         row,
-                        icons,
+                        hooks.icons,
                         at_root,
                         wmap,
                         set_name,
@@ -977,7 +984,7 @@ def render(
                 '<section class="block" id="sec-%d">' % cur_sec,
                 '<h2 class="sect-label"%s>%s</h2>'
                 % (bmark(at), inline(head, rich=True)),
-                *render_blocks(chunk, {}, {}, {}, {}, up, None, at + 1),
+                *hooks.render_blocks(chunk, {}, {}, {}, {}, up, None, at + 1),
                 "</section>",
             ]
 
@@ -1001,11 +1008,7 @@ def check(
     md: str,
     out: str,
     slug: str,
-    *,
-    split_cells: Callable[[str], list[str]],
-    is_rule: Callable[[list[str]], bool],
-    scale_line: re.Pattern[str],
-    meta_line: re.Pattern[str],
+    hooks: RaidHooks,
 ) -> None:
     """校验副本页关键条目全部落进 <main>，无未展开标记、嵌套 span 或破损标签。"""
     main = out[out.index("<main ") : out.index("</main>")]
@@ -1020,7 +1023,7 @@ def check(
     if "](" in raw_txt or "**" in raw_txt:
         die("%s 正文有未展开的 markdown 标记" % slug)
     got = plain(raw_txt)
-    body = scale_line.sub("", meta_line.sub("", md[md.index("\n") :]))
+    body = hooks.scale_line.sub("", hooks.meta_line.sub("", md[md.index("\n") :]))
     missing: list[str] = []
     for raw in body.split("\n"):
         line = raw.strip()
@@ -1031,8 +1034,8 @@ def check(
             continue
         if not line.startswith("|"):
             continue
-        cells = split_cells(line)
-        if not cells or is_rule(cells):
+        cells = hooks.split_cells(line)
+        if not cells or hooks.is_rule(cells):
             continue
         # 表头行不逐字强判（页面里改成卡片标签），只校验所有数据行的首格与非图片文本
         if cells[0] in ("首领名称", "关卡"):

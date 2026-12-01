@@ -1,0 +1,406 @@
+'use strict'
+
+const zlib = require('zlib')
+
+const MAX_ONE = 8 * 1024
+const REC_ID = /^(inventory-items|sandbox-perks|traits|stats|equipable-item-sets|minted)\/\d+$/
+const REC_PATH = /^(i18n\/zh-CN|enhanced|weaponTypes|authors|variants)(\/[^/]+)+$/
+const NEW_LEAF = /^i18n\/zh-CN\/realgame_details$/
+const PROSE_REC = /\/(realgame_details(#\d+)?|效果|说明)$/
+const REC_BATCH = 500
+
+function locate(ctx, md, e) {
+  const lines = md.split('\n')
+  const cell = Number(e.cell)
+  const hits = []
+  const want = cell < 0 ? String(e.before).split('\n') : null
+  for (let i = 0; i < lines.length; i++) {
+    if (cell < 0) {
+      if (i + want.length <= lines.length
+          && lines.slice(i, i + want.length).join('\n') === e.before) {
+        hits.push({ line: i, span: null, len: want.length })
+      }
+      continue
+    }
+    const spans = ctx.cellSpans(lines[i])
+    if (!spans || !spans[cell]) continue
+    if (lines[i].slice(spans[cell][0], spans[cell][1]) === e.before) {
+      hits.push({ line: i, span: spans[cell] })
+    }
+  }
+  if (hits.length === 1) return hits[0]
+  return hits.find((h) => h.line === Number(e.blk)) || null
+}
+
+function patch(md, at, after) {
+  const lines = md.split('\n')
+  if (at.span) {
+    lines[at.line] = lines[at.line].slice(0, at.span[0]) + after + lines[at.line].slice(at.span[1])
+  } else {
+    lines.splice(at.line, at.len || 1, ...String(after).split('\n'))
+  }
+  return lines.join('\n')
+}
+
+function normDocAfter(after, isTable) {
+  const s = String(after ?? '').replace(/\r\n/g, '\n')
+  return isTable
+    ? s.replace(/\n+/g, '\\\\')
+    : s.replace(/^[ \t]*\\\\[ \t]*$/gm, '').replace(/\\\\/g, '\n')
+}
+
+function normRecAfter(after, path) {
+  const s = String(after ?? '').replace(/\r\n/g, '\n')
+  return PROSE_REC.test(path) ? s : s.replace(/\n+/g, '\\\\')
+}
+
+function flatOf(cur) {
+  const flat = JSON.parse(cur.json)
+  if (!flat || typeof flat !== 'object' || Array.isArray(flat)
+      || Object.values(flat).some((v) => typeof v !== 'string')) throw new Error('bad rec')
+  return flat
+}
+
+function leaf(flat, path) {
+  if (Object.prototype.hasOwnProperty.call(flat, path)) return flat[path]
+  return NEW_LEAF.test(path) ? '' : null
+}
+
+async function recsOf(ctx, ids, fields) {
+  const out = {}
+  const parts = []
+  for (let i = 0; i < ids.length; i += 100) parts.push(ids.slice(i, i + 100))
+  const got = await Promise.all(parts.map((part) => {
+    const q = ctx.recs.where({ _id: ctx._.in(part) })
+    return (fields ? q.field(fields) : q).limit(part.length).get()
+  }))
+  for (const r of got) for (const d of r.data) out[d._id] = d
+  return out
+}
+
+async function hist(ctx, body) {
+  const d = (await ctx.edits.doc(String(body.id)).get()).data[0]
+  if (!d) throw new Error('no edit')
+  return { diff: d.diff || '' }
+}
+
+async function edits(ctx) {
+  const r1 = await ctx.edits.where({ ok: ctx._.neq(0) }).orderBy('at', 'desc').limit(500).get()
+  return { edits: r1.data, more: r1.data.length >= 500 ? 1 : 0 }
+}
+
+async function chg(ctx, body, me) {
+  if (body.rec !== undefined) {
+    const doc = String(body.doc || '')
+    const rec = String(body.rec || '')
+    const path = String(body.path || '')
+    if (!/^keys\/[\w-]+$/.test(doc)) throw new Error('bad doc')
+    if (!REC_ID.test(rec)) throw new Error('bad rec')
+    if (!REC_PATH.test(path)) throw new Error('bad path')
+    const before = String(body.before ?? '')
+    const after = normRecAfter(body.after, path)
+    if (after === before) throw new Error('没改动')
+    if (after.length > MAX_ONE || before.length > MAX_ONE) throw new Error('bad text')
+    const cur = (await ctx.recs.doc(rec).get()).data[0]
+    if (!cur) throw new Error('no rec')
+    if (leaf(flatOf(cur), path) !== before) throw new Error('stale')
+    const unsafe = ctx.cellSafe(after, !ctx.barePipe(before))
+    if (unsafe) throw new Error(unsafe)
+    const set = {
+      doc, rec, path, label: String(body.label || '').slice(0, 200), kind: 'rec',
+      before, after, ok: 0, at: new Date().toISOString(), by: me.name, uid: me.uid
+    }
+    const old = await ctx.edits.where({ rec, path, uid: me.uid, ok: 0 }).limit(1).get()
+    if (old.data.length) {
+      const u = await ctx.edits.where({ _id: old.data[0]._id, ok: 0 }).update(set)
+      if (u.updated !== 1) throw new Error('conflict')
+      return { ok: 1, id: old.data[0]._id }
+    }
+    const r = await ctx.edits.add(set)
+    return { ok: 1, id: r.id }
+  }
+
+  const doc = String(body.doc || '')
+  const cur = (await ctx.docs.doc(doc).get()).data[0]
+  if (!cur) throw new Error('no doc')
+  const before = String(body.before ?? '')
+  const after = String(body.after ?? '')
+  if (after === before) throw new Error('没改动')
+  if (after.length > MAX_ONE || before.length > MAX_ONE) throw new Error('bad text')
+  const blk = Number(body.blk)
+  const cell = body.cell == null ? -1 : Number(body.cell)
+  if (!Number.isInteger(blk) || blk < 0) throw new Error('bad blk')
+  if (!Number.isInteger(cell) || cell < -1) throw new Error('bad cell')
+  const at0 = locate(ctx, cur.md, { blk, cell, before })
+  if (!at0) throw new Error('stale')
+  const at = new Date().toISOString()
+  const line0 = cur.md.split('\n')[at0.line] || ''
+  const text = normDocAfter(after, line0.startsWith('|'))
+  if (text === before) throw new Error('没改动')
+  const unsafe = ctx.cellSafe(text, Boolean(at0.span))
+  if (unsafe) throw new Error(unsafe)
+  const set = { doc, blk, cell, before, after: text, ok: 0, at, by: me.name, uid: me.uid }
+  const rowCtx = at0.span ? ctx.rowOf(cur.md.split('\n'), at0.line) : null
+  if (rowCtx) set.ctx = rowCtx
+  const old = await ctx.edits.where({ doc, uid: me.uid, ok: 0, blk, cell }).limit(1).get()
+  if (old.data.length) {
+    const u = await ctx.edits.where({ _id: old.data[0]._id, ok: 0 }).update(set)
+    if (u.updated !== 1) throw new Error('conflict')
+    return { ok: 1, id: old.data[0]._id }
+  }
+  const r = await ctx.edits.add(set)
+  return { ok: 1, id: r.id }
+}
+
+async function pend(ctx, body) {
+  const doc = String(body.doc || '')
+  const want = body.recs && typeof body.recs === 'object'
+    ? Object.keys(body.recs).filter((id) => REC_ID.test(id)) : null
+  async function pendRecsOf(ids) {
+    const parts = []
+    for (let i = 0; i < ids.length; i += 100) parts.push(ids.slice(i, i + 100))
+    const got = await Promise.all(parts.map((part) =>
+      ctx.edits.where({ kind: 'rec', ok: 0, rec: ctx._.in(part) }).limit(500).get()))
+    const rows = []
+    for (const x of got) rows.push(...x.data)
+    return rows
+  }
+  const [r, one, rp, rs] = await Promise.all([
+    ctx.allDocs(ctx.edits.where({ doc, ok: 0 }), 200),
+    (body.judge || body.md) ? ctx.docs.doc(doc).get() : Promise.resolve(null),
+    want ? pendRecsOf(want) : Promise.resolve(null),
+    want ? recsOf(ctx, want, { json: true, hash: true, by: true, at: true }) : Promise.resolve(null),
+  ])
+  const cur = one ? one.data[0] : null
+  const md = cur ? cur.md : ''
+  let pending = r.data
+  if (want) {
+    const on = new Set(want)
+    pending = pending.filter((e) => e.kind !== 'rec').concat(rp.filter((e) => on.has(e.rec)))
+  }
+  if (body.judge) {
+    const ids = [...new Set(pending.filter((e) => e.kind === 'rec').map((e) => e.rec))]
+    const now = ids.length ? await recsOf(ctx, ids) : {}
+    const lines = md.split('\n')
+    pending = pending.map((e) => {
+      if (e.kind === 'rec') return { ...e, stale: !now[e.rec] || leaf(flatOf(now[e.rec]), e.path) !== e.before }
+      const at = locate(ctx, md, e)
+      const rowCtx = at && at.span ? ctx.rowOf(lines, at.line) : e.ctx
+      return rowCtx ? { ...e, stale: !at, ctx: rowCtx } : { ...e, stale: !at }
+    })
+  }
+  const out = { pend: pending }
+  if (want) {
+    out.recs = {}
+    for (const id of want) {
+      const got = rs[id]
+      if (got && got.hash !== body.recs[id]) out.recs[id] = { json: got.json, hash: got.hash, by: got.by, at: got.at }
+    }
+  }
+  if (body.md) { out.md = md; out.hash = cur ? cur.hash : '' }
+  if (body.stale || (body.hash && out.hash && body.hash !== out.hash)) {
+    out.done = (await ctx.edits.where({ doc, ok: 1 }).orderBy('at', 'desc').limit(500).get()).data
+      .filter((e) => e.kind !== 'rec')
+  }
+  return out
+}
+
+async function emark(ctx, body, me) {
+  const jobs = body.jobs
+  if (!Array.isArray(jobs) || !jobs.length
+      || jobs.some((j) => !j || typeof j.id !== 'string' || !j.id.trim()
+        || (j.ok !== 1 && j.ok !== -1))
+      || new Set(jobs.map((j) => j.id)).size !== jobs.length) throw new Error('bad jobs')
+  if (jobs.length > 49) throw new Error('batch too large')
+  const at = new Date().toISOString()
+  const updated = (r) => {
+    if (ctx.checked(r).updated !== 1) throw new Error('conflict')
+  }
+  return ctx.runTx(async (tx) => {
+    const groups = new Map()
+    const cells = new Map()
+    for (const job of jobs) {
+      const e = ctx.checked(await tx.collection('edits').doc(job.id).get()).data
+      if (!e) throw new Error('no edit')
+      if (Number(e.ok) !== 0) throw new Error('conflict')
+      if (job.ok === 1) {
+        const into = e.kind === 'rec' ? cells : groups
+        const key = e.kind === 'rec' ? e.rec : e.doc
+        if (!into.has(key)) into.set(key, [])
+        into.get(key).push(e)
+      }
+    }
+    if (2 * jobs.length + 2 * (groups.size + cells.size) + 2 > 100) throw new Error('batch too large')
+    const recChanges = []
+    for (const [id, proposals] of cells) {
+      const cur = ctx.checked(await tx.collection('recs').doc(id).get()).data
+      if (!cur) throw new Error('no rec')
+      const flat = flatOf(cur)
+      const seen = new Set()
+      for (const e of proposals) {
+        if (seen.has(e.path) || leaf(flat, e.path) !== e.before) throw new Error('conflict')
+        seen.add(e.path)
+        const text = normRecAfter(e.after, e.path)
+        const unsafe = ctx.cellSafe(text, !ctx.barePipe(e.before))
+        if (unsafe) throw new Error(unsafe)
+        flat[e.path] = text
+      }
+      recChanges.push({ id, json: ctx.canon(flat), by: proposals[proposals.length - 1].by })
+    }
+    const changes = []
+    for (const [id, proposals] of groups) {
+      const cur = ctx.checked(await tx.collection('docs').doc(id).get()).data
+      if (!cur) throw new Error('no doc')
+      const lines = cur.md.split('\n')
+      const offsets = []
+      let offset = 0
+      for (const line of lines) { offsets.push(offset); offset += line.length + 1 }
+      const hits = proposals.map((e) => {
+        const hit = locate(ctx, cur.md, e)
+        if (!hit) throw new Error('conflict')
+        const start = offsets[hit.line] + (hit.span ? hit.span[0] : 0)
+        const last = hit.line + (hit.len || 1) - 1
+        const end = hit.span ? offsets[hit.line] + hit.span[1] : offsets[last] + lines[last].length
+        const text = normDocAfter(e.after, lines[hit.line].startsWith('|'))
+        const unsafe = ctx.cellSafe(text, Boolean(hit.span))
+        if (unsafe) throw new Error(unsafe)
+        return { hit, start, end, text }
+      }).sort((a, b) => a.start - b.start || a.end - b.end)
+      for (let i = 1; i < hits.length; i++) {
+        if (hits[i].start < hits[i - 1].end || hits[i].start === hits[i - 1].start) {
+          throw new Error('conflict')
+        }
+      }
+      let md = cur.md
+      for (let i = hits.length - 1; i >= 0; i--) md = patch(md, hits[i].hit, hits[i].text)
+      changes.push({ id, md, by: proposals[proposals.length - 1].by })
+    }
+    for (const change of changes) {
+      updated(await tx.collection('docs').doc(change.id).update({
+        md: change.md, hash: ctx.sha1(change.md), at, by: change.by
+      }))
+    }
+    for (const change of recChanges) {
+      updated(await tx.collection('recs').doc(change.id).update({
+        json: change.json, hash: ctx.sha1(change.json), at, by: change.by
+      }))
+    }
+    for (let i = 0; i < jobs.length; i++) {
+      updated(await tx.collection('edits').doc(jobs[i].id).update({ ok: jobs[i].ok, okBy: me.name, at }))
+    }
+    return { ok: 1 }
+  })
+}
+
+async function pull(ctx, body) {
+  const q = body.heads ? ctx.docs.field({ md: false }) : ctx.docs
+  const r = await ctx.allDocs(q, 500)
+  return { docs: r.data, more: r.more }
+}
+
+async function push(ctx, body) {
+  const md = body.gz ? zlib.gunzipSync(ctx.Buffer.from(body.gz, 'base64')).toString() : String(body.md || '')
+  const id = String(body.id || '')
+  if (!id || md.length > ctx.MAX_MD) throw new Error('bad md')
+  const hash = ctx.sha1(md)
+  const meta = ctx.buildMeta(id, md)
+  const set = { md, hash, ...(meta ? { meta } : {}), at: new Date().toISOString(), by: '本机', landed: hash }
+  if (body.baseHash !== undefined) {
+    const expected = String(body.baseHash)
+    await ctx.runTx(async (tx) => {
+      const cur = ctx.checked(await tx.collection('docs').doc(id).get()).data
+      if (expected === '') {
+        if (cur) throw new Error('conflict')
+        ctx.checked(await tx.collection('docs').doc(id).set(set))
+      } else {
+        if (!cur || cur.hash !== expected) throw new Error('conflict')
+        ctx.checked(await tx.collection('docs').doc(id).update(set))
+      }
+    })
+    return { ok: 1 }
+  }
+  const r = await ctx.docs.doc(id).update(set)
+  if (!r.updated) await ctx.docs.doc(id).set(set)
+  return { ok: 1 }
+}
+
+async function rpull(ctx, body) {
+  const skip = Number(body.skip) || 0
+  let q = ctx.recs.orderBy('_id', 'asc').skip(skip).limit(1000)
+  if (body.heads) q = q.field({ json: false })
+  const r = await q.get()
+  return { recs: r.data, more: r.data.length >= 1000 ? 1 : 0 }
+}
+
+async function rpush(ctx, body) {
+  const rows = JSON.parse(zlib.gunzipSync(ctx.Buffer.from(String(body.gz || ''), 'base64')).toString())
+  if (!Array.isArray(rows) || !rows.length || rows.length > REC_BATCH) throw new Error('bad batch')
+  const at = new Date().toISOString()
+  const sets = rows.map((row) => {
+    const id = String((row || [])[0] || '')
+    const json = String((row || [])[1] || '')
+    const baseHash = (row || []).length > 2 ? String(row[2] || '') : undefined
+    if (!REC_ID.test(id)) throw new Error('bad rec')
+    const flat = flatOf({ json })
+    if (Object.keys(flat).some((k) => !REC_PATH.test(k)) || ctx.canon(flat) !== json) throw new Error('bad rec')
+    return [id, { json, hash: ctx.sha1(json), landed: ctx.sha1(json), at, by: '本机' }, baseHash]
+  })
+  for (let i = 0; i < sets.length; i += 20) {
+    await Promise.all(sets.slice(i, i + 20).map(async ([id, set, baseHash]) => {
+      if (baseHash === undefined) return ctx.recs.doc(id).set(set)
+      if (baseHash === '') {
+        const cur = (await ctx.recs.doc(id).get()).data[0]
+        if (cur) throw new Error('conflict')
+        return ctx.recs.doc(id).set(set)
+      }
+      const r = await ctx.recs.where({ _id: id, hash: baseHash }).update(set)
+      if (r.updated !== 1) throw new Error('conflict')
+    }))
+  }
+  return { ok: 1, n: sets.length }
+}
+
+async function rdrop(ctx, body) {
+  const items = Array.isArray(body.items) ? body.items : []
+  if (!items.length || items.length > REC_BATCH) throw new Error('bad batch')
+  for (const item of items) {
+    const id = String((item || [])[0] || '')
+    if (!REC_ID.test(id) || typeof (item || [])[1] !== 'string') throw new Error('bad batch')
+  }
+  for (let i = 0; i < items.length; i += 20) {
+    await Promise.all(items.slice(i, i + 20).map(async ([id, baseHash]) => {
+      await ctx.runTx(async (tx) => {
+        const cur = ctx.checked(await tx.collection('recs').doc(String(id)).get()).data
+        if (cur && cur.hash !== baseHash) throw new Error('conflict')
+        if (cur) ctx.checked(await tx.collection('recs').doc(String(id)).remove())
+      })
+    }))
+  }
+  return { ok: 1 }
+}
+
+async function rlanded(ctx, body) {
+  const items = Array.isArray(body.items) ? body.items : []
+  if (!items.length || items.length > REC_BATCH) throw new Error('bad batch')
+  for (const [id, hash] of items) {
+    if (!REC_ID.test(String(id)) || !/^[0-9a-f]{40}$/.test(String(hash))) throw new Error('bad landed')
+  }
+  for (let i = 0; i < items.length; i += 20) {
+    const r = await Promise.all(
+      items.slice(i, i + 20).map(([id, hash]) => ctx.recs.doc(String(id)).update({ landed: String(hash) }))
+    )
+    if (r.some((x) => !x.updated)) throw new Error('no rec')
+  }
+  return { ok: 1 }
+}
+
+async function landed(ctx, body) {
+  const id = String(body.id || '')
+  const hash = String(body.hash || '')
+  if (!id || !/^[0-9a-f]{40}$/.test(hash)) throw new Error('bad landed')
+  const r = await ctx.docs.doc(id).update({ landed: hash })
+  if (!r.updated) throw new Error('no doc')
+  return { ok: 1 }
+}
+
+module.exports = { hist, edits, chg, pend, emark, pull, push, rpull, rpush, rdrop, rlanded, landed }

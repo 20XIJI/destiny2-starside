@@ -148,8 +148,8 @@ def is_skeleton(md: str) -> bool:
     return any(SKEL_ROW.match(ln) for ln in md.split('\n'))
 
 
-def expand(md: str) -> tuple[str, list]:
-    """主键骨架 → 这一页原来的源稿形状，外加 `[(套装主键, [效果主键…])]`。
+def expand(md: str) -> tuple[str, list, list[int]]:
+    """主键骨架 → 这一页原来的源稿形状，外加 `[(套装主键, [效果主键…])]` 与展开行号映射。
 
     来源、标签与两条效果的正文都在记录上（i18n.zh-CN 的「来源」「标签」与
     realgame_details），源稿只留主键与顺序。展开之后交给 parse()，解析与渲染
@@ -157,11 +157,19 @@ def expand(md: str) -> tuple[str, list]:
     """
     import rows
     out: list[str] = []
+    line_map: list[int] = []
     order: list = []
-    for line in md.split('\n'):
+
+    def emit_lines(lines: list[str], src_no: int) -> None:
+        for text in lines:
+            for part in text.split('\n'):
+                out.append(part)
+                line_map.append(src_no)
+
+    for src_no, line in enumerate(md.split('\n')):
         hit = SKEL_ROW.match(line)
         if not hit:
-            out.append(line)
+            emit_lines([line], src_no)
             continue
         indent, key, title = hit.group(1), hit.group(2), hit.group(3).strip()
         rec = rows.facts().at(key)
@@ -170,18 +178,22 @@ def expand(md: str) -> tuple[str, list]:
         zh = rows.zh(rec)
         if not indent:                      # 套装那一行
             order.append((key, []))
-            out += ['### %s' % zh.get('name', title), '']
-            # 顺序即原稿：来源／赛季／更新／类型在前，标签压末尾
+            chunk = ['### %s' % zh.get('name', title), '']
             for field in ('来源', '赛季', '更新', '类型', '标签'):
                 if zh.get(field):
-                    out.append('- **%s：** %s' % (field, zh[field]))
-            out.append('')
+                    chunk.append('- **%s：** %s' % (field, zh[field]))
+            chunk.append('')
+            emit_lines(chunk, src_no)
             continue
         count, _, name = title.partition('｜')   # 「2 件｜拉斯普廷的怒火」
         order[-1][1].append(key)
-        out += ['#### %s｜%s' % (count.strip(), name.strip() or zh.get('name', '')), '',
-                strip_pua(zh.get('realgame_details') or zh.get('database_details') or '').strip(), '']
-    return '\n'.join(out), order
+        emit_lines([
+            '#### %s｜%s' % (count.strip(), name.strip() or zh.get('name', '')),
+            '',
+            strip_pua(zh.get('realgame_details') or zh.get('database_details') or '').strip(),
+            '',
+        ], src_no)
+    return '\n'.join(out), order, line_map
 
 
 def keyed(cats: list[Category], order: list) -> None:
@@ -195,12 +207,15 @@ def keyed(cats: list[Category], order: list) -> None:
             b.key = pk
 
 
-def parse(md: str) -> list[Category]:
+def parse(md: str, line_map: list[int] | None = None) -> list[Category]:
     cats: list[Category] = []
     body = md[md.index('## '):]
-    # 行号一路带下去。这里是前瞻切分，一个字符都不删，行数天然守恒；
-    # body 从第一个 ## 那一行起，它的行号即前面的换行数。
     at = md.count('\n', 0, md.index('## '))
+
+    def real_line(n: int) -> int:
+        if line_map is None:
+            return n
+        return line_map[min(n, len(line_map) - 1)] if line_map else n
 
     for chunk in re.split(r'^(?=## |### |#### )', body, flags=re.M):
         head, _, rest = chunk.partition('\n')
@@ -224,8 +239,14 @@ def parse(md: str) -> list[Category]:
             if not cats or not cats[-1].sets:
                 die('效果 %s 出现在任何套装之前' % head)
             raw = re.split(r'^---$', rest, flags=re.M)[0]
+            blocks = parse_blocks(raw, here + 1)
+            if line_map is not None:
+                blocks = [
+                    (kind, [(real_line(ln), txt) for ln, txt in content])
+                    for kind, content in blocks
+                ]
             cats[-1].sets[-1].bonuses.append(
-                Bonus(m.group(1), m.group(2).strip(), parse_blocks(raw, here + 1)))
+                Bonus(m.group(1), m.group(2).strip(), blocks))
     return cats
 
 
@@ -239,39 +260,50 @@ def merge():
     return sorted(merged.items(), key=lambda kv: -len(kv[0]))
 
 
-GLOSSARY: list[tuple[str, str]] = merge()
-# 只有本页专有的词参与死配置体检：全站术语是站点的词汇表，这一页碰巧没提到
-# 「碎裂」不说明那一条该删。
 PAGE_WORDS = {w for w, _ in PAGE_TERMS}
-GLOSSARY_WORDS = [w for w, _ in GLOSSARY]
-
-# 中英之间那个排版空格：表的键归一化过（库里没有空格），源稿按 design.md 三节
-# 补一个。拿键去字面匹配，「SUROS 政权」这类中英混排的名字一个都对不上。
-_TERMS = '|'.join(items.pattern(w) for w, _ in GLOSSARY)
-_TOKEN = {w: t for w, t in GLOSSARY}
-_QUOTED_TOKEN = {w: tok for w, (tok, _cat) in items.load()[0].items()}
-_QUOTED_TOKEN.update(dict(PAGE_TERMS))
 _GUARDS = items.GUARD_RX
 
 # inline() 的分支表自己发的三个 token，词表里没有。check_terms.py 的 G4 与 G5
 # 从这里取，不在那边另抄一份名单。
 INLINE_TOKENS = {'term', 'unsure', 'pvp'}
 
-INLINE = re.compile(
-    r'(?P<explicit>' + OPEN.pattern + r')'
-    r'|(?P<strong>\*\*(?P<strong_t>.+?)\*\*)'
-    r'|(?P<code>`(?P<code_t>[^`]+)`)'
-    r'|(?P<buff>“(?P<buff_t>[^”]+)”)'
-    r'|(?P<unsure>\[\?[^\]]*\])'  # [?] [?%]：原作者标的待测值
-    r'|(?P<pvp>\[[^\]]*\d[^\]]*\])'  # [10%]：方括号内是 PvP 数值
-    r'|(?P<qm>[\d.]*\?%?)'  # +? 5? 0.5? x?：数值位上的待测标记
-    # 更长的专名整体屏蔽，里面的短词不再单独命中：正文复述效果名「权利的真相」时
-    # 「真相」不该单独染成那把异域火箭发射器的颜色。排在词表之前才拦得住。
-    r'|(?P<guard>' + '|'.join(rx.pattern for rx in _GUARDS) + r')'
-    # 「非」与后面的术语构成一个复合术语（非首领战斗人员＝一类敌人，非超能＝一种状态），
-    # 留在着色外面会让扫读的人读到反义。「除非」「而非」里的非不构词，用后顾排除。
-    r'|(?P<term>(?:(?<![除而])非)?(?:' + _TERMS + r'))'
-)
+_STATE: dict[str, object] = {}
+
+
+def _ensure_inline() -> dict[str, object]:
+    """首次渲染或查询词表时惰性编译正则，避免 import 本模块时加载 13.4 MB 实体数据。"""
+    if _STATE:
+        return _STATE
+    glossary: list[tuple[str, str]] = merge()
+    terms_pat = '|'.join(items.pattern(w) for w, _ in glossary)
+    quoted_token = {w: tok for w, (tok, _cat) in items.load()[0].items()}
+    quoted_token.update(dict(PAGE_TERMS))
+    rx = re.compile(
+        r'(?P<explicit>' + OPEN.pattern + r')'
+        r'|(?P<strong>\*\*(?P<strong_t>.+?)\*\*)'
+        r'|(?P<code>`(?P<code_t>[^`]+)`)'
+        r'|(?P<buff>“(?P<buff_t>[^”]+)”)'
+        r'|(?P<unsure>\[\?[^\]]*\])'
+        r'|(?P<pvp>\[[^\]]*\d[^\]]*\])'
+        r'|(?P<qm>[\d.]*\?%?)'
+        r'|(?P<guard>' + '|'.join(r.pattern for r in _GUARDS) + r')'
+        r'|(?P<term>(?:(?<![除而])非)?(?:' + terms_pat + r'))'
+    )
+    _STATE.update({
+        'GLOSSARY': glossary,
+        'GLOSSARY_WORDS': [w for w, _ in glossary],
+        'TOKEN': {w: t for w, t in glossary},
+        'QUOTED_TOKEN': quoted_token,
+        'INLINE': rx,
+    })
+    return _STATE
+
+
+def __getattr__(name: str):
+    if name in ('GLOSSARY', 'GLOSSARY_WORDS', 'INLINE'):
+        return _ensure_inline()[name]
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+
 
 ADJACENT = re.compile(r'<span class="([\w-]+)">([^<]*)</span><span class="\1">')
 
@@ -279,6 +311,10 @@ hits: dict[str, int] = {}
 
 
 def inline(text: str) -> str:
+    state = _ensure_inline()
+    inline_rx: re.Pattern[str] = state['INLINE']  # type: ignore[assignment]
+    tok_map: dict[str, str] = state['TOKEN']  # type: ignore[assignment]
+    quoted_tok: dict[str, str] = state['QUOTED_TOKEN']  # type: ignore[assignment]
     markers = Markers(text)
     closes = {start: (token, end) for token, start, end in markers.frames if token}
 
@@ -292,7 +328,7 @@ def inline(text: str) -> str:
                  literal_quotes: bool = False) -> str:
         out: list[str] = []
         pos = start
-        for m in INLINE.finditer(text, start, end):
+        for m in inline_rx.finditer(text, start, end):
             if m.start() < pos:
                 continue                    # 显式标记的正文已递归处理
             out.append(paint(text[pos:m.start()], token))
@@ -310,7 +346,7 @@ def inline(text: str) -> str:
                                           literal_quotes or tag == 'code'), tag))
             elif m.group('buff') is not None:
                 word = items.norm(m.group('buff_t'))
-                target = token or _QUOTED_TOKEN.get(word, 'term')
+                target = token or quoted_tok.get(word, 'term')
                 if literal_quotes:
                     out.append(paint('“', token))
                 out.append(fragment(*m.span('buff_t'), target, literal_quotes))
@@ -330,7 +366,7 @@ def inline(text: str) -> str:
             else:
                 raw = m.group(0)
                 word = items.norm(raw.removeprefix('非'))
-                target = token or _TOKEN[word]
+                target = token or tok_map[word]
                 # 专名的否定前缀不属于名字，不应染成装备或 Perk 的颜色。
                 if raw.startswith('非') and target in ('exotic', 'perk', 'art-perk'):
                     out.append(paint('非', token))
@@ -374,6 +410,7 @@ def render_blocks(blocks: list, finish=lambda html: html) -> str:
 def render(cats: list[Category], md: str, digest: str = '',
            dex: 'pagedex.Index | None' = None,
            origins: 'editmap.Origins | None' = None) -> str:
+    hits.clear()
     dex = dex if dex is not None else pagedex.Index('armor-sets')
     # 页面元信息全在源稿头部，与别的资料页同一套键。
     # 改文案改 markdown，这里不留字面串。
@@ -494,7 +531,10 @@ def check(cats: list[Category], out: str) -> None:
     eq('产出里的效果块数', out.count('class="bonus"'), N_BONUSES)
 
     # 词表里挂着却一次都没命中的规则是死配置，当场报出来而不是静默留着
-    dead = [w for w, _ in GLOSSARY if w in PAGE_WORDS and not hits.get(w)]
+    state = _ensure_inline()
+    glossary: list[tuple[str, str]] = state['GLOSSARY']  # type: ignore[assignment]
+    glossary_words: list[str] = state['GLOSSARY_WORDS']  # type: ignore[assignment]
+    dead = [w for w, _ in glossary if w in PAGE_WORDS and not hits.get(w)]
     if dead:
         die('词表里这些词一次都没命中，删掉或改写：%s' % '、'.join(dead))
 
@@ -506,7 +546,7 @@ def check(cats: list[Category], out: str) -> None:
     # GUARD 那几段是故意留素的更长专名，它们裹着的短词不算漏着色
     for rx in _GUARDS:
         naked = rx.sub(items.GAP, naked)
-    left = sorted({w for w in GLOSSARY_WORDS if items.rx(w).search(naked)})
+    left = sorted({w for w in glossary_words if items.rx(w).search(naked)})
     if left:
         die('这些术语在正文里没着色：%s\n'
             '  词表由 merge() 从 items.forward_terms() 并出来；\n'
@@ -539,14 +579,54 @@ def check(cats: list[Category], out: str) -> None:
 # ── 图标 ──────────────────────────────────────────────────────────────
 
 
-def fill_icons(cats: list[Category]) -> None:
-    """英文原表没给图的那几枚，按 manifest 的效果图标补上。
+# 既有 112 枚序号图标的稳定 perk hash 映射，避免重排源稿时按位置错绑图标；
+# 新增效果按 `<perk_hash>.png` 命名与绑定。
+_LEGACY_ICON: dict[str, str] = {
+    '4287944422': '001.png', '4287944423': '002.png', '4160419914': '003.png', '4160419915': '004.png',
+    '1076851135': '005.png', '1076851134': '006.png', '1246205950': '007.png', '1246205951': '008.png',
+    '3449901215': '009.png', '3449901214': '010.png', '793561548': '011.png', '793561549': '012.png',
+    '1302582377': '013.png', '1302582376': '014.png', '4275454259': '015.png', '4275454258': '016.png',
+    '3004427454': '017.png', '3004427455': '018.png', '2140508055': '019.png', '2140508054': '020.png',
+    '2840280305': '021.png', '2840280304': '022.png', '219133236': '023.png', '219133237': '024.png',
+    '681117218': '025.png', '681117219': '026.png', '1130213040': '027.png', '1130213041': '028.png',
+    '3078673682': '029.png', '3078673683': '030.png', '1964062929': '031.png', '1964062928': '032.png',
+    '3458982982': '033.png', '3458982983': '034.png', '3916960436': '035.png', '3916960437': '036.png',
+    '2769443639': '037.png', '2769443638': '038.png', '4083289735': '039.png', '4083289734': '040.png',
+    '2433863523': '041.png', '2433863522': '042.png', '2513809221': '043.png', '2513809220': '044.png',
+    '3390457361': '045.png', '3390457360': '046.png', '4261390988': '047.png', '4261390989': '048.png',
+    '3091068916': '049.png', '3091068917': '050.png', '1025384966': '051.png', '1025384967': '052.png',
+    '3160370591': '053.png', '3160370590': '054.png', '2562518502': '055.png', '2562518503': '056.png',
+    '3157066724': '057.png', '3157066725': '058.png', '3575602896': '059.png', '3575602897': '060.png',
+    '2657416818': '061.png', '2657416819': '062.png', '3432283357': '063.png', '3432283356': '064.png',
+    '3657900811': '065.png', '3657900810': '066.png', '4110483281': '067.png', '4110483280': '068.png',
+    '2270091246': '069.png', '2270091247': '070.png', '17188252': '071.png', '17188253': '072.png',
+    '1010623577': '073.png', '1010623576': '074.png', '846599599': '075.png', '846599598': '076.png',
+    '1567556260': '077.png', '1567556261': '078.png', '3872620150': '079.png', '3872620151': '080.png',
+    '705026903': '081.png', '705026902': '082.png', '1901305283': '083.png', '1901305282': '084.png',
+    '3376007203': '085.png', '3376007202': '086.png', '2318783944': '087.png', '2318783945': '088.png',
+    '2458353887': '089.png', '2458353886': '090.png', '696050397': '091.png', '696050396': '092.png',
+    '1814176200': '093.png', '1814176201': '094.png', '2162040230': '095.png', '2162040231': '096.png',
+    '1875006806': '097.png', '1875006807': '098.png', '446332292': '099.png', '446332293': '100.png',
+    '1836665911': '101.png', '1836665910': '102.png', '3599123169': '103.png', '3599123168': '104.png',
+    '627214276': '105.png', '627214277': '106.png', '754620349': '107.png', '754620348': '108.png',
+    '109046537': '109.png', '109046536': '110.png', '4048287940': '111.png', '4048287941': '112.png',
+}
 
-    套装效果在库里是 sandboxPerk，自带一枚 96×96 的白剪影，与英文原表那批同构，
-    所以走同一套处理（只取 alpha、降到 56px、量化到 16 档），补出来的与旁边那些
-    逐像素同规格。名字照旧是文档顺序的序号，不按 hash——那一页的缓存承诺建立在
-    「改内容必然换名」上，序号命名是这一页自己的例外，见 README「部署与缓存」。
-    """
+
+def _icon_for_bonus(icon_dir: str, b: Bonus, idx: int) -> str | None:
+    """按 perk hash 查效果图标，优先 `<hash>.png`/`.webp`，回退既有映射，仅无主键时用序号。"""
+    if b.key:
+        bare = b.key.removeprefix('perk:')
+        for cand in (f'{bare}.png', f'{bare}.webp', _LEGACY_ICON.get(bare, '')):
+            if cand and os.path.exists(os.path.join(icon_dir, cand)):
+                return cand
+        return None
+    name = '%03d.png' % idx
+    return name if os.path.exists(os.path.join(icon_dir, name)) else None
+
+
+def fill_icons(cats: list[Category]) -> None:
+    """按 manifest 的效果图标补齐缺失图标，新补图标按 perk hash 命名。"""
     try:
         from PIL import Image
     except ImportError:
@@ -563,10 +643,10 @@ def fill_icons(cats: list[Category]) -> None:
             lib = by_key.get(resolve.set_key(st.name))
             for k, b in enumerate(st.bonuses):
                 idx += 1
-                name = '%03d.png' % idx
-                if os.path.exists(os.path.join(out, name)):
+                if _icon_for_bonus(out, b, idx) is not None:
                     continue
-                # 效果的图挂在它指向的那条 SandboxPerk 上，套装自己没有图。
+                bare = b.key.removeprefix('perk:') if b.key else ''
+                name = f'{bare}.png' if bare else '%03d.png' % idx
                 perks = (lib or {}).get('setPerks') or []
                 url = (resolve.icon_path(facts.ref(perks[k]['perk']))
                        if k < len(perks) else '')
@@ -584,16 +664,14 @@ def fill_icons(cats: list[Category]) -> None:
 
 
 def attach_icons(cats: list[Category]) -> None:
-    """按文档顺序把已有的 icons/NNN.png 挂回效果上。"""
+    """按 perk hash 把已有图标挂回效果上。"""
     d = os.path.join(OUT_DIR, 'icons')
     idx = 0
     for cat in cats:
         for st in cat.sets:
             for b in st.bonuses:
                 idx += 1
-                name = '%03d.png' % idx
-                if os.path.exists(os.path.join(d, name)):
-                    b.icon = name
+                b.icon = _icon_for_bonus(d, b, idx)
 
 
 # ── 入口 ──────────────────────────────────────────────────────────────
@@ -605,11 +683,12 @@ def main() -> None:
                     help='按 manifest 的效果图标补齐缺失图标')
     args = ap.parse_args()
 
-    md = open(SRC, encoding='utf-8').read()
+    with open(SRC, encoding='utf-8') as f:
+        md = f.read()
     # 源稿是主键骨架时先展开成这一页原来的形状，解析与渲染因此不必知道这件事。
     if is_skeleton(md):
-        src, order = expand(md)
-        cats = parse(src)
+        src, order, line_map = expand(md)
+        cats = parse(src, line_map)
         keyed(cats, order)
     else:
         cats = parse(md)

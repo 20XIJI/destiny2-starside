@@ -46,38 +46,72 @@ def _node_summary(code: int, out: str, err: str) -> str:
     return "node %s" % (m.group(1) if m else "OK")
 
 
+def _tool_summary(label: str, code: int) -> str:
+    return "%s %s" % (label, "OK" if code == 0 else "FAIL")
+
+
 def main() -> int:
     t0 = time.perf_counter()
     py_args = [a for a in sys.argv[1:] if a != "--"]
     full = "--all" in py_args or "--force" in py_args
-    tasks = [
+    tasks: list[tuple[str, list[str]]] = [
         ("python", [sys.executable, "tools/check_quality.py", *py_args]),
         ("node", ["node", "tools/check_quality.cjs"]),
     ]
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    if full:
+        py_files = sorted(
+            p.relative_to(ROOT).as_posix() for p in (ROOT / "tools").glob("*.py")
+        )
+        tasks.extend(
+            [
+                ("ruff", ["ruff", "check", *py_files]),
+                ("pyright", ["pyright", *py_files]),
+                (
+                    "oxlint",
+                    [
+                        "oxlint",
+                        "--type-aware",
+                        "--type-check",
+                        "--deny-warnings",
+                        "site/",
+                        "functions/",
+                        "tools/",
+                    ],
+                ),
+            ]
+        )
+    with ThreadPoolExecutor(max_workers=len(tasks)) as pool:
         results = dict((r[0], r) for r in pool.map(lambda item: _run(*item), tasks))
 
     _, py_code, py_out, py_err, _ = results["python"]
     _, nd_code, nd_out, nd_err, _ = results["node"]
     dt = time.perf_counter() - t0
-    ok = py_code == 0 and nd_code == 0
-    mode = "（全量）" if full and ok else ""
-    summary = "%s · %s%s" % (
+    order = [label for label, _ in tasks]
+    ok = all(results[label][1] == 0 for label in order)
+    parts = [
         _py_summary(py_code, py_out, py_err),
         _node_summary(nd_code, nd_out, nd_err),
-        mode,
-    )
+    ]
+    if full:
+        for label in ("ruff", "pyright", "oxlint"):
+            parts.append(_tool_summary(label, results[label][1]))
+    mode = "（全量）" if full and ok else ""
+    summary = " · ".join(parts) + mode
     print("%s %-6s %4.1fs  %s" % ("✓" if ok else "✗", "test", dt, summary), flush=True)
 
     if not ok:
-        for label, code, out, err, _ in (results["python"], results["node"]):
+        first_fail = 1
+        for label in order:
+            _, code, out, err, _ = results[label]
             if code != 0:
+                if first_fail == 1:
+                    first_fail = code
                 print("\n── %s 失败现场 ──" % label, file=sys.stderr)
                 if out.strip():
                     print(out.rstrip(), file=sys.stderr)
                 if err.strip():
                     print(err.rstrip(), file=sys.stderr)
-        return py_code or nd_code
+        return first_fail
     return 0
 
 

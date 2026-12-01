@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """实体层只读视图（Facts）、站内文本/图标读取与词条池主键解析。"""
 
+from __future__ import annotations
+
 import json
 import os
 import re
 import sys
+from typing import Any, Iterable, Sequence
 import unicodedata
 
+import io_util
 import markup
 import shell
 
@@ -46,7 +50,7 @@ CHAMP = {
 }
 
 
-def text(rec, field='name', lang=ZH):
+def text(rec: dict[str, Any] | None, field: str = 'name', lang: str = ZH) -> str:
     """一条记录的某个字段在某种语言下的文本。**全站唯一的取文入口。**
 
     事实层的语言文本全住在 `i18n` 里，形状恒为 `i18n -> <语言> -> <字段>`，
@@ -60,28 +64,23 @@ def text(rec, field='name', lang=ZH):
     return markup.strip_pua(got or '')
 
 
-def icon_path(rec):
+def icon_path(rec: dict[str, Any] | None) -> str | None:
     """一条记录的官方图路径（ICON_PREFIX 已剥）。没有图的返回 None。"""
     return (rec or {}).get('icon')
 
 
-# 汉字与拉丁／数字之间那个排版空格（design.md 三节）。数字后面跟的单位号也算在
-# 拉丁那一侧：「21% 的亢奋」在库里是「21%的亢奋」。
-SPACE = re.compile(r'(?<=[一-鿿])[  ](?=[0-9A-Za-z])'
-                   r'|(?<=[0-9A-Za-z%])[  ](?=[一-鿿])')
-SUFFIX = re.compile(r'（[^（）]*）$')
 FOLD = re.compile(r'[\s.\'"_·“”‘’]')
 
 
 VERSION_TAIL = re.compile(r'^(.+?)([^\s]{2,8})版本$')
 
 
-def norm(name):
+def norm(name: str) -> str:
     """去汉字与拉丁之间的排版空格，去站内自加的消歧括注。"""
-    return SUFFIX.sub('', SPACE.sub('', (name or '').strip())).strip()
+    return io_util.norm_text(name, fold_ascii_parens=False, strip_pct_space=True)
 
 
-def norm_keep(name):
+def norm_keep(name: str) -> str:
     """去排版空格，**留着站内自加的括注**。
 
     norm() 把括注当消歧后缀剥掉，那是为了拿名字去库里查——库里没有那个括注。
@@ -89,10 +88,12 @@ def norm_keep(name):
     建键会把「突进」与「突进（巴洛克）」两行的来源与 Perk 混成一条，其中一行拿到
     的是另一行的来源；判「括注里写的是不是另一件东西」时同理。
     """
-    return SPACE.sub('', (name or '').strip())
+    return io_util.norm_text(
+        name, fold_ascii_parens=False, strip_pct_space=True, strip_suffix=False
+    )
 
 
-def fold(name):
+def fold(name: str) -> str:
     """再狠一档：去全部标点与空白、全角转半角、统一大小写。只在前几档都落空时用。"""
     return FOLD.sub('', unicodedata.normalize('NFKC', norm(name))).upper()
 
@@ -100,37 +101,43 @@ def fold(name):
 class Facts:
     """事实表的只读视图，外加三本按名字建的索引。"""
 
-    def __init__(self, root=FACTS):
-        def read(name):
+    def __init__(self, root: str = FACTS) -> None:
+        def read(name: str) -> dict[str, Any]:
             path = os.path.join(root, name)
             if not os.path.exists(path):
                 sys.exit('事实表还没蒸馏：%s\n  先跑 python3 tools/facts.py --distill' % path)
             with open(path, encoding='utf-8') as f:
                 return json.load(f)
 
-        self.items = read('inventory-items.json')
-        self.groups = read(os.path.join('lookup', 'stat-groups.json'))
-        self.sets = read('equipable-item-sets.json')
-        self.perks = read('sandbox-perks.json')
-        self.traits = read('traits.json')
-        self.stats = read('stats.json')
-        self.plug_sets = read(os.path.join('lookup', 'plug-sets.json'))
-        self.socket_types = read(os.path.join('lookup', 'socket-types.json'))
-        with open(MINTED, encoding='utf-8') as f:
-            self.minted = json.load(f)
-        self.tables = {'inventory-items': self.items, 'sandbox-perks': self.perks,
-                       'traits': self.traits, 'stats': self.stats,
-                       'equipable-item-sets': self.sets, 'minted': self.minted}
-        self._pools = {}
-        self._weapon_pools = {}
-        self.eff_by_name = {}
+        self.items: dict[str, dict[str, Any]] = read('inventory-items.json')
+        self.groups: dict[str, dict[str, Any]] = read(os.path.join('lookup', 'stat-groups.json'))
+        self.sets: dict[str, dict[str, Any]] = read('equipable-item-sets.json')
+        self.perks: dict[str, dict[str, Any]] = read('sandbox-perks.json')
+        self.traits: dict[str, dict[str, Any]] = read('traits.json')
+        self.stats: dict[str, dict[str, Any]] = read('stats.json')
+        self.plug_sets: dict[str, dict[str, Any]] = read(os.path.join('lookup', 'plug-sets.json'))
+        self.socket_types: dict[str, dict[str, Any]] = read(os.path.join('lookup', 'socket-types.json'))
+        self.minted: dict[str, dict[str, Any]] = read('minted.json')
+        self.tables: dict[str, dict[str, dict[str, Any]]] = {
+            'inventory-items': self.items,
+            'sandbox-perks': self.perks,
+            'traits': self.traits,
+            'stats': self.stats,
+            'equipable-item-sets': self.sets,
+            'minted': self.minted,
+        }
+        self._pools: dict[str, list[dict[str, Any]]] = {}
+        self._weapon_pools: dict[tuple[str, ...], dict[str, list[str]]] = {}
+        self.eff_by_name: dict[str, list[str]] = {}
         for table, prefix in ((self.traits, 'trait:'), (self.perks, 'perk:'),
                               (self.stats, 'stat:')):
             for h, v in table.items():
                 for key in (text(v), text(v, lang=EN)):
                     if key:
                         self.eff_by_name.setdefault(norm(key), []).append(prefix + h)
-        self.by_zh, self.by_en, self.by_fold = {}, {}, {}
+        self.by_zh: dict[str, list[str]] = {}
+        self.by_en: dict[str, list[str]] = {}
+        self.by_fold: dict[str, list[str]] = {}
         for h, v in self.items.items():
             zh = text(v)
             self.by_zh.setdefault(norm(zh), []).append(h)
@@ -141,7 +148,7 @@ class Facts:
             if en:
                 self.by_fold.setdefault(fold(en), []).append(h)
 
-    def at(self, key):
+    def at(self, key: str | int) -> Any:
         """按主键取那条记录，不管它落在哪张表上。
 
         事实层的键一律是裸 hash、文件即命名空间，所以前缀只活在**站内的键**上，
@@ -155,7 +162,7 @@ class Facts:
                 return table.get(key[len(prefix):])
         return self.items.get(key) or self.minted.get(key)
 
-    def rec_id(self, key):
+    def rec_id(self, key: str | int) -> str:
         """站内的键 → `表名/裸 hash`，即库里 recs 集合那一条的 `_id`。
 
         解前缀与 at() 同一条：带前缀的落在对应那张表；裸号先查物品表，再查 minted。
@@ -167,7 +174,7 @@ class Facts:
                 return '%s/%s' % (table, key[len(prefix):])
         return '%s/%s' % ('inventory-items' if key in self.items else 'minted', key)
 
-    def ref(self, pair):
+    def ref(self, pair: Sequence[Any]) -> dict[str, Any] | None:
         """按 `[表名, 主键]` 二元组取那条记录。**跨表引用只有这一种写法。**
 
         裸 hash 不唯一：`inventory-items` 与 `sandbox-perks` 撞了 6 个号，
@@ -179,7 +186,7 @@ class Facts:
             markup.die('没有这张表：%s' % table)
         return got.get(str(key))
 
-    def source(self, h, lang=ZH):
+    def source(self, h: str | int, lang: str = ZH) -> str:
         """这件东西的来源那句话。
 
         它写在**收藏条目**上——物品自己的 displaySource 在复刻武器上一律是「随机
@@ -189,13 +196,13 @@ class Facts:
         """
         return text(self.items.get(str(h)), 'sourceString', lang)
 
-    def kind_of(self, entry):
+    def kind_of(self, entry: dict[str, Any]) -> str:
         """一个槽的类别标识，取 socket 类型白名单的首项。"""
         st = self.socket_types.get(str(entry.get('socketTypeHash')))
         wl = (st or {}).get('plugWhitelist') or []
         return wl[0].get('categoryIdentifier', '') if wl else ''
 
-    def pool(self, h):
+    def pool(self, h: str | int | None) -> list[dict[str, Any]]:
         """一把武器的栏位：`[{i, kind, type, rand, init, plugs, gear}]`，栏序即下标。
 
         **这是站内口径，不是 Bungie 事实**，所以切在这里不切在事实层：哪几栏算词条、
@@ -213,7 +220,7 @@ class Facts:
             got = self._pools[key] = self._columns(key)
         return got
 
-    def _columns(self, key):
+    def _columns(self, key: str) -> list[dict[str, Any]]:
         blk = (self.items.get(key) or {}).get('sockets') or {}
         entries = blk.get('socketEntries') or []
         out = []
@@ -245,13 +252,14 @@ class Facts:
                         plugs.append(p['plugItemHash'])
                 gear = ch == CAT_GEAR
                 if gear:
-                    plugs = self._gear_keep(kind, plugs)
-                    if not plugs:
+                    kept = self._gear_keep(kind, plugs)
+                    if not kept:
                         continue
+                    plugs = kept
                 else:
                     plugs = [x for x in plugs if not EMPTY_SLOT.match(self.name(x))]
-                col = {'i': i, 'kind': kind, 'type': e.get('socketTypeHash'),
-                       'rand': bool(e.get('randomizedPlugSetHash'))}
+                col: dict[str, Any] = {'i': i, 'kind': kind, 'type': e.get('socketTypeHash'),
+                                       'rand': bool(e.get('randomizedPlugSetHash'))}
                 if gear:
                     col['gear'] = True
                 elif e.get('singleInitialItemHash'):
@@ -262,7 +270,7 @@ class Facts:
                 out.append(col)
         return out
 
-    def _gear_keep(self, kind, plugs):
+    def _gear_keep(self, kind: str, plugs: list[Any]) -> list[Any] | None:
         """CAT_GEAR 那一类留不留，留的话留哪几个插件。None 表示整栏不要。
 
         大师工作那一栏只留「大师杰作：属性」：同池里另外 126 项是「N 阶：属性」，
@@ -274,16 +282,16 @@ class Facts:
             return [x for x in plugs if self.name(x).startswith(MASTERWORK_KEEP)]
         return [x for x in plugs if not EMPTY_SLOT.match(self.name(x))]
 
-    def name(self, h):
+    def name(self, h: str | int) -> str:
         return text(self.items.get(str(h)))
 
-    def pool_names(self, h):
+    def pool_names(self, h: str | int) -> set[str]:
         """这把武器各栏能开出的词条名。起源特性在 init 上，与池取并集。
 
         带 `gear` 的栏跳过，理由同 weapon_pool()：那几栏在同类武器上几乎一模一样，
         并进来会让复刻版本之间的重合度全部拉高，消歧就失灵了。
         """
-        out = set()
+        out: set[str] = set()
         for col in self.pool(h):
             if col.get('gear'):
                 continue
@@ -296,13 +304,13 @@ class Facts:
 
 
 
-def plugs_of(facts, keys):
+def plugs_of(facts: Facts, keys: Iterable[str | int]) -> set[str]:
     """这几件东西的插槽里挂得到的全部插件主键。
 
     初始插件、内联清单与两种插件池都算——罗马数字那一族（恐慌反应 II…V）与
     故我在的四个元素版本只在池里，光看初始插件够不着。
     """
-    out = set()
+    out: set[str] = set()
     for key in keys:
         row = facts.at(str(key)) or {}
         for e in (row.get('sockets') or {}).get('socketEntries') or ():
@@ -317,7 +325,9 @@ def plugs_of(facts, keys):
     return out
 
 
-def resolve_effect(facts, name, owner=()):
+def resolve_effect(
+    facts: Facts, name: str, owner: Iterable[str | int] = ()
+) -> str | None:
     """效果名或属性名 → traitHash / sandboxPerkHash / statHash。增幅、致盲、冻结
     这一类不在物品表里，主键在 DestinyTraitDefinition 与 DestinySandboxPerkDefinition
     上；充能效率、防御抗性这一类在 DestinyStatDefinition 上。
@@ -341,10 +351,10 @@ def resolve_effect(facts, name, owner=()):
 
 
 
-_SHARED = None
+_SHARED: tuple[Facts, dict[str, Any]] | None = None
 
 
-def shared():
+def shared() -> tuple[Facts, dict[str, Any]]:
     """事实层只读一次，避免一轮构建重复读 12 MB JSON。"""
     global _SHARED
     if _SHARED is None:
@@ -411,7 +421,7 @@ ROMAN_TAIL = re.compile(r'^[IVX]+$')
 SLASH = re.compile(r'[／/]')
 
 
-def weapon_pool(facts, keys):
+def weapon_pool(facts: Facts, keys: Iterable[str | int]) -> dict[str, list[str]]:
     """这一行那件东西各栏能开出的词条：归一化名 → hash 列表。起源写在 init 上。
 
     带 `gear` 的栏跳过。那是可选模组与大师工作——随时能换的东西，不是掉落时开出来
@@ -423,7 +433,8 @@ def weapon_pool(facts, keys):
     memo = tuple(str(k) for k in keys)
     if memo in facts._weapon_pools:
         return facts._weapon_pools[memo]
-    out = facts._weapon_pools[memo] = {}
+    out: dict[str, list[str]] = {}
+    facts._weapon_pools[memo] = out
     for key in keys:
         for col in facts.pool(key):
             if col.get('gear'):
@@ -441,7 +452,9 @@ def weapon_pool(facts, keys):
     return out
 
 
-def perk_key(facts, keys, name):
+def perk_key(
+    facts: Facts, keys: Iterable[str | int], name: str | None
+) -> list[str] | None:
     """异域 PERK 那一格里的一个名字 → 主键列表。
 
     三种返回分得清清楚楚，别让「不是实体」与「没查到」共用一个空列表：
@@ -460,13 +473,18 @@ def perk_key(facts, keys, name):
         return None
     name = PERK_ALIAS_KEYS.get(name, (name,))[0]
     pool_names = weapon_pool(facts, keys)
-    got = []
+    got: list[str] = []
     for part in [x.strip() for x in SLASH.split(name) if x.strip()]:
         got += _perk_one(facts, pool_names, part, keys)
     return got
 
 
-def _perk_one(facts, pool_names, name, owner=()):
+def _perk_one(
+    facts: Facts,
+    pool_names: dict[str, list[str]],
+    name: str,
+    owner: Iterable[str | int] = (),
+) -> list[str]:
     if name in pool_names:
         return pool_names[name]
     span = ROMAN_SPAN.match(name)
@@ -493,13 +511,13 @@ def _perk_one(facts, pool_names, name, owner=()):
 SET_TAIL = re.compile(r'(套装|\s+Set)$')
 
 
-def set_key(name):
+def set_key(name: str) -> str:
     """套装名的比对形态。库里有 5 套带「套装」后缀（Wayward Psyche Set），
     站内不带；后缀不携带信息，两边都去掉再比。"""
     return SET_TAIL.sub('', norm(name)).strip()
 
 
-def set_of(name):
+def set_of(name: str) -> str:
     """套装名 → set:<hash>。套装不在物品表里，在 DestinyEquipableItemSetDefinition
     上，所以自己查一次，不走 candidates()——那一条查的是物品。"""
     want = set_key(name)

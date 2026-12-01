@@ -411,7 +411,7 @@ Chrome 里就没来），来不了就每截一次多攒一个浮层，各攥着�
 `builds/new/` 是给推荐人填的公开页：选完直接生成标准源稿，复制发过来即可挂站。页头右端提供统一「导入」按钮（`#open-import`）与原生 `<dialog id="imp-dlg">`，自动识别本站配装文本、`dim.gg` 分享短链及 `loadout=` 导出 URL/JSON（`vocab.js` 附带 `dim` 反查表补齐子职业/神器/技能插件 hash）；从 DIM 导入后传说武器 Perk 留空并提示手动补充。
 `builds/new/set/` 是它的合集版。
 
-两页共用同一份 `form.js`，模式由 `#sheet` 上的 `data-set` 声明，与 `app.js` 从
+两页共用同一份手写的 `builds/new/form.js`（Node 可直接 `require` 其导出规则与 DIM 导入纯函数，浏览器保持单请求与 `file://` 可用），模式由 `#sheet` 上的 `data-set` 声明，与 `app.js` 从
 `.toolbar` 的 `data-*` 读配置同一条约定；中间那块空槽版面逐字相同（`new_blocks()`），
 合集那一页多出来的只有页顶那一层合集头部与左边那列目录。`pen` 是「一套配装」那一层的
 范围：合集页顶另有一层输入位，`resetAll()` 与 `val()` 不能把它们一起清掉；单套页

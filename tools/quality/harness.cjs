@@ -93,7 +93,7 @@ function harness(seed = {}, hooks = {}) {
         assert.equal(tx, null)
         calls.push({ op: 'queryRemove', name, query })
         let deleted = 0
-        for (const [id, row] of [...state[name].entries()]) {
+        for (const [id, row] of Array.from(state[name].entries())) {
           if (matches(row, query)) { state[name].delete(id); deleted++ }
         }
         return { deleted }
@@ -204,11 +204,12 @@ function harness(seed = {}, hooks = {}) {
       // 源稿方言、配装源稿形状与永恒之诗抓取模块与线上是同一个文件，不在这里另造替身。
       if (name === './dialect.js') return require(path.join(root, 'functions/api/dialect.js'))
       if (name === './source.js') return require(path.join(root, 'functions/api/source.js'))
-      if (name === './eververse.js' || name === './xur.js') {
+      if (name === './eververse.js' || name === './xur.js' || name === './shop-common.js' || /^\.\/routes\/[\w-]+\.js$/.test(name)) {
         const modPath = path.join(root, 'functions/api', name.slice(2))
         const modCode = fs.readFileSync(modPath, 'utf8')
         const modBox = {
-          module: { exports: {} }, exports: {}, require: sandbox.require,
+          module: { exports: {} }, exports: {}, Buffer, setTimeout, clearTimeout,
+          require: (n) => sandbox.require(n),
           fetch: (...a) => sandbox.fetch(...a), process: sandbox.process, console, __dirname: path.join(root, 'functions/api')
         }
         vm.runInNewContext(modCode, modBox, { filename: 'functions/api/' + name.slice(2) })

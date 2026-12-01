@@ -236,7 +236,8 @@
     'stale operation': '操作序号已过期，请刷新',
     'bad lv': '级别不合法',
     'bad uid': 'UID 不能为空',
-    'missing BUNGIE_API_KEY': '未配置 Bungie API 密钥'
+    'missing BUNGIE_API_KEY': '未配置 Bungie API 密钥',
+    'server error': '服务端异常，请稍后重试'
   }
 
   /* 令牌那一档不只是换句话：call() 已经拿 refresh 换过一张再打仍被拒，说明是
@@ -266,7 +267,7 @@
     try {
       var md = w.starsideForm.read()
       return /^#\s+\S/.test(md) ? md : null
-    } catch (e) { return null }
+    } catch { return null }
   }
 
   // 灌一份进去，返回「没人动过」的基线。抛出去由调用方接：两边报错的落点不同。
@@ -306,9 +307,17 @@
         : (typeof Buffer !== 'undefined' ? Buffer.from(b64, 'base64').toString('utf8') : '')
       var payload = JSON.parse(json)
       return typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now() + 60e3
-    } catch (_) {
+    } catch {
       return false
     }
+  }
+
+  function parseJson (r) {
+    return r.json().then(function (j) {
+      return { ok: r.ok, status: r.status, j: j }
+    }, function () {
+      return { ok: r.ok, status: r.status, j: null }
+    })
   }
 
   function auth (path, body) {
@@ -316,15 +325,14 @@
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body)
-    }).then(function (r) {
-      return r.json().then(function (j) {
-        if (!r.ok) {
-          var e = new Error(j.error_description || j.error || ('HTTP ' + r.status))
-          e.denied = authDenied(r.status)
-          throw e
-        }
-        return j
-      })
+    }).then(parseJson).then(function (x) {
+      if (!x.ok) {
+        var e = new Error((x.j && (x.j.error_description || x.j.error)) || ('HTTP ' + x.status))
+        e.denied = authDenied(x.status)
+        throw e
+      }
+      if (!x.j) throw new Error('HTTP ' + x.status)
+      return x.j
     })
   }
 
@@ -351,11 +359,13 @@
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: 'Bearer ' + t },
       body: JSON.stringify(Object.assign({ a: a }, body || {}))
-    }).then(function (r) { return r.json() }).then(function (j) {
+    }).then(parseJson).then(function (x) {
+      var j = x.j
       if (j && j.error === 'forbidden' && !retry) {
         return refresh().then(function () { return call(a, body, 1) })
       }
       if (j && j.error) throw new Error(j.error)
+      if (!x.ok || !j) throw new Error('HTTP ' + x.status)
       return j
     })
   }

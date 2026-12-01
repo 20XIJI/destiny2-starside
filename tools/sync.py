@@ -51,6 +51,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import facts
+import io_util
 import migrate
 import shell
 
@@ -197,8 +198,9 @@ def _drop_remote(doc_id):
 
 def baseline(save=None):
     if save is not None:
-        with open(BASE, 'w', encoding='utf-8') as f:
-            json.dump(save, f, ensure_ascii=False, indent=0, sort_keys=True)
+        io_util.atomic_write(
+            BASE, json.dumps(save, ensure_ascii=False, indent=0, sort_keys=True)
+        )
         return save
     if os.path.exists(BASE):
         with open(BASE, encoding='utf-8') as f:
@@ -208,14 +210,16 @@ def baseline(save=None):
 
 def put(path, md):
     """CRLF→LF，补上末尾换行。"""
+    parent = os.path.dirname(os.path.abspath(path))
+    if not os.path.isdir(parent):
+        raise RuntimeError(
+            '落盘失败 %s：父目录不存在：%s；先创建该目录，再重跑原命令'
+            % (os.path.abspath(path), parent)
+        )
     try:
-        with open(path, 'w', encoding='utf-8', newline='') as f:
-            f.write(md.replace('\r\n', '\n').rstrip('\n') + '\n')
+        io_util.atomic_write(path, md.replace('\r\n', '\n').rstrip('\n') + '\n')
     except OSError as e:
-        parent = os.path.dirname(os.path.abspath(path))
-        reason = ('父目录不存在：%s；先创建该目录，再重跑原命令' % parent
-                  if not os.path.isdir(parent) else str(e))
-        raise RuntimeError('落盘失败 %s：%s' % (os.path.abspath(path), reason)) from None
+        raise RuntimeError('落盘失败 %s：%s' % (os.path.abspath(path), e)) from None
 
 
 def send(doc_id, md, base_hash=None):
@@ -305,7 +309,7 @@ def recs_in_db(heads=False):
         skip += len(rows)
 
 
-def rsend(items):
+def rsend(items, on_batch=None):
     """[(_id, 规范文本)] 或 [(_id, 规范文本, base_hash)] → 按批推上去。云函数写 landed 与 hash。"""
     batch, size = [], 0
     for row in items + [(None, '')]:
@@ -314,13 +318,15 @@ def rsend(items):
         if batch and (rid is None or len(batch) >= REC_BATCH or size + n > REC_BYTES):
             body = json.dumps(batch, ensure_ascii=False).encode()
             api('rpush', gz=base64.b64encode(gzip.compress(body, 9)).decode())
+            if on_batch is not None:
+                on_batch(batch)
             batch, size = [], 0
         if rid is not None:
             batch.append(list(row))
             size += n
 
 
-def rfetch(items):
+def rfetch(items, on_table=None):
     """[(_id, 规范文本)] → 写回 data/ 的那几张表，一张表只落一次盘。"""
     by_table = {}
     for rid, text in items:
@@ -334,6 +340,8 @@ def rfetch(items):
                 raise RuntimeError('%s/%s 在盘上的表里没有这条记录，写不回去' % (table, key))
             facts.put_site_text(table, rows[key], json.loads(text))
         facts.dump(facts.table_file(table), rows)
+        if on_table is not None:
+            on_table(['%s/%s' % (table, key) for key, _ in got])
 
 
 def rlanded(items):
@@ -386,12 +394,26 @@ def sync_recs(base):
 
 
 def _recs_commit(disk, hashes, bodies, landed, base, push, pull, drop, stuck, done):
+    def commit_ids(rids):
+        for rid in rids:
+            dh = done.get(rid)
+            if dh is None:
+                base.pop(rid, None)
+            else:
+                base[rid] = dh
+        baseline(base)
+
     if pull:
-        rfetch(pull)
+        rfetch(pull, on_table=commit_ids)
     if push:
-        rsend([(rid, text, hashes.get(rid, '')) for rid, text in push])
+        rsend(
+            [(rid, text, hashes.get(rid, '')) for rid, text in push],
+            on_batch=lambda batch: commit_ids([row[0] for row in batch]),
+        )
     for i in range(0, len(drop), 500):
-        api('rdrop', items=[[rid, hashes[rid]] for rid in drop[i:i + 500]])
+        chunk = drop[i:i + 500]
+        api('rdrop', items=[[rid, hashes[rid]] for rid in chunk])
+        commit_ids(chunk)
     # 推上去那一路云函数写过 landed；拉下来的与库里还没有这个值的在这里补。
     # **稳态下全部相等，一次调用都不发。**
     pushed = {rid for rid, _ in push}

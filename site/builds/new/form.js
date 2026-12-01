@@ -1,3 +1,266 @@
+/* DIM 反向导入纯引擎：解析 dim.gg / DIM Loadout URL / JSON 并转换为本站配装源稿 Markdown。 */
+(function (root) {
+  'use strict';
+
+  var MARK = '#';
+  var DIM_SHARE_RE = /^(?:(?:https?:\/\/)?dim\.gg\/)?([a-z0-9]{7,})(?:\/.*)?$/i;
+  var DIM_CLASS = { 0: '泰坦', 1: '猎人', 2: '术士' };
+  var DIM_ARMOR_SLOTS = ['头盔', '护臂', '胸甲', '腿部', '职业物品'];
+  var DIM_SKILL_SLOTS = ['超能', '手雷', '近战', '移动', '职业技能', '星相', '碎片'];
+  var DIM_KIND_TO_SLOT = {
+    '超能技能': '超能', '手雷技能': '手雷', '近战技能': '近战',
+    '位移技能': '移动', '职业技能': '职业技能', '星相': '星相', '碎片': '碎片'
+  };
+
+  function bareKind(kind, sep) {
+    return String(kind || '').split(sep || '\u00b7')[0].trim();
+  }
+
+  function dimSkillSlot(row, fallback, sep) {
+    var k = bareKind(row[1], sep);
+    if (DIM_KIND_TO_SLOT[k]) return DIM_KIND_TO_SLOT[k];
+    if (row[2] === 'elements/class-abilities') return '职业技能';
+    if (row[2] === 'elements/prismatic' && (k === '猎人' || k === '泰坦' || k === '术士')) return '星相';
+    return fallback;
+  }
+
+  function parseDimInput(raw) {
+    var text = (raw || '').trim();
+    if (!text) return null;
+    var m = text.match(DIM_SHARE_RE);
+    if (m) return { kind: 'share', id: m[1] };
+    if (/^https?:\/\//i.test(text)) {
+      try {
+        var u = new URL(text);
+        var rawJson = u.searchParams.get('loadout');
+        if (rawJson) {
+          var parsed = JSON.parse(rawJson);
+          if (parsed && typeof parsed === 'object') return { kind: 'json', loadout: parsed };
+        }
+      } catch (e) {
+        return { kind: 'error', message: 'DIM 链接里的配装 JSON 解析失败：' + e.message };
+      }
+      if (/destinyitemmanager\.com/i.test(text)) {
+        return { kind: 'error', message: '未在 DIM 链接中找到 loadout 参数' };
+      }
+    }
+    if (text[0] === '{') {
+      try {
+        var obj = JSON.parse(text);
+        if (obj && typeof obj === 'object' && Array.isArray(obj.equipped)) {
+          return { kind: 'json', loadout: obj };
+        }
+      } catch (e) {
+        return { kind: 'error', message: 'JSON 格式有误：' + e.message };
+      }
+    }
+    return null;
+  }
+
+  function dimToMd(loadout, V) {
+    if (!loadout || typeof loadout !== 'object' || !Array.isArray(loadout.equipped)) {
+      throw new Error('不是有效的 DIM 配装数据');
+    }
+    if (!V || typeof V !== 'object') {
+      throw new Error('缺少配装词表 V');
+    }
+    var sep = V.sep;
+    var D = V.dim || { sub: {}, art: {}, plug: {} };
+    var skip = [];
+    var byKey = function (slot, key) {
+      var list = V.lists[V.slots[slot]] || [];
+      return list.filter(function (r) { return r[7] === String(key); });
+    };
+    var pickKey = function (slot, key, kind) {
+      var hits = byKey(slot, key);
+      if (kind) {
+        var narrow = hits.filter(function (r) { return bareKind(r[1], sep) === kind; });
+        if (narrow.length) hits = narrow;
+      }
+      return hits[0] || null;
+    };
+    var stamp = function (r) { return r[7] ? r[0] + MARK + r[7] : r[0]; };
+
+    var cls = DIM_CLASS[loadout.classType] || '';
+    var branch = '';
+    var skills = {};
+    DIM_SKILL_SLOTS.forEach(function (s) { skills[s] = []; });
+    var artName = '';
+    var artMods = [];
+    var exGuns = [];
+    var legGuns = [];
+    var exArmor = null;
+    var spirits = [];
+    var sets = [];
+    var armorMods = {};
+    DIM_ARMOR_SLOTS.forEach(function (p) { armorMods[p] = []; });
+
+    var resolvePlug = function (slotCandidates, hash) {
+      var sh = String(hash);
+      for (var i = 0; i < slotCandidates.length; i++) {
+        var hit = pickKey(slotCandidates[i], sh);
+        if (hit) {
+          return { slot: dimSkillSlot(hit, slotCandidates[i], sep), row: hit };
+        }
+      }
+      var name = D.plug && D.plug[sh];
+      if (!name) return null;
+      for (var j = 0; j < slotCandidates.length; j++) {
+        var list = V.lists[V.slots[slotCandidates[j]]] || [];
+        var byName = list.filter(function (r) { return r[0] === name; });
+        if (byName.length) {
+          return { slot: dimSkillSlot(byName[0], slotCandidates[j], sep), row: byName[0] };
+        }
+      }
+      return null;
+    };
+
+    var allItems = (loadout.equipped || []).concat(loadout.unequipped || []);
+    allItems.forEach(function (it) {
+      if (!it || it.hash == null) return;
+      var sh = String(it.hash);
+      if (D.sub && D.sub[sh]) {
+        cls = D.sub[sh][0];
+        branch = D.sub[sh][1];
+        if (it.socketOverrides) {
+          Object.keys(it.socketOverrides).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (idx) {
+            var ph = it.socketOverrides[idx];
+            var hit = resolvePlug(DIM_SKILL_SLOTS, ph);
+            if (hit && skills[hit.slot]) {
+              skills[hit.slot].push(stamp(hit.row));
+            } else {
+              skip.push('技能 #' + ph);
+            }
+          });
+        }
+        return;
+      }
+      if (D.art && D.art[sh]) {
+        artName = D.art[sh];
+        if (it.socketOverrides) {
+          Object.keys(it.socketOverrides).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (idx) {
+            var ph = it.socketOverrides[idx];
+            var hit = pickKey('神器', ph, artName);
+            if (!hit && D.plug && D.plug[String(ph)]) {
+              var list = V.lists[V.slots['神器']] || [];
+              hit = list.filter(function (r) { return r[0] === D.plug[String(ph)] && bareKind(r[1], sep) === artName; })[0]
+                || list.filter(function (r) { return r[0] === D.plug[String(ph)]; })[0];
+            }
+            if (hit) artMods.push(stamp(hit));
+            else skip.push('神器模组 #' + ph);
+          });
+        }
+        return;
+      }
+      var exW = pickKey('异域武器', sh);
+      if (exW) { exGuns.push(stamp(exW)); return; }
+      var legW = pickKey('传说武器', sh);
+      if (legW) { legGuns.push(stamp(legW)); return; }
+      var exA = pickKey('异域护甲', sh);
+      if (exA) { exArmor = stamp(exA); return; }
+    });
+
+    var params = loadout.parameters || {};
+    if (!exArmor && params.exoticArmorHash) {
+      var exP = pickKey('异域护甲', params.exoticArmorHash);
+      if (exP) exArmor = stamp(exP);
+    }
+    if (Array.isArray(params.perks)) {
+      params.perks.forEach(function (ph) {
+        var sp = pickKey('异域护甲', ph);
+        if (sp) spirits.push(stamp(sp));
+        else skip.push('词条 #' + ph);
+      });
+    }
+    if (params.setBonuses && typeof params.setBonuses === 'object') {
+      Object.keys(params.setBonuses).forEach(function (sh) {
+        var n = params.setBonuses[sh];
+        if (!n) return;
+        var hit = pickKey('套装', 'set:' + sh);
+        if (hit) {
+          sets.push(stamp(hit) + ' ' + n + ' 件');
+          if (n >= 4) sets.push(stamp(hit) + ' 2 件');
+        } else {
+          skip.push('套装 #' + sh);
+        }
+      });
+    } else if (D.piece) {
+      var counts = {};
+      (loadout.equipped || []).forEach(function (it) {
+        var sh = it && D.piece[String(it.hash)];
+        if (sh) counts[sh] = (counts[sh] || 0) + 1;
+      });
+      Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).forEach(function (sh) {
+        var n = counts[sh] >= 4 ? 4 : (counts[sh] >= 2 ? 2 : 0);
+        if (!n) return;
+        var hit = pickKey('套装', 'set:' + sh);
+        if (hit) {
+          sets.push(stamp(hit) + ' ' + n + ' 件');
+          if (n >= 4) sets.push(stamp(hit) + ' 2 件');
+        }
+      });
+    }
+    if (Array.isArray(params.mods)) {
+      params.mods.forEach(function (mh) {
+        var hit = pickKey('护甲模组', mh);
+        var part = hit && bareKind(hit[1], sep);
+        if (hit && armorMods[part] && armorMods[part].length < 3) {
+          armorMods[part].push(stamp(hit));
+        } else if (hit && armorMods[part]) {
+          skip.push(part + '模组：' + hit[0] + '（超出 3 格上限）');
+        } else {
+          skip.push('护甲模组 #' + mh);
+        }
+      });
+    }
+
+    var lines = ['# ' + (loadout.name || '').trim()];
+    if (branch) lines.push('分支：' + branch);
+    lines.push('', '## 职业');
+    if (cls) lines.push('职业：' + cls);
+    lines.push('超能：' + skills['超能'].join('、'));
+    if (skills['手雷'].length) lines.push('手雷：' + skills['手雷'].join('、'));
+    if (skills['近战'].length) lines.push('近战：' + skills['近战'].join('、'));
+    if (skills['移动'].length) lines.push('移动：' + skills['移动'].join('、'));
+    if (skills['职业技能'].length) lines.push('职业技能：' + skills['职业技能'].join('、'));
+    lines.push('星相：' + skills['星相'].join('、'));
+    lines.push('碎片：' + skills['碎片'].join('、'));
+
+    lines.push('', '## 武器');
+    if (exGuns.length) lines.push('异域武器：' + exGuns[0]);
+    legGuns.forEach(function (g) { lines.push('传说武器：' + g); });
+
+    lines.push('', '## 护甲');
+    var armorLine = [];
+    if (exArmor) armorLine.push(exArmor);
+    spirits.forEach(function (s) { armorLine.push(s); });
+    if (armorLine.length) lines.push('异域护甲：' + armorLine.join('、'));
+    if (sets.length) lines.push('套装：' + sets.join(' × '));
+    DIM_ARMOR_SLOTS.forEach(function (p) {
+      if (armorMods[p].length) lines.push(p + '：' + armorMods[p].join('、'));
+    });
+
+    if (artName) {
+      lines.push('', '## 神器', '神器：' + artName);
+      if (artMods.length) lines.push('模组：' + artMods.join('、'));
+    }
+    return { md: lines.join('\n'), skip: skip, hasLegGuns: legGuns.length > 0 };
+  }
+
+  var api = {
+    DIM_SHARE_RE: DIM_SHARE_RE,
+    DIM_CLASS: DIM_CLASS,
+    DIM_ARMOR_SLOTS: DIM_ARMOR_SLOTS,
+    DIM_SKILL_SLOTS: DIM_SKILL_SLOTS,
+    DIM_KIND_TO_SLOT: DIM_KIND_TO_SLOT,
+    dimSkillSlot: dimSkillSlot,
+    parseDimInput: parseDimInput,
+    dimToMd: dimToMd,
+  };
+  if (root) {
+    root.__starsideDimImport = api;
+  }
+}(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null)));
 /* 配装填表页。
 
    页面是**与详情页同构的空槽版面**：骨架由 tools/convert-build.py 的 render_new()
@@ -187,11 +450,23 @@
     });
   }
 
+  var dimImport = (typeof globalThis !== 'undefined' && globalThis.__starsideDimImport)
+    || (typeof window !== 'undefined' && window.__starsideDimImport)
+    || null;
+
   // 页面那一半到此为止。**Node 里只导出规则，不接线**——下面整页都要 DOM。
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       tidy: tidy, unmark: unmark, remark: remark, shiftSpans: shiftSpans, copyTitle: copyTitle,
-      syncPreviewRoot: syncPreviewRoot, PREVIEW_SLOT_SEL: PREVIEW_SLOT_SEL
+      syncPreviewRoot: syncPreviewRoot, PREVIEW_SLOT_SEL: PREVIEW_SLOT_SEL,
+      DIM_SHARE_RE: dimImport.DIM_SHARE_RE,
+      DIM_CLASS: dimImport.DIM_CLASS,
+      DIM_ARMOR_SLOTS: dimImport.DIM_ARMOR_SLOTS,
+      DIM_SKILL_SLOTS: dimImport.DIM_SKILL_SLOTS,
+      DIM_KIND_TO_SLOT: dimImport.DIM_KIND_TO_SLOT,
+      dimSkillSlot: dimImport.dimSkillSlot,
+      parseDimInput: dimImport.parseDimInput,
+      dimToMd: dimImport.dimToMd
     };
   }
   if (typeof document === 'undefined') return;
@@ -370,52 +645,35 @@
   });
 
   var picker = null;
-  var pyState = 0;
-  var pyWait = [];
-  function ensurePinyin(cb) {
+  var bootLoading = null;
+  function loadPinyin(cb) {
     if (window.starsidePy) return;
-    if (cb && pyWait.indexOf(cb) < 0) pyWait.push(cb);
-    if (pyState) return;
-    pyState = 1;
-    var l = document.querySelector('link[href$="assets/site.css"]');
-    function assetUrl(rel) {
-      return l ? l.href.replace('assets/site.css', rel) : '../../' + rel;
-    }
-    var useGz = typeof location !== 'undefined' && location.protocol !== 'file:'
-      && typeof DecompressionStream === 'function' && typeof fetch === 'function';
-    function done() {
-      pyState = 2;
-      var q = pyWait.splice(0);
-      q.forEach(function (fn) { fn(); });
-    }
-    function fail(err) {
-      pyState = 0;
-      pyWait.length = 0;
-      if (err) console.error('拼音词典载入失败', err);
-    }
-    function loadMatch() {
-      var s = document.createElement('script');
-      s.src = assetUrl(useGz ? 'assets/pinyin-match.js' : 'assets/pinyin.js');
-      s.onload = function () {
-        if (window.starsidePy) { done(); return; }
-        if (window.starsidePyReady && typeof window.starsidePyReady.then === 'function') {
-          window.starsidePyReady.then(done, fail);
-          return;
-        }
-        fail(new Error('starsidePy 未初始化'));
-      };
-      s.onerror = function () { fail(new Error('载入失败：' + s.src)); };
-      document.head.appendChild(s);
-    }
-    if (useGz && !(window.starsideBoot && typeof window.starsideBoot.load === 'function')) {
-      var b = document.createElement('script');
-      b.src = assetUrl('assets/boot.js');
-      b.onload = loadMatch;
-      b.onerror = function () { fail(new Error('载入失败：' + b.src)); };
-      document.head.appendChild(b);
+    if (window.starsideBoot && typeof window.starsideBoot.ensurePinyin === 'function') {
+      window.starsideBoot.ensurePinyin(cb);
       return;
     }
-    loadMatch();
+    var l = document.querySelector('link[href$="assets/site.css"]');
+    var bootUrl = l ? l.href.replace('assets/site.css', 'assets/boot.js') : UP + 'assets/boot.js';
+    if (!bootLoading) {
+      bootLoading = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = bootUrl;
+        s.onload = resolve;
+        s.onerror = function () {
+          if (s.parentNode) s.parentNode.removeChild(s);
+          bootLoading = null;
+          reject(new Error('载入失败：' + bootUrl));
+        };
+        document.head.appendChild(s);
+      });
+    }
+    bootLoading.then(function () {
+      if (window.starsideBoot && typeof window.starsideBoot.ensurePinyin === 'function') {
+        window.starsideBoot.ensurePinyin(cb);
+      }
+    }).catch(function (err) {
+      console.error('拼音引导器载入失败', err);
+    });
   }
 
   var ELEM_CN = { arc: '电弧', solar: '烈日', void: '虚空',
@@ -440,7 +698,11 @@
     var m = /^elements\/([a-z]+)$/.exec(row[2] || '');
     return m && ELEM_CN[m[1]] ? ELEM_CN[m[1]] : bare(row[1]);
   }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
 
   /* 主键跟在名字后面，用这个字符分开。与 tools/migrate.py 的 MARK 同一个。 */
   var MARK = '#';
@@ -768,7 +1030,7 @@
     btn.row = row || null;
     if (!row) {
       btn.classList.add('empty');
-      btn.innerHTML = '<span class="nm">' + (btn.dataset.label || '+') + '</span>';
+      btn.innerHTML = '<span class="nm">' + esc(btn.dataset.label || '+') + '</span>';
     } else {
       btn.classList.remove('empty');
       btn.innerHTML = body(row, btn.dataset.slot, iconSize(btn));
@@ -853,8 +1115,8 @@
     grid.className = 'picker-grid';
 
     function onPyReady() { if (find.value) draw(find.value); }
-    find.addEventListener('focus', function () { if (!window.starsidePy) ensurePinyin(onPyReady); });
-    find.addEventListener('input', function () { if (!window.starsidePy) ensurePinyin(onPyReady); });
+    find.addEventListener('focus', function () { if (!window.starsidePy) loadPinyin(onPyReady); });
+    find.addEventListener('input', function () { if (!window.starsidePy) loadPinyin(onPyReady); });
 
     // 按空格分词后取 AND，与 app.js 的 matches() 同一条规则：输「电弧 虹吸」要
     // 命中「电弧虹吸」。这一页不引 app.js——它 66% 的分支（折线图、全站搜索、
@@ -1558,10 +1820,14 @@
       }
     }
 
+    var statCells = Object.create(null);
+    [].forEach.call(pen.querySelectorAll('.stat[data-stat]'), function (el) {
+      if (el.dataset.stat) statCells[el.dataset.stat] = el;
+    });
     one('六维').split('｜').map(function (x) { return x.trim(); }).filter(Boolean)
       .forEach(function (seg) {
         var m = /^(\S+)\s*(.*)$/.exec(seg);
-        var cell = m && pen.querySelector('.stat[data-stat="' + m[1] + '"]');
+        var cell = m && Object.prototype.hasOwnProperty.call(statCells, m[1]) ? statCells[m[1]] : null;
         if (!cell) { skip.push('六维：' + seg); return; }
         var v = (m[2] || '~').trim(), hit;
         if (v === '~' || v === '') cell.dataset.mode = '~';
@@ -2103,7 +2369,7 @@
 
   function focusMissing(lack) {
     if (sheet.classList.contains('preview')) preview.click();
-    var item = lack.filter(function (x) { return !/^两套填齐的配装/.test(x); })[0] || lack[0];
+    var item = lack.filter(function (x) { return !x.startsWith('两套填齐的配装'); })[0] || lack[0];
     var m = /^第 (\d+) 套的(.+)$/.exec(item);
     if (m) {
       var idx = Number(m[1]) - 1;
@@ -2121,7 +2387,7 @@
       属性: '[data-slot="元素"]',
       核心: '#f-core-art',
     };
-    var sel = /^两套填齐的配装/.test(item) ? '[data-set-add]' : map[item];
+    var sel = item.startsWith('两套填齐的配装') ? '[data-set-add]' : map[item];
     var el = sel && document.querySelector(sel);
     if (!el) return;
     if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -2188,235 +2454,13 @@
   });
 
   /* ── DIM 反向导入 ──────────────────────────────────────────────────────── */
-  var DIM_SHARE_RE = /^(?:(?:https?:\/\/)?dim\.gg\/)?([a-z0-9]{7,})(?:\/.*)?$/i;
-  var DIM_CLASS = { 0: '泰坦', 1: '猎人', 2: '术士' };
-  var DIM_ARMOR_SLOTS = ['头盔', '护臂', '胸甲', '腿部', '职业物品'];
-  var DIM_SKILL_SLOTS = ['超能', '手雷', '近战', '移动', '职业技能', '星相', '碎片'];
-  var DIM_KIND_TO_SLOT = {
-    '超能技能': '超能', '手雷技能': '手雷', '近战技能': '近战',
-    '位移技能': '移动', '职业技能': '职业技能', '星相': '星相', '碎片': '碎片'
-  };
-  function dimSkillSlot(row, fallback) {
-    var k = bare(row[1]);
-    if (DIM_KIND_TO_SLOT[k]) return DIM_KIND_TO_SLOT[k];
-    if (row[2] === 'elements/class-abilities') return '职业技能';
-    if (row[2] === 'elements/prismatic' && (k === '猎人' || k === '泰坦' || k === '术士')) return '星相';
-    return fallback;
-  }
-
   function parseDimInput(raw) {
-    var text = (raw || '').trim();
-    if (!text) return null;
-    var m = text.match(DIM_SHARE_RE);
-    if (m) return { kind: 'share', id: m[1] };
-    if (/^https?:\/\//i.test(text)) {
-      try {
-        var u = new URL(text);
-        var rawJson = u.searchParams.get('loadout');
-        if (rawJson) {
-          var parsed = JSON.parse(rawJson);
-          if (parsed && typeof parsed === 'object') return { kind: 'json', loadout: parsed };
-        }
-      } catch (e) {
-        return { kind: 'error', message: 'DIM 链接里的配装 JSON 解析失败：' + e.message };
-      }
-      if (/destinyitemmanager\.com/i.test(text)) {
-        return { kind: 'error', message: '未在 DIM 链接中找到 loadout 参数' };
-      }
-    }
-    if (text[0] === '{') {
-      try {
-        var obj = JSON.parse(text);
-        if (obj && typeof obj === 'object' && Array.isArray(obj.equipped)) {
-          return { kind: 'json', loadout: obj };
-        }
-      } catch (e) {
-        return { kind: 'error', message: 'JSON 格式有误：' + e.message };
-      }
-    }
-    return null;
+    if (!dimImport) throw new Error('缺少 DIM 导入模块');
+    return dimImport.parseDimInput(raw);
   }
-
   function dimToMd(loadout) {
-    if (!loadout || typeof loadout !== 'object' || !Array.isArray(loadout.equipped)) {
-      throw new Error('不是有效的 DIM 配装数据');
-    }
-    var D = V.dim || { sub: {}, art: {}, plug: {} };
-    var skip = [];
-    var byKey = function (slot, key) {
-      var list = V.lists[V.slots[slot]] || [];
-      return list.filter(function (r) { return r[7] === String(key); });
-    };
-    var pickKey = function (slot, key, kind) {
-      var hits = byKey(slot, key);
-      if (kind) {
-        var narrow = hits.filter(function (r) { return bare(r[1]) === kind; });
-        if (narrow.length) hits = narrow;
-      }
-      return hits[0] || null;
-    };
-    var stamp = function (r) { return r[7] ? r[0] + MARK + r[7] : r[0]; };
-
-    var cls = DIM_CLASS[loadout.classType] || '';
-    var branch = '';
-    var skills = {};
-    DIM_SKILL_SLOTS.forEach(function (s) { skills[s] = []; });
-    var artName = '';
-    var artMods = [];
-    var exGuns = [];
-    var legGuns = [];
-    var exArmor = null;
-    var spirits = [];
-    var sets = [];
-    var armorMods = {};
-    DIM_ARMOR_SLOTS.forEach(function (p) { armorMods[p] = []; });
-
-    var resolvePlug = function (slotCandidates, hash) {
-      var sh = String(hash);
-      for (var i = 0; i < slotCandidates.length; i++) {
-        var hit = pickKey(slotCandidates[i], sh);
-        if (hit) {
-          return { slot: dimSkillSlot(hit, slotCandidates[i]), row: hit };
-        }
-      }
-      var name = D.plug && D.plug[sh];
-      if (!name) return null;
-      for (var j = 0; j < slotCandidates.length; j++) {
-        var list = V.lists[V.slots[slotCandidates[j]]] || [];
-        var byName = list.filter(function (r) { return r[0] === name; });
-        if (byName.length) {
-          return { slot: dimSkillSlot(byName[0], slotCandidates[j]), row: byName[0] };
-        }
-      }
-      return null;
-    };
-
-    var allItems = (loadout.equipped || []).concat(loadout.unequipped || []);
-    allItems.forEach(function (it) {
-      if (!it || it.hash == null) return;
-      var sh = String(it.hash);
-      if (D.sub && D.sub[sh]) {
-        cls = D.sub[sh][0];
-        branch = D.sub[sh][1];
-        if (it.socketOverrides) {
-          Object.keys(it.socketOverrides).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (idx) {
-            var ph = it.socketOverrides[idx];
-            var hit = resolvePlug(DIM_SKILL_SLOTS, ph);
-            if (hit && skills[hit.slot]) {
-              skills[hit.slot].push(stamp(hit.row));
-            } else {
-              skip.push('技能 #' + ph);
-            }
-          });
-        }
-        return;
-      }
-      if (D.art && D.art[sh]) {
-        artName = D.art[sh];
-        if (it.socketOverrides) {
-          Object.keys(it.socketOverrides).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (idx) {
-            var ph = it.socketOverrides[idx];
-            var hit = pickKey('神器', ph, artName);
-            if (!hit && D.plug && D.plug[String(ph)]) {
-              var list = V.lists[V.slots['神器']] || [];
-              hit = list.filter(function (r) { return r[0] === D.plug[String(ph)] && bare(r[1]) === artName; })[0]
-                || list.filter(function (r) { return r[0] === D.plug[String(ph)]; })[0];
-            }
-            if (hit) artMods.push(stamp(hit));
-            else skip.push('神器模组 #' + ph);
-          });
-        }
-        return;
-      }
-      var exW = pickKey('异域武器', sh);
-      if (exW) { exGuns.push(stamp(exW)); return; }
-      var legW = pickKey('传说武器', sh);
-      if (legW) { legGuns.push(stamp(legW)); return; }
-      var exA = pickKey('异域护甲', sh);
-      if (exA) { exArmor = stamp(exA); return; }
-    });
-
-    var params = loadout.parameters || {};
-    if (!exArmor && params.exoticArmorHash) {
-      var exP = pickKey('异域护甲', params.exoticArmorHash);
-      if (exP) exArmor = stamp(exP);
-    }
-    if (Array.isArray(params.perks)) {
-      params.perks.forEach(function (ph) {
-        var sp = pickKey('异域护甲', ph);
-        if (sp) spirits.push(stamp(sp));
-        else skip.push('词条 #' + ph);
-      });
-    }
-    if (params.setBonuses && typeof params.setBonuses === 'object') {
-      Object.keys(params.setBonuses).forEach(function (sh) {
-        var n = params.setBonuses[sh];
-        if (!n) return;
-        var hit = pickKey('套装', 'set:' + sh);
-        if (hit) {
-          sets.push(stamp(hit) + ' ' + n + ' 件');
-          if (n >= 4) sets.push(stamp(hit) + ' 2 件');
-        } else {
-          skip.push('套装 #' + sh);
-        }
-      });
-    } else if (D.piece) {
-      var counts = {};
-      (loadout.equipped || []).forEach(function (it) {
-        var sh = it && D.piece[String(it.hash)];
-        if (sh) counts[sh] = (counts[sh] || 0) + 1;
-      });
-      Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).forEach(function (sh) {
-        var n = counts[sh] >= 4 ? 4 : (counts[sh] >= 2 ? 2 : 0);
-        if (!n) return;
-        var hit = pickKey('套装', 'set:' + sh);
-        if (hit) {
-          sets.push(stamp(hit) + ' ' + n + ' 件');
-          if (n >= 4) sets.push(stamp(hit) + ' 2 件');
-        }
-      });
-    }
-    if (Array.isArray(params.mods)) {
-      params.mods.forEach(function (mh) {
-        var hit = pickKey('护甲模组', mh);
-        var part = hit && bare(hit[1]);
-        if (hit && armorMods[part] && armorMods[part].length < 3) {
-          armorMods[part].push(stamp(hit));
-        }
-      });
-    }
-
-    var lines = ['# ' + (loadout.name || '').trim()];
-    if (branch) lines.push('分支：' + branch);
-    lines.push('', '## 职业');
-    if (cls) lines.push('职业：' + cls);
-    lines.push('超能：' + skills['超能'].join('、'));
-    if (skills['手雷'].length) lines.push('手雷：' + skills['手雷'].join('、'));
-    if (skills['近战'].length) lines.push('近战：' + skills['近战'].join('、'));
-    if (skills['移动'].length) lines.push('移动：' + skills['移动'].join('、'));
-    if (skills['职业技能'].length) lines.push('职业技能：' + skills['职业技能'].join('、'));
-    lines.push('星相：' + skills['星相'].join('、'));
-    lines.push('碎片：' + skills['碎片'].join('、'));
-
-    lines.push('', '## 武器');
-    if (exGuns.length) lines.push('异域武器：' + exGuns[0]);
-    legGuns.forEach(function (g) { lines.push('传说武器：' + g); });
-
-    lines.push('', '## 护甲');
-    var armorLine = [];
-    if (exArmor) armorLine.push(exArmor);
-    spirits.forEach(function (s) { armorLine.push(s); });
-    if (armorLine.length) lines.push('异域护甲：' + armorLine.join('、'));
-    if (sets.length) lines.push('套装：' + sets.join(' × '));
-    DIM_ARMOR_SLOTS.forEach(function (p) {
-      if (armorMods[p].length) lines.push(p + '：' + armorMods[p].join('、'));
-    });
-
-    if (artName) {
-      lines.push('', '## 神器', '神器：' + artName);
-      if (artMods.length) lines.push('模组：' + artMods.join('、'));
-    }
-    return { md: lines.join('\n'), skip: skip, hasLegGuns: legGuns.length > 0 };
+    if (!dimImport) throw new Error('缺少 DIM 导入模块');
+    return dimImport.dimToMd(loadout, V);
   }
 
   /* ── 导入浮层（支持本站配装文本与 DIM 分享链接） ─────────────────────────── */
@@ -2462,6 +2506,7 @@
   }
 
   function runImport() {
+    if (doImp && doImp.disabled) return;
     if (sheet.classList.contains('preview')) preview.click();
     var text = (impIn ? impIn.value : '').trim();
     if (!text) {
@@ -2480,14 +2525,19 @@
         var skip = importMd(res.md).concat(res.skip);
         finishImport(skip, true, res.hasLegGuns);
       } catch (e) {
-        if (impTip) impTip.textContent = 'DIM 配装解析失败：' + e.message;
+        if (impTip) impTip.textContent = 'DIM 配装解析失败：' + (e && e.message ? e.message : String(e));
       }
       return;
     }
     if (dimReq && dimReq.kind === 'share') {
       if (doImp) doImp.disabled = true;
       if (impTip) impTip.textContent = '正在读取 DIM 分享…';
-      fetch('https://api.destinyitemmanager.com/loadout_share?shareId=' + encodeURIComponent(dimReq.id))
+      var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 15000) : 0;
+      fetch(
+        'https://api.destinyitemmanager.com/loadout_share?shareId=' + encodeURIComponent(dimReq.id),
+        ctrl ? { signal: ctrl.signal } : undefined
+      )
         .then(function (r) {
           if (!r.ok) throw new Error('DIM 接口返回 ' + r.status + '（分享链接可能无效或已过期）');
           return r.json();
@@ -2500,19 +2550,26 @@
         })
         .catch(function (e) {
           if (impTip) {
-            var msg = e && e.message ? e.message : '网络请求失败';
+            var msg = e && e.name === 'AbortError'
+              ? 'DIM 接口请求超时（15 秒），请检查网络/代理或直接粘贴 DIM 导出 URL'
+              : (e && e.message ? e.message : '网络请求失败');
             impTip.textContent = /Failed to fetch|NetworkError/i.test(msg)
               ? '无法连接 DIM 接口，请检查网络/代理，或直接粘贴 DIM 导出 URL'
               : msg;
           }
         })
         .finally(function () {
+          if (timer) clearTimeout(timer);
           if (doImp) doImp.disabled = false;
         });
       return;
     }
-    var skip = SETS ? importSet(text) : importMd(text);
-    finishImport(skip, false, false);
+    try {
+      var skipMd = SETS ? importSet(text) : importMd(text);
+      finishImport(skipMd, false, false);
+    } catch (e) {
+      if (impTip) impTip.textContent = '导入失败：' + (e && e.message ? e.message : String(e));
+    }
   }
 
   if (impOpen && impDlg) {

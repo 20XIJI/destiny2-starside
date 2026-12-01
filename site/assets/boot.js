@@ -6,8 +6,10 @@
   'use strict';
 
   var CACHE_NAME = 'starside-data-v1';
+  var BOOT_SRC = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
   var mem = Object.create(null);
   var inflight = Object.create(null);
+  var pyState = 0, pyWait = [], pyErr = [];
 
   function isLocalHost() {
     return typeof location !== 'undefined'
@@ -27,7 +29,13 @@
     ).text();
   }
 
-  function loadScript(src, globalKey) {
+  function noGz() {
+    return (typeof location !== 'undefined' && location.protocol === 'file:')
+      || typeof DecompressionStream !== 'function'
+      || typeof fetch !== 'function';
+  }
+
+  function loadScript(src, globalKey, onEl) {
     if (globalKey && window[globalKey]) {
       return Promise.resolve(window[globalKey]);
     }
@@ -36,6 +44,7 @@
     }
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
+      if (onEl) onEl(s);
       s.src = src;
       s.onload = function () {
         if (globalKey && !window[globalKey]) {
@@ -73,8 +82,7 @@
       return inflight[base];
     }
 
-    var isFile = typeof location !== 'undefined' && location.protocol === 'file:';
-    if (isFile || typeof DecompressionStream !== 'function' || typeof fetch !== 'function') {
+    if (noGz()) {
       var fbUrl = fallbackJs ? resolveUrl(fallbackJs) : '';
       var fbPromise = loadScript(fbUrl, globalKey).then(function (data) {
         mem[base] = data;
@@ -161,8 +169,42 @@
     return p;
   }
 
+  function ensurePinyin(cb, opts) {
+    if (window.starsidePy) { pyState = 2; return; }
+    if (cb && pyWait.indexOf(cb) < 0) pyWait.push(cb);
+    var onErr = opts && opts.onError;
+    if (onErr && pyErr.indexOf(onErr) < 0) pyErr.push(onErr);
+    if (pyState) return;
+    pyState = 1;
+    var f = noGz() ? 'pinyin.js' : 'pinyin-match.js';
+    var base = (opts && opts.base) || BOOT_SRC;
+    var l = !base && document.querySelector('link[href$="assets/site.css"]');
+    var src = base ? new URL(f, base).href
+      : (l ? l.href.replace('assets/site.css', 'assets/' + f) : resolveUrl('assets/' + f));
+    var el = null;
+    function done() {
+      pyState = 2;
+      pyErr.length = 0;
+      pyWait.splice(0).forEach(function (fn) { fn(); });
+    }
+    function fail(err) {
+      pyState = 0;
+      if (el && el.parentNode) el.parentNode.removeChild(el);
+      pyWait.length = 0;
+      if (err) console.error(err);
+      pyErr.splice(0).forEach(function (fn) { fn(err); });
+    }
+    loadScript(src, null, function (s) { el = s; }).then(function () {
+      if (window.starsidePy) { done(); return; }
+      var r = window.starsidePyReady;
+      if (r && r.then) return r.then(done, fail);
+      fail(new Error(src));
+    }, fail);
+  }
+
   var api = window.starsideBoot || {};
   api.DATA_CACHE = CACHE_NAME;
   api.load = load;
+  api.ensurePinyin = ensurePinyin;
   window.starsideBoot = api;
 })();

@@ -255,7 +255,7 @@
   }
   function kindOf (b) {
     if (hasBody(b)) return slotOf(mdOf(b))
-    return metaOf(b).set ? 'set' : 'single'
+    return metaOf(b).set ? 'set' : 'one'
   }
   function loadBody (b) {
     var k = bodyKey(b)
@@ -653,7 +653,7 @@
     return h('div', { class: 'x-seg', role: 'group', 'aria-label': '类型' },
       [['all', '全部', b + p], ['build', '配装', b], ['page', '资料页', p]].map(function (k) {
         return h('button', { type: 'button', 'aria-pressed': V.kind === k[0] ? 'true' : 'false',
-          onclick: function () { V.kind = k[0]; inbox() ? drawQueue() : render() } },
+          onclick: function () { V.kind = k[0]; if (inbox()) drawQueue(); else render() } },
         k[1], small ? null : num(k[2]))
       }))
   }
@@ -789,13 +789,13 @@
   function judgeAll (ps) {
     var want = ps.filter(function (p) { return !PEND[p.doc] && !judging[p.doc] && !judgeErr[p.doc] })
     if (!want.length) return
-    Promise.all(want.map(function (p) {
+    void Promise.all(want.map(function (p) {
       judging[p.doc] = 1
       return call('pend', { doc: p.doc, judge: 1 }).then(function (r) {
         PEND[p.doc] = r.pend.map(function (e) { e.ok = Number(e.ok); return e })
       }, function (e) { judgeErr[p.doc] = SH().MSG[e.message] || e.message }).then(function () { delete judging[p.doc] })
     })).then(function () {
-      if (V.view === 'queue') inbox() ? drawQueue() : render()
+      if (V.view === 'queue') { if (inbox()) drawQueue(); else render() }
     })
   }
 
@@ -1353,12 +1353,12 @@
         if (myFeed === feedToken) onerr(err)
       }
     }
-    if (fr.dataset.ready) go()
+    if (fr.dataset.ready) void go()
     else {
       fr.onload = function () {
         fr.dataset.ready = '1'
         try { fitForm(fr) } catch (err) { if (myFeed === feedToken) onerr(err) }
-        go()
+        void go()
       }
     }
   }
@@ -1564,10 +1564,7 @@
     3: '权限目前与审核员相同。',
     4: '另可管理编辑者名单，并一次清空全部驳回稿。'
   }
-  // eds 那一路的 forbidden 说的是「动了同级或更高的人」，不是令牌过期——这里自己翻，
-  // 不走 say()：那一条会当成登录失效清掉令牌。
-  var ED_MSG = { forbidden: '只能调整级别低于本人的编辑者', 'bad lv': '级别不合法', 'bad uid': 'UID 不能为空' }
-  function edSay (e) { return ED_MSG[e.message] || SH().MSG[e.message] || e.message }
+  function edSay (e) { return SH().MSG[e.message] || e.message }
 
   /* 每人做过什么，从已经拉进来的改动与投稿里现数，不另发请求。提交按 uid 认（改名
      不影响）；审核只记了名字，按当前名字认，改名之前审过的不计入。 */
@@ -1598,11 +1595,11 @@
       var jobs = [!edsCache || fresh ? call('eds', { op: 'list' }) : Promise.resolve({ eds: edsCache }), ensureHist()]
       return Promise.all(jobs).then(function (r) {
         edsCache = r[0].eds
-        if (V.view === 'eds') edsView()
+        if (V.view === 'eds') void edsView()
       }, function (e) {
         box.textContent = ''
         box.appendChild(h('div', { class: 'x-alert', role: 'alert' }, h('p', null, h('b', { text: '读取编辑者名单失败。' }), ' ' + edSay(e)),
-          btn('重试', '', { onclick: function () { edsView(true) } })))
+          btn('重试', '', { onclick: function () { void edsView(true) } })))
       })
     }
     box.textContent = ''
@@ -1610,7 +1607,7 @@
     var list = edsCache.slice().sort(function (a, b) { return Number(b.lv) - Number(a.lv) || String(a.name).localeCompare(String(b.name)) })
     var main = h('main', null,
       h('div', { class: 'eds-head' }, h('h1', { text: '编辑者' }), h('span', { class: 'x-dim', text: list.length + ' 人' }),
-        V.add ? null : btn('添加编辑者', '', { onclick: function () { V.add = true; edsView() } })))
+        V.add ? null : btn('添加编辑者', '', { onclick: function () { V.add = true; void edsView() } })))
     if (V.add) main.appendChild(addPanel(grantable))
     main.appendChild(h('div', { class: 'people' }, list.map(function (u) { return person(u, grantable) })))
     box.appendChild(h('div', { class: 'eds' }, main,
@@ -1648,11 +1645,11 @@
         setEd(row, { op: 'set', uid: u._id, name: name, lv: lv }, '已改名为「' + name + '」')
       }
       input.onkeydown = function (ev) {
-        if (ev.key === 'Enter') save()
-        if (ev.key === 'Escape') { renaming = ''; edsView() }
+        if (ev.key === 'Enter') void save()
+        if (ev.key === 'Escape') { renaming = ''; void edsView() }
       }
       who.appendChild(h('div', { class: 'x-acts' }, input, btn('保存', 'sm', { onclick: save }),
-        btn('取消', 'quiet sm', { onclick: function () { renaming = ''; edsView() } })))
+        btn('取消', 'quiet sm', { onclick: function () { renaming = ''; void edsView() } })))
     } else {
       who.appendChild(h('b', null, u.name || '未命名', u._id === S.me.uid ? h('small', { text: '本人' }) : null))
     }
@@ -1669,7 +1666,7 @@
           } }, LV[i])
       })),
       h('span', { class: 'x-acts' },
-        btn('改名', 'quiet sm', { onclick: function () { renaming = u._id; edsView() } }), cut(),
+        btn('改名', 'quiet sm', { onclick: function () { renaming = u._id; void edsView() } }), cut(),
         btn('移除', 'quiet sm', { onclick: function () {
           if (!window.confirm('从名单中移除「' + u.name + '」？其提交与审核记录保留。')) return
           setEd(row, { op: 'del', uid: u._id }, '已移除「' + u.name + '」')
@@ -1698,7 +1695,7 @@
         h('label', { class: 'x-field' }, h('span', { text: '名称' }), name),
         h('div', { class: 'x-field' }, h('span', { text: '级别' }), seg)),
       h('div', { class: 'x-acts' }, h('button', { type: 'submit', class: 'x-btn fill' }, '添加'),
-        btn('取消', 'quiet', { onclick: function () { V.add = false; edsView() } })),
+        btn('取消', 'quiet', { onclick: function () { V.add = false; void edsView() } })),
       h('p', { class: 'x-tip' }))
     form.onsubmit = function (ev) {
       ev.preventDefault()
@@ -1888,15 +1885,31 @@
       b.textContent = '同步中…'
       t.classList.remove('bad')
       t.textContent = ''
-      Promise.all([call('sync_rotation', { force: true }), call('sync_xur', { force: true })]).then(function (r) {
-        var evTag = r[0].skipped ? '光尘已是最新 ' : '已同步光尘 '
-        var xurTag = r[1].skipped ? '仄已是最新 ' : '仄 '
-        var adaNote = r[0].adaError ? (' · 艾达失败：' + r[0].adaError) : (' · 艾达 ' + (r[0].adaTotal || 0))
-        t.classList.toggle('bad', Boolean(r[0].adaError))
-        t.textContent = evTag + r[0].total + adaNote + ' · ' + xurTag + r[1].total
-      }, function (e) {
-        t.classList.add('bad')
-        t.textContent = '同步失败：' + say(e)
+      void Promise.allSettled([call('sync_rotation', { force: true }), call('sync_xur', { force: true })]).then(function (res) {
+        var evR = res[0]
+        var xurR = res[1]
+        var parts = []
+        var bad = false
+        if (evR.status === 'fulfilled') {
+          var ev = evR.value
+          var evTag = ev.skipped ? '光尘已是最新 ' : '已同步光尘 '
+          var adaNote = ev.adaError ? (' · 艾达失败：' + ev.adaError) : (' · 艾达 ' + (ev.adaTotal || 0))
+          if (ev.adaError) bad = true
+          parts.push(evTag + ev.total + adaNote)
+        } else {
+          bad = true
+          parts.push('光尘失败：' + say(evR.reason))
+        }
+        if (xurR.status === 'fulfilled') {
+          var xur = xurR.value
+          var xurTag = xur.skipped ? '仄已是最新 ' : '仄 '
+          parts.push(xurTag + xur.total)
+        } else {
+          bad = true
+          parts.push('仄失败：' + say(xurR.reason))
+        }
+        t.classList.toggle('bad', bad)
+        t.textContent = parts.join(' · ')
       }).finally(function () {
         b.disabled = false
         b.textContent = '同步商店'

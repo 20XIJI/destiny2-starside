@@ -265,6 +265,223 @@
     }
   }
   function has(list, x) { return list.indexOf(x) !== -1; }
+  var KEYS_WPN = ['is', 'name', 'aegis', 'lgpig', 'perk', 'perk1', 'perk2', 'col1', 'col2', 'col3', 'col4', 'col5',
+                  'perkname', 'perktext', 'origintrait', 'frame', 'stat', 'season', 'source', 'breaker'];
+  var KEYS_ARMOR = ['is', 'name', 'lgpig', 'perk', 'season', 'source'];
+  /* 护甲套装认得的关键字：kw() 那一段只写了这几个，别的放进来补全会列出 stat:、
+     frame: 这些，选了永远是 0 条。 */
+  var KEYS_SETS = ['is', 'name', 'perk', 'season', 'source'];
+  function keysOf(scope) {
+    return scope === 'armor' ? KEYS_ARMOR : scope === 'sets' ? KEYS_SETS : KEYS_WPN;
+  }
+  var POOL_KEYS = ['perk', 'perk1', 'perk2', 'col1', 'col2', 'col3', 'col4', 'col5', 'perkname', 'origintrait', 'stat'];
+  var KEY_META = {
+    is:          { title: '类型 / 标签', alias: '类型 标签 是', hint: '枪型、元素、槽位、弹药、品质与标志' },
+    lgpig:       { title: '小棒猪评级',  alias: '小棒猪 lgpig', hint: 'T0–T4 / 场景配对（如 输出T0、>=T1、any）' },
+    aegis:       { title: 'Aegis 评级',  alias: 'aegis',       hint: 'S–F 梯队评级（支持 >=A、any）' },
+    perk:        { title: 'Perk',        alias: '词条 特性',    hint: '任一栏的 Perk 名称或说明' },
+    stat:        { title: '属性',        alias: '属性 面板',    hint: '射速、射程、稳定性等数值比较' },
+    frame:       { title: '框架',        alias: '框架',         hint: '武器框架类型' },
+    source:      { title: '来源',        alias: '来源',         hint: '突袭、地牢、活动等获取途径' },
+    breaker:     { title: '勇士克制',    alias: '勇士 克制',    hint: '反屏障、反过载、反势不可挡' },
+    season:      { title: '赛季',        alias: '赛季',         hint: '赛季编号或资料片名' },
+    name:        { title: '名称',        alias: '名字 名称',    hint: '中英文武器名' },
+    origintrait: { title: '起源特性',    alias: '起源 起源特性', hint: '武器起源特性' },
+    perk1:       { title: 'Perk 特性栏 1', alias: '特性1',      hint: '第 1 个特性栏（Perk 1）' },
+    perk2:       { title: 'Perk 特性栏 2', alias: '特性2',      hint: '第 2 个特性栏（Perk 2）' },
+    col1:        { title: '第 1 栏',     alias: '第1栏',        hint: '固定第 1 栏（枪管/弓弦等）' },
+    col2:        { title: '第 2 栏',     alias: '第2栏',        hint: '固定第 2 栏（弹匣/箭矢等）' },
+    col3:        { title: '第 3 栏',     alias: '第3栏',        hint: '固定第 3 栏特性' },
+    col4:        { title: '第 4 栏',     alias: '第4栏',        hint: '固定第 4 栏特性' },
+    col5:        { title: '第 5 栏',     alias: '第5栏',        hint: '固定第 5 栏（起源特性）' },
+    perkname:    { title: '精确 Perk 名', alias: '精确词条',    hint: 'Perk 名称完全相同' },
+    perktext:    { title: 'Perk 说明',   alias: '说明 词条说明', hint: 'Perk 效果描述正文' }
+  };
+  var KEY_PRIMARY = ['is', 'lgpig', 'aegis', 'perk', 'stat', 'frame', 'source', 'breaker', 'season', 'name', 'origintrait'];
+  function isPerkKey(k) {
+    return k === 'perk' || k === 'perkname' || k === 'perk1' || k === 'perk2' || k === 'origintrait' || /^col[1-5]$/.test(k);
+  }
+  function isIncompleteTok(t, keys) {
+    if (!t || t.t !== 'kw' || !has(keys, t.k)) { return false; }
+    if (!t.v) { return true; }
+    if (t.k === 'stat') { return !/^[^:]+:(?:>=|<=|[><=])?\d/.test(t.v); }
+    if (t.k === 'season' || t.k === 'aegis') { return /^(?:>=|<=|[><=])$/.test(t.v); }
+    if (t.k === 'lgpig') { return /^(?:(?:输出|高难|清怪|[a-z]+):?)?(?:>=|<=|[><=])$/i.test(t.v) || /^(?:输出|高难|清怪|[a-z]+):$/i.test(t.v); }
+    return false;
+  }
+
+  function normQ(s) {
+    return s.replace(/：/g, ':').replace(/（/g, '(').replace(/）/g, ')').replace(/[“”]/g, '"').replace(/　/g, ' ');
+  }
+  /* 切成 token，每个带它在原文里的 [a, b)。全角标点按半角认，长度不变，位置照旧对得上。
+     同时支持英文关键字与中文别名，宽容冒号与比较符后的误敲空格（如 stat:射速: 600）。 */
+  function tokenize(src) {
+    var ALIAS = {
+      '类型': 'is', '标签': 'is', '是': 'is',
+      '名字': 'name', '名称': 'name',
+      '词条': 'perk', '特性': 'perk',
+      '特性1': 'perk1', '特性2': 'perk2',
+      '第1栏': 'col1', '第2栏': 'col2', '第3栏': 'col3', '第4栏': 'col4', '第5栏': 'col5',
+      '精确词条': 'perkname', '说明': 'perktext', '词条说明': 'perktext',
+      '起源': 'origintrait', '起源特性': 'origintrait',
+      '框架': 'frame', '属性': 'stat', '面板': 'stat',
+      '赛季': 'season', '来源': 'source', '勇士': 'breaker', '克制': 'breaker',
+      '小棒猪': 'lgpig'
+    };
+    var s = normQ(src), out = [], i = 0, n = s.length;
+    function matchKey(at) {
+      var m = /^([a-z][a-z0-9]*):/i.exec(s.slice(at));
+      if (m) { return { k: m[1].toLowerCase(), len: m[0].length }; }
+      var cm = /^([\u4e00-\u9fff0-9]+):/.exec(s.slice(at));
+      if (cm && ALIAS[cm[1]]) { return { k: ALIAS[cm[1]], len: cm[0].length }; }
+      return null;
+    }
+    function value() {
+      var v = '', quoted = false, inner = 0;
+      if (s[i] === '"') {
+        quoted = true; i++;
+        while (i < n && s[i] !== '"') { v += s[i++]; }
+        if (i < n) { i++; }
+      } else {
+        while (i < n && s[i] !== ' ' && s[i] !== '\t') {
+          if (s[i] === '(') { inner++; v += s[i++]; continue; }
+          if (s[i] === ')') {
+            if (!inner) { break; }
+            inner--;
+          }
+          v += s[i++];
+        }
+      }
+      return { v: v, q: quoted };
+    }
+    while (i < n) {
+      var c = s[i];
+      if (c === ' ' || c === '\t') { i++; continue; }
+      if (c === '(' || c === ')') { out.push({ t: c, a: i, b: i + 1 }); i++; continue; }
+      var a = i, neg = false;
+      if (c === '-' && i + 1 < n && s[i + 1] !== ' ') { neg = true; i++; }
+      var km = matchKey(i);
+      if (km) {
+        i += km.len;
+        var got = value();
+        /* 冒号后误敲空格且紧接一个普通值（非关键字/括号/逻辑词），自动合并 */
+        if (!got.v && !got.q) {
+          var j = i;
+          while (j < n && (s[j] === ' ' || s[j] === '\t')) { j++; }
+          if (j > i && j < n && s[j] !== '(' && s[j] !== ')' && s[j] !== '-' && !matchKey(j) && !/^(?:or|and|not)(?:[\s)]|$)/i.test(s.slice(j))) {
+            i = j;
+            got = value();
+          }
+        }
+        /* stat:射速: 600、season:>= 26、aegis:>= A、lgpig:输出: >=T0.5：宽容比较符后的空格 */
+        if (!got.q && (km.k === 'stat' && /(?:[:>=<])$/.test(got.v) ||
+            (km.k === 'season' || km.k === 'aegis') && /^(?:>=|<=|[><=])$/.test(got.v) ||
+            km.k === 'lgpig' && /(?:[:>=<])$/.test(got.v))) {
+          var p = i;
+          while (p < n && (s[p] === ' ' || s[p] === '\t')) { p++; }
+          var rx = km.k === 'aegis' ? /^[sabcdef]/i
+            : km.k === 'lgpig' ? /^(?:>=|<=|[><=])?\s*(?:t\d+(?:\.\d+)?|独一档|工具枪|pvp|特殊(?:用途)?)/i
+            : /^(?:>=|<=|[><=])?\s*\d+(?:\.\d+)?/;
+          var tail = rx.exec(s.slice(p));
+          if (tail && (p + tail[0].length === n || /[\s)]/.test(s[p + tail[0].length]))) {
+            got.v += tail[0].replace(/\s+/g, '');
+            i = p + tail[0].length;
+          }
+        }
+        out.push({ t: 'kw', k: km.k, v: got.v, q: got.q || undefined, neg: neg, a: a, b: i });
+        continue;
+      }
+      var w = value();
+      if (!neg && !w.q && /^(or|and|not)$/i.test(w.v)) {
+        out.push({ t: w.v.toLowerCase(), a: a, b: i });
+      } else if (w.v) {
+        out.push({ t: 'w', v: w.v, q: w.q, neg: neg, a: a, b: i });
+      }
+    }
+    return out;
+  }
+  /* not > and > or；括号分组。未知关键字当裸词；悬空的 or、不配对的括号与未填完的空条件忽略。 */
+  function parse(tokens, keys) {
+    var at = 0;
+    function peek() { return tokens[at]; }
+    function incomplete(t) {
+      if (!t || t.t !== 'kw' || !has(keys, t.k)) { return false; }
+      if (!t.v) { return true; }
+      if (t.k === 'stat') { return !/^[^:]+:(?:>=|<=|[><=])?\d/.test(t.v); }
+      if (t.k === 'season' || t.k === 'aegis') { return /^(?:>=|<=|[><=])$/.test(t.v); }
+      if (t.k === 'lgpig') { return /^(?:(?:输出|高难|清怪|[a-z]+):?)?(?:>=|<=|[><=])$/i.test(t.v) || /^(?:输出|高难|清怪|[a-z]+):$/i.test(t.v); }
+      return false;
+    }
+    function unary() {
+      var t = peek();
+      if (!t) { return null; }
+      if (t.t === 'not') { at++; var x = unary(); return x ? { op: 'not', x: x } : null; }
+      if (t.t === '(') {
+        at++;
+        var inner = orExpr();
+        if (peek() && peek().t === ')') { at++; }
+        return inner;
+      }
+      if (t.t === 'kw' || t.t === 'w') {
+        at++;
+        if (incomplete(t)) { return null; }
+        var node = t.t === 'kw' && has(keys, t.k) ? { op: 'kw', k: t.k, v: t.v, q: t.q, tok: t }
+          : { op: 'w', v: t.t === 'kw' ? t.k + ':' + t.v : t.v, tok: t };
+        return t.neg ? { op: 'not', x: node, tok: t } : node;
+      }
+      return null;
+    }
+    function andExpr() {
+      var parts = [];
+      while (peek() && peek().t !== 'or' && peek().t !== ')') {
+        if (peek().t === 'and') { at++; continue; }
+        var x = unary();
+        if (x) { parts.push(x); } else { at++; }
+      }
+      return parts.length === 1 ? parts[0] : parts.length ? { op: 'and', xs: parts } : null;
+    }
+    function orExpr() {
+      var parts = [andExpr()];
+      while (peek() && peek().t === 'or') { at++; parts.push(andExpr()); }
+      parts = parts.filter(Boolean);
+      return parts.length === 1 ? parts[0] : parts.length ? { op: 'or', xs: parts } : null;
+    }
+    var out = [];
+    while (at < tokens.length) {
+      var x = orExpr();
+      if (x) { out.push(x); }
+      if (peek() && peek().t === ')') { at++; }
+    }
+    return out.length === 1 ? out[0] : out.length ? { op: 'and', xs: out } : null;
+  }
+  function fold(s) { return String(s).replace(/（/g, '(').replace(/）/g, ')').toLowerCase().replace(/\s+/g, ''); }
+  /* source: 的值写不进引号与括号：它们是查询语法，而来源名里有（“飞狼再临”任务、永恒沙漠（史诗））。
+     两边都去掉这几个字符再比，来源下拉写出的 source:飞狼再临任务 才认得原名。 */
+  function srcFold(s) { return fold(s).replace(/[“”"()（）]/g, ''); }
+  /* frame: 与 source: 的值加引号是整名相同，不加是包含。条件条的下拉写出的是带引号的：
+     「熔炉竞技场」既是一个来源，也是别的来源名的一段，按包含算会比列出的数多。 */
+  function named(q, hay, needle) { return q ? hay === needle : hay.indexOf(needle) !== -1; }
+  function cmp(spec, n) {
+    var m = /^(>=|<=|>|<|=)?(\d+(?:\.\d+)?)$/.exec(spec);
+    if (!m) { return false; }
+    var x = parseFloat(m[2]);
+    switch (m[1] || '=') {
+      case '>=': return n >= x;
+      case '<=': return n <= x;
+      case '>': return n > x;
+      case '<': return n < x;
+      default: return n === x;
+    }
+  }
+  function cmpScore(op, got, want) {
+    switch (op || '=') {
+      case '>=': return got >= want;
+      case '<=': return got <= want;
+      case '>': return got > want;
+      case '<': return got < want;
+      default: return got === want;
+    }
+  }
 
   /* ── 载入：pool / text (.json.gz + Cache API，旧浏览器降级 .js) 与 pvp.js ── */
   var HERE = (document.currentScript && document.currentScript.src) || location.href;
@@ -272,8 +489,8 @@
   var WPN_CACHE = 'starside-wpn-v1';
   var IS_LOCAL = typeof location !== 'undefined' && (location.hostname === 'localhost' || location.hostname === '127.0.0.1');
   function decodeGzBuffer(buf) {
-    var head = new Uint8Array(buf, 0, 2);
-    if (head[0] !== 31 || head[1] !== 139) {
+    var head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+    if (head.length < 2 || head[0] !== 31 || head[1] !== 139) {
       return Promise.resolve(new TextDecoder().decode(buf));
     }
     return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
@@ -392,47 +609,42 @@
     if (cb) { job.cbs.push(cb); }
     return false;
   }
-  var pinyinLoading = false;
-  function ensurePinyin() {
-    if (window.starsidePy || pinyinLoading) { return; }
-    pinyinLoading = true;
-    var useGz = typeof location !== 'undefined' && location.protocol !== 'file:'
-      && typeof DecompressionStream === 'function' && typeof fetch === 'function';
-    function onPyDone() {
-      if (typeof pyCache !== 'undefined') { pyCache = Object.create(null); pyCacheKeys = 0; }
-      if (S.q) { hayCache = {}; evaluate(); render(); }
-      if (typeof suggest === 'function' && typeof input !== 'undefined' && document.activeElement === input) { suggest(); }
-    }
-    function onPyFail(err) {
-      pinyinLoading = false;
-      if (err) { console.error('拼音词典载入失败', err); }
-    }
-    function loadPyMatch() {
-      var s = document.createElement('script');
-      s.src = new URL(useGz ? '../assets/pinyin-match.js' : '../assets/pinyin.js', HERE).href;
-      s.onload = function () {
-        if (window.starsidePy) { onPyDone(); return; }
-        if (window.starsidePyReady && typeof window.starsidePyReady.then === 'function') {
-          window.starsidePyReady.then(onPyDone, onPyFail);
-          return;
-        }
-        onPyDone();
-      };
-      s.onerror = function () { onPyFail(new Error('载入失败：' + s.src)); };
-      document.head.appendChild(s);
-    }
-    if (useGz && !(window.starsideBoot && typeof window.starsideBoot.load === 'function')) {
-      var b = document.createElement('script');
-      b.src = new URL('../assets/boot.js', HERE).href;
-      b.onload = loadPyMatch;
-      b.onerror = function () { onPyFail(new Error('载入失败：' + b.src)); };
-      document.head.appendChild(b);
+  var bootLoading = null;
+  function onPinyinReady() {
+    if (typeof pyCache !== 'undefined') { pyCache = Object.create(null); pyCacheKeys = 0; }
+    if (S.q) { hayCache = {}; evaluate(); render(); }
+    if (typeof suggest === 'function' && typeof input !== 'undefined' && document.activeElement === input) { suggest(); }
+  }
+  function loadPinyin() {
+    if (window.starsidePy) { return; }
+    if (window.starsideBoot && typeof window.starsideBoot.ensurePinyin === 'function') {
+      window.starsideBoot.ensurePinyin(onPinyinReady, { base: new URL('../assets/', HERE).href });
       return;
     }
-    loadPyMatch();
+    var bootUrl = new URL('../assets/boot.js', HERE).href;
+    if (!bootLoading) {
+      bootLoading = new Promise(function (resolve, reject) {
+        var s = document.createElement('script');
+        s.src = bootUrl;
+        s.onload = resolve;
+        s.onerror = function () {
+          if (s.parentNode) { s.parentNode.removeChild(s); }
+          bootLoading = null;
+          reject(new Error('载入失败：' + bootUrl));
+        };
+        document.head.appendChild(s);
+      });
+    }
+    bootLoading.then(function () {
+      if (window.starsideBoot && typeof window.starsideBoot.ensurePinyin === 'function') {
+        window.starsideBoot.ensurePinyin(onPinyinReady, { base: new URL('../assets/', HERE).href });
+      }
+    }).catch(function (err) {
+      console.error('拼音引导器载入失败', err);
+    });
   }
   var P = null, T = null, PVP = null, PIDX = {}, SIDX = null, HSTAT = null;
-  var PERK_FX = null, perkFxWait = null;
+  var PERK_FX = null;
   var BD_CAT = null, bdCatLoading = false, bdCatFailed = false;
   function loadBuildScript(rel, readyFn) {
     if (readyFn()) { return Promise.resolve(); }
@@ -480,7 +692,9 @@
   }
   function poolReady() {
     P = window.WPN_POOL;
+    PIDX = {};
     for (var i = 0; i < P.p.length; i++) { PIDX[P.p[i][P_HASH]] = i; }
+    buildPlugNameIndex(P);
     SIDX = {};
     HSTAT = {};
     for (var j = 0; j < P.s.length; j++) { SIDX[P.s[j][1]] = j; HSTAT[P.s[j][0]] = j; HSTAT[String(P.s[j][0])] = j; }
@@ -517,6 +731,8 @@
     });
   }
 
+  var PLUG_BY_NAME = Object.create(null);
+  var perkFxWait = null;
   /* ── 属性：与 tools/facts.py 的 shown() 同一套，四条缺一不可 ─────────
      不加默认插件；先按上限截断再插值；两端截断不外推；银行家舍入。 */
   function bankers(x) {
@@ -670,6 +886,285 @@
     '偃月': { zero: ZERO_HANDLING }
   };
   var INSTANT_HANDLING_PERKS = { 706527188: 1, 1961144892: 1 };
+  function frameKey(zh) {
+    var raw = FRAME_EN[zh] || zh.replace(/框架$/, '');
+    return raw.replace(/^Disruption Weapon \[Shield-Piercing\]$/i, 'Disruption Weapon')
+      .replace(/\s+(Frame|Weapon|Glaive)$/i, '').replace(/-/g, ' ').trim();
+  }
+  function rangeCurve(typeZh, frameZh, intrinsicHash, bodyDmg) {
+    var exo = EXOTIC_RANGES[typeZh];
+    if (intrinsicHash != null && exo && exo[intrinsicHash]) { return exo[intrinsicHash]; }
+    var k = frameKey(frameZh), tKey = typeZh, alias = RANGE_FRAME_ALIAS[tKey];
+    var fKey = (alias && alias[k]) || k;
+    if (NO_FALLOFF_FRAMES[fKey]) { return null; }
+    var t = RANGE[tKey];
+    if (!t) { return null; }
+    var curve = t[fKey] || null;
+    if (!curve && bodyDmg && PVP && PVP.PVP_FRAMES) {
+      var pft = PVP.PVP_FRAMES[TYPE_EN[tKey] || tKey];
+      if (pft) {
+        var bestK = null, bestD = Infinity;
+        Object.keys(pft).forEach(function (pk) {
+          var diff = Math.abs(pft[pk].bodyDmg - bodyDmg);
+          if (diff < bestD) { bestD = diff; bestK = pk; }
+        });
+        if (bestK) { curve = t[bestK] || null; }
+      }
+    }
+    if (!curve) { curve = t._ || null; }
+    return curve;
+  }
+  function rangeMeters(typeZh, frameZh, stat, opts) {
+    var o = opts && typeof opts === 'object' ? opts : {};
+    var c = rangeCurve(typeZh, frameZh, o.intrinsicHash, o.bodyDmg);
+    if (!c) { return null; }
+    var mods = o.modifiers || o.mods || {};
+    var add = mods.rangeStatAdd || 0, adsAdd = mods.rangeAdsStatAdd || 0;
+    var allS = mods.rangeAllScale == null ? 1 : mods.rangeAllScale;
+    var hipS = mods.rangeHipScale == null ? 1 : mods.rangeHipScale;
+    var d = Math.max(0, Math.min(100, (stat == null ? 0 : stat) + add));
+    var m = Math.max(0, Math.min(100, d + adsAdd));
+    var hip = c.s ? c.s[0] + c.s[1] * d : c.hip[0] + (c.hip[1] - c.hip[0]) * (d / 100);
+    var endHip = c.e ? c.e[0] + c.e[1] * d : hip;
+    var adsBase = c.s ? c.s[0] + c.s[1] * m : c.hip[0] + (c.hip[1] - c.hip[0]) * (m / 100);
+    var zo = ZOOM_OVERRIDES[typeZh];
+    var z = c.z;
+    if (zo) {
+      if (o.intrinsicHash != null && zo[o.intrinsicHash] != null) { z = zo[o.intrinsicHash]; }
+      else if (zo.default != null) { z = zo.default; }
+    }
+    return {
+      hip: hip * allS * hipS, hipEnd: endHip * allS * hipS,
+      ads: adsBase * allS * z, zoom: z, floorPercent: c.fp || .5,
+      rangeStat: d, adsRangeStat: m
+    };
+  }
+  function reloadSeconds(typeZh, ammoZh, stat, mul, frameEn) {
+    if (!typeZh || (typeZh === '战斗弓箭' && (frameEn === 'High Impact' || frameEn === 'High-Impact Frame'))) { return null; }
+    var key = typeZh;
+    if (typeZh === '榴弹发射器') { key = ammoZh === '威能' || ammoZh === 'Heavy' ? '榴弹发射器_威能' : '榴弹发射器_特殊'; }
+    var c = RELOAD[key];
+    if (!c) { return null; }
+    var g = typeZh === '战斗弓箭' ? Math.min(stat, 80) : stat;
+    return Math.max((c[0] * g * g + c[1] * g + c[2]) / 30, c[3]) * (mul == null ? 1 : mul);
+  }
+  function handlingTimes(typeZh, intrinsicHash, stat, scale, activeHashes) {
+    var baseC = STD_HANDLING[typeZh];
+    if (!baseC) { return null; }
+    var catMap = HANDLING_INTRINSIC_CAT[typeZh];
+    var catName = catMap && intrinsicHash != null ? catMap[intrinsicHash] : null;
+    var c = (catName && HANDLING_CAT_OVERRIDES[typeZh] && HANDLING_CAT_OVERRIDES[typeZh][catName]) || baseC;
+    var x = Math.max(0, Math.min(100, stat));
+    var hasInstant = false;
+    if (activeHashes) {
+      for (var k = 0; k < activeHashes.length; k++) {
+        if (INSTANT_HANDLING_PERKS[activeHashes[k]]) { hasInstant = true; break; }
+      }
+    }
+    var d = hasInstant ? 100 : x, s = scale == null ? 1 : scale;
+    function calc(p, v) { return p[0] * v + p[1]; }
+    return {
+      ready: calc(c.r, d) * s,
+      stow: Math.max(calc(c.s, d) * s, 100 * c.s[0] + c.s[1]),
+      ads: calc(c.a, x) * s
+    };
+  }
+
+  function fmtM(n) { return n.toFixed(2) + 'm'; }
+  function fmtS(n) { return n.toFixed(2) + 's'; }
+  var TYPE_EN = {
+    '自动步枪': 'Auto Rifle', '脉冲步枪': 'Pulse Rifle', '斥候步枪': 'Scout Rifle',
+    '手炮': 'Hand Cannon', '手枪': 'Sidearm', '微型冲锋枪': 'Submachine Gun',
+    '战斗弓箭': 'Combat Bow', '追踪步枪': 'Trace Rifle', '融合步枪': 'Fusion Rifle',
+    '霰弹枪': 'Shotgun', '狙击步枪': 'Sniper Rifle', '偃月': 'Glaive',
+    '线性融合步枪': 'Linear Fusion Rifle', '机枪': 'Machine Gun',
+    '火箭发射器': 'Rocket Launcher', '榴弹发射器': 'Grenade Launcher', '刀剑': 'Sword'
+  };
+  var STAT_HASH = {
+    IMPACT: 4043523819, RANGE: 1240592695, STABILITY: 155624089, HANDLING: 943549884,
+    RELOAD: 4188031367, MAGAZINE: 3871231066, ZOOM: 3555269338, RECOIL: 2715839340,
+    AE: 2714457168, BLAST: 3614673599, VELOCITY: 2523465841, AMMO_CAP: 925767036,
+    DRAW_TIME: 447667954, HEAT: 3481294762, COOLING: 4006394725, CHARGE_TIME: 2961396640,
+    RPM: 4284893193
+  };
+  var SCALED_STAT_HASHES = {};
+  [STAT_HASH.MAGAZINE, STAT_HASH.AMMO_CAP, STAT_HASH.IMPACT, STAT_HASH.RPM, STAT_HASH.HEAT, STAT_HASH.COOLING]
+    .forEach(function (h) { SCALED_STAT_HASHES[h] = 1; });
+  var SPECIAL_STAT_HASHES = {};
+  [STAT_HASH.RPM, STAT_HASH.CHARGE_TIME, STAT_HASH.DRAW_TIME, STAT_HASH.MAGAZINE,
+    STAT_HASH.AMMO_CAP, STAT_HASH.HEAT, STAT_HASH.COOLING, STAT_HASH.RECOIL]
+    .forEach(function (h) { SPECIAL_STAT_HASHES[h] = 1; });
+  var PERK_STAT_OVERRIDES = {
+    3779301690: [[STAT_HASH.CHARGE_TIME, 10]],
+    744770875: [[STAT_HASH.CHARGE_TIME, 10]]
+  };
+  var ELEMENTAL_CAPACITOR_HASHES = { 3511092054: 1, 711234314: 1 };
+  var ELEMENTAL_CAPACITOR_ELEMENTS = ['Solar', 'Arc', 'Void', 'Strand', 'Stasis'];
+  var ELEMENTAL_CAPACITOR_ZH = ['烈日', '电弧', '虚空', '缚丝', '冰影'];
+  var ELEMENTAL_CAPACITOR_STAT = [STAT_HASH.RELOAD, STAT_HASH.HANDLING, STAT_HASH.STABILITY, STAT_HASH.AE, STAT_HASH.RECOIL];
+  var AUTO_PERKS = {};
+  [2896038713, 2402480669, 2594592626, 2037312142, 1600092898, 828056542, 1754714824, 834262328,
+    454085387, 2529412083, 201365942, 3523746922, 3414324643, 2662236651, 2652708987, 617966211,
+    3673922083, 2889515627, 3194351027, 2275087323, 4049631843, 859780267, 438098033, 2748801589,
+    1015611457, 2923251173, 3047969693, 624891305, 3751912585, 331667533, 1427256713, 254337357,
+    2213355989, 2002547233, 4204405035, 2551157718, 23371658, 365154968, 2939589096]
+    .forEach(function (h) { AUTO_PERKS[h] = 1; });
+  var PVP_CHRONO_PERKS = {
+    2720533289: { kind: 'magnificentHowl', enhanced: false }, 3042219245: { kind: 'magnificentHowl', enhanced: true },
+    469285294: { kind: 'recombination', enhanced: false }, 3335686050: { kind: 'recombination', enhanced: true },
+    95528736: { kind: 'onslaught', enhanced: false }, 956288240: { kind: 'onslaught', enhanced: true },
+    2896038713: { kind: 'focusedFury', enhanced: false, chronological: true }, 2402480669: { kind: 'focusedFury', enhanced: true, chronological: true },
+    2594592626: { kind: 'controlledBurst', enhanced: false, chronological: true }, 2037312142: { kind: 'controlledBurst', enhanced: true, chronological: true },
+    1600092898: { kind: 'backupPlan', enhanced: false, chronological: true }, 828056542: { kind: 'backupPlan', enhanced: true, chronological: true },
+    1754714824: { kind: 'kickstart', enhanced: false, chronological: true }, 834262328: { kind: 'kickstart', enhanced: true, chronological: true },
+    454085387: { kind: 'bluntExecution', enhanced: false, chronological: true }, 2529412083: { kind: 'bluntExecution', enhanced: true, chronological: true },
+    201365942: { kind: 'archersTempo', enhanced: false, chronological: true }, 3523746922: { kind: 'archersTempo', enhanced: true, chronological: true },
+    3414324643: { kind: 'archersGambit', enhanced: false, chronological: true }, 2662236651: { kind: 'archersGambit', enhanced: true, chronological: true },
+    2652708987: { kind: 'successfulWarmup', enhanced: false, chronological: true }, 617966211: { kind: 'successfulWarmup', enhanced: true, chronological: true },
+    3673922083: { kind: 'adagio', enhanced: false, chronological: true }, 2889515627: { kind: 'adagio', enhanced: true, chronological: true },
+    3194351027: { kind: 'explosiveLight', enhanced: false, chronological: true }, 2275087323: { kind: 'explosiveLight', enhanced: true, chronological: true },
+    4049631843: { kind: 'oneForAll', enhanced: false }, 859780267: { kind: 'oneForAll', enhanced: true },
+    438098033: { kind: 'harmony', enhanced: false }, 2748801589: { kind: 'harmony', enhanced: true },
+    1015611457: { kind: 'killClip', enhanced: false }, 2923251173: { kind: 'killClip', enhanced: true },
+    3047969693: { kind: 'desperado', enhanced: false, delayScale: 0.7 }, 624891305: { kind: 'desperado', enhanced: true, delayScale: 0.7 },
+    3751912585: { kind: 'cascadePoint', enhanced: false }, 331667533: { kind: 'cascadePoint', enhanced: true },
+    1427256713: { kind: 'reservoirBurst', enhanced: false }, 254337357: { kind: 'reservoirBurst', enhanced: true },
+    2213355989: { kind: 'highImpactReserves', enhanced: false }, 2002547233: { kind: 'highImpactReserves', enhanced: true },
+    4204405035: { kind: 'highImpactReserves', enhanced: false },
+    2551157718: { kind: 'boxBreathing', enhanced: false }, 23371658: { kind: 'boxBreathing', enhanced: true },
+    365154968: { kind: 'targetLock', enhanced: false }, 2939589096: { kind: 'targetLock', enhanced: true },
+    555281244: { kind: 'precisionInstrument', enhanced: false }, 332733060: { kind: 'precisionInstrument', enhanced: true }
+  };
+  var PERK_FX_NON_STEP_KEYS = {
+    h: 1, overflow: 1, baseMagazineRamp: 1, rangeAllScale: 1, rangeHipScale: 1,
+    rangeAdsStatAdd: 1, effectiveZoomScale: 1, projectileVelocityScale: 1, projectileVelocityWeaponTypes: 1
+  };
+  function ammoEn(zh) {
+    return zh === '威能' ? 'Heavy' : zh === '特殊' ? 'Special' : 'Primary';
+  }
+  function calculateOverflowSteps(def, magCap, ammoEnStr) {
+    if (!def || !magCap || magCap <= 0) { return null; }
+    var base = Math.round(magCap), steps = [], e, a;
+    if (def.type === 'random') {
+      var lo = base + Math.ceil(def.min * base), hi = base + Math.ceil(def.max * base);
+      for (e = lo; e <= hi; e++) { steps.push(e); }
+    } else if (def.type === 'tick') {
+      var step = Math.ceil(def.pct * base), cnt = Math.ceil((def.maxMultiplier - 1) * base / step);
+      for (e = 1; e <= cnt; e++) { steps.push(base + e * step); }
+    } else if (def.type === 'perKill') {
+      var pct = (def.pctByAmmo && (def.pctByAmmo[ammoEnStr] != null ? def.pctByAmmo[ammoEnStr] : def.pctByAmmo.Primary)) || 0.2;
+      var maxCap = base + Math.ceil(def.maxPct * base);
+      for (e = 1; e < 200; e++) {
+        a = base + Math.ceil(e * pct * base);
+        if (a >= maxCap) { steps.push(maxCap); break; }
+        steps.push(a);
+      }
+    } else if (def.type === 'fixed') {
+      steps.push(base + Math.ceil(def.pct * base));
+    } else if (def.type === 'perAlly') {
+      var nAllies = def.maxAllies || 5;
+      for (a = 1; a <= nAllies; a++) { steps.push(base + Math.ceil(a * def.pctPerAlly * base)); }
+    } else { return null; }
+    var uniq = [];
+    steps.sort(function (x, y) { return x - y; }).forEach(function (v) {
+      if (!uniq.length || uniq[uniq.length - 1] !== v) { uniq.push(v); }
+    });
+    return { steps: uniq, maxMag: uniq[uniq.length - 1] };
+  }
+  function getBaseMagazineRampStepCount(rampDef, baseMag) {
+    var base = Math.max(0, Math.round(Number(baseMag) || 0));
+    if (!rampDef || !base) { return 0; }
+    var target = Math.round(base * Math.max(1, Number(rampDef.maxMultiplier) || 1));
+    if (target <= base) { return 0; }
+    var per = Math.max(1, Number(rampDef.perStack) || 1);
+    return Math.ceil((target - base) / per);
+  }
+  function applyBaseMagazineRamps(baseMag, ramps) {
+    var o = Math.max(0, Math.round(Number(baseMag) || 0)), n = o;
+    (ramps || []).forEach(function (r) {
+      if (r.step < 0) { return; }
+      var per = Math.max(1, Number(r.rampDef && r.rampDef.perStack) || 1);
+      var cap = Math.round(o * Math.max(1, Number(r.rampDef && r.rampDef.maxMultiplier) || 1));
+      n = Math.min(cap, n + (r.step + 1) * per);
+    });
+    return n;
+  }
+  function ensurePerkFx(cb, retry) {
+    if (PERK_FX) { if (cb) { cb(); } return; }
+    if (typeof fetch !== 'function') { return; }
+    var job = loads['perk-fx'];
+    if (job && job.failed && !retry) { return; }
+    if (perkFxWait) { if (cb) { perkFxWait.push(cb); } return; }
+    loads['perk-fx'] = { cbs: [], failed: false };
+    perkFxWait = cb ? [cb] : [];
+    fetch(new URL('perk-fx.json', HERE).href).then(function (r) {
+      if (!r.ok) { throw new Error('HTTP ' + r.status + ' perk-fx.json'); }
+      return r.json();
+    }).then(function (j) {
+      if (!j || typeof j !== 'object') { throw new Error('invalid perk-fx.json'); }
+      PERK_FX = j;
+      loads['perk-fx'].failed = false;
+      var w = perkFxWait; perkFxWait = null;
+      if (typeof renderLoadErrors === 'function') { renderLoadErrors(); }
+      for (var i = 0; i < w.length; i++) { w[i](); }
+    }).catch(function (err) {
+      PERK_FX = null;
+      loads['perk-fx'].failed = true;
+      perkFxWait = null;
+      console.error('载不动 weapons/perk-fx.json', err);
+      if (typeof renderLoadErrors === 'function') { renderLoadErrors(); }
+    });
+  }
+  function isAmmoTriple(v) {
+    return Array.isArray(v) && v.length === 3 && v[0] > v[1] && v[1] === v[2];
+  }
+  function buildPlugNameIndex(pool) {
+    PLUG_BY_NAME = Object.create(null);
+    if (!pool || !Array.isArray(pool.p)) { return PLUG_BY_NAME; }
+    for (var idx = 0; idx < pool.p.length; idx++) {
+      var nm = pool.p[idx][P_NAME];
+      if (!nm) { continue; }
+      if (!PLUG_BY_NAME[nm]) { PLUG_BY_NAME[nm] = [idx]; }
+      else { PLUG_BY_NAME[nm].push(idx); }
+    }
+    return PLUG_BY_NAME;
+  }
+  function basePlugFor(p) {
+    if (!P || !P.p[p] || !PERK_FX) { return null; }
+    if (PERK_FX[String(P.p[p][P_HASH])]) { return null; }
+    var target = plugName(p);
+    var group = PLUG_BY_NAME[target];
+    if (!group) { return null; }
+    for (var k = 0; k < group.length; k++) {
+      var idx = group[k];
+      if (idx !== p && PERK_FX[String(P.p[idx][P_HASH])]) {
+        return idx;
+      }
+    }
+    return null;
+  }
+  function resolvedPerkSpec(p) {
+    if (!PERK_FX || !P || !P.p[p]) { return null; }
+    var h = String(P.p[p][P_HASH]), own = PERK_FX[h] || null;
+    if (own) { return { s: own.s || own }; }
+    var bIdx = basePlugFor(p);
+    var base = bIdx != null ? PERK_FX[String(P.p[bIdx][P_HASH])] : null;
+    return base ? { s: base.s || base } : null;
+  }
+  function resolveAmmoSpec(s, ammo) {
+    if (!s || typeof s !== 'object') { return s; }
+    var hasD = s.dmgByAmmo && typeof s.dmgByAmmo === 'object';
+    var hasP = s.pvpDmgByAmmo && typeof s.pvpDmgByAmmo === 'object';
+    if (!hasD && !hasP) { return s; }
+    var out = Object.assign({}, s);
+    if (hasD) { var dk = ammo === 'Heavy' ? 'Heavy' : ammo === 'Special' ? 'Special' : 'Primary'; if (s.dmgByAmmo[dk] != null) { out.dmg = s.dmgByAmmo[dk]; } }
+    if (hasP) { var pk = ammo === 'Heavy' ? 'Heavy' : ammo === 'Special' ? 'Special' : 'Primary'; if (s.pvpDmgByAmmo[pk] != null) { out.pvpDmg = s.pvpDmgByAmmo[pk]; } }
+    return out;
+  }
+  function perkSpec(p) {
+    var rec = resolvedPerkSpec(p);
+    return rec ? rec.s || null : null;
+  }
   var FX_GROUPS = [
     { id: 'armor', name: '护甲模组', items: [
       { id: '2899505723', name: '空中补偿器', stats: { '空中效率': [15, 25, 30] } },
@@ -875,262 +1370,7 @@
     return out;
   }
 
-  function frameKey(zh) {
-    var raw = FRAME_EN[zh] || zh.replace(/框架$/, '');
-    return raw.replace(/^Disruption Weapon \[Shield-Piercing\]$/i, 'Disruption Weapon')
-      .replace(/\s+(Frame|Weapon|Glaive)$/i, '').replace(/-/g, ' ').trim();
-  }
-  function rangeCurve(typeZh, frameZh, intrinsicHash, bodyDmg) {
-    var exo = EXOTIC_RANGES[typeZh];
-    if (intrinsicHash != null && exo && exo[intrinsicHash]) { return exo[intrinsicHash]; }
-    var k = frameKey(frameZh), tKey = typeZh, alias = RANGE_FRAME_ALIAS[tKey];
-    var fKey = (alias && alias[k]) || k;
-    if (NO_FALLOFF_FRAMES[fKey]) { return null; }
-    var t = RANGE[tKey];
-    if (!t) { return null; }
-    var curve = t[fKey] || null;
-    if (!curve && bodyDmg && PVP && PVP.PVP_FRAMES) {
-      var pft = PVP.PVP_FRAMES[TYPE_EN[tKey] || tKey];
-      if (pft) {
-        var bestK = null, bestD = Infinity;
-        Object.keys(pft).forEach(function (pk) {
-          var diff = Math.abs(pft[pk].bodyDmg - bodyDmg);
-          if (diff < bestD) { bestD = diff; bestK = pk; }
-        });
-        if (bestK) { curve = t[bestK] || null; }
-      }
-    }
-    if (!curve) { curve = t._ || null; }
-    return curve;
-  }
-  function rangeMeters(typeZh, frameZh, stat, opts) {
-    var o = opts && typeof opts === 'object' ? opts : {};
-    var c = rangeCurve(typeZh, frameZh, o.intrinsicHash, o.bodyDmg);
-    if (!c) { return null; }
-    var mods = o.modifiers || o.mods || {};
-    var add = mods.rangeStatAdd || 0, adsAdd = mods.rangeAdsStatAdd || 0;
-    var allS = mods.rangeAllScale == null ? 1 : mods.rangeAllScale;
-    var hipS = mods.rangeHipScale == null ? 1 : mods.rangeHipScale;
-    var d = Math.max(0, Math.min(100, (stat == null ? 0 : stat) + add));
-    var m = Math.max(0, Math.min(100, d + adsAdd));
-    var hip = c.s ? c.s[0] + c.s[1] * d : c.hip[0] + (c.hip[1] - c.hip[0]) * (d / 100);
-    var endHip = c.e ? c.e[0] + c.e[1] * d : hip;
-    var adsBase = c.s ? c.s[0] + c.s[1] * m : c.hip[0] + (c.hip[1] - c.hip[0]) * (m / 100);
-    var zo = ZOOM_OVERRIDES[typeZh];
-    var z = c.z;
-    if (zo) {
-      if (o.intrinsicHash != null && zo[o.intrinsicHash] != null) { z = zo[o.intrinsicHash]; }
-      else if (zo.default != null) { z = zo.default; }
-    }
-    return {
-      hip: hip * allS * hipS, hipEnd: endHip * allS * hipS,
-      ads: adsBase * allS * z, zoom: z, floorPercent: c.fp || .5,
-      rangeStat: d, adsRangeStat: m
-    };
-  }
-  function reloadSeconds(typeZh, ammoZh, stat, mul, frameEn) {
-    if (!typeZh || (typeZh === '战斗弓箭' && (frameEn === 'High Impact' || frameEn === 'High-Impact Frame'))) { return null; }
-    var key = typeZh;
-    if (typeZh === '榴弹发射器') { key = ammoZh === '威能' || ammoZh === 'Heavy' ? '榴弹发射器_威能' : '榴弹发射器_特殊'; }
-    var c = RELOAD[key];
-    if (!c) { return null; }
-    var g = typeZh === '战斗弓箭' ? Math.min(stat, 80) : stat;
-    return Math.max((c[0] * g * g + c[1] * g + c[2]) / 30, c[3]) * (mul == null ? 1 : mul);
-  }
-  function handlingTimes(typeZh, intrinsicHash, stat, scale, activeHashes) {
-    var baseC = STD_HANDLING[typeZh];
-    if (!baseC) { return null; }
-    var catMap = HANDLING_INTRINSIC_CAT[typeZh];
-    var catName = catMap && intrinsicHash != null ? catMap[intrinsicHash] : null;
-    var c = (catName && HANDLING_CAT_OVERRIDES[typeZh] && HANDLING_CAT_OVERRIDES[typeZh][catName]) || baseC;
-    var x = Math.max(0, Math.min(100, stat));
-    var hasInstant = false;
-    if (activeHashes) {
-      for (var k = 0; k < activeHashes.length; k++) {
-        if (INSTANT_HANDLING_PERKS[activeHashes[k]]) { hasInstant = true; break; }
-      }
-    }
-    var d = hasInstant ? 100 : x, s = scale == null ? 1 : scale;
-    function calc(p, v) { return p[0] * v + p[1]; }
-    return {
-      ready: calc(c.r, d) * s,
-      stow: Math.max(calc(c.s, d) * s, 100 * c.s[0] + c.s[1]),
-      ads: calc(c.a, x) * s
-    };
-  }
-
-  function fmtM(n) { return n.toFixed(2) + 'm'; }
-  function fmtS(n) { return n.toFixed(2) + 's'; }
   function fxOn(id) { return S.fx.indexOf(id) !== -1; }
-  var TYPE_EN = {
-    '自动步枪': 'Auto Rifle', '脉冲步枪': 'Pulse Rifle', '斥候步枪': 'Scout Rifle',
-    '手炮': 'Hand Cannon', '手枪': 'Sidearm', '微型冲锋枪': 'Submachine Gun',
-    '战斗弓箭': 'Combat Bow', '追踪步枪': 'Trace Rifle', '融合步枪': 'Fusion Rifle',
-    '霰弹枪': 'Shotgun', '狙击步枪': 'Sniper Rifle', '偃月': 'Glaive',
-    '线性融合步枪': 'Linear Fusion Rifle', '机枪': 'Machine Gun',
-    '火箭发射器': 'Rocket Launcher', '榴弹发射器': 'Grenade Launcher', '刀剑': 'Sword'
-  };
-  var STAT_HASH = {
-    IMPACT: 4043523819, RANGE: 1240592695, STABILITY: 155624089, HANDLING: 943549884,
-    RELOAD: 4188031367, MAGAZINE: 3871231066, ZOOM: 3555269338, RECOIL: 2715839340,
-    AE: 2714457168, BLAST: 3614673599, VELOCITY: 2523465841, AMMO_CAP: 925767036,
-    DRAW_TIME: 447667954, HEAT: 3481294762, COOLING: 4006394725, CHARGE_TIME: 2961396640,
-    RPM: 4284893193
-  };
-  var SCALED_STAT_HASHES = {};
-  [STAT_HASH.MAGAZINE, STAT_HASH.AMMO_CAP, STAT_HASH.IMPACT, STAT_HASH.RPM, STAT_HASH.HEAT, STAT_HASH.COOLING]
-    .forEach(function (h) { SCALED_STAT_HASHES[h] = 1; });
-  var SPECIAL_STAT_HASHES = {};
-  [STAT_HASH.RPM, STAT_HASH.CHARGE_TIME, STAT_HASH.DRAW_TIME, STAT_HASH.MAGAZINE,
-    STAT_HASH.AMMO_CAP, STAT_HASH.HEAT, STAT_HASH.COOLING, STAT_HASH.RECOIL]
-    .forEach(function (h) { SPECIAL_STAT_HASHES[h] = 1; });
-  var PERK_STAT_OVERRIDES = {
-    3779301690: [[STAT_HASH.CHARGE_TIME, 10]],
-    744770875: [[STAT_HASH.CHARGE_TIME, 10]]
-  };
-  var ELEMENTAL_CAPACITOR_HASHES = { 3511092054: 1, 711234314: 1 };
-  var ELEMENTAL_CAPACITOR_ELEMENTS = ['Solar', 'Arc', 'Void', 'Strand', 'Stasis'];
-  var ELEMENTAL_CAPACITOR_ZH = ['烈日', '电弧', '虚空', '缚丝', '冰影'];
-  var ELEMENTAL_CAPACITOR_STAT = [STAT_HASH.RELOAD, STAT_HASH.HANDLING, STAT_HASH.STABILITY, STAT_HASH.AE, STAT_HASH.RECOIL];
-  var AUTO_PERKS = {};
-  [2896038713, 2402480669, 2594592626, 2037312142, 1600092898, 828056542, 1754714824, 834262328,
-    454085387, 2529412083, 201365942, 3523746922, 3414324643, 2662236651, 2652708987, 617966211,
-    3673922083, 2889515627, 3194351027, 2275087323, 4049631843, 859780267, 438098033, 2748801589,
-    1015611457, 2923251173, 3047969693, 624891305, 3751912585, 331667533, 1427256713, 254337357,
-    2213355989, 2002547233, 4204405035, 2551157718, 23371658, 365154968, 2939589096]
-    .forEach(function (h) { AUTO_PERKS[h] = 1; });
-  var PVP_CHRONO_PERKS = {
-    2720533289: { kind: 'magnificentHowl', enhanced: false }, 3042219245: { kind: 'magnificentHowl', enhanced: true },
-    469285294: { kind: 'recombination', enhanced: false }, 3335686050: { kind: 'recombination', enhanced: true },
-    95528736: { kind: 'onslaught', enhanced: false }, 956288240: { kind: 'onslaught', enhanced: true },
-    2896038713: { kind: 'focusedFury', enhanced: false, chronological: true }, 2402480669: { kind: 'focusedFury', enhanced: true, chronological: true },
-    2594592626: { kind: 'controlledBurst', enhanced: false, chronological: true }, 2037312142: { kind: 'controlledBurst', enhanced: true, chronological: true },
-    1600092898: { kind: 'backupPlan', enhanced: false, chronological: true }, 828056542: { kind: 'backupPlan', enhanced: true, chronological: true },
-    1754714824: { kind: 'kickstart', enhanced: false, chronological: true }, 834262328: { kind: 'kickstart', enhanced: true, chronological: true },
-    454085387: { kind: 'bluntExecution', enhanced: false, chronological: true }, 2529412083: { kind: 'bluntExecution', enhanced: true, chronological: true },
-    201365942: { kind: 'archersTempo', enhanced: false, chronological: true }, 3523746922: { kind: 'archersTempo', enhanced: true, chronological: true },
-    3414324643: { kind: 'archersGambit', enhanced: false, chronological: true }, 2662236651: { kind: 'archersGambit', enhanced: true, chronological: true },
-    2652708987: { kind: 'successfulWarmup', enhanced: false, chronological: true }, 617966211: { kind: 'successfulWarmup', enhanced: true, chronological: true },
-    3673922083: { kind: 'adagio', enhanced: false, chronological: true }, 2889515627: { kind: 'adagio', enhanced: true, chronological: true },
-    3194351027: { kind: 'explosiveLight', enhanced: false, chronological: true }, 2275087323: { kind: 'explosiveLight', enhanced: true, chronological: true },
-    4049631843: { kind: 'oneForAll', enhanced: false }, 859780267: { kind: 'oneForAll', enhanced: true },
-    438098033: { kind: 'harmony', enhanced: false }, 2748801589: { kind: 'harmony', enhanced: true },
-    1015611457: { kind: 'killClip', enhanced: false }, 2923251173: { kind: 'killClip', enhanced: true },
-    3047969693: { kind: 'desperado', enhanced: false, delayScale: 0.7 }, 624891305: { kind: 'desperado', enhanced: true, delayScale: 0.7 },
-    3751912585: { kind: 'cascadePoint', enhanced: false }, 331667533: { kind: 'cascadePoint', enhanced: true },
-    1427256713: { kind: 'reservoirBurst', enhanced: false }, 254337357: { kind: 'reservoirBurst', enhanced: true },
-    2213355989: { kind: 'highImpactReserves', enhanced: false }, 2002547233: { kind: 'highImpactReserves', enhanced: true },
-    4204405035: { kind: 'highImpactReserves', enhanced: false },
-    2551157718: { kind: 'boxBreathing', enhanced: false }, 23371658: { kind: 'boxBreathing', enhanced: true },
-    365154968: { kind: 'targetLock', enhanced: false }, 2939589096: { kind: 'targetLock', enhanced: true },
-    555281244: { kind: 'precisionInstrument', enhanced: false }, 332733060: { kind: 'precisionInstrument', enhanced: true }
-  };
-  var PERK_FX_NON_STEP_KEYS = {
-    h: 1, overflow: 1, baseMagazineRamp: 1, rangeAllScale: 1, rangeHipScale: 1,
-    rangeAdsStatAdd: 1, effectiveZoomScale: 1, projectileVelocityScale: 1, projectileVelocityWeaponTypes: 1
-  };
-  function ammoEn(zh) {
-    return zh === '威能' ? 'Heavy' : zh === '特殊' ? 'Special' : 'Primary';
-  }
-  function calculateOverflowSteps(def, magCap, ammoEnStr) {
-    if (!def || !magCap || magCap <= 0) { return null; }
-    var base = Math.round(magCap), steps = [], e, a, i;
-    if (def.type === 'random') {
-      var lo = base + Math.ceil(def.min * base), hi = base + Math.ceil(def.max * base);
-      for (e = lo; e <= hi; e++) { steps.push(e); }
-    } else if (def.type === 'tick') {
-      var step = Math.ceil(def.pct * base), cnt = Math.ceil((def.maxMultiplier - 1) * base / step);
-      for (e = 1; e <= cnt; e++) { steps.push(base + e * step); }
-    } else if (def.type === 'perKill') {
-      var pct = (def.pctByAmmo && (def.pctByAmmo[ammoEnStr] != null ? def.pctByAmmo[ammoEnStr] : def.pctByAmmo.Primary)) || 0.2;
-      var maxCap = base + Math.ceil(def.maxPct * base);
-      for (e = 1; e < 200; e++) {
-        a = base + Math.ceil(e * pct * base);
-        if (a >= maxCap) { steps.push(maxCap); break; }
-        steps.push(a);
-      }
-    } else if (def.type === 'fixed') {
-      steps.push(base + Math.ceil(def.pct * base));
-    } else if (def.type === 'perAlly') {
-      var nAllies = def.maxAllies || 5;
-      for (a = 1; a <= nAllies; a++) { steps.push(base + Math.ceil(a * def.pctPerAlly * base)); }
-    } else { return null; }
-    var uniq = [];
-    steps.sort(function (x, y) { return x - y; }).forEach(function (v) {
-      if (!uniq.length || uniq[uniq.length - 1] !== v) { uniq.push(v); }
-    });
-    return { steps: uniq, maxMag: uniq[uniq.length - 1] };
-  }
-  function getBaseMagazineRampStepCount(rampDef, baseMag) {
-    var base = Math.max(0, Math.round(Number(baseMag) || 0));
-    if (!rampDef || !base) { return 0; }
-    var target = Math.round(base * Math.max(1, Number(rampDef.maxMultiplier) || 1));
-    if (target <= base) { return 0; }
-    var per = Math.max(1, Number(rampDef.perStack) || 1);
-    return Math.ceil((target - base) / per);
-  }
-  function applyBaseMagazineRamps(baseMag, ramps) {
-    var o = Math.max(0, Math.round(Number(baseMag) || 0)), n = o;
-    (ramps || []).forEach(function (r) {
-      if (r.step < 0) { return; }
-      var per = Math.max(1, Number(r.rampDef && r.rampDef.perStack) || 1);
-      var cap = Math.round(o * Math.max(1, Number(r.rampDef && r.rampDef.maxMultiplier) || 1));
-      n = Math.min(cap, n + (r.step + 1) * per);
-    });
-    return n;
-  }
-  function ensurePerkFx(cb) {
-    if (PERK_FX) { if (cb) { cb(); } return; }
-    if (typeof fetch !== 'function') { return; }
-    if (perkFxWait) { if (cb) { perkFxWait.push(cb); } return; }
-    perkFxWait = cb ? [cb] : [];
-    fetch(new URL('perk-fx.json', HERE).href).then(function (r) { return r.json(); }).then(function (j) {
-      PERK_FX = j;
-      var w = perkFxWait; perkFxWait = null;
-      for (var i = 0; i < w.length; i++) { w[i](); }
-    }).catch(function () {
-      PERK_FX = {};
-      var w = perkFxWait; perkFxWait = null;
-      if (w) { for (var i = 0; i < w.length; i++) { w[i](); } }
-    });
-  }
-  function isAmmoTriple(v) {
-    return Array.isArray(v) && v.length === 3 && v[0] > v[1] && v[1] === v[2];
-  }
-  function basePlugFor(p) {
-    if (!P || !P.p[p] || !PERK_FX) { return null; }
-    if (PERK_FX[String(P.p[p][P_HASH])]) { return null; }
-    var target = plugName(p);
-    for (var idx = 0; idx < P.p.length; idx++) {
-      if (idx !== p && P.p[idx][P_NAME] === target && PERK_FX[String(P.p[idx][P_HASH])]) {
-        return idx;
-      }
-    }
-    return null;
-  }
-  function resolvedPerkSpec(p) {
-    if (!PERK_FX || !P || !P.p[p]) { return null; }
-    var h = String(P.p[p][P_HASH]), own = PERK_FX[h] || null;
-    if (own) { return { s: own.s || own }; }
-    var bIdx = basePlugFor(p);
-    var base = bIdx != null ? PERK_FX[String(P.p[bIdx][P_HASH])] : null;
-    return base ? { s: base.s || base } : null;
-  }
-  function resolveAmmoSpec(s, ammo) {
-    if (!s || typeof s !== 'object') { return s; }
-    var idx = ammo === 'Heavy' ? 2 : ammo === 'Special' || ammo === '特殊' ? 1 : 0;
-    var hasD = s.dmgByAmmo && typeof s.dmgByAmmo === 'object';
-    var hasP = s.pvpDmgByAmmo && typeof s.pvpDmgByAmmo === 'object';
-    if (!hasD && !hasP) { return s; }
-    var out = Object.assign({}, s);
-    if (hasD) { var dk = ammo === 'Heavy' ? 'Heavy' : ammo === 'Special' ? 'Special' : 'Primary'; if (s.dmgByAmmo[dk] != null) { out.dmg = s.dmgByAmmo[dk]; } }
-    if (hasP) { var pk = ammo === 'Heavy' ? 'Heavy' : ammo === 'Special' ? 'Special' : 'Primary'; if (s.pvpDmgByAmmo[pk] != null) { out.pvpDmg = s.pvpDmgByAmmo[pk]; } }
-    return out;
-  }
-  function perkSpec(p) {
-    var rec = resolvedPerkSpec(p);
-    return rec ? rec.s || null : null;
-  }
   function hasStepArray(s, forBadge) {
     if (!s) { return false; }
     for (var k in s) {
@@ -1150,12 +1390,12 @@
     if (COND_FIXED_TRAIT_TYPES[pt]) { return true; }
     return !!(pt === '电池' && spec.dmg > 1 && !hasStepArray(spec, false));
   }
-  function initialPerkStep(p, ammo, isCat, isFixed) {
+  function initialPerkStep(p, ammo, isCat, isFixed, preSpec) {
     if (!P || !P.p[p]) { return 0; }
     var h = P.p[p][P_HASH];
     if (AUTO_PERKS[h]) { return 0; }
     if (isCat) { return 0; }
-    var s = resolveAmmoSpec(perkSpec(p), ammo);
+    var s = preSpec !== undefined ? preSpec : resolveAmmoSpec(perkSpec(p), ammo);
     if (ELEMENTAL_CAPACITOR_HASHES[h]) { return -1; }
     if (!s) { return 0; }
     if (s.overflow) { return 0; }
@@ -1163,10 +1403,10 @@
     if (isFixed && isConditionalFixedPlug(p, s)) { return -1; }
     return 0;
   }
-  function perkStepOf(p, ammo, isCat, isFixed) {
+  function perkStepOf(p, ammo, isCat, isFixed, preSpec) {
     if (!P || !P.p[p]) { return 0; }
     var h = String(P.p[p][P_HASH]);
-    return Object.prototype.hasOwnProperty.call(S.perkStep, h) ? S.perkStep[h] : initialPerkStep(p, ammo, isCat, isFixed);
+    return Object.prototype.hasOwnProperty.call(S.perkStep, h) ? S.perkStep[h] : initialPerkStep(p, ammo, isCat, isFixed, preSpec);
   }
   function pickStep(v, step, ammo) {
     if (v == null) { return null; }
@@ -1310,195 +1550,6 @@
   function modsOf(i) { var k = poolRow(i)[7]; return k >= 0 ? P.D[k] : []; }
 
   /* ── 查询：DIM 的语法，关键字英文、值写中文 ──────────────────────── */
-  var KEYS_WPN = ['is', 'name', 'aegis', 'lgpig', 'perk', 'perk1', 'perk2', 'col1', 'col2', 'col3', 'col4', 'col5',
-                  'perkname', 'perktext', 'origintrait', 'frame', 'stat', 'season', 'source', 'breaker'];
-  var KEYS_ARMOR = ['is', 'name', 'lgpig', 'perk', 'season', 'source'];
-  /* 护甲套装认得的关键字：kw() 那一段只写了这几个，别的放进来补全会列出 stat:、
-     frame: 这些，选了永远是 0 条。 */
-  var KEYS_SETS = ['is', 'name', 'perk', 'season', 'source'];
-  function keysOf(scope) {
-    return scope === 'armor' ? KEYS_ARMOR : scope === 'sets' ? KEYS_SETS : KEYS_WPN;
-  }
-  var POOL_KEYS = ['perk', 'perk1', 'perk2', 'col1', 'col2', 'col3', 'col4', 'col5', 'perkname', 'origintrait', 'stat'];
-  var KEY_META = {
-    is:          { title: '类型 / 标签', alias: '类型 标签 是', hint: '枪型、元素、槽位、弹药、品质与标志' },
-    lgpig:       { title: '小棒猪评级',  alias: '小棒猪 lgpig', hint: 'T0–T4 / 场景配对（如 输出T0、>=T1、any）' },
-    aegis:       { title: 'Aegis 评级',  alias: 'aegis',       hint: 'S–F 梯队评级（支持 >=A、any）' },
-    perk:        { title: 'Perk',        alias: '词条 特性',    hint: '任一栏的 Perk 名称或说明' },
-    stat:        { title: '属性',        alias: '属性 面板',    hint: '射速、射程、稳定性等数值比较' },
-    frame:       { title: '框架',        alias: '框架',         hint: '武器框架类型' },
-    source:      { title: '来源',        alias: '来源',         hint: '突袭、地牢、活动等获取途径' },
-    breaker:     { title: '勇士克制',    alias: '勇士 克制',    hint: '反屏障、反过载、反势不可挡' },
-    season:      { title: '赛季',        alias: '赛季',         hint: '赛季编号或资料片名' },
-    name:        { title: '名称',        alias: '名字 名称',    hint: '中英文武器名' },
-    origintrait: { title: '起源特性',    alias: '起源 起源特性', hint: '武器起源特性' },
-    perk1:       { title: 'Perk 特性栏 1', alias: '特性1',      hint: '第 1 个特性栏（Perk 1）' },
-    perk2:       { title: 'Perk 特性栏 2', alias: '特性2',      hint: '第 2 个特性栏（Perk 2）' },
-    col1:        { title: '第 1 栏',     alias: '第1栏',        hint: '固定第 1 栏（枪管/弓弦等）' },
-    col2:        { title: '第 2 栏',     alias: '第2栏',        hint: '固定第 2 栏（弹匣/箭矢等）' },
-    col3:        { title: '第 3 栏',     alias: '第3栏',        hint: '固定第 3 栏特性' },
-    col4:        { title: '第 4 栏',     alias: '第4栏',        hint: '固定第 4 栏特性' },
-    col5:        { title: '第 5 栏',     alias: '第5栏',        hint: '固定第 5 栏（起源特性）' },
-    perkname:    { title: '精确 Perk 名', alias: '精确词条',    hint: 'Perk 名称完全相同' },
-    perktext:    { title: 'Perk 说明',   alias: '说明 词条说明', hint: 'Perk 效果描述正文' }
-  };
-  var KEY_PRIMARY = ['is', 'lgpig', 'aegis', 'perk', 'stat', 'frame', 'source', 'breaker', 'season', 'name', 'origintrait'];
-  function isPerkKey(k) {
-    return k === 'perk' || k === 'perkname' || k === 'perk1' || k === 'perk2' || k === 'origintrait' || /^col[1-5]$/.test(k);
-  }
-  function isIncompleteTok(t, keys) {
-    if (!t || t.t !== 'kw' || !has(keys, t.k)) { return false; }
-    if (!t.v) { return true; }
-    if (t.k === 'stat') { return !/^[^:]+:(?:>=|<=|[><=])?\d/.test(t.v); }
-    if (t.k === 'season' || t.k === 'aegis') { return /^(?:>=|<=|[><=])$/.test(t.v); }
-    if (t.k === 'lgpig') { return /^(?:(?:输出|高难|清怪|[a-z]+):?)?(?:>=|<=|[><=])$/i.test(t.v) || /^(?:输出|高难|清怪|[a-z]+):$/i.test(t.v); }
-    return false;
-  }
-
-  function normQ(s) {
-    return s.replace(/：/g, ':').replace(/（/g, '(').replace(/）/g, ')').replace(/[“”]/g, '"').replace(/　/g, ' ');
-  }
-  /* 切成 token，每个带它在原文里的 [a, b)。全角标点按半角认，长度不变，位置照旧对得上。
-     同时支持英文关键字与中文别名，宽容冒号与比较符后的误敲空格（如 stat:射速: 600）。 */
-  function tokenize(src) {
-    var ALIAS = {
-      '类型': 'is', '标签': 'is', '是': 'is',
-      '名字': 'name', '名称': 'name',
-      '词条': 'perk', '特性': 'perk',
-      '特性1': 'perk1', '特性2': 'perk2',
-      '第1栏': 'col1', '第2栏': 'col2', '第3栏': 'col3', '第4栏': 'col4', '第5栏': 'col5',
-      '精确词条': 'perkname', '说明': 'perktext', '词条说明': 'perktext',
-      '起源': 'origintrait', '起源特性': 'origintrait',
-      '框架': 'frame', '属性': 'stat', '面板': 'stat',
-      '赛季': 'season', '来源': 'source', '勇士': 'breaker', '克制': 'breaker',
-      '小棒猪': 'lgpig'
-    };
-    var s = normQ(src), out = [], i = 0, n = s.length;
-    function matchKey(at) {
-      var m = /^([a-z][a-z0-9]*):/i.exec(s.slice(at));
-      if (m) { return { k: m[1].toLowerCase(), len: m[0].length }; }
-      var cm = /^([\u4e00-\u9fff0-9]+):/.exec(s.slice(at));
-      if (cm && ALIAS[cm[1]]) { return { k: ALIAS[cm[1]], len: cm[0].length }; }
-      return null;
-    }
-    function value() {
-      var v = '', quoted = false, inner = 0;
-      if (s[i] === '"') {
-        quoted = true; i++;
-        while (i < n && s[i] !== '"') { v += s[i++]; }
-        if (i < n) { i++; }
-      } else {
-        while (i < n && s[i] !== ' ' && s[i] !== '\t') {
-          if (s[i] === '(') { inner++; v += s[i++]; continue; }
-          if (s[i] === ')') {
-            if (!inner) { break; }
-            inner--;
-          }
-          v += s[i++];
-        }
-      }
-      return { v: v, q: quoted };
-    }
-    while (i < n) {
-      var c = s[i];
-      if (c === ' ' || c === '\t') { i++; continue; }
-      if (c === '(' || c === ')') { out.push({ t: c, a: i, b: i + 1 }); i++; continue; }
-      var a = i, neg = false;
-      if (c === '-' && i + 1 < n && s[i + 1] !== ' ') { neg = true; i++; }
-      var km = matchKey(i);
-      if (km) {
-        i += km.len;
-        var got = value();
-        /* 冒号后误敲空格且紧接一个普通值（非关键字/括号/逻辑词），自动合并 */
-        if (!got.v && !got.q) {
-          var j = i;
-          while (j < n && (s[j] === ' ' || s[j] === '\t')) { j++; }
-          if (j > i && j < n && s[j] !== '(' && s[j] !== ')' && s[j] !== '-' && !matchKey(j) && !/^(?:or|and|not)(?:[\s)]|$)/i.test(s.slice(j))) {
-            i = j;
-            got = value();
-          }
-        }
-        /* stat:射速: 600、season:>= 26、aegis:>= A、lgpig:输出: >=T0.5：宽容比较符后的空格 */
-        if (!got.q && (km.k === 'stat' && /(?:[:>=<])$/.test(got.v) ||
-            (km.k === 'season' || km.k === 'aegis') && /^(?:>=|<=|[><=])$/.test(got.v) ||
-            km.k === 'lgpig' && /(?:[:>=<])$/.test(got.v))) {
-          var p = i;
-          while (p < n && (s[p] === ' ' || s[p] === '\t')) { p++; }
-          var rx = km.k === 'aegis' ? /^[sabcdef]/i
-            : km.k === 'lgpig' ? /^(?:>=|<=|[><=])?\s*(?:t\d+(?:\.\d+)?|独一档|工具枪|pvp|特殊(?:用途)?)/i
-            : /^(?:>=|<=|[><=])?\s*\d+(?:\.\d+)?/;
-          var tail = rx.exec(s.slice(p));
-          if (tail && (p + tail[0].length === n || /[\s)]/.test(s[p + tail[0].length]))) {
-            got.v += tail[0].replace(/\s+/g, '');
-            i = p + tail[0].length;
-          }
-        }
-        out.push({ t: 'kw', k: km.k, v: got.v, q: got.q || undefined, neg: neg, a: a, b: i });
-        continue;
-      }
-      var w = value();
-      if (!neg && !w.q && /^(or|and|not)$/i.test(w.v)) {
-        out.push({ t: w.v.toLowerCase(), a: a, b: i });
-      } else if (w.v) {
-        out.push({ t: 'w', v: w.v, q: w.q, neg: neg, a: a, b: i });
-      }
-    }
-    return out;
-  }
-  /* not > and > or；括号分组。未知关键字当裸词；悬空的 or、不配对的括号与未填完的空条件忽略。 */
-  function parse(tokens, keys) {
-    var at = 0;
-    function peek() { return tokens[at]; }
-    function incomplete(t) {
-      if (!t || t.t !== 'kw' || !has(keys, t.k)) { return false; }
-      if (!t.v) { return true; }
-      if (t.k === 'stat') { return !/^[^:]+:(?:>=|<=|[><=])?\d/.test(t.v); }
-      if (t.k === 'season' || t.k === 'aegis') { return /^(?:>=|<=|[><=])$/.test(t.v); }
-      if (t.k === 'lgpig') { return /^(?:(?:输出|高难|清怪|[a-z]+):?)?(?:>=|<=|[><=])$/i.test(t.v) || /^(?:输出|高难|清怪|[a-z]+):$/i.test(t.v); }
-      return false;
-    }
-    function unary() {
-      var t = peek();
-      if (!t) { return null; }
-      if (t.t === 'not') { at++; var x = unary(); return x ? { op: 'not', x: x } : null; }
-      if (t.t === '(') {
-        at++;
-        var inner = orExpr();
-        if (peek() && peek().t === ')') { at++; }
-        return inner;
-      }
-      if (t.t === 'kw' || t.t === 'w') {
-        at++;
-        if (incomplete(t)) { return null; }
-        var node = t.t === 'kw' && has(keys, t.k) ? { op: 'kw', k: t.k, v: t.v, q: t.q, tok: t }
-          : { op: 'w', v: t.t === 'kw' ? t.k + ':' + t.v : t.v, tok: t };
-        return t.neg ? { op: 'not', x: node, tok: t } : node;
-      }
-      return null;
-    }
-    function andExpr() {
-      var parts = [];
-      while (peek() && peek().t !== 'or' && peek().t !== ')') {
-        if (peek().t === 'and') { at++; continue; }
-        var x = unary();
-        if (x) { parts.push(x); } else { at++; }
-      }
-      return parts.length === 1 ? parts[0] : parts.length ? { op: 'and', xs: parts } : null;
-    }
-    function orExpr() {
-      var parts = [andExpr()];
-      while (peek() && peek().t === 'or') { at++; parts.push(andExpr()); }
-      parts = parts.filter(Boolean);
-      return parts.length === 1 ? parts[0] : parts.length ? { op: 'or', xs: parts } : null;
-    }
-    var out = [];
-    while (at < tokens.length) {
-      var x = orExpr();
-      if (x) { out.push(x); }
-      if (peek() && peek().t === ')') { at++; }
-    }
-    return out.length === 1 ? out[0] : out.length ? { op: 'and', xs: out } : null;
-  }
   /* 查询要哪几份后到的数据：{pool, text}，NEED 是缺了就算不出（先显示骨架，到了再算），
      MORE 是有什么先搜什么、到了重搜。裸词搜的串里有词条名与英文名（pool）和描述（text），
      见 hay()；按 is: 算的裸词不搜那一串。name: 的英文名在 pool，perk: 还查说明。 */
@@ -1529,34 +1580,6 @@
     return out;
   }
 
-  function fold(s) { return String(s).replace(/（/g, '(').replace(/）/g, ')').toLowerCase().replace(/\s+/g, ''); }
-  /* source: 的值写不进引号与括号：它们是查询语法，而来源名里有（“飞狼再临”任务、永恒沙漠（史诗））。
-     两边都去掉这几个字符再比，来源下拉写出的 source:飞狼再临任务 才认得原名。 */
-  function srcFold(s) { return fold(s).replace(/[“”"()（）]/g, ''); }
-  /* frame: 与 source: 的值加引号是整名相同，不加是包含。条件条的下拉写出的是带引号的：
-     「熔炉竞技场」既是一个来源，也是别的来源名的一段，按包含算会比列出的数多。 */
-  function named(q, hay, needle) { return q ? hay === needle : hay.indexOf(needle) !== -1; }
-  function cmp(spec, n) {
-    var m = /^(>=|<=|>|<|=)?(\d+(?:\.\d+)?)$/.exec(spec);
-    if (!m) { return false; }
-    var x = parseFloat(m[2]);
-    switch (m[1] || '=') {
-      case '>=': return n >= x;
-      case '<=': return n <= x;
-      case '>': return n > x;
-      case '<': return n < x;
-      default: return n === x;
-    }
-  }
-  function cmpScore(op, got, want) {
-    switch (op || '=') {
-      case '>=': return got >= want;
-      case '<=': return got <= want;
-      case '>': return got > want;
-      case '<': return got < want;
-      default: return got === want;
-    }
-  }
   function aegisScore(s) {
     var idx = 'FEDCBA S'.replace(/\s/g, '').indexOf(s);
     return idx;
@@ -2226,7 +2249,6 @@
     var ctIdx = HSTAT ? HSTAT[STAT_HASH.CHARGE_TIME] : null;
     var dtIdx = HSTAT ? HSTAT[STAT_HASH.DRAW_TIME] : null;
     var magIdx = HSTAT ? HSTAT[STAT_HASH.MAGAZINE] : null;
-    var cond = {};
     function plugEntries(p, isMod, isCat) {
       var ph = P.p[p][P_HASH], ov = PERK_STAT_OVERRIDES[ph];
       var byS = {}, isSt = {};
@@ -2270,7 +2292,6 @@
             return;
           }
           out[si] = (out[si] || 0) + val;
-          if (!entry[2]) { cond[si] = (cond[si] || 0) + 0; }
         });
       });
       return out;
@@ -2314,7 +2335,7 @@
     allPlugs.forEach(function (p) {
       var ph = P.p[p][P_HASH], rec = resolvedPerkSpec(p), rawSpec = rec ? rec.s : null;
       if (!rawSpec || !HSTAT) { return; }
-      var spec = resolveAmmoSpec(rawSpec, ammo), step = AUTO_PERKS[ph] ? 0 : perkStepOf(p, ammo, !!catMap[p], !!fixedMap[p]);
+      var spec = resolveAmmoSpec(rawSpec, ammo), step = AUTO_PERKS[ph] ? 0 : perkStepOf(p, ammo, !!catMap[p], !!fixedMap[p], spec);
       if (spec.overflow) { overflowPerks.push({ p: p, ph: ph, overflowDef: spec.overflow, name: plugName(p), icon: P.p[p][P_ICON] }); }
       if (spec.baseMagazineRamp) { baseMagazineRamps.push({ p: p, ph: ph, step: step, rampDef: spec.baseMagazineRamp }); }
       if (step < 0) { return; }
@@ -4270,11 +4291,11 @@
       if (v !== prev) { out.push('<tr><td>' + esc(plugName(p)) + '</td><td class="n">' + (v > prev ? '+' : '') + (v - prev) + '</td></tr>'); }
       prev = v;
     });
-    [['大师杰作', res.mw.mw], ['T' + roll.t, res.mw.tier]].forEach(function (st) {
-      if (!st[1][s]) { return; }
-      acc += st[1][s];
+    [{ label: '大师杰作', map: res.mw.mw }, { label: 'T' + roll.t, map: res.mw.tier }].forEach(function (st) {
+      if (!st.map[s]) { return; }
+      acc += st.map[s];
       var v = shown(acc, row);
-      if (v !== prev) { out.push('<tr><td>' + st[0] + '</td><td class="n">' + (v > prev ? '+' : '') + (v - prev) + '</td></tr>'); }
+      if (v !== prev) { out.push('<tr><td>' + st.label + '</td><td class="n">' + (v > prev ? '+' : '') + (v - prev) + '</td></tr>'); }
       prev = v;
     });
     var ammo = V && V.am && WR[i][W_AMMO] != null ? ammoEn(V.am[WR[i][W_AMMO]][0]) : 'Primary';
@@ -4711,7 +4732,7 @@
     });
   }
   function renderLoadErrors() {
-    loadErrors.innerHTML = ['pool', 'text', 'pvp'].filter(function (name) {
+    loadErrors.innerHTML = ['pool', 'text', 'pvp', 'perk-fx'].filter(function (name) {
       return loads[name] && loads[name].failed;
     }).map(function (name) {
       return '<p class="empty" role="alert">部分装备数据载入失败，相关查询和详情可能不完整。 <button type="button" data-act="retry-load" data-v="' + name + '">重试</button></p>';
@@ -4826,8 +4847,8 @@
     typing = setTimeout(function () { typing = 0; setQuery(input.value, false); suggest(); }, 120);
   });
   input.addEventListener('click', suggest);
-  input.addEventListener('focus', ensurePinyin);
-  input.addEventListener('input', ensurePinyin);
+  input.addEventListener('focus', loadPinyin);
+  input.addEventListener('input', loadPinyin);
   input.addEventListener('keydown', function (e) {
     if (acBox.hidden) {
       if (e.key === 'Escape') { input.blur(); }
@@ -4888,6 +4909,14 @@
     }
     switch (act) {
       case 'retry-load':
+        if (v === 'perk-fx') {
+          ensurePerkFx(function () {
+            renderLoadErrors();
+            if (S.sel != null) { renderDetail(); }
+          }, true);
+          renderLoadErrors();
+          return;
+        }
         var wasPending = pending, beforeRetry = results;
         need(v, function () {
           if (v === 'pool' && S.scope === 'wpn' && S.sel != null && S.urlRoll) {
@@ -5292,7 +5321,7 @@
     closeAc();
     var wasSel = (S.sel != null);
     readUrl();
-    if (S.q) { ensurePinyin(); }
+    if (S.q) { loadPinyin(); }
     input.value = S.q;
     evaluate();
     if (S.sel != null && S.scope === 'wpn' && S.urlRoll) {
@@ -5312,7 +5341,7 @@
   readUrl();
   /* 查询框写在页壳里，脚本到之前读者可能已经敲了字：地址栏没带查询时接着用它。 */
   if (!S.q && input.value) { S.q = input.value; writeUrl(false); }
-  if (S.q) { ensurePinyin(); }
+  if (S.q) { loadPinyin(); }
   input.value = S.q;
   evaluate();
   if (S.sel != null && S.scope === 'wpn' && S.urlRoll) {

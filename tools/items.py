@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """官方物品表 → 站内术语表：着色该落在哪个 token 上，由查表定，不由人判断。
 
-Bungie 的 manifest 导出里 `typeName_zh` 已经按元素给技能分好类（「烈日碎片」
-「电弧星相」「缚丝手雷」），`tierName_zh` 分好稀有度。三桶蒸馏进 tools/items.json：
+Bungie 的事实层表（`data/inventory-items.json`）里 `itemTypeAndTierDisplayName` 已经按元素
+给技能分好类（「烈日碎片」「电弧星相」「缚丝手雷」），`inventory.tierType` 与 `itemType`
+分好异域武器与护甲。三桶蒸馏进 tools/items.json：
 
   元素   碎片／星相／手雷／近战／超能  → el-arc … el-prismatic
   异域   异域稀有度的武器与护甲        → exotic
-  神器   typeName_zh 为「传说 神器特性」→ art-perk
+  神器   类型名为「传说 神器特性」     → art-perk
 
 两个消费者：
 
@@ -20,10 +21,10 @@ Bungie 的 manifest 导出里 `typeName_zh` 已经按元素给技能分好类（
   check_terms.py 的 G3  已着色的术语，token 必须与库里的归属一致。
               --el-solar 与 --deb-solar 渲染色相同，着成哪个眼睛查不出来。
 
-原始导出 49 MB，不入库；改赛季重抽时跑一次 --distill。
+改赛季重蒸 `data/inventory-items.json` 后跑一次 --distill 同步术语表。
 
 用法：
-    python3 tools/items.py --distill ~/Downloads/MISC/items-full.json
+    python3 tools/items.py --distill [data/inventory-items.json]
     python3 tools/items.py --suggest [slug]
     python3 tools/items.py --apply   [slug]
     python3 tools/items.py --builds
@@ -37,12 +38,15 @@ import sys
 import stat
 import tempfile
 
+import io_util
 import markup
 import migrate
+import resolve
 import shell
 
 OUT = "tools/items.json"
 PERKS = "tools/perks.json"
+DEFAULT_SRC = os.path.join(shell.ROOT, "data", "inventory-items.json")
 
 EL = {
     "电弧": "el-arc",
@@ -54,9 +58,9 @@ EL = {
 }
 KINDS = ("碎片", "星相", "手雷", "近战", "超能")
 
-# 三桶在库里的条数。这是库侧的事实，与下面的 STOP／同名冲突无关——
+# 三桶在事实层库里的条数。这是库侧的事实，与下面的 STOP／同名冲突无关——
 # 那两样是站内判断，剔掉之后剩多少不该拿来当闸门。改了判据要同步改这里。
-N_EL, N_EXOTIC, N_ARTPERK = 230, 282, 198
+N_EL, N_EXOTIC, N_ARTPERK = 233, 282, 124
 
 # 与中文常用词同形的物品名。留在表里会把正文里的普通动词染成专名，
 # 每条都按实测的出现次数与用法裁定过，不是按词长一刀切。
@@ -449,22 +453,15 @@ def norm(s):
     同名的几件东西站内加括号区分（故我在（电弧元素）、精密框架（手炮）），
     库里是同一个名字。两条都归一化掉才对得上。
     """
-    s = re.sub(r"[（(][^）)]*[）)]$", "", s)
-    s = re.sub(
-        r"(?<=[一-鿿])\s+(?=[A-Za-z0-9])"
-        r"|(?<=[A-Za-z0-9])\s+(?=[一-鿿])",
-        "",
-        s,
-    )
-    return s.strip()
+    return io_util.norm_text(s)
 
 
 # ── 蒸馏 ──────────────────────────────────────────────────────────────
 
 
 def bucket(item):
-    """一件物品落在哪个桶里，返回 (token, 分类名)；不属于三桶即 None。"""
-    tn = (item.get("typeName_zh") or "").strip()
+    """一件事实层物品落在哪个桶里，返回 (token, 分类名)；不属于三桶即 None。"""
+    tn = resolve.text(item, "itemTypeAndTierDisplayName").strip()
     if not tn:
         return None
     if tn == "传说 神器特性":
@@ -475,21 +472,22 @@ def bucket(item):
                 if k in tn:
                     return token, tn
             return None
-    cats = set(item.get("categories_zh") or [])
-    if item.get("tierName_zh") == "异域" and ({"武器", "护甲"} & cats):
+    tier = (item.get("inventory") or {}).get("tierType")
+    if tier == 6 and item.get("itemType") in (2, 3):
         return "exotic", tn
     return None
 
 
-def distill(src):
-    with open(src, encoding="utf-8") as f:
-        items = json.load(f)["items"]
+def distill(src=None):
+    path = DEFAULT_SRC if src is None else src
+    with open(path, encoding="utf-8") as f:
+        items = json.load(f)
 
     # {名字: {token: {分类名}}}。同一个名字在库里可能出现好几件（同名的不同
     # 版本、光能与暗影两套写法），token 相同即同一条术语，分类名合并起来展示。
     seen: dict[str, dict[str, set]] = {}
     for item in items.values():
-        name = norm((item.get("name_zh") or "").strip())
+        name = norm(resolve.text(item))
         if len(name) < 2:
             continue
         hit = bucket(item)
@@ -1147,8 +1145,8 @@ def apply_builds():
 
 def main() -> int:
     args = sys.argv[1:]
-    if args[:1] == ["--distill"] and len(args) == 2:
-        distill(os.path.expanduser(args[1]))
+    if args[:1] == ["--distill"] and len(args) in (1, 2):
+        distill(os.path.expanduser(args[1]) if len(args) == 2 else None)
     elif args == ["--perks"]:
         distill_perks()
     elif args == ["--builds"]:
@@ -1162,7 +1160,7 @@ def main() -> int:
     else:
         print(
             "用法：\n"
-            "    python3 tools/items.py --distill <items-full.json>\n"
+            "    python3 tools/items.py --distill [data/inventory-items.json]\n"
             "    python3 tools/items.py --perks\n"
             "    python3 tools/items.py --suggest [slug]\n"
             "    python3 tools/items.py --apply   [slug]\n"

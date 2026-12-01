@@ -11,10 +11,10 @@
 
 import argparse
 import os
-import subprocess
 import sys
 import urllib.request
 
+import io_util
 import resolve
 import shell
 
@@ -106,8 +106,6 @@ def wanted():
 
     全部武器、异域护甲及它们各栏的插件、催化剂与神器本体的官方图。
     """
-    sys.path.insert(0, os.path.join(shell.ROOT, 'tools'))
-    import resolve
     import rows
     facts = resolve.Facts()
     need = {}
@@ -171,15 +169,15 @@ def convert(raw, path, wide):
     「改内容必然换名」成立，且从主键的 `icon` 字段直接推得出文件名，不需要映射表。
     """
     ext = os.path.splitext(path)[1]
-    src = os.path.join(OUT_DIR, '_tmp' + ext)
-    webp = os.path.join(OUT_DIR, '_tmp.webp')
-    with open(src, 'wb') as f:
-        f.write(raw)
-    subprocess.run(['cwebp', '-quiet', '-q', '82', '-alpha_q', '100',
-                    '-resize', str(wide), '0', src, '-o', webp], check=True)
-    os.remove(src)
     name = file_of(path)
-    os.replace(webp, os.path.join(OUT_DIR, name))
+    io_util.to_webp(
+        raw,
+        os.path.join(OUT_DIR, name),
+        ext=ext,
+        quality=82,
+        alpha_quality=100,
+        resize=(wide, 0),
+    )
     return name
 
 

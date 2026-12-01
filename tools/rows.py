@@ -31,10 +31,14 @@ render_table，渲染链不必知道格子从哪来。
 convert-doc 一次报出并中止。一格一格地中止要重跑二十一遍才看得到全貌。
 """
 
+from __future__ import annotations
+
 import collections
+from dataclasses import dataclass, field
 import functools
 import os
 import re
+from typing import Any, Callable, NamedTuple
 
 import markup
 import resolve
@@ -134,27 +138,58 @@ IMPACT = "4043523819"  # 伤害（刀剑）
 PERK_SOCKETS = ("intrinsic", "trait")
 PARA = "\\\\ \\\\"  # 段落之间：格内换行两次
 
-# (页, 行标题, 列, 原因)
-PROBLEMS = []
-_FACTS = None
-_USERS = None
-_TYPES = None
-_ELSEWHERE = None
-_CLAIMED = None
+@dataclass
+class RowsState:
+    """主键骨架展开的进程级缓存与问题列表，可按运行轮次重置。"""
+
+    # (页, 行标题, 列, 原因)
+    problems: list[tuple[str, str, str, str]] = field(default_factory=list)
+    facts: resolve.Facts | None = None
+    users: collections.Counter[str] | None = None
+    types: dict[int | None, str] | None = None
+    elsewhere: set[str] | None = None
+    claimed: set[str] | None = None
+    subs: dict[str, dict[str, list[str]]] = field(default_factory=dict)
+    matrix: dict[str, Any] = field(default_factory=dict)
+    frames: dict[tuple[str, Any, Any], dict[str, Any]] | None = None
+
+    def reset(self) -> None:
+        self.problems.clear()
+        self.facts = None
+        self.users = None
+        self.types = None
+        self.elsewhere = None
+        self.claimed = None
+        self.subs.clear()
+        self.matrix.clear()
+        self.frames = None
+        exotic_plug.cache_clear()
 
 
-def facts():
-    global _FACTS
-    if _FACTS is None:
-        _FACTS = resolve.shared()[0]
-    return _FACTS
+_STATE = RowsState()
+PROBLEMS: list[tuple[str, str, str, str]] = _STATE.problems
+
+
+def get_state() -> RowsState:
+    return _STATE
+
+
+def reset_state() -> RowsState:
+    _STATE.reset()
+    return _STATE
+
+
+def facts() -> resolve.Facts:
+    if _STATE.facts is None:
+        _STATE.facts = resolve.shared()[0]
+    return _STATE.facts
 
 
 # 列名 → 字段名。只有这三个另起名字，其余用列名本身。
 RENAME = {"图标": "icon", "说明": "realgame_details"}
 
 
-def src_path(page):
+def src_path(page: str) -> str:
     """一页源稿的绝对路径。主键骨架在 references/keys/，散文与表在 docs/。"""
     got = shell.source_path(page)
     if got is None:
@@ -162,7 +197,7 @@ def src_path(page):
     return got
 
 
-def heads(page):
+def heads(page: str) -> list[str]:
     """一页源稿表区里每一行的行首主键，按出现顺序。
 
     表区是「列：」那一行加紧接着的连续非空行，遇空行或 `##` 结束。一行可以写
@@ -171,7 +206,8 @@ def heads(page):
 
     源稿只剩主键清单，所以这是「这一页有哪些行」的唯一入口。
     """
-    out, inside = [], False
+    out: list[str] = []
+    inside = False
     with open(src_path(page), encoding="utf-8") as fh:
         for line in fh:
             line = line.rstrip("\n")
@@ -189,13 +225,14 @@ def heads(page):
     return out
 
 
-def fields_of(head):
+def fields_of(head: list[str]) -> list[str]:
     """表头各格 → 各自的字段名。
 
     重名列加序号后缀：异域护甲页有一张 `左栏|图标|说明|右栏|图标|说明`，一行摆
     两件东西。不加后缀，后三格会盖掉前三格，一行两件变成同一件画两遍。
     """
-    out, seen = [], {}
+    out: list[str] = []
+    seen: dict[str, int] = {}
     for col in head:
         name = "name" if col == head[0] else RENAME.get(col, col)
         seen[name] = seen.get(name, 0) + 1
@@ -203,7 +240,7 @@ def fields_of(head):
     return out
 
 
-def where_of(page):
+def where_of(page: str) -> str:
     """页面的产出目录。「路径：」把它挂到子目录里，缺省就是 slug 本身。
 
     与 convert-doc.where_of() 同一条判据；跨页链接按目录拼，取错了整条链接落空。
@@ -213,7 +250,7 @@ def where_of(page):
     return got.group(1).strip() if got else page
 
 
-def minted(page, shown):
+def minted(page: str, shown: str) -> str:
     """行标题落不到库里的主键上时，按页与显示名合成一个。
 
     59 行落在这里，三类：真机制（弩弹、刀剑格挡——库里没有对应物品）、组合行
@@ -227,26 +264,23 @@ def minted(page, shown):
     return "row:%s/%s" % (page, shown)
 
 
-def is_skeleton(md):
+def is_skeleton(md: str) -> bool:
     return re.search(r"^列：", md, re.M) is not None
 
 
-def zh(rec):
+def zh(rec: dict[str, Any] | None) -> dict[str, Any]:
     return ((rec or {}).get("i18n") or {}).get(ZH) or {}
 
 
-def name_of(key):
+def name_of(key: str) -> str:
     return resolve.text(facts().at(key))
 
 
-def combo(rec):
+def combo(rec: dict[str, Any] | None) -> bool:
     return (rec or {}).get("kind") == "组合"
 
 
-_SUBS = {}
-
-
-def subs_of(page, key):
+def subs_of(page: str, key: str) -> list[str]:
     """画在 `key` 那一行底下的组合，按 minted.json 里的顺序。`page` 是源稿的 slug。
 
     组合记录标着 `page`，归那一页。**源稿列了它，它自己占一行**（虚空页的手持
@@ -256,19 +290,19 @@ def subs_of(page, key):
 
     记录里的 `page` 写的是产出目录（`elements/void`），所以拿 where_of() 比。
     """
-    if page not in _SUBS:
+    if page not in _STATE.subs:
         listed = set(heads(page))
         where = where_of(page)
-        got = collections.defaultdict(list)
+        got: dict[str, list[str]] = collections.defaultdict(list)
         for k, rec in facts().minted.items():
             if combo(rec) and rec.get("page") == where and k not in listed:
                 got[str((rec.get("members") or [""])[0])].append(k)
-        _SUBS[page] = got
-    return _SUBS[page].get(key, [])
+        _STATE.subs[page] = got
+    return _STATE.subs[page].get(key, [])
 
 
 # ── 图 ────────────────────────────────────────────────────────────────
-def icon_file(key):
+def icon_file(key: str) -> str | None:
     """一枚主键站上发的那张图，路径相对站根。没有就回 None。
 
     `icon_from` 指着别的主键时取那一枚的（普通版与强化版同框取普通版，「烈焰战锤
@@ -278,7 +312,7 @@ def icon_file(key):
     if rec.get("icon_from"):
         return icon_file(str(rec["icon_from"]))
     if rec.get("icon_local"):
-        return rec["icon_local"]
+        return str(rec["icon_local"])
     if combo(rec) and rec.get("members"):
         return icon_file(str(rec["members"][0]))
     return None
@@ -286,12 +320,12 @@ def icon_file(key):
 
 # 一页几万次调用、只有几千种组合；relpath 每次都要 getcwd 两回。
 @functools.lru_cache(maxsize=None)
-def rel(path, where):
+def rel(path: str, where: str) -> str:
     return os.path.relpath(path, where).replace(os.sep, "/")
 
 
 # ── 从主键现取的列 ────────────────────────────────────────────────────
-def weapon_of(key):
+def weapon_of(key: str) -> dict[str, Any]:
     """派生列看的那件武器：组合看第一个成员。"""
     rec = facts().at(key) or {}
     if combo(rec) and rec.get("members"):
@@ -299,19 +333,19 @@ def weapon_of(key):
     return rec
 
 
-def stat_of(rec, stat):
+def stat_of(rec: dict[str, Any], stat: str) -> int | None:
     group = facts().groups.get(str((rec.get("stats") or {}).get("statGroupHash")))
     return shown(rec, group, stat)
 
 
-def champ_path(breaker):
+def champ_path(breaker: int) -> str:
     return (
         "assets/icons/%s.webp"
         % os.path.splitext(os.path.basename(resolve.CHAMP[breaker]))[0]
     )
 
 
-def set_count(key):
+def set_count(key: str) -> str | None:
     """套装效果 → 「N 件」。件数是套装 setPerks 里指向这条效果的 requiredSetCount。"""
     rec = facts().at(key) or {}
     bare = key.partition(":")[2]
@@ -322,22 +356,23 @@ def set_count(key):
     return None
 
 
-def type_names():
+def type_names() -> dict[int | None, str]:
     """itemSubType → 站内枪型名，取用这个枚举的武器里最常见的 itemTypeDisplayName。"""
-    global _TYPES
-    if _TYPES is None:
-        seen = collections.defaultdict(collections.Counter)
+    if _STATE.types is None:
+        seen: dict[int | None, collections.Counter[str]] = collections.defaultdict(
+            collections.Counter
+        )
         for rec in facts().items.values():
             if rec.get("itemType") == 3:
                 seen[rec.get("itemSubType")][
                     zh(rec).get("itemTypeDisplayName", "")
                 ] += 1
-        _TYPES = {sub: c.most_common(1)[0][0] for sub, c in seen.items()}
-    return _TYPES
+        _STATE.types = {sub: c.most_common(1)[0][0] for sub, c in seen.items()}
+    return _STATE.types
 
 
 # ── 异域：装备、固有 perk、催化剂合回一行 ───────────────────────────────
-def socket_kind(entry):
+def socket_kind(entry: dict[str, Any]) -> str | None:
     return (
         (facts().socket_types.get(str(entry.get("socketTypeHash"))) or {}).get(
             "derived"
@@ -346,13 +381,13 @@ def socket_kind(entry):
     ).get("kind")
 
 
-def perk_plugs(rec, pools=False):
+def perk_plugs(rec: dict[str, Any], pools: bool = False) -> list[str]:
     """一件异域的固有与特征栏里的插件，按栏序：插着的那一枚与内联的几枚。
 
     pools 为真时再加上插件池里的：墓园双星那一栏可以换成傀儡决心、傀儡野心，
     说明里三枚都讲了。
     """
-    out = []
+    out: list[str] = []
     for e in (rec.get("sockets") or {}).get("socketEntries") or ():
         if socket_kind(e) not in PERK_SOCKETS:
             continue
@@ -374,7 +409,7 @@ def perk_plugs(rec, pools=False):
     return out
 
 
-def reach(key):
+def reach(key: str) -> list[str]:
     """这一行的正文可能落在哪几枚主键上：固有、特征、催化剂，再往下一跳到它们的效果。
 
     组合行只看成员（第一个成员是装备本身，不算）。
@@ -388,7 +423,7 @@ def reach(key):
             + [h for g in option_plugs(rec) for h in g]
             + [str(c) for c in (rec.get("derived") or {}).get("catalyst") or ()]
         )
-    out = []
+    out: list[str] = []
     for h in plugs:
         for one in [h] + [
             "perk:%s" % p["perkHash"] for p in (facts().at(h) or {}).get("perks") or ()
@@ -398,7 +433,7 @@ def reach(key):
     return out
 
 
-def claimed():
+def claimed() -> set[str]:
     """被组合记录点名的成员（第一位是装备本身，不算）。
 
     一枚固有归组合行：站内关于电弧导体的话写在「故我在（电弧元素）」那一行上，装备
@@ -408,61 +443,58 @@ def claimed():
     判据是记录自己的 kind，与它出现在哪一页无关：同几枚固有在异域武器详解页与刷取
     清单页各组过一次合，两处的认领是同一件事。
     """
-    global _CLAIMED
-    if _CLAIMED is None:
-        _CLAIMED = set()
+    if _STATE.claimed is None:
+        _STATE.claimed = set()
         for key, rec in facts().minted.items():
             if combo(rec):
-                _CLAIMED.update(reach(key))
-    return _CLAIMED
+                _STATE.claimed.update(reach(key))
+    return _STATE.claimed
 
 
-def users():
+def users() -> collections.Counter[str]:
     """异域两页每一枚宿主被几行够得着。只被一行够得着的，它的正文才属于那一行。
 
     同一枚效果常挂在好几件东西上（「治疗弹匣」既是朱雀意图之刃的催化剂，也是武器
     PERK 页的一行），那段文字是别处写的，合进这一行等于把别页的正文抄过来。
     组合点名的成员归组合，不算进装备那一行。
     """
-    global _USERS
-    if _USERS is None:
-        _USERS = collections.Counter()
+    if _STATE.users is None:
+        _STATE.users = collections.Counter()
         for page in EXOTIC:
             for head in heads(page):
                 if combo(facts().at(head)):
                     continue
                 for h in reach(head):
-                    _USERS[h] += 1
+                    _STATE.users[h] += 1
         for h in claimed():
-            _USERS[h] = 0
-    return _USERS
+            _STATE.users[h] = 0
+    return _STATE.users
 
 
-def elsewhere():
+def elsewhere() -> set[str]:
     """别的资料页上某一行的说明。
 
     异域的特征栏常插着一枚通用词条（黑桃A 的萤火虫），那一枚身上是武器 PERK 页
     那一行的说明，与这件异域自己写的数值对不上。它属于那一页，不合进这一行。
     """
-    global _ELSEWHERE
-    if _ELSEWHERE is None:
-        _ELSEWHERE = set()
+    if _STATE.elsewhere is None:
+        _STATE.elsewhere = set()
         for page in BODY - EXOTIC:
             for head in heads(page):
                 got = zh(facts().at(head)).get("realgame_details", "").strip()
                 if got:
-                    _ELSEWHERE.add(got)
-    return _ELSEWHERE
+                    _STATE.elsewhere.add(got)
+    return _STATE.elsewhere
 
 
-def own_hosts(key):
+def own_hosts(key: str) -> list[str]:
     """这一行合进来的正文落在哪几枚上：只被这一行够得着、说明也不属于别页的那几枚。"""
     rec = facts().at(key) or {}
     got = reach(key)
     if combo(rec):
         return got
     mine = {h for h in got if not h.startswith("perk:")} | {key}
-    out = []
+    out: list[str] = []
     for h in got:
         if users()[h] != 1:
             continue
@@ -477,7 +509,7 @@ def own_hosts(key):
     return out
 
 
-def exotic_parts(key, own):
+def exotic_parts(key: str, own: str) -> list[tuple[str, str]]:
     """基础正文、普通宿主、催化正文、催化宿主：`[(主键, 文字)]`。
 
     不拆开基础正文的段落；末尾的触发句必须紧接宿主效果。段首 ↑ 是本页的
@@ -500,9 +532,9 @@ def exotic_parts(key, own):
             "perk:%s" % p["perkHash"]
             for p in (facts().at(str(c)) or {}).get("perks") or ()
         )
-    item_hosts = set()
-    seen_names = set()
-    raw_hosts = []
+    item_hosts: set[str] = set()
+    seen_names: set[str] = set()
+    raw_hosts: list[tuple[str, str]] = []
     for h in own_hosts(key):
         t = zh(facts().at(h)).get("realgame_details", "").strip()
         if not t:
@@ -516,7 +548,9 @@ def exotic_parts(key, own):
             item_hosts.add(h)
         raw_hosts.append((h, t))
 
-    hosts, cat_hosts, seen = [], [], set()
+    hosts: list[tuple[str, str]] = []
+    cat_hosts: list[tuple[str, str]] = []
+    seen: set[str] = set()
     for h, t in raw_hosts:
         if h.startswith("perk:"):
             on_items = {str(i) for i in (facts().at(h) or {}).get("onItems") or ()}
@@ -533,24 +567,24 @@ def exotic_parts(key, own):
     )
 
 
-def exotic_text(key, own):
+def exotic_text(key: str, own: str) -> str:
     """exotic_parts() 拼成一格。"""
     return (" %s " % PARA).join(t for _, t in exotic_parts(key, own))
 
 
-def authors_of(rec):
+def authors_of(rec: dict[str, Any] | None) -> dict[str, Any]:
     """一条记录上的作者块 `{作者: 那一段}`。站内字段随语言走，落在
     `i18n.zh-CN.site_authors`；效果表那 29 条作者评语在根上的 `authors`。
     取法只有这一处，页面、词表与回归共用。"""
-    return zh(rec).get("site_authors") or rec.get("authors") or {}
+    return zh(rec).get("site_authors") or (rec or {}).get("authors") or {}
 
 
-def authors_path(rec):
+def authors_path(rec: dict[str, Any] | None) -> str:
     """作者块在记录上的路径，取法与 authors_of() 同一条。就地编辑按它标出处。"""
     return "i18n/zh-CN/site_authors" if zh(rec).get("site_authors") else "authors"
 
 
-def author_block(rec, who):
+def author_block(rec: dict[str, Any] | None, who: str) -> dict[str, Any]:
     return authors_of(rec).get(who) or {}
 
 
@@ -559,21 +593,26 @@ EMPTY_SLOT = re.compile(r"^空.*插槽$")
 # 选项槽扫的是「剩下那些」：固有、特征、催化、击杀记录器、外观各有归处。
 OPTION_SKIP = frozenset({"intrinsic", "trait", "masterwork", "tracker", "cosmetic"})
 
+
 # 「异域 PERK」那一格交出来的四样。picks 是一池多选的那几组，组里的名字都在 names 里。
-Perks = collections.namedtuple("Perks", "names first icons picks")
+class Perks(NamedTuple):
+    names: dict[str, str]
+    first: str | None
+    icons: dict[str, str]
+    picks: list[list[str]]
 
 
-def socket_pool(e):
+def socket_pool(e: dict[str, Any]) -> list[str]:
     """一个插槽插得进去的全部插件：初始那枚、内联那几枚、插件池里那些。"""
-    out = []
+    out: list[str] = []
     if e.get("singleInitialItemHash"):
         out.append(str(e["singleInitialItemHash"]))
     out += [str(p["plugItemHash"]) for p in e.get("reusablePlugItems") or ()]
-    for field in ("reusablePlugSetHash", "randomizedPlugSetHash"):
-        if e.get(field):
+    for key_name in ("reusablePlugSetHash", "randomizedPlugSetHash"):
+        if e.get(key_name):
             out += [
                 str(p["plugItemHash"])
-                for p in (facts().plug_sets.get(str(e[field])) or {}).get(
+                for p in (facts().plug_sets.get(str(e[key_name])) or {}).get(
                     "reusablePlugItems"
                 )
                 or ()
@@ -581,13 +620,13 @@ def socket_pool(e):
     return list(dict.fromkeys(out))
 
 
-def option_plugs(rec):
+def option_plugs(rec: dict[str, Any]) -> list[list[str]]:
     """选项槽里的异域插件，一槽一组：英勇利刃的冲击核心／折射核心／陀螺核心那一栏。
 
     判据是「插得进去的是异域品阶的东西」。同一批槽里还有形态、属性模组与水晶颜色，
     都是传说及以下，按这一条自然落在外面。两页 494 行里只有英勇利刃命中。
     """
-    out = []
+    out: list[list[str]] = []
     for e in (rec.get("sockets") or {}).get("socketEntries") or ():
         if socket_kind(e) in OPTION_SKIP:
             continue
@@ -599,7 +638,7 @@ def option_plugs(rec):
 
 # 两页三千多行、每行把每个插槽的整个插件池过一遍，同一枚插件要判几百次。
 @functools.lru_cache(maxsize=None)
-def exotic_plug(h):
+def exotic_plug(h: str) -> bool:
     return (
         ((facts().at(h) or {}).get("inventory") or {}).get("tierType") == 6
         and bool(name_of(h))
@@ -607,7 +646,7 @@ def exotic_plug(h):
     )
 
 
-def live_catalyst(c):
+def live_catalyst(c: str) -> bool:
     """任务态那条不算。解锁前的催化剂在库里另有一条，跟着武器叫（SUROS政权那把叫
     「升级大师杰作」）、品阶普通、给的效果没名字，三条合起来只有这一枚。"""
     rec = facts().at(c) or {}
@@ -616,27 +655,21 @@ def live_catalyst(c):
     )
 
 
-_MATRIX: dict = {}
-
-
-def matrix(page):
+def matrix(page: str) -> Any:
     """references/pages/<页>.json 的 matrix，没有就回 None。"""
-    if page not in _MATRIX:
+    if page not in _STATE.matrix:
         path = os.path.join(shell.ROOT, "references", "pages", page + ".json")
         if os.path.exists(path):
             import json
 
             with open(path, encoding="utf-8") as f:
-                _MATRIX[page] = json.load(f).get("matrix")
+                _STATE.matrix[page] = json.load(f).get("matrix")
         else:
-            _MATRIX[page] = None
-    return _MATRIX[page]
+            _STATE.matrix[page] = None
+    return _STATE.matrix[page]
 
 
-_FRAMES = None
-
-
-def frame_rows():
+def frame_rows() -> dict[tuple[str, Any, Any], dict[str, Any]]:
     """武器框架页那 93 行：`(框架名, 枪型, 弹药) → 那一行`。
 
     **键是这个三元组，不是框架主键**：同名框架在库里有好几枚 hash（「精密框架」
@@ -644,16 +677,17 @@ def frame_rows():
     1494 把、按这个三元组覆盖 2032 把。弹药那一位是为「动态热量武器 + 手炮」那
     两行来的：一行主武器、一行特殊弹药（无礼言论），去掉它这个键就不唯一。
     """
-    global _FRAMES
-    if _FRAMES is None:
-        _FRAMES = {}
+    if _STATE.frames is None:
+        _STATE.frames = {}
         for h, rec in facts().items.items():
             for row in zh(rec).get("site_frameStats") or ():
-                _FRAMES[(name_of(h), row.get("itemSubType"), row.get("ammoType"))] = row
-    return _FRAMES
+                _STATE.frames[(name_of(h), row.get("itemSubType"), row.get("ammoType"))] = (
+                    row
+                )
+    return _STATE.frames
 
 
-def frame_row(rec):
+def frame_row(rec: dict[str, Any]) -> dict[str, Any] | None:
     """一件武器在武器框架页上的那一行，没有就回 None。异域自己的框架不在表里。"""
     arch = (rec.get("derived") or {}).get("archetype")
     if not arch:
@@ -667,7 +701,7 @@ def frame_row(rec):
     )
 
 
-def exotic_pool(key):
+def exotic_pool(key: str) -> dict[str, str]:
     """一件异域自己开得出来的词条：`{显示名: 取图的主键}`。
 
     两处并起来。一处是「异域特性」那一格里的几条（`exotic_perks`）；另一处是固有栏、
@@ -683,7 +717,8 @@ def exotic_pool(key):
     rec = facts().at(key) or {}
     got = exotic_perks(key)
     out = {n.lstrip("↑"): k for n, k in got.icons.items()}
-    mine, host = set(), key
+    mine: set[str] = set()
+    host = key
     if combo(rec):
         mine = {name_of(str(m)) for m in rec.get("members") or ()}
         host = str((rec.get("members") or [""])[0])
@@ -702,7 +737,7 @@ def exotic_pool(key):
     return {n: k for n, k in out.items() if n and n not in mine}
 
 
-def perk_item(pk):
+def perk_item(pk: str) -> str | None:
     """一条效果落在哪件插件上：`onItems` 里与它同名、又有图的那件，没有就回 None。
 
     催化剂有两种。一种给的是现成的武器 Perk（墓园双星的「目标锁定」、零号修订的
@@ -721,7 +756,7 @@ def perk_item(pk):
     return next((h for h in got if not (facts().at(h) or {}).get("sameAs")), got[0])
 
 
-def exotic_perks(key):
+def exotic_perks(key: str) -> Perks:
     """「异域 PERK」那一格：`Perks(names, first, icons, picks)`。固有与
     特征的名字，↑催化剂给的效果名。名字按格里的顺序排，主键交给页面索引，不再按
     名字反查。
@@ -739,10 +774,11 @@ def exotic_perks(key):
     催化剂并排列着，读者会当成四条都生效。组里的名字都在 `names` 里，按格里的顺序。
     """
     rec = facts().at(key) or {}
-    frame = None
+    frame: str | None = None
     if combo(rec):
         plugs = [str(m) for m in rec.get("members", [])[1:]]
-        catalysts, options = [], []
+        catalysts: list[str] = []
+        options: list[list[str]] = []
     else:
         plugs = [h for h in perk_plugs(rec) if h not in claimed()] or [
             "perk:%s" % p["perkHash"] for p in rec.get("perks") or ()
@@ -756,7 +792,10 @@ def exotic_perks(key):
         arch = (rec.get("derived") or {}).get("archetype")
         if arch and name_of(str(arch)) == name_of(key):
             frame = str(arch)
-    names, icons, picks, first = {}, {}, [], None
+    names: dict[str, str] = {}
+    icons: dict[str, str] = {}
+    picks: list[list[str]] = []
+    first: str | None = None
     for h in plugs:
         n = name_of(h)
         pci = ((facts().at(h) or {}).get("plug") or {}).get("plugCategoryIdentifier")
@@ -765,7 +804,7 @@ def exotic_perks(key):
         names[n] = icons[n] = h
         first = first or h
     for got in options:
-        group = []
+        group: list[str] = []
         for h in got:
             n = name_of(h)
             if n in names:
@@ -774,13 +813,13 @@ def exotic_perks(key):
             group.append(n)
         if len(group) > 1:
             picks.append(group)
-    chosen = []
+    chosen: list[str] = []
     for c in catalysts:
-        got = [
+        got_perks = [
             ("perk:%s" % p["perkHash"], name_of("perk:%s" % p["perkHash"]))
             for p in (facts().at(c) or {}).get("perks") or ()
         ]
-        for h, n in [x for x in got if x[1]] or [(c, name_of(c))]:
+        for h, n in [x for x in got_perks if x[1]] or [(c, name_of(c))]:
             if "↑" + n in names:
                 continue
             names["↑" + n] = h
@@ -796,16 +835,25 @@ def exotic_perks(key):
 
 # ── 一张表 ────────────────────────────────────────────────────────────
 class Table:
-    def __init__(self, page, where, section, head, seen):
+    def __init__(
+        self,
+        page: str,
+        where: str,
+        section: str,
+        head: list[str],
+        seen: collections.Counter[str],
+        state: RowsState | None = None,
+    ) -> None:
         self.page, self.where, self.section = page, where, section
         self.head = head
         self.fields = fields_of(head)
         self.seen = seen  # 这一页里每枚主键已经出现过几次，跨表累计
         self.lane = ""
         self.keys: tuple[str, ...] = ()  # 本行全部版本；费用不能只看行首
+        self.state = state or _STATE
 
-    def problem(self, title, col, why):
-        PROBLEMS.append(
+    def problem(self, title: str, col: str, why: str) -> None:
+        self.state.problems.append(
             (
                 self.page,
                 markup.text_of(markup.strip_marks(title), collapse=True),
@@ -814,7 +862,9 @@ class Table:
             )
         )
 
-    def block(self, rec, key):
+    def block(
+        self, rec: dict[str, Any], key: str
+    ) -> tuple[dict[str, Any] | None, str | None]:
         """这一行的正文从哪一块取：`(那一块, 它在记录上的路径)`。路径给就地编辑标出处。"""
         n = self.seen[key]
         self.seen[key] += 1
@@ -835,7 +885,7 @@ class Table:
             )
         return seq[n] if n < len(seq) else (None, None)
 
-    def icon_src(self, key, title):
+    def icon_src(self, key: str, title: str) -> str:
         """这一枚的图相对本页的路径。取不到记一笔、回空串。"""
         got = icon_file(key)
         if not got:
@@ -846,11 +896,13 @@ class Table:
             return ""
         return rel(got, self.where)
 
-    def icon(self, key, title):
+    def icon(self, key: str, title: str) -> str:
         got = self.icon_src(key, title)
         return "{ico|![](%s)}" % got if got else ""
 
-    def lines(self, raw):
+    def lines(
+        self, raw: str
+    ) -> list[tuple[list[str], list[str] | None, dict[str, str] | None, list[Any] | None]]:
         """源稿一行 → [(格子, 主键, None, 出处)]。横幅行的主键是 None。"""
         text = raw.strip()
         if text.startswith("=="):
@@ -871,9 +923,16 @@ class Table:
         cells, spots = self.cells(key, rec, block, at, title)
         return [(cells, keys, None, spots)]
 
-    def cells(self, key, rec, block, at, title):
-        cells: list = [title]
-        spots: list = [None]
+    def cells(
+        self,
+        key: str,
+        rec: dict[str, Any],
+        block: dict[str, Any],
+        at: str | None,
+        title: str,
+    ) -> tuple[list[str], list[tuple[str, str, str] | None]]:
+        cells: list[str] = [title]
+        spots: list[tuple[str, str, str] | None] = [None]
         for col, f in zip(self.head[1:], self.fields[1:]):
             text, field = self.cell(key, rec, block, title, col, f)
             cells.append(text)
@@ -892,7 +951,15 @@ class Table:
             )
         return cells, spots
 
-    def cell(self, key, rec, block, title, col, f):
+    def cell(
+        self,
+        key: str,
+        rec: dict[str, Any],
+        block: dict[str, Any],
+        title: str,
+        col: str,
+        f: str,
+    ) -> tuple[str, str | None]:
         """一格：`(文字, 取自那一块里的哪个字段)`。不是从那一块原样取来的（图标、
         派生）字段回 None，就地编辑不标它。"""
         if f == "icon":
@@ -921,8 +988,8 @@ class Table:
         return got, f if isinstance(block.get(f), str) else None
 
 
-def _cost(t, key):
-    values = set()
+def _cost(t: Any, key: str) -> str | None:
+    values: set[int] = set()
     for h in t.keys or (key,):
         rec = facts().at(h) or {}
         for member in rec.get("members") or (h,):
@@ -933,19 +1000,29 @@ def _cost(t, key):
     return "{cost|%s}" % "–".join(map(str, costs)) if costs else None
 
 
-DERIVED = {
+DERIVED: dict[str, Callable[[Any, str], str | None]] = {
     "费用": _cost,
 }
 
 
-def expand(md, page, where):
+def expand(
+    md: str, page: str, where: str, state: RowsState | None = None
+) -> tuple[
+    str,
+    dict[int, list[str]],
+    dict[int, dict[str, str]],
+    dict[int, list[tuple[str, str, str] | None]],
+]:
     """整篇源稿里的表区换成 markdown 表。
 
     回 (新正文, {行号: 主键}, {行号: {PERK 名: 主键}}, {行号: [每格的出处]})，行号 0 起。
     """
-    out, keys_at, perks_at, spots_at = [], {}, {}, {}
+    out: list[str] = []
+    keys_at: dict[int, list[str]] = {}
+    perks_at: dict[int, dict[str, str]] = {}
+    spots_at: dict[int, list[tuple[str, str, str] | None]] = {}
     lines = md.split("\n")
-    seen = collections.Counter()
+    seen: collections.Counter[str] = collections.Counter()
     section, i = "", 0
     while i < len(lines):
         line = lines[i]
@@ -957,7 +1034,7 @@ def expand(md, page, where):
             continue
         spec = "| %s |" % line[len("列：") :].strip()
         head = [spec[a:b] for a, b in markup.cells(spec) or ()]
-        table = Table(page, where, section, head, seen)
+        table = Table(page, where, section, head, seen, state=state)
         out.append("| %s |" % " | ".join(head))
         out.append("|%s|" % "|".join(["---"] * len(head)))
         i += 1

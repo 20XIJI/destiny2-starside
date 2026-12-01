@@ -1,8 +1,7 @@
 'use strict'
 const {
-  assert, fs, path, vm, crypto, zlib, root, site, copy, digest,
-  test, harness, md, submission, edit, reviewSeed, jobs, rejectedBatch,
-  funcSource, tableRows,
+  assert, fs, path, vm, zlib, site,
+  test, funcSource,
 } = require('./harness.cjs')
 
 // ── 武器库：weapons/app.js 的纯函数 ─────────────────────────────────────
@@ -312,7 +311,7 @@ test('weapons: armor sets support pinning and split-view rail rendering', () => 
     'var T_H=0,T_NAME=1,T_SRC=3,T_KIND=4,T_SSN=5,T_FX=7;\n' +
     'var WR=[[10,"枪"]],AR=[[20,"甲"]],SR=[[30,"套装","Set","发射基地","目的地","S29","标签",[["两件",2,"a.webp"]]]];\n' +
     'var S={scope:"sets",q:""},pins=["t:30"];\n'
-  const { rowsOf, pinKey, isPinned, setSrc, link, railRow } = weaponFns(
+  const { pinKey, isPinned, railRow } = weaponFns(
     ['rowsOf', 'pinKey', 'isPinned', 'setSrc', 'link', 'railRow'], deps)
   assert.equal(pinKey('sets', 0), 't:30')
   assert.equal(isPinned('sets', 0), true)
@@ -329,7 +328,7 @@ test('weapons: group flags match holo/adept reps, mid-token parens stay intact, 
     'var WR=[[1,"召唤灵师",1,1,1,0,0,29,5,0,0,0,0,0,0,0,0],[2,"召唤灵师（专家）",1,1,1,0,0,29,5,F_ADEPT|F_HOLO,0,0,0,0,0,0,0]];\n' +
     'var AR=[],SR=[],TYPE_FACETS={},V={qt:[],ty:{1:["手炮"]},el:{1:["烈日"]},am:{1:["主弹药"]},slot:["主手"],rar:{5:"传说"},br:{},afam:[],fam:[[0,1]]},pins=[];\n' +
     'var GRP_FLAG={0:F_ADEPT|F_HOLO};\nfunction typeFacet(){return null;}\n'
-  const { isTable, tokenize, normQ, fold } = weaponFns(['has', 'typeFacet', 'isTable', 'normQ', 'tokenize', 'fold'], deps)
+  const { isTable, tokenize, fold } = weaponFns(['has', 'typeFacet', 'isTable', 'normQ', 'tokenize', 'fold'], deps)
   const tbl = isTable('wpn')
   assert.equal(tbl['全息'](0), true, 'rep inherits holofoil bit from member via GRP_FLAG')
   assert.equal(tbl['专家'](0), true, 'rep inherits adept bit from member via GRP_FLAG')
@@ -1039,6 +1038,7 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
   let renderCount = 0
   let suggestCount = 0
   const fakeInput = {}
+  const pinyinCalls = []
   const ctx = {
     URL, Blob, Response, TextDecoder, DecompressionStream, Promise, Uint8Array, Error, JSON,
     HERE: 'https://starside.work/weapons/app.js',
@@ -1053,13 +1053,18 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
         async arrayBuffer() { return fetchPayload },
       }
     },
-    window: { starsideBoot: { load() { return Promise.resolve({}) } } },
+    window: {
+      starsideBoot: {
+        load() { return Promise.resolve({}) },
+        ensurePinyin(cb, opts) { pinyinCalls.push({ cb, opts }) },
+      },
+    },
     location: { protocol: 'https:', hostname: 'starside.work', href: 'https://starside.work/weapons/index.html' },
     S: { q: 'wmbl' },
     hayCache: { old: 1 },
     pyCache: { stale: { a: true } },
     pyCacheKeys: 1,
-    pinyinLoading: false,
+    bootLoading: null,
     input: fakeInput,
     document: {
       activeElement: fakeInput,
@@ -1074,7 +1079,8 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
   vm.runInContext(
     funcSource('weapons/app.js', 'decodeGzBuffer') + '\n' +
     funcSource('weapons/app.js', 'loadGzData') + '\n' +
-    funcSource('weapons/app.js', 'ensurePinyin'),
+    funcSource('weapons/app.js', 'onPinyinReady') + '\n' +
+    funcSource('weapons/app.js', 'loadPinyin'),
     ctx
   )
 
@@ -1119,24 +1125,24 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
   await new Promise((r) => setTimeout(r, 10))
   assert.ok(!cacheMap.has('https://starside.work/weapons/text.json.gz?v=v3'), 'malformed payload must not be cached')
 
-  // 4. ensurePinyin lazy-loads once and re-evaluates active query on load
-  ctx.ensurePinyin()
-  ctx.ensurePinyin()
-  assert.equal(appendedScripts.length, 1)
-  assert.equal(appendedScripts[0].src, 'https://starside.work/assets/pinyin-match.js')
+  // 4. loadPinyin delegates to starsideBoot.ensurePinyin and re-evaluates active query on load
+  ctx.loadPinyin()
+  assert.equal(pinyinCalls.length, 1)
+  assert.equal(pinyinCalls[0].opts.base, 'https://starside.work/assets/')
   ctx.window.starsidePy = { match: () => true }
-  appendedScripts[0].onload()
+  pinyinCalls[0].cb()
   assert.equal(evalCount, 1)
   assert.equal(renderCount, 1)
   assert.equal(suggestCount, 1, '焦点在搜索框时加载完 pinyin-match.js 应刷新补全下拉')
   assert.equal(Object.keys(ctx.hayCache).length, 0)
   assert.equal(Object.keys(ctx.pyCache).length, 0)
   assert.equal(ctx.pyCacheKeys, 0)
+  assert.equal(appendedScripts.length, 0, 'starsideBoot 已就绪时不应重复插入 boot.js')
 })
 
 test('weapons: aegis: and lgpig: query matchers handle tiers, comparisons, paired scenes, and armor roles', () => {
   const deps = 'var window = {};\nfunction has(list, x) { return list.indexOf(x) !== -1; }\nfunction pyMatch() { return false; }\nfunction anyPyMatch() { return false; }\n'
-  const { normQ, tokenize, isIncompleteTok, fold, cmpScore, aegisScore, lgpigScore, matchAegis, parseLgTokens, matchLgWpn, matchLgArmor } =
+  const { tokenize, isIncompleteTok, matchAegis, matchLgWpn, matchLgArmor } =
     weaponFns(['normQ', 'tokenize', 'isIncompleteTok', 'fold', 'cmpScore', 'aegisScore', 'lgpigScore', 'matchAegis', 'parseLgTokens', 'matchLgWpn', 'matchLgArmor'], deps)
 
   // Tokenizer aliases, space tolerance, and incomplete-token detection

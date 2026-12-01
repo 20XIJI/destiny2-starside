@@ -15,9 +15,46 @@ import re
 import sys
 import time
 from pathlib import Path
+from types import ModuleType
 
 
 ROOT = Path(__file__).resolve().parent.parent
+_REAL_ROOT = ROOT
+_TOOL_MODS: dict[str, ModuleType] = {}
+
+
+def _tool_mod(filename: str) -> ModuleType:
+    mod = _TOOL_MODS.get(filename)
+    if mod is None:
+        name = "starside_meta_" + filename.replace(".py", "").replace("-", "_")
+        spec = importlib.util.spec_from_file_location(name, _REAL_ROOT / "tools" / filename)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _TOOL_MODS[filename] = mod
+    return mod
+
+
+def _rel_to_root(path: str | Path) -> str:
+    p = Path(path).resolve()
+    for base in (Path(ROOT).resolve(), _REAL_ROOT):
+        try:
+            return p.relative_to(base).as_posix()
+        except ValueError:
+            pass
+    raise ValueError("path outside repo root: %s" % path)
+
+
+def builds_bundle_rels() -> tuple[str, ...]:
+    mod = _tool_mod("convert-build.py")
+    view_srcs: tuple[str, ...] = getattr(mod, "VIEW_BUNDLE_SRCS")
+    return tuple(f"site/builds/{name}" for name in view_srcs)
+
+
+def terms_copy_rels() -> tuple[str, ...]:
+    mod = _tool_mod("build-terms.py")
+    copies: list[tuple[str, str]] = getattr(mod, "COPIES")
+    return tuple(_rel_to_root(src) for src, _dst in copies)
 
 
 def stamp_path() -> Path:
@@ -25,6 +62,7 @@ def stamp_path() -> Path:
 
 
 SHARED = (
+    "tools/io_util.py",
     "tools/markup.py",
     "tools/shell.py",
     "tools/raid.py",
@@ -153,6 +191,90 @@ def under(*rel) -> list[Path]:
     return [ROOT / r for r in rel]
 
 
+_CARD_RE = re.compile(r"^卡片：(.*)$", re.M)
+_LINK_RE = re.compile(r"\[[^\]]+\]\((?!http)([^)#?]+/index\.html)\)")
+_WHERE_RE = re.compile(r"^路径：(.*)$", re.M)
+_LAYOUT_RE = re.compile(r"^版式：(.*)$", re.M)
+
+
+def doc_refs(src: Path, slug: str, shell_mod=None) -> list[Path]:
+    """解析单篇资料源稿的跨页、样式与护甲套装/副本封面依赖。"""
+    if shell_mod is None:
+        import shell as shell_mod  # noqa: WPS433
+    src_path = Path(src)
+    text = src_path.read_text(encoding="utf-8")
+    refs: list[str] = []
+    for m in _CARD_RE.finditer(text):
+        refs.extend(s.strip() for s in m.group(1).split("、") if s.strip())
+    for m in _LINK_RE.finditer(text):
+        refs.append(Path(m.group(1)).parent.name)
+    seen: dict[Path, None] = {}
+    for ref_slug in refs:
+        p = shell_mod.source_path(ref_slug)
+        if p is not None:
+            seen[Path(p)] = None
+    wm = _WHERE_RE.search(text)
+    where = wm.group(1).strip() if wm else slug
+    page_css = Path(ROOT) / "site" / where / "style.css"
+    if page_css.is_file():
+        seen[page_css] = None
+    lm = _LAYOUT_RE.search(text)
+    is_raid = lm is not None and lm.group(1).strip() == "副本"
+    if slug == "farming-sets" or is_raid:
+        for rel in (
+            "data/equipable-item-sets.json",
+            "data/index/armor-sets.json",
+            "references/docs/raid-guides.md",
+        ):
+            extra_p = Path(ROOT) / rel
+            if extra_p.is_file():
+                seen[extra_p] = None
+    return sorted(seen)
+
+
+def gate_inputs(
+    shared: list[Path],
+    entity_facts: list[Path],
+    sources: list[Path],
+    css_files: list[Path],
+    rec_gz_files: list[Path],
+) -> list[Path]:
+    """从三道门禁动态聚合 gates_dirty 监听文件列表。"""
+    import check_shell  # noqa: WPS433
+    import check_terms  # noqa: WPS433
+    import check_type  # noqa: WPS433
+
+    site_rels = (
+        set(check_terms.HANDWRITTEN_G1)
+        | set(check_shell.SHELL_PARTS)
+        | set(check_type.handwritten())
+        | {"assets/engine.js"}
+    )
+    site_files = [
+        Path(ROOT) / "site" / rel
+        for rel in sorted(site_rels)
+        if (Path(ROOT) / "site" / rel).is_file()
+    ]
+    return (
+        under(
+            "tools/check_shell.py",
+            "tools/deploy.py",
+            "tools/check_terms.py",
+            "tools/check_type.py",
+            "tools/items.py",
+            "tools/items.json",
+            "tools/perks.json",
+            "design.md",
+        )
+        + site_files
+        + shared
+        + entity_facts
+        + sources
+        + css_files
+        + rec_gz_files
+    )
+
+
 def doc_slugs(shell) -> list[tuple[str, Path]]:
     out = []
     for slug, path in shell.sources():
@@ -224,44 +346,6 @@ def main() -> int:
 
     notice_id = shell.notice_id()
 
-    card_re = re.compile(r"^卡片：(.*)$", re.M)
-    link_re = re.compile(r"\[[^\]]+\]\((?!http)([^)#?]+/index\.html)\)")
-    where_re = re.compile(r"^路径：(.*)$", re.M)
-
-    def doc_refs(src: Path, slug: str) -> list[Path]:
-        text = src.read_text(encoding="utf-8")
-        refs: list[str] = []
-        for m in card_re.finditer(text):
-            refs.extend(s.strip() for s in m.group(1).split("、") if s.strip())
-        for m in link_re.finditer(text):
-            refs.append(Path(m.group(1)).parent.name)
-        seen: dict[Path, None] = {}
-        for ref_slug in refs:
-            p = shell.source_path(ref_slug)
-            if p is not None:
-                seen[Path(p)] = None
-        wm = where_re.search(text)
-        where = wm.group(1).strip() if wm else slug
-        page_css = ROOT / "site" / where / "style.css"
-        if page_css.is_file():
-            seen[page_css] = None
-        return sorted(seen)
-
-    slugs = doc_slugs(shell)
-    page_gen = shared + under(
-        "tools/convert-doc.py",
-        "references/pages/prismatic.json",
-        "references/keys/armor-sets.md",
-    )
-    page_dirty: list[str] = []
-    for slug, path in slugs:
-        key = "page:%s" % slug
-        if dirty(
-            key,
-            [path, *doc_refs(path, slug), *page_gen, *core_facts, *lookup_facts],
-            extra=notice_id,
-        ):
-            page_dirty.append(slug)
     art_dirty = dirty(
         "artifact-mods",
         [
@@ -278,15 +362,23 @@ def main() -> int:
             ROOT / "references" / "keys" / "armor-sets.md",
             *shared,
             *entity_facts,
-            *under("tools/convert-armor-sets.py"),
+            *under(
+                "tools/convert-armor-sets.py",
+                "tools/items.py",
+                "tools/items.json",
+                "tools/mods.py",
+                "tools/vocab.py",
+            ),
         ],
         extra=notice_id,
     )
 
-    if page_dirty or art_dirty or sets_dirty:
+    facts_loaded = False
+    if art_dirty or sets_dirty:
         import resolve
 
         resolve.shared()
+        facts_loaded = True
 
     if art_dirty:
         invoke(load_tool("convert-artifact-mods.py"))
@@ -296,11 +388,34 @@ def main() -> int:
         skipped += 1
     if sets_dirty:
         invoke(load_tool("convert-armor-sets.py"))
+        file_cache.pop(str(ROOT / "data" / "index" / "armor-sets.json"), None)
+        stat_cache.pop("data/index/armor-sets.json", None)
         ran = True
         executed += 1
     else:
         skipped += 1
+
+    slugs = doc_slugs(shell)
+    page_gen = shared + under(
+        "tools/convert-doc.py",
+        "references/pages/prismatic.json",
+        "references/keys/armor-sets.md",
+    )
+    page_dirty: list[str] = []
+    for slug, path in slugs:
+        key = "page:%s" % slug
+        if dirty(
+            key,
+            [path, *doc_refs(path, slug, shell), *page_gen, *core_facts, *lookup_facts],
+            extra=notice_id,
+        ):
+            page_dirty.append(slug)
+
     if page_dirty:
+        if not facts_loaded:
+            import resolve
+
+            resolve.shared()
         cdoc = load_tool("convert-doc.py")
         t = time.perf_counter()
         if len(page_dirty) > 3:
@@ -353,11 +468,7 @@ def main() -> int:
             "tools/mod-variants.json",
             "tools/moves.json",
             "tools/artifacts.json",
-            "site/builds/boot.js",
-            "site/builds/tip.js",
-            "site/builds/set.js",
-            "site/builds/likes.js",
-            "site/builds/render.js",
+            *builds_bundle_rels(),
         )
         + shared
         + all_facts,
@@ -398,6 +509,7 @@ def main() -> int:
                 "references/docs/ammo.md",
                 "references/docs/weapon-frames.md",
                 "data/index/builds-catalog.json",
+                "site/weapons/perk-fx.json",
             )
             + shared,
             extra=notice_id,
@@ -510,10 +622,7 @@ def main() -> int:
             "tools/perks.json",
             "tools/check_terms.py",
             "site/index.html",
-            "site/admin/dialect.js",
-            "site/builds/source.js",
-            "tools/sync-eververse.js",
-            "tools/sync-xur.js",
+            *terms_copy_rels(),
         )
         + sources,
     )
@@ -526,27 +635,7 @@ def main() -> int:
 
     gates_dirty = dirty(
         "gates",
-        under(
-            "tools/check_shell.py",
-            "tools/deploy.py",
-            "tools/check_terms.py",
-            "tools/check_type.py",
-            "tools/items.py",
-            "tools/items.json",
-            "tools/perks.json",
-            "site/index.html",
-            "site/eververse/index.html",
-            "site/eververse/app.js",
-            "site/assets/armor-rng.js",
-            "site/assets/engine.js",
-            "site/weapons/app.js",
-            "design.md",
-        )
-        + shared
-        + entity_facts
-        + sources
-        + css_files
-        + rec_gz_files,
+        gate_inputs(shared, entity_facts, sources, css_files, rec_gz_files),
         extra=notice_id,
     )
     if ran or gates_dirty:

@@ -589,7 +589,8 @@
   background: radial-gradient(circle at 50% 35%, #202636 0%, var(--ink) 100%);
 }
 
-.entry .node .core-mosaic img {
+.entry .node .core-mosaic img,
+.build-head .core .core-mosaic img {
   width: var(--tile);
   height: var(--tile);
   border: 0;

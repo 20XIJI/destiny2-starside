@@ -17,6 +17,7 @@ import os
 import posixpath
 import re
 
+import io_util
 import pagedex
 from pagedex import ELEM_PAGES
 import recpack
@@ -116,6 +117,8 @@ def build():
     """
     idx = {}
     BY_KEY.clear()
+    NAME_DRIFT.clear()
+    SEARCHABLE.clear()
     for page in sources():
         got = pagedex.must_read(page)
         SEARCHABLE[page] = got['searchable']
@@ -243,7 +246,7 @@ def key_of(name):
     配装源稿两种写法都有（「斗牛士 64」「赫沃斯托夫7G-0X」），而记录里一律没有
     这个空格、页面上一律有。两侧都按去空格比，写法差一个空格不再算查不到。
     """
-    return name.replace(' ', '').replace('\u00a0', '')
+    return io_util.norm_text(name, strip_all_spaces=True, strip_suffix=False)
 
 
 def pick(idx, name, slot, kind=None, prefer=''):

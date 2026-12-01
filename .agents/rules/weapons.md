@@ -13,8 +13,7 @@ paths:
 外圈的光圈。交互对齐 destiny.report。
 
 这一页**不写任何数据**。`tools/build-weapons.py` 只读实体层（`resolve.Facts()` 与 `rows.py` 的异域取法），产出
-`weapons/` 下的页壳 `index.html` 与三份数据载荷（`.json.gz` 供现代浏览器 `DecompressionStream` + `Cache API` 载入，`.js` 作旧浏览器降级与离线单测）；`weapons/app.js`、`weapons/pvp.js`（切换 PvP 属性模式时按需载入）与
-`weapons/style.css` 是手写的。例外有五处，都是「那边已经有了，抄过来两处会各改各的」：
+`weapons/` 下的页壳 `index.html` 与三份数据载荷（`.json.gz` 供现代浏览器 `DecompressionStream` + `Cache API` 载入，`.js` 作旧浏览器降级与离线单测）；`weapons/app.js`、`weapons/pvp.js`（切换 PvP 属性模式时按需载入）与 `weapons/style.css` 是手写的。例外有五处，都是「那边已经有了，抄过来两处会各改各的」：
 弹药块拾取量现读弹药生成机制页的表（见《框架数值》），护甲套装效果的图现读护甲套装页
 的索引，神器模组的名字、归属与说明现读神器模组页的索引（见《神器模组》），配装引用现读
 `data/index/builds-catalog.json` 并在运行时复用 `builds/card.{js,css}`（见《用过它的配装》），快速检索的枪型顺序现读武器框架页源稿。

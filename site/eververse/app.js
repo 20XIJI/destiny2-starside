@@ -252,7 +252,7 @@
       try {
         var nextUrl = activeTab === 'eververse' ? location.pathname : ('#' + activeTab);
         history.replaceState(null, '', nextUrl);
-      } catch (_) {}
+      } catch {}
     }
   }
 
@@ -371,22 +371,30 @@
       }
     });
 
-    if (primaryEl && primary.length) {
-      var pList = orderByWide(primary);
-      primaryEl.innerHTML = pList.map(function (it, i) {
-        return renderCard(it, shouldShowScreenshot(it), i);
-      }).join('');
+    if (primaryEl) {
+      if (primary.length) {
+        var pList = orderByWide(primary);
+        primaryEl.innerHTML = pList.map(function (it, i) {
+          return renderCard(it, shouldShowScreenshot(it), i);
+        }).join('');
+      } else {
+        primaryEl.innerHTML = '';
+      }
     }
-    if (secondaryEl && secondary.length) {
-      secondaryEl.innerHTML = secondary.map(function (it, i) {
+    if (secondaryEl) {
+      secondaryEl.innerHTML = secondary.length ? secondary.map(function (it, i) {
         return renderCard(it, false, primary.length + i);
-      }).join('');
+      }).join('') : '';
     }
-    if (silverEl && silver.length) {
-      var sList = orderByWide(silver);
-      silverEl.innerHTML = sList.map(function (it, idx) {
-        return renderCard(it, shouldShowScreenshot(it), primary.length + secondary.length + idx);
-      }).join('');
+    if (silverEl) {
+      if (silver.length) {
+        var sList = orderByWide(silver);
+        silverEl.innerHTML = sList.map(function (it, idx) {
+          return renderCard(it, shouldShowScreenshot(it), primary.length + secondary.length + idx);
+        }).join('');
+      } else {
+        silverEl.innerHTML = '';
+      }
     }
 
     if (cntPrimaryEl) cntPrimaryEl.textContent = String(primary.length);
@@ -918,7 +926,7 @@
       if (!isValidPayload(data)) throw new Error('返回的条目为空');
       if (kind === 'eververse') evLoadErr = '';
       else xurLoadErr = '';
-      try { localStorage.setItem(cacheKey, JSON.stringify(data)); } catch (_) {}
+      try { localStorage.setItem(cacheKey, JSON.stringify(data)); } catch {}
       var needRender = !isValidPayload(cached) ||
         data.updatedAt !== cached.updatedAt ||
         Boolean(data.stale) !== Boolean(cached.stale) ||
@@ -960,7 +968,7 @@
     if (xurRequested) return;
     xurRequested = true;
     var cachedXur = null;
-    try { cachedXur = JSON.parse(localStorage.getItem(XUR_CACHE_KEY)); } catch (_) {}
+    try { cachedXur = JSON.parse(localStorage.getItem(XUR_CACHE_KEY)); } catch {}
     if (isValidPayload(cachedXur)) renderXurData(cachedXur);
     if (!xurAssetsPromise) {
       xurAssetsPromise = Promise.all([
@@ -1000,7 +1008,7 @@
     });
 
     var cachedEv = null;
-    try { cachedEv = JSON.parse(localStorage.getItem(CACHE_KEY)); } catch (_) {}
+    try { cachedEv = JSON.parse(localStorage.getItem(CACHE_KEY)); } catch {}
 
     if (isValidPayload(cachedEv)) renderData(cachedEv);
 

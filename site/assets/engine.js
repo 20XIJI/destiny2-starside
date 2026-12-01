@@ -127,10 +127,10 @@
       return inline(s.trim(), rich !== false).replace(/\\\\/g, '<br>');
     }
     s = s.replace(IMG_TOK_RE, function (_, idx, cls) {
-      return '\x00' + idx + ':' + (cls || '') + '\x00';
+      return '\uE000' + idx + ':' + (cls || '') + '\uE000';
     });
     var out = inline(s.trim(), rich !== false);
-    out = out.replace(/\x00(\d+):([a-z-]*)\x00/g, function (_, idx, cls) {
+    out = out.replace(/\uE000(\d+):([a-z-]*)\uE000/g, function (_, idx, cls) {
       if (!pack || !ctx) return '';
       return renderIcon(pack, Number(idx), ctx, cls, true);
     });
@@ -1246,7 +1246,7 @@
             if (st.facets[ks[i]] && st.facets[ks[i]].length) return true;
           }
         }
-      } catch (_) {}
+      } catch {}
       return false;
     }
 
@@ -1436,7 +1436,8 @@
       if (!hasInitialFilter()) {
         hydrateBatch(INITIAL_BATCH);
         if (location.hash) {
-          var targetId = decodeURIComponent(location.hash.slice(1));
+          var targetId;
+          try { targetId = decodeURIComponent(location.hash.slice(1)); } catch { targetId = location.hash.slice(1); }
           hydrateSection(targetId);
           var targetEl = document.getElementById(targetId);
           if (targetEl) targetEl.scrollIntoView();

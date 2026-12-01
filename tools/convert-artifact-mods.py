@@ -92,21 +92,28 @@ TAG_TOKEN = {
 
 
 def expand(md):
-    """主键骨架 → 这一页原来的源稿形状。
+    """主键骨架 → (展开后的源稿形状, 展开行号 → 原始源稿行号映射)。
 
     神器本体图取它记录上的 icon_local，与模组图同一条路。
     徽章、括注、标签与每个模组的正文都在记录上（site_emblem／site_season／
     site_elements／site_weaponTypes／realgame_details），源稿只留主键与顺序。
-    展开之后交给下面的 parse()，解析与渲染一个字不改。
+    展开之后交给下面的 parse()，行号经 line_map 还原回原始源稿行号。
     """
     import rows
 
     out = []
+    line_map = []
     slots = set()  # 当前这件神器插槽里的模组主键
-    for line in md.split("\n"):
+
+    def emit_line(text, src_no):
+        for part in text.split("\n"):
+            out.append(part)
+            line_map.append(src_no)
+
+    for src_no, line in enumerate(md.split("\n")):
         hit = SKEL_ROW.match(line)
         if not hit:
-            out.append(line)
+            emit_line(line, src_no)
             continue
         indent, key, title = hit.group(1), hit.group(2), hit.group(3).strip()
         rec = rows.facts().at(key)
@@ -133,13 +140,14 @@ def expand(md):
                     "%s（%s）的记录上没有 icon_local：先跑 icons.py --pull 与 facts.py --link"
                     % (title, key)
                 )
-            out.append("本体图：%s" % rows.rel(art_icon, "artifact-mods"))
-            out.append("徽章：%s" % rec["site_emblem"])
+            emit_line("本体图：%s" % rows.rel(art_icon, "artifact-mods"), src_no)
+            emit_line("徽章：%s" % rec["site_emblem"], src_no)
             if zh.get("site_season"):
-                out.append("括注：（%s）" % zh["site_season"])
+                emit_line("括注：（%s）" % zh["site_season"], src_no)
             if tags or kinds:
-                out.append(
-                    "标签（站点补充）：%s" % "<br>".join(x for x in (tags, kinds) if x)
+                emit_line(
+                    "标签（站点补充）：%s" % "<br>".join(x for x in (tags, kinds) if x),
+                    src_no,
                 )
             continue
         # 同名模组在几件神器上多半各是一枚 hash，图也不同；写成别件神器的那一枚，
@@ -152,16 +160,16 @@ def expand(md):
         icon = rows.icon_file(key)  # 模组图走站内那一份，记录上写着
         if not icon:
             die("%s 没有图标" % title)
-        out.append("### %s" % title)
-        out.append("图标：%s" % rows.rel(icon, "artifact-mods"))
+        emit_line("### %s" % title, src_no)
+        emit_line("图标：%s" % rows.rel(icon, "artifact-mods"), src_no)
         # 主键顺手带下去：索引按它登记，不按名字回查——同名的三条里挑不出这一枚
         # （「乘胜追击」既是神器模组，也是冷酷无情的固有 Perk）。源稿写着它，用它。
-        out.append("主键：%s" % key)
-        out.append("")
+        emit_line("主键：%s" % key, src_no)
+        emit_line("", src_no)
         raw_desc = (zh.get("realgame_details") or "").strip()
-        out.append(raw_desc.replace("\\\\ \\\\", "\n\n").replace("\\\\", "\n"))
-        out.append("")
-    return "\n".join(out)
+        emit_line(raw_desc.replace("\\\\ \\\\", "\n\n").replace("\\\\", "\n"), src_no)
+        emit_line("", src_no)
+    return "\n".join(out), line_map
 
 
 # ── 解析源稿 ────────────────────────────────────────────────────────────
@@ -169,9 +177,14 @@ def is_skeleton(md):
     return any(SKEL_ROW.match(ln) for ln in md.split("\n"))
 
 
-def parse(md, icons):
+def parse(md, icons, line_map=None):
     """源稿 → page 字典。字典的形状就是 render() 的契约。"""
     page = {"sub": "", "lede": [], "notice": {}, "sections": []}
+
+    def real_line(n):
+        if line_map is None:
+            return n
+        return line_map[min(n, len(line_map) - 1)] if line_map else n
 
     def meta(chunk, key, where):
         return (
@@ -229,7 +242,8 @@ def parse(md, icons):
             keys_in(chunk, 1, "导语")
             page["lede"].append((None, None, inline(meta(chunk, "小标题", "导语"))))
             page["lede"] += [
-                (n, m, inline(b)) for n, m, b in blocks_at(body(chunk), base)
+                (real_line(n), real_line(m), inline(b))
+                for n, m, b in blocks_at(body(chunk), base)
             ]
             continue
 
@@ -242,7 +256,7 @@ def parse(md, icons):
             page["notice"] = {
                 "emblems": [img(icons, n, "emblem") for n in embs],
                 "title": inline(meta(chunk, "标题", "提示")),
-                "at": (hits[0][0], hits[-1][1]) if hits else None,
+                "at": (real_line(hits[0][0]), real_line(hits[-1][1])) if hits else None,
                 "body": inline("\n".join(b for _, _, b in hits)),
             }
             continue
@@ -257,7 +271,7 @@ def parse(md, icons):
         if tags and site_tags:
             die("分节「%s」同时写了标签与标签（站点补充），二选一" % name)
         sec = {
-            "at": at - part.count("\n"),  # 「## 神器：名称」那一行
+            "at": real_line(at - part.count("\n")),  # 「## 神器：名称」那一行
             "name": inline(name),
             "paren": inline(meta_opt(head_chunk, "括注")),
             "icon": img(icons, meta(head_chunk, "本体图", name), "art-icon"),
@@ -286,13 +300,13 @@ def parse(md, icons):
             sec["mods"].append(
                 {
                     "tier": TIERS[tier_cn],
-                    "at": mbase,  # 「### 一级 · 名称」那一行
+                    "at": real_line(mbase),  # 「### 一级 · 名称」那一行
                     "icon": img(icons, meta(mod_body, "图标", mod_name), "mod-icon"),
                     "key": meta_opt(mod_body, "主键"),
                     "name": inline(mod_name),
                     # 段落保持成 list：拍平成一串 <br><br> 再切回来会多一趟自造往返
                     "desc": [
-                        (n, m, inline(b))
+                        (real_line(n), real_line(m), inline(b))
                         for n, m, b in blocks_at(body(mod_body), mbase + 1)
                     ],
                 }
@@ -477,9 +491,12 @@ def main():
         md = f.read()
 
     # 源稿是主键骨架时先展开成这一页原来的形状，解析与渲染因此不必知道这件事。
-    src = expand(md) if is_skeleton(md) else md
+    if is_skeleton(md):
+        src, line_map = expand(md)
+    else:
+        src, line_map = md, None
     icons = Icons(OUT_DIR, N_EAGER)
-    page = parse(src, icons)
+    page = parse(src, icons, line_map)
     dex = pagedex.Index(PAGE, "art-perk", searchable=True)
     origins = editmap.Origins()
     out = render(page, src_hash(md), dex, origins)

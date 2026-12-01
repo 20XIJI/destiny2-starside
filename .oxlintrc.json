@@ -1,0 +1,5 @@
+{
+  "ignorePatterns": [
+    "site/builds/view.bundle.js"
+  ]
+}

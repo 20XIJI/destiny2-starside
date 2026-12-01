@@ -1387,7 +1387,8 @@ class Generated(unittest.TestCase):
             self.assertIn('id="do-import"', html)
             self.assertNotIn('id="to-import"', html)
             self.assertNotIn('id="imp"', html)
-        self.assertIn("assets/pinyin.js", self.read("builds/new/form.js"))
+        self.assertIn("ensurePinyin", self.read("builds/new/form.js"))
+        self.assertIn("pinyin-match.js", self.read("assets/boot.js"))
         self.assertIn(
             '<button type="button" class="op" data-set-copy>创建副本</button>',
             self.read("builds/new/set/index.html"),
@@ -2532,6 +2533,20 @@ class DeploySelection(unittest.TestCase):
         self.assertEqual(deploy.uncomment("a/*x*/b"), "ab")  # 单行注释不留空行
         self.assertEqual(deploy.uncomment("a"), "a")  # 没有注释就原样
 
+    def test_uncomment_handles_control_flow_block_and_postfix_regex_edges(self):
+        self.assertEqual(
+            deploy.uncomment(r"if (x) /a\/*b/.test(s);"),
+            r"if (x) /a\/*b/.test(s);",
+        )
+        self.assertEqual(
+            deploy.uncomment(r"{ foo(); } /a\/*b/.test(s);"),
+            r"{ foo(); } /a\/*b/.test(s);",
+        )
+        self.assertEqual(
+            deploy.uncomment("const y = a++ / b /* rm */ / c;"),
+            "const y = a++ / b  / c;",
+        )
+
     def test_a_comment_marker_inside_a_string_makes_the_file_untouchable(self):
         self.assertTrue(deploy.strippable("i{color:red} /* 说明 */"))
         self.assertFalse(deploy.strippable('var a = "x/*y";'))
@@ -3496,16 +3511,12 @@ class RecordPresentation(Isolated):
             self.file("data/" + name + ".json", json.dumps(table, ensure_ascii=False))
         self.replace(resolve, "MINTED", str(self.root / "data/minted.json"))
         self.facts = resolve.Facts(str(self.root / "data"))
-        self.replace(rows, "_FACTS", self.facts)
+        self.replace(rows, "_STATE", rows.RowsState(facts=self.facts))
         self.replace(resolve, "_SHARED", (self.facts, None))
-        self.replace(rows, "_SUBS", {})
-        self.replace(rows, "_MATRIX", {})
-        self.replace(rows, "PROBLEMS", [])
-        self.replace(rows, "_TYPES", None)
-        self.replace(rows, "_CLAIMED", None)
         self.replace(shell, "ROOT", str(self.root))
         self.file(
-            "references/keys/fixture.md", "# 测试页\n\n列：名称 | 说明\n101  条件碎片\n"
+            "references/keys/fixture.md",
+            "# 测试页\n描述：测试\n更新：2026.9.5\n首屏图标：0\n\n## 技能\n\n列：名称 | 说明\n101  条件碎片\n",
         )
         site = self.root / "site"
         self.replace(shell, "SITE", str(site))
@@ -3518,10 +3529,11 @@ class RecordPresentation(Isolated):
         )
         self.replace(markup, "ASSET_ICONS", os.path.realpath(icon.parent))
         self.origins = doc.editmap.Origins()
+        self.icons = markup.Icons(str(site / "fixture"), 0)
         self.page = doc.layout.Page(
             "fixture",
             "fixture",
-            markup.Icons(str(site / "fixture"), 0).html,
+            self.icons.html,
             origins=self.origins,
         )
 
@@ -3531,13 +3543,28 @@ class RecordPresentation(Isolated):
             {"by": [103, 104], "realgame_details": "第二状态激活时：持续时间延长"},
         ]
         dex = doc.pagedex.Index("fixture", searchable=True)
-        self.replace(doc, "CTX", self.page)
-        self.replace(doc, "DEX", dex)
-        self.replace(doc, "PAGE", "fixture")
-        self.replace(doc, "SLUG", "fixture")
-        self.replace(doc, "SECTION", ("sec-1", "技能"))
         self.replace(doc.pagedex, "OUT_DIR", str(self.root / "index"))
-        shown = "".join(doc.record_region(["101  条件碎片"]))
+        md = (self.root / "references/keys/fixture.md").read_text(encoding="utf-8")
+        outdir = str(self.root / "site/fixture")
+        ctx = doc.BuildContext(
+            slug="fixture",
+            page="fixture",
+            icons=self.icons,
+            dex=dex,
+            origins=self.origins,
+            layout_page=self.page,
+        )
+        builder = doc.recpack.PackBuilder(outdir, self.origins)
+        page_obj, _ = doc.compile_recpack_page(
+            md, "fixture", markup.src_hash(md), outdir, 0, builder, ctx
+        )
+        gz_bytes, _ = builder.finalize({"fixture": page_obj})
+        pack = json.loads(gzip.decompress(gz_bytes).decode("utf-8"))
+        shown = " ".join(
+            doc.recpack.item_plain_text(it, pack)
+            for _, _, items in doc.recpack.iter_page_sections(pack, "fixture")
+            for it in items
+        )
         path, _ = dex.write()
         entries = {e["name"]: e for e in json.loads(Path(path).read_text())["entries"]}
         for aspect, detail, other in (
@@ -3549,7 +3576,7 @@ class RecordPresentation(Isolated):
             self.assertIn(detail, markup.text_of(entry["desc"]))
             self.assertNotIn("基础效果", entry["desc"])
             self.assertNotIn(other, entry["desc"])
-            self.assertIn(detail, markup.text_of(shown))
+            self.assertIn(detail, shown)
         self.assertIn("基础效果", entries["条件碎片"]["desc"])
 
 
@@ -4348,6 +4375,210 @@ class IncrementalBuild(Isolated):
         self.assertEqual(d1, d2)
         self.assertNotEqual(d1, d3)
 
+    def test_doc_refs_and_gate_inputs_cover_sets_raid_and_handwritten_js(self):
+        orch = load("quality_build_orch_live", "build.py")
+        farming = TOOLS.parent / "references/keys/farming-sets.md"
+        refs = {p.relative_to(TOOLS.parent).as_posix() for p in orch.doc_refs(farming, "farming-sets")}
+        for expected in (
+            "data/equipable-item-sets.json",
+            "data/index/armor-sets.json",
+            "references/docs/raid-guides.md",
+        ):
+            self.assertIn(expected, refs)
+
+        raid_md = TOOLS.parent / "references/docs/raid-last-wish.md"
+        raid_refs = {p.relative_to(TOOLS.parent).as_posix() for p in orch.doc_refs(raid_md, "raid-last-wish")}
+        self.assertIn("references/docs/raid-guides.md", raid_refs)
+        self.assertIn("data/equipable-item-sets.json", raid_refs)
+
+        gates = {
+            p.relative_to(TOOLS.parent).as_posix()
+            for p in orch.gate_inputs([], [], [], [], [])
+        }
+        self.assertIn("site/assets/app.js", gates)
+        self.assertIn("site/eververse/app.js", gates)
+        self.assertIn("site/assets/engine.js", gates)
+
+    def test_main_triggers_expected_rebuilds_and_gates_on_targeted_edits(self):
+        orch = load("quality_build_main", "build.py")
+        self.replace(orch, "ROOT", self.root)
+        self.replace(shell, "ROOT", str(self.root))
+        self.replace(shell, "SITE", str(self.root / "site"))
+        self.replace(shell, "DOC_DIR", str(self.root / "references/docs"))
+        self.replace(shell, "KEY_DIR", str(self.root / "references/keys"))
+        self.replace(shell, "BUILD_DIR", str(self.root / "references/builds"))
+        self.replace(shell, "notice_id", lambda: "notice-fixture")
+
+        for rel in (
+            *orch.SHARED,
+            orch.ORCH,
+            *orch.CORE_FACTS,
+            *orch.SET_FACTS,
+            *orch.LOOKUP_FACTS,
+            "data/index/armor-sets.json",
+            "data/index/builds-catalog.json",
+            "references/pages/prismatic.json",
+            "tools/items.py",
+            "tools/items.json",
+            "tools/perks.json",
+            "tools/mods.py",
+            "tools/mod-variants.json",
+            "tools/vocab.py",
+            "tools/dim.py",
+            "tools/migrate.py",
+            "tools/artifacts.json",
+            "tools/moves.json",
+            "tools/type-icons.json",
+            "tools/pinyin.py",
+            "tools/pinyin.json",
+            "tools/pinyin-match.js",
+            "tools/sync-shop-common.js",
+            "tools/sync-eververse.js",
+            "tools/sync-xur.js",
+            "tools/xur-recs.json",
+            "tools/convert-artifact-mods.py",
+            "tools/convert-armor-sets.py",
+            "tools/convert-doc.py",
+            "tools/convert-build.py",
+            "tools/build-weapons.py",
+            "tools/build-home.py",
+            "tools/build-search.py",
+            "tools/build-terms.py",
+            "tools/build-notices.py",
+            "tools/build-icon-packs.py",
+            "tools/iconpacks.py",
+            "tools/check_shell.py",
+            "tools/check_terms.py",
+            "tools/check_type.py",
+            "tools/deploy.py",
+            "design.md",
+            "site/index.html",
+            "site/assets/app.js",
+            "site/assets/engine.js",
+            "site/assets/rota.js",
+            "site/assets/packs/index.json.gz",
+            "site/admin/dialect.js",
+            "site/eververse/index.html",
+            "site/builds/boot.js",
+            "site/builds/tip.js",
+            "site/builds/set.js",
+            "site/builds/likes.js",
+            "site/builds/render.js",
+            "site/builds/source.js",
+            "site/builds/vocab.js",
+            "site/builds/vocab.json.gz",
+            "site/builds/catalog.json.gz",
+            "site/weapons/index.json.gz",
+            "site/weapons/pool.json.gz",
+            "site/weapons/perk-fx.json",
+            "references/keys/artifact-mods.md",
+            "references/keys/armor-sets.md",
+            "references/keys/farming-sets.md",
+            "references/docs/notices.md",
+            "references/docs/ammo.md",
+            "references/docs/weapon-frames.md",
+            "references/docs/raid-guides.md",
+            "references/docs/test-raid.md",
+        ):
+            content = "{}"
+            if rel == "references/docs/test-raid.md":
+                content = "# 测试突袭\n版式：副本\n路径：raid-guides/test-raid\n"
+            elif rel == "references/keys/farming-sets.md":
+                content = "# 套装刷取\n路径：farming-sets\n"
+            elif rel == "references/docs/raid-guides.md":
+                content = "# 副本攻略\n"
+            self.file(rel, content)
+
+        calls: list[tuple[str, tuple[str, ...]]] = []
+
+        root_dir = self.root
+
+        class _FakeTool:
+            def __init__(self, name: str):
+                self.__file__ = str(root_dir / "tools" / name)
+                self._name = name
+
+            def normalize(self):
+                calls.append(("items.normalize", ()))
+
+            def build(self, slug: str):
+                calls.append(("convert-doc.build", (slug,)))
+
+            def unbuilt(self):
+                pass
+
+            def main(self):
+                return 0
+
+        def fake_load_tool(filename: str):
+            return _FakeTool(filename)
+
+        def fake_invoke(mod, extra_args: tuple[str, ...] = ()):
+            calls.append((mod._name, extra_args))
+
+        self.replace(orch, "load_tool", fake_load_tool)
+        self.replace(orch, "invoke", fake_invoke)
+        import resolve as _resolve
+
+        self.replace(_resolve, "shared", lambda: (None, None))
+        self.replace(sys, "argv", ["build.py"])
+
+        # 1. 首次运行建基线
+        self.assertEqual(orch.main(), 0)
+        calls.clear()
+
+        # 2. 无改动时零执行
+        self.assertEqual(orch.main(), 0)
+        self.assertEqual(calls, [], "unchanged workspace must skip all builders and gates")
+
+        # 3. 改 data/equipable-item-sets.json → 触发 armor-sets、farming-sets/test-raid 与门禁
+        self.file("data/equipable-item-sets.json", '{"v": 2}')
+        self.assertEqual(orch.main(), 0)
+        names = [c[0] for c in calls]
+        rebuilt_slugs = {c[1][0] for c in calls if c[0] == "convert-doc.build"}
+        self.assertIn("convert-armor-sets.py", names)
+        self.assertIn("farming-sets", rebuilt_slugs)
+        self.assertIn("test-raid", rebuilt_slugs)
+        for gate in ("check_shell.py", "check_terms.py", "check_type.py"):
+            self.assertIn(gate, names)
+        calls.clear()
+
+        # 4. 改 references/docs/raid-guides.md → 触发 raid-guides、test-raid 与 farming-sets
+        self.file("references/docs/raid-guides.md", "# 副本攻略 v2\n")
+        self.assertEqual(orch.main(), 0)
+        rebuilt_slugs = {c[1][0] for c in calls if c[0] == "convert-doc.build"}
+        self.assertTrue(
+            {"raid-guides", "test-raid", "farming-sets"}.issubset(rebuilt_slugs),
+            str(rebuilt_slugs),
+        )
+        calls.clear()
+
+        # 5. 改 site/assets/app.js → 触发三道门禁但不重跑无关资料页
+        self.file("site/assets/app.js", "// edited\n")
+        self.assertEqual(orch.main(), 0)
+        names = [c[0] for c in calls]
+        self.assertNotIn("convert-doc.build", names)
+        for gate in ("check_shell.py", "check_terms.py", "check_type.py"):
+            self.assertIn(gate, names)
+        calls.clear()
+
+        # 6. 改 perk-fx / 配装视图拼接源码 / 公共同步模块 → 触发对应生成器
+        for rel, expected_tool in (
+            ("site/weapons/perk-fx.json", "build-weapons.py"),
+            ("site/builds/tip.js", "convert-build.py"),
+            ("tools/sync-shop-common.js", "build-terms.py"),
+        ):
+            self.file(rel, "// edited %s\n" % rel)
+            self.assertEqual(orch.main(), 0)
+            names = [c[0] for c in calls]
+            self.assertIn(expected_tool, names, "%s 未触发 %s：%s" % (rel, expected_tool, names))
+            calls.clear()
+
+    def test_incremental_dependency_lists_track_bundles_and_copies(self):
+        orch = load("quality_build_deps", "build.py")
+        self.assertIn("site/builds/tip.js", orch.builds_bundle_rels())
+        self.assertIn("tools/sync-shop-common.js", orch.terms_copy_rels())
+
     def test_test_cache_skips_only_unchanged_and_never_caches_failures(self):
         stamp = {"WeaponPage": "sig-a", "DimExport": "sig-b"}
         current = {"WeaponPage": "sig-a", "DimExport": "sig-c"}
@@ -4681,9 +4912,6 @@ def _corpus_digests(root: Path) -> dict[str, str]:
             "tools/markup.py",
             "tools/resolve.py",
             "tools/facts.py",
-            "tools/sync-eververse.js",
-            "tools/sync-xur.js",
-            "tools/xur-recs.json",
             "references/pages/prismatic.json",
             "site/index.html",
             "site/assets/notice-data.js",
@@ -4691,19 +4919,13 @@ def _corpus_digests(root: Path) -> dict[str, str]:
             "site/assets/pinyin.js",
             "site/admin/terms.js",
             "site/admin/pages.js",
-            "site/admin/dialect.js",
-            "site/builds/source.js",
             "site/builds/vocab.js",
             "site/builds/desc.js",
             "site/builds/new/index.html",
             "site/weapons/index.html",
             "site/elements/prismatic/index.html",
-            "functions/api/dialect.js",
-            "functions/api/source.js",
-            "functions/api/eververse.js",
-            "functions/api/xur.js",
-            "functions/api/xur-recs.json",
-        ),
+        )
+        + [Path(p) for pair in build_terms.COPIES for p in pair],
         "DimExport": self_file
         + all_facts
         + builds_json

@@ -322,6 +322,47 @@ def _inline_css(path: str) -> str:
     return "\n".join(ln.strip() for ln in css.splitlines() if ln.strip())
 
 
+def emit_sspre(
+    cache_name: str,
+    url_expr: str,
+    *,
+    extra_guard: str = "",
+    init_js: str = "",
+) -> str:
+    """发射 <head> Cache-API-first 预拉脚本，结果挂入 window.__ssPre[r]。"""
+    body = (
+        'if(location.protocol==="file:"||typeof DecompressionStream!=="function"||typeof fetch!=="function")return;'
+        + init_js
+        + extra_guard
+        + "var r="
+        + url_expr
+        + ',loc=location.hostname==="localhost"||location.hostname==="127.0.0.1";'
+        "(window.__ssPre=window.__ssPre||{})[r]="
+        '(!loc&&typeof caches!=="undefined"?caches.open(%s)'
+        ".then(function(c){return c.match(r).then(function(x){return x?x.arrayBuffer().then(function(b){return{b:b,h:true}}):null})})"
+        ".catch(function(){return null}):Promise.resolve(null))"
+        '.then(function(hit){if(hit)return hit;return fetch(r,{priority:"high"})'
+        '.then(function(x){if(!x.ok)throw Error("HTTP "+x.status+" "+r);return x.arrayBuffer().then(function(b){return{b:b,h:false}})})})'
+        ".catch(function(e){return{e:e}})" % json.dumps(cache_name)
+    )
+    return "<script>(function(){" + body + "})()</script>"
+
+
+def has_search(html: str, url: str = "") -> bool:
+    """判断页面产出在运行时是否渲染页内检索框。"""
+    if url == "weapons/index.html" or "hero-search" in html:
+        return True
+    tb = re.search(r'<div class="toolbar"([^>]*)>', html)
+    if not tb:
+        return False
+    attrs = tb.group(1)
+    return (
+        "data-chart=" not in attrs
+        and "data-cols=" not in attrs
+        and ("data-item=" in attrs or "data-section=" not in attrs)
+    )
+
+
 def head(
     title,
     desc,

@@ -7,12 +7,13 @@ RecPack 只保存预解好的语义结构、去重表（icons/plugs/paths/lbls/r
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import gzip
 import hashlib
 import json
 import os
 import re
-from typing import Any
+from typing import Any, Callable, Iterator
 
 import editmap
 import icons as icons_mod
@@ -47,13 +48,6 @@ RECPACK_PAGES = frozenset(
     }
 )
 
-# 20 个 NEW 页均按单页独立分片（实测 exotic-weapon/weapons 合包 188.5 KB > 原 128.8 KB，
-# exotic-armor/armors 合包 117.3 KB > 原 83.2 KB，按 Re-plan if #3 拆为单页分片）。
-PACK_GROUPS: dict[str, tuple[str, ...]] = {}
-_SLUG_TO_PACK: dict[str, str] = {
-    slug: pname for pname, peers in PACK_GROUPS.items() for slug in peers
-}
-
 REC_DIR = os.path.join(shell.SITE, "assets", "rec")
 
 _PACK_ATTR = re.compile(
@@ -63,23 +57,12 @@ _BR_RE = re.compile(r"<br\s*/?>")
 _IMG_TOKEN_RE = re.compile(r"!\[i:\d+(?::[a-z-]+)?\]")
 
 
-def pack_name(slug: str) -> str:
-    """页面 slug → RecPack 分片名（不含 .json.gz）。"""
-    return _SLUG_TO_PACK.get(slug, slug)
-
-
-def pack_peers(slug: str) -> tuple[str, ...]:
-    """返回与 slug 共享同一分片的全部页面 slug（有序）。"""
-    pname = pack_name(slug)
-    return PACK_GROUPS.get(pname, (slug,))
-
-
 def pack_rel_from_site(slug: str) -> str:
-    return "assets/rec/%s.json.gz" % pack_name(slug)
+    return "assets/rec/%s.json.gz" % slug
 
 
 def pack_abs_path(slug: str) -> str:
-    return os.path.join(shell.SITE, "assets", "rec", "%s.json.gz" % pack_name(slug))
+    return os.path.join(shell.SITE, "assets", "rec", "%s.json.gz" % slug)
 
 
 def detect_pack(html_text: str) -> tuple[str, str] | None:
@@ -98,7 +81,7 @@ def resolve_pack_path(page_html_path: str, pack_attr: str) -> str:
 
 
 class PackBuilder:
-    """一包 RecPack 的去重表与编译器（支持单页或成对共享多页）。"""
+    """单页 RecPack 的去重表与编译器。"""
 
     def __init__(self, outdir: str, origins: editmap.Origins) -> None:
         self.outdir = outdir
@@ -111,10 +94,6 @@ class PackBuilder:
         self.paths: list[str] = []
         self._path_at: dict[str, int] = {}
         self._e_inline_before: dict[int, str] = {}
-
-    def set_outdir(self, outdir: str) -> None:
-        self.outdir = outdir
-        self._icon_checker = markup.Icons(outdir, 0)
 
     def add_icon(self, site_rel: str | None, sized: bool = False) -> int | None:
         """校验图标存在与内容哈希，登记进 icons[]（站点根相对路径；sized 时附带宽高）并返回下标。"""
@@ -602,7 +581,7 @@ class PackBuilder:
     def compile_weapon(
         self, p: layout.Page, key: str, rank: int, author: str
     ) -> dict[str, Any]:
-        """编译单条 r-weapon 记录，字段语义与 render.rec_weapon() 100% 同源。"""
+        """编译单条 r-weapon 记录。"""
         rec = rows.facts().at(key) or {}
         au_all = rows.authors_of(rec)
         A, L = au_all.get("Aegis") or {}, au_all.get("LGpig") or {}
@@ -1450,7 +1429,7 @@ def _plain_au_box(box: dict[str, Any] | None) -> list[str]:
         fv_txt = _plain_inline(str(fv).replace(markup.CELL_BREAK, "、")).replace(
             "、/", " / "
         )
-        parts.append(str(fk) + fv_txt)
+        parts.append("%s %s" % (fk, fv_txt))
     for p_item in box.get("p") or ():
         if p_item.get("tag"):
             parts.append(_plain_inline(p_item["tag"]))
@@ -1521,201 +1500,453 @@ def item_primary_grade(item: dict[str, Any]) -> str:
     return ""
 
 
-def item_plain_text(item: dict[str, Any], pack: dict[str, Any]) -> str:
-    """按与 build-search.py::text(article_html) 一致的文本顺序提取条目全文。"""
-    kind = item.get("kind")
-    parts: list[str] = []
+@dataclass(frozen=True)
+class FieldDesc:
+    """单类字段在纯文本提取（item_plain_text）与方言遍历（iter_dialect_strings）中的统一声明。"""
 
-    if kind == "sp-row":
-        for side in (item.get("l"), item.get("r")):
-            if not side:
-                continue
-            parts.append(_plain_inline(side.get("nm") or ""))
-            parts.append(_plain_prose(side.get("md") or ""))
-        return re.sub(r"\s+", " ", " ".join(p for p in parts if p)).strip()
+    name: str
+    plain: Callable[[dict[str, Any], dict[str, Any]], list[str]]
+    dialect: Callable[[dict[str, Any], str], Iterator[tuple[str, Any]]] | None = None
 
-    if kind == "mx-row":
-        parts.append(item_display_name(item))
-        for _, nm in item.get("cells") or ():
-            parts.append(_plain_inline(nm))
-        return re.sub(r"\s+", " ", " ".join(p for p in parts if p)).strip()
 
-    if kind == "r-weapon":
-        rank = item.get("rank") or {}
-        if rank.get("t"):
-            parts.append("%s#%s" % (rank["t"], rank["n"]))
-        elif rank.get("n") is not None:
-            parts.append(str(rank["n"]))
-        id_obj = item.get("id") or {}
-        nm = item_display_name(item)
-        if nm:
-            parts.append(nm)
-        for m in id_obj.get("mini") or ():
-            if "t" in m:
-                parts.append(str(m["t"]))
-            elif "k" in m:
-                parts.append("%s %s" % (m["k"], m["v"]))
-        for dt, dd in item.get("facts") or ():
-            parts.append(str(dt))
-            if isinstance(dd, dict):
-                if "md" in dd:
-                    parts.append(_plain_inline(dd["md"]))
-                elif "t" in dd:
-                    parts.append(str(dd["t"]))
-        plugs: list[Any] = pack.get("plugs") or []
-        for slot in item.get("slots") or ():
-            if "p" in slot:
-                for entry in slot["p"]:
-                    if len(entry) == 1:
-                        parts.append(str(entry[0]))
-                    else:
-                        p_idx = entry[0]
-                        if 0 <= p_idx < len(plugs):
-                            parts.append(str(plugs[p_idx][0]))
-            elif "mw" in slot:
-                for _, mw_name in slot["mw"]:
-                    parts.append(str(mw_name))
-        for au in item.get("au") or ():
-            lbl = str(au.get("l") or "")
-            if au.get("t"):
-                parts.append(lbl + str(au["t"].get("t") or ""))
-            else:
-                parts.append(lbl)
-            if au.get("tl"):
-                parts.append(_plain_inline(au["tl"].get("md") or ""))
-            if au.get("tg"):
-                for tg in au["tg"].get("items") or ():
-                    parts.append(_plain_inline(tg))
-            for fk, fv, _ in au.get("f") or ():
-                fv_txt = _plain_inline(
-                    str(fv).replace(markup.CELL_BREAK, "、")
-                ).replace("、/", " / ")
-                parts.append(str(fk) + fv_txt)
-            for p_item in au.get("p") or ():
-                if p_item.get("tag"):
-                    parts.append(_plain_inline(p_item["tag"]))
-                md = p_item.get("md") or ""
-                parts.append(
-                    " ".join(_plain_inline(seg) for seg in md.split(markup.CELL_BREAK))
-                )
-        return re.sub(r"\s+", " ", "".join(parts)).strip()
+def _plain_sp_sides(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for side in (item.get("l"), item.get("r")):
+        if not side:
+            continue
+        out.append(_plain_inline(side.get("nm") or ""))
+        out.append(_plain_prose(side.get("md") or ""))
+    return out
 
-    # r-plain / r-farm-plain / r-farm-exo / r-exotic / r-farm-set
+
+def _dialect_sp_sides(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    for side_k in ("l", "r"):
+        side = item.get(side_k)
+        if side:
+            yield "%s.%s.nm" % (pfx, side_k), side.get("nm")
+            yield "%s.%s.md" % (pfx, side_k), side.get("md")
+
+
+def _plain_id_nm(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    nm = item_display_name(item)
+    return [nm] if nm else []
+
+
+def _dialect_id_nm(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    yield "%s.nm" % pfx, (item.get("id") or {}).get("nm")
+
+
+def _plain_mx_cells(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    return [_plain_inline(nm) for _, nm in item.get("cells") or ()]
+
+
+def _dialect_mx_cells(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    for ci, cell in enumerate(item.get("cells") or ()):
+        yield "%s.c[%d]" % (pfx, ci), cell[1]
+
+
+def _plain_rank(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    rank = item.get("rank") or {}
+    if rank.get("t"):
+        return ["%s#%s" % (rank["t"], rank["n"])]
+    if rank.get("n") is not None:
+        return [str(rank["n"])]
+    return []
+
+
+def _plain_id_mini_kv(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for m in (item.get("id") or {}).get("mini") or ():
+        if "t" in m:
+            out.append(str(m["t"]))
+        elif "k" in m:
+            out.append("%s %s" % (m["k"], m["v"]))
+    return out
+
+
+def _plain_facts(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for dt, dd in item.get("facts") or ():
+        out.append(str(dt))
+        if isinstance(dd, dict):
+            if "md" in dd:
+                out.append(_plain_inline(dd["md"]))
+            elif "t" in dd:
+                out.append(str(dd["t"]))
+    return out
+
+
+def _dialect_facts(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    facts_list: list[Any] = item.get("facts") or []
+    for fi, (_, dd) in enumerate(facts_list):
+        if isinstance(dd, dict) and dd.get("md"):
+            yield "%s.fact[%d]" % (pfx, fi), dd["md"]
+
+
+def _plain_slots(item: dict[str, Any], pack: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    plugs: list[Any] = pack.get("plugs") or []
+    for slot in item.get("slots") or ():
+        if "p" in slot:
+            for entry in slot["p"]:
+                if len(entry) == 1:
+                    out.append(str(entry[0]))
+                else:
+                    p_idx = entry[0]
+                    if 0 <= p_idx < len(plugs):
+                        out.append(str(plugs[p_idx][0]))
+        elif "mw" in slot:
+            for _, mw_name in slot["mw"]:
+                out.append(str(mw_name))
+    return out
+
+
+def _plain_id_full(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
     id_obj = item.get("id") or {}
+    out: list[str] = []
     nm = item_display_name(item)
     if nm:
-        parts.append(nm)
+        out.append(nm)
     for s in id_obj.get("subs") or ():
-        parts.append(str(s))
+        out.append(str(s))
     if id_obj.get("idx") is not None:
-        parts.append("#%s" % id_obj["idx"])
+        out.append("#%s" % id_obj["idx"])
     if id_obj.get("piece"):
-        parts.append(str(id_obj["piece"]))
+        out.append(str(id_obj["piece"]))
     for m in id_obj.get("mini") or ():
         if "t" in m:
-            parts.append(str(m["t"]))
+            out.append(str(m["t"]))
+    return out
 
-    if kind in ("r-farm-exo", "r-exotic"):
-        if kind == "r-farm-exo":
-            parts.extend(_plain_au_box(item.get("au_box")))
-        perk = item.get("perk") or {}
-        for _, pn in perk.get("fix") or ():
-            parts.append(str(pn))
-        for grp in perk.get("picks") or ():
-            parts.append("%d 选 1" % len(grp))
-            for _, pn in grp:
-                parts.append(str(pn))
-        if kind == "r-exotic":
-            for md_s, _ in item.get("parts") or ():
-                parts.append(_plain_prose(md_s))
-            for sub in item.get("subs") or ():
-                parts.append(_plain_sub(sub))
-        cat = item.get("cat")
-        if cat:
-            if cat[0]:
-                parts.append("催化来源 " + str(cat[0]))
-            if cat[1]:
-                parts.append("解锁进度 " + str(cat[1]))
-        if kind == "r-farm-exo":
-            if item.get("parts") or item.get("subs"):
-                parts.append("完整机制与催化剂说明")
-            for md_s, _ in item.get("parts") or ():
-                parts.append(_plain_prose(md_s))
-            for sub in item.get("subs") or ():
-                parts.append(_plain_sub(sub))
-        else:
-            parts.extend(_plain_au_box(item.get("au_box")))
-        return re.sub(r"\s+", " ", " ".join(p for p in parts if p)).strip()
 
-    if kind == "r-farm-set":
-        for fk, fv, _ in item.get("f") or ():
-            fv_txt = _plain_inline(
-                str(fv).replace(markup.CELL_BREAK, "、")
-            ).replace("、/", " / ")
-            parts.append(str(fk) + fv_txt)
-        for p_item in item.get("p") or ():
-            md = p_item.get("md") or ""
-            parts.append(
-                " ".join(_plain_inline(seg) for seg in md.split(markup.CELL_BREAK))
-            )
-        if item.get("ef"):
-            parts.append(_plain_prose(item["ef"][0]))
-        return re.sub(r"\s+", " ", " ".join(p for p in parts if p)).strip()
+def _dialect_au_box(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    au_box = item.get("au_box") or {}
+    for pi, pill in enumerate(au_box.get("pills") or ()):
+        yield "%s.au_box.pill[%d]" % (pfx, pi), pill[0]
+    for fi, f_row in enumerate(au_box.get("f") or ()):
+        yield "%s.au_box.f[%d]" % (pfx, fi), f_row[1]
+    for pi, p_item in enumerate(au_box.get("p") or ()):
+        yield "%s.au_box.p[%d].tag" % (pfx, pi), p_item.get("tag")
+        yield "%s.au_box.p[%d]" % (pfx, pi), p_item.get("md")
 
-    # r-plain / r-farm-plain
-    for _, m_nm in item.get("mem") or ():
-        parts.append(_plain_inline(m_nm))
+
+def _plain_perk(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    perk = item.get("perk") or {}
+    for _, pn in perk.get("fix") or ():
+        out.append(str(pn))
+    for grp in perk.get("picks") or ():
+        out.append("%d 选 1" % len(grp))
+        for _, pn in grp:
+            out.append(str(pn))
+    return out
+
+
+def _plain_cat(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    cat = item.get("cat")
+    if cat:
+        if cat[0]:
+            out.append("催化来源 " + str(cat[0]))
+        if cat[1]:
+            out.append("解锁进度 " + str(cat[1]))
+    return out
+
+
+def _plain_parts(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    return [_plain_prose(md_s) for md_s, _ in item.get("parts") or ()]
+
+
+def _dialect_parts(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    for pi, p_row in enumerate(item.get("parts") or ()):
+        yield "%s.parts[%d]" % (pfx, pi), p_row[0]
+
+
+def _plain_subs(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    return [_plain_sub(sub) for sub in item.get("subs") or ()]
+
+
+def _dialect_subs(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    for sub_i, sub in enumerate(item.get("subs") or ()):
+        yield "%s.sub[%d].wh" % (pfx, sub_i), sub.get("wh")
+        yield "%s.sub[%d].md" % (pfx, sub_i), sub.get("md")
+        for m_i, mt_row in enumerate(sub.get("mtxt") or ()):
+            yield "%s.sub[%d].mtxt[%d]" % (pfx, sub_i, m_i), mt_row[0]
+
+
+def _plain_farm_parts_subs(item: dict[str, Any], pack: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    if item.get("parts") or item.get("subs"):
+        out.append("完整机制与催化剂说明")
+    out.extend(_plain_parts(item, pack))
+    out.extend(_plain_subs(item, pack))
+    return out
+
+
+def _dialect_farm_parts_subs(
+    item: dict[str, Any], pfx: str
+) -> Iterator[tuple[str, Any]]:
+    yield from _dialect_parts(item, pfx)
+    yield from _dialect_subs(item, pfx)
+
+
+def _plain_farm_f(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for fk, fv, _ in item.get("f") or ():
+        fv_txt = _plain_inline(str(fv).replace(markup.CELL_BREAK, "、")).replace(
+            "、/", " / "
+        )
+        out.append("%s %s" % (fk, fv_txt))
+    return out
+
+
+def _dialect_farm_f(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    for fi, f_row in enumerate(item.get("f") or ()):
+        yield "%s.f[%d]" % (pfx, fi), f_row[1]
+
+
+def _plain_farm_p(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for p_item in item.get("p") or ():
+        md = p_item.get("md") or ""
+        out.append(" ".join(_plain_inline(seg) for seg in md.split(markup.CELL_BREAK)))
+    return out
+
+
+def _dialect_farm_p(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    for pi, p_item in enumerate(item.get("p") or ()):
+        yield "%s.p[%d].tag" % (pfx, pi), p_item.get("tag")
+        yield "%s.p[%d]" % (pfx, pi), p_item.get("md")
+
+
+def _plain_ef(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    return [_plain_prose(item["ef"][0])] if item.get("ef") else []
+
+
+def _dialect_ef(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    if item.get("ef"):
+        yield "%s.ef" % pfx, item["ef"][0]
+
+
+def _plain_mem(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    return [_plain_inline(m_nm) for _, m_nm in item.get("mem") or ()]
+
+
+def _dialect_mem(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    for m_i, m_row in enumerate(item.get("mem") or ()):
+        yield "%s.mem[%d]" % (pfx, m_i), m_row[1]
+
+
+def _plain_body(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    return [_plain_prose(item["body"][0])] if item.get("body") else []
+
+
+def _dialect_body(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
     if item.get("body"):
-        parts.append(_plain_prose(item["body"][0]))
-    for m_md, _ in item.get("mtxt") or ():
-        parts.append(_plain_prose(m_md))
-    for sub in item.get("subs") or ():
-        parts.append(_plain_sub(sub))
+        yield "%s.body" % pfx, item["body"][0]
+
+
+def _plain_mtxt(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    return [_plain_prose(m_md) for m_md, _ in item.get("mtxt") or ()]
+
+
+def _dialect_mtxt(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    for mt_i, mt_row in enumerate(item.get("mtxt") or ()):
+        yield "%s.mtxt[%d]" % (pfx, mt_i), mt_row[0]
+
+
+def _plain_st(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    out: list[str] = []
     for st in item.get("st") or ():
         sk = st[0]
         if sk == "cost_md":
-            parts.append("费用 " + _plain_inline(st[1]))
+            out.append("费用 " + _plain_inline(st[1]))
         elif sk == "cost":
-            parts.append("%s %s" % (st[1], st[2]))
+            out.append("%s %s" % (st[1], st[2]))
         elif sk == "set":
-            parts.append(str(st[1]))
+            out.append(str(st[1]))
         elif sk == "super":
-            parts.append("T%s 级超能" % st[1])
+            out.append("T%s 级超能" % st[1])
         elif sk == "cd":
-            parts.append(
+            out.append(
                 "基础冷却 %s%s 秒"
                 % (st[1], " [%s]" % st[2] if st[2] is not None else "")
             )
         elif sk == "rec":
-            parts.append("回复倍率 %s×" % st[1])
+            out.append("回复倍率 %s×" % st[1])
         elif sk == "attr":
-            parts.append(_plain_prose(st[1]))
+            out.append(_plain_prose(st[1]))
         elif sk == "slots":
-            parts.append("碎片槽")
+            out.append("碎片槽")
         elif sk == "stat":
-            parts.append("%s %+d" % (st[1], st[2]))
-    if item.get("src") and item["src"][0]:
-        parts.append(_plain_inline(item["src"][0]))
-    if item.get("au_box"):
-        parts.extend(_plain_au_box(item["au_box"]))
+            out.append("%s %+d" % (st[1], st[2]))
+    return out
+
+
+def _dialect_st(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    for st_i, st in enumerate(item.get("st") or ()):
+        if st[0] in ("cost_md", "attr"):
+            yield "%s.st[%d]" % (pfx, st_i), st[1]
+
+
+def _plain_src(item: dict[str, Any], _pack: dict[str, Any]) -> list[str]:
+    return [_plain_inline(item["src"][0])] if item.get("src") and item["src"][0] else []
+
+
+def _dialect_src(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    if item.get("src"):
+        yield "%s.src" % pfx, item["src"][0]
+
+
+def _plain_au(item: dict[str, Any], *, spaced: bool) -> list[str]:
+    out: list[str] = []
     for au in item.get("au") or ():
         lbl = str(au.get("l") or "")
-        parts.append(lbl + (str(au["t"].get("t") or "") if au.get("t") else ""))
+        if spaced:
+            if au.get("t"):
+                out.append("%s %s" % (lbl, au["t"].get("t") or ""))
+            else:
+                out.append(lbl)
+        else:
+            out.append(lbl + (str(au["t"].get("t") or "") if au.get("t") else ""))
         if au.get("tl"):
-            parts.append(_plain_inline(au["tl"].get("md") or ""))
+            out.append(_plain_inline(au["tl"].get("md") or ""))
         if au.get("tg"):
             for tg in au["tg"].get("items") or ():
-                parts.append(_plain_inline(tg))
+                out.append(_plain_inline(tg))
         for fk, fv, _ in au.get("f") or ():
-            parts.append(str(fk) + _plain_inline(str(fv)))
+            if spaced:
+                fv_txt = _plain_inline(
+                    str(fv).replace(markup.CELL_BREAK, "、")
+                ).replace("、/", " / ")
+                out.append("%s %s" % (fk, fv_txt))
+            else:
+                out.append(str(fk) + _plain_inline(str(fv)))
         for p_item in au.get("p") or ():
             if p_item.get("tag"):
-                parts.append(_plain_inline(p_item["tag"]))
-            parts.append(_plain_inline(p_item.get("md") or ""))
+                out.append(_plain_inline(p_item["tag"]))
+            md = p_item.get("md") or ""
+            if spaced:
+                out.append(
+                    " ".join(_plain_inline(seg) for seg in md.split(markup.CELL_BREAK))
+                )
+            else:
+                out.append(_plain_inline(md))
+    return out
+
+
+def _dialect_au(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
+    for ai, au in enumerate(item.get("au") or ()):
+        if au.get("tl") and au["tl"].get("md"):
+            yield "%s.au[%d].tl" % (pfx, ai), au["tl"]["md"]
+        if au.get("tg"):
+            for ti, tg in enumerate(au["tg"].get("items") or ()):
+                yield "%s.au[%d].tg[%d]" % (pfx, ai, ti), tg
+        for fi, (_, fv, _) in enumerate(au.get("f") or ()):
+            yield "%s.au[%d].f[%d]" % (pfx, ai, fi), fv
+        for pi, p_item in enumerate(au.get("p") or ()):
+            yield "%s.au[%d].p[%d].tag" % (pfx, ai, pi), p_item.get("tag")
+            yield "%s.au[%d].p[%d]" % (pfx, ai, pi), p_item.get("md")
+
+
+_F_SP_SIDES = FieldDesc("sp_sides", _plain_sp_sides, _dialect_sp_sides)
+_F_ID_NM = FieldDesc("id_nm", _plain_id_nm, _dialect_id_nm)
+_F_MX_CELLS = FieldDesc("mx_cells", _plain_mx_cells, _dialect_mx_cells)
+_F_RANK = FieldDesc("rank", _plain_rank)
+_F_ID_MINI_KV = FieldDesc("id_mini_kv", _plain_id_mini_kv)
+_F_FACTS = FieldDesc("facts", _plain_facts, _dialect_facts)
+_F_SLOTS = FieldDesc("slots", _plain_slots)
+_F_ID_FULL = FieldDesc("id_full", _plain_id_full, _dialect_id_nm)
+_F_AU_BOX = FieldDesc("au_box", lambda it, _p: _plain_au_box(it.get("au_box")), _dialect_au_box)
+_F_PERK = FieldDesc("perk", _plain_perk)
+_F_CAT = FieldDesc("cat", _plain_cat)
+_F_PARTS = FieldDesc("parts", _plain_parts, _dialect_parts)
+_F_SUBS = FieldDesc("subs", _plain_subs, _dialect_subs)
+_F_FARM_PARTS_SUBS = FieldDesc(
+    "farm_parts_subs", _plain_farm_parts_subs, _dialect_farm_parts_subs
+)
+_F_FARM_F = FieldDesc("farm_f", _plain_farm_f, _dialect_farm_f)
+_F_FARM_P = FieldDesc("farm_p", _plain_farm_p, _dialect_farm_p)
+_F_EF = FieldDesc("ef", _plain_ef, _dialect_ef)
+_F_MEM = FieldDesc("mem", _plain_mem, _dialect_mem)
+_F_BODY = FieldDesc("body", _plain_body, _dialect_body)
+_F_MTXT = FieldDesc("mtxt", _plain_mtxt, _dialect_mtxt)
+_F_ST = FieldDesc("st", _plain_st, _dialect_st)
+_F_SRC = FieldDesc("src", _plain_src, _dialect_src)
+_F_AU_SPACED = FieldDesc("au_spaced", lambda it, _p: _plain_au(it, spaced=True), _dialect_au)
+_F_AU_COMPACT = FieldDesc("au_compact", lambda it, _p: _plain_au(it, spaced=False), _dialect_au)
+
+# 8 类 RecPack 记录的唯一声明式字段表，同时驱动 item_plain_text() 与 iter_dialect_strings()。
+RECORD_FIELDS: dict[str, tuple[FieldDesc, ...]] = {
+    "sp-row": (_F_SP_SIDES,),
+    "mx-row": (_F_ID_NM, _F_MX_CELLS),
+    "r-weapon": (
+        _F_RANK,
+        _F_ID_NM,
+        _F_ID_MINI_KV,
+        _F_FACTS,
+        _F_SLOTS,
+        _F_AU_SPACED,
+    ),
+    "r-farm-exo": (
+        _F_ID_FULL,
+        _F_AU_BOX,
+        _F_PERK,
+        _F_CAT,
+        _F_FARM_PARTS_SUBS,
+    ),
+    "r-exotic": (
+        _F_ID_FULL,
+        _F_PERK,
+        _F_PARTS,
+        _F_SUBS,
+        _F_CAT,
+        _F_AU_BOX,
+    ),
+    "r-farm-set": (
+        _F_ID_FULL,
+        _F_FARM_F,
+        _F_FARM_P,
+        _F_EF,
+    ),
+    "r-plain": (
+        _F_ID_FULL,
+        _F_MEM,
+        _F_BODY,
+        _F_MTXT,
+        _F_SUBS,
+        _F_ST,
+        _F_SRC,
+        _F_AU_BOX,
+        _F_AU_COMPACT,
+    ),
+    "r-farm-plain": (
+        _F_ID_FULL,
+        _F_MEM,
+        _F_BODY,
+        _F_MTXT,
+        _F_SUBS,
+        _F_ST,
+        _F_SRC,
+        _F_AU_BOX,
+        _F_AU_COMPACT,
+    ),
+}
+
+
+def item_plain_text(item: dict[str, Any], pack: dict[str, Any]) -> str:
+    """按与 build-search.py::text(article_html) 一致的文本顺序提取条目全文。"""
+    kind = str(item.get("kind") or "r-plain")
+    descs = RECORD_FIELDS.get(kind, RECORD_FIELDS["r-plain"])
+    parts: list[str] = []
+    for desc in descs:
+        parts.extend(desc.plain(item, pack))
     return re.sub(r"\s+", " ", " ".join(p for p in parts if p)).strip()
 
 
-def iter_page_sections(pack: dict[str, Any], page_slug: str):
+def iter_page_sections(
+    pack: dict[str, Any], page_slug: str
+) -> Iterator[tuple[str, str, list[dict[str, Any]]]]:
     """按分节产出 (sec_id, sec_title, items_list)（含 mx-row 与普通条目）。"""
     page = (pack.get("pages") or {}).get(page_slug) or {}
     for sec in page.get("secs") or ():
@@ -1727,7 +1958,9 @@ def iter_page_sections(pack: dict[str, Any], page_slug: str):
         yield sec["id"], _plain_inline(sec.get("t") or ""), items
 
 
-def iter_search_rows(pack: dict[str, Any], page_slug: str):
+def iter_search_rows(
+    pack: dict[str, Any], page_slug: str
+) -> Iterator[tuple[str, str, str, str]]:
     """按 build-search.py::items_of() 精确一致的条目集合产出 (sec_id, sec_title, name, full)。"""
     page = (pack.get("pages") or {}).get(page_slug) or {}
     for sec in page.get("secs") or ():
@@ -1748,13 +1981,21 @@ def iter_search_rows(pack: dict[str, Any], page_slug: str):
                     yield sid, stitle, str(sub["dn"]), _plain_sub(sub)
 
 
-def iter_dialect_strings(pack: dict[str, Any]):
+def iter_dialect_strings(pack: dict[str, Any]) -> Iterator[tuple[str, str]]:
     """遍历 RecPack 中所有源稿方言串，产出 (loc, text) 供 check_terms.py 校验。"""
-    def emit(loc: str, txt: Any):
+
+    def emit(loc: str, txt: Any) -> Iterator[tuple[str, str]]:
         if txt:
             s = _strip_img_tokens(str(txt))
             if s:
                 yield loc, s
+
+    def emit_item(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, str]]:
+        kind = str(item.get("kind") or "r-plain")
+        for desc in RECORD_FIELDS.get(kind, RECORD_FIELDS["r-plain"]):
+            if desc.dialect is not None:
+                for loc, txt in desc.dialect(item, pfx):
+                    yield from emit(loc, txt)
 
     for slug, page in sorted((pack.get("pages") or {}).items()):
         for sec in page.get("secs") or ():
@@ -1780,133 +2021,9 @@ def iter_dialect_strings(pack: dict[str, Any]):
                         )
             for mi, mx in enumerate(sec.get("mx") or ()):
                 for ri, row in enumerate(mx.get("rows") or ()):
-                    yield from emit(
-                        "%s#%s:mx[%d][%d].nm" % (slug, sid, mi, ri),
-                        (row.get("id") or {}).get("nm"),
-                    )
-                    for ci, cell in enumerate(row.get("cells") or ()):
-                        yield from emit(
-                            "%s#%s:mx[%d][%d].c[%d]" % (slug, sid, mi, ri, ci), cell[1]
-                        )
+                    yield from emit_item(row, "%s#%s:mx[%d][%d]" % (slug, sid, mi, ri))
             for gi, grp in enumerate(sec.get("groups") or ()):
                 yield from emit("%s#%s:grp[%d]" % (slug, sid, gi), grp.get("l"))
-                for ii, item in enumerate(grp.get("items") or []):
+                for ii, item in enumerate(grp.get("items") or ()):
                     key = item.get("key", str(ii))
-                    if item.get("kind") == "sp-row":
-                        for side_k in ("l", "r"):
-                            side = item.get(side_k)
-                            if side:
-                                yield from emit(
-                                    "%s#%s:%s.%s.nm" % (slug, sid, key, side_k),
-                                    side.get("nm"),
-                                )
-                                yield from emit(
-                                    "%s#%s:%s.%s.md" % (slug, sid, key, side_k),
-                                    side.get("md"),
-                                )
-                        continue
-                    id_obj = item.get("id") or {}
-                    yield from emit("%s#%s:%s.nm" % (slug, sid, key), id_obj.get("nm"))
-                    if item.get("body"):
-                        yield from emit(
-                            "%s#%s:%s.body" % (slug, sid, key), item["body"][0]
-                        )
-                    for m_i, m_row in enumerate(item.get("mem") or []):
-                        yield from emit(
-                            "%s#%s:%s.mem[%d]" % (slug, sid, key, m_i), m_row[1]
-                        )
-                    for mt_i, mt_row in enumerate(item.get("mtxt") or []):
-                        yield from emit(
-                            "%s#%s:%s.mtxt[%d]" % (slug, sid, key, mt_i), mt_row[0]
-                        )
-                    for pi, p_row in enumerate(item.get("parts") or []):
-                        yield from emit(
-                            "%s#%s:%s.parts[%d]" % (slug, sid, key, pi), p_row[0]
-                        )
-                    for sub_i, sub in enumerate(item.get("subs") or []):
-                        yield from emit(
-                            "%s#%s:%s.sub[%d].wh" % (slug, sid, key, sub_i),
-                            sub.get("wh"),
-                        )
-                        yield from emit(
-                            "%s#%s:%s.sub[%d].md" % (slug, sid, key, sub_i),
-                            sub.get("md"),
-                        )
-                        for m_i, mt_row in enumerate(sub.get("mtxt") or []):
-                            yield from emit(
-                                "%s#%s:%s.sub[%d].mtxt[%d]"
-                                % (slug, sid, key, sub_i, m_i),
-                                mt_row[0],
-                            )
-                    for st_i, st in enumerate(item.get("st") or []):
-                        if st[0] in ("cost_md", "attr"):
-                            yield from emit(
-                                "%s#%s:%s.st[%d]" % (slug, sid, key, st_i), st[1]
-                            )
-                    if item.get("src"):
-                        yield from emit(
-                            "%s#%s:%s.src" % (slug, sid, key), item["src"][0]
-                        )
-                    if item.get("ef"):
-                        yield from emit(
-                            "%s#%s:%s.ef" % (slug, sid, key), item["ef"][0]
-                        )
-                    for fi, f_row in enumerate(item.get("f") or []):
-                        yield from emit("%s#%s:%s.f[%d]" % (slug, sid, key, fi), f_row[1])
-                    for pi, p_item in enumerate(item.get("p") or []):
-                        yield from emit(
-                            "%s#%s:%s.p[%d].tag" % (slug, sid, key, pi),
-                            p_item.get("tag"),
-                        )
-                        yield from emit(
-                            "%s#%s:%s.p[%d]" % (slug, sid, key, pi), p_item.get("md")
-                        )
-                    au_box = item.get("au_box") or {}
-                    for pi, pill in enumerate(au_box.get("pills") or []):
-                        yield from emit(
-                            "%s#%s:%s.au_box.pill[%d]" % (slug, sid, key, pi), pill[0]
-                        )
-                    for fi, f_row in enumerate(au_box.get("f") or []):
-                        yield from emit(
-                            "%s#%s:%s.au_box.f[%d]" % (slug, sid, key, fi), f_row[1]
-                        )
-                    for pi, p_item in enumerate(au_box.get("p") or ()):
-                        yield from emit(
-                            "%s#%s:%s.au_box.p[%d].tag" % (slug, sid, key, pi),
-                            p_item.get("tag"),
-                        )
-                        yield from emit(
-                            "%s#%s:%s.au_box.p[%d]" % (slug, sid, key, pi),
-                            p_item.get("md"),
-                        )
-                    facts_list: list[Any] = item.get("facts") or []
-                    for fi, (_, dd) in enumerate(facts_list):
-                        if isinstance(dd, dict) and dd.get("md"):
-                            yield from emit(
-                                "%s#%s:%s.fact[%d]" % (slug, sid, key, fi), dd["md"]
-                            )
-                    for ai, au in enumerate(item.get("au") or ()):
-                        if au.get("tl") and au["tl"].get("md"):
-                            yield from emit(
-                                "%s#%s:%s.au[%d].tl" % (slug, sid, key, ai),
-                                au["tl"]["md"],
-                            )
-                        if au.get("tg"):
-                            for ti, tg in enumerate(au["tg"].get("items") or ()):
-                                yield from emit(
-                                    "%s#%s:%s.au[%d].tg[%d]" % (slug, sid, key, ai, ti),
-                                    tg,
-                                )
-                        for fi, (_, fv, _) in enumerate(au.get("f") or ()):
-                            yield from emit(
-                                "%s#%s:%s.au[%d].f[%d]" % (slug, sid, key, ai, fi), fv
-                            )
-                        for pi, p_item in enumerate(au.get("p") or ()):
-                            yield from emit(
-                                "%s#%s:%s.au[%d].p[%d].tag" % (slug, sid, key, ai, pi),
-                                p_item.get("tag"),
-                            )
-                            yield from emit(
-                                "%s#%s:%s.au[%d].p[%d]" % (slug, sid, key, ai, pi),
-                                p_item.get("md"),
-                            )
+                    yield from emit_item(item, "%s#%s:%s" % (slug, sid, key))

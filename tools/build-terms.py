@@ -41,6 +41,10 @@ COPIES = [
         os.path.join(shell.ROOT, "functions", "api", "source.js"),
     ),
     (
+        os.path.join(shell.ROOT, "tools", "sync-shop-common.js"),
+        os.path.join(shell.ROOT, "functions", "api", "shop-common.js"),
+    ),
+    (
         os.path.join(shell.ROOT, "tools", "sync-eververse.js"),
         os.path.join(shell.ROOT, "functions", "api", "eververse.js"),
     ),

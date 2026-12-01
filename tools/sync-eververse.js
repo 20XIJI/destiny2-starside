@@ -13,51 +13,9 @@ const BUNGIE_CDN_ROOT = 'https://www.bungie.net'
 const EVERVERSE_FEED_URL = 'https://public-api.wordpress.com/wp/v2/sites/kyberscorner.com/pages/47643?_fields=modified,content'
 const ADA_FEED_URL = 'https://public-api.wordpress.com/wp/v2/sites/kyberscorner.com/pages/235055?_fields=modified,content'
 
-function getApiKey() {
-  if (process.env.BUNGIE_API_KEY) return process.env.BUNGIE_API_KEY
-  const envPath = path.resolve(__dirname, '../.env.local')
-  if (fs.existsSync(envPath)) {
-    const text = fs.readFileSync(envPath, 'utf8')
-    const match = text.match(/^\s*BUNGIE_API_KEY\s*=\s*(.+)$/m)
-    if (match) return match[1].trim()
-  }
-  return null
-}
-
-// 每日 26 个轮换槽位的主键表与商品结构约束
-// 每个槽位绑定对应的子商人表 (vendorHash)、预期品质 (expectedTier) 与预期类型关键字 (expectedType)，防止同名异物或槽位错位
-
-// 艾达-1 每周 6 件着色器轮换槽位
-
-async function sleep(ms) {
-  if (typeof setTimeout === 'function') {
-    await new Promise((r) => setTimeout(r, ms))
-  }
-}
-
-async function fetchWithRetry(url, options, retries = 3) {
-  let lastErr = null
-  for (let attempt = 1; attempt <= retries; attempt++) {
-    try {
-      const sig = (!options || !options.signal) && typeof AbortSignal !== 'undefined' && AbortSignal.timeout
-        ? AbortSignal.timeout(15000) : undefined
-      const res = await fetch(url, sig ? { ...options, signal: sig } : options)
-      if (res.status >= 500 && attempt < retries) {
-        lastErr = new Error(`HTTP ${res.status} (${url})`)
-        await sleep(400 * attempt)
-        continue
-      }
-      return res
-    } catch (err) {
-      const detail = err?.cause ? `${err.message} (${err.cause.code || err.cause.message || err.cause})` : (err?.message || String(err))
-      lastErr = new Error(`网络请求失败 [${attempt}/${retries}] ${url}: ${detail}`)
-      if (attempt < retries) {
-        await sleep(500 * attempt)
-      }
-    }
-  }
-  throw lastErr
-}
+const { getApiKey, fetchWithRetry, formatName } = fs.existsSync(path.resolve(__dirname, './shop-common.js'))
+  ? require('./shop-common.js')
+  : require('./sync-shop-common.js')
 
 function mapExpectedType(enType = '', category = '') {
   const t = enType.toLowerCase()
@@ -281,9 +239,7 @@ async function fetchItem(slot, idx, apiKey) {
   const screenshot = rawShot ? (rawShot.startsWith('http') ? rawShot : BUNGIE_CDN_ROOT + rawShot) : null
 
   const rawName = dp.name || `物品 ${slot.hash}`
-  const name = String(rawName)
-    .replace(/([\u4e00-\u9fa5])([A-Za-z0-9])/g, '$1 $2')
-    .replace(/([A-Za-z0-9])([\u4e00-\u9fa5])/g, '$1 $2')
+  const name = formatName(rawName)
 
   // 强校验：禁止子职业 (itemType === 20)、品质不符、类型不符或缺失图标的条目静默混入
   if (r.itemType === 20 || type.includes('分支职业')) {
@@ -415,6 +371,9 @@ module.exports = {
 }
 
 if (require.main === module) {
-  run()
+  run().catch((err) => {
+    console.error(err)
+    process.exit(1)
+  })
 }
 

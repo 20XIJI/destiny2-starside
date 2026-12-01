@@ -40,23 +40,38 @@ window.starsidePyVer = "1b12dcd8";
       return n !== name && !!bag[n];
     }
 
+    var DPY = Object.create(null);
+    var dKeys = Object.keys(D);
+    for (var dk = 0; dk < dKeys.length; dk++) {
+      var dch = dKeys[dk];
+      DPY[dch] = D[dch].split(',');
+    }
+
     var ENI = null;
     function enMap() {
       if (ENI) return ENI;
       ENI = Object.create(null);
       if (ITEMS && EN) {
         for (var i = 0; i < ITEMS.length; i++) {
-          if (EN[i]) ENI[ITEMS[i]] = EN[i];
+          if (EN[i]) {
+            var raw = EN[i];
+            ENI[ITEMS[i]] = { raw: raw, low: raw.toLowerCase(), folded: foldEn(raw) };
+          }
         }
       }
       return ENI;
     }
 
-    function enOf(name) {
+    function enInfoOf(name) {
       var bag = enMap();
       if (bag[name]) return bag[name];
       var n = foldName(name);
-      return n !== name && bag[n] ? bag[n] : '';
+      return n !== name && bag[n] ? bag[n] : null;
+    }
+
+    function enOf(name) {
+      var info = enInfoOf(name);
+      return info ? info.raw : '';
     }
 
     function foldEn(s) {
@@ -79,9 +94,8 @@ window.starsidePyVer = "1b12dcd8";
           return (memo[key] = walk(ti + 1, qi) || (ch === q.charAt(qi) && walk(ti + 1, qi + 1)));
         }
         if (ch === q.charAt(qi) && walk(ti + 1, qi + 1)) return (memo[key] = true);
-        var pack = D[ch];
-        if (pack) {
-          var pys = pack.split(',');
+        var pys = DPY[ch];
+        if (pys) {
           for (var i = 0; i < pys.length; i++) {
             var py = pys[i], max = 0;
             while (max < py.length && qi + max < q.length && py.charAt(max) === q.charAt(qi + max)) max++;
@@ -104,15 +118,16 @@ window.starsidePyVer = "1b12dcd8";
     function hit(name, terms) {
       var low = String(name || '').toLowerCase();
       var py = isItem(name);
-      var en = py ? enOf(name) : '';
-      var enLow = en ? en.toLowerCase() : '';
-      var enFolded = en ? foldEn(en) : '';
+      var enInfo = py ? enInfoOf(name) : null;
+      var enLow = enInfo ? enInfo.low : '';
+      var enFolded = enInfo ? enInfo.folded : '';
       for (var i = 0; i < terms.length; i++) {
         var t = terms[i];
         if (!t) continue;
         if (low.indexOf(t) !== -1) continue;
         if (enLow && enLow.indexOf(t) !== -1) continue;
-        if (enFolded && enFolded.indexOf(foldEn(t)) !== -1) continue;
+        var tf = foldEn(t);
+        if (tf && enFolded && enFolded.indexOf(tf) !== -1) continue;
         if (py && /[a-z]/.test(t) && match(name, t)) continue;
         return false;
       }

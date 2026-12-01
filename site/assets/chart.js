@@ -424,7 +424,7 @@ export default function init(deps) {
         elCmpNum.className = 'cd-cmp-num hi';
         elCmpRange.textContent = signed(a) + ' → ' + signed(b) + ' (+' + (b - a) + ' 光)';
         var ea = va > 0 ? (1 / va).toFixed(2) + '×' : '∞';
-        var eb = (1 / vb).toFixed(2) + '×';
+        var eb = vb > 0 ? (1 / vb).toFixed(2) + '×' : '∞';
         elCmpDesc.textContent = va.toFixed(3) + '× → ' + vb.toFixed(3) + '× · 等效血量 ' + ea + ' → ' + eb;
       } else {
         elClear.hidden = pins.length === 0;
@@ -516,12 +516,15 @@ export default function init(deps) {
       var cls0 = 's0';
       if (mode === 'mult') {
         val0 = valAt(0, x);
+        if (val0 === null) { hovLayer.innerHTML = ''; return; }
         label0 = val0.toFixed(3) + '×';
       } else if (mode === 'marginal') {
         val0 = marginalAt(0, x);
+        if (val0 === null) { hovLayer.innerHTML = ''; return; }
         label0 = '+' + val0.toFixed(2) + '%/光';
       } else {
         var m = valAt(0, x);
+        if (m === null) { hovLayer.innerHTML = ''; return; }
         val0 = m > 0 ? Math.min(10, 1 / m) : 10;
         label0 = m > 0 ? (1 / m).toFixed(2) + '×' : '∞';
         cls0 = 'ehp';

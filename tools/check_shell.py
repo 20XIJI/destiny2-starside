@@ -208,8 +208,8 @@ def main() -> int:
     home_src = ""
     # 全站搜索的索引也按这份清单建。新增一页却没重跑 build-search.py 时，那一页
     # 在首页搜不出来——这里当场报出，不等读者搜不到才发现。
-    with open(os.path.join(shell.SITE, "assets", "search.js"), encoding="utf-8") as f:
-        index = f.read()
+    with open(os.path.join(shell.SITE, "assets", "search.json.gz"), "rb") as f:
+        index = gzip.decompress(f.read()).decode("utf-8")
     for rel in listed:
         want = invariants(rel == shell.HOME)
         path = os.path.join(shell.SITE, rel)
@@ -248,29 +248,23 @@ def main() -> int:
                 % rel
             )
 
-        tb = re.search(r'<div class="toolbar"([^>]*)>', src)
-        has_search = "hero-search" in src or (
-            bool(tb)
-            and "data-chart=" not in tb.group(1)
-            and "data-cols=" not in tb.group(1)
-            and ("data-item=" in tb.group(1) or "data-section=" not in tb.group(1))
-        )
+        has_search = shell.has_search(src)
         if "assets/pinyin.js" in src or "assets/pinyin-match.js" in src:
             bad.append("%s：pinyin 已改为交互按需加载，不应在 HTML 中首屏硬引" % rel)
         if rel == "weapons/index.html":
             with open(os.path.join(shell.SITE, "weapons/app.js"), encoding="utf-8") as f:
                 wpn_app = f.read()
-            if "assets/pinyin-match.js" not in wpn_app:
+            if "assets/pinyin-match.js" not in wpn_app and "ensurePinyin" not in wpn_app:
                 bad.append("%s：装备库未按需加载 pinyin-match.js，武器名的拼音检索会失效" % rel)
         if "assets/app.js" in src and has_search:
             with open(os.path.join(shell.SITE, "assets/app.js"), encoding="utf-8") as f:
                 app_js_src = f.read()
-            if "pinyin-match.js" not in app_js_src:
+            if "pinyin-match.js" not in app_js_src and "ensurePinyin" not in app_js_src:
                 bad.append("%s：app.js 未按需加载 pinyin-match.js，条目名的拼音检索会失效" % rel)
         if "form.js" in src:
             with open(os.path.join(shell.SITE, "builds/new/form.js"), encoding="utf-8") as f:
                 form_js_src = f.read()
-            if "assets/pinyin-match.js" not in form_js_src:
+            if "assets/pinyin-match.js" not in form_js_src and "ensurePinyin" not in form_js_src:
                 bad.append("%s：form.js 未按需加载 pinyin-match.js，候选的拼音检索会失效" % rel)
 
         if rel not in (shell.HOME, "builds/view/index.html") and '"%s"' % rel not in index:

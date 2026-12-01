@@ -15,7 +15,6 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import pathlib
-import re
 import shutil
 import subprocess
 import sys
@@ -31,14 +30,18 @@ CLOUD = "destiny2-starside"  # 静态托管上的挂载路径，与 tcb app depl
 PREFIX = "site/"
 # 不上传静态托管的本地文件：
 # 1. rotation/*.json 由云函数定时写到托管上，本地只是快照，上传会覆盖线上较新数据；
-# 2. 以下 10 份大体积 .js 兜底副本仅留作本地离线单测与 file:// 降级，线上已统一走对应 .json.gz。
+# 2. 以下大体积 .js 兜底副本及 site/builds/shards/*.js 仅留作本地离线单测与 file:// 降级，
+#    线上已统一走对应 .json.gz。
+ROTATION_FILES = (
+    "rotation/eververse.json",
+    "rotation/xur.json",
+)
 SKIP = {
     "site/rotation/eververse.json",
     "site/rotation/xur.json",
     "site/builds/desc.js",
     "site/builds/vocab.js",
     "site/builds/catalog.js",
-    "site/builds/shards/s29.js",
     "site/weapons/text.js",
     "site/weapons/pool.js",
     "site/weapons/index.js",
@@ -46,39 +49,296 @@ SKIP = {
     "site/admin/terms.js",
     "site/assets/pinyin.js",
 }
+SHARD_JS_PREFIX = "site/builds/shards/"
 DELETE_WORKERS = 6
 
 
 def keep(path: str) -> bool:
     """git 给的仓库相对路径发不发。"""
-    return path.startswith(PREFIX) and path not in SKIP
+    if not path.startswith(PREFIX) or path in SKIP:
+        return False
+    if path.startswith(SHARD_JS_PREFIX) and path.endswith(".js"):
+        return False
+    return True
 
 
-# 字符串字面量里的 /* 与 */。剥注释前先拿它探一遍：命中就整个文件原样发。
-RISK = re.compile(r"""(['"])(?:\\.|(?!\1)[^\\\n])*\1""")
-BLOCK = re.compile(r"/\*.*?\*/", re.S)
+_REGEX_KEYWORDS = frozenset({
+    "return", "case", "throw", "in", "instanceof", "typeof", "void", "delete",
+    "new", "of", "yield", "await", "do", "else",
+})
+_CONTROL_PAREN_KEYWORDS = frozenset({"if", "while", "for", "with"})
+_REGEX_PREV_CHARS = frozenset("([,{;:?=!&|^~+*%<>-")
+
+
+def _is_ident_start(ch: str) -> bool:
+    return ch.isalpha() or ch in ("_", "$")
+
+
+def _is_ident_part(ch: str) -> bool:
+    return ch.isalnum() or ch in ("_", "$")
 
 
 def uncomment(text: str) -> str:
-    """块注释换成等量换行：读者不必下设计依据，行号仍与源稿对得上。
+    """单遍状态机词法扫描器：仅把代码区的 /* ... */ 块注释替换为等量换行。
 
-    只动 /* */，不碰 //——app.js 里有 'http://www.w3.org/2000/svg'，按 // 剥会剥坏它。
-    换行不删，是为了让 devtools 报的位置照旧落在源稿的同一行上；比删干净只多付
-    788 字节 gzip。
+    准确区分单/双引号字符串、模板字符串（含嵌套 ${...}）、JS 正则字面量（含字符类
+    [...]）与 // 单行注释，避免破坏字面量或单行注释中的 /*，并严格保持行号不变。
     """
-    return BLOCK.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    out: list[str] = []
+    n = len(text)
+    i = 0
+    expr_ok = True
+    brace_depth = 0
+    tpl_stack: list[int] = []
+    paren_stack: list[bool] = []
+    last_word = ""
+    after_dot = False
+
+    def scan_template(pos: int) -> tuple[int, bool]:
+        """从模板字面量内部（紧跟 ` 或 } 之后）扫描到下一个 ${ 或结束 `。
+        返回 (新位置, 是否进入 ${ 表达式)。"""
+        start = pos
+        while pos < n:
+            ch = text[pos]
+            if ch == "\\":
+                pos = min(pos + 2, n)
+                continue
+            if ch == "`":
+                out.append(text[start:pos + 1])
+                return pos + 1, False
+            if ch == "$" and pos + 1 < n and text[pos + 1] == "{":
+                out.append(text[start:pos + 2])
+                return pos + 2, True
+            pos += 1
+        out.append(text[start:n])
+        return n, False
+
+    while i < n:
+        ch = text[i]
+        # 空白不改变 expr_ok
+        if ch in " \t\r\n\f\v":
+            out.append(ch)
+            i += 1
+            continue
+
+        # 单行注释 // ...
+        if ch == "/" and i + 1 < n and text[i + 1] == "/":
+            end = text.find("\n", i + 2)
+            if end < 0:
+                out.append(text[i:])
+                break
+            out.append(text[i:end + 1])
+            i = end + 1
+            continue
+
+        # 块注释 /* ... */ → 等量换行
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            end = text.find("*/", i + 2)
+            if end < 0:
+                out.append("\n" * text[i:].count("\n"))
+                break
+            out.append("\n" * text[i:end + 2].count("\n"))
+            i = end + 2
+            continue
+
+        # JS 正则字面量 /.../（未闭合或跨行时回退为普通 /，兼容 CSS）
+        if ch == "/" and expr_ok:
+            j = i + 1
+            in_class = False
+            closed = False
+            while j < n:
+                rc = text[j]
+                if rc == "\\":
+                    if j + 1 < n and text[j + 1] not in ("\n", "\r"):
+                        j += 2
+                        continue
+                    break
+                if rc in ("\n", "\r"):
+                    break
+                if in_class:
+                    if rc == "]":
+                        in_class = False
+                elif rc == "[":
+                    in_class = True
+                elif rc == "/":
+                    j += 1
+                    while j < n and text[j].isalpha():
+                        j += 1
+                    closed = True
+                    break
+                j += 1
+            if closed:
+                out.append(text[i:j])
+                i = j
+                expr_ok = False
+                last_word = ""
+                after_dot = False
+                continue
+            out.append(ch)
+            i += 1
+            expr_ok = True
+            last_word = ""
+            after_dot = False
+            continue
+
+        # 单/双引号字符串
+        if ch in ("'", '"'):
+            quote = ch
+            j = i + 1
+            while j < n:
+                sc = text[j]
+                if sc == "\\":
+                    j = min(j + 2, n)
+                    continue
+                if sc == quote:
+                    j += 1
+                    break
+                if sc == "\n":
+                    break
+                j += 1
+            out.append(text[i:j])
+            i = j
+            expr_ok = False
+            last_word = ""
+            after_dot = False
+            continue
+
+        # 模板字面量 `...`
+        if ch == "`":
+            out.append("`")
+            i, entered_expr = scan_template(i + 1)
+            if entered_expr:
+                brace_depth += 1
+                tpl_stack.append(brace_depth)
+                expr_ok = True
+            else:
+                expr_ok = False
+            last_word = ""
+            after_dot = False
+            continue
+
+        # 花括号：跟踪模板插值嵌套；语句块闭合 } 允许紧跟正则字面量
+        if ch == "{":
+            brace_depth += 1
+            out.append(ch)
+            i += 1
+            expr_ok = True
+            last_word = ""
+            after_dot = False
+            continue
+        if ch == "}":
+            if tpl_stack and brace_depth == tpl_stack[-1]:
+                tpl_stack.pop()
+                brace_depth -= 1
+                out.append("}")
+                i, entered_expr = scan_template(i + 1)
+                if entered_expr:
+                    brace_depth += 1
+                    tpl_stack.append(brace_depth)
+                    expr_ok = True
+                else:
+                    expr_ok = False
+                last_word = ""
+                after_dot = False
+                continue
+            if brace_depth > 0:
+                brace_depth -= 1
+            out.append(ch)
+            i += 1
+            expr_ok = True
+            last_word = ""
+            after_dot = False
+            continue
+
+        # 标识符 / 关键字
+        if _is_ident_start(ch):
+            j = i + 1
+            while j < n and _is_ident_part(text[j]):
+                j += 1
+            word = text[i:j]
+            out.append(word)
+            i = j
+            if after_dot:
+                expr_ok = False
+                last_word = ""
+                after_dot = False
+            else:
+                expr_ok = word in _REGEX_KEYWORDS
+                last_word = word
+            continue
+
+        # 数字字面量
+        if ch.isdigit():
+            j = i + 1
+            while j < n and (text[j].isalnum() or text[j] in (".", "_")):
+                j += 1
+            out.append(text[i:j])
+            i = j
+            expr_ok = False
+            last_word = ""
+            after_dot = False
+            continue
+
+        # ++ / --：后缀保持 expr_ok=False，避免把后续除法误判为正则
+        if ch in ("+", "-") and i + 1 < n and text[i + 1] == ch:
+            out.append(text[i : i + 2])
+            i += 2
+            last_word = ""
+            after_dot = False
+            continue
+
+        # 其余标点与运算符
+        out.append(ch)
+        i += 1
+        if ch == "(":
+            paren_stack.append(last_word in _CONTROL_PAREN_KEYWORDS)
+            expr_ok = True
+            after_dot = False
+        elif ch == ")":
+            expr_ok = paren_stack.pop() if paren_stack else False
+            after_dot = False
+        elif ch == ".":
+            expr_ok = False
+            after_dot = True
+        elif ch == "]":
+            expr_ok = False
+            after_dot = False
+        elif ch in _REGEX_PREV_CHARS:
+            expr_ok = True
+            after_dot = False
+        else:
+            expr_ok = True
+            after_dot = False
+        last_word = ""
+
+    return "".join(out)
 
 
 def strippable(text: str) -> bool:
-    """字符串字面量里冒出 /* 或 */ 就不许剥。
-
-    search.js 与 desc.js 是从源稿生成的，正文里写一句「伤害 100/*不含*加成」，
-    那对括号就进了数据字符串。正则会从那里一路吃到下一个 */，而吃完往往仍是合法
-    JS（{"x":"a/*b"},{"x":"c*/d"} → {"x":"ad"}），语法闸门查不出来，页面也看不出来，
-    只是搜不到东西。所以判据下在剥之前，且**跳过该文件、不中止部署**——剥注释是
-    优化，不该有能力挡住发版。
-    """
-    return not any("/*" in m.group(0) or "*/" in m.group(0) for m in RISK.finditer(text))
+    """检查单/双引号字符串字面量内是否出现 /* 或 */（供测试校验）。"""
+    n = len(text)
+    i = 0
+    while i < n:
+        ch = text[i]
+        if ch in ("'", '"'):
+            quote = ch
+            j = i + 1
+            while j < n:
+                sc = text[j]
+                if sc == "\\":
+                    j = min(j + 2, n)
+                    continue
+                if sc == quote or sc == "\n":
+                    j += 1
+                    break
+                j += 1
+            lit = text[i:j]
+            if "/*" in lit or "*/" in lit:
+                return False
+            i = j
+            continue
+        i += 1
+    return True
 
 
 def dedent(text: str) -> str:
@@ -139,10 +399,6 @@ def stage_one(rel: str, dst: pathlib.Path) -> bool:
     text = (SITE / rel).read_text(encoding="utf-8")
     out = text
     if "/*" in text:
-        if not strippable(text):
-            print(f"  ! {rel} 的字符串里有 /* 或 */，原样发")
-            shutil.copy2(SITE / rel, dst)
-            return False
         out = uncomment(text)
     if dedentable(rel, out):
         out = dedent(out)
@@ -349,6 +605,16 @@ def main() -> None:
                 if stage_one(p, dst):
                     staged_js.append((p, dst))
             check_staged_js(staged_js)
+            if prune:
+                # --prune 会删除暂存目录里不存在的远端文件；先把本地轮换快照垫进暂存，
+                # 避免 tcb deploy --prune 删除 rotation/*.json 造成 /eververse/ 404 空窗，
+                # 部署完成后立即由云函数用线上最新持久化快照覆盖。
+                for rel in ROTATION_FILES:
+                    src = SITE / rel
+                    if src.is_file():
+                        dst = stage / rel
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copy2(src, dst)
             extra = ["--prune", "--safe"] if prune else []
             unchanged(target)
             tcb("hosting", "deploy", str(stage), CLOUD, *extra, env=env, confirm=prune)
