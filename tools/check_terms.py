@@ -452,7 +452,6 @@ def check_all(*, force: bool = False) -> tuple[list[str], int, set[str]]:
     dirty_g3_fwd: list[str] = []
     g3_pages = set(items.pages())
 
-    # 1. 源稿（docs / keys / builds）：单趟完成 G1/G2/G3反查/G4
     for rel, ok in pairs:
         abs_path = os.path.join(shell.ROOT, rel)
         sig = _file_sha1(abs_path)
@@ -489,7 +488,6 @@ def check_all(*, force: bool = False) -> tuple[list[str], int, set[str]]:
         if not errs:
             next_files[rel] = {"sha1": sig, "used": sorted(file_used)}
 
-    # 2. G3 正查：仅扫描未命中缓存的页面，命中漏着色则从 next_files 撤出
     if dirty_g3_fwd:
         for rel, line, _, _, word in items.scan(files=dirty_g3_fwd):
             next_files.pop(rel, None)
@@ -498,7 +496,6 @@ def check_all(*, force: bool = False) -> tuple[list[str], int, set[str]]:
                 % (rel, line, word, terms[word][0], word)
             )
 
-    # 3. 手写页面/脚本的 G1 检查
     for rel_site in HANDWRITTEN_G1:
         path = os.path.join(shell.SITE, rel_site)
         if not os.path.exists(path):
@@ -522,7 +519,6 @@ def check_all(*, force: bool = False) -> tuple[list[str], int, set[str]]:
         if not errs:
             next_files[key] = {"sha1": sig, "used": []}
 
-    # 4. data/*.json 站内文本：单趟完成 G1/G2/G3反查/G4
     data_dir = os.path.join(shell.ROOT, "data")
     if os.path.isdir(data_dir):
         all_ok = all_site_classes(site)
@@ -566,7 +562,6 @@ def check_all(*, force: bool = False) -> tuple[list[str], int, set[str]]:
             if not table_errs:
                 next_files[key] = {"sha1": sig, "used": sorted(table_used)}
 
-    # 5. RecPack 数据包（site/assets/rec/*.json.gz）内的 {token|…} 校验
     rec_dir = os.path.join(shell.SITE, "assets", "rec")
     if os.path.isdir(rec_dir):
         all_ok_rec = all_site_classes(site)
@@ -602,7 +597,6 @@ def check_all(*, force: bool = False) -> tuple[list[str], int, set[str]]:
             if not rec_errs:
                 next_files[key] = {"sha1": sig, "used": sorted(rec_used)}
 
-    # 6. 护甲套装生成器 token + G4 死类清理 + G5 色板总览
     used |= armor_sets_tokens(site, bad)
     for cls, (_, sole) in tint_classes(site).items():
         if sole and cls not in used:

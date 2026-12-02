@@ -19,7 +19,6 @@ import sys
 import deploy
 import shell
 
-# head 里与页面无关的那几行。标题与描述是变量，用哨兵值生成后按前缀挑出不变量。
 HEAD_KEEP = (
     '<meta name="theme-color"',
     '<meta property="og:site_name"',
@@ -33,13 +32,6 @@ STAMP = re.compile(
     r'<span class="(?:entry-)?stamp">更新 \d{4}\.\d{1,2}\.\d{1,2}</span>'
 )
 
-# 外壳三件的首屏预算，gzip 字节。这三样每一页都要下，所以它们涨一 KB 就是全站涨一 KB。
-# 量的是 deploy.py 剥掉块注释之后的样子——线上发的就是那一份。
-#
-# **这个数会漂，而且漂过。**文档里写了很久的「site.css 10K + app.js 5K」，实测是
-# 35.6K 与 20.4K，翻了三四倍，多出来的全是注释；没有人量，所以没有人知道。撑不下就
-# 回来改这个数字，像 convert-armor-sets.py 的 N_* 一样——那是「改了要人确认一次」，
-# 不是「放宽比对」。
 SHELL_BUDGET = 34 * 1024
 SHELL_PARTS = (
     "assets/site.css",
@@ -98,7 +90,6 @@ def invariants(home=False):
     ]
     if home:
         return frags + foot
-    # 站头的包裹结构：各资料页要用同一套骨架，只查 MARK 查不出包裹漂移
     return (
         frags + ['<div class="site-head">', '<nav class="site-nav">', shell.MARK] + foot
     )
@@ -206,8 +197,6 @@ def main() -> int:
     listed = shell.pages()
     bad: list[str] = []
     home_src = ""
-    # 全站搜索的索引也按这份清单建。新增一页却没重跑 build-search.py 时，那一页
-    # 在首页搜不出来——这里当场报出，不等读者搜不到才发现。
     with open(os.path.join(shell.SITE, "assets", "search.json.gz"), "rb") as f:
         index = gzip.decompress(f.read()).decode("utf-8")
     for rel in listed:
@@ -222,15 +211,11 @@ def main() -> int:
             home_src = src
 
         for frag in want:
-            # 资源前缀按页面所在层数改写：首页在站点根，子目录页深一层
             at = "../" * rel.count("/")
             probe = frag.replace("../assets/", at + "assets/")
             if probe not in src:
                 bad.append("%s：与 shell.py 对不上 —— %s" % (rel, probe[:64]))
 
-        # 提了 Compendium 就得用 shell.py 里那一句原文；没提则不管（弹药页是别的来源）。
-        # sources/ 是全站出处的汇总表，整页就是各来源的清单，逐页归属那一句在这里不成立；
-        # 首页「数据源与鸣谢」那张卡预览的正是那张表里的来源名，同理。
         if (
             "Destiny Data Compendium" in src
             and shell.COMPENDIUM not in src
@@ -241,7 +226,6 @@ def main() -> int:
         if not STAMP.search(src):
             bad.append('%s：缺 <span class="stamp">更新 YYYY.M.D</span>' % rel)
 
-        # 页首那片星空窗由 sky-page.js 画：带 .page-head 的页面不引它，窗就是一块空白
         if 'class="page-head"' in src and "assets/sky-page.js" not in src:
             bad.append(
                 "%s：带 .page-head 却没引 assets/sky-page.js（shell.head 的 sky 参数）"

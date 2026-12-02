@@ -1,28 +1,10 @@
-/* 增伤 & 易伤组件：五类伤害修正的七列速查表。
-   通用主题、字体与配色 token 在 /assets/site.css，本文件不重复定义任何着色 token。
-   这一页由 tools/convert-doc.py 从 references/docs/buff-debuffs.md 生成，
-   改文案改 markdown，改结构改生成器的 render()，别手改 index.html。 */
-
-/* 七列里有三列装整句（触发、增伤、注解），走 1400px 那一档（design.md 四节）。
-   强调色取虚弱的紫：全局易伤是这一页最长的一节，也是读者最常来查的一节。
-
-   --min 取实测：收窄各列之后最宽的一张（放大类增益）scrollWidth 1192，
-   加版心两侧 22×2 得 1236，取整 1240。窄于此横向滚动（design.md 五节）；
-   1280 宽的笔记本因此不必横向滚。 */
 :root { --wrap: var(--wrap-wide); --min: 1240px; --accent: var(--c-buff); }
 
-/* 表前的读表说明退一档，读作限定语。
-   只给没有 class 的段：整段只有一个 {标记|…} 时 class 落在 <p> 本身，
-   这条会压过单类的 .note，整段批注就退回说明色。 */
 .block p:not([class]) {
   color: var(--bone-dim);
   font-size: 14px;
 }
 
-/* ── 图标列 ──
-   源表每条给一枚装备／模组／技能图标，接在名称右边。
-   **图标不放首列**：首格是行标题（`<th scope="row">`），装备图当行标题读不出这一行是谁。
-   64px 原图显示成 36px，两倍像素密度下仍然锐利。 */
 .gen td.ico {
   width: 48px;
   padding: 7px 6px;
@@ -37,8 +19,6 @@
   object-fit: contain;
 }
 
-/* ── 名称列 ──
-   首格是行标题，不折行：一行一条效果，名称断开之后两行之间认不出边界。 */
 .gen tbody th[scope="row"] {
   color: var(--bone);
   font-family: var(--font-cn);
@@ -46,26 +26,10 @@
   white-space: nowrap;
 }
 
-/* ── 按列序下的规则只认七列速查表 ──
-   这一页有三种表：分类总览 4 列、五张速查表 7 列、叠加算例 8 列。
-   `td:nth-child(N)` 认的是位置不是含义，不加闸门就会溢到另外两张表上——算例那行的
-   「修正 2」会被当成来源压暗、「修正 4」被当成增伤提亮，整行结论数反倒被注解列缩到
-   13px。所以每条按列序下的规则都套一句「恰好七列」的前缀。
-
-   ── 来源列 ──
-   装备部位与元素归属，退一档：它是名称的限定语，不与名称争亮度。
-   宽度在文件末尾那一节与另外六列一起给，这里只管颜色。 */
 .gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) tbody td:nth-child(3):not([class]) {
   color: var(--bone-dim);
 }
 
-/* ── 增伤与时长两列 ──
-   等宽数字让百分比与秒数在纵向上对得住，扫一列时不必逐行重新定位。
-
-   **逐层数值一层一行**（源稿用 `\\` 断行），不写成「10% ｜ 17% ｜ 22%」挤在一行：
-   四层激涌的 PvE 与 PvP 共八个数横着排，读者得自己数到第几个才知道是第几层。
-   一层一行之后层号与数值同排，PvP 那份紧跟在本层后面，纵向也就对齐了。
-   断行点由源稿给全，所以这两列禁止自动折行。 */
 .gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) tbody td:nth-child(5),
 .gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) tbody td:nth-child(6) {
   font-variant-numeric: tabular-nums;
@@ -73,23 +37,13 @@
   white-space: nowrap;
 }
 
-/* 增伤是这一页真正要查的数，提亮一档；PvP 那份由 site.css 的 .pvp 自己压暗。
-   `:not([class])` 挡住所有整格标记：整格只有一个 {标记|…} 时 class 落在 <td> 上，
-   而列序这条带了 :has() 前缀、权重高过任何单类，不排除就会把占位词与批注一并染成本列基色。
-   **这一列以后不能加「色阶：」**——site.css 的 data-tier 是单类，压不过这条，加了不生效且看不出来。 */
 .gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) tbody td:nth-child(5):not([class]) { color: var(--bone); }
 
-/* ── 注解列 ──
-   一句到四句不等，吃掉版心剩下的那一截，宽度在文件末尾那一节给。
-   默认色靠 tbody 继承下来，不写在这一格上——理由见 assets/site.css 的 .gen tbody。 */
 .gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) tbody td:last-child {
   font-size: 13px;
   line-height: 1.8;
 }
 
-/* ── 读表说明的术语表 ──
-   「世界与活动」整节是六条规则，走 `术语` + `: 定义` 块。
-   `.rules` 不在 site.css 里，是逐页定义的（ammo 带上下分隔线，这里与 weapon-frames 是纯留白）。 */
 .rules {
   margin: 0;
 }
@@ -111,32 +65,17 @@
   line-height: 2;
 }
 
-/* ── 叠加算例那张八列表 ──
-   六个修正项加武器与合计，不封顶时最长的两格（武器、合计）把整表撑到 1335px，
-   比五张速查表还宽，--min 就得跟着它走。给每格一个上限，长的折成两行。 */
 .gen:has(thead th:nth-child(8)) th,
 .gen:has(thead th:nth-child(8)) td {
   max-width: 9em;
 }
 
-/* ── 列名跟着本列的正文走（design.md 四节）──
-   这一页除图标外全是左对齐的正文（来源、触发、增伤、时长、注解、叠加算例的各项修正），
-   列名一并左对齐；首列是行标题、居中，图标列居中。
-   图标列按 :has(td.ico) 认，不按列序认——分类表与叠加算例那两张没有图标列。 */
 .gen thead th { text-align: left; }
 
 .gen thead th:first-child { text-align: center; }
 
 .gen:has(td.ico) thead th:nth-child(2) { text-align: center; }
 
-/* ── 四张七列表的列宽对齐 ─────────────────────────────────────────
-   四个分类各一张表，列形相同。走自动布局时各表按自己的内容各算各的宽：实测名称列
-   169–229、增伤列 179–272、注解列 385–426。滚到下一节要重新找列，读者会以为它们
-   不是一回事（design.md 三节）。改成 table-layout: fixed，宽度取实测的最大值，
-   再把可折行的触发与注解两列让出余量凑满版心。
-
-   注解之外全部居中。**触发列是句子，居中之后折行的两行左缘各不相同**——这一列
-   要是读着别扭，把它单独挑回 left 即可，其余五列不受影响。 */
 .gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) { table-layout: fixed; }
 
 .gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) thead th:nth-child(1) { width: 200px; }

@@ -98,7 +98,7 @@ KEEP_TYPES = frozenset({2, 3, 19})
 SUBCLASS = 16
 
 
-def IS_SUBCLASS(item):                                       # noqa: N802
+def is_subclass(item):
     return (item.get('itemType') == SUBCLASS
             and bool((item.get('sockets') or {}).get('socketEntries')))
 
@@ -107,40 +107,13 @@ def IS_SUBCLASS(item):                                       # noqa: N802
 # Bungie 两位填的是同一个值，所以只收一张。
 WATERMARKS = ('iconWatermark', 'iconWatermarkFeatured')
 
-# 异域。`inventory.tierType` 的 6 就是它，5 是传说。
 EXOTIC_TIER = 6
-# 皮肤（Ornament）。
 ORNAMENT = 21
 
 
-def EXOTIC(item):                                            # noqa: N802
+def is_exotic(item):
     return (item.get('inventory') or {}).get('tierType') == EXOTIC_TIER
 
-# 这几个键在 project() 里换了形状，所以不照抄：
-#   displayProperties  拆成 icon 与 i18n
-#   那三个显示名与 displaySource  随语言变，进 i18n
-#   两张水印  路径归一化成文件名
-#   inventory / equippingBlock / plug / perks / investmentStats / sockets / stats
-#     只留站内读得到的那几位，各自在下面有一行理由
-# manifest 上有、站内一个读者都没有的那些。当初开的是「全收，以后发现真没用到
-# 再去掉」，这就是那一次去掉：物品表 63 个字段里这 38 个占 24.9%（5.0 MB），
-# 分四类，各自的理由——
-#
-#   UI 与外壳          action（「拆解」这个动词）、tooltipNotifications、tooltipStyle、
-#                      backgroundColor、uiItemDisplayStyle、allowActions、equippable、
-#                      nonTransferrable、isWrapper、isFeaturedItem、specialItemType、
-#                      doesPostmasterPullHaveSideEffects、acquireRewardSiteHash、
-#                      acquireUnlockHash
-#   大图与预览          screenshot、preview、secondaryIcon、iconWatermarkShelved
-#   已有更好的那一位    damageTypes／damageTypeHashes／defaultDamageTypeHash（留
-#                      defaultDamageType 那个枚举）、traitHashes（留 traitIds，
-#                      derived.release 认的就是它）、breakerTypeHash（留
-#                      derived.breakerType，全表只有 17 条）、seasonHash（7 条全空，
-#                      留 derived.season）、quality（版本与灌注档位，站内按
-#                      iconWatermark 认赛季）、translationBlock（锻造图样，站内按
-#                      derived.craftable 认）
-#   指向没收的表        loreHash（DestinyLoreDefinition 不收）、objectives、talentGrid、
-#                      sack、metrics、value、preview
 DROPPED = frozenset({
     'action', 'tooltipNotifications', 'tooltipStyle', 'backgroundColor',
     'uiItemDisplayStyle', 'allowActions', 'equippable', 'nonTransferrable',
@@ -159,19 +132,8 @@ RESHAPED = DROPPED | frozenset({
     'inventory', 'equippingBlock', 'plug', 'perks', 'investmentStats', 'sockets', 'stats',
 })
 
-# 图标 URL 的公共前缀，存的时候剥掉，用的时候由 resolve.icon_path() 补回来。
-# 38894 条各省 35 字节。不带这个前缀的（Bungie 自己的占位图 /img/misc/…）原样留着，
-# 那也是它给的路径，由取图那一侧判要不要用。
 ICON_PREFIX = '/common/destiny2_content/icons/'
 
-# 站内角标要用的两位，判据都是「这把枪有没有那种 socket」：
-#   craftable  可锻造（563 把）
-#   tierable   支持装备阶级升级。**这一位只说支持，不说现在是几阶**——档位是掉落
-#              实例的属性（DestinyItemInstanceComponent.gearTier），定义表里给的是
-#              「可升到 2/3/4/5 阶」的池。两条路互斥：非锻造武器走 weapon_tiering，
-#              可锻造武器走 crafting 的 transfusers.level，只认前者会漏掉那 563 把。
-# 这两位 manifest 里没有对应字段，是按槽的存在与否推出来的，所以进 derived，
-# 而且只有「是」这一种取值：没有那种槽就是没有这件事，不写 false。
 FLAG_SOCKETS = {'craftable': ('crafting.plugs.frame_identifiers',),
                 'tierable': ('weapon_tiering.plugs.mods.enhancers',
                              'crafting.plugs.weapons.mods.transfusers.level')}
@@ -181,19 +143,9 @@ FLAG_SOCKETS = {'craftable': ('crafting.plugs.frame_identifiers',),
 # 码位开头。按这条推导覆盖 2208 把武器，与 destiny.report 实时数据 2205/2207 一致。
 BREAKER_GLYPH = {'': 1, '': 2, '': 3}
 
-# 神器本体那一条是 itemType 28，不在 KEEP_TYPES 里也没有 plug 块。它的名字与图标是
-# 配装页那枚徽章要用的，所以按「artifacts.json 引用到的本体」补进物品表——判据在
-# 引用上，不另列一份七件的名单。
 ARTIFACT_TIER = '传说 神器'
-# 影子条目（itemType 0）的品阶名也是「传说 神器」，认本体要连 itemType 一起判。
 ARTIFACT_BODY = 28
 
-# 插槽的语义标签。manifest 的 categoryIdentifier 有 14 种叫法，说的却是同几件事；
-# 站内每个消费方各归各的，就会各归各的错。这一位把它归一次，写进 socket-types 的
-# derived 里，两边（资料页戳主键、配装画栏）读同一份。
-#
-# 与 destiny.report 的三分（barrel / perk / origin）同一思路，但我们留着它不要的
-# 那三档——固有提成了字段，大师与模组站内的配装工具要用。
 SOCKET_KIND = {
     'intrinsics': 'intrinsic',
     'frames': 'trait',
@@ -203,10 +155,6 @@ SOCKET_KIND = {
     'guards': 'stat', 'bowstrings': 'stat', 'arrows': 'stat', 'hafts': 'stat',
     'grips': 'stat',
 }
-# 子职业与神器的插槽，按白名单首项的末段归一。冰影把星相叫 totems、碎片叫 trinkets，
-# 棱镜多出 transcendence 与 prism_grenade 两栏（超越那一对，玩家不选）。
-# 配装导出 DIM 按这一位找「超能插在第几栏」，不按栏号硬写：元素子职业星相在 5–6、
-# 棱镜在 7–8。
 LOADOUT_KIND = {
     'supers': 'super', 'class_abilities': 'class_ability', 'movement': 'movement',
     'melee': 'melee', 'grenades': 'grenade', 'aspects': 'aspect', 'totems': 'aspect',
@@ -216,23 +164,18 @@ LOADOUT_KIND = {
 SUBCLASS_OWNERS = ('hunter.', 'titan.', 'warlock.', 'shared.')
 TRACKER_KIND = 'v400.plugs.weapons.masterworks.trackers'
 MOD_KINDS = ('v400.weapon.mod', 'v460.weapon.mod', 'v900.weapon.mod')
-# 大师工作的写法不止一种：v400.plugs.weapons.masterworks 之外还有
-# plugs.masterworks.weapons.default（22 种）与各代异域专属的
-# v620/v700.exotic.weapon.masterwork。按含不含 masterwork 认，不按前缀列名单。
 MASTERWORK_MARK = 'masterwork'
-# 外观：皮肤、着色器、饰品。站内一个读者都没有，标出来是为了「other 里不该再有
-# 认得出的东西」——剩下的 other 才是真的没见过。
 COSMETIC_MARKS = ('skins', 'shader', 'ornament')
 
 
-def COSMETIC(entry, socket_types):                           # noqa: N802
+def is_cosmetic(entry, socket_types):
     """这一栏装的是外观（皮肤、着色器、饰纹）。"""
     return any(m in socket_kind(entry, socket_types) for m in COSMETIC_MARKS)
 
 # 数值越低越好的那三项。**manifest 里推不出来**：它们与另外 23 项属性的
 # statCategory 与 aggregationType 完全相同，没有任何一位把它们分开。所以这一份
 # 是人记的，改了游戏才会变。destiny.report 也是硬编码同样三条。
-LOWER_IS_BETTER = frozenset({447667954, 2961396640, 3481294762})  # 蓄力时间 充能时间 发热量
+LOWER_IS_BETTER = frozenset({447667954, 2961396640, 3481294762})
 
 # 发布版本 → 赛季号。**不能算，只能查**：版本号跳跃不规则（420→450、540→600、
 # 820→900→910→950→960→970），且 v500 起资料片本体（.annual/.core）与它的首季
@@ -267,58 +210,51 @@ SEASON = {
 # 这一档抄 destiny.report：两边都有赛季号的 2190 件逐条相同，所以它那一份可信，
 # 这十六件只是我们查不到、它查得到。
 SEASON_BY_ITEM = {
-    177568179: 22,    # 恐怖故事
-    413901114: 22,    # 寰宇
-    425681240: 25,    # 寰宇
-    528834068: 8,     # 布瑞科技狼人
-    689294985: 25,    # 侏罗纪绿
-    1280894514: 18,   # 机械死神
-    2261046232: 15,   # 侏罗纪绿
-    2477980485: 25,   # 机械死神
-    2603335652: 18,   # 侏罗纪绿
-    2869466318: 18,   # 布瑞科技狼人
-    3103255595: 22,   # 侏罗纪绿
-    3325463374: 4,    # 雷神
-    3558681245: 25,   # 布瑞科技狼人
-    3649985571: 25,   # 奥术之拥
-    3829285960: 4,    # 恐怖故事
-    3871226707: 22,   # 机械死神
+    177568179: 22,
+    413901114: 22,
+    425681240: 25,
+    528834068: 8,
+    689294985: 25,
+    1280894514: 18,
+    2261046232: 15,
+    2477980485: 25,
+    2603335652: 18,
+    2869466318: 18,
+    3103255595: 22,
+    3325463374: 4,
+    3558681245: 25,
+    3649985571: 25,
+    3829285960: 4,
+    3871226707: 22,
 }
 
-RPM = '4284893193'          # 每分钟发射数
+RPM = '4284893193'
 
-# **射速由枪型 × 框架决定**，不由具体哪一把枪决定：站内 149 处写法归并成 65 个
-# （枪型，框架）组，组内一致。所以它挂在框架那枚插件上，一个枪型一个值。
-#
-# 默认取该组里标称射速的众数。manifest 的标称值与站内实测差出 5% 以上的写在这里，
-# 以实测为准、取整到最近的 5；实测那一列在 `references/docs/weapon-frames.md` 的
-# 「真实 射速」。同一枚插件在两个枪型上是两个值（`3468089894` 攻击型框架在霰弹枪
-# 上 60、在火箭发射器上 25），所以键是这一对，不是插件自己。
 RATE = {
-    (7, 3983457027): 60,    # 霰弹枪 攻击型框架      标称 55，实测 60.0
-    (7, 3468089894): 60,    # 霰弹枪 攻击型框架      标称 55，实测 60.0
-    (7, 1636108362): 70,    # 霰弹枪 精密框架        标称 65，实测 72.0
-    (7, 895140517): 70,     # 霰弹枪 精密框架        标称 65，实测 72.0
-    (7, 918679156): 70,     # 霰弹枪 精确重击框架     标称 65，实测 72.4
-    (7, 1458010786): 90,    # 霰弹枪 轻质框架        标称 80，实测 92.3
-    (7, 407573255): 95,     # 霰弹枪 速射重弹        标称 87，实测 94.7
-    (7, 3923638944): 150,   # 霰弹枪 重型点射        标称 62，实测 150.0
-    (10, 3468089894): 25,   # 火箭发射器 攻击型框架   标称 25，实测 27.3
-    (10, 3419274965): 25,   # 火箭发射器 精密框架     标称 15，实测 24.2
-    (10, 216781713): 25,    # 火箭发射器 精密框架     标称 15，实测 24.2
-    (10, 1294026524): 25,   # 火箭发射器 适配框架     标称 20，实测 25.2
-    (10, 1019291327): 25,   # 火箭发射器 高冲击力框架  标称 15，实测 24.0
-    (12, 1019291327): 35,   # 狙击步枪 高冲击力框架    标称 72，实测 36.0
-    (13, 2928496916): 55,   # 脉冲步枪 微型导弹框架    标称 200，实测 53.1
-    (23, 1759472859): 30,   # 榴弹发射器 双重火力     标称 100，实测 31.9
-    (23, 3758615625): 35,   # 榴弹发射器 微型导弹框架  标称 90，实测 36.4
-    (23, 1395789926): 40,   # 榴弹发射器 波形框架     标称 72，实测 40.0
-    (23, 474269988): 35,    # 榴弹发射器 轻质框架     标称 90，实测 36.4
-    (25, 1294026524): 900,  # 追踪步枪 适配框架       标称 1000，实测 897.9
-    (31, 1019291327): 30,   # 弓箭 高冲击力框架       标称 80，实测 28.7
-    (33, 1986105578): 60,   # 偃月 攻击型偃月        标称 45，实测 59.8
-    (33, 1316753551): 65,   # 偃月 适配偃月          标称 55，实测 66.1
-    (33, 1956005708): 85,   # 偃月 速射偃月          标称 80，实测 84.1
+    (7, 3983457027): 60,
+    (7, 3468089894): 60,
+    (7, 1636108362): 70,
+    (7, 895140517): 70,
+    (7, 918679156): 70,
+    (7, 1458010786): 90,
+    (7, 407573255): 95,
+    (7, 3923638944): 150,
+    (10, 3468089894): 25,
+    (10, 3419274965): 25,
+    (10, 216781713): 25,
+    (10, 1294026524): 25,
+    (10, 1019291327): 25,
+    (12, 1019291327): 35,
+    (13, 2928496916): 55,
+    (23, 1759472859): 30,
+    (23, 3758615625): 35,
+    (23, 1395789926): 40,
+    (23, 474269988): 35,
+    (25, 1294026524): 900,
+    (31, 1019291327): 30,
+    (33, 1986105578): 60,
+    (33, 1316753551): 65,
+    (33, 1956005708): 85,
 }
 
 ZH, EN = 'zh-CN', 'en'
@@ -368,9 +304,6 @@ def icon_of(url):
     return s[len(ICON_PREFIX):] if s.startswith(ICON_PREFIX) else s
 
 
-# 键本身、以及对站内没有意义的两个删除标记。除这三个之外，manifest 上有的键一律
-# 原样写下来——白名单开窄过一次，`damageType`（这枚效果属哪个元素，着色闸门的依据）
-# 与 `isDisplayable` 就是那样在 5200 条 SandboxPerk 上整列消失的。
 SKIP = ('hash', 'redacted', 'blacklisted', 'displayProperties')
 
 
@@ -399,8 +332,6 @@ def project(key, item, other):
     Bungie 的还是我们的」，看它在不在 `derived` 里就够了。
     """
     dp, od = item['displayProperties'], other['displayProperties']
-    # manifest 上有的键一律原样写下来，下面这几个除外——它们在这里换了形状，
-    # 各自有一行理由：图与语言拆出去、几个大块只留站内读得到的那一位。
     out: dict[str, object] = {f: v for f, v in item.items() if f not in RESHAPED}
     for field in WATERMARKS:
         if field in item:
@@ -425,14 +356,12 @@ def project(key, item, other):
     eq = item.get('equippingBlock') or {}
     if 'ammoType' in eq:
         out['equippingBlock'] = {'ammoType': eq['ammoType']}
-    # 装这枚插件要花几点护甲能量（护甲模组页的「费用」列）。
     src = item.get('plug') or {}
     plug = {f: src[f] for f in ('plugCategoryIdentifier',) if f in src}
     if 'energyCost' in src and 'energyCost' in src['energyCost']:
         plug['energyCost'] = src['energyCost']['energyCost']
     if plug:
         out['plug'] = plug
-    # 这件东西挂的 SandboxPerk：物品表通向 sandbox-perks.json 的连接键。
     if 'perks' in item:
         out['perks'] = [{'perkHash': p['perkHash']} for p in item['perks']]
     # 投资属性。这是**插值前**的原始值，与游戏里显示的那个数不是一回事：
@@ -445,24 +374,18 @@ def project(key, item, other):
             one: dict[str, object] = {'statTypeHash': st['statTypeHash'],
                                       'value': st['value']}
             if st.get('isConditionallyActive'):
-                # 「亡命之徒」那类击杀后才生效的加成靠这一位区分，不留就会把
-                # 条件加成当成常驻的算进属性条。
                 one['isConditionallyActive'] = True
             stats.append(one)
         out['investmentStats'] = stats
     derived = {}
     rel = [t for t in item.get('traitIds') or () if t.startswith('releases.')]
     if rel:
-        # 发布版本（releases.v970.core 一类）比赛季水印好认：水印是一张图，
-        # 这是一个可排序的版本号。
         derived['release'] = rel[0][len('releases.'):]
         got = SEASON_BY_ITEM.get(int(key)) or SEASON.get(derived['release'])
         if got:
-            # 赛季号查表得来，不是 manifest 的字段，所以与 release 并排放在 derived 里。
             derived['season'] = got
     foundry = [t for t in item.get('traitIds') or () if t.startswith('foundry.')]
     if foundry:
-        # 铸造厂（Häkke、Omolon、Veist…），779 把枪有。
         derived['foundry'] = foundry[0][len('foundry.'):]
     if derived:
         out['derived'] = derived
@@ -482,7 +405,6 @@ def stats_of(item):
     block = item.get('stats') or {}
     if 'statGroupHash' not in block:
         return None
-    # 值位置上的 hash 一律整数。
     return {'statGroupHash': block['statGroupHash']}
 
 
@@ -562,7 +484,7 @@ def sockets_of(item, socket_types, gone) -> SocketsPayload | None:
     entries = []
     for e in blk.get('socketEntries') or ():
         one: dict[str, object] = {}
-        if socket_kind(e, socket_types) and COSMETIC(e, socket_types):
+        if socket_kind(e, socket_types) and is_cosmetic(e, socket_types):
             if 'socketTypeHash' in e:
                 one['socketTypeHash'] = e['socketTypeHash']
             entries.append(one)
@@ -605,7 +527,7 @@ def socket_kind(entry, socket_types):
 NOT_CATALYST = ('.masterworks.stat', '.masterworks.generic', 'armor.masterworks')
 
 
-def CATALYST_SOCKET(entry, socket_types):                    # noqa: N802
+def is_catalyst_socket(entry, socket_types):
     """这一栏是催化槽。"""
     ident = socket_kind(entry, socket_types)
     return (MASTERWORK_MARK in ident and not ident.startswith(TRACKER_KIND)
@@ -621,10 +543,10 @@ def own_catalyst_cats(items, socket_types):
     """
     use = collections.Counter()
     for item in items.values():
-        if item.get('itemType') != 3 or not EXOTIC(item):
+        if item.get('itemType') != 3 or not is_exotic(item):
             continue
         for e in (item.get('sockets') or {}).get('socketEntries') or ():
-            if not CATALYST_SOCKET(e, socket_types):
+            if not is_catalyst_socket(e, socket_types):
                 continue
             st = socket_types.get(str(e.get('socketTypeHash'))) or {}
             for w in {x.get('categoryIdentifier', '') for x in st.get('plugWhitelist') or ()}:
@@ -699,7 +621,7 @@ def catalysts_of(item, items, socket_types, plug_sets, by_cat):
     """
     got = []
     for e in (item.get('sockets') or {}).get('socketEntries') or ():
-        if not CATALYST_SOCKET(e, socket_types):
+        if not is_catalyst_socket(e, socket_types):
             continue
         pool = []
         if e.get('singleInitialItemHash'):
@@ -769,11 +691,8 @@ def breaker_of(item, socket_types, perk_breaker, items):
     return 0
 
 
-# 站内写的那些字段。**这是一份名单，不是判据**——判据在 carry_site 那里，是结构上的
-# 「这一轮没蒸出来的键」；这份名单只给 link() 用，它要知道该把哪些字段抄到效果表。
 SITE_FIELDS = ('realgame_details', 'realgame_details#2', '效果', '异域 PERK', '右栏',
                '冷却与槽位', '基础冷却', '冷却', '属性变化', '碎片槽位', '来源')
-# link() 拥有、下一轮能重算或已经作废的键。盘上有、payload 无时不中止。
 LINK_FIELDS = frozenset({'icon_local', 'onItems', 'onSets', 'icon_from', 'covers'})
 
 
@@ -796,8 +715,6 @@ def link(tabs, icon_dir):
         for row in table.values():
             row.pop('icon_from', None)
             if 'icon' not in row:
-                # Bungie 没给图的那些，站上发的是自己画的一张（护甲模组族那 11 个、
-                # 刀剑那三项属性、自发主键的机制行）。`icon_local` 是人写的，不动。
                 continue
             row.pop('icon_local', None)
             name = os.path.splitext(os.path.basename(row['icon']))[0] + '.webp'
@@ -822,7 +739,6 @@ def link(tabs, icon_dir):
                 says[ph][f].add(v)
     for key, one in sets.items():
         for p in one.get('setPerks') or ():
-            # 套装那两条效果不挂在任何一件物品上，挂在套装本身。
             perks.setdefault(p['perk'][1], {}).setdefault('onSets', [])
             if int(key) not in perks[p['perk'][1]]['onSets']:
                 perks[p['perk'][1]]['onSets'].append(int(key))
@@ -840,8 +756,6 @@ def link(tabs, icon_dir):
             row['onItems'] = sorted(owners)
 
 
-# 站内够不着、也不该留的那几类插件。判据是 plugCategoryIdentifier 的前缀——
-# 外观、动作、飞船、机灵投影、徽标、击杀记录器、状态提示。它们连站内一条引用都没有。
 COSMETIC_PLUGS = ('emote', 'shader', 'hologram', 'ship.', 'events.', 'social.',
                   'v300.ghosts', 'v300.vehicles', 'plugs.ghosts', 'dawning_ship',
                   'emblem.', 'ghost.tracker', 'v500.ships', 'armor_skins',
@@ -862,8 +776,6 @@ def seeds(root):
                     continue
                 for key in hit.group(1).split():
                     got.add(re.sub(r'^(perk|trait|stat|set):', '', key))
-    # 页面 JSON 点名的也算：矩阵表那种一行指向别的主键的格子放在那里，被指到的
-    # 那几枚不在任何一行的行首上，只有这一条路够得到它们。
     for path in sorted(glob.glob(os.path.join(root, 'references', 'pages', '*.json'))):
         with open(path, encoding='utf-8') as fh:
             one = json.load(fh)
@@ -980,7 +892,7 @@ def trim(kept, plugs, sets, root):
         if row.get('itemType') == 3:
             continue
         if row.get('itemType') == 2:
-            if not EXOTIC(row):
+            if not is_exotic(row):
                 del kept[key]
             continue
         if (key not in want
@@ -1042,10 +954,6 @@ def carry_site(path, payload):
         return
     with open(path, encoding='utf-8') as f:
         old = json.load(f)
-    # 判据按**整张表**算，不按单条记录：这一轮蒸出来的键，整张表都归蒸馏管。按单条
-    # 判会把「这一条没蒸出来、别的条蒸出来了」的键当成站内写的带回来——改成只收异域
-    # 护甲的插槽之后，5700 件传说护甲的旧 sockets 就是这样整批赖着不走的。
-    # DROPPED 那批整张表都不再产出，不加进来会被当成「站内写的」整批带回来。
     made = {k for row in payload.values() for k in row} | DROPPED | SOCKET_TYPE_UI
     made_text = {lang: {f for row in payload.values()
                         for f in (row.get('i18n') or {}).get(lang, ())}
@@ -1084,18 +992,12 @@ def dump(path, payload):
     return os.path.getsize(path)
 
 
-# ── 站内文字的工作副本 ─────────────────────────────────────────────────
-# 在线编辑台改得动的那一层：记录上站内写的文字。库里 recs 集合一条记录一份，
-# `_id` 是「表名/裸 hash」，正文是 site_text() 那张扁平表的 canon()；tools/sync.py
-# 按三方比对账，与 docs 那一路同一套规矩。
 TABLES = ('inventory-items', 'sandbox-perks', 'traits', 'stats', 'equipable-item-sets',
           'minted')
 
-# i18n 里 manifest 那一侧的字段。minted 没有 manifest，它的 i18n 全是站内写的。
 MANIFEST_TEXT = frozenset({'name', 'itemTypeDisplayName', 'itemTypeAndTierDisplayName',
                            'flavorText', 'sourceString', 'displaySource', 'database_details'})
 
-# 根上装站内文字的几个键。`site_` 前缀那批是数值、主键与文件名，不是文字，只在本机改。
 SITE_ROOT = ('enhanced', 'weaponTypes', 'authors', 'variants')
 
 
@@ -1135,8 +1037,6 @@ def canon(flat):
     return json.dumps(flat, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
 
 
-# 线上只能新添这一格：页面上显示的是官方描述、站内还没写说明的那种。别的路径必须已经
-# 在记录上——新添 i18n.zh-CN 下别的键会写进 manifest 字段，或把一个对象换成字符串。
 NEW_LEAF = re.compile(r'^i18n/zh-CN/realgame_details$')
 
 
@@ -1193,7 +1093,7 @@ def own_season(items):
     for h, it in items.items():
         if (it.get('plug') or {}).get('plugCategoryIdentifier') != 'artifact_perks':
             continue
-        i = bisect.bisect_left(at, it['index']) - 1       # index 在它之前的最后一件本体
+        i = bisect.bisect_left(at, it['index']) - 1
         if i < 0 or it.get('redacted'):
             continue
         out.setdefault(marks[i][1], {}).setdefault(
@@ -1264,8 +1164,6 @@ def artifacts_of(items, plug_sets, socket_types):
             if fresh:
                 tiers.append({'items': [{'itemHash': own_copy(x, own, items)} for x in fresh]})
         if tiers:
-            # 影子条目的 hash 不是神器本体的。先按名字聚，下面认到本体那一条时
-            # 再换成本体的 hash 当键。
             arts[item['displayProperties']['name']] = {'tiers': tiers,
                                                        'shadow': str(item['hash'])}
     out = {}
@@ -1292,12 +1190,12 @@ def _distill_items(src):
             'zh %d 条、en %d 条' % (len(items), len(other)))
 
     kept = {}
-    gone = set()                      # 丢掉的皮肤，指向它们的引用一律不写
+    gone = set()
     for h, item in items.items():
         if item.get('redacted') or item.get('blacklisted'):
             continue
         if (item.get('itemType') not in KEEP_TYPES and not item.get('plug')
-                and not IS_SUBCLASS(item)):
+                and not is_subclass(item)):
             continue
         if item.get('itemSubType') == ORNAMENT:
             gone.add(int(h))
@@ -1309,7 +1207,7 @@ def _distill_items(src):
     gc.collect()
 
     for h, row in kept.items():
-        got = None if IS_SUBCLASS(items[h]) else stats_of(items[h])
+        got = None if is_subclass(items[h]) else stats_of(items[h])
         if got:
             row['stats'] = got
 
@@ -1326,12 +1224,12 @@ def _distill_items(src):
         item = items[h]
         if item.get('breakerType'):
             row.setdefault('derived', {})['breakerType'] = item['breakerType']
-        if (item.get('itemType') == 3 or (item.get('itemType') == 2 and EXOTIC(item))
-                or IS_SUBCLASS(item)):
+        if (item.get('itemType') == 3 or (item.get('itemType') == 2 and is_exotic(item))
+                or is_subclass(item)):
             got = sockets_of(item, socket_types, gone)
             if got:
                 row['sockets'] = got
-            entries: list = list((got or {}).get('socketEntries') or ())  # type: ignore[arg-type]
+            entries = got.get('socketEntries', []) if got else []
             for e in entries:
                 if 'socketTypeHash' in e:
                     want_types.add(str(e['socketTypeHash']))
@@ -1351,7 +1249,7 @@ def _distill_items(src):
             if head:
                 derived['archetype'] = head
             break
-        if EXOTIC(item):
+        if is_exotic(item):
             got = catalysts_of(item, items, socket_types, plug_sets, own_cats)
             if got:
                 derived['catalyst'] = got

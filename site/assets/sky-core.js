@@ -1,7 +1,3 @@
-/* 星空的公共件：首页的 sky.js 与内页的 sky-page.js 共用。
-   星与线只用骨白，光点用 --accent；颜色从 :root 的 token 现取，不在这里另写色号。
-   恒星的生成各页自己写（首页整屏、内页只有页首一片窗），画法在这里一处。 */
-
 export const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 export const TAU = Math.PI * 2;
 
@@ -11,11 +7,9 @@ export const mod = (a, n) => ((a % n) + n) % n;
 export const ease = t => 1 - Math.pow(1 - t, 3);
 export const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
-/* 固定种子：星座与恒星的位置不随重绘、缩放变动 */
 export const rng = s => () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
 export const fnv = s => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 
-/* :root 上的 #rrggbb → 'r,g,b'，供 rgba() 拼接 */
 export function token(name) {
   const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   const m = /^#([0-9a-f]{6})$/i.exec(v);
@@ -23,7 +17,6 @@ export function token(name) {
   return [1, 3, 5].map(i => parseInt(m[1].slice(i - 1, i + 1), 16)).join(',');
 }
 
-/* 星等符号取制图惯例：点、十字芒、圈、加号。星座节点用站标那枚菱形 */
 export function brush(canvas) {
   const g = canvas.getContext('2d');
   const BONE = token('--bone'), ACCENT = token('--accent');
@@ -35,7 +28,6 @@ export function brush(canvas) {
     g.closePath();
   }
 
-  /* 恒星。yOf 给每颗星此刻的屏幕纵坐标，视差与回卷由调用方定；H 用来跳过屏外的 */
   function stars(list, t, ox, yOf, H) {
     for (const s of list) {
       const x = s.x - ox * s.z * 34;
@@ -59,7 +51,6 @@ export function brush(canvas) {
     }
   }
 
-  /* 银河带的雾：以 (cx, cy) 为中心、转 ang 的一条竖向渐变带，宽 2*half */
   function haze(cx, cy, ang, half, alpha, W) {
     g.save();
     g.translate(cx, cy);
@@ -70,7 +61,6 @@ export function brush(canvas) {
     g.restore();
   }
 
-  /* 光点沿边 A→B 走：e 是缓动后的位置，f 是线性进度，尾迹取 --accent，头取骨白 */
   function streak(A, B, e, f) {
     const hx = lerp(A[0], B[0], e), hy = lerp(A[1], B[1], e);
     const x1 = lerp(A[0], B[0], Math.max(0, e - .35)), y1 = lerp(A[1], B[1], Math.max(0, e - .35));
@@ -82,8 +72,6 @@ export function brush(canvas) {
     g.beginPath(); g.arc(hx, hy, 1.7, 0, TAU); g.fill();
   }
 
-  /* 星座：k = { p: 节点, e: 边, lab: 标签, born: 起画时刻, off?: 光点相位 }；pt(i) 给节点此刻的
-     屏幕坐标。线按边逐条画出，节点随线到达点亮，画完写标签；光点每 3 秒换一条边，走 1.5 秒。 */
   function con(k, pt, t) {
     if (t < k.born) return;
     const p = reduce ? 1 : clamp((t - k.born) / 2800, 0, 1), q = ease(p), n = k.e.length;
@@ -121,7 +109,6 @@ export function brush(canvas) {
     streak(pt(a), pt(b), ease(f), f);
   }
 
-  /* 流星：m = { x, y, vx, vy, t0, life, len }，dy 是把 m.y 换算到屏幕坐标要减去的量 */
   function meteor(m, t, dy = 0) {
     const age = (t - m.t0) / 1000, f = age / m.life, sp = Math.hypot(m.vx, m.vy);
     const hx = m.x + m.vx * age, hy = m.y + m.vy * age - dy, len = m.len * (1 - f * .5), al = .85 * (1 - f * f);

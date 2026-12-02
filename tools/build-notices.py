@@ -18,12 +18,10 @@ NOTICE_TAG = re.compile(r"<script>[^<]*assets/notice\.js[^<]*</script>")
 
 
 def _rewrite_links(fragment: str) -> str:
-    """将相对 notices/ 目录的 ../ 链接转成 data-to，由 notice.js 按当前页深度补全前缀。"""
     return HREF_REL.sub(lambda m: 'data-to="%s" href="#"' % m.group(1), fragment)
 
 
 def _render_chunk(chunk: str) -> str:
-    """将第一条公告的分节正文（段落与无序列表）转成弹窗 HTML。"""
     lines = chunk.split("\n")
     out: list[str] = []
     i = 0
@@ -63,7 +61,6 @@ def parse_latest(md: str) -> dict[str, str]:
 
 
 def _sync_handwritten(tag: str) -> None:
-    """手写页面的内联公告脚本与 shell.announce_tag 保持同步，确保已读跳过与闸门一致。"""
     for rel in (shell.HOME, os.path.join("eververse", "index.html")):
         path = os.path.join(shell.SITE, rel)
         with open(path, encoding="utf-8") as f:

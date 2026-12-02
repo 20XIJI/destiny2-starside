@@ -34,11 +34,9 @@ from markup import die, text_of
 
 OUT_DIR = os.path.join(shell.ROOT, "data", "index")
 
-# keys 是主键数组。
 FIELDS = ("keys", "anchor", "kind", "name", "icon", "sub", "q", "pos", "desc", "of")
 
 
-# 元素页 → 着色 token。六个分支页上的碎片、星相、超能、手雷、近战都归本元素。
 ELEM_PAGES = [
     "elements/%s" % e for e in ("arc", "solar", "void", "stasis", "strand", "prismatic")
 ]
@@ -52,8 +50,6 @@ ELEMENTS = {
     "prismatic": "el-prismatic",
 }
 
-# 每一页给一个 token；空串表示这一页的名字不着色，身份靠链接与图标表达。
-# 传说武器与护甲模组在站内本来就是不着色的行标题，这里不给它们新造颜色。
 TOKENS = dict(
     {"elements/%s" % e: t for e, t in ELEMENTS.items()},
     **{
@@ -68,7 +64,6 @@ TOKENS = dict(
         "shopping-special": "",
         "shopping-heavy": "",
         "shopping-other": "",
-        # 刷取清单那四页：同一批东西的定位与评语，身份与详解页那边一致。
         "exotic-weapons": "exotic",
         "exotic-armors": "exotic",
         "farming-sets": "",
@@ -80,8 +75,6 @@ TOKENS = dict(
 
 TD = re.compile(r"<td([^>]*)>(.*?)</td>", re.S)
 CLS = re.compile(r'class="([^"]+)"')
-# 图的 src 相对本页目录：资料页自己的图在 icons/ 下，按主键取的官方图在
-# ../assets/icons/ 下。索引里一律记相对站根的路径，见 site_path()。
 IMG = re.compile(r'<img[^>]*src="([^"]+)"')
 
 
@@ -94,8 +87,6 @@ def site_path(page: str, src: str) -> str:
     return posixpath.normpath(posixpath.join(page, src))
 
 
-# 带页内搜索框的页面：链接落到行上而不是分节上。app.js 见 ?q= 即先过滤再滚，
-# 所以锚点给到分节就够，行由 q 挑出来。没有搜索框的页面加了 q 也没人接。
 BMARK = re.compile(r' data-b="[^"]*"')
 
 
@@ -107,14 +98,8 @@ def tds(body: str) -> list[tuple[str, str]]:
     ]
 
 
-# 说明旁边那一格：冷却与能耗。配装时要算的正是这两样，各自不过十几个字，一并
-# 收进来排在说明上方。属性变化那一列没有 class（有值时是裸格），由 panel() 切在
-# 说明后面一并收进来；写「—」的占位不收。
-# 星相那一列是碎片槽位图，不收：面板里只放读得出来的字。
 VALUE_CLS = ("cd", "cost")
 
-# 购物清单那四页没有说明列——一行是十七格属性（排名、评级、框架、来源、几列
-# Perk），首个裸格取到的是评级那个孤零零的「A」。这四页不出说明。
 NO_DESC = ("shopping-primary", "shopping-special", "shopping-heavy", "shopping-other")
 
 
@@ -152,10 +137,6 @@ class Index:
     def __init__(self, page: str, token: str = "", searchable: bool = False) -> None:
         self.page = page
         self.token = token
-        # 这一页有没有页内搜索框。**由生成器按源稿的键明说**：convert-doc 看
-        # 「导航／列组／图表」三个键，另两个生成器的工具条写死在自己的 render()
-        # 里。从产出 HTML 上数 class="toolbar" 也能得到同样的答案，但那是把
-        # 源稿里现成的结构化事实绕道渲染结果再猜回来。
         self.searchable = searchable
         self.rows: list[dict[str, Any]] = []
 
@@ -173,7 +154,6 @@ class Index:
         desc: str = "",
         of: str = "",
     ) -> None:
-        # q 缺省跟着 name 走；显式给空串表示这一条不参与页内过滤（分节标题那一类）。
         self.rows.append(
             {
                 "keys": list(keys),

@@ -5,7 +5,6 @@
 ;(function () {
   'use strict'
 
-  // 共用逻辑在 admin/shared.js；现读 window.starsideShared，Node 里退回 require。
   function SH () { return (typeof window !== 'undefined' && window.starsideShared) || require('./shared.js') }
   function tok (v) { return SH().tok(v) }
   function say (e) { return SH().say(e) }
@@ -23,11 +22,8 @@
   var LV = { 1: '编辑', 2: '审核员', 3: '管理员', 4: '超级管理员', 5: '本机' }
   var S = { me: null, docs: [], edits: [], subs: [], more: false, histLoaded: false, histMore: false }
 
-  // 源稿方言（切格、行标题、着色标记）JS 这一侧只有 admin/dialect.js 一份定义。
-  // 在函数体里现读 window.starsideDialect，不在模块顶层捕获：见 edit.js 里注入次序那一段。
   function D () { return window.starsideDialect }
 
-  // ── 零件 ───────────────────────────────────────────────────────────
   function h (tag, a) {
     var n = document.createElement(tag)
     a = a || {}
@@ -54,12 +50,10 @@
     Object.keys(extra || {}).forEach(function (k) { a[k] = extra[k] })
     return h('button', a, text)
   }
-  // 不可逆的那一枚靠位置隔开，不靠颜色：一道发丝线把它推到整条的右端。
   function cut () { return h('span', { class: 'x-cut', 'aria-hidden': 'true' }) }
   function kbd (k) { return h('kbd', { text: k }) }
   function num (v, hot) { return h('span', { class: 'x-n' + (hot && v ? ' hot' : ''), text: String(v) }) }
 
-  // 回执：落在 node 里那一行 .x-tip 上，没有就补一行。
   function tip (node, msg, bad) {
     var p = node.querySelector('.x-tip')
     if (!p) { p = h('p', { class: 'x-tip' }); node.appendChild(p) }
@@ -69,10 +63,6 @@
     p.classList.toggle('bad', !!bad)
   }
 
-  // ── 资料页 ─────────────────────────────────────────────────────────
-  // 由 admin/pages.js 给，那份从首页的六个分组、源稿的「路径：」与「卡片：」三处
-  // 现成数据拼出来。读者看到的是一个个资料页，不是 docs/boss-hp 这样的路径，
-  // 所以一律写标题与分组。
   var PAGES = window.starsidePages || []
   var BY_ID = {}
   PAGES.forEach(function (r) {
@@ -83,15 +73,11 @@
     return BY_ID[id] || { id: id, title: id, url: '', group: '其他', up: '', at: '' }
   }
 
-  // 「档案 › 首领生命值」。父页有的话夹在中间。
   function trail (id) {
     var p = pageOf(id)
     return [p.group].concat(p.up ? [pageOf(p.up).title] : []).concat([p.title]).join(' › ')
   }
 
-  // ── 对照 ───────────────────────────────────────────────────────────
-  // 新旧两份共有的开头与结尾各多长。中间剩下的那一段就是改动：一格里通常只改
-  // 一处，改了几处时这一段从第一处盖到最后一处。不走 LCS，两条文本用不着。
   function changed (a, b) {
     var n = Math.min(a.length, b.length)
     var p = 0
@@ -101,8 +87,6 @@
     return [p, s]
   }
 
-  // 把 box 里第 from 到 to 个字（按 textContent 数）包进 <mark>。跨着色 span 时
-  // 逐个文本节点各包一段，原有的层级不动。
   function highlight (box, from, to) {
     if (from >= to) return
     var walk = document.createTreeWalker(box, NodeFilter.SHOW_TEXT)
@@ -123,23 +107,16 @@
     })
   }
 
-  // 源稿一格 → 页面上那个样子：着色照画，图不画，换行（`\\` 与真换行）画成真的换行。
   var IMG = /!\[[^\]]*\]\([^)]*\)/g
   function paintCell (t) {
     return D().paint(String(t || '').replace(IMG, '')).replace(/\\\\|\r?\n/g, '<span class="br"></span>')
   }
-  // 源稿一格 → 纯文字。表头与行的身份用它：图、换行与着色标记都不算字。paint() 只产出
-  // <span> 与 &lt; &amp; 两种转义，剥掉标签、还原转义即得 textContent，不必交给 DOM 解析。
   function plain (t) {
     return D().paint(String(t || '').replace(IMG, '').replace(/\\\\|\r?\n/g, ' '))
       .replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&amp;/g, '&')
       .replace(/\s+/g, ' ').trim()
   }
 
-  // 一处改动的原文与改后，改动的那一段在两边各自加亮：一格九十个字里改了四个，
-  // 不标出来就得逐字对。按渲染后的文字比，着色标记不算字；两份毫无共同的头尾时
-  // 整段都是改动，不加亮。内容各包一层 span：外层那一格是 grid，文字与 <mark>
-  // 直接放进去会被拆成两个格子。
   function pair (e, tagA, tagB) {
     var was = h('span', { html: paintCell(e.before) })
     var now = h('span', { html: paintCell(e.after) })
@@ -152,9 +129,6 @@
   }
   function oneView (e) { return h('div', { class: 'x-diff' }, pair(e)) }
 
-  // 一处改动在哪。表格里的一格按提交时记下的那一行（云函数 chg 写的 ctx）写成
-  // 「最后一愿 千语魅痕 · 生命值」；记录那一路是页面出处表给的「记录名 · 字段」；
-  // 两样都没有的（整块改动、ctx 上线之前的旧记录）退回行号与格号。
   function spot (e) {
     if (e.kind === 'rec') return e.label || e.rec + ' · ' + e.path
     return '第 ' + (Number(e.blk) + 1) + ' 行'
@@ -178,7 +152,6 @@
       h('b', { text: w.id[w.id.length - 1] }),
       w.col ? h('span', { class: 'col', text: w.col }) : null)
   }
-  // 历史搜索每敲一个字对每条改动求一次，按改动记下。load() 换的是新对象，旧的随之作废。
   var whereMemo = new WeakMap()
   function whereText (e) {
     if (whereMemo.has(e)) return whereMemo.get(e)
@@ -187,7 +160,6 @@
     whereMemo.set(e, text)
     return text
   }
-  // 表格里的一格把整行连表头摆出来，改的那一格就地写成原文与改后；别的改动走对照。
   function rowView (e) {
     var c = Number(e.cell)
     var ctx = e.ctx
@@ -200,17 +172,14 @@
       }))),
       h('tbody', null, h('tr', null, ctx.cells.map(function (t, i) {
         if (i === c) return h('td', { class: 'hit' }, ab)
-        // 首格留空即向上合并：把合并到的那一格补出来，整行读得出是哪一行。
         if (i === 0 && merged && !String(t).trim()) return h('td', { class: 'id x-mute', text: plain(ctx.id[0]) })
         return h('td', { class: i < ctx.id.length ? 'id' : null, html: paintCell(t) })
       })))))
   }
 
-  // 库里的 at 一律是 toISOString() 写的 UTC，显示按北京时间，与云函数 today() 同一个时区。
   function when (t) {
     return t ? new Date(Date.parse(t) + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') : ''
   }
-  // 等了多久。一律按小时计，不换算成天；不满一小时单写。
   function waited (t) {
     var hr = Math.floor((Date.now() - Date.parse(t)) / 36e5)
     return !t ? '' : hr < 1 ? '不足 1 小时' : hr + ' 小时'
@@ -220,16 +189,10 @@
     return d ? Number(d.slice(5, 7)) + ' 月 ' + Number(d.slice(8, 10)) + ' 日' : ''
   }
 
-  // ── 配装 ───────────────────────────────────────────────────────────
-  // **这一台管所有配装，不只是待审投稿。**已上线那些的在线入口只有这里：配装页
-  // 没有 data-b，资料页那套逐处编辑在它们身上无从落脚，改法本来就是填表页整篇替换。
-
-  // 源稿的形状（头部怎么读、合集怎么切、缺了哪几项、_id 怎么拼）只有 builds/source.js
-  // 一份定义，与填表页、云函数同一份。现读，不在模块顶层捕获，理由同 D()。
   function B () { return window.starsideSource }
   var MIXED = '多职业'
   var EMPTY_META = { name: '', by: '', cls: '', branch: '', scene: '', tier: '', tag: '', cores: [], set: 0, miss: [], note: 0 }
-  var BODY_CACHE = {}       // 'doc:<id>' | 'sub:<id>' -> { md, hash }
+  var BODY_CACHE = {}
   var bodyInflight = {}
 
   function bodyKey (b) { return b.doc ? 'doc:' + b.id : b.sub ? 'sub:' + b.sub._id : '' }
@@ -276,18 +239,8 @@
     return bodyInflight[k]
   }
 
-  /* 线上改过、还没落盘：库里这一版的 hash 与 sync.py 记下的「上次落盘那一版」不等。
-     那一套因此落进「通过」档而不是「完成」——那一档答的就是「这一轮要发什么」。
-
-     **landed 为空即视为已落盘**：判不出来的时候报成「全都改过」比不报更没用。 */
   function dirtyOf (d) { return !!(d && d.landed && d.hash !== d.landed) }
 
-  /* 上了站的那一支，正文只认库里这一份。**「没这个键」与「值是空的」要分开**：
-     docs 那一路对配装是翻页取全的，取全了才有这个键；真缺了说明后端那一步出了岔，
-     此时交空串，让它在列表上退成一个 slug、按保存被后端的 bad md 挡下。
-
-     **不退回 s.md。**投稿那份是投稿当时冻住的，与库里现在这份可能差着好几轮线上
-     编辑；拿它当底稿灌进填表页，按一下保存就把陈稿盖回库里，而界面上一切正常。 */
   function bodyOf (d) {
     return Object.prototype.hasOwnProperty.call(d, 'md') ? (d.md || '') : ''
   }
@@ -302,11 +255,6 @@
     return null
   }
 
-  // 投稿与已上站的源稿并成一张表。已通过的投稿带着 season/slug，盘上那一篇的
-  // _id 就是 builds/<season>/<slug>——两边靠它认成同一套，不重复出现。
-  // 两张表进来，一张行的清单出去，中间不碰 DOM。**收成参数是为了能离线断言**：
-  // 「上了站以库里那份为准」与「批准移除的只留一行」两条都在这里，两条都出过错，
-  // 而它们在页面上要靠肉眼隔着一层 iframe 看。缺省仍读 S。
   function builds (docs, subs) {
     docs = docs || S.docs
     subs = subs || S.subs
@@ -314,10 +262,6 @@
     docs.forEach(function (d) {
       if (d._id.indexOf('builds/') === 0) live[d._id] = d
     })
-    /* 待审与已批准的移除申请，值是申请的 ok（0 待审、1 已批准）。**「完成」里不再摆
-       那一套**：再并排一行没有标记的，读起来就是「它好好地在站上」。驳回之后申请不算数，
-       那一套回到「完成」。已批准时同一套的待审与驳回投稿一并收起；待审期间只收「完成」
-       那一行，别人重投的新稿照旧进待审队列。 */
     var going = {}
     subs.forEach(function (s) {
       if (s.drop && Number(s.ok) !== -1 && s.season && s.slug) {
@@ -325,9 +269,6 @@
         going[k] = Math.max(going[k] || 0, Number(s.ok))
       }
     })
-    /* 同一套只出一行。更新那一路通过时沿用旧的 season/slug，首投与每次更新都是一条
-       ok=1 的投稿，指着同一篇源稿；逐条出行的话一套配装列成几行，时间都取 docs.at，
-       看着像几份一模一样的配装。留最后通过的那一条，经手人读的是它。 */
     var last = {}
     subs.forEach(function (s) {
       if (s.drop || Number(s.ok) !== 1 || !s.season || !s.slug) return
@@ -339,7 +280,6 @@
     subs.forEach(function (s) {
       var ok = Number(s.ok)
       var id = s.season && s.slug ? B().id(s.season, s.slug) : ''
-      // **删除申请自成一行**，不认领那一套：站上那一篇还在（要等本机 sync 才真的删）。
       if (s.drop) {
         out.push({ sub: s, id: id, md: s.md || '', meta: subMetaOf(s), at: s.at,
           state: ok === 0 ? 'wait' : ok === -1 ? 'no' : 'dropping' })
@@ -349,12 +289,6 @@
       var d = ok === 1 && id ? live[id] : null
       if (d) seen[id] = 1
       if (id in going && (going[id] === 1 || ok === 1)) return
-      // 时间取两边较新的：bsave 动的是 docs.at，投稿那条的 at 停在审过的那一刻，
-      // 只看后者会让刚改过的一套标着一个月前的时间，也排不到列表最前。
-      //
-      // **正文上了站就以库里那份为准。**subs.md 是投稿当时冻住的那一份，而 bsave
-      // 改的是 docs.md，从不回写投稿记录——只认 s.md 的话，线上改完再看还是改之前
-      // 那一套，而且下一次保存会把这份陈稿原样盖回去。
       out.push({ sub: s, id: ok === 1 ? id : '', doc: d,
         md: d ? bodyOf(d) : (s.md || ''),
         meta: d ? docMetaOf(d) : subMetaOf(s),
@@ -362,8 +296,6 @@
         dirty: dirtyOf(d),
         state: ok === 0 ? 'wait' : ok === -1 ? 'no' : d ? 'live' : 'pass' })
     })
-    // 本机直接写的源稿没有对应投稿，照样要管。boot 那个动作给 builds/ 前缀的记录
-    // 带上了轻摘要 meta，列表上无需全文即有名字、职业与强度。
     Object.keys(live).forEach(function (id) {
       if (!seen[id] && !(id in going)) {
         out.push({ sub: null, id: id, doc: live[id], md: bodyOf(live[id]), meta: docMetaOf(live[id]), at: live[id].at,
@@ -373,8 +305,6 @@
     return out
   }
 
-  /* 五档，一档一个词。说明写在状态条上每一档的数字下面，悬停再给一句完整的。
-     界面的读者是编辑与审核员：只说这一档对站上意味着什么，不提本机那一侧怎么发。 */
   var STAGES = [
     ['wait', '待审', '等待审核', '投稿与改动提交后尚未审核'],
     ['pass', '通过', '待上线', '已通过，下次站点更新时上线'],
@@ -384,24 +314,12 @@
   ]
   var STATE = {}
   STAGES.forEach(function (s) { STATE[s[0]] = s[1] })
-  /* 「通过」那一档答的是「这一轮要发什么」：审过还没落盘的，与已上线又被改过的，
-     两种来源同属一档。**只并在筛选与计数上，state 本身不动**——详情里的保存、
-     申请移除、撤回三枚按钮都按 state 分路，把 live 换成 pass 会让保存写去 subs
-     （改动落不了盘）、申请移除整个消失、撤回换成一枚后端必拒的死按钮。 */
   function bucket (b) { return b.dirty ? 'pass' : b.state }
 
-  /* 「修改」取哪一份看这一套在哪一段：改过还没落盘时 docs.by 就是线上动它的那个人；
-     没改过时 docs.by 是 sync.py 推上去写的「本机」，写出来没有信息，退回投稿那一侧
-     ——sub.edBy 是它待审时被谁改的。配装侧没有改动记录（edits 只收资料页那条路），
-     这个名字是唯一的线索。 */
   function handOf (b) {
     return (b.dirty && b.doc ? b.doc.by : '') || (b.sub && b.sub.edBy) || ''
   }
 
-  // 职业、场景、强度、标签与分支五张表由 admin/pages.js 给（build-terms.py 照
-  // markup.py 那一份导），不在这里另抄一遍；season 是当前赛季的源稿目录名（照
-  // shell.SEASON 现找），通过的投稿落在它下面。**逐键兑，不是整份兑**：拿着旧
-  // pages.js 缓存的人不该因为少一个键整个视图画不出来。
   var VOCAB = Object.assign(
     { classes: [], scenes: [], tiers: [], sceneTags: {}, branch: {}, season: '' },
     window.starsideBuilds || {})
@@ -411,9 +329,6 @@
   function byOf (b) { return (metaOf(b).by || '').split('|')[0].trim() }
   function idOf (b) { return b.sub ? b.sub._id : b.id }
 
-  /* 审完一条之后摊开哪一条：按审之前那份队列的次序，从这一条往后找第一条仍待审
-     的，到底了从头找。waiting 是审完重拉之后、当前筛选下仍待审的那几条。
-     一条都没有返回 null，调用方回列表。 */
   function nextWait (order, id, waiting) {
     var at = order.indexOf(id)
     var seq = order.slice(at + 1).concat(order.slice(0, Math.max(at, 0)))
@@ -423,16 +338,11 @@
     return null
   }
 
-  // ── 列表与收件箱的状态 ─────────────────────────────────────────────
-  /* 一屏在画什么全在这里。view 是顶栏那三个标签；sel 或 hsel 有值即收件箱版面
-     （左边队列、右边详情），否则是列表。筛选是各人当时的看法，不进地址栏；
-     sel 进：指的是同一条稿子，两个人看的是同一样东西。 */
   var V = { view: 'queue', status: 'wait', kind: 'all', scene: '', cls: '', q: '', hideAegis: false, sel: null,
             hok: 0, hdoc: '', hwho: '', hq: '', hsel: null, add: false }
-  var PEND = {}             // 资料页 → 带 judge 取回的那一份待审，load() 时清空
-  var pendTip = ''          // 回到列表之后要贴在筛选行上的那句回执
+  var PEND = {}
+  var pendTip = ''
 
-  // 待审的资料页，一页一条。冲突数在取回 judge 之前只数得出同一格多份的那一类。
   function pendPages () {
     var at = {}
     var out = []
@@ -450,8 +360,6 @@
     })
     return out.sort(function (a, b) { return a.oldest < b.oldest ? -1 : 1 })
   }
-  // 同一处的几份收成一组：**它们互斥**，通过一份就得在其余里择一驳回。
-  // 记录那一路按「记录 + 字段」归堆：同一格在几页上都有，从哪一页提的都是同一处。
   function groupsOf (pend) {
     var groups = []
     var at = {}
@@ -460,7 +368,6 @@
       if (!at[k]) { at[k] = { key: k, list: [] }; groups.push(at[k]) }
       at[k].list.push(e)
     })
-    // 源稿那几处按行号排在前，记录那几格按标签排在后。
     return groups.sort(function (a, b) {
       var x = a.list[0]
       var y = b.list[0]
@@ -474,11 +381,6 @@
     }).length
   }
 
-  /* 名字、推荐人、核心三样够用：找一条多半是「某某推荐的那套」或「用某某异域的
-     那套」。**不搜正文**——整份 md 里什么都有，搜出来全是命中。核心按行取而不走
-     line()：合集的核心写在每一套里，头部那一块没有。
-     **trim 在这里，不在输入框那一侧**：那边 trim 的话，打「阿 强」打到空格时
-     空格被吃掉，重画又把 value 写回去，空格永远打不出来。 */
   function findQ () { return V.q.trim().toLowerCase() }
   function inFind (b, q) {
     if (!q) return true
@@ -487,8 +389,6 @@
     return hay.indexOf(q) >= 0
   }
 
-  // 某一档里、筛选之后的配装。**待审一档先来先审**：那是一条队列，倒序排会让等
-  // 最久的那份永远沉在最后。别的档答的是「最近发生了什么」，新的在前。
   function buildsIn (st, all) {
     var q = findQ()
     return (all || builds()).filter(function (b) {
@@ -501,7 +401,6 @@
       return (x === y ? 0 : x < y ? -1 : 1) * (st === 'wait' ? 1 : -1)
     })
   }
-  // 资料页只在待审一档里出现；按场景或职业筛的时候问的是配装，资料页不列。
   function pagesIn (st, pages) {
     if (st !== 'wait' || V.scene || V.cls) return []
     var q = findQ()
@@ -509,13 +408,10 @@
       return !q || (p.page.title + '\n' + p.people.join('\n')).toLowerCase().indexOf(q) >= 0
     })
   }
-  // 五档各有几条，不跟着类型、场景、职业与搜索走：状态条答的是全台的进度。
   function stageCount (st, all, pages) {
     return all.filter(function (b) { return bucket(b) === st }).length
       + (st === 'wait' ? pages.length : 0)
   }
-  // 队列的次序：配装在前、资料页在后，与两种版面里各节的次序一致。J / K 与
-  // 「通过并继续」都按它走。
   function queueIds () {
     var out = []
     if (V.kind !== 'page') buildsIn(V.status).forEach(function (b) { out.push('b:' + idOf(b)) })
@@ -533,9 +429,6 @@
     return p ? { p: p } : null
   }
 
-  // ── 换屏与浏览器的返回 ─────────────────────────────────────────────
-  /* 列表点开一条压一格历史，收件箱里换条就地改写：审完一条按返回回到的是列表，
-     不是上一条已经处理完的详情。换标签也是就地改写。 */
   function urlOf () {
     if (V.view !== 'queue' || !V.sel) return location.pathname
     return location.pathname + '?' + (V.sel.charAt(0) === 'b' ? 'b=' : 'p=') + encodeURIComponent(V.sel.slice(2))
@@ -543,12 +436,7 @@
   function stateOf () { return { v: V.view, sel: V.sel, hsel: V.hsel } }
   function inbox () { return !!((V.view === 'queue' && V.sel) || (V.view === 'hist' && V.hsel)) }
 
-  // 列表与收件箱之间换版面走 View Transitions：状态条与选中那一条在两种版面里是
-  // 同一个东西。系统设了减少动效就直接换。
   var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches
-  // 把 patch 写进 V 再重画；how 是这一步怎么记进历史（pushState / replaceState / 不记）。
-  // **历史当场写，不等过渡**：过渡的回调是异步的，放在里面写的话，点开之后马上按
-  // 返回，退掉的是这一格之前的那一格。
   function morph (patch, how) {
     var was = inbox()
     var old = {}
@@ -561,14 +449,10 @@
       render()
       if (inbox() && (patch.sel || patch.hsel)) $('detail').scrollTop = 0
     }
-    // 只有版面真的换了才过渡，同一版面里换条就地重画。
     if (was !== will && !calm && document.startViewTransition) document.startViewTransition(go)
     else go()
   }
 
-  /* 改了没保存就切到另一套：这是全台唯一会把另一份正文灌进填表页的入口。判据与
-     feed() 那道早退逐字对偶：要灌的正文与填表页里现装的那一份不同，才会真的覆盖。
-     去列表、去资料页、去记录都不重灌，改的字原样留在那一页上。 */
   function mayLeave (sel) {
     if (!sel || sel.charAt(0) !== 'b' || !formDirty()) return true
     var it = lookup(sel)
@@ -582,20 +466,16 @@
   function openHist (id) {
     morph({ hsel: id }, history.state && history.state.hsel ? 'replaceState' : 'pushState')
   }
-  // 回列表。**走 history.back()**：直接画列表会把详情那一格留在历史里，人再按一次
-  // 返回又弹回那条已经处理完的记录。
   function toList (msg) {
     if (msg) pendTip = msg
     if (history.state && (history.state.sel || history.state.hsel)) return history.back()
     morph({ sel: null, hsel: null }, 'replaceState')
   }
   function tab (v) {
-    // 编辑者名单每次进这一屏都重取：别的超级管理员可能刚改过。
     if (v === 'eds') edsCache = null
     morph({ view: v, sel: null, hsel: null }, 'replaceState')
   }
 
-  // ── 画 ─────────────────────────────────────────────────────────────
   function render () {
     Array.prototype.forEach.call(document.querySelectorAll('[data-view]'), function (n) {
       if (n.dataset.view === V.view) n.setAttribute('aria-current', 'true')
@@ -631,7 +511,6 @@
     box.addEventListener('compositionend', function () { ime = false; apply() })
     return box
   }
-  // 重画之后把光标放回原处，不一律推到末尾：在中间插字时推到末尾，下一个字就打到别处去了。
   function refocus (root) {
     if (!typing) return
     var box = root.querySelector('input[type="search"]')
@@ -658,7 +537,6 @@
       }))
   }
 
-  // ── 审核：列表版面 ─────────────────────────────────────────────────
   function flow (all, pages) {
     var out = []
     STAGES.forEach(function (s, i) {
@@ -707,8 +585,6 @@
             onclick: function () { V.hideAegis = !V.hideAegis; render() } }, '隐藏 Aegis')
         : null,
       searchBox('q', '搜索名称、推荐人、核心或页面', render))
-    // 废稿逐条点不现实，给一枚一次清干净的。**只删已驳回的**——去重从不查那一档。
-    // **只给超级管理员**：一次抹掉几十条，手滑的代价与逐条不是一个量级。
     var junk = all.filter(function (b) { return b.state === 'no' && !(b.sub && b.sub.drop) }).length
     if (V.status === 'no' && junk && S.me.lv >= 4) {
       var wipe = btn('清空全部驳回（' + junk + '）', 'quiet', { title: '删除后不可恢复' })
@@ -723,7 +599,6 @@
       bar.appendChild(h('span', { class: 'end x-acts' }, cut(), wipe))
     }
     put(box, [flow(all, pages), bar])
-    // 后端几条查询触到上限就静默截断，它报一位，这里显形。
     if (S.more) box.appendChild(h('p', { class: 'more', text: '已达单次读取上限，部分记录未列出。' }))
 
     if (bs.length) {
@@ -782,10 +657,8 @@
     refocus(box)
   }
 
-  /* 列表上「冲突」那一列要拿 judge 跑一遍才数得全：同一格多份前端看得出来，底稿
-     被人先改掉了只有云函数拿当前正文跑 locate 才知道。每页取一次，load() 清空重来。 */
   var judging = {}
-  var judgeErr = {}         // 资料页 → 取 judge 失败的原因，load() 时清空
+  var judgeErr = {}
   function judgeAll (ps) {
     var want = ps.filter(function (p) { return !PEND[p.doc] && !judging[p.doc] && !judgeErr[p.doc] })
     if (!want.length) return
@@ -799,16 +672,13 @@
     })
   }
 
-  // ── 审核：收件箱版面 ───────────────────────────────────────────────
   function queueInbox () {
     var it = lookup(V.sel)
     if (!it) {
-      // 那一条已经不在了（审完、被删、或链接过期）：回列表，不报错。
       V.sel = null
       history.replaceState(stateOf(), '', urlOf())
       return render()
     }
-    // 详情先画：资料页那一格取待审时记下 judging，队列那一栏的冲突数就不再另发一次。
     if (it.b) buildDetail(it.b)
     else pageDetail(it.p)
     drawQueue()
@@ -868,8 +738,6 @@
     if (on && on.scrollIntoViewIfNeeded) on.scrollIntoViewIfNeeded(false)
   }
 
-  // 详情的页头：左边是这一条是什么，右边是动作与回执。**动作不留在填表页底下**：
-  // 页头吸顶，滚到哪儿按钮都在手边，回执也报在看得见的地方。
   function detailHead (left, ops) {
     var head = $('stage-head')
     head.textContent = ''
@@ -878,7 +746,6 @@
     return head.querySelector('.ops')
   }
 
-  // ── 配装详情 ───────────────────────────────────────────────────────
   function buildDetail (b) {
     var ready = hasBody(b)
     var md = ready ? mdOf(b) : ''
@@ -920,35 +787,25 @@
       })
       return
     }
-    // 载进来的是**可以改的填表页**，不是一张只读的图。装备写错、描述要润色，
-    // 审的人改完再通过比打回去让人重投快得多。**不替他按预览**——预览态下
-    // #sheet.preview 把输入框与格子全设成 pointer-events: none，整页点不动；
-    // 那一页右下角自己带着「预览配装」，想看成品点它即可。
     feed(md, function (err) { tip(ops, '载入失败：' + err.message, 1) })
     foot.appendChild(h('details', null, h('summary', { text: '原文' }), h('pre', { text: md })))
   }
 
-  // 改后的那一份从填表页现读；读不出来（脚本没载好）就退回原文，不交空的。
   function current (b) {
     var base = mdOf(b)
     var md = formOf(kindOf(b))
     return md === null ? base : md
   }
 
-  /* 动作按这一套所在的档给。通过与驳回都退得回待审：两档的状态都只活在库里，
-     源稿要等 sync.py 拉下来才落盘；上线之后要撤只有「申请移除」，后端也照这条挡。 */
   function buildActs (b, s, loading) {
     var out = []
     var shot = shotBtn(function () { return kindOf(b) })
     if (S.me.lv < 2) {
-      /* lv 1 照样载得进可编辑的填表页，而投稿按钮又被 feed() 摘掉了——不说这一句，
-         人在表里改半天，找不到任何按钮，也不知道为什么。 */
       if (loading) shot.disabled = true
       return [shot, h('span', { class: 'x-dim', style: 'font-size:12px', text: '只读：保存、通过与驳回需要审核员级别。' })]
     }
     var busy = function (on) { out.forEach(function (x) { if (x.tagName === 'BUTTON') x.disabled = on }) }
     var fail = function (what) { return function (e) { busy(false); tip(opsOf(), what + '失败：' + say(e), 1) } }
-    // 删除申请不该改正文——它要的是「删不删」，改了也落不到任何地方。
     if (b.sub && b.sub.drop) {
       if (b.state !== 'wait') return out
       var dmark = function (ok) {
@@ -956,8 +813,6 @@
         var order = queueIds()
         call('smark', { id: s._id, ok: ok }).then(load).then(function () { advance('b:' + idOf(b), order) }, fail('操作'))
       }
-      // **批准移除不挂实底绿**：绿是「通过」那一档的词汇，而这一枚是把页面从站上
-      // 真删掉，全台最不可逆的一个动作。它归不可逆那一档，靠发丝线推到右端。
       out.push(btn('驳回申请', '', { onclick: function () { dmark(-1) } }), cut(),
         btn('批准移除', '', { onclick: function () { if (window.confirm('批准移除《' + titleOf(b) + '》？下次站点更新时下线。')) dmark(1) } }))
       return out
@@ -981,12 +836,8 @@
     keep.onclick = function () {
       busy(true)
       var md = current(b)
-      // 已上线的写回库里那份源稿，待审的写回投稿记录——两条路的落点不同，
-      // 但对填表页来说都只是「存一版」。
       var act = b.state === 'live' ? 'bsave' : 'ssave'
       var payload = { id: b.state === 'live' ? b.id : s._id, md: md }
-      /* **两件事分开报**：存失败要让人再存一遍，存下了只是没刷新则不必——混成
-         一句「保存失败」会让人把已经进库的那一份再存一次。 */
       Promise.resolve().then(function () {
         if (b.state === 'live') {
           var c = cachedBody(b)
@@ -1001,8 +852,6 @@
         var key = bodyKey(b)
         var seed = key && saved && saved.hash ? { key: key, md: md, hash: saved.hash } : null
         return load(seed).then(function () {
-          /* **基线要对。**不对的话，接下来那次重画拿着新正文再走一遍 feed()，它既与
-             fed 不等、又算脏，会弹一个莫名其妙的确认。 */
           formSynced(md)
           render()
           tip(opsOf(), b.state === 'live' ? '已保存，下次站点更新时上线' : '已保存')
@@ -1016,7 +865,6 @@
         var body = { id: s._id, ok: ok }
         if (ok === 1) {
           body.md = current(b)
-          // 更新已上线那一套时后端沿用原来的 slug，这里给的会被忽略
           body.season = VOCAB.season
           body.slug = defaultSlug(body.md)
         }
@@ -1025,12 +873,10 @@
           if (h) body.baseHash = h
           return call('smark', body)
         }).then(load).then(function () {
-          // 这一条改过的字已经随通过带走、或随驳回作废，切走不必再问「改了没保存」。
           formBase = null
           advance('b:' + idOf(b), order)
         }, function (e) {
           busy(false)
-          // 八位 36 进制撞上的概率约两万八千亿分之一，真撞了换一个再来
           if (e.message === 'slug 重了' && !retry) return mark(ok, 1)
           tip(opsOf(), '操作失败：' + say(e), 1)
         })
@@ -1038,7 +884,6 @@
       out.push(btn('驳回', '', { onclick: function () { mark(-1) } }),
         btn('通过并继续', 'go', { title: '通过后打开队列中的下一条', onclick: function () { mark(1) } }))
     }
-    // 通过与驳回都退得回待审：只把这条记录退回待审，再点一次就回去了，所以不问一声。
     if (b.state === 'pass' || b.state === 'no') {
       out.push(btn(b.state === 'pass' ? '退回待审' : '撤回驳回', '', { onclick: function () {
         busy(true)
@@ -1048,8 +893,6 @@
         }, fail('撤回'))
       } }))
     }
-    // 删一套已上线的配装不可逆——站上少一页、点赞数也跟着没了。**走审核，不当场删**：
-    // 落成一条待审记录，与投稿走同一条队列。
     if (b.state === 'live') {
       out.push(cut(), btn('申请移除', '', { onclick: function () {
         if (!window.confirm('申请移除《' + titleOf(b) + '》？审核通过后，下次站点更新时下线。')) return
@@ -1070,18 +913,12 @@
   }
   function opsOf () { return $('stage-head').querySelector('.ops') || $('stage-head') }
 
-  /* 审完一条直接摊开队列里的下一条，不退回列表：连着过稿时每一条都要「回列表 →
-     找下一行 → 点开」三步。order 是审之前队列的次序，下一条只认此刻仍在队列里的；
-     一条都没有才回列表。 */
   function advance (sel, order) {
     var next = nextWait(order, sel, queueIds())
     if (!next) return toList(V.status === 'wait' ? '待审已全部处理' : '')
     morph({ sel: next }, 'replaceState')
   }
 
-  /* 截图：把 iframe 里那一套配装渲染成图，弹在**父窗口**。出图归 iframe
-     （starsideForm.shot()，那边才有配装的 DOM 与样式），弹图归这边。
-     待审稿在站上还没有详情页，这是审核员之间传图讨论的入口。 */
   var shotTurn = 0
   function shotBtn (kindOf) {
     var b = btn('截图', 'quiet')
@@ -1116,9 +953,8 @@
     return b
   }
 
-  // ── 资料页改动 ─────────────────────────────────────────────────────
   var reviewBusy = false
-  var pageTurn = 0          // 防串台：取回来时已经换到别的条目就丢掉
+  var pageTurn = 0
 
   function pageDetail (p) {
     $('detail').style.removeProperty('--dw')
@@ -1136,8 +972,6 @@
     pane.appendChild(h('div', { style: 'display:grid;gap:10px' },
       h('i', { class: 'sk', style: 'height:14px;width:280px' }), h('i', { class: 'sk', style: 'height:90px' }), h('i', { class: 'sk', style: 'height:90px' })))
     var turn = ++pageTurn
-    // judge 让后端顺带判一次每条还定不定位得到（乙类冲突），并按当前正文带回那一行。
-    // 取的时候记在 judging 里：队列那一栏的冲突数读同一份，不再为这一页另发一次。
     judging[p.doc] = 1
     return call('pend', { doc: p.doc, judge: 1 }).then(function (r) {
       delete judging[p.doc]
@@ -1192,13 +1026,11 @@
             rowView(e),
             h('div', { class: 'x-acts' },
               btn(many ? '采用此版' : '通过', 'go sm', { disabled: e.stale, onclick: function () {
-                // 挑一份通过与驳回其余候选同批提交；陈旧提案原样保留，不按旧坐标猜新底稿。
                 mark(p, [[e._id, 1]].concat(g.list.filter(function (x) { return x._id !== e._id })
                   .map(function (x) { return [x._id, -1] })))
               } }),
               btn('驳回', 'sm', { onclick: function () { mark(p, [[e._id, -1]]) } })))
         }),
-        // 底稿动过了：多给一个「什么都不改」的选项，选它就是把这几份一并驳回。
         stale ? h('div', { class: 'x-stale' },
           h('span', { text: '原文已变更：提交之后，这一格已被其他改动修改，此改动不能通过。请在资料页按最新内容重新提交。' }),
           btn('保持现状', 'sm', { title: '驳回这一格的全部改动', onclick: function () {
@@ -1207,7 +1039,6 @@
     })
   }
 
-  // 一发就是一个原子批次。整批确认成功才改本地状态；结果不明只刷新，绝不重发。
   function mark (p, jobs) {
     if (reviewBusy) return Promise.resolve()
     reviewBusy = true
@@ -1241,9 +1072,6 @@
         badges()
         after('本批已生效')
       }, function (e) {
-        /* 认得出的码才敢说「本批未生效」——说不出所以然的那些，请求可能已经落地了，
-           只能说「结果未确认」再刷一次队列。**认哪些码由 MSG 一处答**。
-           conflict 单挑出来：这一档在批量里要说的是「重新审核」，与逐条那句不同。 */
         var msg = e.message === 'conflict'
           ? '本次操作未生效：有改动在本页打开后已被他人修改，这一批改动均未保存。请重新审核。'
           : SH().MSG[e.message]
@@ -1263,18 +1091,6 @@
       })
   }
 
-  // ── 填表页那一格：两条编辑路共用的三件 ─────────────────────────────
-  /* 编辑台的 #stage 与配装详情页的遮罩（admin/edit.js）载的是同一对填表页，
-     规矩也是同一套。**写在这里、由 api 导出去**，不在 edit.js 里抄第二份。 */
-
-  // ── 填表页常驻那一格 ───────────────────────────────────────────────
-  /* 单套与合集各有一页填表页，**各留一个 iframe、切换时收起另一个**：改 src
-     就是整页重载，而那正是这个函数存在的理由。
-
-     载进来之后把它当成右栏的一部分：站头与页脚收掉，高度随内容走、不出第二条滚动条。
-     版心照填表页自己的（单套 1060、合集 1356），右栏更宽时两侧留白居中，页头与它
-     共用同一根左缘；右栏窄过填表页的最小宽度（单套 1104、合集 1400）时整格横向滚，
-     不压扁填表页。 */
   var FORM_MIN = { one: 1104, set: 1400 }
   var FORM_WRAP = { one: 1060, set: 1356 }
   function stageFrame (kind) {
@@ -1305,16 +1121,12 @@
     fit()
   }
 
-  // #stage 那一格里现在是什么样。还没建过、或者还没载完就返回 null。
   function formOf (kind) {
     var fr = $('stage').querySelector('iframe.prev[data-kind="' + kind + '"]')
     if (!fr || !fr.dataset.ready) return null
     return readForm(fr.contentWindow)
   }
 
-  /* 填表页那一格现在装着谁：fed 是灌进去的那一份，base 是刚灌完时读回来的样子。
-     **脏判据比的是 base 不是 fed**：load() 会把旧键归一化，拿灌进去那份比，
-     会在没人动过的稿子上误报，每换一条都弹一次确认。 */
   var formFed = null
   var formBase = null
 
@@ -1324,17 +1136,11 @@
     return now !== null && now !== formBase
   }
 
-  // 保存成功之后重新对一次基线。**不对的话**：接下来那次重画拿着新正文再走一遍
-  // feed()，它既与 fed 不等、又算脏，会弹一个莫名其妙的确认。
   function formSynced (md) {
     formFed = md
     formBase = formOf(slotOf(md))
   }
 
-  // 把一份源稿灌进那一页。第一次要等它自己载完，之后直接调。
-  // **同一份就原地不动**：load() 会把 iframe 里滚到哪儿、光标在哪一格全部重置，
-  // 而保存成功、换筛选、换标签都会再走一遍这里。判据是「灌进去的那一份没变」，
-  // 不是「填表页里没变」——人正改着的那些字要留住。
   var feedToken = 0
   function feed (md, onerr) {
     var kind = slotOf(md)
@@ -1363,9 +1169,6 @@
     }
   }
 
-  // ── 记录 ───────────────────────────────────────────────────────────
-  // 记录答的是「最近发生了什么」，主轴因此是时间，按结案的那一刻排（emark 结案时
-  // 把 at 改写成结案时间）。同样是列表，点一条变成收件箱。
   function closed () {
     return S.edits.filter(function (e) { return e.ok === 1 || e.ok === -1 })
       .sort(function (a, b) { return (a.at || '') < (b.at || '') ? 1 : -1 })
@@ -1529,8 +1332,6 @@
     refocus(q)
   }
 
-  // 一处改动的记录里 before/after 都还在，结案也不清空——历史就是它本身，不必再问。
-  // 早先那批整篇快照结案时只留下一段增删字符串，仍要去 hist 取。
   function histBody (e) {
     if (e.after !== undefined) return Promise.resolve(rowView(e))
     return call('hist', { id: e._id }).then(function (r) {
@@ -1546,10 +1347,7 @@
   var LATIN = { 猎人: 'hunter', 泰坦: 'titan', 术士: 'warlock' }
   var RAND = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
-  // 「八位随机串-职业」。八位 36 进制约 2.8 万亿种，重名几乎不会发生；
-  // 真重了后端当场拒——slug 即文件名，重了会把上一份源稿盖掉。
   function defaultSlug (md) {
-    // 职业那一行写成「猎人#主键」：主键跟在 # 后面，slug 只要职业名；合集统一写 set。
     var m = /^职业：\s*([^#\s]+)/m.exec(md)
     var tail = B().isSet(md) ? 'set' : ((m && LATIN[m[1]]) || 'build')
     var head = ''
@@ -1557,7 +1355,6 @@
     return head + '-' + tail
   }
 
-  // ── 编辑者 ─────────────────────────────────────────────────────────
   var LV_CAN = {
     1: '在资料页提交改动，查看待审内容与审核记录，申请移除已上线的配装。',
     2: '另可保存、通过或驳回配装投稿与资料页改动，删除单条驳回稿。',
@@ -1566,8 +1363,6 @@
   }
   function edSay (e) { return SH().MSG[e.message] || e.message }
 
-  /* 每人做过什么，从已经拉进来的改动与投稿里现数，不另发请求。提交按 uid 认（改名
-     不影响）；审核只记了名字，按当前名字认，改名之前审过的不计入。 */
   function activity (u) {
     var sub = 0
     var rev = 0
@@ -1640,8 +1435,6 @@
         var name = input.value.trim()
         if (!name || name === u.name) { renaming = ''; return edsView() }
         renaming = ''
-        // 改名与加人是同一个动作，级别原样带回去——那个动作一次写整条，不带 lv
-        // 会被当成「改成 undefined」挡下来。
         setEd(row, { op: 'set', uid: u._id, name: name, lv: lv }, '已改名为「' + name + '」')
       }
       input.onkeydown = function (ev) {
@@ -1708,12 +1501,10 @@
     return form
   }
 
-  // ── 装载 ───────────────────────────────────────────────────────────
   function applyBoot (r, seed) {
     S.docs = r.docs || []
     S.edits = (r.edits || []).map(function (e) { e.ok = Number(e.ok); return e })
     S.subs = r.subs || []
-    // 后端那几条查询没有 orderBy，触到 limit 就静默截断。它报一位，这里显形。
     S.more = !!r.more
     S.histLoaded = false
     S.histMore = false
@@ -1732,13 +1523,11 @@
     })
   }
 
-  // 顶栏「审核」旁那个数：待审的配装与有待审改动的资料页，与状态条上「待审」那一档同数。
   function badges () {
     var n = stageCount('wait', builds(), pendPages())
     $('n-wait').textContent = n ? String(n) : ''
   }
 
-  // 载入中那一屏：与列表同形的灰块。
   function skeleton () {
     var box = $('views')
     box.hidden = false
@@ -1762,7 +1551,6 @@
       var me = r.me
       S.me = me
       if (!me.lv) {
-        // 登录了但不在名单里：收掉骨架，回到门扉卡片并换成 UID。
         $('top').hidden = true
         $('views').hidden = true
         $('ib').hidden = true
@@ -1788,11 +1576,7 @@
           $('sync-tip').textContent = st.join(' · ')
         }
       }
-      // 编辑者那一屏只给超级管理员：云函数的 LEVEL.eds 是同一个门槛，不靠前端藏。
       document.querySelector('[data-view="eds"]').hidden = me.lv < 4
-      // 链接指的那一条（?b= 配装、?p= 资料页）还在就直接开在它上面，找不到就退回
-      // 列表，不报错——收到链接的人多半只是晚来了一步。**起手那一格必须是列表**：
-      // 上面另压一格详情，退回来才有列表接着。
       var qs = new URLSearchParams(location.search)
       var want = qs.get('b') ? 'b:' + qs.get('b') : qs.get('p') ? 'p:' + qs.get('p') : null
       history.replaceState(stateOf(), '', urlOf())
@@ -1837,7 +1621,6 @@
         return boot()
       }).catch(function (e) {
         t.classList.add('bad')
-        // 认证服务拒了就是账号或密码不对；别的（断网、网关报错）照原话说出来。
         t.textContent = e.denied ? '用户名或密码错误。' : '登录失败：' + e.message
         if (e.denied) Array.prototype.forEach.call(pw.querySelectorAll('.x-in'), function (n) { n.classList.add('bad') })
       }).finally(function () {
@@ -1854,15 +1637,12 @@
   }
 
   function start () {
-    // 这两条只在 /admin/ 审核台上挂。
     window.addEventListener('popstate', function (ev) {
       if (!S.me || !S.me.lv) return
       var st = ev.state || {}
       morph({ view: st.v || 'queue', sel: st.sel || null, hsel: st.hsel || null })
     })
 
-    // 收件箱里的键盘：Esc 回列表，J / K 换上下条。光标在输入框里时不接。
-    // 填表页是 iframe，里面打字的按键到不了这一页，不会误触。
     document.addEventListener('keydown', function (ev) {
       var t = ev.target
       if (!inbox() || ev.metaKey || ev.ctrlKey || ev.altKey) return
@@ -1920,11 +1700,7 @@
       if (b) tab(b.dataset.view)
     }
     gate()
-    // 有令牌就直接进，登录真的失效（forbidden）才落回登录页。**认证失败要把那个类摘掉**，
-    // 否则登录页被 CSS 藏着，人看到的是一片空白。断网或后端报别的错时令牌留着，把原因
-    // 摆出来：清掉令牌只会让人为一次网络抖动重新输密码。
     if (tok()) {
-      // 有本地令牌时先亮出顶栏与骨架，消除等 boot 返回前的整屏空白。
       $('top').hidden = false
       skeleton()
       boot().catch(function (e) {
@@ -1950,23 +1726,12 @@
     }
   }
 
-  // 纯函数单独导出：块拆分、着色与闸门不碰 DOM，离线断言直接拿这一份跑，
-  // 不复制副本。页面不在时（Node 里）只导出、不接线。
-  // builds 是给离线断言的：两张表并成清单那一步。
-  // when 也是给离线断言的：库里存 UTC，显示要换成北京时间。refresh 同理：什么时候算登录
-  // 失效、并发时换几次令牌，由它一处决定。nextWait 与 changed 也是：审完摊开哪一条、
-  // 对照加亮哪一段。
-  //
-  // 下面这组是给离线断言的；与 edit.js 共用的八个函数已抽去 admin/shared.js，
-  // 并继续通过 starsideShared 导出。
   var api = { lint: lint,
               builds: builds, when: when, refresh: refresh, start: start,
               nextWait: nextWait, changed: changed, tokenExpired: tokenExpired }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   if (typeof document !== 'undefined') {
     window.starsideAdmin = api
-    // 守卫查登录表单：它是这一页必然存在的东西。查一个只在外壳上的 id 会在改
-    // 外壳时静默失效——所有监听一个都绑不上，按钮按下去毫无反应。
     if ($('f-pw')) start()
   }
 })()

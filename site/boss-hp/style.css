@@ -1,34 +1,16 @@
-/* 首领生命值组件：突袭与地牢的首领表。
-   通用主题、字体与配色 token 在 /assets/site.css。
-   这一页由 tools/convert-doc.py 从 references/docs/boss-hp.md 生成，
-   改文案改 markdown，改结构改生成器的 render()，别手改 index.html。 */
-
 :root { --accent: var(--c-enemy); }
 
-/* 宽表复用 1060px 那一档，不为它另定一个数（design.md 四节）：表格自己按内容
-   定宽再居中，版心只是上限。版心固定，不做窄屏适配（design.md 五节）。
-   骨架在 assets/site.css。 */
-
-/* 这一页的正文是表格的读表说明，退一档读作限定语。
-   只给没有 class 的段：整段只有一个 {标记|…} 时 class 落在 <p> 本身，这条会压过
-   单类的 .note，整段批注就退回说明色。 */
 .block p:not([class]) {
   color: var(--bone-dim);
   font-size: 14px;
 }
 
-/* ── 这一页的语义配色 ──
-   两类机制方向相反，颜色也必须相反，扫读时不能靠读完句子才判断利害：
-     易伤 amp  → --c-void   虚空紫，读作「掉血更快」；这一页没有元素语义
-     减伤 res  → --c-buff   增益那一族，与站内的增益同色
-   buff 名不属于任何元素，同走 --c-buff，与护甲套装页一致。 */
 .amp { color: var(--c-void); }
 .res { color: var(--c-buff); }
 .buff { color: var(--c-buff); }
 
 .amp, .res, .buff { font-weight: 500; }
 
-/* ── 首领表 ── */
 .gen thead th {
   padding-top: 11px;
   padding-bottom: 11px;
@@ -36,7 +18,6 @@
   white-space: nowrap;
 }
 
-/* 移除列间竖线：横着读一个首领，合并块之间靠底色阶与横线分组 */
 .gen th,
 .gen td { border-left: 0; }
 
@@ -46,13 +27,6 @@
   padding-bottom: 12px;
 }
 
-/* ── 两张表的列宽写死 ──
-   突袭与地牢同一种列形，按内容定宽时各量各的（实测首领名一列差 59px、注解差
-   50px），从突袭滚到地牢要重新找列。写死之后两表逐列对齐，注解列吃掉余量。
-   前七列都带 nowrap，宽度取各自最长那条的实测值：副本名「战争领主的废墟」、
-   首领名「阿特拉克斯-1·堕落者 EXO」、生命值八位数、两列 DPS 由列名定宽。
-   列宽与下面按列序定的格式都只给这两张八列表（`:has(thead th:nth-child(8))`）：
-   卡鲁斯层数表是六列，按列序套上去会把「累计总加成」排成生命值的样子。 */
 .gen { table-layout: fixed; }
 
 .gen:has(thead th:nth-child(8)) thead th:nth-child(1) { width: 134px; }
@@ -63,19 +37,9 @@
 .gen:has(thead th:nth-child(8)) thead th:nth-child(6),
 .gen:has(thead th:nth-child(8)) thead th:nth-child(7) { width: 96px; }
 
-/* 表头跟着本列的数据走，不各行其是：列名悬在数据上方偏一侧会让人先找一遍对应关系 */
 .gen:has(thead th:nth-child(8)) thead th:nth-child(3),
 .gen:has(thead th:nth-child(8)) thead th:nth-child(8) { text-align: left; }
 
-/* ── 副本名与首领名居中，生命值与注解左对齐 ──
-   副本名、首领名是短标识，居中读作一枚枚标签，纵向也齐。
-   生命值左对齐：位数不齐（5–8 位）时居中会让每个数字的起点错开，
-   扫一列比大小得逐个重新定位；左对齐把所有数字的高位钉在同一条竖线上，
-   位数差本身就成了量级差的提示。
-   「注解」是长短不齐的说明句，居中会让左缘参差、每行都要重新找起点。 */
-
-/* 副本名：这一组的身份。rowspan 合并后纵向居中，一眼圈出该副本占几行。
-   左右居中由 assets/site.css 的 .gen tbody th[scope="row"] 给，这里不重述。 */
 .gen tbody th {
   color: var(--bone);
   font-family: var(--font-cn);
@@ -85,7 +49,6 @@
   white-space: nowrap;
 }
 
-/* 首领名 */
 .gen:has(thead th:nth-child(8)) tbody td:first-of-type {
   color: var(--bone);
   font-family: var(--font-body);
@@ -93,8 +56,6 @@
   white-space: nowrap;
 }
 
-/* 生命值：这一页的主数值。tabular-nums 让位数纵向对齐，
-   放大一档，扫读时先落到它上面。颜色由下面的色阶给，这里不定 color。 */
 .gen:has(thead th:nth-child(8)) tbody td:nth-of-type(2) {
   font-family: var(--font-body);
   font-size: 14px;
@@ -105,8 +66,6 @@
   white-space: nowrap;
 }
 
-/* ── 距离 ──
-   短标识，与首领名同一读法：居中、不折行。降一档字号读作附注，不与生命值抢注意。 */
 .gen:has(thead th:nth-child(8)) tbody td:nth-of-type(3) {
   color: var(--bone);
   font-family: var(--font-body);
@@ -115,14 +74,6 @@
   white-space: nowrap;
 }
 
-/* ── 时间与两列 DPS ──
-   数字样式跟生命值那一列一致：tabular-nums + 600，同一种数在页面上
-   只有一种字面。区别交给颜色：生命值有色阶，这三列走正文骨白。
-   **这几列不能落在 tbody 继承的 --bone-dim 上**：那一档是给注解那种说明句用的，
-   数值挤在一起时读起来发灰，与旁边的色阶列差得太远。抬到 --bone 与首领名同档，
-   仍低于色阶列一档，主次不乱。
-   居中而不右对齐：列名短、值最多六位，居中后与表头对齐，也与距离那一列的读法
-   一致。生命值那一列仍左对齐，位数差在那里是量级差。 */
 .gen:has(thead th:nth-child(8)) tbody td:nth-of-type(4),
 .gen:has(thead th:nth-child(8)) tbody td:nth-of-type(5),
 .gen:has(thead th:nth-child(8)) tbody td:nth-of-type(6) {
@@ -136,15 +87,8 @@
   white-space: nowrap;
 }
 
-/* 占位词那一格居中：生命值列左对齐的是长数字，占位词跟着左对齐会贴到上一列的
-   分隔线上，还会被当成一个数值参与比较。共用的压暗与字族在 assets/site.css。 */
 .gen tbody td.na { text-align: center; }
 
-/* 注解：说明句。宽度由上面那组写死的列宽剩下的余量给，这一格不再自己定宽：
-   table-layout: fixed 之下格子上的 max-width 是空转的。
-   **默认色靠 tbody 继承下来，不写在这一格上**，理由见 assets/site.css 的 .gen tbody。
-   余量约 210px：21 条非空说明的中位长度只有 15 字，一行装得下；那条 86 字的分层
-   加成会折成几行，读起来比一条横贯整表的长行更好扫。 */
 .gen tbody td:last-child {
   font-family: var(--font-body);
   font-size: 13px;
@@ -152,14 +96,9 @@
   text-align: left;
 }
 
-/* ── 卡鲁斯大帝的层数加成 ──
-   六列：层数与四列数值，末列档位说明。数值同八列表的数字列一样走
-   tabular-nums，居中；档位说明是一句话，左对齐。
-   这张表是一条注解的展开，不是这一页的主表，所以偏离 design.md 四节「表格走满
-   版心」：宽度随内容、字号与行距降一档，不与上下两张首领表争注意。 */
 .gen:not(:has(thead th:nth-child(7))) {
   width: auto;
-  margin-left: 0;                 /* 与分节标签、正文同一条左缘，不居中 */
+  margin-left: 0;
   table-layout: auto;
 }
 

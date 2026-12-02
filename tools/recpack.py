@@ -22,7 +22,6 @@ import render as layout
 import rows
 import shell
 
-# 全量 20 个 convert-doc.py::NEW 页面启用 RecPack。
 RECPACK_PAGES = frozenset(
     {
         "weapon-perks",
@@ -115,7 +114,6 @@ class PackBuilder:
         if not os.path.exists(abs_path):
             return None
         rel_from_page = os.path.relpath(abs_path, self.outdir).replace(os.sep, "/")
-        # 复用 markup.Icons 的内容 md5 复核与尺寸读取
         self._icon_checker.html(rel_from_page)
         w, h = self._icon_checker.size[rel_from_page]
         idx = len(self.icons)
@@ -1381,9 +1379,6 @@ def write_pack(slug: str, gz_bytes: bytes) -> str:
     return path
 
 
-# ── 下游读取辅助（build-search.py / build-home.py / vocab.py / check_terms.py） ──
-
-
 def _strip_img_tokens(md: str) -> str:
     return _IMG_TOKEN_RE.sub("", md) if "![i:" in md else md
 
@@ -1969,10 +1964,8 @@ def iter_search_rows(
             articles.extend(grp.get("items") or ())
         if not articles:
             continue
-        # 1. 主条目 (<article class="...rec...">)
         for it in articles:
             yield sid, stitle, item_display_name(it), item_plain_text(it, pack)
-        # 2. 子行 (<div class="r-sub-row" data-name="...">)
         for it in articles:
             for sub in it.get("subs") or ():
                 if sub.get("dn"):

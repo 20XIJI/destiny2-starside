@@ -16,12 +16,9 @@ import re
 import markup
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# 站点根：上线的页面与资源全在这一层，源稿、工具、数据与云函数留在仓库根。
-# 页面清单、站内链接、索引里的图标路径都相对它。
 SITE = os.path.join(ROOT, "site")
 
 HOME = "index.html"
-# 两个专属生成器各出一页，其余的从源稿现扫——新增一篇资料就不必记得回来改这张表了。
 FIXED = [
     HOME,
     "armor-sets/index.html",
@@ -29,10 +26,6 @@ FIXED = [
     "weapons/index.html",
     "eververse/index.html",
 ]
-# 源稿分两处，判据是这一页的行写不写主键：`keys/` 是主键骨架，行的内容在 data/ 的
-# 记录上，源稿只写主键、顺序与分节；`docs/` 是散文与表，内容就在源稿里。两处同构
-# ——一篇 .md 一个页面，库里的 `_id` 就是它在 `references/` 下的相对路径去掉 `.md`，
-# 所以清单、闸门与词表都走下面这两个函数，不各自拼路径。
 DOC_DIR = os.path.join(ROOT, "references", "docs")
 KEY_DIR = os.path.join(ROOT, "references", "keys")
 BUILD_DIR = os.path.join(ROOT, "references", "builds")
@@ -47,9 +40,6 @@ def src_dirs():
     )
 
 
-# 当前赛季。配装按赛季目录存档，**只有这一季进页面清单**——旧赛季照常生成（外壳
-# 因此不与全站分叉），但索引页、全站搜索与外壳闸门都不收，站内点不到；手里已有
-# 链接的人仍打得开。换季改这一个字符串。
 SEASON = "s29"
 
 
@@ -100,9 +90,6 @@ def pages():
             md = f.read()
         where = re.search(r"^路径：(.*)$", md, re.M)
         out.append("%s/index.html" % (where.group(1).strip() if where else slug))
-    # 合集索引页只在真有合集时才出，也只在那时进清单——一个都没有时出一张空
-    # 索引不如不出，而清单里挂一个不存在的页面会让外壳闸门当场报错。判据与
-    # convert-build.py 的 main() 同一条。配装详情收拢为统一单壳 builds/view/index.html。
     has_set = False
     for season in sorted(os.listdir(BUILD_DIR)):
         if not season.startswith(SEASON + "-"):
@@ -131,8 +118,6 @@ COMPENDIUM_URL = (
     "1WaxvbLx7UoSZaBqdFr1u32F2uWVLo-CJunJB4nlGUE4"
 )
 
-# 数据源那一段：出处 + 二次加工声明。**声明只有这一处定义**——同一个数据源在
-# 不同页面换着说法写，读者会以为是不同来源。各页只给出处，句子由这里拼。
 SOURCE_TAIL = "。本站统一了简体中文译名、术语着色与版式。"
 
 
@@ -170,31 +155,19 @@ ICP = (
     'target="_blank" rel="noreferrer">鲁公网安备37010202700801号</a></p>'
 )
 
-# 站内导航预取：悬停即取，页面本身十几 KB，切换基本无感。不支持的浏览器忽略。
 SPEC = (
     '<script type="speculationrules">'
     '{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}'
     "</script>"
 )
 
-# 站点唯一的后端：functions/api/，HTTP 访问服务。访问计数、点赞、配装投稿都走它。
 API = "https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api"
 
-# 访问计数：**同一个浏览器每天只算一次**，记的因此是访客数不是页面加载数。
-# 计费按数据库调用次数算，而这一路是写、挡不进缓存，唯一能压的就是发的次数：
-# 一天一次，调用数与访客数持平，翻多少页都不再涨。窗口写在 localStorage 的一个
-# 定长键上（svd 存天），不一天一个键，那样一年攒 365 个。localStorage 不可用时
-# 去不了重，那台机器每次加载都算一次。
-# 落在计数窗口外、页面又没有 <span id="sv"> 时一个请求都不发。
-# 页面级热度看托管控制台的 URL 排行，不自己存。
 HIT = (
     "<script>(function(){"
     "var d=new Date(Date.now()+288e5).toISOString().slice(0,10);"
     'var o=document.getElementById("sv"),f=1;'
     'try{f=localStorage.getItem("svd")===d?0:1;if(f)localStorage.setItem("svd",d)}catch(_){}'
-    # 首页那句数字十分钟内直接用上一次取到的：不加这一层，刷十次首页就是十次冷启动。
-    # svt 存「取到时刻|文本」，按自己的时刻作废。不能借 svd 判当天：svd 由当天先开
-    # 的那一页写，svt 只有首页写，先开别的页再进首页，读到的是几天前那一句。
     "if(!f){if(!o)return;"
     'try{var c=localStorage.getItem("svt")||"",i=c.indexOf("|"),a=Date.now()-c.slice(0,i);'
     "if(i>0&&a>=0&&a<6e5){o.textContent=c.slice(i+1);return}}catch(_){}}"
@@ -208,18 +181,6 @@ HIT = (
 )
 
 
-# 就地编辑的引子：**有令牌、且这一页反查得回源稿，才把编辑台那份脚本拉进来**。
-# 与 HIT 分成两段——那个 IIFE 里有 early return，接在它后面会被跳过。
-# 相对前缀从 site.css 那个 <link> 上现取：每页都有它（check_shell 钉着），而页面
-# 深浅不一，写死 ../ 会在 elements/arc/ 这种两层的页面上指错；站内绝对路径又会在
-# file:// 下指到磁盘根目录。
-#
-# **判据要连 main[data-src] 一起看。**只看令牌的话，填表页、索引页与首页也会各下
-# 一份 edit.js，而它们没有 data-src，edit.js 进去第一件事就是 return。编辑台把填表页
-# 当 iframe 载进来，那 20 KB 因此每换一条配装白下一次。
-#
-# 戴 data-src 的是资料页与配装详情页两支，各走一条路，由 <main> 上的 data-kind 分：
-# 资料页逐格改（有 data-b 可反查源稿），配装页整篇替换（没有 data-b，走填表页）。
 EDIT = (
     '<script>try{if(localStorage.sa_at&&document.querySelector("main[data-src]")){'
     "var l=document.querySelector('link[href$=\"assets/site.css\"]');"
@@ -228,11 +189,8 @@ EDIT = (
 )
 
 
-# 正式域名。测试域名与它服务的是同一个桶，收藏了测试域名的人不会自己发现换了家。
 SITE_URL = "https://starside.work"
 
-# 劝返：仅在腾讯云默认域名（webapps.tcloudbase.com 与 tcloudbaseapp.com）按需拉取
-# assets/test-notice.js 建全屏遮罩与底部常驻条；正式域名、localhost 与 file:// 零开销。
 NOTICE = (
     "<script>if(/\\.tcloudbase(app)?\\.com$/.test(location.hostname))"
     'import(new URL("test-notice.js",document.querySelector("[rel=icon]").href))</script>'
@@ -285,11 +243,8 @@ def announce_tag(nid=None):
     )
 
 
-# 全站一次性更新公告：由前置 ID 比对跳过已读访客，未读时才加载 assets/notice.js 弹出居中 <dialog>。
 ANNOUNCE = announce_tag()
 
-# 全站图标加速 Service Worker 注册：跳过 file:// 与本地开发（带 ?sw=1 启用供验证），
-# 支持 ?nosw=1 一键注销。路径从 site.css 推算，兼容任意目录深度。
 SW = (
     "<script>(function(){"
     'if(!("serviceWorker"in navigator))return;'
@@ -307,7 +262,6 @@ SW = (
 )
 
 
-# 三条杠站标
 MARK = '<span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>'
 
 
@@ -458,13 +412,6 @@ def nav(current, toolbar=None, up=1, parent=None, parent_href="../index.html", a
         MARK,
         '<a class="home" href="%sindex.html">%s</a>' % ("../" * up, SITE_NAME),
     ]
-    # 面包屑多一层：子页面要能一眼看出自己挂在哪个资料页下面，并直接跳回去。
-    # parent 可以给多层。**只有第一层是链接**——它对应上一级目录里那个真实页面；
-    # 再往下的层次是分组名，站内没有单独的页面，写成纯文本。给它们指同一个 URL
-    # 会让相邻两枚面包屑落到同一处，指分节锚点则会在那一页增删分节时静默指错
-    # ——两条都比不给链接差。
-    # parent_href 缺省是上一级目录，那个页面深一层就得写出来：配装详情页在
-    # builds/<赛季>/<slug>/ 下，它的索引在 builds/，隔着两级。
     for i, step in enumerate(parent or []):
         o += [
             '<span class="sep">/</span>',
@@ -548,7 +495,6 @@ def sync_card(home, href, count=None):
     return home[: card.start()] + fixed + home[card.end() :]
 
 
-# 一次写出超过三页时关掉逐页那一行。单跑一篇生成器保持原样。
 _EMIT_HUSH = False
 
 

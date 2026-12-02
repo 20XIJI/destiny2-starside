@@ -1,6 +1,3 @@
-/* 把一套配装渲染成一张 PNG：克隆目标 DOM，包进 SVG foreignObject，画进 canvas。
-   四处共用：单套详情页、合集单套、配装/合集工具页、审核台（iframe 出图、父窗口弹图）。 */
-
 const SCALE = 2;
 const CONTENT_WIDTH = 1060;
 const PAD_X = 24;
@@ -38,7 +35,6 @@ function dataUri(url) {
   return pending;
 }
 
-/* 仅内联 @font-face 内的字体资源，跳过页脚公安备案图等与配装正文无关的背景图。 */
 async function inlineFontsInCss(css, baseHref) {
   const blocks = [...css.matchAll(/@font-face\s*\{[^}]*\}/g)];
   if (!blocks.length) return css;
@@ -329,7 +325,6 @@ export async function shot(root, opts = {}) {
     }
   }
 
-  /* 合集工具页只截当前正在编辑的这一套（.set-body），保留 #sheet 壳与分支色以沿用 #sheet.preview 规则。 */
   if (clone.matches('#sheet[data-set]')) {
     const body = clone.querySelector('.set-body');
     clone.removeAttribute('data-set');
@@ -353,7 +348,6 @@ export async function shot(root, opts = {}) {
     clone.querySelectorAll('input, textarea').forEach((el) => {
       el.removeAttribute('placeholder');
     });
-    /* 单行 <input> 在长描述或带链接的推荐人处会被水平截断，截图克隆体里展开成自动折行文本。 */
     clone.querySelectorAll('.desc').forEach((desc) => {
       const inp = desc.querySelector('input');
       if (!inp) return;

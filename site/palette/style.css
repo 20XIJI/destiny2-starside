@@ -1,10 +1,3 @@
-/* 配色总览：全站渲染色与着色类的色板。
-   通用主题、字体与配色 token 在 /assets/site.css。
-   这一页由 tools/convert-doc.py 从 references/docs/palette.md 生成，
-   改文案改 markdown，改结构改生成器的 render()，别手改 index.html。 */
-
-/* 色样类：只服务这一页的色样格，直接引渲染色，不经语义 token——这一节展示的
-   就是渲染色本身。字重跟 site.css 的着色类一致，色样与正文的观感才可比。 */
 .c-arc,
 .c-stasis,
 .c-void,
@@ -63,7 +56,6 @@
 .c-pvp { color: var(--c-pvp); }
 .c-note { color: var(--c-note); }
 
-/* 页面专属那一节的色样。各页自己的样式表里这些类还兼着排版，这里只取颜色。 */
 .cost,
 .perk,
 .amp,
@@ -90,8 +82,6 @@
 .sk-strand { color: var(--c-strand); }
 .sk-solar { color: var(--c-solar); }
 
-/* 色号与标记名是等宽的标识符，不折行。 */
 .gen tbody th[scope="row"], .gen tbody td:first-of-type { white-space: nowrap; }
 
-/* 列名跟着本列的正文走（design.md 四节）：除首列行标题外全是左对齐的正文 */
 .gen thead th:not(:first-child) { text-align: left; }

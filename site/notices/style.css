@@ -1,9 +1,3 @@
-/* 站内公告：按日期分节的站点重要改版与功能发布公告存档。
-   通用主题、字体与配色 token 在 /assets/site.css。
-   这一页由 tools/convert-doc.py 从 references/docs/notices.md 生成，
-   改文案改 markdown，改结构改生成器的 render()，别手改 index.html。 */
-
-/* 每一期公告收进实色战术通报面板（--surf-1 + 1px 外框 + 顶缘高光），不裸排在背景网格上。 */
 .block {
   margin-bottom: 24px;
   background-color: var(--surf-1);
@@ -20,7 +14,6 @@
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 24%, transparent), var(--sh-block);
 }
 
-/* 公告标题是整句中文，覆写基类 11px/.2em 拉丁小标签样式，改作面板顶栏。 */
 .block > .sect-label {
   gap: 12px;
   margin: 0;

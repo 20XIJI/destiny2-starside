@@ -100,7 +100,6 @@ def main() -> int:
     t_total = time.perf_counter()
     msg = sys.argv[1] if len(sys.argv) > 1 else ""
 
-    # 1. sync：先纠正源稿再三方对账
     t0 = time.perf_counter()
     c1, o1, e1, _ = run_cmd([sys.executable, "tools/build.py", "--normalize-only"])
     if c1 != 0:
@@ -114,7 +113,6 @@ def main() -> int:
     for ln in sync_lines[:-1]:
         detail(ln)
 
-    # 2. build
     c, out, err, dt = run_cmd([sys.executable, "tools/build.py"])
     if c != 0:
         return fail("build", dt, "构建失败", out, err)
@@ -128,7 +126,6 @@ def main() -> int:
     else:
         row("✓", "build", dt, summary_line or "完成")
 
-    # 3. test（发版固定无缓存全量）
     c, out, err, dt = run_cmd([sys.executable, "tools/run_tests.py", "--all"])
     if c != 0:
         if out.strip():
@@ -139,7 +136,6 @@ def main() -> int:
     if out.strip():
         print(out.rstrip(), flush=True)
 
-    # 4. commit
     t0 = time.perf_counter()
     if git_out("status", "--porcelain"):
         if not msg:
@@ -159,7 +155,6 @@ def main() -> int:
     else:
         row("·", "commit", time.perf_counter() - t0, "无改动")
 
-    # 5. 并行 deploy + push（各自缓冲，按固定顺序输出，零交错）
     prev_deploy = git_out("rev-parse", "--verify", "refs/deploy")
     with ThreadPoolExecutor(max_workers=2) as pool:
         f_dep = pool.submit(run_cmd, [sys.executable, "tools/deploy.py", "--no-sync"])

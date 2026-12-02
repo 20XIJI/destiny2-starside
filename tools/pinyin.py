@@ -174,7 +174,7 @@ def _parts() -> tuple[dict[str, str], list[str], list[str], str]:
     data = {ch: table[ch] for ch in used}
     with open(MATCH_JS, encoding='utf-8') as f:
         match = f.read()
-    if not match.startswith('/*'):
+    if not match.lstrip().startswith('(function'):
         markup.die('tools/pinyin-match.js 形状不对')
     return data, names, ens, match
 

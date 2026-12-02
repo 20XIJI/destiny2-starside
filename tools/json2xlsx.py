@@ -18,16 +18,18 @@ Google 官方的 export?format=xlsx 给的是替换前的原文，且不少表�
 import argparse
 import base64
 import hashlib
+import http.client
 import json
 import os
 import sys
 import tempfile
+import urllib.error
 import urllib.request
 
 
-PX_PER_CHAR = 7.0        # 列宽单位是「字符」，约 7 px 一个
-PT_PER_PX = 0.75         # 行高单位是「磅」
-MAX_COL_CHARS = 64       # 说明列动辄上百字，不封顶会把整表拉成一条线
+PX_PER_CHAR = 7.0
+PT_PER_PX = 0.75
+MAX_COL_CHARS = 64
 MIN_ROW_PT = 15.0
 
 
@@ -46,7 +48,7 @@ def fetch(url, cache, inline):
             return p
     if url in inline:
         blob = base64.b64decode(inline[url].split(',', 1)[1])
-    else:                                       # 老 JSON 只有 URL
+    else:
         with urllib.request.urlopen(url, timeout=30) as r:
             blob = r.read()
     ext = '.png' if blob[:8] == b'\x89PNG\r\n\x1a\n' else '.jpg'
@@ -69,14 +71,13 @@ def build(data, cache, ws):
             if text:
                 ws.cell(row=r, column=c, value=text).alignment = Alignment(
                     wrap_text=True, vertical='top')
-                # 列宽按最长的那一行估，不按整段长度——整段会把宽度顶到封顶值
                 longest = max((len(ln) for ln in text.split('\n')), default=0)
                 widths[c] = max(widths.get(c, 0), min(longest, MAX_COL_CHARS))
                 heights[r] = max(heights.get(r, 0), MIN_ROW_PT * (text.count('\n') + 1))
             for url in cell.get('img', []):
                 try:
                     path = fetch(url, cache, inline)
-                except Exception as e:                      # noqa: BLE001
+                except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError, IndexError) as e:
                     failed.append('r%d c%d %s —— %s' % (r, c, url, e))
                     continue
                 img = XLImage(path)
@@ -134,7 +135,7 @@ def main(argv):
                 os.replace(candidate, out)
                 published = True
             else:
-                os.link(candidate, out)  # 预检后出现的目标也不能覆盖
+                os.link(candidate, out)
                 published = True
         except OSError as e:
             die('未发布输出 %s：%s' % (out, e))

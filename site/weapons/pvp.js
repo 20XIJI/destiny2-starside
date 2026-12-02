@@ -1,4 +1,3 @@
-/* 武器库 PvP 模拟器与 TTK 计算：仅在切换到 PvP 属性模式时按需载入。 */
 window.WPN_PVP = function (H) {
   'use strict';
 

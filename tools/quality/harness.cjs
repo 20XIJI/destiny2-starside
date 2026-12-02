@@ -28,8 +28,6 @@ function harness(seed = {}, hooks = {}) {
   function matches(row, query) {
     return Object.entries(query).every(([key, value]) => {
       if (value && typeof value === 'object') {
-        // db.RegExp(...) 在这一侧还原成真正的 RegExp：docs 那条路由按 ^builds/
-        // 前缀挑配装，不认它的话那条路由整个测不了。
         if (value.$regex !== undefined) return new RegExp(value.$regex, value.$options || '').test(row[key])
         if (value.$in !== undefined) return value.$in.includes(row[key])
         assert.deepEqual(Object.keys(value), ['$ne'], 'unknown query operator')
@@ -61,7 +59,6 @@ function harness(seed = {}, hooks = {}) {
         let rows = [...state[name].values()].filter((r) => matches(r, query))
         if (shape.order) {
           const [key, dir] = shape.order
-          // 稳定序：skip 分页要它，否则同一行可能被跳过或取两次。
           rows = rows.slice().sort((a, b) => {
             const x = a[key], y = b[key]
             return (x === y ? 0 : x < y ? -1 : 1) * (dir === 'desc' ? -1 : 1)
@@ -201,7 +198,6 @@ function harness(seed = {}, hooks = {}) {
       if (name === 'zlib') return zlib
       if (name === 'fs') return fs
       if (name === 'path') return path
-      // 源稿方言、配装源稿形状与永恒之诗抓取模块与线上是同一个文件，不在这里另造替身。
       if (name === './dialect.js') return require(path.join(root, 'functions/api/dialect.js'))
       if (name === './source.js') return require(path.join(root, 'functions/api/source.js'))
       if (name === './eververse.js' || name === './xur.js' || name === './shop-common.js' || /^\.\/routes\/[\w-]+\.js$/.test(name)) {
@@ -215,7 +211,6 @@ function harness(seed = {}, hooks = {}) {
         vm.runInNewContext(modCode, modBox, { filename: 'functions/api/' + name.slice(2) })
         return modBox.module.exports
       }
-      // 静态托管上传：记下发到哪个路径、内容是什么，不碰网络。
       if (name === '@cloudbase/manager-node') {
         return function Manager() {
           this.hosting = {
@@ -235,7 +230,6 @@ function harness(seed = {}, hooks = {}) {
     store, calls, published,
     fingerprint: sandbox.exports.quality.fingerprint,
     canon: sandbox.exports.quality.canon,
-    // 令牌缓存：种一个身份进去，who() 就不必 fetch，同时在 editors 里记下角色。
     signIn: (token, lv, uid = 'u' + lv) => {
       store.editors.set(uid, { _id: uid, name: '测试' + lv, lv })
       sandbox.exports.quality.wc.set(token, { t: Date.now(), uid })
@@ -252,7 +246,6 @@ function harness(seed = {}, hooks = {}) {
         headers: authenticated ? { authorization: 'Bearer isolated-quality-token' } : {} })
       return { status: response.statusCode, ...JSON.parse(response.body) }
     },
-    // 原样的网关事件，给要控制事件形状的断言用（isBase64Encoded 那一类）。
     main: (event) => sandbox.exports.main(event),
   }
 }
@@ -284,8 +277,6 @@ function funcSource(file, name) {
   assert.notEqual(head, null, `${file} 里找不到 ${name}()`)
   const line = text.slice(head.index).split('\n', 1)[0]
   if (line.trimEnd().endsWith('}')) return line
-  // 按缩进找收尾，不数花括号——cells() 的函数体里有 '{' 与 '}' 两个字符串字面量，
-  // 数括号会在那里提前收口。同一层缩进上孤零零的一个 } 就是这个函数的末尾。
   const close = new RegExp('^' + (head[1] || '') + '\\}$', 'm')
   const rest = text.slice(head.index + head[0].length)
   const at = close.exec(rest)

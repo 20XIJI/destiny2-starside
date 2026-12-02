@@ -1,8 +1,3 @@
-/* PvE 终局刷取指南：小棒猪刷取清单（3×2）→ Aegis 购物清单（4×1）→ 锻造来源通栏。
-   这一页由 tools/convert-doc.py 从 references/docs/pve-farming.md 生成，
-   改文案改 markdown，改结构改生成器的 render()，别手改 index.html。 */
-
-/* 超宽档 1400px，最小内容宽度对齐首页双列卡片网格 1188px */
 :root { --wrap: var(--wrap-wide); --min: 1188px; }
 
 .block { margin-bottom: 40px; }
@@ -28,7 +23,6 @@
   gap: 16px;
 }
 
-/* 威能弹药紫：取自游戏内威能弹药编码（design.md 一节） */
 .entries > li.k-heavy { --edge: var(--c-ammo); }
 
 .entries .pf-card {
@@ -160,7 +154,6 @@
   transform: translateX(3px);
 }
 
-/* 单卡分节（锻造与异域来源）：通栏横卡，不留半屏空洞 */
 .entries[data-cols="1"] .pf-card {
   flex-direction: row;
   align-items: center;

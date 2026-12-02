@@ -1,34 +1,14 @@
-/* 就地编辑的遮罩。只在编辑态下由 admin/edit.js 挂上，读者看不到这一层。
-
-   **不挂 --accent**：它是逐页覆盖的（护甲模组页是金、增益减益页是紫、配装页按
-   分支六种），遮罩是站点工具，得在三十个页面上长一个样。
-
-   两档涂色一律 17% alpha 的背景涂，判据按 design.md 的 ΔE：与纯底 16.5–20.9、
-   与交替行 16.3–20.9，压在上面的正文对比 12+、八档色阶那些文字最差 5.71，都在
-   AA 之上。12% 在交替行上看不清，22% 会把档位文字压到 4.95、余量太薄。
-   避开红与绿：红撞 --c-health 且与洋红 ΔE 6.9，绿与青 ΔE 11.3，两对都视作同色。
-   八档色阶染的是文字不是格子底，所以背景这条通道让得出来。 */
 :root {
-  --se-wait: #ffbb482b;   /* 待审 · 琥珀 */
-  --se-pass: #4fd6e02b;   /* 已通过，等着上站 · 青 */
+  --se-wait: #ffbb482b;
+  --se-pass: #4fd6e02b;
 }
 
-/* 可改的格：**悬停才现虚线**，常驻会让整页糊成一张网格纸。 */
 .se-on .se-cell { cursor: text; }
 .se-on .se-cell:hover { outline: 1px dashed var(--hair-lit); outline-offset: -1px; }
 
-/* **必须 !important。**格子的底色由 .gen tbody tr[data-band="1"] > td 这类
-   (0,3,1) 的选择器给，单类的 .se-hit 只有 (0,1,0)，压不过——boss-hp 的 61 处合并行
-   全带 data-band，涂色会静默不显形。与 site.css 里 [hidden] 那条同一类问题：
-   遮罩要盖住的是各页各样的规则，不加就得逐页重述一遍。 */
 .se-hit { background: var(--se-wait) !important; }
 .se-hit.se-pass { background: var(--se-pass) !important; }
 
-/* 旧值：**保留它自己的着色，整体压暗**，不刷成中性灰。改一个 token 的着色
-   （{res|…} 写成 {amp|…}）时，两半都带色才比得出来；刷成灰就只剩文字可比了。
-   状态色仍只涂新值那一半，「这是旧的」由划掉与压暗承担——划掉沿用站内
-   ~~作废~~ → <s> 那条既有语言。**不写「原为」二字**：划掉已经说完了这件事。
-   谁改的走格子的 title，与状态一起；一页改了十处时，十个名字排在正文里是噪声。 */
 .se-was {
   margin-left: .6em;
   opacity: .55;
@@ -39,7 +19,6 @@
 .se-was img { height: 1em; width: auto; }
 li.se-was { list-style: none; margin-left: 0; width: 100%; }
 
-/* 改动者：一枚小标签，不写成正文。字族与字距跟站内别的小标签一路，扫读时跳得过去。 */
 .se-by {
   float: right;
   margin-left: .8em;
@@ -51,18 +30,13 @@ li.se-was { list-style: none; margin-left: 0; width: 100%; }
   text-decoration: none;
   white-space: nowrap;
 }
-/* 表格里落成下一行：列宽被 table-layout: fixed 钉死，左右并排会把两半各压成
-   半列宽、内容折行。撑的是行高，列宽不动。 */
 td > .se-was,
 th > .se-was { display: block; margin: 2px 0 0; }
-/* 一格拼了几个字段（两位作者同一栏的推荐）时，旧值原样留在原位，有改动的那几个
-   字段的新值一个一行排在后面。它是新值，不压暗。 */
 .se-was.se-add { display: block; margin: 4px 0 0; opacity: 1; font-size: inherit; }
 
 .se-chip { margin-left: auto; }
 .se-desk { margin-left: 8px; text-decoration: none; }
 
-/* 就地那个小框 */
 .se-box {
   position: absolute;
   z-index: 50;
@@ -94,8 +68,6 @@ th > .se-was { display: block; margin: 2px 0 0; }
 }
 .se-box textarea:focus-visible { outline-offset: -1px; }
 
-/* 芯片用真的 site.css 类渲染——--c-orb 与 --c-stack 渲染色相同，靠名字分辨，
-   所以芯片上写的就是 token 名。 */
 .se-pal { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .se-pal button {
   padding: 1px 6px;
@@ -113,7 +85,6 @@ th > .se-was { display: block; margin: 2px 0 0; }
 
 .se-acts { display: flex; gap: 8px; margin-top: 10px; }
 
-/* 小框里的实时预览：与页面同一套着色类，所以写错一个 token 当场看得出来。 */
 .se-prev {
   margin-top: 8px;
   padding: 7px 9px;
@@ -125,14 +96,6 @@ th > .se-was { display: block; margin: 2px 0 0; }
 }
 .se-prev img { height: 1.3em; width: auto; vertical-align: -.2em; }
 
-
-/* ── 配装页那条：整篇替换的遮罩 ──────────────────────────────────────
-   资料页改的是一格，浮框跟着那一格走；配装页改的是整篇，载进来的是填表页本身，
-   所以这一层铺满视口。**盖住整页，不留缝**：底下那一页是只读的成品，露一条边
-   会让人以为改动直接落在上面，而它要等本机落盘、构建再部署才更新。
-
-   iframe 就占满这一层，宽度不另外钉：填表页自己有 min-width，屏窄了由它自己出
-   横向滚动条——与在审核台里那一格不同，那边是外层版心把它挤窄了才要兜。 */
 .se-build {
   position: fixed;
   z-index: 60;
@@ -158,14 +121,10 @@ th > .se-was { display: block; margin: 2px 0 0; }
   font-weight: 600;
 }
 
-/* 回执占一整行：它长到「已保存到库。这一页要等本机落盘、构建再部署才更新。」，
-   挤在按钮那一行会把按钮推出屏幕。 */
 .se-build-tip {
   flex: 100%;
   min-height: 1.3em;
   margin: 0;
-  /* 素色。**不给 --c-note**：那是 #eea6b7 的粉，与报错的红在 12px 上分不出来，
-     于是「已保存」读着像出了事。 */
   color: var(--bone-dim);
   font-size: 12px;
 }

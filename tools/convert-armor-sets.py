@@ -35,67 +35,46 @@ SRC = os.path.join(shell.KEY_DIR, 'armor-sets.md')
 OUT_DIR = os.path.join(shell.SITE, 'armor-sets')
 
 
-# ── 结构断言 ──────────────────────────────────────────────────────────
-# 对不上即中止，不出文件。源稿增删条目时同步改这里，不要放宽断言。
-
-set_key = resolve.set_of      # 套装名 → set:<hash>，与刷取清单页共用一份实现
+set_key = resolve.set_of
 
 
 N_CATEGORIES = 7
 N_SETS = 56
 N_BONUSES = 112
-N_ICONS = 112       # 页面引用的图标数，现在每条效果都有图
+N_ICONS = 112
 
-# 1440×900 首屏内的图标数
 N_EAGER = 2
 
 ICON_BASE = 'https://www.bungie.net/common/destiny2_content/icons/'
-ICON_PX = 56  # 图标存储边长；显示 40px，留 1.4x 密度
+ICON_PX = 56
 ICON_DISPLAY = 40
-ALPHA_BITS = 4  # alpha 量化档数。剪影图 3x 放大与原图并排看不出差别
+ALPHA_BITS = 4
 
-# ── 词表着色 ──────────────────────────────────────────────────────────
-# 中文稿是纯文本，原表的着色只附在英文 span 上、且中文稿已重写重排，搬不过来。
-# 按 design.md「术语以页内自洽为准」，改用词表着色，token 全部复用 site.css 既有的，
-# 不新增渲染色。归属取自英文原表自己的编码（从其着色 span 里核出来的对应关系）。
-#
-# 长词必须排在短词前面：能量球 先于 能量、重型弹药 先于 弹药。
-# 这一页专有的词：全站术语不收的排版类与机制色。**元素与元素效果不写在这里**——
-# 那一份是全站的，在 items.py 的 MECH 上，下面 merge() 并进来。同一个术语在两处
-# 各写一份，就是漏着色的根子：MECH 里补了「增幅」，这一页照旧素着，而 G3 不管
-# 这一页（它走词表着色，源稿里没有 {token|…} 可查）。
 PAGE_TERMS: list[tuple[str, str]] = [
-    # 只剩全站两份表都没收的：它们在别处按更长的短语着色，单词一级没有登记。
     ('线虫', 'el-strand'),
-    # 「超能」在别的页面只以更长的短语出现（{orb|超能能量}、{orb|超能技能}），
-    # 单词一级两份全站表都没登记；这一页的效果正文里它单独成词，20 处。
     ('超能', 'orb'),
-    # 此处明确指消耗护甲充能的模组族，不是同名武器 Perk。
     ('快速启动', 'armor-charge'),
     ('治疗', 'health'),
     ('濒死', 'health'),
 ]
 
 
-# ── 解析 ──────────────────────────────────────────────────────────────
-
-
 class Bonus:
     def __init__(self, piece: str, name: str, blocks: list) -> None:
-        self.piece = piece  # '2' | '4'
+        self.piece = piece
         self.name = name
-        self.blocks = blocks  # [('p'|'ul', [(源稿行号, 文字), …])]
+        self.blocks = blocks
         self.icon: str | None = None
-        self.key = ''         # 这条效果的主键，骨架展开时由 expand() 交出
+        self.key = ''
 
 
 class Set:
     def __init__(self, name: str, meta: list[tuple[str, str]], tags: list[str]) -> None:
         self.name = name
-        self.meta = meta  # [(字段名, 值)]，不含标签
+        self.meta = meta
         self.tags = tags
         self.bonuses: list[Bonus] = []
-        self.key = ''         # 套装的主键，骨架展开时由 expand() 交出
+        self.key = ''
 
 
 class Category:
@@ -141,7 +120,6 @@ def parse_blocks(raw: str, base: int = 0) -> list:
     return blocks
 
 
-# 主键骨架的一行：套装不缩进，它的两条效果缩进两格。
 SKEL_ROW = re.compile(r'^(\s*)((?:set|perk):\d+)  (.+)$')
 
 
@@ -177,7 +155,7 @@ def expand(md: str) -> tuple[str, list, list[int]]:
         if rec is None:
             die('主键 %s 落不到记录上（%s）' % (key, title))
         zh = rows.zh(rec)
-        if not indent:                      # 套装那一行
+        if not indent:
             order.append((key, []))
             chunk = ['### %s' % zh.get('name', title), '']
             for field in ('来源', '赛季', '更新', '类型', '标签'):
@@ -186,7 +164,7 @@ def expand(md: str) -> tuple[str, list, list[int]]:
             chunk.append('')
             emit_lines(chunk, src_no)
             continue
-        count, _, name = title.partition('｜')   # 「2 件｜拉斯普廷的怒火」
+        count, _, name = title.partition('｜')
         order[-1][1].append(key)
         emit_lines([
             '#### %s｜%s' % (count.strip(), name.strip() or zh.get('name', '')),
@@ -251,9 +229,6 @@ def parse(md: str, line_map: list[int] | None = None) -> list[Category]:
     return cats
 
 
-# ── 行内着色 ──────────────────────────────────────────────────────────
-# 排版容器不遮住内部术语；显式标记覆盖自动词表，着色 span 保持平铺。
-
 def merge():
     """共用正查词表与归属，仅补本页特有的语义；长词在前。"""
     merged = {w: tok for w, (tok, _cat) in items.forward_terms().items()}
@@ -264,8 +239,6 @@ def merge():
 PAGE_WORDS = {w for w, _ in PAGE_TERMS}
 _GUARDS = items.GUARD_RX
 
-# inline() 的分支表自己发的三个 token，词表里没有。check_terms.py 的 G4 与 G5
-# 从这里取，不在那边另抄一份名单。
 INLINE_TOKENS = {'term', 'unsure', 'pvp'}
 
 class _InlineState(NamedTuple):
@@ -339,7 +312,7 @@ def inline(text: str) -> str:
         pos = start
         for m in inline_rx.finditer(text, start, end):
             if m.start() < pos:
-                continue                    # 显式标记的正文已递归处理
+                continue
             out.append(paint(text[pos:m.start()], token))
             pos = m.end()
             if m.group('explicit') is not None:
@@ -376,7 +349,6 @@ def inline(text: str) -> str:
                 raw = m.group(0)
                 word = items.norm(raw.removeprefix('非'))
                 target = token or tok_map[word]
-                # 专名的否定前缀不属于名字，不应染成装备或 Perk 的颜色。
                 if raw.startswith('非') and target in ('exotic', 'perk', 'art-perk'):
                     out.append(paint('非', token))
                     raw = raw[1:]
@@ -386,8 +358,6 @@ def inline(text: str) -> str:
         out.append(paint(text[pos:end], token))
         return ''.join(out)
 
-    # 「战斗人员」紧挨着「战斗人员」会连出两个同 class 的 span，渲染完全一样，并成一个。
-    # 一次只能并掉一对，跑到不动点。
     merged = fragment(0, len(text))
     while True:
         once = ADJACENT.sub(r'<span class="\1">\2', merged)
@@ -396,16 +366,12 @@ def inline(text: str) -> str:
         merged = once
 
 
-# ── 渲染 ──────────────────────────────────────────────────────────────
-
-
 def render_blocks(blocks: list, finish=lambda html: html) -> str:
     """finish 作用在每一段、每一条上：页面传 markup.typeset，索引不传。"""
     out: list[str] = []
     for kind, content in blocks:
         if kind == 'p':
             text = '<br>'.join(inline(line) for _, line in content)
-            # 译注与作者注整段降一级，读作限定语；注解整段一个颜色，不走排印
             note = content[0][1].startswith(('译注：', '注：'))
             cls = ' class="note"' if note else ''
             text = text if note else finish(text)
@@ -421,13 +387,10 @@ def render(cats: list[Category], md: str, digest: str = '',
            origins: 'editmap.Origins | None' = None) -> str:
     hits.clear()
     dex = dex if dex is not None else pagedex.Index('armor-sets')
-    # 页面元信息全在源稿头部，与别的资料页同一套键。
-    # 改文案改 markdown，这里不留字面串。
     m = re.match(r'^#\s+(.+)$', md.split('\n')[0])
     if not m:
         die('源稿第一行必须是「# 页面标题」')
     title = m.group(1).strip()
-    # 这一页其余部分用 ''.join 拼，外壳几块之间自己补换行
     parts = ['\n'.join([
         shell.head(html.escape('%s · %s' % (title, shell.SITE_NAME)),
                    html.escape(meta_of(md, '描述')), app_js=True, sky=True),
@@ -436,7 +399,6 @@ def render(cats: list[Category], md: str, digest: str = '',
             'data-label': '.cat-head span', 'data-noun': '套装',
             'data-chip-label': '分类'}),
         shell.page_head(title, html.escape(meta_of(md, '导语'))),
-        # data-src 是这一篇在库里的 _id，就地编辑靠它找回源稿
         '<main data-src="keys/armor-sets" data-src-hash="%s">\n' % digest])]
     n_img = 0
     for ci, cat in enumerate(cats, 1):
@@ -450,7 +412,6 @@ def render(cats: list[Category], md: str, digest: str = '',
             parts.append('<article class="set" id="%s">\n' % anchor)
             parts.append('<div class="set-id">\n')
             parts.append('<h3>%s</h3>\n' % html.escape(st.name))
-            # 来源、赛季这几项与标签都写在套装记录上，编辑台按出处找回那一格
             def spot(field, st=st):
                 return (origins.attr((st.key, 'i18n/zh-CN/' + field, '%s · %s' % (st.name, field)))
                         if origins is not None and st.key else '')
@@ -468,8 +429,6 @@ def render(cats: list[Category], md: str, digest: str = '',
                 parts.append('<section class="bonus">\n')
                 parts.append('<h4 class="bonus-head">')
                 if b.icon:
-                    # 这一页的图标走序号命名、显示尺寸固定（见 README「部署与缓存」），
-                    # 与 markup.Icons 的哈希命名 + 现读尺寸不同路，只共用优先级判定。
                     parts.append(
                         '<img class="bonus-icon" src="icons/%s" alt=""'
                         ' width="%d" height="%d" %s>'
@@ -482,16 +441,12 @@ def render(cats: list[Category], md: str, digest: str = '',
                 parts.append('<span class="bonus-name">%s</span>' % html.escape(b.name))
                 parts.append('</h4>\n')
                 body = render_blocks(b.blocks)
-                # 说明前面接上效果名，与 vocab 从 BONUS 那一条拼出来的逐字相同。
-                # 剥掉 data-b：那是就地编辑反查源稿的行号，说明摆进配装页时没有用处。
                 desc = pagedex.BMARK.sub(
                     '', '<p class="bn">%s</p>%s' % (html.escape(b.name), body))
                 pairs = [(st.name, source)]
                 if source and source != st.name:
                     pairs.append((source, st.name))
                 for shown, other in pairs:
-                    # 玩家按来源叫套装（「玻璃拱顶四件套」），所以来源也做一个键，
-                    # 两条指向同一处，格子上把另一个写成副名。
                     dex.add(keys=[key] if key else [], anchor=anchor,
                             kind='%s 件' % b.piece,
                             name=shown, sub=other, desc=desc,
@@ -499,7 +454,6 @@ def render(cats: list[Category], md: str, digest: str = '',
                 where = (origins.attr((b.key, 'i18n/zh-CN/realgame_details',
                                        '%s · %s' % (st.name, b.name)))
                          if origins is not None and b.key else '')
-                # 页面上的正文走说明排印；索引里那一份（desc）不走，配装悬停另有样式
                 parts.append('<div class="bonus-body"%s>%s</div>\n'
                              % (where, render_blocks(b.blocks, typeset)))
                 parts.append('</section>\n')
@@ -513,9 +467,6 @@ def render(cats: list[Category], md: str, digest: str = '',
         source=shell.COMPENDIUM_SRC if src == '是' else html.escape(src),
         thanks=html.escape(meta_of(md, '鸣谢'))))
     return ''.join(parts)
-
-
-# ── 闸门 ──────────────────────────────────────────────────────────────
 
 
 def check(cats: list[Category], out: str) -> None:
@@ -539,7 +490,6 @@ def check(cats: list[Category], out: str) -> None:
     eq('产出里的套装块数', out.count('class="set"'), N_SETS)
     eq('产出里的效果块数', out.count('class="bonus"'), N_BONUSES)
 
-    # 词表里挂着却一次都没命中的规则是死配置，当场报出来而不是静默留着
     state = _ensure_inline()
     glossary = state.glossary
     glossary_words = state.glossary_words
@@ -547,12 +497,8 @@ def check(cats: list[Category], out: str) -> None:
     if dead:
         die('词表里这些词一次都没命中，删掉或改写：%s' % '、'.join(dead))
 
-    # 全站术语出现在正文里就必须着色。这一页走词表着色，G3 那条正查够不着它，
-    # 所以闸门放在这里：剥掉着色 span 之后，正文里不许再出现术语。
-    # 只查效果正文：套装名、来源、标签与效果名不走 inline()，那几处本来就素色。
     naked = items.naked_text(
         re.findall(r'<div class="bonus-body"[^>]*>(.*?)</div>', out, re.S))
-    # GUARD 那几段是故意留素的更长专名，它们裹着的短词不算漏着色
     for rx in _GUARDS:
         naked = rx.sub(items.GAP, naked)
     left = sorted({w for w in glossary_words if items.rx(w).search(naked)})
@@ -567,10 +513,6 @@ def check(cats: list[Category], out: str) -> None:
     if '**' in out or '](' in out:
         die('产出里残留 markdown 标记')
 
-    # 逐条正文保真：产出剥掉标签后必须与源稿逐字相等。着色只加标签不动字，
-    # 这道断言就把「行内正则吃掉了一个数字」这类事故挡在出文件之前。
-    # 两侧都先归一化：空格不算内容（design.md 三节）；markdown 的标记字符
-    # （**、反引号、buff 名的引号）在页面上由字重与颜色承担，不落成字符。
     marks = '*`“”'
     bodies = re.findall(r'<div class="bonus-body"[^>]*>(.*?)</div>\n', out, re.S)
     eq('产出里的正文块数', len(bodies), N_BONUSES)
@@ -583,9 +525,6 @@ def check(cats: list[Category], out: str) -> None:
         if mine != want:
             die('正文与源稿不一致（%s 件｜%s）：\n  源稿 %r\n  产出 %r'
                 % (b.piece, b.name, want[:120], mine[:120]))
-
-
-# ── 图标 ──────────────────────────────────────────────────────────────
 
 
 _LEGACY_ICON: dict[str, str] = {
@@ -679,9 +618,6 @@ def attach_icons(cats: list[Category]) -> None:
                 b.icon = _icon_for_bonus(d, b, idx)
 
 
-# ── 入口 ──────────────────────────────────────────────────────────────
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(description='护甲套装效果页生成器')
     ap.add_argument('--fill-icons', action='store_true',
@@ -690,7 +626,6 @@ def main() -> None:
 
     with open(SRC, encoding='utf-8') as f:
         md = f.read()
-    # 源稿是主键骨架时先展开成这一页原来的形状，解析与渲染因此不必知道这件事。
     if is_skeleton(md):
         src, order, line_map = expand(md)
         cats = parse(src, line_map)

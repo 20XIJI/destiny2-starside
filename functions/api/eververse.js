@@ -1,8 +1,4 @@
 #!/usr/bin/env node
-/**
- * 永恒之诗官方模式更新脚本。
- * 纯官方 API 直连：通过 Bungie API DestinyInventoryItemDefinition 接口并发拉取官方中文字段、类型、品质与 CDN 图标。
- */
 
 const crypto = require('crypto')
 const fs = require('fs')
@@ -241,7 +237,6 @@ async function fetchItem(slot, idx, apiKey) {
   const rawName = dp.name || `物品 ${slot.hash}`
   const name = formatName(rawName)
 
-  // 强校验：禁止子职业 (itemType === 20)、品质不符、类型不符或缺失图标的条目静默混入
   if (r.itemType === 20 || type.includes('分支职业')) {
     throw new Error(`槽位 #${idx + 1} (${slot.hash} "${name}") 命中了分支职业 (${type})，非永恒之诗商品`)
   }
@@ -376,4 +371,3 @@ if (require.main === module) {
     process.exit(1)
   })
 }
-

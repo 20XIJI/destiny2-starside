@@ -1,7 +1,3 @@
-/* 压光观测仪（power-delta 专属）。
-   数据唯一来源仍是页内 .gen 表：渲染时现读，完成后用 tuck() 将表收入 .off-screen，
-   并支持通过面板头栏「数据表」按钮按需原地展开完整数值。 */
-
 export default function init(deps) {
   var tuck = deps.tuck;
   var onResize = deps.onResize;
@@ -94,7 +90,7 @@ export default function init(deps) {
 
     var hasCliff = valAt(0, -50) !== null && valAt(0, 0) !== null;
     var canZoom = loAll <= -50 && hiAll >= 20;
-    var mode = 'mult'; // 'mult' | 'marginal' | 'ehp'
+    var mode = 'mult';
     var zoomed = false;
     var showMarks = marks.length > 0;
     var showTable = false;
@@ -116,7 +112,6 @@ export default function init(deps) {
       return H - PAD.b - clamped / ymax * (H - PAD.t - PAD.b);
     }
 
-    /* ── 组装 DOM 骨架 ── */
     var fig = document.createElement('figure');
     fig.className = 'chart';
 
@@ -220,7 +215,6 @@ export default function init(deps) {
     canvasWrap.appendChild(svg);
     fig.appendChild(canvasWrap);
 
-    /* 底部三格实战对照仪 */
     var deck = document.createElement('div');
     var zeroMark = (loAll < 0 && hiAll > 0)
       ? '<i class="cd-slider-zero" style="left:' + (((0 - loAll) / (hiAll - loAll)) * 100).toFixed(2) + '%" aria-hidden="true"></i>'
@@ -576,7 +570,6 @@ export default function init(deps) {
       var floorY = H - PAD.b;
       var plotH = H - PAD.t - PAD.b;
 
-      /* 三段机制分带与实算斜率 */
       if (hasCliff) {
         var xNeg50 = px(-50);
         var xZero = px(0);
@@ -600,7 +593,6 @@ export default function init(deps) {
           '" y="17" text-anchor="middle">缓增区 · +' + sHi + '%/光</text>');
       }
 
-      /* 横向网格与纵刻度 */
       yTicks.forEach(function (v) {
         if (v > ymax + 1e-6) return;
         var y = py(v, ymax);
@@ -614,7 +606,6 @@ export default function init(deps) {
           '" y="' + (y + 4).toFixed(1) + '">' + txt + '</text>');
       });
 
-      /* 横轴刻度 */
       var xStep = zoomed ? 10 : 25;
       for (var k = Math.ceil(lo / xStep) * xStep; k <= hi; k += xStep) {
         var xk = px(k);

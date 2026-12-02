@@ -21,9 +21,7 @@ import sys
 from markup import check_html
 import shell
 
-# 站内自己的判据：design.md 二节「可能是纯中文的位置用 .2em 封顶」
 CAP_EM = 0.2
-# 超过封顶仍合法的主语 class：英文专名，字距按拉丁排。
 LATIN = frozenset({"en"})
 
 
@@ -79,9 +77,6 @@ def strip_comments(css: str) -> str:
     return re.sub(r"/\*.*?\*/", "", css, flags=re.S)
 
 
-# ── T1 ───────────────────────────────────────────────────────────────────────
-
-
 def wide_tracking(css: str) -> list[tuple[str, str, float]]:
     """(选择器, 主语 class, 字距) —— 字距超过封顶的那些规则。
 
@@ -92,7 +87,7 @@ def wide_tracking(css: str) -> list[tuple[str, str, float]]:
         hit = re.search(r"letter-spacing:\s*(\.\d+|\d+(?:\.\d+)?)em", m.group(2))
         if not hit:
             continue
-        em = float(hit.group(1))  # `.24em` 与 `0.24em` 都读成 0.24
+        em = float(hit.group(1))
         if em <= CAP_EM:
             continue
         for sel in m.group(1).split(","):
@@ -113,8 +108,6 @@ def check_tracking(bad: list[str]) -> int:
     return n
 
 
-# ── T2 ───────────────────────────────────────────────────────────────────────
-
 COLOR = re.compile(
     r"^(#[0-9a-fA-F]{3,8}|(rgb|rgba|hsl|hsla|color-mix)\(|"
     r"transparent$|currentcolor$|white$|black$)",
@@ -131,7 +124,6 @@ def root_colors(site: str) -> set[str]:
     ):
         if COLOR.match(val.strip()):
             out.add(name)
-    # 语义层是一对一转发（--el-arc: var(--c-arc)），跟着上游算
     for _ in range(3):
         for name, val in re.findall(
             r"--([\w-]+):\s*var\(--([\w-]+)\)", block.group(1) if block else ""
@@ -198,7 +190,7 @@ def check_background(bad: list[str], colors: set[str]) -> int:
             parts = layers(m.group(1))
             if len(parts) < 2:
                 continue
-            for layer in parts[:-1]:  # 末层允许颜色，其余不允许
+            for layer in parts[:-1]:
                 var = re.fullmatch(r"var\(--([\w-]+)\)", layer)
                 if COLOR.match(layer) or (var and var.group(1) in colors):
                     n += 1
@@ -211,9 +203,6 @@ def check_background(bad: list[str], colors: set[str]) -> int:
     return n
 
 
-# ── T3 手写页 ────────────────────────────────────────────────────────────────
-
-
 def check_shape(bad: list[str]) -> int:
     n = 0
     for rel in handwritten():
@@ -222,8 +211,6 @@ def check_shape(bad: list[str]) -> int:
             bad.append("T3 %s：%s" % (rel, line))
     return n
 
-
-# ── T4 整数阶梯与残留 ────────────────────────────────────────────────────────
 
 FRAC_FONT = re.compile(r"(?<![\w-])font(?:-size)?\s*:\s*[^;{}]*?\b(\d+\.\d+px)\b")
 INT_FONT_SIZE = re.compile(r"(?<![\w-])font-size\s*:\s*(\d+)px\b")
@@ -292,8 +279,6 @@ def check_tokens(bad: list[str]) -> int:
     return n
 
 
-# ── T5 资料页正文通栏 ────────────────────────────────────────────────────────
-
 PROSE_TARGET = re.compile(
     r"(?:^|[\s>+~])(?:"
     r"\.block\b[^,]*?(?:[\s>+~](?:p|ul|ol|dl|\.note)\b)"
@@ -353,8 +338,6 @@ def check_prose_width(bad: list[str]) -> int:
             )
     return n
 
-
-# ── T6 版心两档白名单 ────────────────────────────────────────────────────────
 
 ALLOWED_WRAPS = frozenset({"var(--wrap-std)", "var(--wrap-wide)", "1060px", "1400px"})
 

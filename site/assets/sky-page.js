@@ -1,11 +1,3 @@
-/* 内页的星空窗。页面引 <script type="module"> 载入（shell.head 的 sky 参数），只有带 .page-head 的页面用。
-
-   页首是一片星空：整幅宽的恒星、一条斜过的银河雾、本页专属的星座，标题站在窗里；
-   往下星越来越稀，落到标题下的规线时散尽，流星与星座都止于规线，正文背后仍是安静的底。窗随页面滚走，
-   滚出去之后不再绘制。画布与首页共用 .starfield，画法在 sky-core.js。
-
-   星座按页面 _id 定种子，一页一座；恒星的位置全站同一片天。星座的节点数取本页分节数 + 3。 */
-
 import { reduce, TAU, clamp, smooth, rng, fnv, brush } from './sky-core.js';
 
 const head = document.querySelector('.site-head');
@@ -29,7 +21,6 @@ let W, H, colR, bandTop, bandBot;
 let stars = [], con = null, met = [], nextMet = T0 + 3200;
 let ox = 0, oy = 0, tx = 0, ty = 0;
 
-/* 窗里的恒星，文档坐标。四成沿一条斜带聚集，越靠近窗底越稀 */
 function field(R) {
   const bh = bandBot - bandTop, n = Math.round(W * bh / 1500), out = [];
   for (let tries = 0; out.length < n && tries < n * 6; tries++) {
@@ -49,8 +40,6 @@ function field(R) {
   return out;
 }
 
-/* 沿六个刻线方向（0/60/120…）走出来的星座，缩放后装进 w×h 的盒子，返回相对盒心的坐标。
-   走出来的图形相互太近或太瘦长就重来，最多 80 次，用最后一次 */
 function walk(Rn, n, w, h) {
   let best;
   for (let t = 0; t < 80; t++) {
@@ -85,22 +74,16 @@ function build() {
   g.setTransform(d, 0, 0, d, 0, 0);
 
   colR = main.getBoundingClientRect().right + scrollX;
-  /* 窗从站头下沿到标题下的规线：星与流星都止于规线。规线是 h1 的下边框，
-     标题右边挂了东西的页面（.head-row）则是那一行的下边框。页首上写了 data-sky-end 的，
-     窗改到那个元素的下沿止（装备库：搜索框要留在窗里）；那个元素不能是 sticky 的，
-     滚过一段之后量到的就不是它排版时的位置了 */
   const end = ph.dataset.skyEnd ? document.querySelector(ph.dataset.skyEnd) : null;
   const rule = end || ph.querySelector('.head-row') || ph.querySelector('h1');
   bandTop = head.offsetHeight;
   bandBot = rule.getBoundingClientRect().bottom + scrollY;
   stars = field(R);
 
-  /* 星座站在标题右边；标题右缘与版心右缘之间放不下就不画 */
   con = null;
   const rg = document.createRange();
   rg.selectNodeContents(ph.querySelector('h1'));
   const bx0 = Math.max(rg.getBoundingClientRect().right + 90, colR - 300), bx1 = Math.min(colR + 260, W - 56);
-  /* 下沿留出标签那一行；标题右边挂着东西时（配装索引页的投稿入口）星座退到它上面 */
   const aside = [...ph.querySelectorAll('.head-row > :not(h1)')].map(el => el.getBoundingClientRect().top + scrollY);
   const by0 = bandTop + 34, by1 = Math.min(bandBot - 24, ...aside.map(y => y - 16));
   if (bx1 - bx0 > 150 && by1 - by0 > 90) {
@@ -114,7 +97,6 @@ function build() {
   }
 }
 
-/* 窗的可见范围：滚过窗底再加一点余量就整窗不画 */
 const inWindow = () => scrollY < bandBot + 60;
 
 function frame(t) {
@@ -124,7 +106,6 @@ function frame(t) {
   if (!inWindow()) return;
 
   b.haze(W / 2 - ox * 10, bandTop + (bandBot - bandTop) * .5 - sy, Math.atan2(-.1 * W, W), 80, .075, W);
-  /* 近处的星比页面滚得略快，远处的与页面同速，窗里因此有层次，又不会有星落到规线之下 */
   b.stars(stars, t, ox, s => s.y - sy * (1 + .1 * s.z) - oy * s.z * 10, H);
   if (con) b.con(con, i => [con.p[i][0] - ox * 8, con.p[i][1] - sy - oy * 5], t);
 
@@ -139,7 +120,6 @@ function frame(t) {
     }
   }
   met = met.filter(m => t - m.t0 < m.life * 1000);
-  /* 流星斜着飞，一路会落进正文：裁在规线上，读作落到地平线后面 */
   g.save();
   g.beginPath(); g.rect(0, 0, W, bandBot - sy); g.clip();
   for (const m of met) b.meteor(m, t, sy);
@@ -176,7 +156,6 @@ if (reduce) {
   addEventListener('scroll', redraw, { passive: true });
 } else {
   addEventListener('pointermove', e => { tx = e.clientX / W - .5; ty = e.clientY / H - .5; }, { passive: true });
-  /* 窗滚出去之后停掉动画循环，滚回来再接着画；隐藏的标签页同样停 */
   let raf = 0;
   const tick = t => {
     frame(t);

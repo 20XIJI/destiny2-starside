@@ -15,31 +15,18 @@ import markup
 import shell
 
 FACTS = os.path.join(shell.ROOT, 'data')
-# 站内自发的主键：manifest 里查无同名的那 42 枚（三个职业、11 个副本来源、
-# 11 个模组族、13 条机制行、4 个站内自造的概念）。号从 2^32 往上发，与
-# Bungie 的 uint32 永不相撞。它是第六张实体表——28 枚名下挂着站内说明。
 MINTED = os.path.join(FACTS, 'minted.json')
 ZH, EN = 'zh-CN', 'en'
 
-# 一把武器的栏位怎么切。**这几条是站内口径不是 Bungie 事实**，所以住在这里而不是
-# 事实层：哪几栏算词条、击杀记录器剔掉、空插槽剔掉、大师工作只留「大师杰作」。
-# 固有特性要留——异域武器的框架差异就写在那一栏里（「故我在」的不同框架、
-# 「单人合唱」的不同催化剂都是 socket 数据本身）。装饰不留。
 CAT_INTRINSIC = 3956125808
 CAT_TRAITS = 4241085061
-# 「武器模组」类目里混着四种东西，只取前两种（判据见 GEAR_KINDS）。大师工作**不在**
-# 武器特性类目里，它和可选模组同属这一个。
 CAT_GEAR = 2685412949
 KEEP_CATS = (CAT_INTRINSIC, CAT_TRAITS, CAT_GEAR)
 DROP_PREFIX = 'v400.plugs.weapons.masterworks.trackers'
-# CAT_GEAR 那一类里留哪些。可选模组按枪型分成十几个 v460.weapon.mod_* 的池；
-# 锻造（crafting.*）与装备阶级（weapon_tiering.*）两组不留：它们是触发器，
-# 自身 investmentStats 全空，效果是「把别的栏换成强化版」，画不成可选项。
 GEAR_KINDS = ('v400.weapon.mod', 'v460.weapon.mod', 'v900.weapon.mod',
               'v400.plugs.weapons.masterworks')
 MASTERWORK_KIND = 'v400.plugs.weapons.masterworks'
 MASTERWORK_KEEP = '大师杰作'
-# 「空模组插槽」「空催化插槽」这类是没插东西时的占位，不是一个选项。
 EMPTY_SLOT = re.compile(r'^空.*插槽$')
 
 # 三种破盾的官方图标路径（DestinyBreakerTypeDefinition enum 1/2/3 ＝ 贯穿护盾／干扰／眩晕）。
@@ -234,9 +221,6 @@ class Facts:
                                % (key, i))
                 e = entries[i]
                 kind = self.kind_of(e)
-                # 击杀记录器也挂在「武器特性」类目下，不剔每把枪凭空多一栏。判据取
-                # socket 类型的白名单首项，不取初始插件——后者有超过五分之一的槽
-                # 是空的，漏判率太高。
                 if kind.startswith(DROP_PREFIX):
                     continue
                 ps = e.get('randomizedPlugSetHash') or e.get('reusablePlugSetHash')
@@ -263,7 +247,6 @@ class Facts:
                 if gear:
                     col['gear'] = True
                 elif e.get('singleInitialItemHash'):
-                    # 装备栏的「初始插件」是空模组插槽，不是一个选项。
                     col['init'] = e['singleInitialItemHash']
                 if plugs:
                     col['plugs'] = plugs
@@ -362,16 +345,9 @@ def shared() -> tuple[Facts, dict[str, Any]]:
     return _SHARED
 
 
-# ── 异域那两页的 PERK 列 ───────────────────────────────────────────────
-
-
-# 站内给某件东西起的写法，库里叫另一个名字。两条都核对过描述，指的是同一件。
 PERK_ALIAS = {
     '「Yeehaw」狂暴': ('狂暴', '越橘的特征插件就是「狂暴」，前缀是站内给这把枪加的花名'),
     '弓手节奏²': ('弓手节奏', '催化剂给的是特殊版「弓手节奏」，上标 2 记的是 0.75² 蓄力倍率'),
-    # 下面六条是刷取清单里的通行简称与另一种译名。**不改源稿**：这些写法对读者不是
-    # 错的，改成库里的键反而让熟悉那个叫法的人对不上。判据是「这个写法对读者是错的，
-    # 还是只对库里的键是错的」——是后者就落在这张表上。
     '不稳定弹药': ('失衡弹药', 'Destabilizing Rounds 的另一种译名，源稿两家各写一种'),
     '斩首': ('斩首武器', 'Vorpal Weapon，刷取清单省掉了「武器」两个字'),
     '自填': ('自动填装枪套', '刷取清单的简称；那几把枪的池里只有「自动填装枪套」这一条带「填」'),
@@ -386,8 +362,6 @@ PERK_ALIAS = {
     '爆炸分配器': ('爆破分配器', '刷取清单把「爆破」写成了「爆炸」'),
 }
 
-# 这一列里不是实体的那些名字：源稿作者给槽位或机制起的说明词。逐条按
-# displayProperties.name 在 98 张 zh component 里精确搜过，一个都没有。
 PERK_LABELS = {
     '可制作 Perk': '槽位说明：这一栏由锻造决定，指的不是某一个词条',
     '可打造 Perk': '同上，源稿在蠕虫低语那一行写的是「打造」',
@@ -402,22 +376,17 @@ PERK_LABELS = {
     '能量核心': '站内对冲击／折射／陀螺三个核心的统称',
     '催化剂': '英勇利刃那一行的栏目名，不是某一枚催化剂',
     '无': '起源特性那一列写「这把枪没有起源特性」，购物清单三页共 63 格',
-    # 作者在推荐栏里写的整句，不是某一枚词条的名字。
     '任意合适增伤': '送魂者那一行：四号位挑一条增伤即可，没指名哪一枚',
     '余下三个 Perk': '滑溜运气那一行：四号位剩下的三枚都行',
     '能量球': '金刚磐石那一行写的是「产球」这件事，池里没有同名词条',
 }
 
-# 两张表的键照源稿原样写，查的时候按 norm() 归一：「可制作 Perk」那个排版空格
-# 归一后就没了，拿原样的键去比一条都对不上。
 PERK_LABEL_KEYS = frozenset(norm(k) for k in PERK_LABELS)
 PERK_ALIAS_KEYS = {norm(k): v for k, v in PERK_ALIAS.items()}
 
-# 「恐慌反应 I–V」：库里是恐慌反应、恐慌反应II…恐慌反应V 五条，站内并成一行写。
 ROMAN_SPAN = re.compile(r'^(?P<base>.+?)[  ]*[IVX]+[–—-][IVX]+$')
 ROMAN_TAIL = re.compile(r'^[IVX]+$')
 
-# 「射手瞄具／战斗瞄具」：一格里并排写着同一栏的两个插件。
 SLASH = re.compile(r'[／/]')
 
 
@@ -498,11 +467,6 @@ def _perk_one(
     if eff:
         return [eff]
     if not pool_names:
-        # 这一行不是武器（棱镜页的手雷与近战格挂在属性主键上），没有池可查。
-        # 池存在时按全表名字查会撞上别的枪的同名词条，池为空时撞不上任何东西，
-        # 而交白卷是把「站上写着一件东西、实体层指不到它」留在原地。
-        # 同名的好几条就是库里确实有这么几条（电光手雷在电弧分支与棱镜分支各一条），
-        # 一并交出，不挑。
         return list(facts.by_zh.get(name) or [])
     return []
 

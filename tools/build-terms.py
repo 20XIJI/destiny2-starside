@@ -29,8 +29,6 @@ import shell
 OUT = os.path.join(shell.SITE, "admin", "terms.js")
 OUT_GZ = os.path.join(shell.SITE, "admin", "terms.json.gz")
 TREE = os.path.join(shell.SITE, "admin", "pages.js")
-# 源稿方言与配装源稿形状的定义在站点里，云函数只 require 得到自己目录下的东西，所以
-# 各复制一份过去。两份逐字相同由 npm test 钉住；改规则改站点里那一份。
 COPIES = [
     (
         os.path.join(shell.SITE, "admin", "dialect.js"),
@@ -66,8 +64,6 @@ def j(v):
 def build_data():
     with open(os.path.join(shell.SITE, "assets", "site.css"), encoding="utf-8") as f:
         css = f.read()
-    # {类名: (它引的 --c-* 变量, 规则体是否只有 color)}。芯片按变量分组，
-    # --c-orb 与 --c-stack 渲染色相同、名字不同，这一层让人靠名字分辨。
     tint = check_terms.tint_classes(css)
     known = check_terms.classes_in(css)
     pairs = check_terms.sources()
@@ -202,10 +198,6 @@ def tree(terms_ver=None):
         )
         rows.append([d["id"], d["title"], d["where"] + "/index.html", g, up, d["at"]])
     rows.sort(key=lambda r: (r[3], r[4], r[0]))
-    # 配装那几张表跟着一起导：编辑台的场景与职业筛选、行左缘的分支色都读它，
-    # 而 DOM 那边只认得 b-prismatic 这种 slug。**照 markup.py 那一份导**，
-    # 不在 admin.js 里另抄一遍——多一个分支时只改那一处。season 是当前赛季的源稿
-    # 目录（shell.SEASON 那一季），审核台通过投稿时落在它下面。
     season = [
         n
         for n in sorted(os.listdir(os.path.join(shell.ROOT, "references", "builds")))

@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-/**
- * 仄（Xûr）周货官方模式更新脚本。
- * 纯 Bungie 官方 API 直连：通过 Destiny2/Vendors/?components=400,402 核验仄主商人 (2190858386) 实时销售状态，
- * 并通过 DestinyInventoryItemDefinition/<hash>/?lc=zh-chs 并发拉取全部商品与武器随机 Perk 插槽的官方简体中文名称、分类、品质与 CDN 图标，
- * 同时结合站内装备库推荐表 (xur-recs.json) 自动标注传说武器的推荐 Perk (1=Aegis, 2=小棒猪, 3=双推) 与大师杰作。
- */
 
 const crypto = require("crypto")
 const fs = require("fs")
@@ -57,8 +51,6 @@ const LOCATION_ZH = {
   "Watcher's Grave, Nessus": "涅索斯 · 守望者之墓",
   Tower: "高塔"
 }
-
-// 本周仄 47 个周货槽位与武器随机 Perk 矩阵（主商人 2190858386、奇异装备子商人 3751514131、更多奇异优惠子商人 537912098）
 
 const { getApiKey, fetchWithRetry, formatName } = fs.existsSync(path.resolve(__dirname, "./shop-common.js"))
   ? require("./shop-common.js")
@@ -114,7 +106,6 @@ function currentXurWindow() {
   const hour = now.getUTCHours()
   const arrival = new Date(now)
   arrival.setUTCHours(17, 0, 0, 0)
-  // 回溯到最近一个周五 17:00 UTC
   let diff = (day - 5 + 7) % 7
   if (diff === 0 && hour < 17) diff = 7
   arrival.setUTCDate(arrival.getUTCDate() - diff)

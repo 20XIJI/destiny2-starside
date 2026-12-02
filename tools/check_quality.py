@@ -230,7 +230,6 @@ class DDCSnapshots(Isolated):
         return fetch
 
     def baseline(self):
-        # 非标准缩进也是合法基线；check 必须保留原字节，不趁机重排或初始化。
         self.file(
             "index.json",
             json.dumps(
@@ -592,14 +591,11 @@ class EditAnchors(unittest.TestCase):
                 continue
             seen += 1
             doc = hit.group(1)
-            # 换算走 sync.path_of()，不在这里另写一份：这条断言要证的就是
-            # data-src 与 id_of() 那条算法对得上，自己再推一遍等于跟自己的副本对账。
             with self.subTest(page=str(page.relative_to(self.SITE))):
                 self.assertTrue(
                     os.path.isfile(sync.path_of(doc)),
                     "data-src=%r 指不到 references/%s.md" % (doc, doc),
                 )
-        # 统一详情壳 builds/view/index.html 通过内联赛季映射表 S + shards/*.json.gz 挂接 data-src。
         view_html = (self.SITE / "builds" / "view" / "index.html").read_text(encoding="utf-8")
         m_seasons = re.search(r"var S=(\{[^}]+\}),m=", view_html)
         self.assertIsNotNone(m_seasons, "builds/view/index.html 缺少同步赛季映射表 S")
@@ -619,7 +615,6 @@ class EditAnchors(unittest.TestCase):
                         os.path.isfile(sync.path_of(doc)),
                         "builds/view 映射 %r 指不到源稿" % doc,
                     )
-        # 光「全都对得上」不够：正则一旦失配，零命中也是全绿。
         self.assertGreater(seen, 100, "带 data-src 与映射覆盖的页面只有 %d 个，标记漏了？" % seen)
 
 
@@ -640,7 +635,6 @@ class MarkerIndex(unittest.TestCase):
 
     @classmethod
     def scan(cls, text, at):
-        """回扫版，即 Markers 之前那一份实现，逐字保留。"""
         depth, i = 0, at - 1
         while i >= 0:
             if text[i] == "}":
@@ -661,8 +655,6 @@ class MarkerIndex(unittest.TestCase):
             i -= 1
         return None
 
-    # 花括号能摆出的形状：空标记、嵌套、未闭合、不是标记的裸括号、多竖线、
-    # 孤立的 `*`（神器模组页源稿里真有）。
     SHAPES = [
         "",
         "{",
@@ -698,10 +690,6 @@ class MarkerIndex(unittest.TestCase):
                 with self.subTest(text=text, at=at):
                     self.assertEqual(idx.at(at), self.scan(text, at))
 
-    # 语料按窗口切片比：形状取自真实源稿，代价有界。**参照那一份是平方的**，
-    # 拿整篇跑就是让这条断言自己犯被修的那个毛病——它曾把 1 秒的套件拖到分钟级。
-    # 切片顺带造出未闭合的括号，那是整篇里少见、而 Markers 必须处理对的形状。
-    # 600 × 2 窗：17000 个比对点、约 0.2 秒。整篇跑是 1.8 秒，而这一套承诺「约 1 秒」。
     WINDOW = 600
     WINDOWS = 2
 
@@ -730,8 +718,6 @@ class MarkerIndex(unittest.TestCase):
                             "%s 第 %d 字节起那一窗 at=%d 索引与回扫不一致"
                             % (src.name, start, at)
                         )
-        # 光「全都对得上」不够：读不到源稿时零命中也是全绿。
-        # 此刻 5579 个点：主键骨架那 23 篇几乎没有着色标记，点都在 docs/ 那几篇上。
         self.assertGreater(seen, 4500, "只比对了 %d 个括号边界点，语料没读到？" % seen)
 
 
@@ -798,9 +784,6 @@ class CellSplitting(unittest.TestCase):
             self.assertTrue(doc.split_cells(line), "%s:%d 切不出格" % (where, n))
 
     def test_the_scan_actually_found_the_corpus(self):
-        # 语料挪走或者上面的判据写错时，前三条会变成"零行全过"的空转。
-        # 主键骨架那 23 篇没有表格行（行写成主键），语料就是 docs/ 那 16 篇，
-        # 此刻 2027 行；下限取 1800 留出编辑余量。
         self.assertGreater(sum(1 for _ in self.rows()), 1800)
 
 
@@ -881,7 +864,6 @@ class DimExport(unittest.TestCase):
         )
         self.assertEqual(art["hash"], 1770364095)
         self.assertEqual(sorted(art["socketOverrides"]), [str(i) for i in range(7)])
-        # 异域在腿部，套装 4 件填其余四个部位里的前四个：头盔、护臂、胸甲、职业物品。
         self.assertEqual(
             [e["hash"] for e in got["equipped"][5:]],
             [1793346751, 656307180, 4105572261, 2245093627, 601809810],
@@ -889,7 +871,6 @@ class DimExport(unittest.TestCase):
         self.assertEqual(got["parameters"]["setBonuses"], {"741162535": 4})
 
     def record(self, **sec):
-        """一套最小的配装记录：术士、烈日，节里只放要测的那几格。"""
         return {
             "标题": "测试",
             "分支": "烈日",
@@ -967,7 +948,6 @@ class WeaponsExtras(unittest.TestCase):
                 )
                 for one in row[7]:
                     self.assertTrue(one[2], "%s 的效果没有图" % row[1])
-                # 来源那一列写活动名，类型那一列写活动种类，56 套各写其一。
                 self.assertTrue(row[3] or row[4], "%s 既没有来源也没有类型" % row[1])
         text = self.load("text.js", "WPN_TEXT")
         self.assertEqual(len(text["st"]), 56, "套装的详情正文条数对不上")
@@ -1019,7 +999,6 @@ class BuildKeys(unittest.TestCase):
 
     SITE = TOOLS.parent / "site"
 
-    # 源稿的键 → 它查哪个槽位。护甲那五个部位查「护甲模组」，模组查「神器」。
     SLOT_OF = {
         "职业": "职业",
         "超能": "超能",
@@ -1039,10 +1018,6 @@ class BuildKeys(unittest.TestCase):
 
     @staticmethod
     def lines():
-        """每篇源稿写回 markdown 之后的每一行：`(篇名, 键, 值)`。
-
-        走 write() 而不是直接读记录：那是导出格式，填表页与审核台看见的就是它。
-        """
         sys.path.insert(0, str(TOOLS))
         import migrate
 
@@ -1093,8 +1068,6 @@ class BuildKeys(unittest.TestCase):
             ):
                 if arts and art not in arts:
                     wrong_art.append("%s｜%s 链到了 %s" % (path.stem, mod, art))
-            # 名字与件数都比：一套的站内名与来源名（「埃希恩记忆」「玻璃拱顶」）共用
-            # 一枚 set: 主键，按主键取第一条会把源稿写的那一个换成另一个。
             want = sorted(
                 "%s %s" % (x["名字"], x["件数"])
                 for b in migrate.blocks(rec)
@@ -1106,8 +1079,6 @@ class BuildKeys(unittest.TestCase):
                     r'data-d="armor-sets&#9;([^&]*)&#9;([24] 件)"', html
                 )
             )
-            # 页头那一行印的是职业名：职业那一格带着主键，原样印出来就是
-            # 「猎人#row:elements/class-abilities/分节/猎人」。
             head = re.search(r'<p class="cls">(.*?)</p>', html, re.S)
             if head and "#" in re.sub(r"<[^>]+>", "", head.group(1)):
                 wrong_art.append("%s｜页头印出了主键" % path.stem)
@@ -1191,7 +1162,6 @@ class FormCandidates(unittest.TestCase):
                     )
         both = [n for n, c in perks.items() if c[0] and c[1]]
         self.assertGreater(len(both), 700, "两栏都有候选的枪只剩 %d 把" % len(both))
-        # 同一把枪的两栏不该是同一份：两格共用一份候选就是让人两栏各选一条互斥的。
         same = [n for n, c in perks.items() if c[0] and c[0] == c[1]]
         self.assertEqual(same[:5], [], "这些枪的两栏候选一模一样")
 
@@ -1269,7 +1239,6 @@ class FormCandidates(unittest.TestCase):
         self.assertEqual(len(names), 36, "之灵不是 36 条：%d" % len(names))
         have = {r[0] for r in armor}
         self.assertTrue(names <= have, "之灵掉出了词表，那两格就列不出候选")
-        # 主格列的是这一栏减掉之灵：三个职业各 45 件加三件职业物品。
         self.assertEqual(
             len(have - names),
             138,
@@ -1292,7 +1261,6 @@ class ArtifactPicker(unittest.TestCase):
 
     @staticmethod
     def rows(text, key):
-        # 每份列表恰好占一行，末尾那个逗号只有非最后一份才有。
         head = '"%s":[' % key
         start = text.index(head) + len(head) - 1
         return json.loads(text[start : text.index("\n", start)].rstrip(","))
@@ -1510,7 +1478,6 @@ class Generated(unittest.TestCase):
         )
 
     def test_the_cloud_function_carries_the_same_dialect(self):
-        # 云函数只 require 得到自己目录下的东西，所以那几份是复制过去的。
         for src, dst in build_terms.COPIES:
             with self.subTest(dst=Path(dst).name):
                 self.assertEqual(
@@ -1648,10 +1615,8 @@ class EntitySource(unittest.TestCase):
     """
 
     ROOT = TOOLS.parent
-    # 一页的正文归谁（记录本体还是某位作者）只在 rows.py 定一次，渲染与这里共用。
     BODY = tuple(sorted(rows.BODY))
     AUTHORED = rows.AUTHORED
-    # 这几个键是 manifest 那一侧的，不算「站内写的东西」。
     MANIFEST_TEXT = frozenset(
         {
             "name",
@@ -1666,7 +1631,6 @@ class EntitySource(unittest.TestCase):
     LANE = re.compile(r"^==\s*(.+?)\s*==$")
 
     def rows(self, slug):
-        """一页源稿的表区：每一行的主键清单，按出现顺序。"""
         path = Path(shell.source_path(slug) or "")
         inside = False
         for n, line in enumerate(path.read_text(encoding="utf-8").split("\n"), 1):
@@ -1683,8 +1647,6 @@ class EntitySource(unittest.TestCase):
                 yield n, keys
 
     def page_rows(self):
-        """页面 JSON 点名的主键。矩阵表那种一行指向别的主键的格子放在那里——
-        列头是版面、格子是引用，都不是这枚实体自己的事实。"""
         got = collections.defaultdict(set)
         for path in sorted((self.ROOT / "references" / "pages").glob("*.json")):
             one = json.loads(path.read_text(encoding="utf-8"))
@@ -1693,13 +1655,6 @@ class EntitySource(unittest.TestCase):
         return got
 
     def points_at(self, facts, head):
-        """这一行指到的实体：组合的成员，固有栏那几枚插件，加它的催化剂。
-
-        异域拆开之后，护甲那一行的正文整段归它那一枚异域 perk，装备记录上确实
-        一个字都不剩——那是对的结果，不是缺陷。所以这一条问的是「这一行说的那件
-        东西，站内有没有写过什么」，而不是「行首那一条记录上有没有字」。
-        「故我在（任意元素）」这种组合行只有名字，正文在它两枚固有 Perk 名下。
-        """
         row = facts.at(head) or {}
         kinds = self.socket_kinds()
         out = list(row.get("members") or ())
@@ -1710,9 +1665,6 @@ class EntitySource(unittest.TestCase):
             if e.get("singleInitialItemHash"):
                 out.append(e["singleInitialItemHash"])
             out += [p["plugItemHash"] for p in e.get("reusablePlugItems") or ()]
-        # 再往下一跳：护甲那一侧的名字按 resolve.perk_key() 落在 SandboxPerk 上，
-        # 不在插槽里那枚插件上——`facts.pool()` 只覆盖武器。两侧最终都在效果这一层
-        # 对得上（武器那一侧由 link() 从插件抄过去），所以这里两跳都走。
         out += [
             p["perkHash"]
             for key in list(out)
@@ -1779,12 +1731,6 @@ class EntitySource(unittest.TestCase):
                     "%s 的 %s 在源稿里出现 %d 次，记录里只有 %d 段"
                     % (slug, head, times, 1 + len(more)),
                 )
-        # 3027 ＝ 2391 行的行首加上它们的 covers。元素页、棱镜页与职业技能页的行
-        # 从前互相写着对方分支的那一枚（电弧的「重击」与棱镜的「重击」是两枚不同的
-        # hash，各自有一段说明），摘掉那 88 枚、再摘掉烈焰战锤那一行写的「无敌索尔」
-        # （那不是它的另一枚 hash，是改造它的那个星相）之后是这个数。异域护甲页的
-        # 职业金那一节列的是三件职业物品，不是 18 行之灵：两栏各有哪些之灵写在
-        # 记录的 site_perkColumns 上。
         self.assertEqual(
             (nrows, refs),
             (2391, 3029),
@@ -1994,7 +1940,6 @@ class ManifestLayer(unittest.TestCase):
     """
 
     ROOT = TOOLS.parent / "data"
-    # 实体表：站内寻址得到的东西，键是裸 hash、文件即命名空间。
     ENTITIES = (
         "inventory-items.json",
         "sandbox-perks.json",
@@ -2002,8 +1947,6 @@ class ManifestLayer(unittest.TestCase):
         "stats.json",
         "equipable-item-sets.json",
     )
-    # 查表：算栏位与数值用的字典，没有任何页面指向它们，而且 hash 空间与实体撞号
-    # （plug-sets 最小号是 1，socket-types 里有 0），所以不进实体那一档。
     LOOKUPS = ("plug-sets.json", "socket-types.json", "stat-groups.json")
 
     def table(self, name):
@@ -2089,7 +2032,6 @@ class ManifestLayer(unittest.TestCase):
             "lowerIsBetter",
             "socketed",
         }
-        # breakerType 是唯一两头都有的：根上那一位是 manifest 自己的字段，照原样留着。
         only_ours = ours - {"breakerType"}
         items = self.table("inventory-items.json")
         stray = sorted({k for v in items.values() for k in v} & only_ours)
@@ -2098,7 +2040,6 @@ class ManifestLayer(unittest.TestCase):
         self.assertTrue(
             seen <= ours, "derived 里冒出没登记的字段：%s" % sorted(seen - ours)
         )
-        # 套装表同一条：各件的职业与部位是从成员件上算出来的，只在 derived 里。
         set_ours = {"pieces"}
         sets = self.table("equipable-item-sets.json")
         stray = sorted({k for v in sets.values() for k in v} & set_ours)
@@ -2108,9 +2049,6 @@ class ManifestLayer(unittest.TestCase):
             seen <= set_ours,
             "套装表 derived 里冒出没登记的字段：%s" % sorted(seen - set_ours),
         )
-        # breakerType 两头都有：根上那一位是 manifest 写的（写不写只看键在不在，
-        # 所以每条都有，绝大多数是 0），derived 那一位是按固有框架的 SandboxPerk
-        # 推出来的，消费方读的是它，覆盖 2208 把武器。
         nonzero = sum(bool(v.get("breakerType")) for v in items.values())
         got = sum("breakerType" in (v.get("derived") or {}) for v in items.values())
         self.assertGreater(nonzero, 0, "manifest 自带的 breakerType 一条都没留下")
@@ -2156,8 +2094,6 @@ class ManifestLayer(unittest.TestCase):
             1 for v in items.values() if (v.get("derived") or {}).get("archetype")
         )
         self.assertGreater(arch, 2000, "derived.archetype 只覆盖 %d 把枪" % arch)
-        # 射速挂在框架那枚插件上、按枪型分档：同一枚「攻击型框架」在霰弹枪上是 60、
-        # 在火箭发射器上是 25，掉成一个数就有一半的枪显示错的射速。
         rate = {
             h: v["derived"]["rate"]
             for h, v in items.items()
@@ -2315,17 +2251,16 @@ class WeaponPage(unittest.TestCase):
             first(itemSubType=10, exotic=False),
             first(itemSubType=10, exotic=True),
         )
-        # 异星噬菌：机枪能打精准，这一把打的是爆炸弹，记录上写着 site_precision: false
         explosive = weapons.traits_of(F, F.items["1395261499"], precise)
         for key, w, ok in (
-            ("2903198432", sword, False),  # 精准平等：刀剑打不出精准
+            ("2903198432", sword, False),
             ("2903198432", explosive, False),
             ("2903198432", hand_cannon, True),
-            ("2742146822", hand_cannon, True),  # 动能裂口：动能且能打精准
-            ("3585856467", rocket, True),  # 永恒毁灭：非异域火箭发射器
+            ("2742146822", hand_cannon, True),
+            ("3585856467", rocket, True),
             ("3585856467", exotic_rocket, False),
             ("3585856471", hand_cannon, False),
-        ):  # 不稳定神枪手：虚空武器
+        ):
             with self.subTest(key=key, w=w["itemSubType"]):
                 self.assertIs(weapons.fits(scopes[key], w), ok)
 
@@ -2342,7 +2277,6 @@ class WeaponPage(unittest.TestCase):
                 self.assertFalse(zh.get("site_text"), "%s 带 sameAs 不应再挂 site_text" % h)
 
     def js_function(self, text, name):
-        """与 check_quality.cjs 的 funcSource() 同一个判据：按缩进找收尾。"""
         head = re.search(r"^([ \t]*)function " + name + r" ?\(", text, re.M)
         assert head is not None, "weapons/app.js 里找不到 %s()" % name
         rest = text[head.end() :]
@@ -2520,7 +2454,6 @@ class DeploySelection(unittest.TestCase):
         self.assertEqual(
             wired, [], "这些产出引用了 data/，而 keep() 不发它，线上会 404"
         )
-        # 反查那一半靠扫得到东西才成立：keep() 或后缀表一变，零命中也是全绿。
         self.assertGreater(seen, 100, "只扫到 %d 个产出，反查这一半没生效" % seen)
 
     def test_listing_drops_the_files_that_never_ship(self):
@@ -2529,9 +2462,9 @@ class DeploySelection(unittest.TestCase):
         )
 
     def test_block_comments_go_but_line_numbers_stay(self):
-        self.assertEqual(deploy.uncomment("a/*x\ny*/b"), "a\nb")  # 换行数保住，行号不移
-        self.assertEqual(deploy.uncomment("a/*x*/b"), "ab")  # 单行注释不留空行
-        self.assertEqual(deploy.uncomment("a"), "a")  # 没有注释就原样
+        self.assertEqual(deploy.uncomment("a/*x\ny*/b"), "a\nb")
+        self.assertEqual(deploy.uncomment("a/*x*/b"), "ab")
+        self.assertEqual(deploy.uncomment("a"), "a")
 
     def test_uncomment_handles_control_flow_block_and_postfix_regex_edges(self):
         self.assertEqual(
@@ -2553,8 +2486,6 @@ class DeploySelection(unittest.TestCase):
         self.assertFalse(deploy.strippable("var a = 'x*/y';"))
 
     def test_every_shipped_stylesheet_and_script_survives_the_stripper(self):
-        # 剥注释是优化，不该有能力挡住发版：跳过的文件原样发。这里断言的是
-        # 「今天站上这些文件走的是哪条路」，改文案时会跟着变，变了要看一眼。
         skipped = [
             rel
             for rel in (
@@ -2664,9 +2595,6 @@ class Deployment(Isolated):
         ]
 
     def test_the_manifest_answers_on_its_own_without_replaying_the_process(self):
-        # plan() 是纯的：问它「这次要发什么」不必先摆好工作区状态、HEAD 与子进程。
-        # 增量只发改过的、删删掉的；--all 发全部、不删任何东西。
-        # 清单是站上的路径：仓库里的 site/ 那一层去掉。
         self.files, self.gone = (
             "site/index.html\0site/new/index.html\0",
             "site/old/index.html\0",
@@ -2773,7 +2701,6 @@ class Deployment(Isolated):
         for rel, text in (("assets/a.css", css), ("assets/a.js", js)):
             self.assertEqual(self.staged[rel].count("\n"), text.count("\n"), rel)
         self.assertEqual(self.staged["index.html"], "published contents")
-        # node --check 查的是暂存目录里那一份（<root>/starside-deploy-*/assets/a.js），CSS 不查
         self.assertEqual(
             [Path(p).relative_to(self.root).parts[1:] for p in self.checked()],
             [("assets", "a.js")],
@@ -2781,8 +2708,6 @@ class Deployment(Isolated):
         self.assertEqual(self.refs(), [("update-ref", deploy.REF, self.TARGET)])
 
     def test_template_literals_and_continued_strings_keep_their_indentation(self):
-        # 模板字符串与行尾反斜杠续行的字符串里，行首空白是内容。这几份没有块注释，
-        # 暂存的那一份应与源稿逐字相同；内容没变的 .js 不必再过 node --check。
         sources = {
             "assets/tpl.js": "const s = `\n  <b>\n    x\n  </b>`;\n",
             "assets/cont.js": "var s = 'a\\\n    b';\n",
@@ -2799,7 +2724,6 @@ class Deployment(Isolated):
         self.assertEqual(self.refs(), [("update-ref", deploy.REF, self.TARGET)])
 
     def test_a_script_that_fails_node_check_after_staging_stops_every_send(self):
-        # 剥完语法坏了是剥的规则有漏洞：中止并报出文件名，不退回原样发，否则漏洞藏住了。
         self.file("site/assets/a.js", "if (x) {\n    y();\n}\n")
         self.files = "site/index.html\0site/assets/a.js\0"
         self.node_error = "SyntaxError: Unexpected token '}'"
@@ -2834,7 +2758,6 @@ class Deployment(Isolated):
         self.base = ""
         self.replace(sys, "argv", ["deploy.py", "--all", "--prune"])
         republished = []
-        # deploy.py 里是 `import sync`，按模块名取，不是这里加载的 quality_sync。
         self.stack.enter_context(patch.dict(sys.modules, {"sync": sync}))
         self.replace(
             sync,
@@ -2846,7 +2769,6 @@ class Deployment(Isolated):
         self.assertIn("--prune", self.remote()[0])
         self.assertIn("--safe", self.remote()[0])
         self.assertEqual(self.refs(), [("update-ref", deploy.REF, self.TARGET)])
-        # prune 删掉了云函数写在托管上的 rotation/*.json，要当场让云函数重发已持久化快照。
         self.assertEqual(
             republished,
             [("sync_rotation", True), ("sync_xur", True)],
@@ -2886,7 +2808,6 @@ class Deployment(Isolated):
         self.assertNotIn(("command", (sys.executable, "tools/sync.py")), self.calls)
 
     def test_collapse_deletes_merges_emptied_dirs_and_protects_live_and_skip(self):
-        # 整目录清空（≥2 文件）折成 --dir，单文件保留单删，含 live 或 SKIP 的目录绝不折叠
         gone = [
             "builds/s29/a/index.html",
             "builds/s29/a/desc.js",
@@ -2954,8 +2875,6 @@ class Deployment(Isolated):
 
 class Deletion(Isolated):
     ID = "builds/s29-fixture/one-hunter"
-    # 配装盘上是结构化记录（A、B），库里与编辑台是 markdown（A_DB、B_DB），
-    # 三方比的 hash 按库里那种写法算。投稿递过来的也是 markdown。
     A_MD = "# A\n"
     B_MD = "# B\n"
     A = migrate.dump(migrate.parse(A_MD))
@@ -2974,7 +2893,6 @@ class Deletion(Isolated):
         )
         self.db = {self.ID: self.A_DB}
         self.landed = {self.ID: sync.sha1(self.A_DB)}
-        # 记录那一路另有一组测试；这里盘上与库里都没有记录，它不发写请求。
         self.replace(sync, "recs_on_disk", dict)
         self.subs = [
             {
@@ -3243,7 +3161,6 @@ class Deletion(Isolated):
     def test_landed_backfills_once_then_follows_the_disk(self):
         """landed 是审核台判「线上改过、还没落盘」的那一半，由对账一处写。"""
         self.subs = []
-        # 这个字段是后加的，早先推上去的那些篇没有它。第一轮补齐。
         self.landed = {}
         self.assertEqual(sync.sync(), 0)
         self.assertEqual(
@@ -3251,19 +3168,16 @@ class Deletion(Isolated):
             [{"id": self.ID, "hash": sync.sha1(self.A_DB)}],
         )
 
-        # 补完就不再发。**稳态零调用**——每轮都重发一遍就是按篇数收费。
         self.calls.clear()
         self.assertEqual(sync.sync(), 0)
         self.assertEqual([kw for action, kw in self.calls if action == "landed"], [])
 
-        # 线上改过、本机拉下来：landed 跟着走到落盘的那一版，那一套因此退出「通过」档。
         self.db[self.ID] = self.B_DB
         self.calls.clear()
         self.assertEqual(sync.sync(), 0)
         self.assertEqual(self.path.read_text(), self.B)
         self.assertEqual(self.landed[self.ID], sync.sha1(self.B_DB))
 
-        # 本机改过推上去：push 顺手写了，不再多补一次。
         self.path.write_text(self.A, encoding="utf-8")
         self.calls.clear()
         self.assertEqual(sync.sync(), 0)
@@ -3275,12 +3189,11 @@ class Deletion(Isolated):
         self.subs = []
         self.db[self.ID] = self.B_DB
         self.path.write_text(migrate.dump(migrate.parse("# C\n")), encoding="utf-8")
-        self.assertEqual(sync.sync(), 1)  # 两边都动过，撞车
+        self.assertEqual(sync.sync(), 1)
         self.calls.clear()
         sync.take([self.ID], False)
         self.assertEqual(self.path.read_text(), self.B)
         self.assertEqual(self.landed[self.ID], sync.sha1(self.B_DB))
-        # 只在不等时才发：云函数据此把写不进去当成那条 doc 没了。
         self.calls.clear()
         sync.take([self.ID], False)
         self.assertEqual([kw for action, kw in self.calls if action == "landed"], [])
@@ -3412,7 +3325,6 @@ class RecordSync(Isolated):
 
     def test_an_approved_change_lands_in_the_table_and_moves_landed(self):
         sync.sync()
-        # 线上通过之后库里的那一份：云函数改了 json 与 hash，landed 留着上次对账的值。
         flat = json.loads(self.db[self.RID])
         flat[self.TIER] = "T1"
         self.db[self.RID] = facts.canon(flat)
@@ -3601,7 +3513,6 @@ class EditOrigins(unittest.TestCase):
         for page in self.pages:
             got = json.loads(page.read_text(encoding="utf-8"))
             html = shell.read_page(str(page.parent / "index.html"))
-            # 与 edit.js 的 origins() 同一种还原：空串是「已出现的最大号 + 1」。
             seen, top = set(), -1
             for m in re.finditer(r' data-e="([0-9,]*)"', html):
                 for part in m.group(1).split(","):
@@ -3838,8 +3749,6 @@ class Generation(Isolated):
     )
 
     def build_file(self, path, md):
-        """配装夹具：正文仍按 markdown 写（那样一眼看得出形状），落盘是结构化
-        记录。两种形态一一对应，由 migrate.py --check 钉着。"""
         return self.file(path, migrate.dump(migrate.parse(md)))
 
     def setUp(self):
@@ -3879,8 +3788,6 @@ class Generation(Isolated):
                 )
             )
         self.replace(build.vocab, "build", lambda: copy.deepcopy(idx))
-        # DIM 链接读真实的实体层，夹具里的「测试超能」在那里查不到；导出本身由
-        # DimExport 按真实配装断言。
         self.replace(build.dim, "link", lambda rec, url: "https://dim.test/")
         self.replace(
             build.dim,
@@ -3894,7 +3801,6 @@ class Generation(Isolated):
                 "notes": url,
             },
         )
-        # 词表夹具声明没有页内搜索；落地校验、渲染、结构闸门与 emit 均走真实实现。
         self.replace(
             build.vocab, "SEARCHABLE", {page: False for page in build.vocab.sources()}
         )
@@ -3963,7 +3869,7 @@ class Generation(Isolated):
         page = (self.site / "builds/index.html").read_text(encoding="utf-8")
         found = re.search(r'data-facets="([^"]+)"', page)
         self.assertIsNotNone(found, "索引页的工具条没有 data-facets")
-        assert found is not None  # pyright：上一行已经保证了
+        assert found is not None
         self.assertIn("data-catalog-ver=", page, "索引页薄壳缺少 data-catalog-ver")
         self.assertIn("card.js", page, "索引页薄壳缺少 card.js")
         card_js = (TOOLS.parent / "site" / "builds" / "card.js").read_text(encoding="utf-8")
@@ -4152,8 +4058,6 @@ class Normalization(Isolated):
     def setUp(self):
         super().setUp()
         terms, skipped = items.load()
-        # 词表与正查排除表都从仓库这一份现取：它们读 tools/ 与 data/，与这里
-        # 造的临时源稿无关，跟着 ROOT 搬会让每条测试都得先摆一套数据层。
         forward = items.forward_terms()
         self.replace(items, "load", lambda: (terms, skipped))
         self.replace(items, "forward_terms", lambda: forward)
@@ -4578,7 +4482,6 @@ class IncrementalBuild(Isolated):
         current = {"WeaponPage": "sig-a", "DimExport": "sig-c"}
         skipped = {k for k, v in current.items() if stamp.get(k) == v}
         self.assertEqual(skipped, {"WeaponPage"})
-        # 模拟 DimExport 失败：不得把 sig-c 写入新缓存
         failed_classes = {"DimExport"}
         updated = _merge_test_stamp(stamp, current, failed_classes)
         self.assertEqual(updated["WeaponPage"], "sig-a")
@@ -4766,7 +4669,6 @@ class IconPacks(unittest.TestCase):
             "site/assets/packs 下存在清单外孤儿 .bin 或缺失包",
         )
 
-        # 建立清单反向映射，确认每张打包图标都能从 manifest 精确查回所属包
         rev_files: dict[str, str] = {}
         for pid, stems in (manifest.get("a") or {}).items():
             for s in stems:
@@ -4795,7 +4697,6 @@ class IconPacks(unittest.TestCase):
                             break
                 self.assertEqual(mapped, pid, f"清单未能将 {rel} 映射回 {pid}（实际 {mapped}）")
 
-        # 装备库页壳内嵌的 8 个包版本号必须键集合完整且与清单逐项一致
         wpn_html = (site_root / "weapons" / "index.html").read_text(encoding="utf-8")
         m = re.search(r"PV=(\{[^}]+\})", wpn_html)
         self.assertIsNotNone(m, "weapons/index.html 缺少图标包版本号字典 PV")
@@ -4805,7 +4706,6 @@ class IconPacks(unittest.TestCase):
         for pid, ver in pv.items():
             self.assertEqual(ver, manifest["packs"].get(pid), f"weapons/index.html 中 {pid} 版本与清单不一致")
 
-        # 清单冷拉白名单 p 必须存在，且高密度页放行、稀疏攻略/首页不放行跨区大包
         page_packs = manifest.get("p") or {}
         self.assertIn("dps-ranking/", page_packs)
         self.assertIn("local-dps-ranking", page_packs["dps-ranking/"])
@@ -4814,19 +4714,16 @@ class IconPacks(unittest.TestCase):
         self.assertNotIn("wpn-rest-0", page_packs.get("raid-guides/salvations-edge/", []))
         self.assertNotIn("wpn-pool-0", page_packs.get("", []))
 
-        # rota.js 里的裸 icons/*.webp 必须全部进包，不留 dir_map 漏网图标
         rota_txt = (site_root / "assets" / "rota.js").read_text(encoding="utf-8")
         for m_rel in re.findall(r"['\"](icons/[0-9a-f]{10}\.webp)['\"]", rota_txt):
             self.assertIn(f"rotation/{m_rel}", seen, f"rota.js 引用的 rotation/{m_rel} 未进包")
 
-        # sw.js 必须可被 deploy.py 安全剥注释与去缩进
         sw_src = (site_root / "sw.js").read_text(encoding="utf-8")
         self.assertTrue(deploy.strippable(sw_src), "site/sw.js 字符串含 /* 或 */")
         self.assertTrue(deploy.dedentable("sw.js", deploy.uncomment(sw_src)), "site/sw.js 含反引号或续行反斜杠")
 
 
 def _corpus_digests(root: Path) -> dict[str, str]:
-    """8 个全站语料/产物校验类的输入依赖指纹。输入未变则跳过整类，失败永不入缓存。"""
     def files(*rels: str) -> list[Path]:
         return [root / r for r in rels if (root / r).is_file()]
 
@@ -4983,7 +4880,6 @@ def _run_cli() -> int:
             force = True
         else:
             rest.append(arg)
-    # 传了具体测试名或 unittest 选项时直接交给 unittest.main，不做缓存跳过
     if rest:
         unittest.main(argv=[sys.argv[0], *rest], verbosity=0)
         return 0

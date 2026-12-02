@@ -55,7 +55,6 @@ def build(site_dir: str | Path = shell.SITE) -> dict:
         total_bytes += len(blob)
         total_icons += len(rels)
 
-    # 清理不再存在的旧包，避免远端与 git 残留孤儿 .bin
     removed = 0
     for stale in sorted(out_dir.glob("*.bin")):
         if stale.name not in live_bins:

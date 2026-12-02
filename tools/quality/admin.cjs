@@ -6,9 +6,6 @@ const {
 
 
 test('the shared modules are byte-identical in both places they have to live', () => {
-  // 源稿方言（admin/dialect.js）、配装源稿形状（builds/source.js）与永恒之诗抓取模块（tools/sync-eververse.js）
-  // 在 JS 这一侧各只有一份定义。云函数只 require 得到自己目录下的东西，所以 build-terms.py 各复制一份到
-  // functions/api/。复制走样就是站上与库里对同一行切出不同的格、对同一套配装算出不同的指纹。
   for (const [rel, fn] of [
     ['site/admin/dialect.js', 'dialect.js'],
     ['site/builds/source.js', 'source.js'],
@@ -22,11 +19,6 @@ test('the shared modules are byte-identical in both places they have to live', (
 })
 
 test('no consumer keeps a private copy of the splitter', () => {
-  // 从前这条规则在 JS 里有三份（云函数、edit.js、admin.js），且并不等价：
-  // admin.js 的 titleEnd() 不记花括号深度，4563 行语料里 382 行把行标题截在
-  // {token|…} 内部那个竖线上，于是行标题里的词在编辑台上被报「该着色」，
-  // 而构建时的 G3 不报。认的是切格独有的那一句剥空格循环：谁再抄一份回去，
-  // 那一句就跟着回去，这条就响。
   const MARK = "while (b > a && line[b - 1] === ' ') b--"
   const owns = ['site/admin/dialect.js', 'functions/api/dialect.js']
   for (const rel of [...owns, 'functions/api/index.js', 'site/admin/edit.js', 'site/admin/shared.js', 'site/admin/admin.js']) {
@@ -39,8 +31,6 @@ test('no consumer keeps a private copy of the splitter', () => {
 
 
 test('both entry points load the shared modules before the console that uses them', () => {
-  // admin/shared.js 与 admin.js 现读 window.starsideDialect 与 window.starsideSource。
-  // /admin/ 手写 HTML 要按 dialect -> source -> shared -> admin 的顺序引用。
   const html = fs.readFileSync(path.join(site, 'admin/index.html'), 'utf8')
   const at = (src) => html.indexOf(`<script src="${src}"`)
   for (const src of ['dialect.js', '../builds/source.js', 'shared.js']) {
@@ -50,7 +40,6 @@ test('both entry points load the shared modules before the console that uses the
   assert.ok(at('dialect.js') < at('shared.js') && at('../builds/source.js') < at('shared.js'),
     'admin/index.html 里 dialect.js 与 source.js 要排在 shared.js 前面')
 
-  // 资料页与配装页上开编辑态走 edit.js：只注入 dialect -> source -> shared，不拉完整审核台 admin.js。
   const edit = fs.readFileSync(path.join(site, 'admin/edit.js'), 'utf8')
   const chain = /script\('admin\/dialect\.js'\)[\s\S]{0,120}script\('builds\/source\.js'\)[\s\S]{0,120}script\('admin\/shared\.js'\)/
   assert.match(edit, chain, 'edit.js 注入 shared.js 之前没有先注入 dialect.js 与 source.js')
@@ -60,7 +49,6 @@ test('both entry points load the shared modules before the console that uses the
 test('the dialect splits every real table row into cells that agree with its own count', () => {
   const D = require(path.join(site, 'admin/dialect.js'))
   const rows = tableRows()
-  // 主键骨架那 23 篇没有表格行，语料就是 docs/ 那 16 篇；下限与 Python 那一侧同取 1800。
   assert.ok(rows.length > 1800, `只扫到 ${rows.length} 行表格行，语料挪走了？`)
   for (const [where, n, line] of rows) {
     const spans = D.cellSpans(line)
@@ -69,8 +57,6 @@ test('the dialect splits every real table row into cells that agree with its own
     assert.ok(spans.every(([a, b]) => a <= b && b <= line.length), `${where}:${n} 区间越界`)
   }
 })
-// 编辑台的 lint() 与 terms.js 一起跑：admin.js 在 Node 里只导出纯函数，
-// 但顶层有一句 window.addEventListener，所以 window 要给个壳。
 function adminApi(extra) {
   const sandbox = { console, atob, module: { exports: {} }, window: { addEventListener() {} }, ...extra }
   vm.createContext(sandbox)
@@ -95,7 +81,6 @@ test('admin/shared.js provides all shared helpers standalone without admin.js', 
   assert.equal(S.formSrc('set'), 'builds/new/set/index.html')
   assert.equal(S.say({ message: 'no doc' }), '库中没有这一篇，请刷新')
 
-  // mountForm 必须等待 starsideFormReady 解析完成后再调用 review/load，并返回归一化后的基线
   const calls = []
   let removed = false
   let readyResolve
@@ -143,14 +128,9 @@ test('admin.js edSay uses shared MSG and kindOf returns one before body load', (
   assert.equal(sandbox.kindOf({ id: 'builds/s29/s', doc: { _id: 'builds/s29/s' }, meta: { set: true } }), 'set', 'unloaded build set must map to FORM_WRAP key set')
 })
 
-// 汉字与拉丁之间那个排版空格的插入点，与 items.py 的 pattern() 同一条判据。
 const BOUND = /(?<=[\u4e00-\u9fff])(?=[A-Za-z0-9])|(?<=[A-Za-z0-9])(?=[\u4e00-\u9fff])/g
 
 test('the editing console flags item names written with the typographic space', () => {
-  // 源稿按 design.md 三节在汉字与拉丁之间补一个空格（语料里 117 处「Vex 揭秘者」
-  // 这类写法），而 tools/items.json 的键是归一化过的、没有那个空格。Python 那侧
-  // 靠 items.pattern() 把空格允许回来；terms.js 要把两种写法都带上，否则编辑台
-  // 对这批名字一声不吭，而构建时的 G3 照报——人在编辑台上看不出该着色。
   const { api, terms } = adminApi()
   const mixed = terms.items.filter((row) => BOUND.test(row[0]) && (BOUND.lastIndex = 0, true))
   assert.ok(mixed.length > 20, `terms.js 里中英混排的名字只有 ${mixed.length} 个，词表挪走了？`)
@@ -166,9 +146,6 @@ test('the editing console flags item names written with the typographic space', 
 })
 
 test('the editing console asks for no tint the build does not ask for', () => {
-  // terms.js 的 items 就是构建 G3 正查那一份（items.forward_terms()）。它曾送的是
-  // items.load() 全量，多出只参与反查的 355 条：编辑台对 48 个词报了 153 条「该着色」，
-  // 而 npm run build 与 --apply 都不要求。构建过得去的源稿，这里一条都不许报。
   const { api, terms } = adminApi()
   const RULE = /^\|[-| ]+\|$/
   const docs = path.join(root, 'references/docs')
@@ -200,21 +177,15 @@ test('the review console opens the next pending build after a verdict', () => {
 test('the review diff marks only the stretch that changed', () => {
   const { api } = adminApi()
   const same = (a, b) => Array.from(api.changed(a, b))
-  // 记录里真出现过的一格：九十个字里只改了四个
   assert.deepEqual(same('不需要携带多个层层不绝，通常只需要', '不需要携带多个完全充能，通常只需要'), [7, 6])
   assert.deepEqual(same('ab', 'aXb'), [1, 1], '插进去的字：旧的一侧没有要标的')
-  // 重复的字不许让头尾两段重叠，否则标出来的区间是负的
   assert.deepEqual(same('aa', 'aaa'), [2, 0])
   assert.deepEqual(same('同一句', '同一句'), [3, 0], '只改了着色时文字相同，没有要标的')
 })
 
 
-/* 库里那份正文没拉回来时，**不许拿投稿那份顶上**。上一条保证后端会取全，这一条
-   保证前端在后端真出岔时不会把陈稿灌进填表页——两层各守一边，中间那条缝是本次
-   事故的形状。 */
 test('a live build whose body did not come back never falls back to the submission', () => {
   const { api } = adminApi()
-  // 库里这一条存在、hash 与 landed 都在，只是 md 这个键没跟回来（投影或截断）。
   const rows = api.builds(
     [{ _id: 'builds/s29-x/a-hunter', hash: 'h', landed: 'h', at: '2' }],
     [{ _id: 's1', ok: 1, season: 's29-x', slug: 'a-hunter', md: '# 投稿时那份陈稿\n', at: '1' }])
@@ -224,17 +195,7 @@ test('a live build whose body did not come back never falls back to the submissi
 })
 
 
-// builds/source.js 的必填项与生成器的必填项是两份实现（JS 与 Python），跨不过去的
-// 那条缝由下面这一条钉住：构建过得去的源稿，lacking() 一条都不该报。
-//
-// 踩过一次：合集的 PER 无条件要求每一套写「标签：」，而 tags_of() 的规矩是
-// 「宗师/终极、日常、功能性这三个场景整行必须不写，其余场景可写可不写」。7 份
-// 合集里 5 份因此挂着假的「缺 …」，其中两份还报「两套填齐的配装（现在 0 套）」
-// ——那一行长到把配装名挤成一个省略号，而填表页那一侧 lacking() 非空即 return，
-// 这几份合集一个字都改不回去。三道闸门与 npm test 当时全绿。
 function buildSources() {
-  // 源稿是结构化记录，而填表页与审核台认的是 markdown。读赛季分片并通过 render.js::toMarkdown
-  // 还原生成器与详情页交给填表页的那一份导出文本。
   const zlib = require('zlib')
   const render = require(path.join(site, 'builds/render.js'))
   const shardsDir = path.join(site, 'builds/shards')
@@ -249,13 +210,10 @@ function buildSources() {
       })
     }
   }
-  // 光「一条都没报」不够：读不到源稿时零命中也是全绿。
   assert.ok(out.length > 50, `builds/shards/ 下只读到 ${out.length} 段导出文本，路径变了？`)
   return out
 }
 
-/* 填表页非空即不许投，审核台照着列「缺 …」，两处读的都是 builds/source.js 的
-   lacking()。构建得过的源稿，这里必须一条都不报。 */
 test('a source the build accepts is complete by the shared source module', () => {
   const B = require(path.join(site, 'builds/source.js'))
   const bad = []
@@ -267,8 +225,6 @@ test('a source the build accepts is complete by the shared source module', () =>
 })
 
 
-// 填表页当场去掉会被读成源稿结构的符号：行首的 # 与不成对的花括号。合法的着色标记
-// 要留着，审核台与编辑遮罩载进来的源稿带着它们。
 test('the form strips line-leading hashes and stray braces but keeps color markers', () => {
   const { tidy } = require(path.join(site, 'builds/new/form.js'))
   const t = (s) => tidy(s).text
@@ -283,7 +239,6 @@ test('the form strips line-leading hashes and stray braces but keeps color marke
   assert.deepEqual(tidy('#ab', 3), { text: 'ab', at: 2 }, '光标按它之前去掉的字往前挪')
   assert.deepEqual(tidy('x{y}z', 2), { text: 'xyz', at: 1 })
 
-  // 构建得过的注解与描述，填表页一个字都不改。
   const bad = []
   for (const [file, md] of buildSources()) {
     const parts = (md.match(/^描述：.*$/gm) || [])
@@ -294,7 +249,6 @@ test('the form strips line-leading hashes and stray braces but keeps color marke
 })
 
 
-// 编辑时散文格里只放文字，颜色画在镜像层；写回时按区间拼回标记。
 test('prose markers split into text and spans, shift with edits and weave back verbatim', () => {
   const { unmark, remark, shiftSpans } = require(path.join(site, 'builds/new/form.js'))
   for (const src of ['先转{el-prismatic|超凡}（头', '{a|x{b|y}z}', '{a|{b|x}}', '{a|x{b|y}}', '无色']) {
@@ -315,7 +269,6 @@ test('prose markers split into text and spans, shift with edits and weave back v
   assert.equal(edit('甲增X幅乙'), '甲增X幅乙', '改到词里：去掉颜色，交给构建重判')
   assert.equal(edit('甲乙'), '甲乙')
 
-  // 构建得过的每一篇源稿：散文拆开再拼回，一个字都不变。
   const bad = []
   for (const [file, md] of buildSources()) {
     const parts = (md.match(/^描述：.*$/gm) || []).map((l) => l.slice(3))
@@ -435,13 +388,8 @@ test('form pages contain every focusMissing target and starsidePy.hit matches it
 })
 
 
-// builds() 把 docs 与 subs 两张表并成审核台那张清单。两条规矩都出过错，且都是
-// 「看着有一行、内容却不对」那一类，页面上隔着一层 iframe 用肉眼查不出来。
 test('a build that is live reads its body from the library, not the frozen submission', () => {
   const { api } = adminApi()
-  // subs.md 是投稿当时冻住的那一份；bsave 改的是 docs.md，从不回写投稿记录。
-  // 只认 subs.md 的话，线上改完再看还是改之前那一套，而下一次保存会拿这份陈稿
-  // 原样盖回去——一次编辑就这么没了。
   const rows = api.builds(
     [{ _id: 'builds/s29-x/a-hunter', md: '# 新名字\n', hash: 'h2', landed: 'h1', at: '2', by: '我' }],
     [{ _id: 's1', ok: 1, season: 's29-x', slug: 'a-hunter', md: '# 投稿时的旧名字\n', at: '1' }])
@@ -456,15 +404,12 @@ test('a pending or approved removal leaves one row, a rejected one gives the bui
   const docs = [{ _id: 'builds/s29-x/a-hunter', md: '# 甲\n', hash: 'h', landed: 'h', at: '1' }]
   const one = { _id: 's1', ok: 1, season: 's29-x', slug: 'a-hunter', md: '# 甲\n', at: '1' }
 
-  // 批准之后决定已经做完，「完成」里再并排摆一行没有标记的，读起来就是「它好好
-  // 地在站上」——而它正等着本机 sync 把源稿删掉。
   const done = api.builds(docs,
     [one, { _id: 's2', drop: 1, ok: 1, season: 's29-x', slug: 'a-hunter', md: '# 甲\n', at: '2' }])
   // **Array.from，不是 .map。**行是 vm 沙箱里造的，它的原型是那个 realm 的
   // Array.prototype，deepStrictEqual 连原型一起比，内容一样也过不去。
   assert.deepEqual(Array.from(done, (b) => b.state), ['dropping'])
 
-  // 申请了移除，那一套就不该还躺在「完成」里；申请期间有人重投的新稿照旧进待审。
   const asking = api.builds(docs,
     [one, { _id: 's2', drop: 1, ok: 0, season: 's29-x', slug: 'a-hunter', md: '# 甲\n', at: '2' },
       { _id: 's3', ok: 0, season: 's29-x', slug: 'a-hunter', md: '# 甲\n', at: '3' }])
@@ -476,7 +421,6 @@ test('a pending or approved removal leaves one row, a rejected one gives the bui
   assert.deepEqual(Array.from(kept, (b) => b.state).sort((a, b) => a.localeCompare(b)), ['live', 'no'])
 })
 
-// 更新那一路通过时沿用旧的 season/slug，首投与更新是两条 ok=1 的投稿指着同一篇。
 test('a build updated after going live lists once, under its latest approval', () => {
   const { api } = adminApi()
   const docs = [{ _id: 'builds/s29-x/a-hunter', md: '# 甲\n', hash: 'h', landed: 'h', at: '5' }]
@@ -490,8 +434,6 @@ test('a build updated after going live lists once, under its latest approval', (
   assert.deepEqual(Array.from(rows, (b) => b.state).sort((a, b) => a.localeCompare(b)), ['live', 'no'])
 })
 
-// 编辑台只在登录真的失效时清令牌。refresh() 报 forbidden 就是那个判据：报多了，一次断网
-// 或两个标签页同时刷新都会把人踢回登录框；报少了，失效的令牌留着，每一下都白点。
 test('only a refresh the auth service rejects counts as a lost login', async () => {
   /** @type {Record<string, string>} */
   const store = {}
@@ -520,7 +462,6 @@ test('only a refresh the auth service rejects counts as a lost login', async () 
   reply = () => Promise.reject(new TypeError('Failed to fetch'))
   await assert.rejects(api.refresh(), (e) => e.message === 'Failed to fetch', '断网不算登录失效')
 
-  // 另一个标签页先换掉了 sa_rt：这一发被拒，但令牌已经是新的。
   reply = () => { store.sa_rt = 'rt3'; store.sa_at = 'at3'; return answer(400, { error: 'invalid_grant' })() }
   await api.refresh()
   assert.equal(store.sa_at, 'at3')
@@ -631,7 +572,6 @@ test('defaultSlug uses -set for build sets, and edit.js resolves data-cell & for
   assert.deepEqual({ ...ctx.where(cellEl) }, { blk: 10, end: 10, cell: 1 })
   assert.equal(ctx.original(cellEl), '1234567')
 
-  // tokenExpired 准确识别即将过期/未过期 JWT，不误判非 JWT 令牌
   const makeJwt = (exp) => 'eyJhbGciOiJub25lIn0.' + Buffer.from(JSON.stringify({ exp })).toString('base64url') + '.sig'
   const nowSec = Math.floor(Date.now() / 1000)
   assert.equal(api.tokenExpired(makeJwt(nowSec - 10)), true)
@@ -639,7 +579,6 @@ test('defaultSlug uses -set for build sets, and edit.js resolves data-cell & for
   assert.equal(api.tokenExpired(makeJwt(nowSec + 600)), false)
   assert.equal(api.tokenExpired('opaque-token'), false)
 
-  // boot 轻摘要路径下：live 配装读库侧 meta、不回退到投稿，且 summary() 覆盖单套与合集
   const src = require(path.join(site, 'builds/source.js'))
   const setSum = src.summary('# 双职业合集\n合集：是\n推荐人：甲\n场景：突袭\n强度：S\n核心：核心A\n# 第一套\n职业：猎人#1\n分支：烈日\n核心：核心1\n描述：清怪\n# 第二套\n职业：术士#2\n分支：虚空\n核心：核心2\n描述：输出\n')
   assert.equal(setSum.name, '双职业合集')

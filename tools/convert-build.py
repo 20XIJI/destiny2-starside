@@ -48,16 +48,10 @@ from markup import (
 
 SRC_DIR = shell.BUILD_DIR
 OUT_DIR = "builds"
-SEASON = shell.SEASON  # 当前赛季只有一处定义，见 shell.py
+SEASON = shell.SEASON
 
-# 六维恒为六格，顺序钉死：游戏内就是这个顺序，配装之间横着比才对得上位置。
 STATS = ("生命", "近战", "手雷", "超能", "职业", "武器")
-# 合集：一份源稿装 N 套可切换的配装，`# ` 分隔。头部写整份共有的那几个键
-# （推荐人、描述、更新、场景、强度、核心），每套各写描述、标签、分支、核心与职业
-# ——描述与标签正是它们互相区分的地方，写在头部就成了一排全选，什么也没说。
-# 游戏内能存 20 套，站上收到 12：再多左栏那列比右栏还长，而一个角色常用的就五六套。
 SET_MAX = 12
-# 一队人各穿一套那种合集的职业格。索引页拿它当小节标题，与三个职业并列。
 MIXED = "多职业"
 PARTS = ("头盔", "护臂", "胸甲", "腿部", "职业物品")
 PART_LABEL = {
@@ -67,14 +61,7 @@ PART_LABEL = {
     "腿部": "腿部护甲",
     "职业物品": "职业物品",
 }
-# 职业、分支与配装三轴（场景·强度·标签）的表在 markup.py：那三样是源稿的词汇，而 build-terms.py
-# 要把它们导给编辑台（审核台左栏按场景与职业建树、列表按分支上色），本文件的
-# 名字带短横，import 不进去。分支同时决定同名条目查哪一页（星相「地狱火」在
-# 烈日页与棱镜页各有一条，棱镜配装该链到棱镜页）。
-# 元素名走全站那一份编码，徽章上照样着色——素着等于这一页自己开了个例外。
 ELEMENT_TOKEN = {b: "el-%s" % slug for b, slug in BRANCH.items()}
-# 一格一个名字的槽位：键即槽位名，源稿一行写完，值之间用「、」隔开。
-# 「移动：」不查表——跳跃与瞬移这类移动手段站内还没有资料页，落成纯文本。
 
 
 def must_title(rec, msg):
@@ -115,8 +102,6 @@ def meta(rec, key, required=True):
             die("源稿缺「%s：」一行%s" % (key, where(rec)))
         return ""
     v = got[key]
-    # 值是 `{名字, 主键}` 一对，取成「名字#主键」那一段：查表按主键，显示要名字，
-    # 两者在同一段里，取用的人按 vocab.cut() 分开。切法只有 migrate.show() 一处。
     if key == migrate.SETS:
         return " × ".join(migrate.show_set(x) for x in v)
     return (
@@ -147,11 +132,7 @@ def query(text):
     return "".join(c if ord(c) > 127 else quote(c) for c in text)
 
 
-# 面板与六维的小图标：站内没有部位与属性的图，这两套自己画。图形语义一律 CSS/SVG
-# 绘制，不借字形（design.md 二节：⯁ 与 ◈ 在中文字体栈下无字形）。
-# 16×16 视框、1.4 描边、currentColor——颜色跟着标题走，不引入新色相。
 GLYPH = {
-    # 技能：三道叠起来的尖角，读作「一组技能」。与近战那把刀、手雷那颗弹都不撞。
     "技能": "M4 6.5 8 3l4 3.5M4 10 8 6.5l4 3.5M4 13.5 8 10l4 3.5",
     "星相": "M8 1.5 14.5 8 8 14.5 1.5 8Z",
     "碎片": "M8 2 14 12.5H2Z",
@@ -162,14 +143,10 @@ GLYPH = {
     "职业物品": "M4 2h8l-1.5 12h-5Zm4 0v12",
     "神器": "M8 1.5 14 5v6l-6 3.5L2 11V5Zm0 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z",
     "生命": "M6.5 2h3v4.5H14v3H9.5V14h-3V9.5H2v-3h4.5Z",
-    # 近战是一把短刃：菱形（星相）与三角（碎片）已经占了几何形，刀有握柄与刃尖，
-    # 16px 下仍分得出朝向。
     "近战": "M2.6 13.4 6.9 9.1M5.7 7.7 9.4 4l3.7 3.7-3.7 3.7Z",
     "手雷": "M8 5.5a4.2 4.2 0 1 1 0 8.4 4.2 4.2 0 0 1 0-8.4ZM6.5 4h3v1.6h-3ZM10 2.5l2.5 2",
     "超能": "M8 1.5 9.6 6.4 14.5 8 9.6 9.6 8 14.5 6.4 9.6 1.5 8 6.4 6.4Z",
     "职业": "M8 2a6 6 0 1 1 0 12A6 6 0 0 1 8 2Zm0 3.2a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6Z",
-    # 武器是一把枪的侧影。
-    # 不用弹壳：站内「弹药」是另一个概念，有自己的 --ammo-* 与四张购物清单页。
     "武器": "M1.6 6.2h12.8v2.4h-3.1l-1.3 2.6H7.5L7 8.6H5v3.5H3.2V8.6H1.6Z",
 }
 
@@ -204,8 +181,6 @@ def sprite(out):
     )
 
 
-# 站内没有图的两类：位移技能连资料页都没有，神器在站内只是分节标题一行字。
-# 两张表都由 tools/mods.py 从官方物品表蒸馏，图标放 builds/icons/。
 EXTRAS = {"移动": ("moves.json", "--moves"), "神器本体": ("artifacts.json", "--arts")}
 
 
@@ -380,11 +355,6 @@ def extract_item_keys(rec):
     return sorted(got)
 
 
-# 三个分类轴的显示名。取值在 markup.py 一处定义（build-terms.py 要把同一批表
-# 导给审核台，而带连字符的文件名 import 不进来）。受控词表：让人自由填会写出
-# 「宗师」「大师终极」「终极难度」三种说法，索引页的筛选就分不出来了。
-#
-# 标签那一维的取值不在这里——它随场景变，见 markup.SCENE_TAGS。
 FACETS = (("场景", "适用环境", SCENES), ("强度", "强度", TIERS))
 
 
@@ -442,14 +412,11 @@ def tag_picks():
     )
 
 
-# 卡片上那几个多值 data-* 的分隔符。制表符在属性里写成 &#9;，源码里看得见，
-# 与 data-d 那一处同一条约定；分隔符不能是「、」，标签值本身不含制表符。
 TAB = "&#9;"
 
 
 SPIRIT = "之灵"
 
-# 神器盘七个插槽各自的档位上限，顺序即插槽顺序。
 ART_TIERS = (1, 1, 2, 2, 2, 3, 3)
 
 
@@ -533,13 +500,9 @@ def page_items(md):
 def core_pick(idx, md, prefer):
     """核心那枚 96px 的图。可以是本页配过的任一件东西，不限异域。"""
     core = meta(md, "核心")
-    # **核心不戳主键**：它是一个指回本页某一格的引用，不是独立的一件东西，
-    # 所以按名字回查那一格，主键从那一格上拿。
     hit = [x for x in page_items(md) if vocab.bare(x[0]) == core]
     if not hit:
         die("「核心：」要等于本页配过的某一件东西，源稿写的是 %r" % core)
-    # 交那一格的「名字#主键」，不交光名字：同名的几条（「极高反射」既是手枪也是
-    # 火箭手枪）按名字分不出来，而那一格的主键早就钉死了是哪一条。
     return vocab.pick(idx, hit[0][0], hit[0][1], kind=hit[0][2], prefer=prefer)
 
 
@@ -626,9 +589,6 @@ def scene_of(md):
             "「场景：」只能写一个，唯一的例外是「%s」；源稿写的是 %r"
             % ("、".join(sorted(CO_SCENES, key=SCENES.index)), "、".join(got))
         )
-    # **按 SCENES 归序，不留源稿的书写顺序。**索引页拿 scene[0] 定这张卡落在哪
-    # 一节，写「地牢、raid」的稿子会掉进地牢那一节，与「raid、地牢」的同伴分家，
-    # 而两种写法都合法、闸门都放行、页面上也看不出。
     return sorted(got, key=SCENES.index)
 
 
@@ -654,8 +614,6 @@ def tags_of(md, scenes):
     return got
 
 
-# 合集那枚图最多拼四枚：五枚起每一块就小到认不出是什么，而一份合集常用的
-# 也就四五套。
 SET_TILES = 4
 
 
@@ -669,11 +627,7 @@ def set_facts(idx, head, members):
 
     详情页与索引页的卡片都要它们，算法只此一处。
     """
-    # 页面级的强调色取第一套的分支：一份合集常在同一个分支里换装，换了也总得挑
-    # 一个，第一套是作者摆在最前面的那一套。每套自己那一层另戴 b-<分支>。
     branch = branch_of(members[0])
-    # **合集头部不写「核心：」**：那枚图由各套的核心拼出来，再让人挑一个就是
-    # 同一件事的第二个来源——它还会随着某一套换装变陈旧，而源稿上看不出来。
     cores, seen = [], set()
     for m in members:
         e = core_of(idx, m)
@@ -681,8 +635,6 @@ def set_facts(idx, head, members):
             seen.add(e["name"])
             cores.append(e)
     who = [c for c in CLASSES if c in {class_of(m) for m in members}]
-    # 标签每套一个、并起来去重。场景写在合集头部（整份一个），所以每套的标签
-    # 都按同一套词表验。
     scenes = scene_of(head)
     roles = []
     for m in members:
@@ -727,17 +679,12 @@ SHOT_CHIP = (
 
 
 SITE_SECTION = "配装推荐"
-# 合集索引页在首页「配装」组里就叫这个名字，面包屑与标题跟着它，一处定义。
 SETS_SECTION = "配装合集"
 SETS_DESC = (
     "Destiny 2 配装合集：同一角色的多套配装按场景切换使用，"
     "按场景分节、职业分组，逐套列出技能、武器、护甲与神器模组。"
 )
-# 填表页在首页「攻略与工具」里就叫这个名字，面包屑与标题跟着它，一处定义。
-# 它不挂在配装推荐下面：首页直接进得来，读者也不必先看过配装才来填一份。
 FORM_NAME = "配装工具"
-# 合集那一页的名字。它挂在配装工具下面（面包屑 Starside / 配装工具 / 合集工具），
-# 入口在合集索引页标题右边。
 SET_FORM_NAME = "合集工具"
 INDEX_DESC = "按场景分节的 Destiny 2 配装推荐：职业、武器、护甲、神器模组与六维属性，每一格都链回站内资料页。"
 
@@ -1636,7 +1583,6 @@ def render_index(idx, made, sets=False, catalog_ver=""):
     shell.emit(outdir, out, "%d %s" % (len(live), "个合集" if sets else "套配装"))
 
 
-# 三个武器槽位的 bucketTypeHash。一把枪只属于一个槽，与装备库的预选行同一份口径。
 BUCKET = {"1498876634": "k", "2465295065": "e", "953998645": "h"}
 
 
@@ -1753,8 +1699,6 @@ def render_vocab(idx):
                     continue
                 if slot == "异域武器" and e["name"] not in guns:
                     continue
-                # 钉了分节的槽位只收那一种，别的槽位反过来不收它们：异域武器详解页上
-                # 武器行与它的词条同页，只按页面分会把 488 条词条并进异域武器那一栏。
                 want = vocab.SLOT_KIND.get(slot)
                 if bare != want if want else bare in pinned:
                     continue
@@ -1771,16 +1715,11 @@ def render_vocab(idx):
                             str((e.get("keys") or [""])[0]),
                         )
                     )
-    # 页面集合相同的槽位共用一份列表，键取头一个用到它的槽位名。
-    # 共用一份列表的判据是「页面集合 + 钉死的分节」都相同：异域武器与异域词条同页，
-    # 只按页面并会让后者拿到前者那一份。
     owner, slots = {}, {}
     for slot in vocab.SLOTS:
         key = (vocab.SLOTS[slot], vocab.SLOT_KIND.get(slot))
         owner.setdefault(key, slot)
         slots[slot] = owner[key]
-    # 位移技能不在 vocab.SLOTS 里——它没有来源页，名字与图标来自官方物品表。
-    # 填表页照样要选得到，所以在这里并成一份普通的列表。
     for kind, tag in (("移动", "位移技能"), ("神器本体", "神器")):
         by_slot[kind] = {
             (n, tag, "", icon, "", "", "", "") for n, icon in extra(kind).items()
@@ -1808,7 +1747,6 @@ def render_vocab(idx):
     exotic_cols_obj = exotic_columns(idx)
     buckets_obj = weapon_buckets(idx)
     dim_obj = dim_lookup(by_slot)
-    # **分节括注的切分符号是契约**：由 vocab.KIND_TAIL 一处定义并发给前端。
     body = (
         "window.starsideVocab = {\nsep: %s,\nlists: {\n%s\n},\nslots: %s,"
         "\nperks: %s,\nspirits: %s,\nexoticCols: %s,\nbuckets: %s,\ndim: %s\n};\n"
@@ -2003,9 +1941,6 @@ def exotic_columns(idx):
             (trait if kind == "trait" else intrinsic).append(
                 [(facts.name(p), str(p)) for p in col.get("plugs") or ()]
             )
-        # 催化那一栏按**催化剂的枚数**判，不按名字条数：一枚催化剂给几条效果
-        # （条件终局那枚同时给治疗弹匣与霜华窃取者）不是「几选一」，与
-        # rows.exotic_perks() 的 picks 同一条。主键是催化剂那件东西自己的。
         live = [
             str(c)
             for c in (rec.get("derived") or {}).get("catalyst") or ()
@@ -2157,13 +2092,9 @@ def slot_cell(
 
     bare 只出按钮本身，不套 <li>——rig 是 <div> 不是 <ul>，套了会多出一排项目符号。
     """
-    # data-addable 是「这一格由某枚按钮叫出来」的记号，按钮上的 data-add 与它对上。
-    # 记号落在最外层：不套 <li> 的（rig 里的格子）就落在按钮自己身上。
     mark = (' data-addable="%s"' % addable if addable else "") + (
         " hidden" if hidden else ""
     )
-    # data-col 是栏序：候选只列这一栏开得出来的那几条。异域职业物品的两条之灵、
-    # 异域武器的两栏词条、传说枪的 Perk 1 / Perk 2 / 起源特性都按它收窄。
     cell = (
         '<button type="button" class="%s empty" data-slot="%s"%s%s%s%s>'
         '<span class="nm">%s</span></button>'
@@ -2345,26 +2276,20 @@ def set_form_head(name_cn):
     return [
         '<header class="build-head" id="set-head">',
         '<div class="core">',
-        # 核心那一格是**只读的镜子**，不是选择器：整份合集的核心取第一套的
-        # （导入时保留源稿写的那一个）。有它这一列才与详情页同形——那一页
-        # 左列就是 96px 的图加推荐者，少了它两列的高度与宽度全对不上。
         '<span class="item empty" id="f-set-core" aria-hidden="true">'
         '<span class="nm">核心</span></span>',
         '<p class="by-label">推荐者：</p>',
         '<input class="who-in" data-key="推荐人" placeholder="推荐人昵称或 ID" aria-label="推荐人">',
         "</div>",
         '<div class="build-id">',
-        # h1 包进 .id-row：详情页的标题就在这一层里，不包的话上下间距差一截。
         '<div class="id-row"><h1><input data-key="合集名" placeholder="合集名称" '
         'aria-label="合集名称"></h1>'
         '<div class="head-acts"><button id="open-import" class="op" type="button">导入</button></div></div>',
-        # 铭牌照着下面各套显示「职业 · N 套 · 强度」，与详情页逐段同形。
         '<p class="cls"><span class="cls-id" data-mirror="合集铭牌">'
         '<span class="hint">职业与元素在各套内选择</span></span>'
         '<span class="season">%s · %s</span></p>' % (SEASON.upper(), name_cn),
         '<p class="desc"><input data-key="描述" '
         'placeholder="一句话介绍这组配装" aria-label="描述"></p>',
-        # 场景与强度是整份合集的；标签每套一个，写在下面那一套的头上。
         '<div class="facets">%s%s</div>'
         % (
             facet_picks(
@@ -2377,8 +2302,6 @@ def set_form_head(name_cn):
             ),
             facet_picks(*FACETS[1], single=True),
         ),
-        # 整份合集一条审核意见，所以落在合集头部这一层，不进下面的 .set-body
-        # ——那是「一套配装」那一层，form.js 的 resetAll() 切一套就清一次。
         "</div>",
         "</header>",
         "",
@@ -2394,23 +2317,12 @@ def set_form_head(name_cn):
         '<div class="set-wrap">',
         '<nav class="set-list">',
         '<p class="by-label"><b id="set-n">1 套</b></p>',
-        # 目录由 form.js 按已填的那几套现建：套数是可变的，写进 HTML 就得
-        # 出满上限再收起来，而这里没有「上限即版面」那个约束。
-        # **移除一套的叉挂在每一行上**，不做成一枚「删掉当前这一套」的按钮：
-        # 要删的多半不是正在编辑的那一套，先切过去再删是多一步。
         '<ol id="set-tabs"></ol>',
-        # 加一套是一枚占满目录宽度的加号，接在列表下面——它是列表的延长，
-        # 不是标题旁的控件。
         '<button type="button" class="set-add" data-set-add '
         'aria-label="新增一套">＋</button>',
         "</nav>",
         '<div class="set-body">',
         '<header class="one-head">',
-        # 「复制这一套」挂在这一行的右端，与详情页 .one-head 的 .head-acts
-        # 同一个位置：它是对这一套的操作，与这一套的名字同级。
-        # 核心排在名字左边，与左栏目录那一行（图 + 名字 + 标签）同形，也与
-        # 页顶那枚 96px 的图同一个读法。每一套各有自己的核心：它决定目录上
-        # 那枚图，源稿里也是每套一行。
         '<div class="id-row">'
         '<button type="button" class="item empty one-core" id="f-core-art" '
         'data-slot="核心" data-size="32" aria-expanded="false">'
@@ -2423,10 +2335,6 @@ def set_form_head(name_cn):
         '<span class="hint">在下方「职业」区域选择职业与元素</span></span></p>',
         '<p class="desc"><input data-key="描述" placeholder="这套配装的使用场景" '
         'aria-label="这套配装的描述"></p>',
-        # 每一套各有自己的核心：它决定左栏目录上那枚 32px 的图，源稿里也是
-        # 每套一行。**格子是 32px 不是 96px**——96 的那一枚是整份合集的，
-        # 在页顶；这里再摆一个同样大的，两枚图会打架。
-        # 标签每套一个（整份合集共用页顶那个场景，所以取值也共用一套）。
         '<div class="facets">%s</div>' % tag_picks(),
         "</header>",
         "",
@@ -2452,15 +2360,11 @@ def solo_form_head(name_cn):
         '<div class="id-row"><h1><input data-key="配装名" placeholder="配装名称" '
         'aria-label="配装名称"></h1>'
         '<div class="head-acts"><button id="open-import" class="op" type="button">导入</button></div></div>',
-        # 铭牌照着下面「职业」那两格显示，本身不可点——身份在那两格上选。
         '<p class="cls"><span class="cls-id" data-mirror="铭牌">'
         '<span class="hint">在下方「职业」区域选择职业与元素</span></span>'
         '<span class="season">%s · %s</span></p>' % (SEASON.upper(), name_cn),
         '<p class="desc"><input data-key="描述" placeholder="一句话介绍这套配装" '
         'aria-label="描述"></p>',
-        # 场景排在最前：它决定标签那一栏能选什么（tag_picks 的 data-for），
-        # 也是这套配装的第一层身份。「功能性」不在这一排——那一档由审核员
-        # 指定，它与标签「机制」的边界要看正文才判得出。
         '<div class="facets">%s%s%s</div>'
         % (
             facet_picks(
@@ -2474,8 +2378,6 @@ def solo_form_head(name_cn):
             facet_picks(*FACETS[1], single=True),
             tag_picks(),
         ),
-        # 审核意见落在页头之外，与详情页同一位置。默认收起，审核台按
-        # starsideForm.review() 立起来——投稿的人因此看不到这一栏。
         "</div>",
         "</header>",
         "",
@@ -2514,9 +2416,6 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
         if sets
         else "在线编写配装方案：选定技能、武器、护甲与神器模组，实时生成配装长图与标准文本，支持直接投稿上站。"
     )
-    # 外壳两页共用，页头各写各的。**不切片**：按下标取前几项时，将来在
-    # shell.nav() 与 <main> 之间插一行就会静默丢掉 <main>，而填表页不跑 check()，
-    # 没有闸门接得住。
     back = "../" * (up - 1)
     o = [
         shell.head(
@@ -2538,12 +2437,8 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
     o += set_form_head(name_cn) if sets else solo_form_head(name_cn)
     o += new_blocks()
     if sets:
-        # 只收 .set-body。**「配装文本」那一节与底部那条出口留在 .set-wrap 里**、
-        # 占右边那一列：它们的宽度要跟着配装那一列走，左边 268px 是目录的地方。
         o += ["</div>", ""]
     o += [
-        # 类名给预览用：按 sec-N 认会在增删分节时静默指错一节，
-        # 与 check() 里改掉的那处同一个理由。
         '<section class="block src-block" id="sec-6">',
         '<h2 class="sect-label">配装文本</h2>',
         '<details id="src"><summary>展开配装文本</summary>',
@@ -2567,9 +2462,6 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
         '<button id="do-import" class="op is-primary" type="button">导入</button></div>',
         "</dialog>",
         "",
-        # 这一页的出口横排一条，落在正文末尾。**预览不另建一套 DOM**：它给 #sheet
-        # 加一个类，把空槽、控件与源稿那一节收起来，剩下的就是成品；那时这一条
-        # 也得够得着，所以它不在被收起的那一节里。
         '<div class="src-tools">',
         '<button id="preview" class="toggle" type="button" aria-pressed="false">预览配装</button>',
         TIP_SW_CHIP,
@@ -2577,21 +2469,15 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
         '<button id="copy" class="op" type="button">复制配装</button>',
         SHOT_CHIP,
         '<span id="copy-tip" role="status"></span>',
-        # 投稿直接把配装文本发到后端的待审队列。**接口地址由生成器写在
-        # data-api 上**，form.js 现读——与 app.js 从 .toolbar 的 data-* 读配置
-        # 同一条约定，地址仍只有 shell.API 一处定义。
         '<button id="send" class="op is-primary" type="button" data-api="%s">投稿</button>'
         % shell.API,
         "</div>",
         "",
     ]
     if sets:
-        o += ["</div>", ""]  # 收 .set-wrap
+        o += ["</div>", ""]
     o += ["</main>", "", shell.foot(stamp, "，候选条目与站内资料共用词表。")]
     o = [x for x in o if x != ""]
-    # boot.js 与 tip.js 在 builds/ 下，form.js 在 builds/new/ 下——
-    # 两处深浅差一层，前缀因此各算各的。form.js 经 boot.js 异步拉 vocab.json.gz，
-    # 读源稿形状走 builds/source.js、判读着色标记走 admin/dialect.js，两份都排在它前面。
     back = "../" * (up - 1)
     out = finish(
         o,
@@ -2625,15 +2511,11 @@ def sync_home(counts):
         "builds/new/index.html",
         "builds/new/set/index.html",
     ):
-        # 变量名不能叫 path：外层那个指着 index.html，收尾要写回它。
         src = os.path.join(shell.SITE, href)
         here = os.path.exists(src)
         card = re.search(
             r'<a class="entry" href="%s".*?</a>' % re.escape(href), home, re.S
         )
-        # 当前赛季一个合集都没有时那一页不出，首页那张卡也该跟着撤掉。**两样都
-        # 没有就是一致的**，跳过；只少一样才是错——页在卡没了，读者进不去；
-        # 卡在页没了，首页上多一个点开 404 的入口。
         if not here and not card:
             continue
         if not here:
@@ -2657,7 +2539,7 @@ def main():
     idx = vocab.build()
     global EX_IDX
     EX_IDX = idx
-    vocab.check_landing(idx)  # 链接落地不许滤成空页
+    vocab.check_landing(idx)
     descs = desc_table(idx)
     mv = {n: os.path.normpath(p).replace("\\", "/") for n, p in extra("移动").items()}
     arts_raw = {
@@ -2675,8 +2557,6 @@ def main():
     if not only:
         catalog_ver = render_catalog(idx, made)
         render_index(idx, made, catalog_ver=catalog_ver)
-        # 没有合集就不出那一页：出一张空索引不如不出。shell.pages() 用同一条
-        # 判据，两处因此不会一个出页一个不收。
         if any(m["set"] for m in made if m["season"] == SEASON):
             render_index(idx, made, sets=True, catalog_ver=catalog_ver)
         vocab_ver = render_vocab(idx)
@@ -2725,8 +2605,6 @@ def main():
         "配装 %d 套，当前赛季 %s %d 套（其中 %d 个合集）"
         % (len(made), SEASON, len(live), len([m for m in live if m["set"]]))
     )
-    # 源稿写的名字与主键那一条对不上：按主键那一条画，这里报出来——站内改了名字，
-    # 源稿跟着改一次即可。不中止：主键已经把它落到了正确的一条上。
     drift = sorted(set(vocab.NAME_DRIFT))
     if drift:
         print("源稿的名字与主键那一条对不上 %d 处（按主键那一条画）：" % len(drift))

@@ -1,6 +1,3 @@
-/* 全站图标加速 Service Worker（严格白名单）：
-   只拦截已打包图标、内容哈希 .webp 与 .woff2 字体；HTML、JS、CSS、JSON、API 与动态轮换全部透传。
-   与装备库共用 starside-packs-v1 Cache API 桶，避免重复下载。 */
 'use strict';
 
 importScripts('./assets/packs/sw-ver.js');

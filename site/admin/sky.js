@@ -1,6 +1,3 @@
-/* 编辑台登录页背景星图：复用 assets/sky-core.js，与主站共用同一套星等与星座语言。
-   已登录（.signed）时不分配画布也不起动画；登录成功隐藏 #gate 后立即停帧。 */
-
 import { reduce, TAU, rng, brush } from '../assets/sky-core.js';
 
 const gate = document.getElementById('gate');

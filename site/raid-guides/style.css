@@ -1,11 +1,3 @@
-/* Raid & 地牢：目录页与各副本子页共用 1060px 宽表版心。
-   通用主题、字体与配色 token 在 /assets/site.css。
-   目录页由 tools/convert-doc.py 从 references/docs/raid-guides.md 生成，
-   子页由各自的 references/docs/{raid,dungeon}-*.md 生成，改文案改 markdown，别手改 index.html。 */
-
-/* 1060px 版心下四列卡片约 244×137px，三行不顶满屏、两侧留出呼吸空间；子页同宽，
-   与 boss-hp/ 共用同一套宽表尺度（design.md 四节）。 */
-
 .guides {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -15,8 +7,6 @@
   list-style: none;
 }
 
-/* 整张卡是一个链接：截图在上，副本名压在下沿。
-   卡自己不上色相——色相在站内归元素所有（design.md 一节），截图本身就是区分度。 */
 .guide {
   display: block;
   position: relative;
@@ -33,14 +23,12 @@
   transform: translateY(-2px);
 }
 
-/* 截图按格宽等比缩放；width/height 由生成器从文件头写死，加载时不跳版 */
 .guide-shot {
   display: block;
   width: 100%;
   height: auto;
 }
 
-/* 副本名压在截图下沿：底下垫一层由透明到黑的渐变，亮暗不同的截图上都读得出来 */
 .guide-name {
   position: absolute;
   left: 0;
@@ -57,7 +45,6 @@
   letter-spacing: .04em;
 }
 
-/* ── 子页首领机制配色（与 boss-hp/style.css 保持一致） ── */
 .amp {
   color: var(--c-void);
   font-weight: 500;
@@ -68,7 +55,6 @@
   font-weight: 500;
 }
 
-/* ── 子页表格：与 boss-hp/style.css 保持一致，用 main table 限定子页以避开 T4 的 .gen 残留检查 ── */
 body:has(.site-nav a.home ~ a.home) main table thead th {
   padding-top: 11px;
   padding-bottom: 11px;
@@ -87,7 +73,6 @@ body:has(.site-nav a.home ~ a.home) main table tbody td {
   padding-bottom: 12px;
 }
 
-/* 6 列层数加成表（众神殿卡鲁斯大帝） */
 body:has(.site-nav a.home ~ a.home) main table:has(thead th:nth-child(6)):not(:has(thead th:nth-child(7))) {
   width: auto;
   margin-left: 0;
@@ -119,10 +104,6 @@ body:has(.site-nav a.home ~ a.home) main table:has(thead th:nth-child(6)):not(:h
   color: var(--bone-dim);
   text-align: left;
 }
-
-/* ── 副本详情页新版式（版式：副本） ─────────────────────────────────────────
-   设计要点：与「首领数值」同构——扁平实底 + 1px 发丝网格线，不堆叠内嵌气泡框；
-   掉落区全表与套装底座行共用 200px | 1fr | 1fr 同一套三列脊柱，竖向接缝严丝合缝。 */
 
 .rg-hero {
   display: grid;
@@ -315,7 +296,6 @@ a.rg-hero-pane:hover .rg-hero-hint {
   object-fit: cover;
 }
 
-/* ── 相关攻略栏（单条铺满、多条均分，支持持续追加攻略） ── */
 .rg-guides {
   display: grid;
   gap: 1px;
@@ -390,7 +370,6 @@ a.rg-hero-pane:hover .rg-hero-hint {
   transform: translateX(3px);
 }
 
-/* ── 第一块：首领数值（双列居中对称卡） ── */
 .rg-bosses {
   display: flex;
   flex-wrap: wrap;
@@ -530,7 +509,6 @@ a.rg-hero-pane:hover .rg-hero-hint {
 
 .rg-boss-note:not(.res):not(.amp) { color: var(--bone); }
 
-/* ── 第二块：关卡掉落（全表统一 200px | 1fr | 1fr 三列脊柱，无套框与错缝） ── */
 .rg-loot-note {
   margin: 0 0 14px;
   color: var(--bone);
@@ -749,7 +727,6 @@ a.rg-wpn:hover {
   white-space: nowrap;
 }
 
-/* ── 护甲套装效果底座行（与上方 200 | 1fr | 1fr 严格同轨） ── */
 .rg-set-row {
   background: var(--surf-1);
 }

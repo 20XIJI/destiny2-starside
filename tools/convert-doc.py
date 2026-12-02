@@ -27,7 +27,7 @@ import markup
 import pagedex
 import raid
 import recpack
-import render as layout  # 本文件自己有个 render()，别名避开
+import render as layout
 import rows
 import shell
 from markup import (
@@ -51,7 +51,6 @@ from markup import (
 )
 
 
-# 刷取与购物清单子页：同级切换条与声明式多维筛选（app.js data-facets）。
 FARM_GROUPS = (
     (
         "小棒猪刷取清单",
@@ -106,7 +105,6 @@ FARM_FACETS = {
 FARM_GUIDE_SECS = frozenset({"评级说明", "说明", "排序说明"})
 COLS = re.compile(r"^列：")
 
-# 头部的「键：值」行。键名固定，正文行不会被误认。
 META_KEYS = (
     "描述",
     "更新",
@@ -134,13 +132,10 @@ META_KEYS = (
 )
 META_LINE = meta_line(META_KEYS)
 
-# 仅 1–2 节或极短页不出跳转 chip（保留搜索框），避免导航栏堆放无意义按钮。
 NO_CHIPS = {"exotic-weapons", "farming-sets", "shopping-other", "sources"}
 
-# 刷取清单与购物清单首节的折叠说明就在页顶，不进顶栏跳转。
 SKIP_CHIP_TITLES = {"评级说明", "说明"}
 
-# 超长分节标题在顶栏跳转条里使用短名，正文标题保持完整。
 CHIP_SHORT = {
     "armor-rng": {
         "底层随机种子机制": "随机种子",
@@ -178,16 +173,10 @@ CHIP_SHORT = {
     },
 }
 
-# 分节级声明：「色阶：列名 阈值 …」。同样按整行剥离，不进正文。
 SCALE_LINE = re.compile(r"^色阶：(.*)$", re.M)
 CARD_LINE = re.compile(r"^卡片：(.*)$", re.M)
-# 「攻略：标题 | 图 | 链接 | 注解」是站外攻略的一张卡，一行一张。见 guides_of()。
 GUIDE_LINE = re.compile(r"^攻略：(.*)$", re.M)
-# 「轮换：YYYY.M.D」是分节级声明：这一节的表是一条按周走的轮换轴，起始日写在这里。
-# 与「色阶：」同一种做法——按整行剥离，落成表上的 data-rota，由 assets/rota.js 读。
 ROTA_LINE = re.compile(r"^轮换：(.*)$", re.M)
-# 「周期：YYYY.M.D H:MM 周|日」是表格级声明：紧跟其后的表按固定周数或天数循环，
-# 落成表上的 data-cycle，由 assets/rota.js 按本机时钟高亮当前行。
 CYCLE_LINE = re.compile(r"^周期：(.*)$", re.M)
 
 @dataclass
@@ -225,8 +214,8 @@ class BuildContext:
         )
 
 
-CELL_BREAK = "\\\\"  # 表格单元格里的换行标记，见 render_table()
-BR = re.compile(r"<br\s*/?>")  # 渲染后那一格里的换行，切组合行标题用
+CELL_BREAK = "\\\\"
+BR = re.compile(r"<br\s*/?>")
 
 
 ROW_LINK = re.compile(r"\[([^\]]+)\]\((?!http)([^)#?]+/index\.html)\)")
@@ -322,7 +311,6 @@ def wrap(
     return "<%s%s>%s</%s>" % (tag, attrs, inline(md, rich=True), tag)
 
 
-# ── 解析 ────────────────────────────────────────────────────────────────
 def broke(cell: str) -> str:
     r"""单元格里的 \\ 换成 <br>。
 
@@ -417,7 +405,6 @@ def marks_of(md: str) -> list[tuple[str, list[int]]]:
         col, nums = " ".join(parts[:cut]), parts[cut:]
         if not col or not nums:
             die("「标注：」要写成「列名 值 值 …」：%r" % spec)
-        # 同一个值写两遍不报错，去重即可——列表是手写的，重复只是手滑
         seen: list[int] = []
         for n in (int(v) for v in nums):
             if n not in seen:
@@ -554,8 +541,6 @@ def render_table(
             die(head_context + "「色阶：」不能指首列，那一列是行标题不是数值")
         tiers[col_at[colkey(col)]] = bounds
 
-    # 先摊平成行与行组分界，再算合并跨度：跨度要看后面几行，边扫边输出算不出来。
-    # 三种元素：None 是行组分界，str 是横幅行的组名，list 是一行数据格。
     rows = []
     for offset, line in enumerate(lines[2:], start=2):
         cells = split_cells(line)
@@ -573,10 +558,10 @@ def render_table(
             )
         rows.append(cells)
 
-    span = [1] * len(rows)  # 0 表示这一行的首格并入了上一个行标题
+    span = [1] * len(rows)
     owner = None
     for i, cells in enumerate(rows):
-        if not isinstance(cells, list):  # 行组分界或横幅行，合并不跨组
+        if not isinstance(cells, list):
             owner = None
             continue
         if cells[0]:
@@ -610,14 +595,10 @@ def render_table(
                 die("「默认曲线：」不能指首列，那一列是横坐标不是曲线")
         attr += ' data-lines="%s"' % "、".join(curves)
     if rota:
-        # 轮换轴的起始日：app.js 据此算「本周是第几轮」。表本身仍是页面本体，
-        # 无 JS 时轮换顺序完整可读，与图表页同一条约定。
         attr += ' data-rota="%s"' % rota
     if cycle:
         attr += ' data-cycle="%s"' % cycle
 
-    # 表头行也戳：它同样是源稿的一行（改列名走这里），而且它一戳，每张表的第一个
-    # <tr> 必然带号，「没有 data-b 就是上一行 +1」那条不会跨表接到上一张去。
     if groups and initial_rules is not None:
         fixed = groups[colkey(head[0])]
         default_set = default or ()
@@ -657,18 +638,12 @@ def render_table(
     typeset_on = ctx.typeset if ctx is not None else False
     dex = ctx.dex if ctx is not None else None
     for ri, (cells, n) in enumerate(zip(rows, span)):
-        # lines[0] 是表头、lines[1] 是分隔行。**连号就不戳**：一张表的行在源稿里
-        # 本来连着，逐行戳一遍 413 行的表要多出一千多字节 gzip。省掉的那些由
-        # 「没有 data-b 的行 = 上一行 +1」补回来，而生成器只在这条成立时才省。
-        # 行组分界行（|---|）占一行却不出 <tr>，所以它后面那行不连号、照旧戳。
         at = base + 2 + ri
         mark = "" if prev is not None and at == prev + 1 else bmark(at)
         if cells is None:
             o += ["</tbody>", "<tbody>"]
             band = 1
             continue
-        # 横幅行自己领一个 <tbody>：组间那道横线照旧由 CSS 的 tbody + tbody 画，
-        # 搜索时 app.js 也按这个 tbody 数「这一组还剩几行可见」。
         if isinstance(cells, str):
             lane = text_of(broke(cells), collapse=True)
             o += [
@@ -691,22 +666,15 @@ def render_table(
         row = []
         stamp = []
         if n:
-            band ^= 1  # 每遇到一个新行标题翻一次
+            band ^= 1
             attrs = ' scope="row"' + (' rowspan="%d"' % n if n > 1 else "")
             row.append(wrap("th", broke(cells[0]), attrs, ctx=ctx))
-            # 行标题指向的那件东西的主键。戳在 <tr> 上不戳在 <th> 上：合并块里
-            # 只有第一行有 <th>，而整块说的是同一件东西。
-            # **取渲染后那一格**，与索引里的名字同一份：源稿原文里格内换行还是
-            # 字面的两个反斜杠，拿它去查源稿线索一个都对不上（复刻那几把就是这么漏的）。
             stamp = row_keys.get(at) or []
         for ci, c in enumerate(cells[1:], start=1):
             if ci in tiers:
                 tier = tier_of(c, tiers[ci])
                 if tier is None:
                     die("「色阶：」指的列里有非数值格：%r" % c[:40])
-                # 色阶列是纯数值，直接输出：分组标签由 grouped() 给，
-                # 不走 wrap()——那条路会把 <span> 当文本转义掉。
-                # 小数不分组：三位一组是为了读长整数，1.0110 切开只会更难读。
                 text = grouped(int(c)) if "." not in c else c
                 row.append('<td data-tier="%d">%s</td>' % (tier, text))
                 continue
@@ -719,7 +687,6 @@ def render_table(
                     ctx=ctx,
                 )
             )
-        # 索引拿排印之前那一份：配装悬停与装备库读它，.cond、<b> 与费用方块只给本页
         indexed = "".join(row)
         if typeset_on:
             row[-1] = typeset_cell(row[-1])
@@ -727,8 +694,6 @@ def render_table(
         prev = at
         body = "".join(row)
         if dex is not None and ctx is not None and n:
-            # 名字取**渲染后**那一格，不取源稿原文：着色标记要剥掉、格内换行已经
-            # 变成 <br>，与 vocab 从产出的 <th> 取文那一份才对得上。
             index_row(dex, row[0], stamp, indexed, lane, ctx, row_perks.get(at))
         o.append(
             "<tr%s%s>%s</tr>" % (mark, ' data-band="%d"' % band if banded else "", body)
@@ -747,7 +712,6 @@ def typeset_cell(td: str) -> str:
     hit = CELL.match(td)
     if not hit or "class=" in hit.group(1):
         return td
-    # 段与段之间留一个换行：搜索索引剥标签取文，不留的话上一段的句号直接粘着下一段
     body = "\n".join("<p>%s</p>" % typeset(p) for p in paragraphs(hit.group(2)))
     return hit.group(1) + body + hit.group(3)
 
@@ -781,7 +745,6 @@ def index_row(
     mine = () if page in pagedex.NO_DESC else pagedex.tds(body)
     icon = pagedex.IMG.search(body)
     shown = text_of(title, collapse=True)
-    # 落不到库里主键上的行合成一个，规则在 rows.minted() 一处定义。
     keys = list(stamp) or ([rows.minted(page, shown)] if shown else [])
     dex.add(
         keys=keys,
@@ -1006,7 +969,6 @@ def _parse_record_groups(
                 kind=kind,
                 name=page_ctx.name(key),
                 icon=pagedex.site_path(page, rows.rel(icon, page)) if icon else "",
-                # 配装填表页的悬停面板读这一段；缺了面板整块不出
                 desc=layout.panel_of(page_ctx, key),
                 **({} if q is None else {"q": q}),
             )
@@ -1107,7 +1069,7 @@ def render_blocks(
             i += 1
             continue
 
-        if line.startswith("攻略："):  # 连着的几行合成一个 <ul>
+        if line.startswith("攻略："):
             o.append('<ul class="guides">')
             while i < len(lines) and lines[i].startswith("攻略："):
                 o += guides_of(lines[i].rstrip()[len("攻略：") :], ctx=ctx)
@@ -1135,9 +1097,6 @@ def render_blocks(
             cycle = None
             continue
 
-        # 定义列表：术语一行，紧跟以「: 」开头的定义行。
-        # 定义可以写多行——一条技能动辄十几行说明，挤成一行没法读也没法改。
-        # 连着的「: 」行并成一条 <dd>，行间落 <br>；中间的空行留作段落间隔。
         if i + 1 < len(lines) and lines[i + 1].startswith(": "):
             o.append('<dl class="rules">')
             while i + 1 < len(lines) and lines[i + 1].startswith(": "):
@@ -1154,7 +1113,7 @@ def render_blocks(
                         and i + 1 < len(lines)
                         and lines[i + 1].startswith(": ")
                     ):
-                        defn.append("")  # 段落间隔，落成一个空行
+                        defn.append("")
                         i += 1
                     else:
                         break
@@ -1172,9 +1131,6 @@ def render_blocks(
             continue
 
         if line.startswith("- "):
-            # 连着几条的开头标记相同时（更新日志里同一天的同一种改动类型），只让第一条
-            # 显形，后面几条的标记加上 is-same 由样式表收掉——**字要留在 DOM 里**，
-            # check() 是剥标签后与源稿逐字比对，删掉那两个字当场报错。
             o.append("<ul>")
             prev = None
             while i < len(lines) and lines[i].startswith("- "):
@@ -1193,7 +1149,6 @@ def render_blocks(
             o.append("</ul>")
             continue
 
-        # 段落：连续非空行合成一段，段内换行落成 <br>
         start = i
         while (
             i < len(lines)
@@ -1242,8 +1197,6 @@ def render(
 ) -> tuple[str, str]:
     if ctx is None:
         ctx = BuildContext(slug=slug, page=where_of(md, slug))
-    # digest 由调用方给：它是**盘上那份源稿**的 sha1，而这里的 md 可能已经把骨架
-    # 展开成表了。库里存的是盘上那一份，两边要对得上。
     md = land(md, slug)
     m = re.match(r"^#\s+(.+)$", md.split("\n")[0])
     if not m:
@@ -1271,7 +1224,6 @@ def render(
             return names
 
         default = listed("默认列组")
-        # 互斥的几组一次只开一组：全开会把行撑得过长，扫读时对不上行
         solo = listed("互斥列组", required=False)
         if len([g for g in default if g in solo]) > 1:
             die("「默认列组：」里有多个互斥组同时打开")
@@ -1279,44 +1231,25 @@ def render(
         if solo:
             toolbar["data-solo"] = "、".join(solo)
 
-    # 「此刻：是」→ 工具条槽位带 data-clock，assets/app.js 据此按本机时钟给表里
-    # 当前那一格打 data-now。时刻只有运行时才知道，不能写进产出，所以走 JS。
-    # 开关叫 data-clock、标记叫 data-now，两者不同名——同名时 [data-now] 会把
-    # 工具条自己也选进去，样式与断言都要额外绕开它。
     if flag_of(md, "此刻"):
         toolbar = dict(toolbar or {}, **{"data-clock": ""})
 
-    # 「图表：是」→ 工具条槽位带 data-chart，assets/app.js 据此把表画成折线图并
-    # 把表本身收起。无 JS 时表完整可读。
     if flag_of(md, "图表"):
         toolbar = dict(toolbar or {}, **{"data-chart": ""})
     marks = marks_of(md)
     if marks and not flag_of(md, "图表"):
         die("「标注：」要配合「图表：是」用，没有图就没有点可标")
 
-    # 「默认曲线：列名、列名」→ 表上的 data-lines，图表加载时只画这几条。哪条是主线
-    # 是内容判断（这一页的传说战役与标准几乎重叠，同时画只会互相盖住），与「标注：」
-    # 同理写在源稿里，不写进 app.js。
     curves = [
         c.strip() for c in meta("默认曲线", required=False).split("、") if c.strip()
     ]
     if curves and not flag_of(md, "图表"):
         die("「默认曲线：」要配合「图表：是」用，没有图就没有曲线可选")
 
-    # 「轮换：」或「周期：」出现在任一分节里 → 工具条槽位带 data-rota，页面因此引上 app.js。
-    # 起始日写在表上（一张表一条轴），这里只是个开关。
     if ROTA_LINE.search(md) or CYCLE_LINE.search(md):
         toolbar = dict(toolbar or {}, **{"data-rota": ""})
 
-    # 「导航：是」→ 顶部工具条：搜索框 + 每个分节一枚跳转 chip，与神器模组页同一套。
-    # 条目是表格行，所以带这一档的表**不能用首格留空合并**——按行隐藏会把合并块
-    # 豁开，行标题要逐行写全。
     if flag_of(md, "导航"):
-        # 搜索按表格行工作，data-item 认的就是 .gen 的行。没有表格的页面给了搜索框
-        # 也永远零命中，所以只给跳转 chip——app.js 见 data-item 缺席即走那一档。
-        # 轮换页的表由轮盘与时刻表接管，不按行过滤，同样只出分节跳转 chip。
-        # 两处 if 分开写是为了保住属性顺序：既有页面的产出因此零 diff。
-        # 按记录排版的那几页没有 markdown 表格，条目是 article.rec
         has_items = (
             bool(re.search(r"^\|[-\s|]+\|$", md, re.M))
         ) and not ROTA_LINE.search(md)
@@ -1334,8 +1267,6 @@ def render(
             nav["data-facets"] = FARM_FACETS[slug]
         toolbar = dict(toolbar or {}, **nav)
 
-    # 「跳转分行：<分节标题>」→ chip 从这一节起另起一行。分节多到一行放不下时，
-    # 按内容分组换行，不交给自动折行随便断在哪。指的分节要真存在，写错即中止。
     brk = meta("跳转分行", required=False)
     if brk:
         if toolbar is None or "data-section" not in toolbar:
@@ -1345,7 +1276,6 @@ def render(
             die("「跳转分行：」指的 %r 不是任何一个分节标题" % brk)
         toolbar["data-chip-break"] = brk
 
-    # 层数决定资源前缀与面包屑
     where = where_of(md, slug)
     up = where.count("/") + 1
     full = "%s · Starside" % title
@@ -1372,7 +1302,6 @@ def render(
             ),
         ),
         shell.page_head(title),
-        # data-src 是这一篇在库里的 _id（取法见 doc_id_of()），就地编辑靠它找回源稿。
         '<main data-src="%s" data-src-hash="%s">' % (doc_id_of(slug), digest),
     ]
     if slug in FARM_FACETS:
@@ -1388,9 +1317,6 @@ def render(
     if len(parts) == 1:
         die("源稿一个 ## 分节都没有")
 
-    # body 保留标题末尾的换行；这里与 bmark 一样使用 0 起行号。
-    # re.split 删掉的 '## ' 不含换行，各 part 的行数守恒，累加即得偏移。
-    # META/SCALE/ROTA 只剥行内容、保留换行；给人的诊断另转成 1 起行号。
     off, offs = 0, []
     for part in parts:
         offs.append(off)
@@ -1398,8 +1324,7 @@ def render(
 
     for si, part in enumerate(parts[1:], 1):
         head, _, chunk = part.partition("\n")
-        at = offs[si]  # 「## 分节」那一行
-        # 「色阶：」是分节级声明，按整行剥离——留在正文里会进保真比对
+        at = offs[si]
         scales = {}
         for hit in SCALE_LINE.finditer(chunk):
             col, bounds = scale_of(hit.group(1).strip())
@@ -1409,14 +1334,10 @@ def render(
         chunk = SCALE_LINE.sub("", chunk)
         hit = ROTA_LINE.search(chunk)
         rota = hit.group(1).strip() if hit else None
-        # 起始日后面可以跟一个时刻：轮换轴的周界就是游戏的每周重置（周三 01:00），
-        # 只写到日会让重置前那一小时提前跳到下一周。
         if rota and not re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}( \d{1,2}:\d{2})?", rota):
             die("「轮换：」要写成 YYYY.M.D 或 YYYY.M.D H:MM，源稿写的是 %r" % rota)
         chunk = ROTA_LINE.sub("", chunk)
         o.append('<section class="block" id="sec-%d">' % si)
-        # 标题末尾的 [文字](链接) 落成标签行右端的 chip（首页「更新日志 →」那一个），
-        # 不进标题正文——app.js 取分节名时只认首个文本节点，chip 因此不会混进跳转 chip。
         label, chip = head.strip(), ""
         hit = re.search(r"\s*\[([^\]]+)\]\((https?://[^)]+)\)$", label)
         if hit:
@@ -1425,7 +1346,6 @@ def render(
                 hit.group(2),
                 hit.group(1),
             )
-        # 分节标题里也允许放图标：源表每个职业段前有一枚职业徽章，标题是它的位置
         head_html = inline(icon_sub(label, ctx), rich=True)
         sec_title = text_of(head_html, collapse=True)
         chip_attr = ""
@@ -1441,8 +1361,6 @@ def render(
         if dex is not None:
             head_icon = pagedex.IMG.search(head_html)
             if head_icon and ctx.section[1]:
-                # 分节标题自带的图标也进索引：配装页首要用真的职业图标。
-                # **不带过滤词**：拿分节名去页内过滤会把整页行滤光，落地是一张空页。
                 dex.add(
                     keys=[rows.minted(ctx.page, "分节/" + ctx.section[1])],
                     anchor=ctx.section[0],
@@ -1474,11 +1392,7 @@ def render(
             o += inner
         o.append("</section>")
 
-    # 「数据源：是」用 shell.py 里那个 Destiny Data Compendium 出处，一字不改；
-    # 写别的值就是这一页自己的出处，二次加工那句由 shell.source_note() 接上。
-    # 鸣谢只写人，且只写在该贡献者实际参与的页面上，不做全站铺开。
     src = meta("数据源", required=False)
-    # 待测值那句话全站只有 shell.unsure_note() 一处定义，标记形状按本页写的填。
     first = inline(foot, rich=True) if foot else ""
     if mark:
         first += shell.unsure_note(mark)
@@ -1522,7 +1436,6 @@ def render(
     return "\n".join(o), title
 
 
-# ── 自检 ────────────────────────────────────────────────────────────────
 def check(md: str, out: str, slug: str) -> None:
     """正文逐字保真：产出剥掉标签后与源稿逐字相等。
 
@@ -1545,31 +1458,28 @@ def check(md: str, out: str, slug: str) -> None:
     )
     for raw in src.split("\n"):
         line = raw.strip()
-        if line.startswith("|"):  # 表格：只去分隔符与分隔行
+        if line.startswith("|"):
             cells = split_cells(line)
             lane = lane_of(cells)
-            if lane is not None:  # 横幅行只留组名，== 是标记
+            if lane is not None:
                 lines.append(lane)
             elif not is_rule(cells):
                 lines.append("".join(cells))
             continue
-        for mark in ("## ", "# ", "- ", ": "):  # 块标记只去行首那一个
+        for mark in ("## ", "# ", "- ", ": "):
             if line.startswith(mark):
                 line = line[len(mark) :]
                 break
         lines.append(line)
     body = "\n".join(lines)
-    body = IMG.sub("", body)  # 图标不落成字符，两侧都不留
-    body = LINK.sub(r"\1", body)  # 链接只留文字
-    body = body.replace("~~", "")  # 划掉的线由 <s> 画，不落成字符
-    # 只去成对的那一种：正文里的单个 ~ 是「约等于」
-    body = markup.OPEN.sub("", body)  # 着色标记的开括号连分隔符
-    want = plain(body)  # 字重、着色与格内换行不落成字符
+    body = IMG.sub("", body)
+    body = LINK.sub(r"\1", body)
+    body = body.replace("~~", "")
+    body = markup.OPEN.sub("", body)
+    want = plain(body)
 
     main = out[out.index("<main ") : out.index("</main>")]
-    # 卡片的文字来自被指向的那篇源稿，不是本篇的正文，不进逐字保真
     main = re.sub(r'<ul class="entries"[^>]*>.*?</ul>', "", main, flags=re.S)
-    # 攻略卡同理：标题与配图站内没有第二份，那一行整行剥离，两侧都不留
     main = re.sub(r'<ul class="guides">.*?</ul>', "", main, flags=re.S)
     got = text_of(main)
     if got != want:
@@ -1614,7 +1524,6 @@ def check_changelog_acts(md: str, rel: str) -> None:
 def _compile_intro_and_recs(
     chunk: str, base: int, builder: recpack.PackBuilder, ctx: BuildContext
 ) -> tuple[list[Any], dict[str, Any] | None]:
-    """解析 RecPack 分节正文：收集 intro 块（带绝对行号）与主键区数据。"""
     intro: list[Any] = []
     block_data: dict[str, Any] | None = None
     lines = chunk.split("\n")
@@ -1839,7 +1748,6 @@ def compile_recpack_page(
                 got_keys.add(k)
         secs.append(sec_obj)
 
-    # 校验：源稿里的每枚主键都已编进 RecPack
     want_keys = [
         m_row.group(1).split()[0]
         for raw in md.split("\n")
@@ -2035,8 +1943,6 @@ def build(slug: str) -> None:
         if slug == "changelog":
             check_changelog_acts(md, os.path.relpath(os.path.realpath(src), shell.ROOT))
         where = where_of(md, slug)
-        # **盘上那一份的 sha1，在展开之前算**：编辑台拿它与库里 docs 那一条的 hash
-        # 比，而库里存的正是盘上这一份。拿展开后的算，主键骨架页会永远被判成过期。
         digest = src_hash(md)
         row_keys: dict[int, list[str]] = {}
         row_perks: dict[int, dict[str, str]] = {}

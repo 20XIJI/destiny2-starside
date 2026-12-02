@@ -32,7 +32,6 @@ import vocab
 
 TYPE_ICONS = os.path.join(shell.ROOT, "tools", "type-icons.json")
 
-# 槽位取物品自己的 bucketTypeHash，站内叫主手／副手／威能。
 SLOT = {1498876634: "主手", 2465295065: "副手", 953998645: "威能"}
 AMMO = {
     1: ("主武器", "ammo-primary"),
@@ -141,8 +140,6 @@ TIER_KINDS = frozenset(
     }
 )
 
-# 词条栏的栏名，按插槽类型白名单首项认。特征栏写「Perk 1／Perk 2」，起源栏用站内
-# 的「起源特性」，其余取 Bungie 给这类插件的类型名。认不出的类型当场中止，不猜。
 LABEL = {
     "intrinsics": "固有",
     "barrels": "枪管",
@@ -165,12 +162,9 @@ LABEL = {
     "v950.new.sword0.guards": "握把",
 }
 TRAIT = "frames"
-# 异域的催化剂那一栏在池里只挂着一个空壳，催化剂本身取 derived.catalyst。
 CATALYST_KIND = "v400.empty.exotic.masterwork"
 
-# 属性表里不上页面的两项：投资值恒为 0 的「攻击」「能量」。
 SKIP_STAT = frozenset({"攻击", "能量"})
-# 站内写法。Bungie 叫「每分钟发射数」，读者叫射速。
 STAT_LABEL = {"每分钟发射数": "射速"}
 
 # 大师杰作：冲击只给剑（类目 54），弓不给充能时间（类目 3317538576）。
@@ -178,18 +172,13 @@ STAT_LABEL = {"每分钟发射数": "射速"}
 IMPACT, CHARGE = 4043523819, 2961396640
 SWORD_CAT, BOW_CAT = 54, 3317538576
 
-# 作者推荐写在哪几栏上：Aegis 五栏，LGpig 两栏（刷取清单只给特征栏）。
 MARK_COLS = {
     "Aegis": ("barrel", "magazine", "perk1", "perk2", "origin"),
     "LGpig": ("perk1", "perk2"),
 }
 MARK_BIT = {"Aegis": 1, "LGpig": 2}
-# 作者写的词条名落不到这把枪自己池里的次数。只许降不许升：多出来一条就是有人
-# 写了库里查不到的名字，要么改源稿，要么进 resolve.PERK_ALIAS。
 MARK_MISS_BASELINE = 0
 
-# 两位作者的评级折成同一把尺：Aegis S…F，LGpig T0、T0.5、T1…；一格写了几段的
-# 取最好那段。没有评级的沉到最后。
 LETTER = {"S": 0, "A": 1, "B": 2, "C": 3, "D": 4, "E": 5, "F": 6}
 UNRATED = 99
 
@@ -225,26 +214,23 @@ class Build:
 
     def __init__(self, facts):
         self.f = facts
-        self.plugs = {}  # 插件 hash → 字典条目
-        self.plug_text = {}  # 插件 hash → Bungie 说明
-        self.plug_site = {}  # 插件 hash → 站内实测（HTML）
-        self.stats = {}  # 属性 hash → [名字, 纯数值, 越低越好]
-        self.groups = {}  # 属性组 hash → 曲线表
-        self.mw_opts = {}  # (大师杰作插件, 剑, 弓, 属性) → masterwork() 的结果
+        self.plugs = {}
+        self.plug_text = {}
+        self.plug_site = {}
+        self.stats = {}
+        self.groups = {}
+        self.mw_opts = {}
         self.mark_miss = []
         self.orphans = []
 
-    # ── 通用 ────────────────────────────────────────────────────────
     def text(self, rec, field="name", lang=resolve.ZH):
         return resolve.text(rec, field, lang) or ""
 
     def say(self, body):
-        """Bungie 的说明按站内正名改写：专名与链接不动。"""
         body, _ = items.rename(body)
         return body
 
     def site_html(self, t):
-        """站内正文（源稿方言）→ HTML：格内换行两次分段，一次换行。"""
         out = []
         for para in markup.top_split(t.replace(rows.PARA, "\n\n"), "\n\n"):
             lines = [
@@ -277,10 +263,7 @@ class Build:
         st = self.f.socket_types.get(str(entry.get("socketTypeHash"))) or {}
         return {x["categoryIdentifier"] for x in st.get("plugWhitelist") or ()}
 
-    # ── 插件字典 ────────────────────────────────────────────────────
     def plug(self, h):
-        """插件进字典：[名字, 图标, 类型名, 属性, 条件属性]。属性按 manifest 原样
-        列（含 0 值的条件项：大师杰作靠它们认出 T 级加在哪几项上）。"""
         h = str(h)
         if h in self.plugs:
             return h
@@ -305,14 +288,12 @@ class Build:
         desc = self.text(r, "database_details")
         if desc:
             self.plug_text[h] = self.say(desc)
-        # 站内实测只写在同物组的行首上（sameAs 指向它），强化版自己没有。
         head = self.f.items.get(str(r["sameAs"])) if r.get("sameAs") else r
         site = self.text(head, "realgame_details")
         if site:
             self.plug_site[h] = self.site_html(site)
         return h
 
-    # ── 词条栏 ──────────────────────────────────────────────────────
     def base_name(self, h):
         r = self.f.items[str(h)]
         return self.f.name(r["sameAs"]) if r.get("sameAs") else self.f.name(h)
@@ -324,8 +305,6 @@ class Build:
         )
 
     def cells(self, plugs, where):
-        """一栏的插件按「同物」并成格：[基础版, 强化版或 0]。有强化版的格在页面上
-        只画强化版。同名同物的几枚基础版（丢弃型弹匣那种）取第一枚。"""
         groups = collections.OrderedDict()
         for p in dict.fromkeys(plugs):
             groups.setdefault(self.base_name(p), []).append(p)
@@ -343,12 +322,6 @@ class Build:
         return out
 
     def columns(self, h):
-        """词条栏：[[栏名, 角色, 格…], …]。装备栏不在这里，固有栏只在随机时进来。
-
-        固有栏画在「异域特性」那一块，一把枪一枚，所以通常不进这张表。故我在例外：
-        它的固有栏是 8 枚互不相干的异域内在随机开一枚，插着的那一枚只是一次掉落，
-        整栏列出来读者才看得见开得出什么。
-        """
         cols, trait = [], 0
         for col in self.f.pool(h):
             if col.get("gear") or col["kind"] == CATALYST_KIND:
@@ -380,7 +353,6 @@ class Build:
         return cols
 
     def gear(self, h):
-        """(大师杰作那一栏的全部插件, 可选模组的格)。"""
         rec = self.f.items[h]
         mw = []
         for en in rec["sockets"]["socketEntries"]:
@@ -394,8 +366,6 @@ class Build:
                     or ()
                 ]
                 break
-        # 模组不走强化配对：「强化稳定性」是一枚独立的模组，不是谁的强化版。
-        # 同名的几枚（平衡枪托出现两次）取第一枚。
         mods = {}
         for col in self.f.pool(h):
             if col.get("gear") and not col["kind"].startswith(resolve.MASTERWORK_KIND):
@@ -409,17 +379,9 @@ class Build:
         )
 
     def masterwork(self, h, have):
-        """大师杰作的选项：[[属性名, 属性 hash, 满级那枚, 专家那枚或 0, [等级…]], …]。
-
-        同一属性在池里有三种：条件项全为 0 的那枚（可升阶的枪用它，T 级加在它列出
-        的每一项上）、条件项 +3 的那枚（专家版满级时其余 +3）、1–9 阶各一枚。1–9 阶
-        那几枚只给选中属性加它自己的数，所以只记数不记插件；数按插件自己的数值认，
-        不按名字：「5阶：冲击」实际是 +4。"""
         rec = self.f.items[h]
         cats = set(rec.get("itemCategoryHashes") or ())
         mw, _ = self.gear(h)
-        # 两千多把枪只有六十几种组合；结果只读，同组合共用一份。插件在头一次见到时
-        # 进字典，字典顺序不受影响。
         key = (tuple(mw), SWORD_CAT in cats, BOW_CAT in cats, frozenset(have))
         if key in self.mw_opts:
             return self.mw_opts[key]
@@ -459,7 +421,6 @@ class Build:
         return self.mw_opts[key]
 
     def marks(self, h, authors, cols, opts):
-        """每一格的作者推荐位（1 = Aegis，2 = LGpig），外加 Aegis 推荐的大师杰作。"""
         bits = collections.Counter()
         for who, keys in MARK_COLS.items():
             block = authors.get(who) or {}
@@ -475,20 +436,15 @@ class Build:
                         bits[str(p)] |= MARK_BIT[who]
         for col in cols:
             for cell in col[2]:
-                # 推荐写的是词条名，格里的基础版与强化版算同一格。
                 got = 0
                 for p in cell[:2]:
                     if p:
                         got |= bits[str(p)]
                 cell.append(got)
-        # Aegis 那一格可以写几枚：「填装\\操控性」说的是这两枚大师杰作都行。
-        # 按格内换行切开，逐枚落到这把枪的选项上，顺序照作者写的。
         wants = parts((authors.get("Aegis") or {}).get("masterwork") or "")
         return [o[0] for w in wants for o in opts if o[0].startswith(w)][: len(wants)]
 
-    # ── 属性 ────────────────────────────────────────────────────────
     def stat_group(self, gh):
-        """属性组 → [[属性 hash, 上限, 曲线（平铺成 x,y,x,y…）, 纯数值], …]，按显示顺序。"""
         gh = str(gh)
         if gh not in self.groups:
             got = []
@@ -568,9 +524,6 @@ def sources_of(f_or_b, h, authors):
     return []
 
 
-# 弹药块拾取量那张表的行名 → (itemSubType, ammoType)。表里按「读者怎么叫」分行，
-# 库里按枚举分：火箭手枪是装特殊弹药的手枪，火箭脉冲是装特殊弹药的脉冲步枪，
-# 重型弩箭是装威能弹药的战斗弓箭。数值不在这里，见 brick_table()。
 BRICK_ROWS = {
     ("特殊弹药", "霰弹枪"): (7, 2),
     ("特殊弹药", "榴弹发射器"): (23, 2),
@@ -588,7 +541,6 @@ BRICK_ROWS = {
     ("威能弹药", "重型弩箭"): (31, 3),
 }
 BRICK_PAGE = os.path.join(shell.ROOT, "references", "docs", "ammo.md")
-# 框架行上页面的那几项，顺序即载荷里的下标；app.js 顶上那几行常量要跟着改。
 FRAME_FIELDS = (
     "tier",
     "add_score",
@@ -645,9 +597,6 @@ def brick_table():
     return out
 
 
-# ── 神器模组 ─────────────────────────────────────────────────────────
-# 模组记录上 site_weapons 认得的键。前四个取武器记录上同名的字段（框架取 derived
-# 那一份），precision 按枪型认，见 precise_types()。
 SCOPE_KEYS = frozenset(
     {"itemSubType", "defaultDamageType", "tierType", "archetype", "precision"}
 )
@@ -764,7 +713,6 @@ def artifact_mods(F):
     return mods, arts, {key: mods[k][5] for key, k in at.items()}
 
 
-# ── 护甲套装效果 ─────────────────────────────────────────────────────
 def set_author(authors):
     """套装效果上的作者评语：`[[作者, [], [段落 HTML…]], …]`。
 
@@ -795,8 +743,6 @@ def set_rows(b, htmls):
     主键写成 `set:<hash>`，与站内别处对套装的寻址同一种（配装源稿也是这一种），
     「用过它的配装」因此查得到。
     """
-    # 效果的图取护甲套装页那一份（`armor-sets/icons/NNN.png`，序号命名）：官方图
-    # 没拉进站内图库，而那一页早就有了。与弹药块拾取量同一类例外，见 weapons.md。
     import pagedex
 
     art = {}
@@ -804,7 +750,6 @@ def set_rows(b, htmls):
         for key in e["keys"]:
             if e["icon"]:
                 art.setdefault((str(key), e["kind"]), "../" + e["icon"])
-    # 按类型（来源活动）再按名字排：与护甲套装页同一条读法，开屏就是分好组的。
     rows_, texts = [], []
     order = sorted(
         b.f.sets.items(),
@@ -839,8 +784,6 @@ def set_rows(b, htmls):
                 "set:%s" % h,
                 b.text(rec),
                 resolve.text(rec, "name", "en") or "",
-                # 来源与类型是 Compendium 的两列：一列写活动名（发射基地），
-                # 一列写活动种类（熔炉竞技场行动）。56 套各写其一，两列都发。
                 z.get("来源", ""),
                 z.get("类型", ""),
                 z.get("赛季", ""),
@@ -852,7 +795,6 @@ def set_rows(b, htmls):
     return rows_, texts
 
 
-# ── 用过这一件的配装 ─────────────────────────────────────────────────
 def builds_by_key():
     """读取 convert-build.py 产出的 data/index/builds-catalog.json，返回 ({主键: [配装下标…]}, catalog_ver)。"""
     path = os.path.join(shell.ROOT, "data", "index", "builds-catalog.json")
@@ -879,8 +821,6 @@ def rolls_of(F, h):
         got = [str(m) for m in rec.get("members") or ()]
         if rec.get("kind") != "组合" or not got or got[0] != h:
             continue
-        # 自发主键的作者块沿用源表的中文列名作键（见 AGENTS.md），翻成武器记录那一套
-        # 字段名，评级与理由才取得到。
         au = {
             who: {rows.AUTHOR_FIELDS[who].get(k, k): v for k, v in blk.items()}
             for who, blk in rows.authors_of(rec).items()
@@ -960,8 +900,6 @@ def exotic_block(b, h):
     是同一份正文，取法只在 rows.py 一处。"""
     rec = b.f.items[h]
     got = rows.exotic_perks(h)
-    # 图与名字分两份取：催化剂那几条的名字是它给的效果，图在催化剂或那枚 Perk 上。
-    # 末一位是选项组号：一个插槽只插得下一枚，页面按组号把它们框起来。
     of = {n: i for i, group in enumerate(got.picks) for n in group}
     chips = [
         [n, stem((b.f.at(got.icons[n]) or {}).get("icon"))]
@@ -1663,7 +1601,6 @@ def js(name, payload):
     )
 
 
-# ── 页壳 ─────────────────────────────────────────────────────────────
 DESC = (
     "Destiny 2 武器、异域护甲与护甲套装检索库：支持按名称、Perk、属性与条件表达式筛选，"
     "自选 Perk 实时计算属性与 PvP 击杀时间，附 Aegis 与小棒猪评级及推荐 Perk。"
@@ -1745,7 +1682,6 @@ def catalog(stats):
     )
 
 
-# 骨架的卡片数：1440×900 下卡片墙一屏 5 列 5 行多一点，取 6 行，与 app.js 的 N_EAGER 同一个数。
 N_SKEL = 30
 # 骨架里占字的全角空格：它不是可折叠的空白，撑出与真文字同高的一行，行高仍由真卡片
 # 那几条字体规则给。
@@ -1859,13 +1795,10 @@ def page(stats, glyphs, ver, pack_vers):
             '<link rel="preload" href="app.js" as="script">\n</head>',
         ),
         nav,
-        # 星空窗从页眉画到范围开关的下沿，搜索框留在窗的尾巴里；范围开关不是 sticky 的，
-        # 量得到它排版时的位置
         shell.page_head(
             "装备库", note=catalog(stats), attrs=' data-sky-end=".wpn-scope"'
         ),
         scope_row(),
-        # 哨兵：查询条前面 1px 高、上缘往回收 1px，净高为 0。它滚到页眉之下，app.js 就给查询条垫底
         '<div class="wpn-sentinel" aria-hidden="true"></div>',
         toolbar(),
         '<main class="wpn">',

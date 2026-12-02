@@ -166,7 +166,6 @@ test('editor save and explicit smark md cannot alter deletion snapshots', async 
 })
 
 test('both verdicts withdraw back to pending, an approval only before it lands', async () => {
-  // 通过但还没落盘：退得回来，正文与 season/slug 原样留着，再通过一次照旧走查重
   const h = harness()
   h.store.subs.set('sub', submission(h, 'sub', { ok: 1 }))
   assert.equal((await h.request({ a: 'smark', id: 'sub', ok: 0 })).ok, 1)
@@ -174,8 +173,6 @@ test('both verdicts withdraw back to pending, an approval only before it lands',
   assert.equal(h.store.subs.get('sub').md, md)
   assert.equal(h.store.subs.get('sub').slug, 'a-hunter')
 
-  // 驳回同样退得回来：审的人点错了、或者打回之后又改主意。正文、指纹与 season/slug
-  // 原样留着——驳回那一路一个字都没动过它们。
   const back = harness()
   back.store.subs.set('sub', submission(back, 'sub', { ok: -1 }))
   assert.equal((await back.request({ a: 'smark', id: 'sub', ok: 0 })).ok, 1)
@@ -184,8 +181,6 @@ test('both verdicts withdraw back to pending, an approval only before it lands',
   assert.equal(back.store.subs.get('sub').key, back.fingerprint(md))
   assert.equal(back.store.subs.get('sub').slug, 'a-hunter')
 
-  // 已上站：只把库里的状态退回去，盘上的源稿与站上的页面还在，两侧就此对不上,
-  // 而且没有任何一侧会报出来。这条路要走「申请移除」。
   const live = harness({ docs: [{ _id: 'builds/s29-测试/a-hunter', md, hash: digest(md) }] })
   live.store.subs.set('sub', submission(live, 'sub', { ok: 1 }))
   const landed = live.snapshot()
@@ -193,15 +188,11 @@ test('both verdicts withdraw back to pending, an approval only before it lands',
   assert.equal((await live.request({ a: 'smark', id: 'sub', ok: -1 })).error, '已上站，请走申请移除')
   assert.deepEqual(live.snapshot(), landed)
 
-  // **那道门只管通过这一档**：被驳回的更新也带着已上站那一套的 season/slug，按在场
-  // 的 docs 判会把它永远锁在驳回里，而它从来没落过盘。
   const update = harness({ docs: [{ _id: 'builds/s29-测试/a-hunter', md, hash: digest(md) }] })
   update.store.subs.set('sub', submission(update, 'sub', { ok: -1, updates: 1 }))
   assert.equal((await update.request({ a: 'smark', id: 'sub', ok: 0 })).ok, 1)
   assert.equal(update.store.subs.get('sub').ok, 0)
 
-  // 同一套已经有一条新的待审：撤回旧的就撞出第二条，两条都能通过，而通过时的 slug
-  // 是现算的随机串、查重只看 ok=1 与 docs，站上因此多出一份重复配装。
   const race = harness()
   race.store.subs.set('sub', submission(race, 'sub', { ok: -1 }))
   race.store.subs.set('again', submission(race, 'again'))
@@ -209,7 +200,6 @@ test('both verdicts withdraw back to pending, an approval only before it lands',
   assert.equal((await race.request({ a: 'smark', id: 'sub', ok: 0 })).error, '已有新的待审投稿')
   assert.deepEqual(race.snapshot(), queued)
 
-  // 删除申请不许撤（sweep() 可能已经把源稿删了），已经在待审的没有可撤的东西
   for (const fields of [{ drop: 1, ok: 1 }, { drop: 1, ok: -1 }, { ok: 0 }]) {
     const g = harness()
     g.store.subs.set('sub', submission(g, 'sub', fields))
@@ -418,11 +408,6 @@ test('49 rejections fit the transaction boundary without reading documents', asy
   assert.equal(h.calls.some((c) => c.name === 'docs'), false)
 })
 
-// 源稿方言里 | 是分隔符、{} 是着色标记。混进表格格的话那一行会多一格、或者标记不
-// 闭合，convert-doc.py 的闸门当场 die，卡住整次 npm run build，而编辑那一侧看不出
-// 任何异样。换行走自动改对那条路，这两个字符没有等价写法，所以在提交时就拒收。
-// ── 记录上的站内文字：主键页的就地编辑 ──
-// 一格的地址是「记录 + 字段路径」，底稿在 recs 那一条的 json 里。
 const REC = 'inventory-items/999767358'
 const TIER = 'i18n/zh-CN/site_authors/LGpig/lgpig_tier'
 const WHY = 'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation'
@@ -443,7 +428,6 @@ function recHarness(flat, edits = [], extra = {}) {
 
 test('the cloud canon of a flat record matches what sync.py writes', () => {
   const h = harness()
-  // 期望值是 facts.canon() 对同一份表的输出：键按码位排序、紧凑分隔、不转义中文。
   const flat = { 'i18n/zh-CN/效果': '伤害 +10%\n第二行 "引号" \\ 反斜杠\t制表', 'enhanced/0/realgame_details': '强化' }
   assert.equal(h.canon(flat),
     '{"enhanced/0/realgame_details":"强化","i18n/zh-CN/效果":"伤害 +10%\\n第二行 \\"引号\\" \\\\ 反斜杠\\t制表"}')
@@ -458,7 +442,6 @@ test('a record change is queued by record and path, and refused once the text mo
   assert.equal(e.kind, 'rec')
   assert.equal(e.rec, REC)
   assert.equal(e.path, TIER)
-  // 同一个人同一格再提一次是改写，从另一页提也一样：同一格在几页上都有。
   const again = await h.request({ ...body, doc: 'keys/legendary-special', after: 'T0.5' })
   assert.equal(again.id, r.id)
   assert.equal(h.store.edits.size, 1)
@@ -470,23 +453,17 @@ test('a record change is queued by record and path, and refused once the text mo
 })
 
 test('a bare pipe is judged by the field, not by the page it was sent from', async () => {
-  // 同一格在刷取清单上是表格的一格、在购物清单上是一段正文。按提交的那一页判的话，
-  // 从正文那页写进去的竖线会让表格那页多一格，npm run build 当场中止。
   const h = recHarness({ [WHY]: '旧', [TIER]: '伤害 2.8% | 5.6%' })
   const body = { a: 'chg', doc: 'keys/shopping-other', rec: REC, before: '旧', after: '甲 | 乙' }
   assert.match((await h.request({ ...body, path: WHY })).error, /竖线/)
   assert.equal((await h.request({ ...body, path: WHY, after: '{buff|甲|乙}' })).ok, 1, '标记里的竖线不是分隔符')
-  // 原文本来就有裸竖线：这一格没被画进表格，照收。
   assert.equal((await h.request({ ...body, path: TIER, before: '伤害 2.8% | 5.6%', after: '伤害 3% | 6%' })).ok, 1)
-  // 队列里躺着这条闸门上线之前存下的一条，通过时再判一次。
   const queued = [recEdit('old', WHY, '旧', '甲 | 乙')]
   await rejectedBatch({ recs: [recRow(h, { [WHY]: '旧' })], edits: queued }, { jobs: jobs(queued) },
     '表格格里不能写竖线，它是分隔符；要写就用全角｜')
 })
 
 test('the only field a change may create is the site description', async () => {
-  // 页面上显示官方描述、站内还没写说明的那一格可以新添。别的键新添出来会写进
-  // manifest 字段，或把 site_authors 这种对象换成字符串，sync.py 写回时中止。
   const h = recHarness({ [TIER]: 'T1' })
   const add = { a: 'chg', doc: 'keys/legendary-heavy', rec: REC, before: '', after: '新写的说明' }
   assert.equal((await h.request({ ...add, path: 'i18n/zh-CN/realgame_details' })).ok, 1)
@@ -548,14 +525,12 @@ test('the review console learns which record changes went stale', async () => {
 })
 
 test('sync pushes records in validated batches and pages through them in a stable order', async () => {
-  // 这几个动作走 ADMIN_TOKEN（请求体里的 k），不走白名单。
   const KEY = 'isolated-quality-token'
   const h = harness()
   const good = h.canon({ [TIER]: 'T1' })
   const gz = (rows) => zlib.gzipSync(Buffer.from(JSON.stringify(rows))).toString('base64')
   assert.equal((await h.request({ a: 'rpush', k: KEY, gz: gz([[REC, good], ['minted/4294967316', h.canon({ 'i18n/zh-CN/效果': '甲' })]]) })).ok, 1)
   assert.equal(h.store.recs.get(REC).landed, digest(good))
-  // 一条坏的整批不写：不是规范文本、路径不对、_id 不对，三样各一。
   for (const bad of [[REC, JSON.stringify({ [TIER]: 'T1' }, null, 1)], [REC, h.canon({ name: '甲' })], ['docs/x', good]]) {
     const before = h.snapshot()
     assert.equal((await h.request({ a: 'rpush', k: KEY, gz: gz([['inventory-items/3', good], bad]) })).error, 'bad rec')
@@ -591,8 +566,6 @@ async function change(after, before = '旧文', blk = 6, cell = 1) {
 }
 
 test('a table cell change carries its row, and the queue reads the row as it is now', async () => {
-  // 审核台与改动记录靠 ctx 写「甲本 首领二 · 生命值」。首格留空即向上合并，身份是
-  // 合并到的首格加第二格；提交时记一份，取待审时按当前正文重取，定位不到的沿用提交那份。
   const md = '# 标题\n\n| 副本 | 首领 | 生命值 |\n|---|---|---|\n| 甲本 | 首领一 | 100 |\n|  | 首领二 | 200 |\n\n正文一段\n'
   const h = harness({ docs: [{ _id: 'docs/example', md, hash: digest(md), by: 'o' }] })
   assert.equal((await h.request({ a: 'chg', doc: 'docs/example', before: '200', after: '250', blk: 5, cell: 2 })).ok, 1)
@@ -656,8 +629,6 @@ test('unbalanced tint braces are refused in both directions', async () => {
 })
 
 test('a bare brace does not hide a pipe from the splitter', async () => {
-  // 只有 {token| 开一层。裸的 { 不开层，它后面那个竖线仍在深度 0 上：写进去那一行
-  // 多出一格，convert-doc.py 中止整次构建。裸花括号本身构建也不认，一并拒。
   for (const after of ['见 { 注 | 旁 }', '{注}']) {
     const { result, queued } = await change(after)
     assert.equal(result.status, 400, after)
@@ -690,7 +661,6 @@ test('approving a record queued before the guard existed still refuses it', asyn
 
 
 test('every action that needs credentials refuses a request that carries none', async () => {
-  // 从前门槛是 25 条分支体里的字面量，这一类断言写不出来——没有表可遍历。
   const h = harness()
   for (const [action, need] of Object.entries(h.level)) {
     const r = await h.request({ a: action }, false)
@@ -704,7 +674,6 @@ test('every action that needs credentials refuses a request that carries none', 
 })
 
 test('the permission table covers exactly the actions the router dispatches', () => {
-  // 新增一条 action 忘了写门槛，从前是静默开放；现在表里缺一行，这条就响。
   const source = fs.readFileSync(path.join(root, 'functions/api/index.js'), 'utf8')
   const dispatched = new Set([...source.matchAll(/if \(a === '([^']+)'\)/g)].map((m) => m[1]))
   const declared = new Set(Object.keys(harness().level))
@@ -713,22 +682,16 @@ test('the permission table covers exactly the actions the router dispatches', ()
 })
 
 test('a signed-in editor below the bar is told it is a permission problem, not a bad token', async () => {
-  // who() 里那道 `me.lv < need` 从前一次都没跑过：测试每次都带 ADMIN_TOKEN，
-  // 在 index.js 的破窗那一行就短路成 lv 5 了。**两个词必须分开**：前端收到
-  // forbidden 会去换令牌再打一次，权限不足报成 forbidden 的话，lv 不够的人
-  // 点一下要白跑三趟，报出来还看不出是权限问题。
   const h = harness()
   h.signIn('lv1', 1)
   assert.equal((await h.as('lv1', { a: 'edits' })).error, undefined, 'lv 1 该进得了 edits')
   assert.equal((await h.as('lv1', { a: 'emark', jobs: [] })).error, 'no permission', 'lv 1 不该进得了 emark')
   assert.equal((await h.as('lv1', { a: 'eds', op: 'set', uid: 'x', lv: 1 })).error, 'no permission', 'lv 1 不该改得了编辑者')
-  // 编辑者那张表整张归超管：看名单与改名单是同一层的事。
   h.signIn('lv3', 3)
   assert.equal((await h.as('lv3', { a: 'eds', op: 'list' })).error, 'no permission', 'lv 3 不该看得到编辑者名单')
 })
 
 test('an editor cannot mint someone at or above their own level', async () => {
-  // eds 那两行是唯一防止一个超管造出第二个超管的东西，此前零断言。
   const h = harness({
     editors: [{ _id: 'u4', name: '老四', lv: 4 }, { _id: 'u3', name: '老三', lv: 3 }]
   }, {
@@ -742,7 +705,6 @@ test('an editor cannot mint someone at or above their own level', async () => {
   assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'new', lv: 5 })).error, 'bad lv', '不许造出高于自己的')
   assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'u4', lv: 1 })).error, 'no permission', '不许动与自己同级的人')
   assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'new', lv: 3 })).error, undefined, 'lv 3 该造得出来')
-  // 降权或移除后立即清掉 wc 缓存，不留 5 分钟高权限空窗
   assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'u3', lv: 1 })).ok, 1)
   assert.equal((await h.as('lv3', { a: 'emark', jobs: [] })).error, 'no permission', '降为 lv 1 后旧令牌缓存立即失效')
   assert.equal((await h.as('lv4', { a: 'eds', op: 'del', uid: 'u3' })).ok, 1)
@@ -750,21 +712,13 @@ test('an editor cannot mint someone at or above their own level', async () => {
 })
 
 
-/* docs 那条路由要把每一条 builds/ 记录的正文都带回去。**这一条只有在库里的配装
-   多到超过一页时才有意义**，所以它自己造出那个规模，不依赖仓库现有的 91 套。
-
-   踩过一次：那一发是 `limit(200)`，第 201 套起 md 取不回来，而记录本身照常出现在
-   第一发里——列表上名字、时间、「已改」全对，只有正文是空的。编辑台那一侧退回投稿
-   时冻住的陈稿，按一下保存就把它盖回库里。三道闸门与 npm test 当时全绿：这条路由
-   一条断言都没有，因为离线适配器没有 field()，一调即抛。 */
 test('every live build comes back with its body, past any single page', async () => {
-  const many = 450                    // 跨过 BODY_PAGE=200 三页，且第三页不满
+  const many = 450
   const rows = []
   for (let i = 0; i < many; i++) {
     const n = String(i).padStart(4, '0')
     rows.push({ _id: `builds/s29-测试/b${n}-hunter`, md: `# 第${n}套\n`, hash: 'h', landed: 'h', at: '1' })
   }
-  // 混一篇资料页进去：投影是为它存在的，它不该被带上 md。
   rows.push({ _id: 'docs/example', md: '# 资料\n正文', hash: 'h', landed: 'h', at: '1' })
 
   const h = harness({ docs: rows })
@@ -974,14 +928,12 @@ test('conditional push, drop, rpush, rdrop, smark, and live role lookup', async 
   })
   h.signIn('rev-tok', 2, 'u-rev')
 
-  // push / drop 条件冲突
   const pushConflict = await h.request({ a: 'push', id: 'docs/x', md: '# 新', baseHash: 'wrong', k: 'isolated-quality-token' })
   assert.equal(pushConflict.error, 'conflict')
   const dropConflict = await h.request({ a: 'drop', id: 'docs/x', baseHash: 'wrong', k: 'isolated-quality-token' })
   assert.equal(dropConflict.error, 'conflict')
   assert.equal(h.store.docs.has('docs/x'), true)
 
-  // rpush / rdrop 条件冲突
   const rpushBody = zlib.gzipSync(Buffer.from(JSON.stringify([['inventory-items/1', recJson2, 'wrong']]))).toString('base64')
   const rpushConflict = await h.request({ a: 'rpush', gz: rpushBody, k: 'isolated-quality-token' })
   assert.equal(rpushConflict.error, 'conflict')
@@ -989,7 +941,6 @@ test('conditional push, drop, rpush, rdrop, smark, and live role lookup', async 
   assert.equal(rdropConflict.error, 'conflict')
   assert.equal(h.store.recs.has('inventory-items/1'), true)
 
-  // smark 绑定 baseHash 并事务更新 docs + subs
   const smarkConflict = await h.as('rev-tok', { a: 'smark', id: 's-upd', ok: 1, md: '# 标题\n改', baseHash: 'wrong' })
   assert.equal(smarkConflict.error, 'conflict')
   const smarkOk = await h.as('rev-tok', {
@@ -999,12 +950,10 @@ test('conditional push, drop, rpush, rdrop, smark, and live role lookup', async 
   assert.equal(h.store.docs.get('builds/s29-test/u-1').md, '# 标题\n改')
   assert.equal(h.store.subs.get('s-upd').ok, 1)
 
-  // 撤权后即使 token 仍在 wc 缓存中，立即拒绝特权请求
   h.store.editors.delete('u-rev')
   const revoked = await h.as('rev-tok', { a: 'smark', id: 's-upd', ok: -1 })
   assert.equal(revoked.error, 'no permission')
 
-  // drop 清掉超过 50 条的 ok=1 历史投稿
   h.store.docs.set('builds/s29-test/many-1', { _id: 'builds/s29-test/many-1', md: '# Old', hash: digest('# Old') })
   const dropMany = await h.request({ a: 'drop', id: 'builds/s29-test/many-1', baseHash: digest('# Old'), k: 'isolated-quality-token' })
   assert.equal(dropMany.ok, 1)
@@ -1030,13 +979,11 @@ test('boot returns lightweight summaries, pending edits only, body fetches singl
     ],
   })
 
-  // 未授权用户（lv 0）短路，不带业务数据
   h.signIn('stranger', 0, 'u0')
   const zero = await h.as('stranger', { a: 'boot' })
   assert.equal(zero.me.lv, 0)
   assert.equal(zero.docs, undefined)
 
-  // 编辑员单发 boot：配装与投稿只带 meta 摘要、不带整篇 md；edits 只带 ok=0 待审
   h.signIn('ed', 2, 'u2')
   const booted = await h.as('ed', { a: 'boot' })
   assert.equal(booted.me.lv, 2)
@@ -1054,11 +1001,9 @@ test('boot returns lightweight summaries, pending edits only, body fetches singl
   assert.equal(sWait.hash, digest(subMd))
   assert.deepEqual(booted.edits.map((e) => e._id), ['e-wait'], 'boot 首屏只取待审改动')
 
-  // edits { closed: 1 } 按需补取已结案记录
   const closed = await h.as('ed', { a: 'edits', closed: 1 })
   assert.deepEqual(closed.edits.map((e) => e._id), ['e-done'])
 
-  // body 按需拉取单条完整正文，且拒绝非 builds/ 文档路径
   const docBody = await h.as('ed', { a: 'body', kind: 'doc', id: 'builds/s29-test/a-hunter' })
   assert.equal(docBody.md, buildMd)
   assert.equal(docBody.hash, digest(buildMd))
@@ -1068,7 +1013,6 @@ test('boot returns lightweight summaries, pending edits only, body fetches singl
   const badDoc = await h.as('ed', { a: 'body', kind: 'doc', id: 'docs/boss-hp' })
   assert.equal(badDoc.error, 'bad id')
 
-  // OPTIONS 预检带长缓存，且顶层不强载 @cloudbase/manager-node
   const opt = await h.main({ httpMethod: 'OPTIONS' })
   assert.equal(opt.statusCode, 204)
   assert.equal(opt.headers['access-control-max-age'], '86400')
@@ -1095,6 +1039,3 @@ test('unexpected TypeError is sanitized to server error and boot prefers persist
   const res = await hErr.as('ed', { a: 'edits' })
   assert.equal(res.error, 'server error', '非预期内部 TypeError 必须脱敏为 server error')
 })
-
-
-

@@ -1,6 +1,3 @@
-/* 配装档案卡样式：builds/index.html、builds/sets/index.html 与 weapons/index.html 共用。
-   仅承载卡片骨架、身份带、强度光环、合集马赛克与阶段时间轴，不依赖 builds/style.css。 */
-
 .entry .node img { border-radius: var(--r-md); }
 
 .entries {

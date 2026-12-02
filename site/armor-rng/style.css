@@ -1,9 +1,6 @@
-/* 护甲 3.0 商人属性机制页与老九页 .armor-calc 推算器样式 */
-
 :root:has(main[data-src="docs/armor-rng"]),
 .ac { --accent: var(--c-charge); }
 
-/* ── 资料页正文与规则块（保持 1060px 通栏对齐，靠块间节奏与行内分层拉开呼吸感） ── */
 .block p:not([class]) {
   margin: 0 0 14px;
   color: var(--bone);
@@ -71,7 +68,6 @@
 .block li + li { margin-top: 8px; }
 .block li::marker { color: var(--bone-ghost); }
 
-/* ── 生成表格：常规宽表（表 1 原型表 9 列、表 2 双读表 5 列） ── */
 .gen {
   margin: 16px 0 26px;
   font-size: 13px;
@@ -138,7 +134,6 @@
   padding: 6px 10px;
 }
 
-/* ── 护甲 3.0 商人属性推算器 (.armor-calc / .ac) ── */
 .armor-calc {
   margin: 10px 0 24px;
 }
@@ -172,7 +167,6 @@
   opacity: 1;
 }
 
-/* ── 顶部三步使用说明条 ── */
 .ac-guide {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -207,7 +201,6 @@
   font-weight: 600;
 }
 
-/* ── 分区统一标题行 ── */
 .ac-sec {
   padding: 15px 20px 17px;
   border-bottom: 1px solid var(--bd-in);
@@ -271,7 +264,6 @@
   white-space: nowrap;
 }
 
-/* ── 右上锁定状态 ── */
 .ac-status {
   display: inline-flex;
   align-items: center;
@@ -314,7 +306,6 @@
   color: var(--bone);
 }
 
-/* ── 第 1 区：当前机灵模组 ── */
 .ac-mod-sec {
   background-color: var(--surf-1);
   background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.024) 0%, rgba(255, 255, 255, 0) 64%);
@@ -418,7 +409,6 @@
   color: var(--bone-dim);
 }
 
-/* ── 第 2 区：商人面板所见 ── */
 .ac-obs {
   display: grid;
   grid-template-columns: 1.52fr 1fr;
@@ -566,7 +556,6 @@
   font-family: var(--font-disp);
 }
 
-/* ── 右栏底部：6 项精密微缩仪表条 ── */
 .ac-mini-bars {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -657,7 +646,6 @@
   opacity: .9;
 }
 
-/* ── 智能二次校验条 ── */
 .ac-verify {
   display: grid;
   grid-template-rows: 0fr;
@@ -763,7 +751,6 @@
   color: var(--bone);
 }
 
-/* ── 筛选判决条 ── */
 .ac-verdict-wrap {
   display: grid;
   grid-template-rows: 0fr;
@@ -805,7 +792,6 @@
   color: var(--c-solar);
 }
 
-/* ── 核心结果：固定 6 列属性矩阵表 ── */
 .ac-table-bar {
   display: flex;
   align-items: center;
@@ -1088,7 +1074,6 @@
   color: var(--c-exotic);
 }
 
-/* ── 23 格推算原理标尺 ── */
 .ac-ruler-wrap {
   display: grid;
   grid-template-rows: 0fr;

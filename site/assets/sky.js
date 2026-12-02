@@ -1,11 +1,5 @@
-/* 首页的星图与装饰动效。只有首页用，由 assets/app.js 在认出 .hero-search 时动态 import。
-
-   星图是一张视口大小的固定画布（.starfield）：三层视差的恒星、按刻线角度连成的星座、
-   沿星座边走的光点、偶发的流星。画法在 sky-core.js，与内页共用。 */
-
 import { reduce, TAU, mod, rng, brush } from './sky-core.js';
 
-/* 首屏那三组星座：节点写成 [占版心宽度的比例, y 像素]，落在字标、铭牌与徽记之间的空地上 */
 const HERO_CONS = [
   { n: [[.535, 60], [.575, 120], [.55, 196], [.628, 150], [.665, 84], [.615, 36], [.705, 214]],
     e: [[0, 1], [1, 2], [1, 3], [3, 4], [4, 5], [3, 6]], lab: 'RA 05h 14m · DEC +21°' },
@@ -15,7 +9,6 @@ const HERO_CONS = [
     e: [[0, 1], [1, 2], [2, 3]], lab: 'RA 02h 07m · DEC −11°' },
 ];
 
-/* 银河带：一条自左下斜向右上的带，四成恒星偏向它，外加一层去饱和的雾 */
 const BAND = { y0: .78, y1: .12 };
 
 function sky(canvas) {
@@ -49,8 +42,6 @@ function sky(canvas) {
       });
     }
 
-    /* 首屏三组随首屏一起画出来；其余是沿六个刻线方向（0/60/120…）随机走出来的，
-       第一次进入视口时才开始画 */
     cons = HERO_CONS.map((h, i) => ({
       p: h.n.map(([fx, fy]) => [X0 + fx * XW, fy]), e: h.e, lab: h.lab, par: .55,
       born: reduce ? -1e9 : T0 + 500 + i * 700,
@@ -85,7 +76,6 @@ function sky(canvas) {
     b.haze(W / 2 - ox * 10, ((BAND.y0 + BAND.y1) / 2) * H - sy * .06 - oy * 6,
       Math.atan2((BAND.y1 - BAND.y0) * H, W), 190, .05, W);
 
-    /* 远处的星视差小、近处的大；银河带上的星与雾同速，且不回卷，否则带子会与雾错开 */
     b.stars(stars, t, ox,
       s => s.band ? s.y - sy * .06 - oy * 6 : mod(s.y - sy * s.z * .42 - oy * s.z * 22, H + 40) - 20, H);
 
@@ -119,7 +109,6 @@ function sky(canvas) {
   let raf = 0;
   const tick = t => { frame(t); raf = requestAnimationFrame(tick); };
   raf = requestAnimationFrame(tick);
-  /* 标签页隐藏时停，回来接着画 */
   document.addEventListener('visibilitychange', () => {
     cancelAnimationFrame(raf);
     if (!document.hidden) raf = requestAnimationFrame(tick);
@@ -128,7 +117,6 @@ function sky(canvas) {
   addEventListener('resize', () => { clearTimeout(id); id = setTimeout(build, 120); });
 }
 
-/* 字标扫光：一道亮带掠过一次，随后撤掉 .sheen，字回到普通的填充 */
 function sheen() {
   if (reduce) return;
   const w = document.querySelector('.wordmark');
@@ -136,9 +124,6 @@ function sheen() {
   w.addEventListener('animationend', () => w.classList.remove('sheen'), { once: true });
 }
 
-/* 星轨：同一列里相邻两张卡的节点用虚线相连，两端各一枚菱形，偶有光点沿线走。
-   位置只取布局值（offsetLeft / offsetTop）。
-   li、.entry 都是定位元素，offsetParent 链一路走到 main.index。 */
 function routes() {
   const main = document.querySelector('main.index');
   const layer = document.createElement('div');

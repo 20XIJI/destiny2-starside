@@ -439,9 +439,7 @@ def _render_weapon_drop(
     img_html = icons.html(m_img.group(1), cls="rg-wpn-img")
     rest = IMG.sub("", raw).strip()
 
-    # 形态 1：{exotic|回旋喝彩}（{el-strand|缚丝} 火箭发射器）
     m_exo = re.match(r"^\{exotic\|([^}]+)\}(?:（(.+?)）)?$", rest)
-    # 形态 2：{el-arc|电弧} · 超前（微型冲锋枪）
     m_leg = re.match(r"^(\{([^|]+)\|[^}]+\})\s*·\s*([^（(]+?)(?:（([^）]+)）)?$", rest)
 
     exotic = bool(m_exo)
@@ -524,7 +522,6 @@ def _render_armor_drops(arm_frags: list[str], icons: Any, set_name: str) -> str:
                 "</div>" % (htmllib.escape(slot_label), items)
             )
         elif imgs:
-            # 源稿中 3 枚图标固定为「猎人 / 泰坦 / 术士」，只取首枚猎人图标
             caption = SLOT_SHORT.get(slot_label, slot_label)
             single_rows.append(
                 '<div class="rg-arm">%s'
@@ -657,7 +654,6 @@ def render(
         '<main data-src="%s" data-src-hash="%s">' % (hooks.doc_id_of(slug), digest),
     ]
 
-    # ── 先提取首领与掉落行，用来填充 Hero 摘要 + 按顺序登记图标 ──
     boss_prose_pre: list[tuple[int, str]] = []
     boss_prose_post: list[tuple[int, str]] = []
     boss_cards: list[str] = []
@@ -728,7 +724,6 @@ def render(
                     )
                 )
 
-    # ── Hero 概览条（两格对齐首领数值的双层材质结构：--surf-2 头带 + --surf-1 左对齐主体 + 右侧无遮罩封面） ──
     hero_panes: list[str] = []
     if set_name and set_name in sets:
         sinfo = sets[set_name]
@@ -1037,7 +1032,6 @@ def check(
         cells = hooks.split_cells(line)
         if not cells or hooks.is_rule(cells):
             continue
-        # 表头行不逐字强判（页面里改成卡片标签），只校验所有数据行的首格与非图片文本
         if cells[0] in ("首领名称", "关卡"):
             continue
         title = plain(text_of(inline(_strip_img_and_link(cells[0]), rich=True)))

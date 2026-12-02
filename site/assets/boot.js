@@ -1,7 +1,3 @@
-/* 站点统一 .json.gz 引导器：
-   经 Cache API（starside-data-v1）+ DecompressionStream('gzip') 加载并解压 JSON 载荷；
-   支持部署偏斜保护（tcbgw 缓存窗内收到新版本时按 data.v 写缓存并清理旧键，不污染旧 ?v=）；
-   file:// 或无 DecompressionStream 环境自动降级注入 fallbackJs。所有失败显式 reject。 */
 (function () {
   'use strict';
 

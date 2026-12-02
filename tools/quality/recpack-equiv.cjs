@@ -120,7 +120,6 @@ function verifyPack(filterSlugs) {
       }
     }
 
-    // 2. 无嵌套着色 span、无未转换花括号
     const nested = NESTED_SPAN_RE.exec(html);
     if (nested) {
       failures.push(`${slug} (${file}): nested coloring <span>: ${nested[0].slice(0, 80)}`);
@@ -129,7 +128,6 @@ function verifyPack(filterSlugs) {
       failures.push(`${slug} (${file}): unclosed or raw brace found in rendered HTML`);
     }
 
-    // 3. data-e 与 editMap 完整性
     const em = engine.editMap(pack);
     for (const [rid, sha] of Object.entries(em.recs)) {
       if (!REC_ID_RE.test(rid)) {
@@ -182,7 +180,6 @@ function verifyPack(filterSlugs) {
       }
     }
 
-    // 4. data-b 单调递增解码
     const bRe = / data-b="(\d+)(?:\+(\d+))?"/g;
     let prev = 0;
     let bCount = 0;
@@ -200,7 +197,6 @@ function verifyPack(filterSlugs) {
     }
   }
 
-  // 全量检查时验证每个共享包的 recs 恰好等于包内各页 Origins.recs 的并集
   if (!filterSlugs || !filterSlugs.length) {
     for (const [file, { pack, recs }] of packExpectedRecs.entries()) {
       assert.deepStrictEqual(pack.recs, recs, `${file}: pack.recs union mismatch vs Python Origins`);

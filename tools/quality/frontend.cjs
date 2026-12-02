@@ -5,9 +5,6 @@ const {
 } = require('./harness.cjs')
 
 test('app.js and the page-specific modules it lazy-loads stay in step', () => {
-  // 三段页面专属的东西拆出去之后，app.js 里只剩一句 lazy('x.js')。少了那个文件、
-  // 或者拆的时候漏改了分发（还在直接调已经搬走的函数），页面上是整个 app.js
-  // 抛异常、工具条与分节高亮一起没了，而构建、闸门、npm test 全都看不见。
   const app = fs.readFileSync(path.join(site, 'assets/app.js'), 'utf8')
   const code = app.replace(/\/\*[\s\S]*?\*\//g, '')
   for (const [file, gone] of [['chart.js', 'chart'], ['rota.js', 'rota'], ['home.js', 'home']]) {
@@ -23,12 +20,6 @@ test('app.js and the page-specific modules it lazy-loads stay in step', () => {
 })
 
 test('the site search index unpacks into full records that carry the English names', () => {
-  // 索引按页面、分节分组写，条目上只有名称与压过的全文，首页由 home.js 的 unpack()
-  // 展开。这里走同一个 unpack()：展开错了（页面或分节没挂上、¶ 没换回名称），
-  // 搜索框照样出结果，只是来处与摘要是错的。
-  //
-  // 搜 One-Two Punch 要搜得到雪上加霜。英文名一直在事实层里，这一条钉住它露在
-  // 展开后的全文末尾。掉了的症状是「搜中文照样能搜到」，没有人会发现。
   const ctx = {}
   ctx.window = ctx
   vm.createContext(ctx)
@@ -55,9 +46,6 @@ test('the site search index unpacks into full records that carry the English nam
 })
 
 test('homepage search ranks Compendium pages first and jumps to the weapons library', () => {
-  // 重合条目（故我在既在详解也在刷取清单）要把 Destiny Data Compendium 那一页
-  // 排到同档最前；武器名再补一条跳到装备库。掉了的症状是搜得到、只是顺序错，
-  // 闸门看不见。
   const ctx = {}
   ctx.window = ctx
   vm.createContext(ctx)
@@ -116,7 +104,6 @@ test('homepage search ranks Compendium pages first and jumps to the weapons libr
 
   assert.ok(!run('卡鲁斯大帝').some((r) => r.jump), '搜首领不该跳出装备库')
 
-  // 三档范围：name 只命中名称/标题，body 只命中详情/描述，all 合集
   const nameOnly = ctx.ranked(index, pages, ['悬停爆破'], hit, '悬停爆破', 'name')
   const bodyOnly = ctx.ranked(index, pages, ['悬停爆破'], hit, '悬停爆破', 'body')
   const allRows = ctx.ranked(index, pages, ['悬停爆破'], hit, '悬停爆破', 'all')
@@ -126,8 +113,6 @@ test('homepage search ranks Compendium pages first and jumps to the weapons libr
 })
 
 test('item names match full pinyin, initials, and mixed input, descriptions do not', () => {
-  // 拼音与英文只打在资料库物品名上：故我在能用 guwozai / gwz / ergo sum 搜到；
-  // 介绍、首领名、副本名用拼音或英文搜不到。匹配函数与首页 ranked() 走同一份。
   const ctx = {}
   ctx.window = ctx
   vm.createContext(ctx)
@@ -211,20 +196,13 @@ test('item names match full pinyin, initials, and mixed input, descriptions do n
   assert.equal(named('calus').filter((r) => r.n === '卡鲁斯大帝').length, 0,
     '首领英文名不在物品表里')
 })
-// ── 索引页工具条 ─────────────────────────────────────────────────────────
-// assets/app.js 的工具条全在运行时建，三道闸门与上面那些测试一个都看不见它：
-// 配装索引页改成「一张网格、不分节」之后，app.js 那句 `if (!slot ||
-// !sections.length) return` 让整条工具条一件都不建——搜索框、计数、四维筛选
-// 全没了，而 npm run build 与 npm test 照旧全绿。这一段就是为那种情形存在的。
-//
-// **不引 jsdom。**下面这个壳只实现 app.js 真的碰到的那几个接口，四十来行。
 function domStub () {
   function El (tag, cls) {
     this.tagName = (tag || 'div').toUpperCase()
     this.className = cls || ''; this.children = []; this.parentNode = null
     this.dataset = {}; this.attrs = {}; this._text = ''; this.hidden = false
     this.classList = { toggle () {}, add () {}, remove () {}, contains () { return false } }
-    this.value = ''          // 搜索框：filter() 每次都读它
+    this.value = ''
     this.style = { setProperty () {} }
   }
   El.prototype.appendChild = function (c) {
@@ -269,13 +247,9 @@ function domStub () {
     return out
   }
   El.prototype.matches = function (sel) {
-    // `li:not([hidden])`：filter() 判分节空不空用的就是它。壳认不得的话整条
-    // 落到 tagName 比较上、恒为 false，于是每一节都被判成空——分节可见性的断言
-    // 就全是空过，怎么改都绿。
     const not = /^(.*?):not\(\[hidden\]\)$/.exec(sel)
     if (not) return this.matches(not[1]) && !this.hidden
     if (sel[0] === '.') return (' ' + this.className + ' ').includes(' ' + sel.slice(1) + ' ')
-    // [data-x="v"] 或 [data-x] → dataset.x：app.js 按维度名或属性名找页面容器。
     const attr = /^\[data-([\w-]+)(?:="(.*)")?\]$/.exec(sel)
     if (attr) {
       const key = attr[1].replace(/-([a-z])/g, (_, c) => c.toUpperCase())
@@ -295,11 +269,7 @@ function domStub () {
   return El
 }
 
-// 卡片按真实产出的形状给：多值 data-* 用制表符隔开，标签可以整个不写。
 const CARDS = [
-  // **两张相邻的组合卡**：只有一张时它的 nextElementSibling 恒为 null，
-  // 「搬走再搬回来」那条路怎么写都不会撞上锚点问题。产出里 raid/猎人 那一列
-  // 13 张里相邻的组合卡一大片，测试要照着那个形状给。
   { scene: 'raid\t地牢', cls: '猎人', tier: 'meta', branch: '烈日', tag: '输出\t推图' },
   { scene: 'raid\t地牢', cls: '猎人', tier: '强力', branch: '棱镜', tag: '推图' },
   { scene: 'raid', cls: '猎人', tier: '创意', branch: '虚空', tag: '机制' },
@@ -323,12 +293,10 @@ function toolbar (opts = {}) {
     hideBtn.dataset = { hideBy: opts.hideBy }
     hideBtn.setAttribute('aria-pressed', 'true')
   }
-  // 场景与强度是两条主轴，各填进页面给的一个空容器，不进工具条。
   const bar = body.appendChild(new El('nav', 'facet-bar'))
   bar.dataset = { facet: '场景' }
   const tierBar = body.appendChild(new El('nav', 'facet-bar'))
   tierBar.dataset = { facet: '强度' }
-  // 一节一个场景；多场景的配装落在它第一个场景那一节——与产出同形。
   const main = body.appendChild(new El('main'))
   const lis = []
   const cards = opts.cards || CARDS
@@ -342,8 +310,6 @@ function toolbar (opts = {}) {
     sec.id = 'sec-' + scene
     sec.dataset = { scene }
     sec.appendChild(new El('h2', 'sect-label')).textContent = scene
-    // 小节按「这个场景下所有配装」的职业集合出——搬过来的卡要有落点，空的那张
-    // 网格照样在 DOM 里。与生成器同形。
     const mine = new Set(group.map((c) => c.cls))
     const kin = cards.filter((c) => c.scene.split('\t').includes(scene))
     for (const cls of ['猎人', '泰坦', '术士']) {
@@ -383,7 +349,6 @@ function toolbar (opts = {}) {
   }
   sandbox.window = sandbox
   vm.runInNewContext(fs.readFileSync(path.join(site, 'assets/app.js'), 'utf8'), sandbox)
-  // 场景与强度在页面那两个容器里，其余三维是工具条上那块共用面板里的三行。
   const bars = { 场景: bar, 强度: tierBar }
   const panel = () => slot.children.find((c) => c.className === 'drop')
   const host = (dim) => {
@@ -402,7 +367,6 @@ function toolbar (opts = {}) {
     bar,
     main,
     hideBtn,
-    // 某个场景那一节此刻装着几张可见的卡。
     inSection: (scene) => {
       const sec = secOf(scene)
       return sec ? sec.querySelectorAll('li').filter((li) => !li.hidden).length : 0
@@ -415,20 +379,17 @@ function toolbar (opts = {}) {
       const sec = secOf(scene)
       return !!sec && !sec.hidden
     },
-    // 面板里此刻立着的那几行，按顺序给。
     tucked: () => {
       const box = panel()
       if (!box || box.hidden) return []
       return box.querySelectorAll('.tuck-row').filter((r) => !r.hidden)
         .map((r) => r.querySelector('.facet-label')._text)
     },
-    // 触发器上那个数：三维已选之和。
     tally: () => {
       const box = panel()
       return box ? box.querySelector('summary').querySelector('b')._text : null
     },
     live: () => lis.filter((li) => !li.hidden).length,
-    // 五维同一个画法，所以点法也只有一种：正文那两排与面板里那三行都是素字开关。
     click (dim, value) {
       const box = host(dim)
       assert.ok(box && !box.hidden, `维度「${dim}」的控件不在`)
@@ -447,25 +408,20 @@ function toolbar (opts = {}) {
 test('the two main axes render into page containers and the rest into one shared panel', () => {
   const t = toolbar()
   assert.ok(t.slot.querySelector('.tool-search'), '搜索框没建出来')
-  // 场景填进页面给的容器，「全部」排在最前。
   assert.deepEqual(t.values('场景'), ['全部', 'raid', '地牢', '宗师/终极', 'PVP'])
   assert.equal(t.bar.querySelector('.facet-label')._text, '场景')
   assert.deepEqual(t.values('强度'), ['全部', 'meta', '强力', '创意'],
     '强度没填进页面那条主轴')
-  // 低频那三维收进工具条上同一块面板，一维一行，三行都常驻。
   assert.deepEqual(t.tucked(), ['职业', '分支', '标签'],
     '面板里那三行不对：三维应当各占一行且都在')
   assert.equal(t.slot.querySelectorAll('.drop').length, 1,
     '面板不止一块：三维合用一枚触发器，一维一枚就退回了老样子')
-  // 大节就是场景，跳转 chip 那一排因此不出：同一批字不给第二个来源。
   assert.equal(t.slot.querySelector('.tool-chips'), null, '不该有跳转 chip 那一排')
 })
 
 test('every tucked dimension is there from the start and keeps its values', () => {
   const t = toolbar()
   const all = ['3V3', '6V6', '推图', '机制', '输出'].sort()
-  // 标签一进来就在。以前它随场景现算取值，没选场景时整个控件不出、选了突袭才
-  // 冒出来——控件凭空出现又凭空消失，读者学不会。
   assert.deepEqual(t.values('标签').sort(), all,
     '没选场景时标签那一行就该在，取值是全站并集')
   t.click('场景', 'PVP')
@@ -482,7 +438,6 @@ test('the shared trigger counts picks across all three tucked dimensions', () =>
   t.click('职业', '猎人')
   assert.equal(t.tally(), '1')
   t.click('标签', '输出')
-  // 面板收起来之后就看不见还筛着什么了，那个数是唯一的提示，必须是三维之和。
   assert.equal(t.tally(), '2', '触发器上的数不是三维之和')
   t.click('职业', '猎人')
   assert.equal(t.tally(), '1', '取消之后没减回去')
@@ -532,29 +487,23 @@ test('zero hits show an empty state whose reset button clears all filters', () =
 
 test('an overlapping build sits in its first scene and moves to whichever is picked', () => {
   const t = toolbar()
-  // 默认：两张 raid·地牢 归 raid，没有第三节。
   assert.equal(t.inSection('raid'), 4, '默认 raid 就该是 纯 raid + raid·地牢')
   assert.equal(t.inSection('地牢'), 1)
   assert.equal(t.sectionShown('raid'), true, '默认视图里 raid 那一节应当立着')
 
-  // 点 raid：本来就在这儿，不动。
   t.click('场景', 'raid')
   assert.equal(t.inSection('raid'), 4)
 
-  // 点地牢：那两张搬到地牢去，raid 只剩纯 raid 的两张、都不命中，整节收起。
   t.click('场景', '地牢')
   assert.equal(t.inSection('地牢'), 3, '地牢 = 纯地牢 + raid·地牢，没搬过来')
   assert.equal(t.inSection('raid'), 0)
   assert.equal(t.sectionShown('raid'), false, '搬空之后 raid 那一节还立着')
 
-  // 回到全部：搬回第一个场景那一节。**两张组合卡相邻**，所以这一步会踩到
-  // 「拿原来的下一个兄弟当锚点」那个坑——真 DOM 会抛 NotFoundError。
   t.click('场景', '全部')
   assert.equal(t.inSection('raid'), 4)
   assert.equal(t.inSection('地牢'), 1)
   assert.equal(t.live(), CARDS.length, '搬来搬去之后总数变了，说明卡被复制或丢了')
 
-  // 顺序也要还原：生成器排好的「强度在前、同档按时间降序」不能被搬乱。
   const raidTiers = t.tiersIn('raid')
   assert.deepEqual(raidTiers, ['meta', '强力', '创意', '强力'].slice(0, raidTiers.length),
     '搬回来之后节内顺序乱了')
@@ -603,8 +552,6 @@ test('data-hide-by hides matching author cards by default and toggles them on cl
   assert.equal(t.live(), CARDS.length, '再次点击应当恢复隐藏 Aegis 配装')
 })
 
-// 页脚访客数那段脚本从手写首页里现取：check_shell.py 钉着它与 shell.HIT 逐字一致，
-// 测的因此就是每一页上线的那一份。时钟、localStorage 与 fetch 换成桩。
 function footerCounter() {
   const html = fs.readFileSync(path.join(site, 'index.html'), 'utf8')
   const code = html.match(/<script>(\(function\(\)\{var d=new Date[\s\S]*?)<\/script>/)
@@ -644,8 +591,6 @@ function footerCounter() {
 }
 
 test('the footer count is fresh when the day began on a page without it', async () => {
-  // 当天先开别的页、再进首页：svd 已是今天，svt 却是首页上次写的那一句。
-  // 借 svd 判当天，首页就照搬几天前的数，连着几天不动。
   const f = footerCounter()
   f.at('2026-09-06T04:00:00Z')
   f.answer(712, 11217)
@@ -675,7 +620,6 @@ test('the footer count is reused for ten minutes, then read again', async () => 
 })
 
 test('a footer count cached as bare text is read again, not shown', async () => {
-  // 线上浏览器里存的 svt 可能只有文本、没有时刻：不认它，读一次新的。
   const f = footerCounter()
   f.at('2026-09-10T04:00:00Z')
   f.store.set('svd', '2026-09-10')
@@ -951,7 +895,6 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
     return { boot: ctx.window.starsideBoot, ctx, scripts }
   }
 
-  // 1. Deploy-skew protection (I2): ?v=old receives {"v":"new",...} -> resolves cleanly, stores under ?v=new, never pollutes ?v=old
   const skewBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 'new', data: [1, 2, 3] }), 'utf8'))
   const skewAB = skewBuf.buffer.slice(skewBuf.byteOffset, skewBuf.byteOffset + skewBuf.byteLength)
   cacheMap.set('https://starside.work/assets/search.json.gz?v=older', new Response(skewAB))
@@ -964,14 +907,12 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   assert.ok(!cacheMap.has('https://starside.work/assets/search.json.gz?v=older'), '旧版本键应被清理')
   assert.ok(cacheMap.has('https://starside.work/assets/search.json.gz?v=new'), '偏斜响应应按 ?v=new 写入缓存')
 
-  // 2. Second load in fresh context with ver='new' hits Cache API with 0 network fetch
   const beforeFetch = fetchCalls.length
   const r2 = makeBootCtx()
   const d2 = await r2.boot.load('assets/search.json.gz', 'new', 'assets/search.js', 'starsideIndex')
   assert.deepEqual(d2, { v: 'new', data: [1, 2, 3] })
   assert.equal(fetchCalls.length, beforeFetch, '命中 starside-data-v1 缓存时不应发起网络请求')
 
-  // 3. HTTP 500 rejects loudly and does not cache
   nextResp = () => ({ ok: false, status: 500, async arrayBuffer() { return new ArrayBuffer(0) } })
   const r3 = makeBootCtx()
   await assert.rejects(
@@ -980,7 +921,6 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   )
   assert.ok(!cacheMap.has('https://starside.work/assets/fail.json.gz?v=v1'))
 
-  // 4. Plain UTF-8 JSON (non-gzip magic bytes) decodes cleanly
   const plainBuf = Buffer.from(JSON.stringify({ v: 'p1', ok: true }), 'utf8')
   const plainAB = plainBuf.buffer.slice(plainBuf.byteOffset, plainBuf.byteOffset + plainBuf.byteLength)
   nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return plainAB } })
@@ -988,7 +928,6 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   const d4 = await r4.boot.load('assets/plain.json.gz', 'p1', 'assets/plain.js', 'plainKey')
   assert.deepEqual(d4, { v: 'p1', ok: true })
 
-  // 5. file:// protocol injects fallbackJs and resolves window[globalKey]
   const r5 = makeBootCtx('file:', '')
   const p5 = r5.boot.load('assets/search.json.gz', 'v1', 'assets/search.js', 'starsideIndex')
   assert.equal(r5.scripts.length, 1)
@@ -997,13 +936,11 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   r5.scripts[0].onload()
   assert.deepEqual(await p5, ['ok'])
 
-  // 6. sw.js KEEP_CACHES includes starside-data-v1
   const swText = fs.readFileSync(path.join(site, 'sw.js'), 'utf8')
   assert.match(swText, /'starside-data-v1':\s*1/, 'sw.js KEEP_CACHES 必须登记 starside-data-v1')
 })
 
 test('generated search.json.gz and pinyin-dict.json.gz match JS fallbacks and preserve key lookups (I3)', () => {
-  // search.json.gz matches search.js
   const sGz = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'assets/search.json.gz'))).toString('utf8'))
   assert.match(sGz.v, /^[0-9a-f]{8}$/)
   const sCtx = {}; sCtx.window = sCtx
@@ -1011,7 +948,6 @@ test('generated search.json.gz and pinyin-dict.json.gz match JS fallbacks and pr
   vm.runInContext(fs.readFileSync(path.join(site, 'assets/search.js'), 'utf8'), sCtx)
   assert.deepEqual(sGz.data, JSON.parse(JSON.stringify(sCtx.starsideIndex)), 'search.json.gz 载荷应与 search.js 逐项同构')
 
-  // pinyin-dict.json.gz + pinyin-match.js matches pinyin.js on key Chinese/English/polyphonic queries
   const pGz = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'assets/pinyin-dict.json.gz'))).toString('utf8'))
   assert.match(pGz.v, /^[0-9a-f]{8}$/)
   const pCtx = { Promise, window: {} }
@@ -1152,7 +1088,6 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
     return Promise.resolve(p)
   }
 
-  // 1a. 稀疏引用页冷未命中大包时，不拉整包，改为单图回源并落 starside-ico-v1
   const wpnBootBin = fs.readFileSync(path.join(site, 'assets/packs/wpn-boot.bin'))
   const wpnBootParsed = sw.parsePack(wpnBootBin.buffer.slice(wpnBootBin.byteOffset, wpnBootBin.byteOffset + wpnBootBin.byteLength))
   const wpnBootIcon = Object.keys(wpnBootParsed.map)[0]
@@ -1164,12 +1099,10 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   assert.equal(netHits.some((u) => u.includes('/assets/packs/wpn-boot.bin')), false, '稀疏页冷态不应拉取整包 wpn-boot.bin')
   assert.equal(netHits.some((u) => u.endsWith('/' + wpnBootIcon)), true, '稀疏页冷态应单图直出')
 
-  // 1b. 无 referrer 时，跨区大包不冷拉，但 sets/local-* 专属包允许冷拉
   assert.equal(sw.allowColdPack(manifest, 'wpn-boot', ''), false)
   assert.equal(sw.allowColdPack(manifest, 'sets', ''), true)
   assert.equal(sw.allowColdPack(manifest, 'local-dps-ranking', ''), true)
 
-  // 1c. 高密度页冷未命中允许整包拉取，且包落盘后稀疏页也能 0 网络切片命中
   const setsBin = fs.readFileSync(path.join(site, 'assets/packs/sets.bin'))
   const setsParsed = sw.parsePack(setsBin.buffer.slice(setsBin.byteOffset, setsBin.byteOffset + setsBin.byteLength))
   const setsIcon = Object.keys(setsParsed.map)[0]
@@ -1179,14 +1112,12 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   assert.deepEqual(Buffer.from(await denseRes.arrayBuffer()), fs.readFileSync(path.join(site, setsIcon)))
   assert.equal(netHits.some((u) => u.includes('/assets/packs/sets.bin')), true, '高密度页冷态应拉取整包 sets.bin')
 
-  // 包已在 starside-packs-v1 / 内存缓存时，即使是稀疏页也直接从包切片返回、零网络请求
   netHits.length = 0
   const warmSparseRes = await fetchHandled(setsIcon, 'GET', ORIGIN + '/index.html')
   assert.equal(warmSparseRes.status, 200)
   assert.deepEqual(Buffer.from(await warmSparseRes.arrayBuffer()), fs.readFileSync(path.join(site, setsIcon)))
   assert.equal(netHits.length, 0, '包已缓存后稀疏页应零网络直接切片返回')
 
-  // 1d. 并发命中 inflightPacks 且 .bin 拉取失败时，所有在途请求都应降级单图 200，不抛错也不重复拉包
   const dpsBin = fs.readFileSync(path.join(site, 'assets/packs/local-dps-ranking.bin'))
   const dpsParsed = sw.parsePack(dpsBin.buffer.slice(dpsBin.byteOffset, dpsBin.byteOffset + dpsBin.byteLength))
   const [dpsIcon1, dpsIcon2] = Object.keys(dpsParsed.map)
@@ -1213,7 +1144,6 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
     ctx.fetch = origFetch
   }
 
-  // 2. dir_map 目录内未进包的哈希图：应降级进 CACHE_IMMUTABLE，第二次命中缓存不回源
   netHits.length = 0
   const miss1 = await fetchHandled('rotation/icons/deadbeef00.webp')
   assert.equal(miss1.status, 200)
@@ -1223,20 +1153,17 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   assert.equal(miss2.status, 200)
   assert.equal(netHits.filter((u) => u.endsWith('deadbeef00.webp')).length, 0, '二次应命中 starside-ico-v1 不再回源')
 
-  // 3. 语义名货币图标、HTML、动态 JSON 与 POST 请求全部透传不拦截
   for (const passthrough of ['assets/icons/dust.webp', 'assets/icons/coin.webp', 'weapons/index.html', 'rotation/eververse.json']) {
     assert.equal(dispatchFetch(passthrough), null, `${passthrough} 应透传不被 SW 拦截`)
   }
   assert.equal(dispatchFetch('assets/fonts/chakra-petch-600.woff2', 'POST'), null)
 
-  // 4. caches.open() 抛错时，字体请求降级网络不炸，且 inflightPacks 不被毒化
   failCacheOpen = true
   const fontRes = await fetchHandled('assets/fonts/chakra-petch-600.woff2')
   assert.equal(fontRes.status, 200, 'caches.open 失败时字体请求应降级回源成功')
   assert.equal(Object.keys(sw.inflightPacks).length, 0, 'inflightPacks 不应残留失败句柄')
   failCacheOpen = false
 
-  // 5. activate 清理旧版包缓存与无关桶，保留 starside-wpn-v1
   store.set('legacy-cache-v0', new Map([['x', new FakeResponse('old')]]))
   store.set('starside-wpn-v1', new Map([['keep', new FakeResponse('wpn')]]))
   await makeCache('starside-packs-v1').put(ORIGIN + '/assets/packs/wpn-boot.bin?v=00000000', new FakeResponse('stale'))
@@ -1248,7 +1175,6 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   assert.equal(store.has('starside-wpn-v1'), true, '装备库数据桶应保留')
   assert.equal(store.get('starside-packs-v1').has(ORIGIN + '/assets/packs/wpn-boot.bin?v=00000000'), false, '过期包版本应被驱逐')
 
-  // 6. LRU 内存上限生效
   for (let i = 0; i < sw.MAX_MEM_PACKS + 3; i++) {
     sw.rememberPack('p' + i, { u8: new Uint8Array(0), map: {} })
   }
@@ -1299,7 +1225,6 @@ test('builds/card.js renders real catalog.json.gz into solo and set index grids 
   assert.match(setHtml, /<span class="n-sets">\d+ 套<\/span>/, '合集卡缺少套数角标')
   assert.match(setHtml, /<div class="set-stages">/, '合集卡缺少阶段时间轴')
 
-  // 索引页声明的每一个 data-facets 属性都必须出现在渲染出的卡片上
   const indexPage = fs.readFileSync(path.join(site, 'builds/index.html'), 'utf8')
   const spec = indexPage.match(/data-facets="([^"]+)"/)[1]
   for (const part of spec.split(';')) {
@@ -1371,7 +1296,6 @@ test('assets/boot.js and builds/boot.js reuse window.__ssPre without duplicate f
     return { ctx, getNet: () => netCalls, getPut: () => putCalls }
   }
 
-  // 1. assets/boot.js: 消费冷未命中 __ssPre（写缓存、不重复 fetch）+ 透传错误
   const a1 = await runBoot('assets/boot.js')
   const urlA = 'https://starside.work/assets/rec/demo.json.gz?v=abc12345'
   a1.ctx.window.__ssPre = { [urlA]: Promise.resolve({ b: gzAb, h: false }) }
@@ -1385,7 +1309,6 @@ test('assets/boot.js and builds/boot.js reuse window.__ssPre without duplicate f
   a1.ctx.window.__ssPre = { [urlAErr]: Promise.resolve({ e: new Error('HTTP 503') }) }
   await assert.rejects(() => a1.ctx.window.starsideBoot.load('../assets/rec/err.json.gz', 'abc12345'), /HTTP 503/)
 
-  // 2. builds/boot.js: 消费热命中 __ssPre（跳过重复 put、不发网络）
   const b1 = await runBoot('builds/boot.js')
   const urlB = 'https://starside.work/builds/shards/s29.json.gz?v=abc12345'
   b1.ctx.window.__ssPre = { [urlB]: Promise.resolve({ b: gzAb, h: true }) }

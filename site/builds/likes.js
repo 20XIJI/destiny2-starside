@@ -1,6 +1,3 @@
-/* 配装点赞客户端：索引页、合集页与详情页共用。
-   本地状态与待确认操作存同一键（lk<id>）；IndexedDB starside-likes 事务协调跨标签页序号；
-   赞数按北京时间小时缓存于 localStorage.lkm，写入确认后清缓存并重读。 */
 (function () {
   'use strict';
 

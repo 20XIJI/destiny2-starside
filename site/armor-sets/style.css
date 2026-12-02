@@ -1,11 +1,3 @@
-/* 护甲套装效果组件：分类分节、套装左栏索引、效果条目。
-   通用主题、字体与配色 token 在 /assets/site.css。
-   这一页由 tools/convert-armor-sets.py 生成，改结构改 render()，别手改 index.html。 */
-
-/* 「左栏索引 + 阅读栏」：左栏钉住套装身份供扫读，右栏正文收到阅读宽度。
-   250 栏 + 44 沟 + 760 正文 = 1054，取整 1060。版心固定，不做窄屏适配
-   （design.md 五节）。骨架在 assets/site.css。 */
-
 .page-note {
   margin: 20px 0 0;
   color: var(--bone-dim);
@@ -13,9 +5,6 @@
   line-height: 1.95;
 }
 
-/* ── 分类分节 ──
-   标题贴 .site-head 下沿。底色必须不透明，否则正文会从下面透上来；
-   --stick 由 assets/app.js 按实测高度写回，分节的 scroll-margin 在 site.css。 */
 .cat-head {
   position: sticky;
   top: var(--stick);
@@ -29,7 +18,6 @@
   font-family: var(--font-disp);
   font-size: 12px;
   font-weight: 600;
-  /* 七个取值全是纯中文（「目的地」「先锋行动」），走中文那档字距。 */
   letter-spacing: .12em;
   background: var(--surf-1);
   border-bottom: 1px solid var(--hair-lit);
@@ -42,8 +30,6 @@
   background: var(--hair);
 }
 
-/* ── 套装 ──
-   左栏钉住身份，右栏是正文。栏宽固定，右栏才不会随左栏内容长短抖动。 */
 .set {
   display: grid;
   grid-template-columns: 250px 1fr;
@@ -54,8 +40,6 @@
 
 .cat > .set:last-child { border-bottom: 0; }
 
-/* 左栏跟着滚动停在分类标题下方：套装动辄十几行，名字滑出视野就不知道在读谁了。
-   44px 是 .cat-head 的实测高度，另留 18px 呼吸。 */
 .set-id {
   position: sticky;
   top: calc(var(--stick) + 62px);
@@ -72,7 +56,6 @@
   letter-spacing: .04em;
 }
 
-/* 来源／赛季／类型：字段名退到最暗一档，值跟正文走 */
 .set-meta {
   margin: 12px 0 0;
   font-size: 13px;
@@ -97,7 +80,6 @@
   color: var(--bone-dim);
 }
 
-/* 标签：外壳去饱和，不占色相——这一页的色相全部留给正文里的游戏术语 */
 .set-tags {
   display: flex;
   flex-wrap: wrap;
@@ -117,7 +99,6 @@
   border-radius: var(--r-sm);
 }
 
-/* ── 效果 ── */
 /* 整页约 28700px，屏外的效果栏不必参与布局与绘制。套在右栏而不是 .set 上：
    .set 里有 sticky 的 .set-id，paint containment 会裁掉它（同 artifact-mods）。
    实测 1440px 宽下 56 栏高 262–1027px，中位 386px，那只是初始估值。 */
@@ -128,14 +109,12 @@
   contain-intrinsic-height: auto 386px;
 }
 
-/* 2 件与 4 件之间一道淡线：两条效果各自成块，扫读时分得开 */
 .bonus + .bonus {
   margin-top: 22px;
   padding-top: 22px;
   border-top: 1px solid var(--tint);
 }
 
-/* 图标、件数、名称一行排开 */
 .bonus-head {
   display: flex;
   align-items: center;
@@ -147,11 +126,9 @@
   flex: none;
   width: 44px;
   height: 44px;
-  /* 剪影原图是纯白，压到骨白一档，免得比正文还亮 */
   opacity: .82;
 }
 
-/* 两处原表本身就是空白占位，留出同样的栏位不让标题窜位 */
 span.bonus-icon { display: block; }
 
 .piece {
@@ -171,7 +148,6 @@ span.bonus-icon { display: block; }
   letter-spacing: .03em;
 }
 
-/* 正文与图标左缘对齐：44 图标 + 14 沟。字族与数字排法同神器模组页的说明 */
 .bonus-body {
   padding-left: 58px;
   font-family: var(--font-body);
@@ -182,7 +158,6 @@ span.bonus-icon { display: block; }
 
 .bonus-body p { margin: 0 0 .75em; }
 
-/* 素字里的数值（markup.typeset() 包的 <b>）提亮一档；条件行里的跟着条件行暗下来 */
 .bonus-body b { color: var(--bone); font-weight: 600; }
 
 .bonus-body .cond b { color: var(--bone); }
@@ -197,7 +172,6 @@ span.bonus-icon { display: block; }
 
 .bonus-body ul:last-child { margin-bottom: 0; }
 
-/* 档位行用发丝线起头，比圆点更贴这一页的表格出身 */
 .bonus-body li {
   position: relative;
   padding-left: 15px;
@@ -222,7 +196,6 @@ span.bonus-icon { display: block; }
   border-radius: var(--r-sm);
 }
 
-/* 熔炉竞技场禁用一类的整句提示 */
 .bonus-body strong {
   display: inline-block;
   margin-bottom: .3em;
@@ -233,11 +206,7 @@ span.bonus-icon { display: block; }
   letter-spacing: .04em;
 }
 
-/* 引号里的 buff 名走暖沙 --c-term：它们不属于任何元素，借一个元素色相会让
-   「颜色即元素编码」当场失效（design.md 一节）。--c-buff 那支蓝留给「增益」
-   一词本身，两者在同一段里要分得开。 */
 .term {
   color: var(--c-term);
   font-weight: 500;
 }
-

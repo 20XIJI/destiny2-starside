@@ -1,13 +1,7 @@
-/* 弹药生成机制组件：生成率表、规则清单、公式行。
-   通用主题、字体与配色 token 在 /assets/site.css。
-   与神器模组页不同，这一页是手写的，没有生成器，改这里就是改内容。 */
-
 :root { --accent: var(--c-ammo-special); }
 
 .block p { line-height: 2.05; }
 
-/* ── 生成率表 ──
-   行高与字号照原表的密度收紧，整表占约 300px 高。 */
 .gen {
   margin: 1.6em auto 1.8em;
   font-size: 12px;
@@ -17,7 +11,6 @@
 .gen th,
 .gen td { padding: 5px 18px; }
 
-/* 首列是行名，与数值列一同居中，数值靠 tabular-nums 对齐位数 */
 .gen thead th:first-child { letter-spacing: .12em; }
 
 .gen tbody th {
@@ -32,18 +25,14 @@
   white-space: nowrap;
 }
 
-/* 技能与手雷是定值，不随属性变化：第二个 tbody 起压暗一档与上半张表分开 */
 .gen tbody + tbody td { color: var(--bone); }
 
-/* ── 规则清单 ── */
 .rules {
   margin: 0 0 1.2em;
   padding: 0;
   border-top: 1px solid var(--hair);
 }
 
-/* 整格只有一个 {标记|…} 时 class 落在 <dt> 本身，.rules dt (0,1,1) 会压过
-   单类的 .perk (0,1,0)。基色只给没有 class 的那些。 */
 .rules dt:not([class]) { color: var(--bone); }
 
 .rules dt {
@@ -54,7 +43,6 @@
   letter-spacing: .04em;
 }
 
-/* 效果名后跟出处套装：退两档，不与效果名争 */
 .rules dt .from {
   margin-left: 10px;
   color: var(--bone-dim);
@@ -71,10 +59,8 @@
   border-bottom: 1px solid var(--hair);
 }
 
-/* 整段的补充说明比 .note 行内用法再多一点上边距 */
 .block p.note { margin-top: 1.4em; font-size: 13px; }
 
-/* ── 结论行：算式 ── */
 .formula {
   padding: 13px 18px;
   font-size: 14px;

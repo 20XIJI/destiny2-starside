@@ -21,44 +21,20 @@ import re
 import sys
 from typing import NoReturn
 
-# 六个分支的中文名 → 站内 slug。配装源稿写「分支：棱镜」，产出侧要 b-prismatic
-# 与 elements/prismatic。**放在这里而不是 convert-build.py**：那个文件名带短横，
-# 别的脚本 import 不进来，而 build-terms.py 要把这张表导给编辑台（审核台的配装
-# 列表按分支上色，DOM 那边只认得 slug）。一处定义，两处生成。
 BRANCH = {'电弧': 'arc', '烈日': 'solar', '虚空': 'void', '冰影': 'stasis',
           '缚丝': 'strand', '棱镜': 'prismatic'}
 CLASSES = ('猎人', '泰坦', '术士')
-# 配装的三个分类轴。顺序即工具条上的顺序，也是编辑台左栏的分组顺序。
-#
-# 场景说这套配装在哪个活动里用。**一套配装只有一个场景**，唯一的例外是
-# CO_SCENES：突袭与地牢的敌人、机制与配装取舍高度重合，同一套两边都能打是常态，
-# 强行二选一会让作者随手挑一个，那一维就废了。别的组合不放行——「哪都能用」在
-# 这套轴里不是一个值：它由「没被更高难的场景占住」自然表达，写成第七个值会让
-# 读者点任何一个具体场景时都漏掉它。
 SCENES = ('突袭', '地牢', '宗师/终极', '日常', '功能性', 'PVP')
 CO_SCENES = frozenset({'突袭', '地牢'})
-# 「功能性」由审核员指定：它与标签「机制」的边界要看正文才判得出，交给投稿人勾
-# 会长出两条录入路径。填表页照样出这一枚，但默认藏着，由 form.js 的 review() 在
-# 审核态掀开——**藏而不是不出**：不出的话 pressTags() 找不到按钮，审核台打开一份
-# 已是「功能性」的稿子再存回去，那一行会被 sumTags() 重算成空。
 REVIEW_SCENES = frozenset({'功能性'})
 
-# 强度说这套配装凭什么被推荐，单选。「创意」不是「弱」——它是「价值在玩法体验，
-# 别拿强度评我」，作者的这个诉求是真的，占一档。
 TIERS = ('meta', '强力', '创意')
 
-# 标签说这套配装在队伍里干什么，多选、可不写，**取值随场景**。
-# 宗师/终极、日常、功能性三个场景没有标签：那几处的配装不按分工挑。
-# 一处定义，四处消费：tags_of() 的闸门、填表页那一排、索引页的筛选、审核台。
 _RAID_TAGS = ('输出', '机制', '五壮举')
 SCENE_TAGS = {'突袭': _RAID_TAGS, '地牢': _RAID_TAGS, 'PVP': ('3V3', '6V6'),
               '宗师/终极': (), '日常': (), '功能性': ()}
 
-# 着色标记的开头 `{token|`。源稿方言在 Python 这一侧的唯一判据：只有它开一层，
-# 裸 `{` 是普通字符；`}` 在层内闭合一层，在层外是孤立的（深度钳在 0）。JS 那一侧
-# 是 admin/dialect.js 的 scan()，同一条规则。切格、着色、按层切段、剥标记都从这里走。
 OPEN = re.compile(r'\{([\w-]+)\|')
-# 一个完整的叶子标记：里面没有花括号也没有竖线。闸门认「整个标记就是这个词」用它。
 LEAF = re.compile(r'\{([\w-]+)\|([^{}|]+)\}')
 # Bungie 私用区字形（U+E000–F8FF），站点字体没有字形，会在输出成豆腐块。
 PUA = re.compile(r'[\ue000-\uf8ff]')
@@ -67,16 +43,10 @@ PUA = re.compile(r'[\ue000-\uf8ff]')
 def strip_pua(s: str) -> str:
     return PUA.sub('', s)
 LINK = re.compile(r'\[([^\]]+)\]\(([^)]+)\)')
-# 图标：![](icons/xxx.png)。alt 恒空——图标都是行内的语义重复（旁边就是文字），
-# 给它们编 alt 只会让读屏软件把同一件事念两遍。
 IMG = re.compile(r'!\[\]\(([^)]+)\)')
-# 标签。属性值里的 > 不当收尾——引号内的内容整体跳过。
 TAG = re.compile(r'<(?:"[^"]*"|\'[^\']*\'|[^>])*>')
-# 着色 span 不得嵌套：嵌套说明整块判定或分支顺序被改坏了。typeset() 加的 .cond
-# 是排印层，包着着色 span 不算。
 _TINT_SPAN = r'<span(?! class="cond")[^>]*>'
 NESTED_SPAN = re.compile(_TINT_SPAN + r'[^<]*' + _TINT_SPAN)
-# 按主键取的官方图，文件名是 Bungie 的图名。见 Icons。
 ASSET_ICONS = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))),
                            'site', 'assets', 'icons')
 
@@ -121,7 +91,6 @@ def text_of(frag, collapse=False):
     return re.sub(r'\s+', ' ', t).strip() if collapse else re.sub(r'\s+', '', t)
 
 
-# 最里层的一个标记：(token, 文字)。
 INNERMOST = re.compile(r'\{([\w-]+)\|([^{}]*)\}')
 
 
@@ -293,15 +262,10 @@ def img_size(data):
     die('只认得 PNG、JPEG 与 WebP，这个文件都不是')
 
 
-# 主键骨架的一行：「主键 [主键…]  行标题」。第一枚是行首，其余是它盖住的 hash；
-# 前缀说这个号去哪张表查。生成器认行、蒸馏认种子都用这一条。
 KEY = r'(?:perk:|trait:|stat:|set:)?\d+'
 REC_ROW = re.compile(r'^(%s(?: %s)*)  (.+)$' % (KEY, KEY))
 
 
-# 源稿方言的切格，Python 这一侧的唯一定义。JS 那一侧是 admin/dialect.js，
-# 两份在 4500+ 行真表格上逐行相同由 check_quality.py 的 CellSplitting 钉住。
-# 两种语言没法共用源码，所以这条缝是这套方言的下限：两份，不是六份。
 CELL_BREAK = '\\\\'
 
 
@@ -342,13 +306,10 @@ def cells(line):
     return out[:-1] if len(out) > 1 else out
 
 
-# 主键骨架那种源稿的一行：主键（可带它盖住的别的 hash）＋两个空格＋行标题。
 SKELETON_ROW = re.compile(r'^((?:perk:|trait:|stat:|set:)?\d+'
                           r'(?: (?:perk:|trait:|stat:|set:)?\d+)*)  (\S.*)$')
 
 
-# 汉字与数字、拉丁之间留一个空格（design.md 三节）。manifest 的名字里没有它，
-# 站内一律写成「斗牛士 64」「SUROS 遗产」，所以显示与入索引时现补。
 CJK_LATIN = re.compile(r'(?<=[\u4e00-\u9fff])(?=[0-9A-Za-z])'
                        r'|(?<=[0-9A-Za-z])(?=[\u4e00-\u9fff])')
 
@@ -405,7 +366,6 @@ def blocks_at(chunk, base=0):
 STRIKE = re.compile(r'~~(.+?)~~')
 BOLD = re.compile(r'\*\*(.+?)\*\*')
 EM = re.compile(r'(?<!\*)\*([^*]+)\*(?!\*)')
-# 着色扫描只停在开标记与 `}` 上
 COLOR_TOKEN = re.compile(OPEN.pattern + r'|\}')
 
 
@@ -448,10 +408,6 @@ def inline(md, rich=False):
     return ''.join(out)
 
 
-# ── 说明正文的排印：神器模组页与护甲模组页的模组说明 ─────────────────
-# 触发条件那一行降一档（.cond），素字里的数值包进 <b>。只加标签，不增删文字，
-# 逐字保真与搜索照旧成立。数值不用 span：两页四百来处，每处省 18 字节，站上的
-# 文件不压缩。.cond 的样式在 site.css 的「说明排印」一节，<b> 的在两页各自的样式表。
 BLANK_LINE = re.compile(r'\s*<br>\s*<br>\s*')
 LINE_BREAK = re.compile(r'<br>')
 COND_END = re.compile(r'[：:]$')
@@ -486,7 +442,7 @@ def typeset(html):
                 stack.append('cond' if tok == '<span class="cond">' else tok)
             out.append(tok)
         elif tok.startswith('&') or any(s != 'cond' for s in stack):
-            out.append(tok)          # 着色标记与链接里的数字归标记管，不再加一层
+            out.append(tok)
         else:
             out.append(NUMBER.sub(r'<b>\g<0></b>', tok))
     return ''.join(out)
@@ -539,7 +495,7 @@ class Icons:
     打开与五万次 lstat（realpath 逐级解析）。
     """
 
-    _FILES = {}   # 绝对路径 → (应有的文件名，官方图为 None；宽高)
+    _FILES = {}
 
     def __init__(self, outdir, eager):
         self.dir = outdir
@@ -571,7 +527,6 @@ class Icons:
                     % (rel, want))
             self.size[rel] = size
         w, h = self.size[rel]
-        # 引用顺序即文档顺序，首屏那几张走高优先级
         attr = loading_attr(self.refs, self.eager)
         self.refs += 1
         return ('<img %ssrc="%s" alt=""%s %s>'
@@ -602,19 +557,17 @@ class Markers:
 
     def __init__(self, text):
         self.text = text
-        # 一个括号都没有就不建表：items.py 是逐行建的，而绝大多数行不含标记，
-        # 给每一行都分配一份与行等长的整数表，光分配就比查本身贵。
         if '{' not in text:
             self.owner, self.frames = [], []
             return
         n = len(text)
         owner = [-1] * (n + 1)
-        frames = []                  # (token, 内容起, 内容止)；token 为 None 即不是标记
+        frames = []
         stack = []
         for i, ch in enumerate(text):
             if ch == '{':
                 owner[i] = stack[-1] if stack else -1
-                m = OPEN.match(text, i)     # 按位置匹配，不切 text[i:] 复制后半段
+                m = OPEN.match(text, i)
                 frames.append([m.group(1), m.end(), n - 1] if m else [None, i, i])
                 stack.append(len(frames) - 1)
             elif ch == '}':
@@ -623,13 +576,11 @@ class Markers:
                     frames[stack.pop()][2] = i
             else:
                 owner[i] = stack[-1] if stack else -1
-        # 末尾那一格归还没闭合的那一层：没闭合时内容取到 n-1，与回扫版
-        # 那句 `text[start:j - 1]`（j 跑到 len 才退出）一致。
         owner[n] = stack[-1] if stack else -1
         self.owner, self.frames = owner, frames
 
     def at(self, pos):
-        if not self.owner:          # 空表即「这份文本一个括号都没有」
+        if not self.owner:
             return None
         i = self.owner[pos]
         if i < 0:

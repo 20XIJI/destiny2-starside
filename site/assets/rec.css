@@ -1,12 +1,3 @@
-/* 记录排版资料页与轮换武器专属样式（由 site.css 拆出） */
-
-/* ── 按记录排版的资料页 ─────────────────────────────────────────────────
-   一种记录一套网格（tools/render.py 的 kind()），同种记录跨页、跨节共用同一份
-   定义，列因此自然对齐。列之间一道发丝线分栏；身份格与数值格上下左右居中，
-   正文格左对齐、上下居中；列名跟着本列的数据走（design.md 四节）。
-
-   轨道由种类给：某条记录没有这个字段，那一格空着；整节都没有的轨道整节不画，
-   所以同一种记录有几种列数（.r-c0/.r-c1/.r-c2）。 */
 .rec, .r-head { display: grid; }
 .rec { background: var(--surf-1); border: 1px solid var(--hair); border-top-color: var(--bd-in);
        border-bottom-color: var(--bd-in); }
@@ -61,7 +52,6 @@
 .r-id .r-sub b, .rec .dim b { color: var(--bone); font-weight: 600; }
 .rec .dim, .ci-grp .dim { color: var(--bone-dim); }
 
-/* 效果、碎片、技能、星相、插件、套装效果 */
 .r-plain.r-c0 { grid-template-columns: 11em minmax(0, 1fr); }
 .r-plain.r-c1 { grid-template-columns: 11em minmax(0, 1fr) 13em; }
 .r-plain.r-c1.r-narrow { grid-template-columns: 11em minmax(0, 1fr) 7.5em; }
@@ -75,7 +65,6 @@
 .r-slots { display: flex; justify-content: center; align-items: center; gap: 6px; }
 .r-slots i { width: 9px; height: 9px; transform: rotate(45deg); border: 1px solid var(--bone-dim); }
 
-/* 子行：星相带来的强化、框架在某几种枪型上的说明 */
 .r-sub-row { margin-top: 10px; padding: 10px 14px; background: var(--surf-2);
            border: 1px solid var(--bd-in); border-left: 2px solid var(--hair-lit);
            border-radius: var(--r-sm); }
@@ -85,11 +74,9 @@
 .r-sub-h > img { width: 20px; height: 20px; border-radius: var(--r-sm); }
 .r-sub-h span[class^="el-"] { font-weight: 600; }
 
-/* 异域特性芯片 */
 .xp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 6px; }
 .xp:last-of-type { margin-bottom: 8px; }
 .xp-1 { display: inline-flex; align-items: center; gap: 8px; }
-/* 一个插槽只插得下一枚：框起来并标出几选一，否则并排列着读成几条都生效 */
 .xp-pick {
   display: inline-flex;
   align-items: center;
@@ -104,18 +91,13 @@
 .xp-1 > img { width: 28px; height: 28px; border-radius: 50%; }
 .xp-n { font: 600 14px var(--font-cn); color: var(--exotic); }
 
-/* 定位标签：不可点，所以不带边框（边框是 .toggle 与 .op 的静置长相，
-   design.md 五之二），只铺一层白叠色。放在 <b> 里：里面常有着色 span，
-   外层再是 span 会触发 no_nested_span。 */
 .r-tags { display: flex; flex-wrap: wrap; gap: 5px; }
 .r-tag { display: inline-block; padding: 1px 8px; font: 600 12px/1.7 var(--font-cn);
        color: var(--bone); background: #ffffff12; border-radius: var(--r-sm); }
 .why { display: flex; align-items: baseline; gap: 9px; }
 .why > .r-tag { flex: none; }
-/* 正文这一件要允许收窄到内容宽度以下，否则标签挤走它、整段折成一竖列 */
 .why > .why-t { min-width: 0; font-weight: 400; }
 
-/* 作者区：一位作者两格，与记录用同一套列。加作者只多一行，不加列 */
 .x-au-who, .x-au-body { padding: 8px 18px; border-top: 1px dashed var(--hair);
                         background: #ffffff04; }
 .rec > .x-au-body { border-left: 0; }
@@ -125,8 +107,6 @@
              font: 600 12px/1.5 var(--font-cn); }
 .x-au-who .r-tags { justify-content: center; }
 .x-au-body p { color: var(--note); font-size: 13px; line-height: 1.65; }
-/* 作者名的颜色跟着光圈走。写成后代选择器：它们是作者区的组件，
-   源稿里写不出 {w-aegis|…}，不是着色 token。 */
 .x-au-name .w-aegis { color: var(--au-aegis); }
 .x-au-name .w-lgpig { color: var(--au-lgpig); }
 .r-tier { flex: none; min-width: 28px; padding: 1px 5px; text-align: center;
@@ -136,7 +116,6 @@
 .r-tier.by-l { border-color: var(--au-lgpig); }
 .r-tier-long { font-size: 12px; line-height: 1.6; color: var(--bone); }
 
-/* 作者自己的字段：应用场景、获取地点、DPS、总伤。值里有着色 span，所以用 <b> */
 .f-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 18px;
          margin-bottom: 6px; font-size: 12px; }
 .f-item { display: inline-flex; align-items: baseline; }
@@ -144,13 +123,11 @@
 .f-k::after { content: "："; }
 .f-v { font-weight: 400; color: var(--bone); white-space: nowrap; }
 
-/* 模组族与组合：成员图标排一行，成员不单独占行 */
 .mem { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 9px;
        font-size: 12px; color: var(--bone-dim); }
 .mem-1 { display: flex; align-items: center; gap: 6px; }
 .mem-1 > img { width: 20px; height: 20px; border-radius: var(--r-sm); }
 
-/* 职业物品：两栏按行对齐，中间一道亮一档的发丝线分开两份清单 */
 .ci-grp { padding: 18px 0 6px; }
 .ci-grp + .ci-grp { border-top: 1px solid var(--hair-lit); margin-top: 10px; }
 .ci-h { display: flex; align-items: center; gap: 10px; margin: 0 0 12px;
@@ -171,7 +148,6 @@
 .sp-row .r-id .r-nm { font-size: 14px; }
 .sp-row p { font-size: 13px; line-height: 1.7; }
 
-/* 矩阵：行是技能位，列是五个分支 */
 .mx-head, .mx-row { display: grid; grid-template-columns: 9em repeat(5, minmax(0, 1fr)); }
 .mx-head { border: 1px solid var(--hair); border-bottom-color: var(--bd-in);
            border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--sh-block); overflow: hidden; }
@@ -184,7 +160,6 @@
 .mx-head img { width: 20px; height: 20px; }
 .mx-row > .r-id .r-nm { font-size: 14px; }
 
-/* 武器：档位 | 武器 | 参数 | 五栏推荐 | 大师杰作，作者区在下面 */
 .r-weapon { grid-template-columns: 3.5em 9.5em 10.5em repeat(5, minmax(0, 1fr)) 7.5em; }
 .r-weapon.has-au > .r-rank, .r-weapon.has-au > .r-id, .r-weapon.has-au > .x-facts { grid-row: span 2; }
 .r-weapon.has-au2 > .r-rank, .r-weapon.has-au2 > .r-id, .r-weapon.has-au2 > .x-facts { grid-row: span 3; }
@@ -210,18 +185,14 @@
               text-align: left; white-space: nowrap; }
 .x-mini img, .x-facts img { width: 16px; height: 16px; }
 .r-slot { padding: 12px 8px; }
-/* 首屏之后另存的记录还没插回来时，分节末尾那一行提示（shell.rest_wait）。 */
 .rest-wait { margin: 14px 0 0; font-size: 13px; color: var(--bone-dim); }
 
-/* 一栏几枚词条：整组在格子里居中，组内左对齐。单列网格一层做完，不另套包层。 */
 .r-cell.r-slot { display: grid; justify-content: center; justify-items: start; align-content: center;
                  gap: 7px; }
 .r-plug { display: flex; align-items: center; gap: 7px; font-size: 12px; line-height: 1.35;
         color: var(--c-perk); text-align: left; }
 .r-plug .ico { position: relative; display: inline-block; flex: none; margin: 4px; }
 .r-plug .ico > img { display: block; width: 22px; height: 22px; border-radius: 50%; }
-/* 光圈画在图标外 3px。棱彩那一圈是渐变，所以用遮罩把整块底色裁成环形，
-   与装备库同一套做法（weapons/style.css）。 */
 .r-plug.by-a { --halo: var(--au-aegis); }
 .r-plug.by-l { --halo: var(--au-lgpig); }
 .r-plug.by-al { --halo: var(--halo-both); }
@@ -238,7 +209,6 @@
 .r-plug-none { font-size: 12px; color: var(--bone-ghost); }
 .r-plug.r-mwp { color: var(--bone); }
 
-/* ── 刷取与购物清单子页：同级切换条、筛选栏、折叠说明与刷取视角记录卡 ── */
 .pf-subnav, .pf-facets, .pf-verdict-head { display: flex; align-items: center; flex-wrap: wrap; }
 .pf-subnav { gap: 8px 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--bd-in); }
 .pf-subnav-lbl, .pf-facets .facet-label { color: var(--bone-dim); font: 400 12px/1 var(--font-cn); letter-spacing: .06em; }

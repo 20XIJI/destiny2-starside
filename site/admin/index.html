@@ -19,7 +19,6 @@
 </head>
 <body>
 
-<!-- 登录与未授权共用一张浮于星空之上的双层表壳面板：零外部图片，星空复用 assets/sky-core.js。 -->
 <div class="gate" id="gate">
 <canvas class="gate-sky" aria-hidden="true"></canvas>
 <div class="gate-wrap">
@@ -83,7 +82,6 @@
 <div class="me"><span class="x-tip" id="sync-tip" role="status"></span><button type="button" class="x-btn sm" id="sync-shop" hidden>同步商店</button><b id="me-name"></b><span id="me-lv"></span><button type="button" class="x-btn quiet sm" id="out">退出</button></div>
 </header>
 
-<!-- 列表版面：审核、记录与编辑者三屏的正文，整块重画。 -->
 <main class="list" id="views" hidden></main>
 
 <!-- 收件箱版面：左边队列，右边详情。**详情那一格的骨架固定在这里**：填表页的 iframe
@@ -99,9 +97,6 @@
 </section>
 </div>
 
-<!-- 词表不在这里引：lint() 全仓只有 admin/edit.js 一个调用点，编辑台自己
-     这一屏从不跑闸门。资料页上开编辑态时由 edit.js 经 boot.js 按需拉取
-     admin/terms.json.gz（file:// 降级 admin/terms.js），现读 window.starsideTerms。 -->
 <script src="../assets/boot.js" defer></script>
 <script src="pages.js" defer></script>
 <script src="dialect.js" defer></script>

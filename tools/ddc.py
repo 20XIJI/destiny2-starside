@@ -387,8 +387,6 @@ def cell(node: Node, ancestors: list[Node], css: list[Rule]) -> list[str]:
         if line:
             line[0] = (line[0][0].lstrip(), line[0][1])
             line[-1] = (line[-1][0].rstrip(), line[-1][1])
-        # Whitespace has no visible color/weight. Attach each separator to the
-        # common style of its neighboring words, not arbitrary span boundaries.
         tokens: list[tuple[str, tuple[tuple[str, str], ...]]] = []
         for text, style in line:
             for part in re.findall(r' +|[^ ]+', text):
@@ -404,8 +402,6 @@ def cell(node: Node, ancestors: list[Node], css: list[Rule]) -> list[str]:
             while shared < min(len(left), len(right)) and left[shared] == right[shared]:
                 shared += 1
             tokens[index] = (text, left[:shared])
-        # Keep common wrappers open across neighboring runs; nesting changes do
-        # not repeatedly close/reopen the inherited cell color or bold style.
         fragments: list[str] = []
         opened: tuple[tuple[str, str], ...] = ()
         for text, style in tokens:
@@ -470,8 +466,6 @@ def sheet(html: str) -> list[list[list[str]]]:
                 expanded.extend([] for _ in range(width - 1))
                 for index in range(column, column + width):
                     if height > 1:
-                        # Include this row in the counter; decrement below, even on
-                        # empty rows, so rowspan expansion precedes empty-row removal.
                         carry[index] = height
                 column += width
             if carry:
@@ -575,8 +569,6 @@ def refresh(directory: Path, *, update: bool = False,
         if path.exists() or path.is_symlink():
             raise ValueError(f'Unowned file at {path}; restore its catalogue or choose a clean --dir before updating.')
     directory.mkdir(parents=True, exist_ok=True)
-    # Publish the catalogue last; only files owned by its previous version may
-    # be removed. Other files in this directory are never cleanup candidates.
     for filename in changed:
         if filename != 'index.json' and filename in current:
             atomic_write(directory / filename, current[filename])

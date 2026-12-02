@@ -89,7 +89,6 @@ test('eververse: timer trigger syncs 26 validated items into counters/rotation a
   h.signIn('lv1', 1)
   assert.equal((await h.as('lv1', { a: 'sync_rotation' })).error, 'no permission')
 
-  // 页面读的是发布到静态托管的那份，云函数不再开公开读接口。
   assert.equal((await h.main({ httpMethod: 'GET', queryStringParameters: { a: 'rotation' } })).statusCode, 400)
   const body = h.published['destiny2-starside/rotation/eververse.json']
   assert.ok(body, '同步后发布到静态托管 rotation/eververse.json')
@@ -200,7 +199,6 @@ test('eververse: Bungie 503 maintenance or subclass mismatch aborts sync without
   assert.equal(resAdaFail.adaTotal, 0)
   assert.match(resAdaFail.adaError, /HTTP 503/)
 
-  // 托管写失败（执行角色没权限）要报出来，不能当成同步成功。
   const hDeny = harness({}, {
     fetch: hAdaFailFetch,
     async upload() { throw new Error('AccessDenied') }
@@ -405,7 +403,6 @@ test('eververse: 7-day history, 4-week ada history, stale upstream detection, an
     }
   })
 
-  // 1) 上游页面日期停留在昨日：不调 Bungie、保留昨日有效商品并标记 stale，admin me 可见
   feedMode = 'oldDate'
   const oldDateRes = await h.main({ Type: 'Timer', TriggerName: 'eververse-daily-0103' })
   assert.equal(oldDateRes.ok, 0)
@@ -426,14 +423,12 @@ test('eververse: 7-day history, 4-week ada history, stale upstream detection, an
   const meStale = await h.as('lv2', { a: 'me', stale: 1 })
   assert.equal(meStale.stale.eververse.cycleStart, win.cycleStart)
 
-  // 2) 页面日期看似今天但商品签名命中近7天历史：同样拒绝并保留旧数据
   feedMode = 'dupSig'
   const dupRes = await h.main({ Type: 'Timer', TriggerName: 'eververse-daily-0110' })
   assert.equal(dupRes.ok, 0)
   assert.match(dupRes.error, /重复/)
   assert.equal(bungieCalls, 0)
 
-  // 3) 02:03 重试上游已更新：同步成功、裁剪历史到 7 天 / 4 周、复用本周艾达（零 Bungie 艾达请求）、清除 stale
   feedMode = 'current'
   const okRes = await h.main({ Type: 'Timer', TriggerName: 'eververse-daily-0103' })
   assert.equal(okRes.ok, 1)
@@ -454,14 +449,12 @@ test('eververse: 7-day history, 4-week ada history, stale upstream detection, an
   const meClean = await h.as('lv2', { a: 'me' })
   assert.equal(meClean.stale, undefined)
 
-  // 4) 同周期再次定时触发：快速幂等跳过，零 Bungie 请求
   const callsBeforeSkip = bungieCalls
   const skipRes = await h.main({ Type: 'Timer', TriggerName: 'eververse-daily-0110' })
   assert.equal(skipRes.ok, 1)
   assert.equal(skipRes.skipped, 1)
   assert.equal(bungieCalls, callsBeforeSkip)
 
-  // 5) 管理员强制刷新 (force=true) 可绕过跳过逻辑重拉
   const forceRes = await h.as('lv2', { a: 'sync_rotation', force: true })
   assert.equal(forceRes.ok, 1)
   assert.equal(forceRes.skipped, undefined)
@@ -590,7 +583,6 @@ test('xur: timer trigger xur-sat-0103 syncs weekly inventory via Bungie official
   assert.equal(recPerk.name, '顺畅换弹')
   assert.equal(recPerk.rec, 1, 'recommended perk carries rec=1 from xur-recs.json')
 
-  // 上游仍返回上一周的 arrival 时直接抛错拒绝覆盖；若库里已有上期记录则持久化和发布 stale，force:true 可强刷
   const staleHtml = `<script id="kyber-xur-inline-data">\nwindow.KYBER_XUR_DATA = ${JSON.stringify({ slots: XUR_SLOTS, location: 'Bazaar, Tower', arrival: '2020-01-03T17:00:00Z' })};\n</script>`
   const hStale = harness({}, {
     async fetch(url) {
@@ -751,7 +743,6 @@ test('xur: 4-week history in counters/xur, idempotent retry, and duplicate signa
     }
   })
 
-  // 1) 上游本周 arrival 已变但商品签名撞进近 4 周历史：不调 Bungie、保留旧物并记 stale
   const dupRes = await h.main({ Type: 'Timer', TriggerName: 'xur-sat-0103' })
   assert.equal(dupRes.ok, 0)
   assert.match(dupRes.error, /重复/)
@@ -760,7 +751,6 @@ test('xur: 4-week history in counters/xur, idempotent retry, and duplicate signa
   assert.equal(docAfterDup.items[0].name, '上周有效物品')
   assert.equal(docAfterDup.stale.arrival, wk.arrival)
 
-  // 2) 重试拉到新本周数据：成功、保留 4 周 history、清除 stale、公开 JSON 不含 history
   mode = 'fresh'
   const okRes = await h.main({ Type: 'Timer', TriggerName: 'xur-sat-retry' })
   assert.equal(okRes.ok, 1)
@@ -773,7 +763,6 @@ test('xur: 4-week history in counters/xur, idempotent retry, and duplicate signa
   assert.equal(h.published['destiny2-starside/rotation/xur.json'].history, undefined)
   assert.equal(h.published['destiny2-starside/rotation/xur.json'].stale, undefined)
 
-  // 3) 同周再次触发：幂等跳过
   const callsBeforeSkip = bungieCalls
   const skipRes = await h.main({ Type: 'Timer', TriggerName: 'xur-sat-retry' })
   assert.equal(skipRes.ok, 1)
@@ -786,7 +775,6 @@ test('armor-rng: manifest plugSet alignment, 23-column bijection, and Cuirass em
   const plugSets = JSON.parse(fs.readFileSync(path.join(root, 'data/lookup/plug-sets.json'), 'utf8'))
   const invItems = JSON.parse(fs.readFileSync(path.join(root, 'data/inventory-items.json'), 'utf8'))
 
-  // 1. 12 archetypes in plugSet 1315181101 must match order, hash, and Chinese/English names
   const archPlugs = plugSets['1315181101'].reusablePlugItems.map((x) => x.plugItemHash)
   assert.equal(ArmorRng.ARCHETYPES.length, 12)
   assert.deepEqual(ArmorRng.ARCHETYPES.map((a) => a.hash), archPlugs)
@@ -799,11 +787,9 @@ test('armor-rng: manifest plugSet alignment, 23-column bijection, and Cuirass em
     assert.ok(!a.tert.includes(a.pri) && !a.tert.includes(a.sec))
   }
 
-  // 2. 6 tertiary stats (+20 tier) in plugSet 445741600 must match order and hashes
   const tertPlugs = plugSets['445741600'].reusablePlugItems.slice(-6).map((x) => x.plugItemHash)
   assert.deepEqual(ArmorRng.STATS.map((s) => s.hash), tertPlugs)
 
-  // 3. Bijection across all 23 X columns via Paragon (1) + Colossus (12) dual-read
   for (let x = 1; x <= 23; x++) {
     const p = ArmorRng.xOfGhost(1, x)
     const c = ArmorRng.xOfGhost(12, x)
@@ -815,10 +801,9 @@ test('armor-rng: manifest plugSet alignment, 23-column bijection, and Cuirass em
     }
   }
 
-  // 4. Empirical case from odo's paper: Cuirass of the Falling Star (X=15, Y=8 Siegebreaker, t.map=2)
   assert.equal(ArmorRng.pcToX(4, 12), 15)
   assert.deepEqual(ArmorRng.xToYList(15), [8])
-  assert.equal(ArmorRng.tMapOf(4, 3), 2) // Brawler + Grenade -> t.map = 2
+  assert.equal(ArmorRng.tMapOf(4, 3), 2)
   const expectedCuirass = [
     [1, 'Brawler', 'Grenade'],
     [2, 'Brawler', 'Grenade'],
@@ -840,25 +825,22 @@ test('armor-rng: manifest plugSet alignment, 23-column bijection, and Cuirass em
     assert.equal(roll.tert.en, tertEn, `Cuirass ghost=${g} tertiary mismatch`)
   }
 
-  // 5. Scenario 1 priority filter: exact (+30, +25, +20) match vs swapped-slot fallback
-  const exactPrio = ArmorRng.filterCombosByPriority([1, 3, 4]) // 武器(+30) > 手雷(+25) > 超能(+20)
+  const exactPrio = ArmorRng.filterCombosByPriority([1, 3, 4])
   assert.equal(exactPrio.filter((c) => c.exactOrder).length, 1)
   assert.equal(exactPrio[0].exactOrder, true)
   assert.equal(exactPrio[0].roll.arch.en, 'Gunner')
   assert.equal(exactPrio[0].roll.tert.en, 'Super')
 
-  const swapPrio = ArmorRng.filterCombosByPriority([4, 1, 3]) // 超能(+30) > 武器(+25) > 手雷(+20)（无超能+武器官方原型）
+  const swapPrio = ArmorRng.filterCombosByPriority([4, 1, 3])
   assert.equal(swapPrio.filter((c) => c.exactOrder).length, 0)
   assert.equal(swapPrio.length, 3)
   assert.deepEqual(swapPrio.map((c) => c.roll.arch.en), ['Powerhouse', 'Grenadier', 'Gunner'])
 
-  // 6. Deduplicated outcome grouping: X=15 merges mods 1..4 into Brawler (4), giving 9 unique rolls (4..12)
   const cuirassRes = ArmorRng.solveFromObservations([{ modId: 0, archId: 8, tertStat: 4 }, { modId: 1, archId: 4 }])
   const groups = ArmorRng.groupOutcomes(cuirassRes.candidates)
   assert.deepEqual(groups.map((g) => g.archId), [4, 5, 6, 7, 8, 9, 10, 11, 12])
   assert.ok(groups.every((g) => g.certain === true))
 
-  // 7. Solver edge cases: even-X preserves both Y, contradictory unmodded obs rejected, multi-tMap not falsely certain
   const modMissEven = ArmorRng.solveFromObservations([{ modId: 11, archId: 2, tertStat: 1 }])
   assert.deepEqual(modMissEven.uniqueXs, [2])
   assert.equal(modMissEven.ambiguous, false)
@@ -870,7 +852,6 @@ test('armor-rng: manifest plugSet alignment, 23-column bijection, and Cuirass em
   const multiTGroups = ArmorRng.groupOutcomes(multiTRes.candidates)
   assert.ok(multiTGroups.length > 0 && multiTGroups.every((g) => g.certain === false && g.tMap === 0 && g.tert === null))
 
-  // 8. Pure view-model invariants: sorted verdict, isSameMod consistency, activeArch after arch2, honest maxB > 1 copy
   const vmSorted = ArmorRng.computeViewModel({ mod1: 0, pri1: 2, arch1: 8, tert1: 4, prio: [2, 3, 4] })
   assert.equal(vmSorted.verdict.hit, true)
   assert.equal(vmSorted.verdict.best.archId, 8)
@@ -980,7 +961,6 @@ test('rota: pointer drag tracks continuously and snaps with momentum on release'
   assert.match(initialMid.innerHTML, /class="rota-ico"/)
   assert.match(initialMid.innerHTML, /--bg:url\(/)
 
-  // 校验 ROTA_ART 中全部 9 突袭 + 10 地牢的小图标与场景底图在盘上都存在
   const artMatch = src.match(/var ROTA_ART = (\{[\s\S]*?\});/)
   assert.ok(artMatch, 'rota.js 应定义 ROTA_ART')
   const artMap = vm.runInNewContext('(' + artMatch[1] + ')')
@@ -991,7 +971,6 @@ test('rota: pointer drag tracks continuously and snaps with momentum on release'
     assert.ok(fs.existsSync(bgPath), `${name} 场景底图不存在: ${bgPath}`)
   }
 
-  // 按住向上拖 150px（约 1 周间距 PITCH）：拖过 5px 进入 is-dragging，松手吸附到下一周
   stageListeners.pointerdown({ button: 0, pointerId: 1, clientX: 360, clientY: 250 })
   now += 16
   stageListeners.pointermove({ pointerId: 1, clientX: 360, clientY: 240 })
@@ -1026,7 +1005,7 @@ test('rota: week boundary and card dates stay UTC+8 regardless of local timezone
       return sel === 'thead th' ? [{ textContent: '#' }, { textContent: '突袭' }, { textContent: '地牢' }] : []
     },
   }
-  const FIXED_NOW = Date.UTC(2026, 0, 13, 17, 5) // 北京时间 2026-01-14 01:05，刚进第 1 周
+  const FIXED_NOW = Date.UTC(2026, 0, 13, 17, 5)
   function TzDate(ms) {
     const inner = new Date(ms)
     return {
@@ -1069,7 +1048,6 @@ test('eververse & xur: adaError short-circuits Ada fetch, entities decode, and w
   assert.equal(parseEververseHtml(html).slots.length, 18)
 
   let adaFetched = 0
-  // Using real fetch stub: ensure global.fetch is not hit for ADA_FEED_URL when adaError is supplied
   const prevFetch = global.fetch
   global.fetch = async (url) => {
     if (String(url).includes('235055')) { adaFetched++; throw new Error('must not fetch Ada') }

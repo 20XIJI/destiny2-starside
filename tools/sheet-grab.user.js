@@ -30,17 +30,12 @@
     return alert('脚本管理器没给 GM_xmlhttpRequest 权限，跨域的图取不了。\n去油猴里检查这个脚本的权限设置，放行后刷新页面。');
   }
 
-  /* 术语替换若是双语模式（原文与译文同时在 DOM 里），把注入节点的选择器填在这里，
-     取文本前会先从副本里摘掉。默认为空——先导一次看看有没有重复文本再决定。 */
   const STRIP = [];
 
   const PAR = 4;           // 同时取几张。浏览器对单域名本来也就 6 条连接
-  const RETRY_MS = 1500;   // 失败后隔多久重来一次
+  const RETRY_MS = 1500;
   const TIMEOUT_MS = 30000;
 
-  /* 单元格文本：换行要留住。表格里的换行是 <br>，直接读 textContent 会把上下两行
-     粘成一个词（「任何输出场景基本都需要」原本是两行）。先在副本上把 <br> 换成
-     \n，再读。副本还避免了改动页面本身。 */
   function textOf(td) {
     const box = td.cloneNode(true);
     STRIP.forEach((sel) => box.querySelectorAll(sel).forEach((n) => n.remove()));
@@ -86,7 +81,7 @@
       const r = await fetch(url, { cache: 'force-cache' });
       if (r.ok) return await toDataURL(await r.blob());
     } catch (e) {
-      void e;                                  // CORS 挡下，走下面
+      void e;
     }
     return toDataURL(await gmFetch(url));
   }
@@ -95,13 +90,12 @@
     try {
       return await once(url);
     } catch (e) {
-      void e;                                  // 限流与瞬时抖动，隔一下再来一次
+      void e;
       await sleep(RETRY_MS);
-      return once(url);                        // 还失败就往上抛，由调用方记进 failed
+      return once(url);
     }
   }
 
-  /* PAR 个 worker 共享一个游标顺序领取 */
   async function inlineImages(urls, onProgress) {
     const images = {};
     const failed = [];
@@ -155,7 +149,7 @@
       t: textOf(td),
       img: [...td.querySelectorAll('img')]
         .map((i) => i.currentSrc || i.src)
-        .filter((u) => u && !u.startsWith('data:')),   // 占位 svg 一律丢掉
+        .filter((u) => u && !u.startsWith('data:')),
       cspan: parseInt(td.getAttribute('colspan') || '1', 10),
       rspan: parseInt(td.getAttribute('rowspan') || '1', 10),
     }));
@@ -167,7 +161,7 @@
       .find((t) => t.offsetParent !== null) || document.querySelector('table.waffle');
     if (!table) return alert('这一页没找到 table.waffle，可能还没渲染完，等表格出来再点。');
 
-    const carry = new Map();          // 列号 → 这一列还被上面的行占几行
+    const carry = new Map();
     const rows = [...table.querySelectorAll('tbody tr')]
       .map((tr) => spread(cellsOf(tr), carry));
 
@@ -204,7 +198,6 @@
     btn.textContent = `✓ ${rows.length} 行 / ${urls.length} 图${miss} / ${kb} KB`;
     setTimeout(() => (btn.textContent = LABEL), 6000);
 
-    /* 只写控制台等于没报：失败必须挡在眼前 */
     if (failed.length) {
       console.warn('这些图没取到：\n' + failed.join('\n'));
       alert(`${failed.length} 张图没取到。明细在控制台，JSON 的 imagesFailed 里也记着。`);

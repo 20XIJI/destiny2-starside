@@ -39,20 +39,12 @@ from markup import die, img_size
 OUT = os.path.join(shell.ROOT, 'tools', 'mod-variants.json')
 MOVES = os.path.join(shell.ROOT, 'tools', 'moves.json')
 ARTS = os.path.join(shell.ROOT, 'tools', 'artifacts.json')
-# 位移技能与神器的图标：站内没有哪一页拥有它们，所以跟头像一样放配装页自己的目录下。
-# 文件名即内容 md5，将来别的页面要引同一枚图，复制过去自然是同一个文件。
 EXTRA_ICON_DIR = os.path.join(shell.SITE, 'builds', 'icons')
-# 变体图标与站内护甲模组图标同族、同规格（64×64 WebP），所以放同一个目录：
-# 文件名即内容 md5，两处引到同一枚图时自动是同一个文件。
 ICON_DIR = os.path.join(shell.SITE, 'armor-mods', 'icons')
 
-# 官方物品表的类型名 → 站内护甲模组页的分节。「一般护甲模组」是属性调整与套装加成，
-# 站内没有对应分节，整类不进表。
 PART = {'普通 头盔护甲模组': '头盔', '普通 手臂护甲模组': '护臂',
         '普通 胸部护甲模组': '胸甲', '普通 腿部护甲模组': '腿部',
         '普通 职业物品护甲模组': '职业物品',
-        # 副本模组同样有复合：站内「光能意志」一行盖住五枚元素版，
-        # 「梦魇放逐器」一行盖住强化与超级两档。
         '普通 玻璃拱顶护甲模组': '玻璃拱顶', '玻璃拱顶护甲模组': '玻璃拱顶',
         '普通 深岩墓室突袭模组': '深岩墓室', '普通 门徒誓约突袭模组': '门徒誓约',
         '普通 救赎花园突袭模组': '救赎花园', '普通 最后一愿突袭模组': '最后一愿',
@@ -60,17 +52,12 @@ PART = {'普通 头盔护甲模组': '头盔', '普通 手臂护甲模组': '护
         '梦魇根源护甲模组': '梦魇根源', '救赎的边缘护甲模组': '救赎的边缘',
         '普通 梦魇模组': '梦魇狩猎'}
 
-# 名字里包含不到行名的两族。键是站内行名，值是变体名的形状。
 PATTERN = {
-    # 站内写「稳定瞄准」，官方把元素插在中间：稳定电弧瞄准、稳定虚空瞄准…
     '稳定瞄准': re.compile(r'^稳定.+瞄准$'),
-    # 站内写「回收利用」，官方叫「元素回收器」：电弧回收器、冰影回收器…
     '回收利用': re.compile(r'^.+回收器$'),
 }
 
-# 名字里没有行名、也套不上 PATTERN 的，逐条钉在这里，各带一行依据。
 ALIAS = {
-    # 游戏内同为抗性族、同样三档；站内那一行已经收着狙击伤害抗性与近战伤害抗性。
     '震荡阻尼器': '抗性',
 }
 
@@ -81,14 +68,11 @@ SKIP = ('已锁定护甲模组', '空模组插槽', '空调整模组插槽', '�
 # 已被移除；这一族里带斜杠的名字只有它们，判据因此写成「虹吸族且名字里有斜杠」，
 # 不另抄一份五条的名单。
 GONE_NAMES = (
-    # 元素之外的三枚动能虹吸（混乱／电荷／热量）已从游戏移除，「动能虹吸」本身还在。
     '动能混乱虹吸', '动能电荷虹吸', '动能热量虹吸',
 )
 
 
 def gone(row, name):
-    # 双元素虹吸（电弧/冰影双虹吸、电弧/缚丝虹吸组合…）也已移除；这一族里带斜杠的
-    # 名字只有它们，判据因此写成形状，不另抄一份五条的名单。
     return name in GONE_NAMES or (row == '虹吸' and '/' in name)
 
 
@@ -124,8 +108,6 @@ def library():
 
 def distill():
     rows = rows_of()
-    # 已经下好的图标沿用：地址没变就没必要重下，也不该换文件名——文件名换一次，
-    # 读者的浏览器缓存就白掉一份。
     old = {}
     if os.path.exists(OUT):
         with open(OUT, encoding='utf-8') as f:
@@ -139,7 +121,7 @@ def distill():
             continue
         base = rows.get(part, {})
         if name in base:
-            continue                      # 站内已经单列，不是变体
+            continue
         hit = [b for b in base if b in name]
         hit += [b for b, pat in PATTERN.items() if b in base and pat.match(name)]
         if name in ALIAS and ALIAS[name] in base:
@@ -147,7 +129,7 @@ def distill():
         if not hit:
             gaps.setdefault(part, set()).add(name)
             continue
-        row = max(hit, key=len)           # 最长的那个：特殊弹药斥候归弹药斥候，不归弹药
+        row = max(hit, key=len)
         if gone(row, name):
             continue
         url = v.get('icon', '')
@@ -160,8 +142,6 @@ def distill():
     fam = {}
     for meta in table.values():
         fam[meta['row']] = fam.get(meta['row'], 0) + 1
-    # 不在这里清孤儿：这个目录同时装着护甲模组页自己在用的 139 枚图，
-    # 按本表去清会把它们一并删掉。变体换图留下的旧文件由 git status 看得见。
     print('%s —— %d 个变体，%d 个族' % (os.path.relpath(OUT, shell.ROOT), len(table), len(fam)))
     for row, n in sorted(fam.items(), key=lambda kv: -kv[1]):
         print('  %-10s %2d' % (row, n))
@@ -274,8 +254,6 @@ def icons(table_path=None, icon_dir=None):
         if not meta['url']:
             die('%s 没有图标地址' % name)
         raw = fetch(meta['url'])
-        # 编码参数与站内其余图标一致；哈希按编码之后的字节算——先编码再命名，
-        # 顺序反了文件名对不上内容。
         data = io_util.to_webp(
             raw,
             ext=os.path.splitext(meta['url'])[1],

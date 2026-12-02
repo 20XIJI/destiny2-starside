@@ -1,50 +1,17 @@
-/* 游戏机制组件：活动修改器、角色与护甲属性、勇士分档、战斗人员与祸因、热量武器、超能能量。
-   通用主题、字体与配色 token 在 /assets/site.css，本文件不重复定义任何着色 token。
-   这一页由 tools/convert-doc.py 从 references/docs/game-mechanics.md 生成，
-   改文案改 markdown，改结构改生成器的 render()，别手改 index.html。 */
-
-/* 走宽表那一档 1060px（design.md 四节）。**不用 1500px**：这一页有整整六节是纯说明
-   没有表，最宽的表（战斗人员清单 8 列）实测也落在 1060px 内，升到 1500px 会把整页
-   拉得过宽。--min 照 boss-hp 那条：版心 + 两侧 22×2。
-
-   强调色取不属于任何元素的游戏术语色：这一页横跨七个元素，借哪一个元素色相都会
-   把整页读成那一个属性的页面。 */
 :root { --accent: var(--c-term); }
 
-/* ── 正文 ──
-   **不整段压暗压小**。别的页面正文只是表前的一两句读表说明，退一档读作限定语；
-   这一页的说明本身就是内容（六节没有表），压成 14px 的暗字之后整页没有主体。
-   基色与字号走 site.css 的默认，这里只管两级节奏。
-
-   行高 1.9、段距 2.2em：源稿一句一行、用换行堆成段，site.css 默认的 2 / 1.05em
-   让「换行」与「分段」几乎一样宽，整节就散成一堆浮在空白里的句子。拉开之后
-   段内是一叠、段间是一档，两级一眼分得开。 */
 .block p {
   line-height: 1.9;
   margin-bottom: 2.2em;
   text-wrap: pretty;
 }
 
-/* 表格里的整段说明同样交给排版器分配折行点：格子只有 46em，
-   一句话折成三行时末行常常只剩两三个字，读作漏排。 */
 .gen td { text-wrap: pretty; }
 
-/* 编者按与鸣谢退一档，读作限定语。源稿写成 {note|…}，整段只有一个标记，
-   生成器把 class 落在 <p> 本身，所以不写 p.note。 */
 .block .note {
   font-size: 13px;
 }
 
-/* ── 分节插画 ──
-   三类勇士、活动修改器与热量武器各顶着源表的一张 100px 插画。它们独占一行时
-   与下面的说明读不出关系，所以浮起来让说明与它并排，插画与说明就是一块。
-   缩到 88px：两倍像素密度下仍然锐利，也不与正文争亮度。
-
-   判据是「整段只有一张图」——源稿里每张插画各自成段，正文里的行内图标
-   （表格外那句「![](…) 挑战修改器…」已拆成两段）因此不会被误浮。
-
-   **浮右不浮左**：浮左只有第一段会环绕，后面几段回到左缘，左侧就出现一道折角；
-   浮右则正文左缘始终是一条直线，首段右侧留出 36px 沟让开插画。 */
 .block p:has(> img:only-child) {
   float: right;
   margin: 0 0 14px 36px;
@@ -58,8 +25,6 @@
   opacity: .85;
 }
 
-/* 浮动不许漏出这一节：表格与分节末尾各清一次。
-   漏出去会让下一节的标题横在插画右边，读不出分节边界。 */
 .gen { clear: both; }
 
 .block::after {
@@ -68,10 +33,6 @@
   clear: both;
 }
 
-/* ── 图标列 ──
-   修改器、祸因与护甲属性三张表各给一枚图标，接在名称右边。
-   **图标不放首列**：首格是行标题（`<th scope="row">`），图标当行标题读不出这一行是谁。
-   49px 原图显示成 36px，两倍像素密度下仍然锐利。 */
 .gen td.ico {
   width: 48px;
   padding: 7px 6px;
@@ -86,21 +47,12 @@
   object-fit: contain;
 }
 
-/* ── 表头里的阵营图标 ──
-   战斗人员清单每一列顶着一枚阵营徽章，那是这一列的标识，不是列名的一部分。 */
 .gen thead th img {
   display: block;
   margin: 0 auto 5px;
   opacity: .72;
 }
 
-/* ── 名称列 ──
-   首格是行标题，不折行：一行一条效果，名称断开之后两行之间认不出边界。
-   **行标题一律不着色**（源稿里首格的 {token|…} 已剥掉）：它是这一行的身份，
-   一列白色粗体扫下来才认得出边界；半红半白的「勇士生命值」读作两截。
-   左右居中由 site.css 的 .gen tbody th[scope="row"] 给，竖向的 middle 由 .gen th 给，
-   这里都不重述——名称长短差得远（「爆炸」到「无序边界 修改版生命值规则」），左对齐时
-   带 ▲▲ 的第二行会吊在名称左下角；上下左右都居中之后名称与档位箭头是一叠的。 */
 .gen tbody th[scope="row"] {
   color: var(--bone);
   font-family: var(--font-cn);
@@ -108,23 +60,12 @@
   white-space: nowrap;
 }
 
-/* ── 三列表（修改器、祸因、护甲属性）的说明列 ──
-   一句到二十句不等，给一个上限宽度，长句折行不会把整表拉过版心。
-   判据是「恰好三列」：按列序下的规则认位置不认含义，不加闸门会溢到别的表上。
-   默认色靠 tbody 继承下来，不写在这一格上——理由见 assets/site.css 的 .gen tbody。 */
 .gen:has(thead th:nth-child(3)):not(:has(thead th:nth-child(4))) tbody td:last-child {
   max-width: 46em;
   font-size: 13px;
   line-height: 1.7;
 }
 
-/* ── 勇士分档表 ──
-   七列：项目 + 五档难度 + 说明。数值列等宽数字，纵向扫一列时不必逐行重新定位。
-
-   **闸门要写成「恰好七列」。**只写 :has(nth-child(7)) 时，八列的战斗人员清单与
-   十二列的属性档位表也带第 7 格，一并被选中；:not(:last-child) 又给这条添了一位
-   权重，压过下面十二列表那条右对齐，整片数值退成居中、只有末列还右对齐，
-   表头却照旧右对齐——列名与数据当场错开。 */
 .gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) tbody td:not(:last-child) {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -137,10 +78,6 @@
   line-height: 1.8;
 }
 
-/* ── 属性档位表（敏捷 11 档、护甲属性 0–100 与 100–200）──
-   十二列纯数值，等宽数字，表头与首列不折行。
-   整表居中：每格只有两三位数、列宽又已经统一，右对齐会把数字全推到竖线上，
-   一格宽出来的那半列空白读作「这里还有一列」。 */
 .gen:has(thead th:nth-child(12)) thead th,
 .gen:has(thead th:nth-child(12)) tbody td {
   font-variant-numeric: tabular-nums;
@@ -148,15 +85,6 @@
   white-space: nowrap;
 }
 
-/* **十张档位表共用一套列宽。**内容是一回事（一个名目 + 十一档数值），列宽却按各表
-   自己的内容算，首列在 113–248px 之间跳，十一列数值格的竖线因此张张对不上，
-   连着往下读像十张不相干的表。table-layout: fixed 之后列宽只认这里写的数：
-   首列与末列钉死，中间十列均分剩下的宽度。
-
-   首列 176px：最长的行标题「每颗能量球回复的生命值」实测 143px，加左右内边距 24。
-   末列 126px：护盾回复那张表的末格是「1.93 秒 ｜ / 51.75/秒」两行，实测 73px；
-   末列本来就是各表最宽的一列（列名是 100 或 200），钉宽不改观感。
-   内边距收到 12px：中间十列均分后每列 71px，最宽的格子（敏捷表的 40px）加 24 才够。 */
 .gen:has(thead th:nth-child(12)) { table-layout: fixed; }
 
 .gen:has(thead th:nth-child(12)) th,
@@ -169,8 +97,6 @@
 
 .gen:has(thead th:nth-child(12)) thead th:last-child { width: 126px; }
 
-/* ── 战斗人员清单 ──
-   八列，格内是竖排的单位名，一格三到五行。等宽数字用不上，靠行高把纵列排开。 */
 .gen:has(thead th:nth-child(8)):not(:has(thead th:nth-child(9))) tbody td {
   font-family: var(--font-cn);
   line-height: 1.9;
@@ -178,43 +104,23 @@
   white-space: nowrap;
 }
 
-/* 行标题跟着格内容顶对齐。这张表一行装三到六个单位名，行高到 156px，
-   行标题若停在竖向正中会比第一个单位名低 60px，扫读时得回头找它标的是哪一组。 */
 .gen:has(thead th:nth-child(8)):not(:has(thead th:nth-child(9))) tbody th[scope="row"] {
   vertical-align: top;
 }
 
-/* ── 两列表（不随属性变化的项、热量武器、超能能量）──
-   末列短，整表按内容定宽居中即可，只给首列一点呼吸。 */
 .gen:has(thead th:nth-child(2)):not(:has(thead th:nth-child(3))) tbody td {
   min-width: 7em;
 }
 
-/* ── 列名跟着本列的正文走（design.md 四节）──
-   末列在各张表里都是左对齐的正文（说明、数值、技能、恐惧那一列），列名跟着左对齐；
-   十二列的属性档位表末列是右对齐的数值，上面那条带 :has() 的规则权重更高，照旧右对齐。 */
 .gen thead th:last-child { text-align: left; }
 
-/* 战斗人员清单：第 2 格起七列单位名都是左对齐的正文，列名一并左对齐 */
 .gen:has(thead th:nth-child(8)):not(:has(thead th:nth-child(9))) thead th:nth-child(n + 2) {
   text-align: left;
 }
 
-/* ── 两列数值表（不随属性变化的项、击杀目标、能量球与其它来源）──
-   一个名目对一个数值，整表居中，与上面十张档位表同一套读法。
-
-   **例外是带横幅行的那两张。**整块系数与热量武器把技能名、武器名成串写在第二格，
-   那是名单不是数值，居中会让每行的起点各在一处；按 :has(tr.lane) 认——名单长到
-   要分组，分组横幅就是它是名单的凭据。 */
 .gen:not(:has(thead th:nth-child(3))):not(:has(tr.lane)) th,
 .gen:not(:has(thead th:nth-child(3))):not(:has(tr.lane)) td { text-align: center; }
 
-/* ── 三列数值表（重点提示的伤害倍率）──
-   一个光等差对两个倍率，与上面那几张两列数值表同一套读法，整表居中。
-
-   **另外三张三列表按 td.ico 排除，不按列数排除。**护甲属性、活动修改器、战斗人员
-   祸因的第二格是源稿写的 {ico|…}，末列是左对齐的说明正文；只按「三列」认会把它们
-   一并居中，说明那一列每行的起点就各在一处了。 */
 .gen:has(thead th:nth-child(3)):not(:has(thead th:nth-child(4))):not(:has(td.ico)) th,
 .gen:has(thead th:nth-child(3)):not(:has(thead th:nth-child(4))):not(:has(td.ico)) td {
   text-align: center;
@@ -230,19 +136,6 @@
   contain-intrinsic-height: auto 1210px;
 }
 
-/* ── 超能能量生成那一节的两张两列表 ─────────────────────────────
-   同列形、上下相邻，自动布局下各算各的宽：实测首列 556 与 767、次列 459 与 248。
-   两张表的次列装的是同一种东西（一个百分数），列宽却差一倍，滚过去要重新找列
-   （design.md 三节）。次列钉死 248px——那是两张里较窄的那个，百分数占不满它；
-   首列吃掉剩下的，两张因此在同一处分界。
-
-   **判据是「同一节里紧挨着的两张两列表」，不是分节序号。**序号会在源稿调整分节
-   顺序时静默指错。写成两条：后一张认「前面紧邻一张两列表」，前一张认「本节第一张
-   且后面还有表」。**`:has()` 不能套在 `:has()` 里**，所以不能写成
-   `.block:has(> .gen:not(:has(…)) ~ …)`——那条整个失效，且不报错。
-
-   另外三张两列表各自独处一节、同屏看不到第二张，按 design.md 那条不参与对齐；
-   「不随属性变化的项」虽与十二列表同节，但不是本节第一张表，两条都认不到它。 */
 .gen:not(:has(thead th:nth-child(3))) ~ .gen:not(:has(thead th:nth-child(3))),
 .block > .gen:first-of-type:not(:has(thead th:nth-child(3))):has(~ .gen) {
   table-layout: fixed;

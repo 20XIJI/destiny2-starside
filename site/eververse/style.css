@@ -1,13 +1,8 @@
-/* 光尘商店 · Eververse 样式表
-   遵循 design.md：外壳去饱和为骨白与石墨发丝线，色彩归游戏内稀有度与货币编码，
-   页首保留星空窗与标题底规线，分节复用全站 .block > .sect-label。 */
-
-:root { /* 复用全站既有色板（assets/site.css :root）：光尘取暖金 --c-orb，银币取冷白 --c-kinetic，稀有取 --c-charge */
+:root {
   --c-dust: var(--c-orb);
   --c-silver: var(--c-kinetic);
   --c-rare: var(--c-charge); }
 
-/* ── 页首与商人切换栏（对齐 weapons/style.css 的紧凑工具页首与 .wpn-scope） ── */
 .page-head { padding: 44px 22px 18px; }
 .page-head h1 { padding-bottom: 0; border-bottom: 0; }
 
@@ -63,7 +58,6 @@
   opacity: 1;
 }
 
-/* ── 轮换状态信息条 ── */
 .ev-status-bar {
   display: flex;
   flex-wrap: wrap;
@@ -128,7 +122,6 @@ body[data-vendor="ada"] .ev-bar-accent b {
   color: var(--bone);
 }
 
-/* 实时状态圆点：与轮换速查表倒计时指示点同形 */
 .ev-dot {
   --dot-c: var(--c-dust);
   display: inline-block;
@@ -152,8 +145,6 @@ body[data-vendor="ada"] .ev-dot {
   letter-spacing: .06em;
 }
 
-/* 本轮进度条：独占信息条的第二行。发丝线是整轮，实线是已过去的部分，菱形头标出此刻，
-   与站标、分节标记同一母题。颜色跟信息条左缘走：永恒之诗取光尘金，另两位取骨白。 */
 .ev-prog {
   position: relative;
   flex: 0 0 100%;
@@ -215,7 +206,6 @@ body[data-vendor="ada"] .ev-prog i {
   color: var(--c-enemy) !important;
 }
 
-/* ── 分节标题右端计数：主标题与发丝线直接走 site.css 的 .block > .sect-label ── */
 .ev-section-count {
   order: 1;
   flex: none;
@@ -244,14 +234,12 @@ body[data-vendor="ada"] .ev-prog i {
   opacity: .9;
 }
 
-/* ── 网格系统：双列对齐 ── */
 .ev-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
-/* ── 卡片底层规范（对齐装备库 .wpn-card 的硬朗几何与稀有度左缘） ── */
 .ev-card {
   position: relative;
   overflow: hidden;
@@ -269,7 +257,6 @@ body[data-vendor="ada"] .ev-prog i {
   border-color: var(--hair-lit);
 }
 
-/* 稀有度左缘亮线与极淡底色过渡 */
 .ev-card.exotic {
   border-left: 2px solid color-mix(in oklab, var(--exotic) 78%, transparent);
   background:
@@ -321,7 +308,6 @@ body[data-vendor="ada"] .ev-prog i {
   background: linear-gradient(180deg, var(--surf-3), var(--surf-2));
 }
 
-/* ── 图标与文字身份层 ── */
 .ev-card-content {
   position: relative;
   z-index: 2;
@@ -331,7 +317,6 @@ body[data-vendor="ada"] .ev-prog i {
   min-width: 0;
 }
 
-/* Bungie 图标自身已带稀有度底与内框，外框只留 1px 锐利边线，不叠发光与大圆角 */
 .ev-thumb {
   flex: none;
   width: 46px;
@@ -396,7 +381,6 @@ body[data-vendor="ada"] .ev-prog i {
   text-overflow: ellipsis;
 }
 
-/* 异域名称走异域金（对齐 weapons/style.css 的 .nm.exo） */
 .ev-name.exo {
   color: var(--exotic);
 }
@@ -440,7 +424,6 @@ body[data-vendor="ada"] .ev-prog i {
   text-overflow: ellipsis;
 }
 
-/* ── 精选大卡片（Wide Card）：screenshot 直接作为卡片背景铺满右侧，无暗角遮挡 ── */
 .ev-card-wide {
   height: 168px;
   padding: 18px 20px;
@@ -460,7 +443,6 @@ body[data-vendor="ada"] .ev-prog i {
   pointer-events: none;
 }
 
-/* screenshot 作为卡片背景：仅在左侧与文字区交界处做短距离过渡，右侧主体 100% 不遮挡 */
 .ev-card-wide .ev-wide-bg {
   position: absolute;
   top: 0;
@@ -489,7 +471,6 @@ body[data-vendor="ada"] .ev-prog i {
   scale: 1.045;
 }
 
-/* ── 紧凑水平卡片（Compact Card：机灵、动作、着色器、投影、传送、终结技） ── */
 .ev-card-compact {
   height: 74px;
   padding: 13px 18px;
@@ -503,7 +484,6 @@ body[data-vendor="ada"] .ev-prog i {
   flex: 1;
 }
 
-/* ── 价格标签（退居次要视觉层级，无外框） ── */
 .ev-price {
   flex: none;
   display: inline-flex;
@@ -527,8 +507,6 @@ body[data-vendor="ada"] .ev-prog i {
   color: var(--c-silver);
 }
 
-/* 奇异硬币与微光价格：不借用元素色相（违反 design.md 色相归元素所有），
-   由货币图标自身表达编码，数值用 --bone-hi */
 .ev-price.coin-price,
 .ev-price.glimmer-price {
   color: var(--bone);
@@ -546,7 +524,6 @@ body[data-vendor="ada"] .ev-prog i {
   letter-spacing: .03em;
 }
 
-/* ── 错误提示 ── */
 .ev-error {
   grid-column: 1 / -1;
   margin: 0;
@@ -560,7 +537,6 @@ body[data-vendor="ada"] .ev-prog i {
   border-radius: var(--r-md);
 }
 
-/* ── 底部统计条 ── */
 .ev-summary-bar {
   margin-top: 8px;
   padding-top: 16px;
@@ -580,7 +556,6 @@ body[data-vendor="ada"] .ev-prog i {
   font-weight: 600;
 }
 
-/* ── 骨架屏 ── */
 .ev-skeleton {
   background: linear-gradient(90deg, var(--surf-1) 25%, var(--surf-2) 50%, var(--surf-1) 75%);
   background-size: 200% 100%;
@@ -596,14 +571,12 @@ body[data-vendor="ada"] .ev-prog i {
   .ev-skeleton { animation: none; }
 }
 
-/* ── 老九：职业金三列网格 ── */
 .ev-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
 }
 
-/* ── 老九：异域武器卡片（统一在 2 列网格中自撑高，不写死固定 height 裁断芯片与价格） ── */
 .ev-card-exo-wpn {
   height: auto;
   min-height: 184px;
@@ -634,8 +607,6 @@ body[data-vendor="ada"] .ev-prog i {
   pointer-events: auto;
 }
 
-/* 异域武器宽卡内的 Perk 条：复用全站 .r-plug（site.css:3186），
-   只补异域固有特性的金色高亮与单行省略。 */
 .xur-exo-plug {
   min-width: 0;
 }
@@ -655,7 +626,6 @@ body[data-vendor="ada"] .ev-prog i {
   text-overflow: ellipsis;
 }
 
-/* 作者评级菱形标记（对齐装备库 .wpn-grades） */
 .xur-grades {
   display: flex;
   flex-wrap: nowrap;
@@ -685,7 +655,6 @@ body[data-vendor="ada"] .ev-prog i {
 .xur-grades .tg-2,
 .xur-grades .tg-3 { color: var(--bone); font-weight: 400; }
 
-/* 分节标题右端的光圈图例（对齐装备库 .halo-key） */
 .xur-halo-legend {
   display: inline-flex;
   align-items: center;
@@ -713,7 +682,6 @@ body[data-vendor="ada"] .ev-prog i {
 .halo-key i.by-l { --halo: var(--au-lgpig); }
 .halo-key i.by-al { --halo: var(--halo-both); }
 
-/* ── 老九：传说武器整卷表（复用 site.css 的 .r-head / .rec / .r-slot / .r-plug，与购物清单完全同构） ── */
 .xur-r-weapon {
   grid-template-columns: 11.5em repeat(4, minmax(0, 1fr)) 11.5em 6.5em;
 }
@@ -731,7 +699,6 @@ body[data-vendor="ada"] .ev-prog i {
   border-bottom: 1px solid var(--hair);
 }
 
-/* ── 老九：传说护甲套装矩阵（三职业 × 五部位） ── */
 .xur-armor-box {
   padding: 14px 18px;
   background: linear-gradient(180deg, var(--surf-2), var(--surf-1));
@@ -805,7 +772,6 @@ body[data-vendor="ada"] .ev-prog i {
   color: var(--bone-dim);
 }
 
-/* ── 老九：护甲属性推算联动 ── */
 [data-xur-armor] {
   cursor: pointer;
 }
@@ -871,4 +837,3 @@ body[data-vendor="ada"] .ev-prog i {
   color: var(--accent);
   text-decoration: underline;
 }
-

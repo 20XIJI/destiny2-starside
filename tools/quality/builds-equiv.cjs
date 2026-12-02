@@ -1,8 +1,4 @@
 'use strict';
-/* I5 等价对账：对全部 254 份 references/builds/s29-*.json 逐套校验
-   1) render.js::toMarkdown() 与 Python uncolor(migrate.write() / solo_src()) 100% 字节一致
-   2) builds/source.js::lacking() 对每份生成的 Markdown 均返回 []
-   3) render.js::dimUrl() 解码后的 Loadout JSON 与 tools/dim.py::loadout() 逐字段相等 */
 
 const assert = require('assert');
 const { execFileSync } = require('child_process');

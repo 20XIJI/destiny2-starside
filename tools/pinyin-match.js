@@ -1,12 +1,3 @@
-/* 资料库物品名的拼音与英文匹配。介绍与正文不走这里。
-
-   词典是构建时按资料库物品名用过的汉字裁过的 window.starsidePinyin。
-   白名单 window.starsidePyItems 是那些中文名（物品、套装、护甲模组族），
-   window.starsidePyEn 与它同序，是库里与中文不同的英文名。
-   拼音与英文只打在白名单里的名字上；中文子串匹配不受这一条限。
-   逐字消耗查询串：一个汉字可以吃掉它的全文拼音、声母（zh/ch/sh 两个字母）、
-   音序（首字母），或查询已经打完时的音节前缀。标点跳过不消耗查询。
-   从名字里任一处起头，一旦开始就必须连着匹配，中间不能跳字。 */
 (function () {
   'use strict';
 
@@ -23,7 +14,6 @@
       return SET;
     }
 
-    /* 与 resolve.norm 同一条：去汉字与拉丁之间的排版空格，去站内自加的消歧括注。 */
     function foldName(s) {
       s = String(s || '').replace(/^\s+|\s+$/g, '');
       s = s.replace(/([\u4e00-\u9fff])[ \u00a0](?=[0-9A-Za-z])/g, '$1');

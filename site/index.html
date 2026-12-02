@@ -722,8 +722,6 @@
 <p class="visits"><span id="sv"></span></p>
 </footer>
 <script>
-/* 群号复制。app.js 那份只管全站搜索与工具条，跟这里没有一行共用，所以就地写。
-   失败不吞掉：写不进剪贴板就把原因显示出来。 */
 document.querySelector('.qq').addEventListener('click', function () {
   var btn = this, raw = btn.getAttribute('aria-label');
   function tip(t) {
@@ -741,10 +739,6 @@ document.querySelector('.qq').addEventListener('click', function () {
 });
 </script>
 <script>
-/* 搜索带底栏与轮换卡的「本周／此刻」。首页专属，就地写：与 assets/rota.js 同一套算法，
-   数据由 build-home.py 从轮换页写在 .pv-rota 的 data-* 上。第 0 周起于 data-t0
-   （周三 1:00 重置），每周两个突袭 r、r+4 与两个地牢 g、g+4；扭曲星球 7 小时一站，
-   一周 168 小时正好 24 轮，从周一 0 点的第一站起算。无 JS 时留着顺序的初始站。 */
 (function () {
   var box = document.querySelector('.pv-rota');
   if (!box) return;

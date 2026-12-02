@@ -318,7 +318,6 @@ def main() -> int:
         stamp = {}
         stat_cache.clear()
 
-    # ── 纠正源稿：改的是 md，必须在算页哈希之前 ──
     norm_deps = (
         under("tools/items.py", "tools/items.json", "tools/perks.json")
         + shared
@@ -342,7 +341,7 @@ def main() -> int:
         )
         return 0
 
-    import shell  # noqa: WPS433  — 清单现扫，与生成器同一处
+    import shell
 
     notice_id = shell.notice_id()
 

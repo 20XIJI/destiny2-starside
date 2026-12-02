@@ -58,7 +58,6 @@ import shell
 ROOT = shell.ROOT
 REFS = os.path.join(ROOT, 'references')
 
-# 基线与 refs/deploy 同一个道理：它记的是这台机器对到哪儿了，不入库、不跨机器。
 BASE = os.path.join(ROOT, '.git', 'starside-sync.json')
 
 
@@ -414,8 +413,6 @@ def _recs_commit(disk, hashes, bodies, landed, base, push, pull, drop, stuck, do
         chunk = drop[i:i + 500]
         api('rdrop', items=[[rid, hashes[rid]] for rid in chunk])
         commit_ids(chunk)
-    # 推上去那一路云函数写过 landed；拉下来的与库里还没有这个值的在这里补。
-    # **稳态下全部相等，一次调用都不发。**
     pushed = {rid for rid, _ in push}
     rlanded([[rid, dh] for rid, dh in sorted(done.items())
              if dh is not None and rid not in pushed and landed.get(rid) != dh])
@@ -468,12 +465,6 @@ def land(subs, dropped=()):
         try:
             body = as_source('builds/%s/%s' % (season, slug), md)
         except SystemExit as why:
-            # 投稿的 markdown 在控制台里改得动，改出一个没登记的头部键，
-            # migrate.parse() 就 markup.die()。**不许让这一篇把整轮对账带走**：
-            # deploy.py 每次发文件之前无条件对一次账，对账停住即整站发不出去，
-            # 而同一批里别的投稿本来都是好的。这里跳过它并带上解析器的原话，
-            # 下一轮它还在库里，改对了自然落盘。只接 SystemExit——那是
-            # markup.die() 的信号，别的异常照旧抛出去。
             print('  ? 投稿 %s（builds/%s/%s）解析不了，跳过：%s'
                   % (sub['_id'], season, slug, why))
             continue
@@ -542,7 +533,6 @@ def sync():
     disk, base = on_disk(), baseline()
     hashes, bodies, landed = docs_in_db(raw)
     gone, conflicts = sweep(subs, disk, base, db_hashes=hashes)
-    # 冲突目标也不能由旧投稿恢复，更不能在后面的三方比中反手推回库。
     wrote = land(subs, dropped=set(gone) | set(conflicts))
     for doc_id in gone:
         disk.pop(doc_id, None)
@@ -553,7 +543,6 @@ def sync():
         with open(path_of(doc_id), encoding='utf-8') as f:
             disk[doc_id] = db_form(doc_id, f.read())
 
-    # 先按 heads 做三方比，只在存在 pull 或 stuck 且缺正文时再拉全量正文。
     actions = {}
     need_bodies = False
     for doc_id in sorted(set(disk) | set(hashes)):
@@ -594,7 +583,7 @@ def sync():
             continue
         if act == 'push':
             send(doc_id, d, base_hash=hashes.get(doc_id, ''))
-            landed[doc_id] = dh         # push 顺手写了 landed，别再补一次
+            landed[doc_id] = dh
             pushed.append(doc_id)
             completed = '已推送'
         elif act == 'drop':
@@ -612,13 +601,9 @@ def sync():
             landed[doc_id] = dh if dh != hashes[doc_id] else landed.get(doc_id)
             pulled.append(doc_id)
             completed = '已拉取'
-        # 对完账之后盘上就是这一版，landed 记住它的 hash。推上去那一路云函数已经写过、
-        # 上面同步了本地这一份，比一下就跳过；拉下来的与库里还没有这个值的在这里补。
-        # **稳态下全部相等，一次调用都不发。**
         if dh is not None and landed.get(doc_id) != dh:
             api('landed', id=doc_id, hash=dh)
 
-        # 每篇成功立即记录；后面的 API/落盘失败不抹掉已完成的对账。
         if dh != b:
             if dh is None:
                 base.pop(doc_id, None)
@@ -636,11 +621,8 @@ def sync():
     rec_stuck = sync_recs(base)
 
     if stuck:
-        # 撞车的那几篇把库里那份写在旁边，好逐字比对再定夺；references/ 整个
-        # 走「全忽略 + 白名单」，.remote 不是 .md，不会入库。
         for doc_id in stuck:
             if doc_id in bodies:
-                # 旁置的那一份留 markdown：它是给人比对用的，不是源稿。
                 put(path_of(doc_id) + '.remote', bodies[doc_id])
         print('\n冲突 %d 篇：这些源稿未改动；其他已完成项见上方回执' % len(stuck))
         for doc_id in stuck:
@@ -655,7 +637,6 @@ def sync():
         print('  python3 tools/sync.py --mine   ' + ' '.join(rec_stuck))
         print('  python3 tools/sync.py --theirs ' + ' '.join(rec_stuck))
 
-    # 删除在 sweep 中显式清除基线，冲突目标始终保留原值。
     baseline(base)
     return 1 if stuck or rec_stuck else 0
 
@@ -710,7 +691,6 @@ def take_docs(ids, mine):
         path_of(doc_id)
         if doc_id in targets:
             if mine:
-                # 全部撤销成功才允许本地择边写回；失败保留基线与 .remote。
                 for sub in targets[doc_id]:
                     api('mark', id=sub['_id'], ok=-1)
             else:
@@ -741,7 +721,7 @@ def take_docs(ids, mine):
             now = fetch(doc_id, bodies[doc_id])
             base[doc_id] = sha1(now)
             if now != bodies[doc_id]:
-                landed[doc_id] = base[doc_id]   # fetch() 把规范过的那一份推回去了
+                landed[doc_id] = base[doc_id]
             if landed.get(doc_id) != base[doc_id]:
                 api('landed', id=doc_id, hash=base[doc_id])
         baseline(base)

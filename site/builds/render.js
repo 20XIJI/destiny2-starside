@@ -1,6 +1,3 @@
-/* 配装统一详情渲染器：builds/view/index.html 专用。
-   从 builds/shards/<season>.json.gz 加载单季数据包，按 convert-build.py 的精确 DOM 结构
-   渲染单套配装与多套合集，按需生成未着色 Markdown（toMarkdown）与 DIM 导出链接（dimUrl）。 */
 ;(function (factory) {
   var api = factory();
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -24,12 +24,8 @@ from collections.abc import Iterable, Sequence
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 REF = "refs/deploy"
-CLOUD = "destiny2-starside"  # 静态托管上的挂载路径，与 tcb app deploy 的 --deploy-path 相同
-# 只发 site/ 下的文件，上传时去掉这一层：仓库里的 site/index.html 在站上是
-# destiny2-starside/index.html。源稿、工具、data/ 与云函数都在 site/ 之外。
+CLOUD = "destiny2-starside"
 PREFIX = "site/"
-# 不上传静态托管的本地文件：
-# 1. rotation/*.json 由云函数定时写到托管上，本地只是快照，上传会覆盖线上较新数据；
 ROTATION_FILES = (
     "rotation/eververse.json",
     "rotation/xur.json",
@@ -545,7 +541,6 @@ def main() -> None:
     if not full and not base:
         sys.exit("没有上次部署的记录，先跑一次：python3 tools/deploy.py --all")
     if not dry and not no_sync:
-        # 即使没有静态文件差异也要对账；失败或落盘改稿都不能继续发布旧产出。
         result = subprocess.run([sys.executable, "tools/sync.py"], cwd=ROOT)
         if result.returncode:
             sys.exit("同步失败，未部署，refs/deploy 不变；同步可能已有部分完成，见上方回执")
@@ -591,9 +586,6 @@ def main() -> None:
                     staged_js.append((p, dst))
             check_staged_js(staged_js)
             if prune:
-                # --prune 会删除暂存目录里不存在的远端文件；先把本地轮换快照垫进暂存，
-                # 避免 tcb deploy --prune 删除 rotation/*.json 造成 /eververse/ 404 空窗，
-                # 部署完成后立即由云函数用线上最新持久化快照覆盖。
                 for rel in ROTATION_FILES:
                     src = SITE / rel
                     if src.is_file():
@@ -606,8 +598,6 @@ def main() -> None:
         finally:
             shutil.rmtree(stage, ignore_errors=True)
     if prune:
-        # rotation/ 下那两份 JSON 由云函数定时写入，不在 site/ 里，--prune 会把它们当多余文件删掉。
-        # 重发库里已持久化的有效快照，不重抓上游；两项独立执行，避免一项失败连带跳过另一项。
         import sync
         errs = []
         for action in ("sync_rotation", "sync_xur"):

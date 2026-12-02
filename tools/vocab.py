@@ -54,8 +54,6 @@ def variants():
     for name, meta in table.items():
         if not meta.get('icon'):
             die('%s 还没有图标，跑一次 tools/mods.py --icons' % name)
-        # 文件名即内容的 md5 前 10 位，每次转换都复核——图标目录设了一年的浏览器
-        # 缓存，原地覆盖会让读者看一年的旧图（与 markup.Icons 同一条规矩）。
         path = os.path.join(shell.SITE, 'armor-mods', 'icons', meta['icon'])
         if not os.path.exists(path):
             die('%s 的图标不在：armor-mods/icons/%s' % (name, meta['icon']))
@@ -66,13 +64,8 @@ def variants():
                 % (meta['icon'], want))
         out.append({'page': 'armor-mods', 'anchor': meta['anchor'], 'kind': meta['part'],
                     'name': name, 'icon': 'armor-mods/icons/%s' % meta['icon'],
-                    # 变体自己的主键：它是一枚具体的模组，不是复合行那一条的别名。
-                    # 表是 mods.py 从官方物品表蒸的，那一步没记主键；按名字回实体层
-                    # 现查，87 条逐条唯一命中。
                     'keys': [h for h in [variant_key(name)] if h],
                     'token': '', 'sub': meta['row'], 'pos': '', 'desc': '',
-                    # 落地过滤用复合行的名字：变体名在那一页一次都不出现，
-                    # 拿它去过滤会滤成空页，看着像跳错了。
                     'q': meta['row']})
     return out
 
@@ -122,12 +115,8 @@ def build():
     for page in sources():
         got = pagedex.must_read(page)
         SEARCHABLE[page] = got['searchable']
-        # **位置与渲染从索引取，事实从实体层取。**锚点、页内筛选词、图、渲染后的
-        # 说明都是渲染器才知道的事，实体层里没有它们，也不该有。
         for row in got['entries']:
             if not row['name'] or row['of']:
-                # 子条目不进配装词表：异域那两页 PERK 列里的词条挂在行标题下，
-                # 是另一件东西。混进来，「异域武器：狂暴」会查到一枚词条。
                 continue
             e = dict(row, page=page, token=got['token'])
             if e.get('icon'):
@@ -136,8 +125,6 @@ def build():
             for h in row['keys']:
                 BY_KEY.setdefault(str(h), []).append(e)
     for e in variants():
-        # 变体在站内没有独立的一行，说明只有复合那一行有（「电弧虹吸」的机制就写
-        # 在「虹吸」那一行上）。sub 存的正是那一行的名字，照它借过来。
         e['desc'] = next((r['desc'] for r in idx.get(key_of(e['sub']), ())
                           if r['page'] == 'armor-mods'), '')
         idx.setdefault(key_of(e['name']), []).append(e)
@@ -146,8 +133,6 @@ def build():
     return idx
 
 
-# 主键 → 条目。一枚主键可能被几页收（同一把枪在购物清单与刷取清单各有一行），
-# 所以存成列表，由槽位限定的来源页挑出那一条。
 BY_KEY = {}
 
 
@@ -182,17 +167,11 @@ def by_key(key, slot, kind=None, name=''):
     return got[0] if got else None
 
 
-# 槽位 → 允许的来源页。查表按槽位限定范围，同名撞车因此撞不上：
-# 「全知之眼」既是异域护甲又是一把传说狙，源稿写在哪个键上就只查哪几页。
 SLOTS = {
     '超能': tuple(ELEM_PAGES), '星相': tuple(ELEM_PAGES), '碎片': tuple(ELEM_PAGES),
     '手雷': tuple(ELEM_PAGES), '近战': tuple(ELEM_PAGES),
-    # 职业技能只查这一页：三个职业的全部职业技能都在它上面，而分支页里也各自
-    # 列了一遍（凤凰俯冲在烈日页与这一页各有一条），限定到一页即不必猜。
     '职业技能': ('elements/class-abilities',),
     '异域武器': ('exotic-weapon',),
-    # 异域自己开得出来的词条（故我在的八条固有、英勇利刃的三枚核心与四枚催化）。
-    # 与武器行同页，靠分节分开，见 SLOT_KIND。
     '异域词条': ('exotic-weapon',),
     '传说武器': ('shopping-primary', 'shopping-special', 'shopping-heavy', 'shopping-other'),
     'Perk': ('weapon-perks',),
@@ -200,22 +179,14 @@ SLOTS = {
     '套装': ('armor-sets',),
     '护甲模组': ('armor-mods',),
     '神器': ('artifact-mods',),
-    # 职业只取三个职业页的分节图标，那是站内唯一一处三个职业的图。
     '职业': ('elements/class-abilities',),
-    # 元素查的是六个分支页上「那个职业」的分节图——一枚图同时编码职业与元素
-    # （虚空页的猎人那枚就是猎人形 + 虚空色），站内没有单画一套分支图。
-    # 查的名字因此是职业名，显示的名字由调用方用 label 换成分支名。
     '元素': tuple(ELEM_PAGES),
 }
 
 
-# 槽位只认这一种分节。异域那一页上武器行与它的词条同页，页面限定分不开，靠这一位
-# 分；反过来，钉了分节的那几种不进别的槽位——「异域武器：光能聚集」因此查不到。
 SLOT_KIND = {'异域词条': '异域词条'}
 
 
-# 分节标题里那个消歧括注的起头。**只有这一处定义**：它随 vocab.js 发到填表页，
-# form.js 的 bare() 读的是同一个值，不再各写一份。
 KIND_TAIL = ' （'
 
 
@@ -224,8 +195,6 @@ def bare_kind(kind):
     return kind.split(KIND_TAIL)[0].strip()
 
 
-# 主键跟在名字后面，用 # 分开（migrate.MARK 同一个字符）。**主键是唯一真相**：
-# 查表只按它，名字留作显示与人读 diff。名字里不出现 #。
 MARK = '#'
 
 
@@ -288,8 +257,6 @@ def find(idx, name, slot, kind=None, prefer=''):
         return got, None
     hits = [h for h in idx.get(key_of(name), []) if in_slot(h, slot)]
     if kind is not None:
-        # 分节标题带括注时按括注前那一截比（神器模组页写「废墟石板 （异端）」），
-        # 括注是来源赛季，不是这件神器的名字。
         hits = [h for h in hits if bare_kind(h['kind']) == kind]
     if not hits:
         where = '、'.join(SLOTS[slot])
@@ -311,16 +278,12 @@ def find(idx, name, slot, kind=None, prefer=''):
     return hits[0], None
 
 
-# 源稿写的名字与库里的对不上：站内改了名字，源稿跟着改一次即可。攒着一次报完，
-# 不中止——主键那一位已经把它落到了正确的一条上。
 NAME_DRIFT = []
 
 
 ITEM = (re.compile(r'<tr(?![^>]*class="lane")[^>]*>(.*?)</tr>', re.S),
         re.compile(r'<article class="mod"[^>]*>(.*?)</article>', re.S),
         re.compile(r'<article class="set"[^>]*>(.*?)</article>', re.S),
-        # 按记录排版的那几页：一条记录一个 article.rec（tools/render.py），
-        # 职业物品的之灵行同样是 article.sp-row.rec。
         re.compile(r'<article class="[^"]*\brec\b[^"]*"[^>]*>(.*?)</article>', re.S))
 
 
@@ -336,7 +299,6 @@ def check_landing(idx):
         if not searchable(page):
             continue
         html_path = os.path.join(shell.SITE, *page.split('/'), 'index.html')
-        # 首屏之后另存的记录要一并算上（shell.read_page）
         html = shell.read_page(html_path)
         rp = recpack.detect_pack(html)
         if rp:
@@ -347,7 +309,6 @@ def check_landing(idx):
                 for it in items
             )
             continue
-        # 条目之间用 \x00 隔开：过滤词里没有它，跨两条的命中不会凑出来。
         texts[page] = '\x00'.join(text_of(m, collapse=True)
                                    for pat in ITEM for m in pat.findall(html))
     bad, n, lands = [], 0, {}

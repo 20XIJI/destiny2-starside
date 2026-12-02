@@ -56,8 +56,6 @@ class Origins:
             self.flat[rid] = facts.site_text(table, row)
             self.recs[rid] = hashlib.sha1(facts.canon(self.flat[rid]).encode()).hexdigest()
         flat = self.flat[rid]
-        # 生成器标出来的只能是站内写的文字：标到 manifest 字段上，线上改完 sync.py
-        # 写不回去，而页面上看不出哪一处是这样。
         if path not in flat and not facts.NEW_LEAF.match(path):
             markup.die('%s 的 %s 不是站内写的文字，编辑台改不了它（%s）' % (rid, path, label))
         k = (rid, path)

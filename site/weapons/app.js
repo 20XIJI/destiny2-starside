@@ -1,12 +1,3 @@
-/* 装备库（武器与异域护甲）。数据三份，由 tools/build-weapons.py 从实体层生成，字段表写在
-   .agents/rules/weapons.md：
-     index.json.gz / index.js  window.WPN        首屏：卡片墙、筛选、结果栏
-     pool.json.gz  / pool.js   window.WPN_POOL   词条池、属性曲线、大师杰作与模组
-     text.json.gz  / text.js   window.WPN_TEXT   描述、说明、站内实测、作者评语
-   现代浏览器优先走 .json.gz + DecompressionStream + Cache API，旧浏览器降级 .js。
-   pool 在 load 之后预取，text 不预取；查询或详情先用到哪一份就立刻取哪一份。
-   范围开关、查询条与首屏骨架写在页壳里（build-weapons.py 的 scope_row()、toolbar() 与
-   skeleton()），这里接上事件、换成真内容。 */
 (function () {
   'use strict';
 
@@ -20,22 +11,17 @@
     return;
   }
 
-  /* ── 字段下标：与 build-weapons.py 的行一一对应 ───────────────────── */
   var W_H = 0, W_NAME = 1, W_SUB = 2, W_EL = 3, W_AMMO = 4, W_SLOT = 5, W_BR = 6, W_SSN = 7,
       W_TIER = 8, W_FLAG = 9, W_ICON = 10, W_WM = 11, W_FR = 12, W_SRC = 13, W_GRADE = 14,
       W_REP = 15, W_FAM = 16;
-  /* 套装行 t[i]：hash（set:…）、名字、英文名、来源、类型、赛季、标签、效果。
-     来源写活动名（发射基地），类型写活动种类（熔炉竞技场行动），56 套各写其一。 */
   var T_H = 0, T_NAME = 1, T_EN = 2, T_SRC = 3, T_KIND = 4, T_SSN = 5, T_TAG = 6, T_FX = 7;
   var A_H = 0, A_NAME = 1, A_PART = 2, A_CLS = 3, A_SSN = 4, A_ICON = 5, A_WM = 6, A_PERKS = 7,
       A_ROLE = 8, A_SRC = 9, A_REP = 10, A_FAM = 11;
   var F_ADEPT = 1, F_HOLO = 2, F_CRAFT = 4, F_TIER = 8, F_MW = 16, F_ENH = 32, F_REISSUE = 64;
   var P_HASH = 0, P_NAME = 1, P_ICON = 2, P_TYPE = 3, P_ST = 4, P_CD = 5;
   var R_STAT = 0, R_TRAIT = 1, R_ORIGIN = 2, R_INTRINSIC = 3;
-  /* 框架行上页面的那几项，下标与 build-weapons.FRAME_FIELDS 同序 */
   var FR_TIER = 0, FR_ADD = 1, FR_BOSS = 2, FR_RANGE = 3, FR_RPM = 4, FR_RELOAD = 5, FR_MDPS = 6, FR_BDPS = 7,
     FR_MBRICK = 8, FR_BBRICK = 9, FR_CRIT = 10;
-  /* 神器模组表 pool.am 的一行：名字、图标、[[神器下标, 档位]…]、通用。神器表 pool.an 是 [名字, 锚点]。 */
   var AM_NAME = 0, AM_ICON = 1, AM_IN = 2, AM_ALL = 3;
   var TIER_ZH = ['', '一级', '二级', '三级'];
   var TIER_STEP = { F: 1, E: 2, D: 3, C: 5, B: 6, A: 7, S: 8 };
@@ -46,22 +32,18 @@
     (TYPE_FACETS[entry[2]] || (TYPE_FACETS[entry[2]] = [])).push(entry);
   });
   var ICONS = '../assets/icons/';
-  /* 首屏的卡片：1440×900 下卡片墙一屏 5 列 5 行多一点，取 6 行。这些图不懒载，前 10 张再提优先级。 */
   var N_EAGER = 30, N_HIGH = 10;
-  /* 卡片墙与列表一批铺多少：两千张一次铺完首屏要等好几秒，滚到底再添一批。 */
   var BATCH = 120;
   /* 细分只列多于 10 把的值，选中的一直在。与 destiny.report 同一条。护甲套装总共 56 套，
      没有哪个来源多于 10 套，全部列出。 */
   var REFINE_MIN = 10;
   var RAIL_MIN = 140, RAIL_MAX = 280;
 
-  /* ── 小工具 ────────────────────────────────────────────────────────── */
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-  /* ── 图标包：共享 boot_script 拉取的 SSIP 二进制包，按需懒建 Blob URL ── */
   var WP = window.WPN_PACKS;
   var PACK_MAP = Object.create(null);
   var BLOB_URL = Object.create(null);
@@ -102,7 +84,6 @@
     if (group === 'boot') { return ['wpn-boot']; }
     if (group === 'pool') { return ['wpn-pool-0', 'wpn-pool-1']; }
     if (group === 'wpn') {
-      /* wpn-boot 仍在途时先等它落地，避免冷屏超 220ms 时误拉 2.63 MB wpn-rest-* 堵死首屏连接。 */
       if (WP && WP.ver && WP.ver['wpn-boot'] && !WP.loaded['wpn-boot'] && !WP.failed['wpn-boot']) {
         return ['wpn-boot'];
       }
@@ -224,7 +205,6 @@
     }
   }
 
-  /* 整路径的图（护甲套装那几枚在 armor-sets/icons/ 下，序号命名）。 */
   function pathImg(path, eager) {
     if (!path) { return ''; }
     return renderPackImg(normPackKey(path), path, '', '', eager, 'sets');
@@ -471,7 +451,6 @@
     }
   }
 
-  /* ── 载入：pool / text (.json.gz + Cache API，旧浏览器降级 .js) 与 pvp.js ── */
   var HERE = (document.currentScript && document.currentScript.src) || location.href;
   var loads = {};
   var WPN_CACHE = 'starside-wpn-v1';
@@ -693,7 +672,6 @@
     T = window.WPN_TEXT;
     hayCache = {};
   }
-  // 将主脚本宿主依赖注入 pvp.js 并缓存导出句柄。
   function pvpReady() {
     if (PVP || !window.WPN_PVP) { return; }
     PVP = window.WPN_PVP({
@@ -721,8 +699,6 @@
 
   var PLUG_BY_NAME = Object.create(null);
   var perkFxWait = null;
-  /* ── 属性：与 tools/facts.py 的 shown() 同一套，四条缺一不可 ─────────
-     不加默认插件；先按上限截断再插值；两端截断不外推；银行家舍入。 */
   function bankers(x) {
     var f = Math.floor(x), r = x - f;
     if (r > 0.5) { return f + 1; }
@@ -739,7 +715,6 @@
     var x0 = curve[i], y0 = curve[i + 1], x1 = curve[i + 2], y1 = curve[i + 3];
     return bankers(y0 + (v - x0) * (y1 - y0) / (x1 - x0));
   }
-  /* row 是属性组的一行：[属性下标, 上限, 曲线, 纯数值]。 */
   function shown(v, row) {
     return interp(Math.min(v, row[1]), row[2]);
   }
@@ -1462,9 +1437,7 @@
     return '<svg viewBox="0 0 2 1" aria-hidden="true"><path d="M0,1 A1,1 0 0,1 2,1 Z" fill="rgba(255,255,255,.08)"/>' + shape + '</svg>';
   }
 
-  /* ── 行与分组 ──────────────────────────────────────────────────────── */
   var WR = D.w, AR = D.a, SR = D.t || [];
-  /* 护甲套装一套一行，没有版本也没有同族，所以每一行都是自己的代表行。 */
   function rowsOf(scope) { return scope === 'armor' ? AR : scope === 'sets' ? SR : WR; }
   function isRep(scope, i) {
     return scope === 'sets' ? true : (scope === 'armor' ? AR[i][A_REP] : WR[i][W_REP]) === i;
@@ -1501,7 +1474,6 @@
     return (scope === 'armor' ? P.aen : P.en)[i] || '';
   }
 
-  /* 叠层图标：底图、水印、阶级角标，可锻造画矢量徽章，暖金框由样式表画。 */
   var CRAFT_SVG = '<span class="craft" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M0 0H7V1.4L5.8 2.4V4.5L4.2 6.8H0ZM16 0H9V1.4L10.2 2.4V4.5L11.8 6.8H16ZM0 16H7V14.6L5.8 13.6V11.5L4.2 9.2H0ZM16 16H9V14.6L10.2 13.6V11.5L11.8 9.2H16Z"/></svg></span>';
   function gun(r, size, eager) {
     var layers = imgTag(r[W_ICON], '', '', eager, 'wpn');
@@ -1516,13 +1488,10 @@
     return '<span class="gun' + (size ? ' ' + size : '') + '">' + layers + '</span>';
   }
 
-  /* ── 词条池的读法 ──────────────────────────────────────────────────── */
   function poolRow(i) { return P.w[i]; }
   function cellsOf(col) { return P.L[col[2]]; }
   function shownPlug(cell) { return cell[1] >= 0 ? cell[1] : cell[0]; }
   function plugName(p) { return P.p[p][P_NAME]; }
-  /* 固有开成一栏的那把（故我在的 8 枚异域内在随机开一枚）：返回那一栏，否则 null。
-     有这一栏就说明这把枪没有单一固有，「异域特性」那一块与事实 chip 都不能只写一枚。 */
   function intrinsicCol(i) {
     if (!P) { return null; }
     var cols = poolRow(i)[2];
@@ -1537,10 +1506,6 @@
   function optsOf(i) { var k = poolRow(i)[6]; return k >= 0 ? P.M[k] : []; }
   function modsOf(i) { var k = poolRow(i)[7]; return k >= 0 ? P.D[k] : []; }
 
-  /* ── 查询：DIM 的语法，关键字英文、值写中文 ──────────────────────── */
-  /* 查询要哪几份后到的数据：{pool, text}，NEED 是缺了就算不出（先显示骨架，到了再算），
-     MORE 是有什么先搜什么、到了重搜。裸词搜的串里有词条名与英文名（pool）和描述（text），
-     见 hay()；按 is: 算的裸词不搜那一串。name: 的英文名在 pool，perk: 还查说明。 */
   var NEED = 2, MORE = 1;
   function wants(scope, node, out) {
     out = out || { pool: 0, text: 0 };
@@ -1652,14 +1617,10 @@
     return fold(role).indexOf(q) !== -1 || anyPyMatch(String(role).split(/\s+/), v);
   }
 
-  /* is: 的值 → 判定。武器与护甲各一张，值取自数据，标志是固定的几个。表不带原型：
-     查询里写出 is:constructor、is:toString 时，普通对象会取到 Object 原型上的函数，
-     调用结果为真，整库都算命中。 */
   var pins = recall('wpn.pins') || [];
   function isTable(scope) {
     var t = Object.create(null);
     if (scope === 'sets') {
-      // 套装按来源筛：来源写活动名、类型写活动种类，两列都收进 is:。
       SR.forEach(function (row) {
         [row[T_SRC], row[T_KIND]].forEach(function (v) {
           if (v) { t[v] = function (i) { return SR[i][T_SRC] === v || SR[i][T_KIND] === v; }; }
@@ -1714,8 +1675,6 @@
     return t;
   }
   var IS = { wpn: isTable('wpn'), armor: isTable('armor'), sets: isTable('sets') };
-  /* is: 的英文写法：枪型、部位、元素、弹药等由 build-weapons.py 给（V.isen），标志的
-     英文名在这里。键是 enFold() 之后的样子。 */
   var FLAG_EN = { craftable: '可锻造', enhanceable: '可强化', tiered: '可升阶', adept: '专家', holofoil: '全息', reissue: '复刻' };
   function enTable(scope) {
     var t = Object.create(null);
@@ -1726,10 +1685,7 @@
     return t;
   }
   var ISEN = { wpn: enTable('wpn'), armor: enTable('armor'), sets: enTable('sets') };
-  /* 英文不计大小写、空格与连字符：is:HandCannon、is:hand-cannon、is:"Hand Cannon" 都是手炮。
-     与 build-weapons.en_fold() 同一条。 */
   function enFold(s) { return String(s).toLowerCase().replace(/[\s-]+/g, ''); }
-  /* is: 的值 → 表里那个键：中文照写，英文按 enFold() 比；认不出回空串。 */
   function isKey(scope, v) { return IS[scope][v] ? v : ISEN[scope][enFold(v)] || ''; }
   function isIn(scope, v, i) {
     var k = isKey(scope, v);
@@ -1741,9 +1697,7 @@
     }
     return false;
   }
-  /* 没加引号的裸词恰好是一个 is: 的值时，返回那个判定；加了引号照字面搜。 */
   function bareIs(scope, v, quoted) { return quoted ? null : IS[scope][isKey(scope, v)] || null; }
-  /* 写到一半的 is: 值能补全成哪几个：中文按包含，英文按比较键包含，中文键额外走拼音。 */
   function isMatches(scope, v) {
     var f = fold(v), ef = enFold(v), got = [];
     Object.keys(IS[scope]).forEach(function (k) {
@@ -1757,8 +1711,6 @@
     return got;
   }
 
-  /* 裸词搜的那一串：名字、英文名、类型、框架、词条名、描述。有什么数据就先搜什么，
-     词条池与说明到了之后缓存作废、重搜一遍。 */
   var hayCache = {};
   var pyCache = Object.create(null), pyCacheKeys = 0;
   function pyMatch(text, q) {
@@ -1831,8 +1783,6 @@
     }
     return (hayCache[key] = fold(parts.join(' ')));
   }
-  /* 词条名与说明折叠后的整串，与 hay 共用一份缓存、同时作废。`perk:` 每敲一个字就对
-     全部武器求值一次，不缓存时每次重新拼接、折叠，耗时 10 ms 以上。 */
   function cached(key, make) {
     return hayCache[key] != null ? hayCache[key] : (hayCache[key] = make());
   }
@@ -1883,8 +1833,6 @@
       case 'and': for (var a = 0; a < node.xs.length; a++) { if (!test(scope, node.xs[a], i)) { return false; } } return true;
       case 'or': for (var o = 0; o < node.xs.length; o++) { if (test(scope, node.xs[o], i)) { return true; } } return false;
       case 'not': return !test(scope, node.x, i);
-      /* 裸词写全了一个 is: 的值（虚空、手炮、主手、专家）就按 is: 算：按字面搜，「虚空」
-         会把名字、词条名与描述里带这两个字的非虚空武器也搜进来。 */
       case 'w': {
         var hit = bareIs(scope, node.v, node.tok.q);
         if (hit) { return hit(i); }
@@ -2025,7 +1973,6 @@
     return reps.filter(function (i) { return test(scope, node, i); });
   }
 
-  /* ── 状态与地址栏 ──────────────────────────────────────────────────── */
   var S = {
     scope: 'wpn', q: '', view: recall('wpn.view') || 'grid', sel: null,
     rail: recall('wpn.rail') || 240, railOff: !!recall('wpn.railOff'), rolls: recall('wpn.rolls') || {},
@@ -2064,14 +2011,12 @@
     if (push) { history.pushState(null, '', url); } else { history.replaceState(null, '', url); }
   }
 
-  /* ── 配置：选中的词条、大师杰作、T 级、模组、催化剂 ──────────────── */
   function defaultRoll(i, bare) {
     var pr = poolRow(i), cols = pr[2], sel = {};
     for (var c = 0; c < cols.length; c++) {
       var cells = cellsOf(cols[c]);
       if (cells.length === 1) { sel[c] = shownPlug(cells[0]); }
     }
-    // Aegis 推荐的大师杰作可以有几枚（「填装\\操控性」），缺省装上第一枚。
     var opts = optsOf(i), rec = (pr[5] || []).filter(function (r) {
       return opts.some(function (o) { return o[0] === r; });
     });
@@ -2198,7 +2143,6 @@
     return frameOf(WR[i])[3] || null;
   }
 
-  /* 一个配置的全部属性。swap 是悬停预览：{栏: 插件}，栏写 -1 表示去掉那一栏。 */
   function compute(i, roll, swap, stepMap) {
     var savedStep = S.perkStep;
     if (stepMap) { S.perkStep = stepMap; }
@@ -2497,17 +2441,13 @@
     };
   }
 
-  /* ── 外壳：顶栏里的范围开关、查询框、计数与视图 ─────────────────── */
   var input = bar.querySelector('.wpn-input');
   var acBox = bar.querySelector('.wpn-suggest');
   var acList = acBox.querySelector('.wpn-suggest-list');
   var acHint = acBox.querySelector('.hint');
   var countBox = bar.querySelector('.wpn-count');
   var syntaxBox = bar.querySelector('.wpn-syntax');
-  /* 词条池没到时卡片墙拿页壳里那块骨架占位，与首屏同一份。 */
   var SKELETON = root.querySelector('.wpn-grid.skel').outerHTML;
-  /* 快速检索、条件条、卡片墙。条件条常驻、高度固定：左边是已选条件，没有条件时是提示，右边是
-     细分。条件与细分只换内容，不出现也不消失，卡片墙因此不会被顶下去。 */
   root.innerHTML = '<div class="wpn-presets"></div>' +
     '<div class="wpn-conds" data-n="0"><div class="cs-left"><p class="cs-hint"></p><div class="cs-pills"></div></div>' +
     '<div class="cs-right"></div></div><div class="wpn-body"></div>';
@@ -2546,8 +2486,6 @@
   new ResizeObserver(measureTop).observe(head);
   new ResizeObserver(measureTop).observe(bar);
 
-  /* ── 渲染：顶栏 ────────────────────────────────────────────────────── */
-  /* pending：查询在等哪一份数据才算得出（'pool'、'text'），不等是空串。 */
   var tokens = [], tree = null, results = [], pending = '';
   function acGlyph(key, cls) {
     return '<span class="ac-ic' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + glyph(key) + '</span>';
@@ -2609,8 +2547,6 @@
     if (S.syntax) { renderSyntax(); }
   }
 
-  /* ── 渲染：快速检索与条件条 ────────────────────────────────────────── */
-  /* 一个 token 当作哪一条关键字：按 is: 算的裸词也写成 is:值，快速检索的开关认得它。 */
   function tokKey(t) {
     if (t.t === 'kw') { return t.k === 'is' && isKey(S.scope, t.v) ? 'is:' + isKey(S.scope, t.v) : t.k + ':' + (t.q ? '"' + t.v + '"' : t.v); }
     return t.t === 'w' && bareIs(S.scope, t.v, t.q) ? 'is:' + isKey(S.scope, t.v) : '';
@@ -2619,9 +2555,6 @@
     return tokens.some(function (t) { return !t.neg && tokKey(t) === tok; });
   }
 
-  /* 互斥组：点第二个值是换掉第一个；枪型细分与总类也在同组，避免留下多余的总类条件。
-     威能既是槽位又是弹药，两组各列一次。组名以 k: 开头的是同一个关键字（一件装备只有一个框架、
-     一个来源）。 */
   function isToks(names) { return names.map(function (n) { return 'is:' + n; }); }
   function namesOf(table, at) {
     return Object.keys(table).map(function (k) { return at == null ? table[k] : table[k][at]; });
@@ -2638,7 +2571,6 @@
     var list = GROUPS[S.scope][g];
     return list ? has(list, tokKey(t)) : false;
   }
-  /* 从查询里去掉这几个 token，连带去掉因此悬空的 or／and 与空括号。位置取自 tokenize()。 */
   function cutQuery(q, toks) {
     toks.slice().sort(function (x, y) { return y.a - x.a; }).forEach(function (t) {
       q = q.slice(0, t.a) + q.slice(t.b);
@@ -2653,7 +2585,6 @@
     } while (q !== prev);
     return q;
   }
-  /* 点一个条件之后的查询串：已在查询里就去掉；不在就先去掉同组的别的值与对它自己的排除，再加上。 */
   function toggled(q, tok, group) {
     var all = tokenize(q), toks = all.filter(function (t) { return !t.neg; });
     var same = toks.filter(function (t) { return tokKey(t) === tok; });
@@ -2662,7 +2593,6 @@
     var rest = cutQuery(q, out);
     return (rest ? rest + ' ' : '') + tok;
   }
-  /* 去掉某一组的条件之后命中哪些：同组兄弟值的数按「换成它」算，与点下去之后的结果一致。 */
   function resultsWithout(g) {
     var drop = tokens.filter(function (t) { return inGroup(g, t); });
     if (!drop.length) { return results; }
@@ -2674,8 +2604,6 @@
     return n;
   }
 
-  /* 快速检索：一行图标，一组一段，槽位（文字）｜枪型｜元素｜勇士克制；护甲范围只有职业，套装范围没有。
-     换范围时建一次，之后只改 aria-pressed，选中的菱形才连得上动画。 */
   var quickFor = null;
   function quickGroups() {
     if (S.scope === 'armor') {
@@ -2723,7 +2651,6 @@
     });
   }
 
-  /* 条件条左边：已选条件的药丸。点 × 去掉那一段，查询框里的原文同步删。 */
   var HINT = {
     wpn: '未设筛选条件 · 点击上方图标，或输入如 <code>is:手炮</code>',
     armor: '未设筛选条件 · 点击上方职业，或输入如 <code>is:泰坦</code>',
@@ -2737,8 +2664,6 @@
       '<button type="button" data-act="unpill" data-a="' + t.a + '" data-b="' + t.b + '" aria-label="去掉这一条">×</button></span>';
   }
 
-  /* 条件条右边：细分。弹药、可锻造与可升阶只画图标或名字，数量放进悬停提示；框架与来源各折进
-     一个下拉。同组的值按「去掉这一组之后」算，选中的留在原位。 */
   var FLAG_FACETS = ['is:可锻造', 'is:可升阶'];
   function ammoOf(tok) {
     for (var a in V.am) { if ('is:' + V.am[a][0] === tok) { return a; } }
@@ -2752,9 +2677,6 @@
       (solo ? ' title="' + esc(name + ' · ' + n) + '"' : '') + (!on && n === 0 ? ' disabled' : '') + '>' +
       face + (solo ? '' : '<span class="n">' + n + '</span>') + '</button>';
   }
-  /* source: 与 frame: 的值写不进空格、引号与括号（它们是查询语法），来源名里有（“飞狼再临”任务、
-     3v3 多人竞技、永恒沙漠（史诗））。token 里去掉这几个字符，比对时 stripQueryDelimiters() 也去掉，标签仍写原名。
-     来源名有的写成整句，句末的句号只在标签里去掉。 */
   var TOKEN_DROP = /[\s“”"()（）]/g;
   function valuesOf(key, i) {
     if (key === 'frame') { return [frameOf(WR[i])[0]]; }
@@ -2820,12 +2742,10 @@
     return html + '<span class="wpn-refine cs-drops">' + (S.scope === 'wpn' ? dropHtml('框架', 'frame', 3) : '') +
       dropHtml('来源', 'source', 2) + '</span>';
   }
-  /* 条件条：数据没到时左边挂一行载入提示，右边留着上一次的内容；详情里右边不画。 */
   var prevPills = null;
   function renderConds() {
     var keys = keysOf(S.scope);
     var pills = tokens.filter(function (t) { return (t.t === 'kw' || t.t === 'w') && !isIncompleteTok(t, keys); }), seen = {};
-    /* 只有点按钮加进来的药丸才淡入：敲字时每个字都会换一枚新药丸，第一次渲染也不动。 */
     var animate = prevPills != null && document.activeElement !== input;
     pillBox.innerHTML = pills.map(function (t) {
       var k = pillKey(t);
@@ -2849,7 +2769,6 @@
     }
   }
 
-  /* ── 语法卡片：三列。组合｜关键字｜is: 的值，点一条填进查询框 ──────────── */
   var SYNTAX_OPS = [
     ['且', '空格', '两条都要满足', 'is:手炮 is:烈日'],
     ['或', 'or', '满足其中一条', 'is:手炮 or is:霰弹枪'],
@@ -2874,7 +2793,6 @@
     ['origintrait:失时弹匣', '起源特性'],
     ['stat:射程:>=60', '属性数值，比较写法同赛季']
   ];
-  /* is: 的值按范围列：[标签, 互斥组, [[值, 图标]…]]。标志不成组。 */
   function syntaxVals() {
     function plain(names) { return names.map(function (n) { return [n]; }); }
     if (S.scope === 'armor') {
@@ -2930,13 +2848,10 @@
     });
   }
 
-  /* ── 渲染：卡片墙与列表 ────────────────────────────────────────────── */
   function card(i, k) {
     var eager = k < N_HIGH ? 2 : k < N_EAGER ? 1 : 0;
     if (S.scope === 'sets') {
       var t = SR[i];
-      // 两条效果各占一行：图、件数、效果名。**不把图摆成左边那一块**——一套的
-      // 主角是两条效果，摞在名字左边会让人读成「一件装备的两枚图标」。
       return '<li><a class="wpn-card set-card" href="' + link('sets', i) + '" data-act="open" data-i="' + i + '">' +
         '<div><p class="nm">' + esc(t[T_NAME]) + '</p>' +
         '<div class="wpn-meta">' +
@@ -2972,9 +2887,6 @@
       (r[W_BR] ? imgTag(V.br[r[W_BR]][1], 'br', V.br[r[W_BR]][0], true) : '') +
       '<span class="ssn">S' + r[W_SSN] + '</span></div>';
   }
-  /* 卡片上的评价只有一行，前面一枚菱形认作者（样式表按 au-a、au-l 上色），不写「AEGIS」「小棒猪」
-     的字；档位分三档提亮：Aegis 的 S、A 与小棒猪的 T0、T0.5 最亮，B、C 与 T1、T1.5 次之，
-     其余同色。完整的评价放在卡片的悬停提示里。 */
   function gradeStep(tok) {
     var m = /^T(\d(?:\.\d)?)$/.exec(tok);
     if (m) { return +m[1] <= 0.5 ? 1 : +m[1] <= 1.5 ? 2 : 3; }
@@ -3039,8 +2951,6 @@
     box.appendChild(ol);
     var at = 0;
     function more() {
-      /* 头一批只铺首屏那一屏（N_EAGER 张），画完后观察者报哨兵进入，再补到 BATCH 的
-         整数倍：120 张一起铺时，HTML 解析、排版与绘制都在开屏同一个长任务里。 */
       var end = Math.min(list.length, at ? (Math.floor(at / BATCH) + 1) * BATCH : N_EAGER), html = '';
       for (var k = at; k < end; k++) { html += render(list[k], k); }
       ol.insertAdjacentHTML('beforeend', html);
@@ -3088,13 +2998,11 @@
       return;
     }
     batches(results, card, body, 'wpn-grid');
-    /* 结果换了一批，卡片墙淡入一下（只动不透明度，不动版面）；结果没变的重画不动。 */
     var wall = body.querySelector('.wpn-grid');
     if (wall && wallList && !sameList(wallList, results)) { wall.classList.add('swap'); }
     wallList = results;
   }
 
-  /* ── 渲染：结果栏 ──────────────────────────────────────────────────── */
   function railRow(scope, i, current) {
     var rows = rowsOf(scope), r = rows[i];
     if (scope === 'sets') {
@@ -3128,8 +3036,6 @@
       '<div class="rail-head"><b>结果</b>' + results.length + '<span class="op-sep"></span>' +
       '<button type="button" class="op" data-act="close">返回</button></div><ol class="rail-list rail-hits"></ol></nav>';
   }
-  /* 结果栏整个重画：点一行、钉选、前进后退都会走到这里。结果没变就留住栏里的滚动
-     位置，先把上次已经画出来的行数画够，否则 scrollTop 落在还没画的地方会被截回去。 */
   var railList = null;
   function sameList(a, b) {
     if (!a || a.length !== b.length) { return false; }
@@ -3167,9 +3073,6 @@
     renderDetail();
   }
 
-  /* ── 渲染：详情 ────────────────────────────────────────────────────── */
-  /* 选中的词条按栏序从圆心到圆心以平滑 S 曲线串联，端点按各自推荐色平滑过渡，光点沿线穿梭。
-     一个 svg 铺满词条矩阵，线画在图标下面，矩阵宽度变化时重画。 */
   var linkObs = null;
   var STILL = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function perkLinks() {
@@ -3182,7 +3085,6 @@
     function draw() {
       var old = m.querySelector('.links');
       if (old) { old.remove(); }
-      /* 每一列都只有一行词条（固定词条异域）时不画连线，避免水平线横穿中文词条名。 */
       var multiRow = [].some.call(m.querySelectorAll('.col'), function (col) {
         return col.querySelectorAll('.plug').length > 1;
       });
@@ -3283,13 +3185,6 @@
     restoreDetailFocus(box, f);
   }
 
-  /* 用过这一件的配装。**按主键收**：配装源稿的槽位值写成「名字#主键」，同名不同物
-     按名字收会把两把枪的配装混成一堆。一套一行，点进去是那一页。 */
-  /* 用过它的配装：**摆的就是配装推荐页那张卡**，整段 HTML 由 build-weapons.py 从
-     那一页的产出现取，样式跟着内联进页壳。强度光环、审核意见、合集的马赛克与
-     「3 套」角标因此原样都在，这一页一条都不必重画。赞数那一枚在这里是死的：
-     它由配装页自己的脚本填，这一页不引那份。 */
-  /* 一套的来源：来源那一列写活动名，类型那一列写活动种类，56 套各写其一。 */
   function setSrc(t) { return t[T_SRC] || t[T_KIND] || ''; }
 
   function usedByHtml(hash) {
@@ -3334,7 +3229,6 @@
       '</b>' + toggleBtn + '</h3>' + listHtml + '</section>';
   }
 
-  /* 作者在页面上的写法。数据里的键是 Aegis 与 LGpig。 */
   var AUTHOR = { Aegis: 'AEGIS', LGpig: '小棒猪' };
   var AUTHOR_NOTE = {
     Aegis: '顶级速通大神，理解偏速通',
@@ -3385,7 +3279,6 @@
   }
   function tierText(i, roll, mw) {
     if (!roll.mw) { return 'T' + roll.t + ' 加成在装上大师杰作之后生效'; }
-    /* 选中的那一项排第一，其余按属性面板的顺序。 */
     var pr = poolRow(i), group = P.g[pr[0]], names = [];
     for (var g = 0; g < group.length; g++) {
       var s = group[g][0];
@@ -3474,8 +3367,6 @@
     return '<article class="wpn-one' + (anim ? ' swap' : '') + '" data-el="' + r[W_EL] + '">' + parts.join('') + '</article>';
   }
   function exoticBlock(x, direct) {
-    /* c[2] 是选项组号：一个插槽只插得下一枚，同组的框起来并标出几选一，
-       否则英勇利刃那四枚催化剂并排列着，读成四条都生效。 */
     var chips = x[0], loose = '', rows = [], i = 0;
     while (i < chips.length) {
       var g = chips[i][2];
@@ -3487,14 +3378,11 @@
       rows.push(box + '</span>');
       i = j;
     }
-    /* 一组一行：与固定那几枚挤在同一行时，读者分不清方框收到哪一枚为止 */
     if (loose) { rows.unshift(loose); }
     return '<section class="site"><h3 class="sub-label">站内详情</h3>' +
       rows.map(function (r) { return '<div class="xps">' + r + '</div>'; }).join('') +
       '<div class="prose">' + x[1] + '</div></section>';
   }
-  /* 类名不叫 xp：site.css 的 .xp 是资料页那一行的容器，带 margin-bottom，
-     两个页面共用外壳样式表，用同名会给每枚 chip 多加一截下外边距 */
   function chipHtml(c, direct) { return '<span class="wpn-xp">' + imgTag(c[1], '', '', true, direct ? 'direct' : 'pool') + esc(c[0]) + '</span>'; }
   function weaponSays(i) {
     if (!T || !T.au) { return null; }
@@ -3517,11 +3405,9 @@
   }
   function saysHtml(blocks) {
     return blocks.map(function (b) {
-      /* 末一位只有组合有：这条评级说的是哪一枚固有配哪一种框架，画在评语正上方。 */
       var roll = b[3] ? '<div class="xps">' + b[3].map(function (c) {
         return chipHtml(c);
       }).join('') + '</div>' : '';
-      /* 评级按维度一行一档：小棒猪给异域分「输出／清怪／高难」三档，拼成一行读不出配对 */
       var tier = b[1].map(function (t) {
         var m = /^(.+?)([（(][^）)]*[）)])$/.exec(t[1]);
         return '<b>' + (t[0] ? '<span class="dim">' + esc(t[0]) + '</span>' : '') + esc(m ? m[1] : t[1]) +
@@ -3546,7 +3432,6 @@
     if (r[W_BR]) { chip('is:' + V.br[r[W_BR]][0], imgTag(V.br[r[W_BR]][1], '', '', true), V.br[r[W_BR]][0]); }
     chip('is:' + typeName(r), typeGlyph(r), typeName(r));
     chip('is:' + V.am[r[W_AMMO]][0], '<span class="ammo-' + r[W_AMMO] + '">' + glyph(V.am[r[W_AMMO]][1]) + '</span>', V.am[r[W_AMMO]][0]);
-    /* 固有随机的那把没有单一框架，这一枚 chip 会把其中一枚说成固定的 */
     if (!intrinsicCol(i)) { chip('frame:' + fr[0], imgTag(fr[1], '', '', true), fr[0]); }
     chip('is:' + rarity(r), '', rarity(r));
     chip('season:' + r[W_SSN], '', 'S' + r[W_SSN]);
@@ -3555,8 +3440,6 @@
     if (r[W_FLAG] & F_TIER) { chip('is:可升阶', '', '可升阶'); }
     return out.join('');
   }
-  /* 武器框架页那一行：评级、两个分数与各项数值，外加这一类枪的弹药块拾取量。
-     配不上行的（146 把异域自带框架 + 30 把传说）整块不画。 */
   function frameStatsHtml(i) {
     if (!P) { return ''; }
     var r = WR[i], k = poolRow(i)[9], fr = k >= 0 ? P.fr2[k] : null;
@@ -3577,7 +3460,6 @@
       out += '<dl class="fr-list">' + brickRow(brick) + '</dl>' + brickNote(brick);
     }
     function row(k2, v) { return v == null || v === '' ? '' : '<dt>' + esc(k2) + '</dt><dd>' + esc(v) + '</dd>'; }
-    /* 「常规 强化」两个数，方括号里是装了回收利用之后的量 */
     function brickRow(b) {
       if (!b) { return ''; }
       function one(n, m) { return esc(n) + (m && m !== n ? '<i>[' + esc(m) + ']</i>' : ''); }
@@ -3586,8 +3468,6 @@
     function brickNote(b) {
       return b ? '<p class="fr-note">方括号内是装上<b>回收利用</b>之后的量</p>' : '';
     }
-    /* 这一块讲的是框架，不是这一把：同框架的枪在这里的数值一模一样，
-       差别在词条、属性与大师杰作上，那几样画在上面的「属性」与「词条」里 */
     return '<section><h3 class="sub-label">框架数值<a class="fr-more" href="../weapon-frames/index.html">全部 →</a></h3>' +
       '<p class="fr-note fr-top-note">以下为该框架的基准测试数据，不代表单把武器的词条表现</p>' + out + '</section>';
   }
@@ -3604,9 +3484,6 @@
       }).join('') + '</ol></section>';
   }
 
-  /* 这把枪用得上的神器模组。专属的按神器分行：同一枚挂在两件神器上就两行都列，
-     读者要知道带哪一件神器。通用的（任何武器都触发得了，「武器击杀」那一类）每把枪
-     都一样，放在末一行。 */
   function artifactSection(i) {
     var k = poolRow(i)[10], own = k >= 0 ? P.AM[k] : [], all = [];
     var byArt = P.an.map(function () { return []; });
@@ -3623,7 +3500,6 @@
     }
     return '<section><h3 class="sub-label">可用神器模组<b class="n">' + (own.length + all.length) + '</b></h3><dl class="amods">' + html + '</dl></section>';
   }
-  /* 点开是神器模组页上那件神器的一节。 */
   function amodChip(j, a) {
     var m = P.am[j];
     return '<a class="amod" href="../artifact-mods/index.html#' + P.an[a][1] + '" data-act="artmod" data-v="' + j + '">' +
@@ -3922,7 +3798,6 @@
       sideFx(i) + '</div></section>';
   }
 
-  /* ── 属性 DOM 持久化补间与词条反向联动 ──────────────────────────────── */
   var statShown = {}, statAnimToken = 0, statTweenRaf = 0;
   function reduceMotionPref() {
     return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -4130,7 +4005,6 @@
     }
     if (S.statsMode === 'pvp' && PVP) { PVP.kickPvpAnim(); }
   }
-  /* 悬停词条原地同步属性条预览，不销毁重建 DOM，丝绸补间顺滑触发。 */
   var hoverRaf = 0;
   function renderHover() {
     if (hoverRaf) cancelAnimationFrame(hoverRaf);
@@ -4154,13 +4028,9 @@
     });
   }
 
-  /* 护甲套装：一套两条效果（2 件与 4 件），实测与作者评语写在效果身上。
-     属性那一块不画——套装效果不改属性。 */
   function setDetail(i, anim) {
     var t = SR[i], fx = (T.st && T.st[i]) || [];
     var facts = [t[T_SRC], t[T_KIND], t[T_SSN]].filter(Boolean);
-    // 值里有空格就加引号（「开普勒 I」「3v3 多人竞技」）：不加的话分词器在空格处
-    // 切开，后半截「I」成了裸词，把开普勒 II 也搜进来。
     var qs = facts.map(function (v) {
       return (v === t[T_SSN] ? 'season:' : 'source:') + (/\s/.test(v) ? '"' + v + '"' : v);
     });
@@ -4207,7 +4077,6 @@
       versionsHtml('armor', i) + '</aside></article>';
   }
 
-  /* ── 浮层 ──────────────────────────────────────────────────────────── */
   function showTip(html, anchor, side, narrow) {
     if (!html || !anchor) { hideTip(); return; }
     tip.className = 'tip' + (narrow ? ' narrow' : '');
@@ -4369,7 +4238,6 @@
       (T && T.pd[p] ? '<p class="lab">游戏内说明</p><p class="db">' + esc(T.pd[p]).replace(/\n/g, '<br>') + '</p>' : '');
   }
 
-  /* ── 自动补全 ──────────────────────────────────────────────────────── */
   var ac = { items: [], at: -1, tok: null, px: -1, py: -1 };
   function currentToken() {
     var pos = input.selectionStart == null ? input.value.length : input.selectionStart;
@@ -4692,7 +4560,6 @@
     if (it.keep) { suggest(); } else { closeAc(); }
   }
 
-  /* ── 主流程 ────────────────────────────────────────────────────────── */
   function hasNot(node) {
     return !!node && (node.op === 'not' || (!!node.xs && node.xs.some(hasNot)));
   }
@@ -4799,7 +4666,6 @@
     if (wasBrowse) { window.scrollTo(0, 0); }
   }
 
-  /* ── 事件 ──────────────────────────────────────────────────────────── */
   input.addEventListener('beforeinput', function (e) {
     inputEdit = { value: input.value, a: input.selectionStart, b: input.selectionEnd, type: e.inputType || '' };
   });
@@ -4865,7 +4731,6 @@
     if (li) { acceptAc(+li.getAttribute('data-k')); }
   });
 
-  /* Esc 收起细分的下拉与语法卡片 */
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') { return; }
     closePops();
@@ -5284,7 +5149,6 @@
     }
   });
 
-  /* 结果栏拖宽：140–280px，记在 localStorage。 */
   document.addEventListener('mousedown', function (e) {
     if (!e.target.closest('[data-act="grip"]')) { return; }
     e.preventDefault();
@@ -5326,9 +5190,7 @@
     if (wasSel && S.sel == null) { window.scrollTo(0, S.savedScrollY || 0); }
   });
 
-  /* ── 开屏 ──────────────────────────────────────────────────────────── */
   readUrl();
-  /* 查询框写在页壳里，脚本到之前读者可能已经敲了字：地址栏没带查询时接着用它。 */
   if (!S.q && input.value) { S.q = input.value; writeUrl(false); }
   if (S.q) { loadPinyin(); }
   input.value = S.q;
@@ -5343,7 +5205,6 @@
     });
   }
   render();
-  /* 词条池等 load 之后再取：先取会与首屏的图抢带宽，load 也要等它下完。说明不预取。 */
   function warmAfterLoad() {
     need('pool');
     ensureIconPacks(['wpn-pool-0', 'wpn-pool-1'], false);

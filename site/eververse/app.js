@@ -3,7 +3,6 @@
 
   var CACHE_KEY = 'd2_ev_cache_v10';
   var XUR_CACHE_KEY = 'd2_xur_cache_v1';
-  // 云函数定时器把产物写到静态托管 rotation/ 下，这里同源读，访客打开不调云函数。
   var API_URL = '../rotation/eververse.json';
   var XUR_API_URL = '../rotation/xur.json';
 
@@ -90,8 +89,6 @@
     return (d.getUTCMonth() + 1) + ' 月 ' + d.getUTCDate() + ' 日 ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes());
   }
 
-  /* 本轮进度条：起点是本轮刷新（仄为抵达），终点是下次刷新（仄为离开）。
-     数据还没到时整条收起；过点未刷新或上游报更新失败时转警示态并标出「更新失败」。 */
   function setProgress(startIso, endIso, staleMsg) {
     var s = Date.parse(startIso), e = Date.parse(endIso);
     progSpan = (isNaN(s) || isNaN(e) || e <= s) ? null : [s, e];
@@ -419,8 +416,6 @@
     updateStatusBar();
     hasRenderedEv = true;
   }
-
-  /* ── 仄 (Xûr) 渲染逻辑（对齐装备库 .plug 光圈与 .wpn-grades 评级语言） ── */
 
   var xurCalcApi = null;
 

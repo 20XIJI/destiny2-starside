@@ -1,8 +1,3 @@
-/* RecPack 客户端渲染与按需水合引擎：
-   消费由 tools/recpack.py 编译的确定性 .json.gz（零领域逻辑，纯展示与水合）。
-   支持全部 20 个 NEW 记录块页（r-weapon / r-exotic / r-farm-exo / r-farm-plain / r-farm-set / r-plain / sp-row / mx-row）、
-   先过滤后水合、首屏同步水合 INITIAL_BATCH=12、IntersectionObserver 滚动增量水合、
-   以及与 admin/edit.js 的 editMap() / hydrateAll() 对接。同时兼容 Node 离线等价校验。 */
 (function () {
   'use strict';
 
@@ -1079,7 +1074,6 @@
     applyFilter: function () { return { hits: 0, total: 0, sectionVisible: [] }; }
   };
 
-  /* ── 浏览器端引导与窗口水合 ── */
   function bootBrowser() {
     var main = document.querySelector('main[data-rec-pack]');
     if (!main) return;

@@ -1,22 +1,10 @@
-/* 属性详解：总览页与六个元素页共用这一份版式。每节一张带图标的数据表。
-   通用主题、字体与配色 token 在 /assets/site.css，本文件不重复定义任何着色 token。
-
-   子页面由 tools/shell.py 自动引这份表（深一层的页面引父目录的 style.css），
-   各元素页自己的 style.css 只留一行 --accent —— 本页的元素色相，用在页首规线
-   与分节菱形上，让读者一眼认出在哪一页。 */
-
-/* --min 同 boss-hp / armor-sets 那几页：版心 1060 + 两侧 22。缺了它窄屏下
-   表格会被挤扁而不是横滚，那是窄屏适配（design.md 五节写死了不做）。 */
 :root { --accent: var(--c-prism); }
 
-/* 元素色相只借给标题下的一道规线，不给标题本身上色：
-   整页的青色都在讲电弧术语，标题不是术语。骨架在 assets/site.css。 */
 .page-head h1 {
   padding-bottom: 12px;
   border-bottom: 2px solid var(--accent);
 }
 
-/* 职业徽章：源表每个职业段前挂一枚，标题就是它的位置 */
 .block > .sect-label img {
   width: 34px;
   height: auto;
@@ -28,9 +16,6 @@
   line-height: 2.05;
 }
 
-/* ── 总览页的入口卡片 ──
-   整块可点，不是一行下划线：六个属性是这一页唯一的去处，得一眼看见。
-   只有总览页用得上 <ul>，六个元素页整页都是表格，所以这几条不必再加限定。 */
 .block ul {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -40,9 +25,6 @@
   list-style: none;
 }
 
-/* 末项独占一行时拉通整宽：六个元素排满两行，第七项「职业技能」落单在第三行，
-   缩在左侧三分之一会读成「还有一个没排完」。判据是「它是最后一项，且正好起一个
-   新行」（3n+1），不写死第七个——再加一页时规则自己失效，不必回来改。 */
 .block li:nth-child(3n + 1):last-child { grid-column: 1 / -1; }
 
 .block li a {
@@ -66,7 +48,6 @@
   border-color: var(--hair-lit);
 }
 
-/* 属性名是卡片的标题，单独占一行；后面跟的一句是这一页讲什么 */
 .block li a > span:first-child {
   display: block;
   margin-bottom: 8px;
@@ -75,7 +56,6 @@
   letter-spacing: .06em;
 }
 
-/* 右下角的箭头：告诉读者这是个去处，不是一段说明 */
 .block li a > span:first-child::after {
   content: "→";
   float: right;
@@ -86,9 +66,6 @@
 
 .block li a:hover > span:first-child::after { color: var(--accent); }
 
-/* ── 总览页的「效果一览」数据表 ──
-   六个元素子页与职业技能页均已走 .rec 网格（样式在 assets/site.css），
-   这里只管总览页那张四列对照表。 */
 .gen {
   max-width: 100%;
   line-height: 1.85;
@@ -106,7 +83,6 @@
   white-space: nowrap;
 }
 
-/* 行标题：颜色只给没有 class 的那些格，避免压过单类的 .el-arc。 */
 .gen tbody th[scope="row"] {
   font-family: var(--font-cn);
   font-weight: 600;

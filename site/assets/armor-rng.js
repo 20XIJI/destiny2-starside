@@ -54,14 +54,12 @@
     archObj.shortPair = archObj.primaryStat.name + ' / ' + archObj.secondaryStat.name;
   }
 
-  // TERTIARY_MAP[tMap - 1][archId - 1] -> statId (1..6)
   var TERTIARY_MAP = [1, 2, 3, 4].map(function (tIdx) {
     return ARCHETYPES.map(function (arch) {
       return arch.tert[tIdx - 1];
     });
   });
 
-  // X_MAP[ghostModId - 1][x - 1] -> resulting archetypeId (1..12)
   var X_MAP = [
     [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
@@ -105,7 +103,6 @@
     return STATS[id - 1] || null;
   }
 
-  // 界面展示的 6 列属性顺序（对齐游戏内角色面板：生命 · 近战 · 手雷 · 超能 · 职业 · 武器）
   var UI_STATS = [2, 6, 3, 4, 5, 1].map(statById);
 
   function statIdOf(v) {
@@ -238,7 +235,6 @@
       }
       if (!matchX) continue;
 
-      // 偶数 X 跨过 12 等分边界时对应两个合法 Y；未观测 modId=0 时保留全部合法 Y 候选
       var candidateYs = observedY ? [observedY] : ys;
       for (var yi = 0; yi < candidateYs.length; yi++) {
         var yVal = candidateYs[yi];
@@ -509,7 +505,6 @@
         localStorage.setItem(STORAGE_MOD_KEY, String(modId));
       }
     } catch {
-      // 隐私模式禁用存储时静默忽略
     }
   }
 

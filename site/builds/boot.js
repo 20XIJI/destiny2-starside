@@ -1,6 +1,3 @@
-/* 配装子系统统一 .json.gz 引导器：
-   现代浏览器经 Cache API（starside-builds-v1）+ DecompressionStream('gzip') 加载并校验 ver；
-   file:// 或无 DecompressionStream 环境降级注入 .js 兜底。所有失败显式 reject，不静默吞错。 */
 (function () {
   'use strict';
 

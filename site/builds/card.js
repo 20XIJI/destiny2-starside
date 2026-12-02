@@ -1,6 +1,3 @@
-/* 配装档案卡渲染器：builds/index.html、builds/sets/index.html 与 weapons/index.html 共用。
-   输入 catalog.json.gz 中的紧凑条目，输出与 builds/card.css、assets/app.js、builds/likes.js
-   完全对齐的 DOM 结构。 */
 (function () {
   'use strict';
 

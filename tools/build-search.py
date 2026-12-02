@@ -49,10 +49,7 @@ OUT = os.path.join(shell.SITE, "assets", "search.js")
 OUT_GZ = os.path.join(shell.SITE, "assets", "search.json.gz")
 HERO_SEARCH_TAG = re.compile(r'<div class="hero-search"(?: data-search-ver="[^"]*")?>')
 
-# 带 id 的分节即一个跳转落点。嵌在里面的 section（护甲套装页的 .bonus）没有 id，
-# 所以按「有 id 的 section 起始标签」切块是安全的。
 SECTION = re.compile(r'<section[^>]*\bid="([^"]+)"[^>]*>')
-# 分节标题：三种产出各一种写法，取首个命中的。
 LABEL = (
     re.compile(r'<h2 class="sect-label"[^>]*>(.*?)</h2>', re.S),
     re.compile(r'class="art-head"[^>]*>.*?<h2[^>]*>(.*?)</h2>', re.S),
@@ -66,22 +63,17 @@ MOD = re.compile(r'<article class="mod"[^>]*>(.*?)</article>', re.S)
 MOD_NAME = re.compile(r"<h4[^>]*>(.*?)</h4>", re.S)
 SET = re.compile(r'<article class="set" id="([^"]+)"[^>]*>(.*?)</article>', re.S)
 SET_NAME = re.compile(r"<h3[^>]*>(.*?)</h3>", re.S)
-# 按记录排版的那几页：一条记录一个 article.rec，名字在身份格的 .nm 里
 REC = re.compile(r'<article class="[^"]*\brec\b[^"]*"[^>]*>(.*?)</article>', re.S)
 REC_DIV = re.compile(r'<div class="[^"]*\brec\b[^"]*"[^>]*>(.*?)</div>\s*</div>', re.S)
 REC_NAME = re.compile(r'<div class="r-nm[^"]*">(.*?)</div>', re.S)
-# 副本详情页：首领数值卡与关卡掉落行各是一条独立条目
 RG_CARD = re.compile(
     r'<article class="(?:rg-boss|rg-loot-row)"[^>]*>(.*?)</article>', re.S
 )
 RG_NAME = re.compile(r'<h3 class="rg-(?:boss|enc)-name"[^>]*>(.*?)</h3>', re.S)
-# 子行（星相强化、按枪型的说明）在站内有自己的名字，写在行上的 data-name
 SUB_NAME = re.compile(r'^ data-name="([^"]+)"')
 TITLE = re.compile(r"<title>(.*?)</title>", re.S)
 DESC = re.compile(r'<meta name="description" content="([^"]*)"')
 BR = re.compile(r"<br\s*/?>")
-# 折线图页的表由 app.js 收起、改画成图，行里全是坐标点（「-100 0.000 0.000」），
-# 搜出来读者也用不上，整页只留页面本身那一条。
 CHART = re.compile(r'<div class="toolbar"[^>]*\bdata-chart=')
 
 
@@ -125,7 +117,6 @@ def items_of(chunk, anchor, tables=True):
                 text(rec),
             )
         )
-    # 子行嵌着好几层 div，按「下一行子行或本条记录结束」切，正则配不住闭合标签
     for piece in chunk.split('<div class="r-sub-row"')[1:]:
         got = SUB_NAME.match(piece)
         if got:
@@ -149,11 +140,8 @@ def items_of(chunk, anchor, tables=True):
         cells = CELL.findall(row)
         if not cells:
             continue
-        # 合并块的续行没有 <th>，行标题沿用上一行的——它们本来就属于同一个行标题。
         th = ROW_TH.search(row)
         carry = text(th.group(1)) if th else carry
-        # 逐格取再用空格接：产出里格与格之间没有空白，整行剥标签会把相邻两格
-        # 粘成一个词（「1最后遗愿」）。
         out.append(
             (
                 anchor,
@@ -191,8 +179,6 @@ def english(url):
     page = url[: -len("/index.html")]
     if page not in _EN:
         table = {}
-        # 建了索引的页面读不到就中止（半份词表比没有更糟）；本来就没建索引的
-        # 页面（ability-cooldown 这类不被跨页引用的）跳过。
         got = pagedex.must_read(page) if page in pagedex.TOKENS else None
         for row in (got or {}).get("entries", ()):
             shown = row.get("name")
@@ -242,8 +228,6 @@ def scan(url):
     for i, (at, anchor) in enumerate(cuts):
         chunk = src[at : cuts[i + 1][0] if i + 1 < len(cuts) else len(src)]
         items = items_of(chunk, anchor, tables)
-        # 分节标题只用来给条目标归属，没有条目就不需要它。武器库那一节的内容
-        # 由 app.js 现画，产出里只有一个空容器，本来就没有标题可取。
         if not items:
             continue
         sect = label_of(chunk, url)
@@ -270,7 +254,6 @@ def line(record):
     return json.dumps(record, ensure_ascii=False, separators=(",", ":"))
 
 
-# 条目全文里代写名称的字符。全文里本来就有它时，展开会把那一处换成名称，所以中止。
 NAME = "¶"
 
 
@@ -325,7 +308,7 @@ def main() -> int:
     ddc = compendium_urls()
     for url in shell.pages():
         if url in (shell.HOME, "builds/view/index.html"):
-            continue  # 首页本身是搜索框所在页；builds/view/ 是空壳模板，具体配装由目录索引展开
+            continue
         page, rows = scan(url)
         if url in ddc:
             page["c"] = 1

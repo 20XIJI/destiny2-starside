@@ -23,7 +23,6 @@ import shell
 HOME = os.path.join(shell.SITE, "index.html")
 ROTA_JS = os.path.join(shell.SITE, "assets", "rota.js")
 
-# 人定的挑选。名字按页面上的正名写，页面里找不到即中止。
 PICK_PERKS = ("聚合充能", "元素磨砺", "加速突击", "失时弹匣")
 PICK_ARTIFACT = ("粒子重建", "动能合成", "狙击手冥想", "银白重炮")
 PICK_SETS = (
@@ -40,15 +39,12 @@ PICK_FARMING = (
     "护甲套装",
 )
 PICK_SOURCES = ("Destiny Data Compendium", "Destiny 2: Boss Damage", "DIM 社区")
-# 增伤：(名称里含, 触发里含, 首页上写的名字, 小字)。小字写 None 取「时长」那一格，
-# 写 '触发' 取触发那一格，其余照写。
 PICK_BUFFS = (
     ("牵引器火炮", "命中", "牵引器火炮", None),
     ("狩猎陷阱", "陷落锚", "狩猎陷阱", None),
     ("光焰之井", "站在井内", "光焰之井", "触发"),
     ("武器属性", "0–100 区间，威能", "武器属性", "威能武器"),
 )
-# 游戏机制：护甲属性表里的两行，再加修改器、祸因两张表的首行图标与三类勇士各自的图
 PICK_STATS = ("超能", "武器")
 CHAMPIONS = ("屏障勇士", "过载勇士", "势不可挡勇士")
 PICK_SCALARS = ("自动步枪", "斥候步枪")
@@ -75,7 +71,6 @@ ELEMENTS = (
     ("缚丝", "el-strand"),
     ("棱镜", "el-prismatic"),
 )
-# 搜索带底栏的轮换徽记（9 突袭 + 10 地牢 + 7 目的地 → rotation/icons/<md5>.webp）
 ROTA_ICONS = {
     "最后一愿": "98c8ef41c9",
     "救赎花园": "d287b3dc33",
@@ -105,7 +100,6 @@ ROTA_ICONS = {
     "发射基地": "8cb59c6413",
 }
 
-# 1440×900 下首屏装得下装备库那一排与两张配装卡：20 + 3 + 3
 N_EAGER = 26
 
 MARK = re.compile(r"<!--pv-->.*?<!--/pv-->", re.S)
@@ -204,9 +198,6 @@ class Imgs:
         )
 
 
-# ── 预览件 ──
-
-
 def pv_icons(img, items, size, extra=""):
     return '<span class="pv pv-icons%s">%s</span>' % (
         extra,
@@ -298,14 +289,11 @@ def pv_table(head, body):
     )
 
 
-# ── 各页取值 ──
-
 REC = re.compile(r'<article class="rec[^"]*"[^>]*>(.*?)</article>', re.S)
 REC_NAME = re.compile(r'<div class="r-nm[^"]*">(.*?)</div>', re.S)
 REC_ICON = re.compile(r'<img[^>]+src="([^"]+)"')
 REC_TIER = re.compile(r'<span class="r-tier [^"]*"[^>]*>(.*?)</span>', re.S)
 REC_TAG = re.compile(r'<b class="r-tag"[^>]*>(.*?)</b>', re.S)
-# 评级写成一整句的那种不装徽标，单独一行（见 render.author_rows）
 REC_TIER_LONG = re.compile(r'<div class="r-tier-long"[^>]*>(.*?)</div>', re.S)
 REC_FARM_TIER = re.compile(r'<b class="pf-tier-pill"[^>]*>(.*?)</b>', re.S)
 
@@ -375,7 +363,6 @@ def weapons(img):
         (n, p) for n, p, g in lg_list("exotic-weapons")[0] if re.search(r"T0(?!\.)", g)
     ][:8]
     seen, leg = set(), []
-    # 行：[hash, 名字, 枪型, …, tierType(8), …, 图(10), …, 评级(14)=[Aegis, LGpig]]
     for w in weapons_index()["w"]:
         if (
             w[8] == 5
@@ -458,7 +445,6 @@ def perks(img):
                 if nm and ico:
                     pool.setdefault(nm, ico)
     else:
-        # 这一页按记录排版：一条记录一个 article.rec，名字与图各在格里
         for _, sec in sections("weapon-perks"):
             for m in REC.finditer(sec):
                 name, icon = REC_NAME.search(m.group(1)), REC_ICON.search(m.group(1))
@@ -635,7 +621,6 @@ def rota_data():
     return t0, raids_, dungeons, chain
 
 
-# 光尘商店固定展示本地货币图标，不请求云函数，避免轮换或维护时显示过期商品。
 EVERVERSE_ITEMS = (
     ("主要光尘优惠", "assets/icons/dust.webp"),
     ("银币新品", "assets/icons/silver.webp"),
@@ -817,8 +802,6 @@ def mechanics(img):
     }
 
     def first(title, row):
-        """row 为真取那一节表体里的第一张图，否则取分节开头那张图。两种都要：修改器
-        那一节表前的段落里另有一张图，而三类勇士的图就在分节开头、表里是别的图。"""
         sec = find("游戏机制页的分节", secs, title)
         body = re.findall(r"<tbody.*?</tbody>", sec, re.S)
         need(body or not row, "首页预览：游戏机制页「%s」一节没有表" % title)

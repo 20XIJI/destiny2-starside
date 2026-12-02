@@ -1,9 +1,3 @@
-/* 更新日志：按日期分节的改动清单。
-   通用主题、字体与配色 token 在 /assets/site.css。
-   这一页由 tools/convert-doc.py 从 references/docs/changelog.md 生成，
-   改文案改 markdown，改结构改生成器的 render()，别手改 index.html。 */
-
-/* 分节标题就是日期，等宽字族让各节的年月日纵向对齐，扫读时不必逐行重新定位。 */
 .sect-label { font-variant-numeric: tabular-nums; }
 
 .block ul {
@@ -12,13 +6,6 @@
   list-style: none;
 }
 
-/* 一条改动一行，靠左侧那道发丝线成列；不给项目符号，日期分节已经标出了层级。
-
-   每条都以「改动类型」开头，用悬挂缩进把类型排成固定一列：首行由负 text-indent
-   拉回到 16px，类型标签占满 48px，正文与折行因此都从 64px 起，扫读时类型与正文
-   各成一列。**48 与 -48 是同一个数**，与下面 .act 的 width 三处必须一致；
-   标签宽度用 px 不用 em——em 相对各自的字号，标签是 12px 而这里是 14px，
-   写成同一个 em 值会差出 12%。 */
 .block li {
   padding: 11px 0 11px calc(16px + 48px);
   text-indent: -48px;
@@ -42,24 +29,14 @@
   text-indent: 0;
 }
 
-/* ── 同类型连成一段 ──
-   同一天里同一种改动类型的几条排在一起，标签只在段首显形；后面几条由生成器打上
-   is-same，字仍在 DOM 里（逐字保真要它），这里用 visibility 收掉——用 display
-   会让那两个字不占位，正文跟着塌回标签那一列。
-
-   分隔线因此只画在换类型的地方：一段之内是一件事的几条，中间划线会把段拆散。
-   段内再收一档行距，段与段的呼吸差就出来了。 */
 .act.is-same { visibility: hidden; }
 
 .block li + li:not(:has(.is-same)) { border-top: 1px solid var(--hair); }
 
-/* 段内行距两侧都要收：只收后续条目，段首那条的下沿仍是 11px，
-   它与第二条之间就比段内其余间距宽出一档，段首看着像被孤立在段外。 */
 .block li:has(.is-same) { padding: 4px 0 4px calc(16px + 48px); }
 
 .block li:has(+ li .is-same) { padding-bottom: 4px; }
 
-/* 改动指向哪一页是这一行的入口，提亮一档；正文本身退到 --bone-dim。 */
 .block li a {
   color: var(--bone);
   text-decoration: none;

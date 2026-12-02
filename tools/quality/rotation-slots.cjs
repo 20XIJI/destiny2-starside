@@ -1,7 +1,6 @@
 'use strict'
 
 const ROTATION_SLOTS = [
-  // 主要光尘优惠 8 件
   { hash: 1395580616, vendorHash: 2168194999, group: '主要光尘优惠', currency: 'dust', cost: 1250, isWide: true, expectedTier: 'exotic', expectedType: '武器皮肤' },
   { hash: 1185631823, vendorHash: 2031393824, group: '主要光尘优惠', currency: 'dust', cost: 1500, isWide: true, expectedTier: 'exotic', expectedType: '泰坦皮肤' },
   { hash: 2413288976, vendorHash: 2031393824, group: '主要光尘优惠', currency: 'dust', cost: 1500, isWide: true, expectedTier: 'exotic', expectedType: '猎人皮肤' },
@@ -11,7 +10,6 @@ const ROTATION_SLOTS = [
   { hash: 3157963939, vendorHash: 3118972542, group: '主要光尘优惠', currency: 'dust', cost: 3250, isWide: false, expectedTier: 'exotic', expectedType: '动作' },
   { hash: 3105072597, vendorHash: 3702989297, group: '主要光尘优惠', currency: 'dust', cost: 2850, isWide: false, expectedTier: 'exotic', expectedType: '机灵外壳' },
 
-  // 其他光尘优惠 10 件
   { hash: 1748123669, vendorHash: 1446296883, group: '其他光尘优惠', currency: 'dust', cost: 1500, isWide: false, expectedTier: 'legendary', expectedType: '机灵投影' },
   { hash: 4080789277, vendorHash: 2184482416, group: '其他光尘优惠', currency: 'dust', cost: 700, isWide: false, expectedTier: 'legendary', expectedType: '动作' },
   { hash: 2195752360, vendorHash: 2184482416, group: '其他光尘优惠', currency: 'dust', cost: 700, isWide: false, expectedTier: 'legendary', expectedType: '动作' },
@@ -23,7 +21,6 @@ const ROTATION_SLOTS = [
   { hash: 1091850349, vendorHash: 213864513, group: '其他光尘优惠', currency: 'dust', cost: 450, isWide: false, expectedTier: 'legendary', expectedType: '传送效果' },
   { hash: 1866581851, vendorHash: 213864513, group: '其他光尘优惠', currency: 'dust', cost: 450, isWide: false, expectedTier: 'legendary', expectedType: '传送效果' },
 
-  // 银币新品 8 件
   { hash: 2990668491, vendorHash: 3358239265, group: '银币新品', currency: 'silver', cost: 600, isWide: false, expectedTier: 'exotic', expectedType: '机灵外壳' },
   { hash: 4205434519, vendorHash: 2739911710, group: '银币新品', currency: 'silver', cost: 800, isWide: true, expectedTier: 'exotic', expectedType: '载具' },
   { hash: 2110175464, vendorHash: 1400187966, group: '银币新品', currency: 'silver', cost: 800, isWide: true, expectedTier: 'exotic', expectedType: '飞船' },

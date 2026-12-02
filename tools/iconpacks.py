@@ -25,12 +25,9 @@ WEAPONS_POOL_SHARDS = 2
 WEAPONS_REST_SHARDS = 3
 DOCS_ASSETS_SHARD_BYTES = 750 * 1024
 LOCAL_DIR_MIN_FILES = 15
-# 冷态按页密度门控阈值：仅当单页命中某包图标数 >= 20 或有效字节占比 >= 35% 时，
-# 才允许 SW 在包未缓存时整包拉取；稀疏命中改为直出单张 .webp 并落 starside-ico-v1。
 COLD_PACK_MIN_ICONS = 20
 COLD_PACK_MIN_RATIO = 0.35
 
-# 语义命名的图标不进不可变打包，保留网络直出以便原地替换。
 SEMANTIC_SKIP = frozenset(
     {
         "assets/icons/dust.webp",
@@ -133,7 +130,6 @@ def weapons_partition(
         packs[pid].append(rel)
 
     vocab = index_obj.get("v") or {}
-    # 1. wpn-boot：全部公共小图（水印、元素、破盾、装饰层）+ 排名前 N 张代表武器卡图
     for wm in vocab.get("wm") or ():
         if wm:
             claim("wpn-boot", _icon_rel(wm))
@@ -153,12 +149,10 @@ def weapons_partition(
         if r[10]:
             claim("wpn-boot", _icon_rel(r[10]))
 
-    # 2. wpn-armor：全部异域护甲图
     for r in index_obj.get("a") or ():
         if len(r) > 5 and r[5]:
             claim("wpn-armor", _icon_rel(r[5]))
 
-    # 3. sets：全部护甲套装效果图（与 armor-sets/index.html 共用）
     weapons_dir = site_root / "weapons"
     for r in index_obj.get("t") or ():
         for eff in r[7] if len(r) > 7 else ():
@@ -169,7 +163,6 @@ def weapons_partition(
         for p in sorted(sets_dir.glob("*.png")):
             claim("sets", p.relative_to(site_root).as_posix())
 
-    # 4. wpn-pool-0..1：词条、模组、大师、催化与神器模组图
     for p in pool_obj.get("p") or ():
         if len(p) > 2 and p[2]:
             rel = _icon_rel(p[2])
@@ -179,7 +172,6 @@ def weapons_partition(
             rel = _icon_rel(m[1])
             claim(f"wpn-pool-{bucket(rel, WEAPONS_POOL_SHARDS)}", rel)
 
-    # 5. wpn-rest-0..2：其余武器图标按稳定哈希分桶
     for r in w_rows:
         if len(r) > 10 and r[10]:
             rel = _icon_rel(r[10])
@@ -231,7 +223,6 @@ def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str], set
             else:
                 local_icons.add(rel)
 
-    # rota.js 里的突袭/地牢徽章与场景图由脚本动态拼出，不在静态 HTML 里，一并收入。
     rota_js = site_root / "assets" / "rota.js"
     if rota_js.is_file():
         rota_txt = rota_js.read_text(encoding="utf-8", errors="ignore")
@@ -246,7 +237,6 @@ def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str], set
             if rel:
                 local_icons.add(rel)
 
-    # 首页轮换条的 data-icons="..." 存着以竖线分隔的 rotation/icons 10 位哈希。
     home_html = site_root / "index.html"
     if home_html.is_file():
         home_txt = home_html.read_text(encoding="utf-8", errors="ignore")
@@ -256,8 +246,6 @@ def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str], set
                 if cand.is_file():
                     local_icons.add(f"rotation/icons/{h}.webp")
 
-    # 配装目录（data/index/builds-catalog.json 或 site/builds/catalog.json.gz）与赛季详情包
-    # （site/builds/shards/*.json.gz）里的全部图标归入 builds-core / 本地目录包。
     def _add_build_icon(raw_src: str) -> None:
         if not isinstance(raw_src, str) or not raw_src:
             return
@@ -292,7 +280,6 @@ def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str], set
             for ic in (shard_obj.get("arts") or {}).values():
                 _add_build_icon(ic)
 
-    # 配装填表页从 builds/vocab.json.gz 动态渲染候选图标（含 armor-mods/icons/、builds/icons/ 等）。
     vocab_gz = site_root / "builds" / "vocab.json.gz"
     if vocab_gz.is_file():
         vocab_obj = json.loads(gzip.decompress(vocab_gz.read_bytes()).decode("utf-8"))
@@ -307,7 +294,6 @@ def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str], set
                     else:
                         local_icons.add(rel)
 
-    # RecPack 资料页数据包（site/assets/rec/*.json.gz）引用的全部图标一并收入。
     rec_dir = site_root / "assets" / "rec"
     if rec_dir.is_dir():
         for rec_gz in sorted(rec_dir.glob("*.json.gz")):
@@ -343,19 +329,16 @@ def site_partition(
 
     builds_assets, picker_assets, other_assets, local_icons = _scan_html_icons(site_root)
 
-    # 6. builds-core：首页与配装页用到但不在装备库里的 assets/icons/
     builds_only = sorted(builds_assets - claimed)
     if builds_only:
         packs["builds-core"] = builds_only
         claimed.update(builds_only)
 
-    # 6b. builds-picker：填表词表独用（首页与已发布配装页未用到）的 assets/icons/
     picker_only = sorted(picker_assets - claimed)
     if picker_only:
         packs["builds-picker"] = picker_only
         claimed.update(picker_only)
 
-    # 7. docs-assets-*：其余资料页用到但尚未归属的 assets/icons/
     docs_only = sorted(other_assets - claimed)
     if docs_only:
         total_b = sum((site_root / rel).stat().st_size for rel in docs_only)
@@ -372,7 +355,6 @@ def site_partition(
                 packs[f"docs-assets-{idx}"] = sorted(buckets[idx])
         claimed.update(docs_only)
 
-    # 8. 本地目录图标：>= LOCAL_DIR_MIN_FILES 的重图目录各自独立成包；其余合入 site-misc
     by_dir: dict[str, list[str]] = collections.defaultdict(list)
     for rel in sorted(local_icons - claimed):
         parent = os.path.dirname(rel)
@@ -459,7 +441,6 @@ def page_cold_packs(
                     raw_src = entry[0] if isinstance(entry, list) else entry
                     _add(pkey, raw_src, site_root)
 
-    # 动态渲染页：配装目录页、配装填表页与周常轮换页（builds/view/ 单次只看 1 套配装，不按整季计）
     cat_json = site_root.parent / "data" / "index" / "builds-catalog.json"
     cat_gz = site_root / "builds" / "catalog.json.gz"
     cat_obj = None

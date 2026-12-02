@@ -47,8 +47,6 @@ from facts import shown
 
 ZH = "zh-CN"
 
-# 一页的正文归谁。「数据源：是」那几页是站内的根本数据，落在记录本体；
-# 购物清单与刷取清单是作者，落在 authors 名下。
 BODY = frozenset(
     {
         "weapon-perks",
@@ -98,9 +96,6 @@ ELEMENT = {
     7: ("el-strand", "缚丝"),
 }
 
-# 作者写的那几格：源表的中文列名 → 作者块里的字段名。两位作者的字段名不同
-# （aegis_tier／lgpig_tier），所以按作者分表。键名见 data/ 的 site_authors。
-# 同一段站内正文的几种叫法：物品记录用英文字段名，自发主键沿用源表的中文列名
 TEXT_FIELDS = ("realgame_details", "效果", "说明")
 
 AUTHOR_FIELDS = {
@@ -132,11 +127,11 @@ AUTHOR_FIELDS = {
     },
 }
 
-AMMO_GEN = "1931675084"  # 弹药生成
-IMPACT = "4043523819"  # 伤害（刀剑）
+AMMO_GEN = "1931675084"
+IMPACT = "4043523819"
 
 PERK_SOCKETS = ("intrinsic", "trait")
-PARA = "\\\\ \\\\"  # 段落之间：格内换行两次
+PARA = "\\\\ \\\\"
 
 class Problem(NamedTuple):
     page: str
@@ -191,7 +186,6 @@ def facts() -> resolve.Facts:
     return _STATE.facts
 
 
-# 列名 → 字段名。只有这三个另起名字，其余用列名本身。
 RENAME = {"图标": "icon", "说明": "realgame_details"}
 
 
@@ -307,7 +301,6 @@ def subs_of(page: str, key: str) -> list[str]:
     return _STATE.subs[page].get(key, [])
 
 
-# ── 图 ────────────────────────────────────────────────────────────────
 def icon_file(key: str) -> str | None:
     """一枚主键站上发的那张图，路径相对站根。没有就回 None。
 
@@ -324,13 +317,11 @@ def icon_file(key: str) -> str | None:
     return None
 
 
-# 一页几万次调用、只有几千种组合；relpath 每次都要 getcwd 两回。
 @functools.lru_cache(maxsize=None)
 def rel(path: str, where: str) -> str:
     return os.path.relpath(path, where).replace(os.sep, "/")
 
 
-# ── 从主键现取的列 ────────────────────────────────────────────────────
 def weapon_of(key: str) -> dict[str, Any]:
     """派生列看的那件武器：组合看第一个成员。"""
     rec = facts().at(key) or {}
@@ -377,7 +368,6 @@ def type_names() -> dict[int | None, str]:
     return _STATE.types
 
 
-# ── 异域：装备、固有 perk、催化剂合回一行 ───────────────────────────────
 def socket_kind(entry: dict[str, Any]) -> str | None:
     return (
         (facts().socket_types.get(str(entry.get("socketTypeHash"))) or {}).get(
@@ -596,11 +586,9 @@ def author_block(rec: dict[str, Any] | None, who: str) -> dict[str, Any]:
 
 EMPTY_SOCKET = "crafting.recipes.empty_socket"
 EMPTY_SLOT = re.compile(r"^空.*插槽$")
-# 选项槽扫的是「剩下那些」：固有、特征、催化、击杀记录器、外观各有归处。
 OPTION_SKIP = frozenset({"intrinsic", "trait", "masterwork", "tracker", "cosmetic"})
 
 
-# 「异域 PERK」那一格交出来的四样。picks 是一池多选的那几组，组里的名字都在 names 里。
 class Perks(NamedTuple):
     names: dict[str, str]
     first: str | None
@@ -642,7 +630,6 @@ def option_plugs(rec: dict[str, Any]) -> list[list[str]]:
     return out
 
 
-# 两页三千多行、每行把每个插槽的整个插件池过一遍，同一枚插件要判几百次。
 @functools.lru_cache(maxsize=None)
 def exotic_plug(h: str) -> bool:
     return (
@@ -831,15 +818,11 @@ def exotic_perks(key: str) -> Perks:
             names["↑" + n] = h
             icons["↑" + n] = perk_item(h) or c
             chosen.append("↑" + n)
-    # 催化槽一池多选的那 11 把（库尔之影四枚魂火、墓园双星四个改装）：装上的只有
-    # 一枚。一枚催化剂给几条效果是另一回事（条件终局那枚同时给治疗弹匣与霜华窃取者），
-    # 所以按催化剂的枚数判，不按名字条数。
     if len(catalysts) > 1 and len(chosen) > 1:
         picks.append(chosen)
     return Perks(names, first, icons, picks)
 
 
-# ── 一张表 ────────────────────────────────────────────────────────────
 class Table:
     def __init__(
         self,
@@ -853,9 +836,9 @@ class Table:
         self.page, self.where, self.section = page, where, section
         self.head = head
         self.fields = fields_of(head)
-        self.seen = seen  # 这一页里每枚主键已经出现过几次，跨表累计
+        self.seen = seen
         self.lane = ""
-        self.keys: tuple[str, ...] = ()  # 本行全部版本；费用不能只看行首
+        self.keys: tuple[str, ...] = ()
         self.state = state or _STATE
 
     def problem(self, title: str, col: str, why: str) -> None:
@@ -978,17 +961,13 @@ class Table:
             return got or "", None
         who = AUTHORED.get(self.page)
         if who and not block.get(f):
-            # 作者那几格的字段名是英文，列名是中文，对应写在 AUTHOR_FIELDS 一处
             f = AUTHOR_FIELDS.get(who, {}).get(col.replace(markup.CELL_BREAK, ""), f)
         if f not in block:
-            # 同一段正文在不同记录上叫法不同：物品记录写 realgame_details，
-            # 自发主键（模组族、组合）写「效果」。
             for alias in TEXT_FIELDS:
                 if f in TEXT_FIELDS and alias in block:
                     f = alias
                     break
         got = block.get(f) or ""
-        # 取不到就记一笔。作者没写的那一格不算——这一页的作者本来就可以留空。
         if f not in block and not who:
             self.problem(title, col, "%s 名下没有「%s」" % (key, f))
         return got, f if isinstance(block.get(f), str) else None
@@ -1052,8 +1031,6 @@ def expand(
                     perks_at[len(out)] = perks
                 if spots and any(spots):
                     spots_at[len(out)] = spots
-                # 神器模组页那一批正文按真换行分行（那一页不走表格），表格一行一条，
-                # 格内换行只能写成 \\。
                 out.append(
                     "| %s |"
                     % " | ".join(c.replace("\n", markup.CELL_BREAK) for c in cells)

@@ -25,16 +25,13 @@ from markup import BRANCH, CLASSES, die
 
 DIM = 'https://app.destinyitemmanager.com/loadouts?loadout='
 
-# Bungie 的 DestinyClass：0 泰坦、1 猎人、2 术士。
 CLASS_TYPE = {'泰坦': 0, '猎人': 1, '术士': 2}
 assert set(CLASS_TYPE) == set(CLASSES)
 # 分支 → 子职业插槽白名单里的那一段（hunter.prism.supers 的 prism）。只有棱镜与
 # 站内的分支 slug 不同：manifest 写 prism，站内写 prismatic。
 BRANCH_ID = {b: 'prism' if slug == 'prismatic' else slug for b, slug in BRANCH.items()}
-# 护甲五个部位的 InventoryBucket hash，顺序即套装件往空部位里填的顺序。
 BUCKETS = {'头盔': 3448274439, '护臂': 3551918588, '胸甲': 14239492,
            '腿部': 20886954, '职业物品': 1585787867}
-# 配装的技能格 → socket-types 的 derived.kind（facts.LOADOUT_KIND 归一出来的那一位）。
 SKILLS = {'超能': 'super', '手雷': 'grenade', '近战': 'melee', '移动': 'movement',
           '职业技能': 'class_ability', '星相': 'aspect', '碎片': 'fragment'}
 NAME_MAX = 120            # dim-api 的校验

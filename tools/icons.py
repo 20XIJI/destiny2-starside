@@ -10,8 +10,10 @@
 """
 
 import argparse
+import http.client
 import os
 import sys
+import urllib.error
 import urllib.request
 
 import io_util
@@ -62,16 +64,10 @@ CHROME = {
 
 OUT_DIR = os.path.join(shell.SITE, 'assets', 'icons')
 
-# 两档版式：表格行内的小图 64，大图 96。档位按各页现有的渲染尺寸定，一页一档
-# ——同一张图在两页要两个尺寸时这里会报出来，实测站内没有这种。
 WIDE = frozenset({'shopping-primary', 'shopping-special', 'shopping-heavy',
                   'shopping-other', 'legendary-primary', 'legendary-special',
                   'legendary-heavy'})
 
-# 图标不由主键定的那几页，这里不管：
-#   armor-sets / farming-sets  图是套装效果那条 SandboxPerk 的；armor-sets 的 112 枚效果图
-#                              已经是 manifest 的 sandboxPerk 官方图（--fill-icons 补的），
-#                              且按序号命名、走另一套缓存规矩（README）。
 SKIP = frozenset({'armor-sets', 'farming-sets'})
 
 
@@ -115,8 +111,6 @@ def wanted():
         if got:
             need.setdefault(got, wide)
 
-    # 武器库：每把枪与每件异域护甲自己那张，加武器各栏插件的图（含可选模组与
-    # 大师杰作）、催化剂，以及护甲固有与特征栏里的异域 Perk。
     for key, row in facts.items.items():
         if row.get('itemType') not in (2, 3):
             continue
@@ -136,13 +130,9 @@ def wanted():
         for col in facts.pool(key):
             for one in list(col.get('plugs') or ()) + ([col['init']] if col.get('init') else []):
                 add(str(one), 64)
-        # 选项槽里的异域插件（英勇利刃那三枚核心）不在 pool() 里：那一栏按
-        # plugCategoryIdentifier 落在可选模组之外，整栏被 _gear_keep 摘掉。
         for group in rows.option_plugs(row):
             for one in group:
                 add(one, 64)
-    # 神器本体：神器模组页每一节的标题栏挂它自己那张图。认法与 facts.py 补进物品
-    # 表的那条相同：带 derived.tiers 的就是神器。
     for key, row in facts.items.items():
         if 'tiers' in (row.get('derived') or {}):
             add(key, 64)
@@ -154,8 +144,6 @@ def wanted():
 
 
 def fetch(path):
-    # 以 / 打头的是站点绝对路径（装饰层在 /img/ 下，不在图标目录里）；
-    # 其余按图标目录 BASE 相对取。
     req = urllib.request.Request((HOST + path) if path.startswith('/') else BASE + path,
                                  headers={'User-Agent': 'starside-build'})
     with urllib.request.urlopen(req, timeout=30) as r:
@@ -190,8 +178,7 @@ def pull(need):
             continue
         try:
             raw = fetch(path)
-        except Exception as why:                      # noqa: BLE001
-            # 拉不动就报出来接着拉下一张：整批两千多张，一张 404 不该让整轮白跑。
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as why:
             print('  拉不到 %s：%s' % (path, why))
             failed += 1
             continue

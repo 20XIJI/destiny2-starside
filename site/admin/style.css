@@ -1,25 +1,14 @@
-/* 编辑台自己的样式。颜色、字体只引 assets/site.css 的 token：石墨底、骨白字、发丝线。
-   强调色三支，各管一件事：--accent 管「当前选中与焦点」，--c-solar 管「等人处理」，
-   --c-strand 管「通过」。分支色只出现在配装行的左缘。
-
-   **按钮不用站内的 .op / .toggle。**那两类是资料页的控件：一排十几枚、字号 12、
-   Chakra Petch 带字距。编辑台是工作台，一屏的动作就三四枚，要一眼分出轻重
-   （design.md 五之二的三档），所以另起 .x-btn：主动作实底，普通带框，次要素字。 */
-
 :root {
   --min: 1280px;
   --x-ui: -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif;
   --x-mono: var(--font-mono);
   --x-well: #080a10;
-  /* 最暗一档小字。--bone-faint 在石墨底上对比度只有 3.2，这一台的小字都是要读的
-     （时间、计数、列名），提到 5.1。 */
   --x-warn: var(--c-solar);
   --x-go: var(--c-strand);
   --x-ease: cubic-bezier(.16, 1, .3, 1);
   --top: 52px;
 }
 
-/* 工作台不铺站内那张刻线网格与大气层：一屏全是要读的字，底纹只会添噪。 */
 body {
   display: block;
   width: auto;
@@ -34,8 +23,6 @@ body {
 button, input, select, textarea { font: inherit; color: inherit; }
 h1, h2, h3, p { margin: 0; }
 code, .mono { font-family: var(--x-mono); font-size: 12px; }
-
-/* ── 零件 ─────────────────────────────────────────────────────────────── */
 
 .x-brand {
   display: inline-flex;
@@ -68,10 +55,8 @@ code, .mono { font-family: var(--x-mono); font-size: 12px; }
 }
 .x-btn:hover { border-color: var(--hair-lit); background: var(--tint); color: var(--bone); }
 .x-btn:active { transform: translateY(1px); }
-/* 「通过」一枚实底绿：列表上「通过」那个状态词就是这个绿，同一套词汇。 */
 .x-btn.go { border-color: var(--x-go); background: var(--x-go); color: var(--ink); font-weight: 600; }
 .x-btn.go:hover { background: color-mix(in oklab, var(--x-go) 86%, white); }
-/* 与审核无关的主动作（登录、添加）实底骨白：不占任何色相。 */
 .x-btn.fill { border-color: var(--bone); background: var(--bone); color: var(--ink); font-weight: 600; }
 .x-btn.fill:hover { background: #fff; }
 .x-btn.quiet { border-color: transparent; color: var(--bone-dim); }
@@ -88,7 +73,6 @@ code, .mono { font-family: var(--x-mono); font-size: 12px; }
 .x-btn.go[disabled] { border-color: color-mix(in oklab, var(--x-go) 35%, transparent); color: color-mix(in oklab, var(--x-go) 60%, var(--bone-dim)); }
 @media (prefers-reduced-motion: reduce) { .x-btn:active { transform: none; } }
 
-/* 不可逆的那一枚靠位置分开：一道发丝线把它推到整条的右端，不给颜色。 */
 .x-acts { display: flex; align-items: center; gap: 8px; }
 .x-cut { flex: none; width: 1px; height: 18px; margin: 0 4px; background: var(--hair); }
 
@@ -149,7 +133,6 @@ select.x-in option { background: var(--surf-1); color: var(--bone); }
 .x-seg button[aria-pressed="true"] { background: #ffffff17; color: var(--bone); font-weight: 600; }
 .x-seg button[disabled] { color: var(--bone-ghost); cursor: not-allowed; }
 
-/* 状态：一个词，颜色即语义。不画框：框会让每一行都长出一个按钮。 */
 .x-st { font-size: 12px; font-weight: 600; white-space: nowrap; }
 .x-st.wait, .x-st.dropping { color: var(--x-warn); }
 .x-st.pass { color: var(--x-go); }
@@ -162,11 +145,9 @@ select.x-in option { background: var(--surf-1); color: var(--bone); }
 .x-dim { color: var(--bone-dim); }
 .x-mute { color: var(--bone-dim); }
 .x-hi { color: var(--bone); font-weight: 600; }
-/* 回执：跟着按钮走，出错才换色。 */
 .x-tip { min-height: 18px; color: var(--bone-dim); font-size: 12px; }
 .x-tip:empty { min-height: 0; }
 .x-tip.bad { color: var(--c-enemy); }
-/* 行内的标记：合集几套、移除申请、含审核意见。字就是信息，不画框。 */
 .x-flag { color: var(--bone-dim); font-size: 12px; white-space: nowrap; }
 .x-flag.warn { color: var(--x-warn); }
 
@@ -177,8 +158,6 @@ select.x-in option { background: var(--surf-1); color: var(--bone); }
 .br-strand { --br: var(--c-strand); }
 .br-prismatic { --br: var(--c-prism); }
 
-/* 对照：上一行原文，下一行改后，改动的那一段加深。内容包在 span 里：grid 的格子
-   会把文字与 <mark> 拆成两个格。 */
 .x-diff { display: grid; gap: 2px; font: 13px/1.7 var(--x-mono); }
 .x-diff > div { display: grid; grid-template-columns: 22px 1fr; padding: 3px 10px 3px 0; word-break: break-word; }
 .x-diff > div::before { text-align: center; }
@@ -193,7 +172,6 @@ select.x-in option { background: var(--surf-1); color: var(--bone); }
 .x-diff .add mark { background: #7fdc8647; }
 .x-diff .br, .x-row .br { display: block; height: 0; }
 
-/* 行预览：整行连表头摆出来，改的那一格就地写成原文与改后。 */
 .x-row { overflow-x: auto; border: 1px solid var(--hair); background: var(--x-well); }
 .x-row table { width: 100%; border-collapse: collapse; font: 12px/1.6 var(--x-mono); }
 .x-row th { padding: 6px 10px; border-bottom: 1px solid var(--hair); color: var(--bone-dim); font: 500 12px/1.4 var(--x-ui); text-align: left; white-space: nowrap; }
@@ -206,7 +184,6 @@ select.x-in option { background: var(--surf-1); color: var(--bone); }
 .x-row td.hit ins mark { background: #7fdc8647; }
 .x-row td.hit s mark { background: #d9445240; }
 
-/* 一处改动：在哪、谁改的、改成什么、动作。块与块之间留白与一道淡线。 */
 .x-change { padding: 20px 0 22px; border-top: 1px solid var(--bd-in); }
 .x-change:first-child { border-top: 0; padding-top: 4px; }
 .x-where { display: flex; align-items: baseline; gap: 10px; }
@@ -219,7 +196,6 @@ select.x-in option { background: var(--surf-1); color: var(--bone); }
 .x-cand .x-acts { padding-top: 6px; }
 .x-stale { display: flex; align-items: center; gap: 12px; margin-top: 12px; color: var(--x-warn); font-size: 12px; }
 
-/* 骨架：与成品同形的灰块。 */
 .sk { display: block; background: var(--tint); }
 @media (prefers-reduced-motion: no-preference) {
   .sk {
@@ -229,7 +205,6 @@ select.x-in option { background: var(--surf-1); color: var(--bone); }
   @keyframes sk { from { background-position: 100% 0; } to { background-position: 0 0; } }
 }
 
-/* 空态与出错：一句话说为什么，一句话说下一步。 */
 .x-empty { display: grid; justify-items: start; gap: 8px; padding: 56px 0; max-width: 480px; }
 .x-empty h3 { color: var(--bone); font-size: 14px; font-weight: 600; }
 .x-empty p { color: var(--bone-dim); }
@@ -250,8 +225,6 @@ summary { color: var(--bone-dim); cursor: pointer; }
 summary:hover { color: var(--bone); }
 details pre { max-height: 40vh; overflow: auto; margin: 10px 0 0; padding: 12px 14px; border: 1px solid var(--hair); background: var(--x-well); font: 12px/1.7 var(--x-mono); white-space: pre-wrap; }
 
-/* ── 登录与未授权 ─────────────────────────────────────────────────────── */
-/* 有令牌那一刻就别画登录页：类由 index.html 头里那一句同步加上，零闪烁。 */
 .signed #gate { display: none; }
 .gate {
   position: relative;
@@ -471,7 +444,6 @@ details pre { max-height: 40vh; overflow: auto; margin: 10px 0 0; padding: 12px 
   text-overflow: ellipsis;
 }
 
-/* ── 顶栏：列表与收件箱两种版面共用 ─────────────────────────────────── */
 .top {
   position: sticky;
   top: 0;
@@ -504,13 +476,9 @@ details pre { max-height: 40vh; overflow: auto; margin: 10px 0 0; padding: 12px 
 .me { display: flex; align-items: center; gap: 12px; margin-left: auto; color: var(--bone-dim); }
 .me b { color: var(--bone); font-weight: 500; }
 
-/* ── 列表版面 ─────────────────────────────────────────────────────────── */
-/* 列表走超宽档 1400px（design.md 第四节）。 */
 .list { max-width: var(--wrap-wide); margin: 0 auto; padding: 28px 32px 96px; }
 .list > .x-alert { margin-bottom: 20px; }
 
-/* 状态条：五档的计数是这一屏最要紧的读数，所以做成一级入口。
-   待审、通过、完成是一条流水线，中间用箭头连着；待移除与驳回是岔出去的两档。 */
 .flow { display: flex; align-items: stretch; border-bottom: 1px solid var(--hair); view-transition-name: flow; }
 .flow .arrow { align-self: center; padding: 0 2px; color: var(--bone-dim); font-size: 14px; }
 .flow .gap { width: 1px; margin: 14px 18px; background: var(--hair); }
@@ -580,16 +548,12 @@ details pre { max-height: 40vh; overflow: auto; margin: 10px 0 0; padding: 12px 
 .day { margin-top: 28px; padding-bottom: 8px; color: var(--bone-dim); font-size: 12px; font-weight: 600; }
 .more { margin-top: 12px; color: var(--bone-dim); font-size: 12px; }
 
-/* ── 收件箱版面：左边队列，右边详情 ───────────────────────────────────── */
-/* 队列 320px：1440 宽、带 15px 常驻滚动条时右栏仍有 1105，单套填表页（最小 1104）
-   不必横向滚。 */
 .ib { display: grid; grid-template-columns: 320px minmax(0, 1fr); height: calc(100vh - var(--top)); }
 .q { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--hair); background: var(--surf-1); }
 .q-top { display: grid; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--bd-in); }
 .q-back { display: flex; align-items: center; gap: 8px; color: var(--bone-dim); font-size: 12px; }
 .q-back .x-btn { margin-left: -9px; }
 .q-back .keys { margin-left: auto; }
-/* 状态条收成一排小格：还是五档、还能切，只是让出宽度。 */
 .q-flow { display: grid; grid-template-columns: repeat(5, 1fr); border: 1px solid var(--hair); view-transition-name: flow; }
 .q-flow button { display: grid; padding: 5px 0 4px; border: 0; border-left: 1px solid var(--hair); background: none; color: var(--bone-dim); font-size: 12px; cursor: pointer; }
 .q-flow button:first-child { border-left: 0; }
@@ -627,7 +591,6 @@ details pre { max-height: 40vh; overflow: auto; margin: 10px 0 0; padding: 12px 
 .item .l2 i { color: var(--bone-dim); font-style: normal; }
 .item .l3 { color: var(--x-warn); font-size: 12px; }
 
-/* 详情：页头吸顶，正文与页头共用一根左缘。 */
 .d { min-width: 0; overflow: auto; }
 .d-head { position: sticky; top: 0; z-index: 5; border-bottom: 1px solid var(--bd-in); background: var(--ink); }
 .d-head:empty { display: none; }
@@ -644,8 +607,6 @@ details pre { max-height: 40vh; overflow: auto; margin: 10px 0 0; padding: 12px 
 .meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; color: var(--bone-dim); font-size: 12px; }
 .d-body { padding-top: 16px; padding-bottom: 24px; }
 .d-foot { padding-bottom: 48px; }
-/* 填表页不再是框里的一页：没有边框、没有自己的站头与页脚、没有第二条滚动条，
-   高度随内容走（admin.js 的 fitForm()），整格一起滚。 */
 #stage iframe.prev { display: block; width: 100%; height: 900px; border: 0; background: transparent; }
 @media (prefers-reduced-motion: no-preference) {
   #stage-head > *, #pane > * { animation: fade .18s ease-out; }
@@ -653,7 +614,6 @@ details pre { max-height: 40vh; overflow: auto; margin: 10px 0 0; padding: 12px 
   ::view-transition-group(*) { animation-duration: .32s; animation-timing-function: var(--x-ease); }
 }
 
-/* ── 编辑者 ───────────────────────────────────────────────────────────── */
 .eds { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 48px; max-width: var(--wrap); margin: 8px auto 0; }
 .eds-head { display: flex; align-items: center; gap: 14px; }
 .eds-head h1 { color: var(--bone); font-size: 20px; font-weight: 600; }

@@ -4,7 +4,6 @@ const {
   test, funcSource,
 } = require('./harness.cjs')
 
-// ── 武器库：weapons/app.js 的纯函数 ─────────────────────────────────────
 function weaponFns(names, deps = '') {
   const ctx = { URLSearchParams }
   vm.createContext(ctx)
@@ -85,7 +84,6 @@ test('weapons: is: reads Chinese as written and English ignoring case, spaces an
   assert.ok(bareIs('wpn', 'Void'), '裸词恰好是一个 is: 值（英文也算）时按 is: 算')
   assert.equal(bareIs('wpn', '虚'), null, '半个值照旧按字面搜')
   assert.equal(bareIs('wpn', '虚空', true), null, '加了引号照字面搜')
-  // is: 的表不带原型：普通对象上 is:toString 取到原型函数，调用为真，整库都算命中。
   for (const name of ['isTable', 'enTable']) {
     assert.match(funcSource('weapons/app.js', name), /var t = Object\.create\(null\);/, name)
   }
@@ -260,7 +258,6 @@ test('weapons: perk1/perk2 match fixed trait columns 1 and 2 while col1-col5 mat
   )
   const keys = ['perk', 'perk1', 'perk2', 'col1', 'col2', 'col3', 'col4', 'col5', 'origintrait']
   const q = (s) => Array.from(run('wpn', parse(tokenize(s), keys)))
-  // 枪甲: 治疗弹匣|狂乱, 枪乙: 狂乱|治疗弹匣, 枪丙: 治疗弹匣+狂乱|墓碑
   assert.deepEqual(q('perk1:治疗弹匣 perk2:狂乱'), [0], 'perk1/perk2 应严格匹配各自特性栏，不自动换列')
   assert.deepEqual(q('perk1:狂乱 perk2:治疗弹匣'), [1], '反写只命中反序武器')
   assert.deepEqual(q('(perk1:治疗弹匣 or perk1:墓碑) (perk2:狂乱 or perk2:墓碑)'), [0, 2], '括号组相与时各自按固定特性栏匹配')
@@ -270,7 +267,6 @@ test('weapons: perk1/perk2 match fixed trait columns 1 and 2 while col1-col5 mat
   assert.deepEqual(q('-perk2:墓碑'), [0, 1], '-perk2 排除第 2 特性栏含该词条的武器')
   assert.deepEqual(q('not (perk1:治疗弹匣 perk2:狂乱)'), [1, 2], '对组合取反只排除正序命中项')
   assert.deepEqual(q('perk1:治疗弹匣 -perk2:墓碑'), [0], '正向 perk1 与否定 perk2 各自按固定特性栏判定')
-  // col1-col5 stay strictly fixed
   assert.deepEqual(q('col3:治疗弹匣 col4:狂乱'), [0], 'col3/col4 固定列不换列')
   assert.deepEqual(q('col3:狂乱 col4:治疗弹匣'), [1], 'col3/col4 反写只命中反序枪')
   assert.deepEqual(q('col1:枪管A col2:弹匣B col5:加速突击'), [0, 1, 2], 'col1/col2/col5 固定匹配对应栏')
@@ -454,11 +450,9 @@ test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/
   T.poolReady()
   T.textReady()
 
-  // 1. Exotic armor cards include .is-exo class
   T.S.scope = 'armor'
   assert.match(T.card(0, 0), /class="wpn-card is-exo"/)
 
-  // 2. .facts chips render plain .toggle buttons without rarity/element border classes for all weapon rarities
   T.S.scope = 'wpn'
   const rareIdx = wpnBox.window.WPN.w.findIndex((r) => r[8] === 4)
   const exoIdx = wpnBox.window.WPN.w.findIndex((r) => r[8] === 6)
@@ -468,7 +462,6 @@ test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/
     assert.doesNotMatch(fh, /toggle (?:leg|exo)|data-el=/)
   }
 
-  // 3. weaponDetail only shows 重置配置 when roll differs from defaultRoll
   const defHtml = T.weaponDetail(0, false)
   assert.doesNotMatch(defHtml, /data-act="resetroll"/)
   assert.doesNotMatch(defHtml, /class="wpn-one swap"/)
@@ -479,7 +472,6 @@ test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/
   assert.match(dirtyHtml, /class="wpn-one swap"/)
   delete T.S.rolls[wpnBox.window.WPN.w[0][0]]
 
-  // 4. renderDetail cancels pending hoverRaf, only applies .swap when item changes, and restores focus inside .wpn-detail
   T.S.scope = 'wpn'
   T.S.sel = 0
   T.renderBrowse()
@@ -496,7 +488,6 @@ test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/
   T.renderDetail()
   assert.match(detailBox.innerHTML, /class="wpn-one swap"/, 'switching weapons in split view plays swap')
 
-  // 5. focusin ignores non-:focus-visible (pointer click) and focusout ignores unrelated blur targets
   let matchesFocusVisible = false
   const perkTarget = {
     matches: (s) => s === ':focus-visible' && matchesFocusVisible,
@@ -572,7 +563,6 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
     return roll
   }
 
-  // 1. Last Thursday (3813721211): clean, default, and Weapons Stat sweep
   const iLt = T.BY_HASH.wpn['3813721211']
   const ltClean = T.pvpView(iLt, T.compute(iLt, cleanRoll(iLt)))
   assert.equal(ltClean.ttk.toFixed(2), '0.92')
@@ -604,7 +594,6 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
   assert.equal(ltWs200.headDmg.toFixed(2), '38.27')
   T.S.pvpStat = 0
 
-  // 2. Elemental Capacitor (711234314 on Timeworn Wayfarer 1886840007)
   const iEc = T.BY_HASH.wpn['1886840007']
   const rollEc = T.rollOf(iEc)
   rollEc.sel[2] = pickByName(iEc, 2, '元素电容')
@@ -612,16 +601,15 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
   const ecBaseRes = T.compute(iEc, rollEc)
   const ecCell = T.cellsOf(T.poolRow(iEc)[2][2]).find((c) => T.shownPlug(c) === rollEc.sel[2])
   assert.match(T.plugButton(2, ecCell, {}, true, false, 'Primary', ecBaseRes), /class="perk-stack-badge deactivated"/)
-  T.S.perkStep[ecHash] = 0 // Solar -> Reload
+  T.S.perkStep[ecHash] = 0
   const ecSolar = T.compute(iEc, rollEc)
   assert.ok(ecSolar.byStat[T.HSTAT[4188031367]].value > ecBaseRes.byStat[T.HSTAT[4188031367]].value)
   assert.match(T.plugButton(2, ecCell, {}, true, false, 'Primary', ecSolar), /element-badge.*element-icon/)
-  T.S.perkStep[ecHash] = 1 // Arc -> Handling
+  T.S.perkStep[ecHash] = 1
   const ecArc = T.compute(iEc, rollEc)
   assert.ok(ecArc.byStat[T.HSTAT[943549884]].value > ecBaseRes.byStat[T.HSTAT[943549884]].value)
   delete T.S.perkStep[ecHash]
 
-  // 3. Gnawing Hunger (214545213): default + Rampage step + Kill Clip + Target Lock
   const iGh = T.BY_HASH.wpn['214545213']
   const ghDef = T.pvpView(iGh, T.compute(iGh, T.rollOf(iGh)))
   assert.equal(ghDef.ttk.toFixed(2), '0.80')
@@ -651,7 +639,6 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
   const ghTl = T.pvpView(iGh, T.compute(iGh, rollGh))
   assert.equal(ghTl.showPerks[0].name, '目标锁定')
 
-  // 4. The Wizened Rebuke (2290416): Accelerated Coils & Liquid Coils (enhanced battery -> basePlugFor)
   const iFus = T.BY_HASH.wpn['2290416']
   const rollFus = cleanRoll(iFus)
   rollFus.sel[1] = pickByName(iFus, 1, '加速线圈')
@@ -669,7 +656,6 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
   assert.equal(fusLiq.bodyDmg.toFixed(2), '80.80')
   assert.equal(fusLiq.flatBadges[0].dmgIncrease, true)
 
-  // 5. Exotics & Area Denial
   const byEn = (en) => T.P.en.indexOf(en)
   assert.equal(T.pvpView(byEn('Graviton Lance'), T.compute(byEn('Graviton Lance'), T.rollOf(byEn('Graviton Lance')))).ttk.toFixed(2), '0.90')
   assert.equal(T.pvpView(byEn('Crimson'), T.compute(byEn('Crimson'), T.rollOf(byEn('Crimson')))).ttk.toFixed(3), '0.867')
@@ -683,7 +669,6 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
   assert.equal(lsV.ttk.toFixed(2), '2.75')
   assert.equal(lsV.kill, '1 次发射 + 领域')
 
-  // 6. Bow + Archer's Tempo, Heavy GL Impact+Blast split, and Stateful Chrono Perks
   const iBow = T.BY_HASH.wpn['2485400469']
   const rollBow = T.rollOf(iBow)
   rollBow.sel[2] = pickByName(iBow, 2, '弓手节奏')
@@ -713,7 +698,6 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
   assert.ok(T.pvpPanel(iPi, T.compute(iPi, rollPi)).includes('×1'), 'PvP 卡片在初始 1 层时显示 ×1')
   delete T.S.perkStep[piHash]
 
-  // Enhanced Overcharged Battery (65604327) & Sword Logic (31345821 / 639190697) multi-stack badge regression
   const enhOvb = T.PIDX[65604327]
   assert.ok(enhOvb != null, '强化超充弹匣存在于词条池')
   assert.equal(T.hasPerkBadge(enhOvb, 'Primary', 40, false), true, '强化超充弹匣必须有溢流多步角标')
@@ -748,23 +732,21 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
   rollBb.sel[3] = pickByName(iBb, 3, '盒式呼吸法')
   assert.equal(T.pvpView(iBb, T.compute(iBb, rollBb)).headDmg.toFixed(2), '598.15')
 
-  // 7. PVP_DISABLED, PVP_STRIP_DMG, and FX_GROUPS (Bakris PvE-only, Oathkeeper -33ms drawTime, Loader 0.85)
   assert.equal(T.getPerkDamageModifier({ dmg: 1.5 }, 0, true, '1545231802', 'Pulse Rifle', 'Primary'), null)
   assert.equal(T.getPerkDamageModifier(perkFx['1954620775'], 0, true, '1954620775', 'Hand Cannon', 'Primary'), null)
   assert.equal(T.getPerkDamageModifier(perkFx['1954620775'], 0, false, '1954620775', 'Hand Cannon', 'Primary').dmg, 1.3)
 
-  T.S.fx = ['508515818'] // Mask of Bakris (pveDmg only)
+  T.S.fx = ['508515818']
   const bakrisFx = T.fxAll().find((f) => f.id === '508515818')
   assert.equal(T.fxDmgOf(bakrisFx, true), 1)
   assert.ok(T.fxDmgOf(bakrisFx, false) > 1)
-  T.S.fx = ['1449897496'] // Oathkeeper (+10 draw time stat -> -33ms on Bow)
+  T.S.fx = ['1449897496']
   assert.equal(T.pvpView(iBow, T.compute(iBow, rollBow)).dispRpm, 634)
-  T.S.fx = ['2586562813'] // Loader (0.85 reload duration)
+  T.S.fx = ['2586562813']
   const ghLoader = T.pvpView(iGh, T.compute(iGh, T.rollOf(iGh)))
   assert.ok(ghLoader.rs < ghDef.rs * 0.86)
   T.S.fx = []
 
-  // 8. Fixed single-cell conditional traits start deactivated and toggle via badge
   const iVex = T.BY_HASH.wpn['4289226715']
   const vexResOff = T.compute(iVex, T.rollOf(iVex))
   assert.equal(T.pvpView(iVex, vexResOff).activeKill.ttk.toFixed(2), '0.75')
@@ -947,13 +929,11 @@ test('weapons: usedByHtml toggles Aegis builds cleanly and evaluate defers text.
   vm.runInNewContext(appSrc, ctx)
   const B = ctx.window.__B3
 
-  // 1. Bare-word query matching index.js should NOT fetch text.js upfront
   B.S.q = '枯萎囤积'
   B.evaluate()
   assert.equal(inserted.some((el) => /\/weapons\/text\.js(?:\?|$)/.test(String(el.src))), false,
     '仅搜武器名命中时不应请求 2.1MB 的 text.js')
 
-  // 2. sets scope bare-word hitting set name SHOULD still fetch text.js for bonus body text
   inserted.length = 0
   B.S.scope = 'sets'
   B.S.q = wpnBox.window.WPN.t[0][1]
@@ -961,7 +941,6 @@ test('weapons: usedByHtml toggles Aegis builds cleanly and evaluate defers text.
   assert.equal(inserted.some((el) => /\/weapons\/text\.js(?:\?|$)/.test(String(el.src))), true,
     '套装范围裸词检索仍需拉取 text.js 以匹配套装效果正文')
 
-  // 3. Negated bare word with non-empty results SHOULD still fetch text.js
   inserted.length = 0
   B.resetTextLoad()
   B.S.scope = 'wpn'
@@ -970,7 +949,6 @@ test('weapons: usedByHtml toggles Aegis builds cleanly and evaluate defers text.
   assert.equal(inserted.some((el) => /\/weapons\/text\.js(?:\?|$)/.test(String(el.src))), true,
     '带否定裸词且存在非命中结果时仍需拉取 text.js')
 
-  // 4. 0-hit bare-word or explicit perk: keyword SHOULD fetch text.js
   inserted.length = 0
   B.resetTextLoad()
   B.S.q = '绝无此枪描述词'
@@ -978,7 +956,6 @@ test('weapons: usedByHtml toggles Aegis builds cleanly and evaluate defers text.
   assert.equal(inserted.some((el) => /\/weapons\/text\.js(?:\?|$)/.test(String(el.src))), true,
     '零命中降级回查说明时应当触发载入 text.js')
 
-  // 5. usedByHtml renders via builds/card.js + catalog and toggles Aegis builds
   const cardCtx = { window: {} }
   vm.createContext(cardCtx)
   vm.runInContext(fs.readFileSync(path.join(site, 'builds/card.js'), 'utf8'), cardCtx)
@@ -1084,7 +1061,6 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
     ctx
   )
 
-  // 1. decodeGzBuffer handles both raw gzip bytes and already-decompressed UTF-8 JSON
   const rawJson = JSON.stringify({ ver: 'v2', p: [], s: [] })
   const gzBuf = zlib.gzipSync(Buffer.from(rawJson, 'utf8'))
   const gzAB = gzBuf.buffer.slice(gzBuf.byteOffset, gzBuf.byteOffset + gzBuf.byteLength)
@@ -1093,7 +1069,6 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
   assert.equal(await ctx.decodeGzBuffer(gzAB), rawJson)
   assert.equal(await ctx.decodeGzBuffer(plainAB), rawJson)
 
-  // 2. loadGzData validates before caching, prunes older version keys, and serves cache hits without fetch
   const staleUrl = 'https://starside.work/weapons/pool.json.gz?v=v1'
   cacheMap.set(staleUrl, new Response(gzAB))
   fetchPayload = gzAB
@@ -1101,7 +1076,6 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
   assert.equal(got1.ver, 'v2')
   assert.equal(fetchCalls.length, 1)
   assert.equal(fetchCalls[0].opts.priority, 'high')
-  // Wait a microtask for async cache write + stale key prune
   await new Promise((r) => setTimeout(r, 10))
   assert.ok(cacheMap.has('https://starside.work/weapons/pool.json.gz?v=v2'))
   assert.ok(!cacheMap.has(staleUrl), 'stale version key should be pruned')
@@ -1110,7 +1084,6 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
   assert.equal(got2.ver, 'v2')
   assert.equal(fetchCalls.length, 1, 'second call should hit Cache API without network fetch')
 
-  // 3. Poisoned cache entry fails validation and self-heals via cache.delete
   const badUrl = 'https://starside.work/weapons/text.json.gz?v=v2'
   const badBuf = Buffer.from('<html>502</html>', 'utf8')
   cacheMap.set(badUrl, new Response(badBuf.buffer.slice(badBuf.byteOffset, badBuf.byteOffset + badBuf.byteLength)))
@@ -1118,7 +1091,6 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
   await new Promise((r) => setTimeout(r, 10))
   assert.ok(!cacheMap.has(badUrl), 'poisoned cache entry must be evicted on validation failure')
 
-  // 3b. Valid ver but structurally malformed payload is rejected and never cached
   const malformedBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ ver: 'v3' }), 'utf8'))
   fetchPayload = malformedBuf.buffer.slice(malformedBuf.byteOffset, malformedBuf.byteOffset + malformedBuf.byteLength)
   await assert.rejects(() => ctx.loadGzData('text', 'v3', true))
@@ -1144,7 +1116,6 @@ test('weapons: aegis: and lgpig: query matchers handle tiers, comparisons, paire
   const { tokenize, isIncompleteTok, matchAegis, matchLgWpn, matchLgArmor } =
     weaponFns(['normQ', 'tokenize', 'isIncompleteTok', 'fold', 'cmpScore', 'aegisScore', 'lgpigScore', 'matchAegis', 'parseLgTokens', 'matchLgWpn', 'matchLgArmor'], deps)
 
-  // Tokenizer aliases, space tolerance, and incomplete-token detection
   const t1 = tokenize('小棒猪:输出: >= T0.5 aegis:>= A lgpig:输出>=')
   assert.equal(t1[0].k, 'lgpig')
   assert.equal(t1[0].v, '输出:>=T0.5')
@@ -1153,7 +1124,6 @@ test('weapons: aegis: and lgpig: query matchers handle tiers, comparisons, paire
   assert.equal(isIncompleteTok(t1[2], ['lgpig', 'aegis']), true)
   assert.equal(isIncompleteTok(t1[0], ['lgpig', 'aegis']), false)
 
-  // Aegis exact, comparison, any
   assert.equal(matchAegis(['S', ''], 's'), true)
   assert.equal(matchAegis(['A', ''], '>=A'), true)
   assert.equal(matchAegis(['S', ''], '>=A'), true)
@@ -1162,7 +1132,6 @@ test('weapons: aegis: and lgpig: query matchers handle tiers, comparisons, paire
   assert.equal(matchAegis(['A', ''], 'any'), true)
   assert.equal(matchAegis(['', 'T0'], 'any'), false)
 
-  // LGpig weapon: exact T0 must not match T0.5; paired scene must not cross-match
   assert.equal(matchLgWpn(['', 'T0'], 'T0'), true)
   assert.equal(matchLgWpn(['', 'T0.5'], 'T0'), false)
   assert.equal(matchLgWpn(['', 'T0（旧）'], 'T0'), true)
@@ -1180,7 +1149,6 @@ test('weapons: aegis: and lgpig: query matchers handle tiers, comparisons, paire
   assert.equal(matchLgWpn(['', '输出T0'], 'any'), true)
   assert.equal(matchLgWpn(['S', ''], 'any'), false)
 
-  // LGpig armor roles
   assert.equal(matchLgArmor('输出 高难', '输出'), true)
   assert.equal(matchLgArmor('输出 高难', '清怪'), false)
   assert.equal(matchLgArmor('输出 高难', 'any'), true)
@@ -1241,7 +1209,6 @@ test('weapons: pinyin matches perks, structured fields, and autocomplete across 
   const api = ctx.window.__PY
   const query = (scope, q) => Array.from(api.run(scope, api.parse(api.tokenize(q), api.keysOf(scope))))
 
-  // Perk keywords (full pinyin & initials) match the same weapons as Chinese
   const yhcZh = query('wpn', 'perk:萤火虫')
   assert.ok(yhcZh.length > 0, '基线：应存在带萤火虫的武器')
   assert.deepEqual(query('wpn', 'perk:yinghuochong'), yhcZh, 'perk: 全拼应与中文一致')
@@ -1256,13 +1223,11 @@ test('weapons: pinyin matches perks, structured fields, and autocomplete across 
   assert.ok(origZh.length > 0, '基线：应存在加速突击起源特性武器')
   assert.deepEqual(query('wpn', 'origintrait:jiasutuji'), origZh, 'origintrait: 全拼应与中文一致')
 
-  // Bare word matches perk pinyin, but quoted bare word stays literal
   const barePy = query('wpn', 'yinghuochong')
   assert.ok(yhcZh.every((i) => barePy.includes(i)), '裸词拼音应命中带该词条的武器')
   assert.deepEqual(query('wpn', '"yinghuochong"'), [], '加引号裸词应保持字面搜索，不走拼音')
   assert.deepEqual(query('wpn', '"shoupao"'), [], '加引号裸词不走拼音也不走 is:')
 
-  // Exact perkname: and quoted frame:/source: stay literal
   assert.deepEqual(query('wpn', 'perkname:yinghuochong'), [], 'perkname: 精确词条名不走拼音')
   const frZh = query('wpn', 'frame:适配框架')
   assert.ok(frZh.length > 0)
@@ -1274,7 +1239,6 @@ test('weapons: pinyin matches perks, structured fields, and autocomplete across 
   assert.deepEqual(query('wpn', 'source:boligongding'), srcZh, '未加引号 source: 支持拼音')
   assert.deepEqual(query('wpn', 'source:"boligongding"'), [], '加引号 source: 保持字面精确匹配')
 
-  // breaker:, is:, stat:, lgpig: pinyin (including special tiers & incomplete prefix)
   assert.deepEqual(query('wpn', 'breaker:fanpingzhang'), query('wpn', 'breaker:反屏障'))
   assert.deepEqual(query('wpn', 'is:shoupao'), query('wpn', 'is:手炮'))
   assert.deepEqual(query('wpn', 'is:xukong'), query('wpn', 'is:虚空'))
@@ -1291,7 +1255,6 @@ test('weapons: pinyin matches perks, structured fields, and autocomplete across 
     assert.equal(api.parse(api.tokenize(partial), api.keysOf('wpn')), null, partial + ' 未输完前不应过滤为 0 条')
   }
 
-  // Armor exotic perk, is:, & role pinyin; armor set perk & source pinyin
   const armorPerkZh = query('armor', 'perk:长矛警戒')
   assert.ok(armorPerkZh.length > 0)
   assert.deepEqual(query('armor', 'perk:changmaojingjie'), armorPerkZh, '护甲 perk: 支持拼音')
@@ -1306,7 +1269,6 @@ test('weapons: pinyin matches perks, structured fields, and autocomplete across 
   assert.ok(setPerkZh.length > 0)
   assert.deepEqual(query('sets', 'perk:zhuyaoliansuo'), setPerkZh, '套装 perk: 效果名支持拼音')
 
-  // Autocomplete suggest() filters perks, frames, is:, breaker:, stat:, lgpig: by pinyin
   api.S.scope = 'wpn'
   const runSuggest = (q) => {
     inputEl.value = q

@@ -1,6 +1,3 @@
-/* 行内迷你走势图（10s–60s 分段 DPS 列组）与核心 DPS 区间副行排印：
-   从表格单元格现读，不写进 HTML 产出；只有含 10s–60s 列组的页面由 app.js 懒加载。 */
-
 export default function init(heads, spk) {
   var table = document.querySelector('.gen');
   if (!table || spk.length < 2) return;

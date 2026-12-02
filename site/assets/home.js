@@ -1,15 +1,3 @@
-/* 首页那只搜索框：取回全站索引、按命中分档、摘要加亮。只有首页用。
-
-   从 assets/app.js 拆出来：它是页面专属的，而 app.js 每个带工具条的页面都要下。
-   合起来 chart + rota + home 是 app.js 8.9 KB gzip 里的 6.9 KB，却只有三个页面
-   跑得到，其余 31 页白下。拆开之后由 app.js 在认出该页的 data-* 时动态 import。
-
-   共用件（words、hit）由 app.js 传进来，不在这里重抄一份。 */
-
-/* 展开 assets/search.js。那边按页面、分节分组写（格式见 tools/build-search.py）：
-   对象带 u 是页面，不带是分节，数组是条目，归属前面最近的那个页面与分节。
-   条目 [名称, 全文] 的全文里第一个 ¶ 换回名称；[名称] 的全文与前一个同名条目相同。
-   展开成每条带齐 u a l n x 的记录，下面的匹配与渲染只认这个形状。 */
 function unpack(list) {
   var out = [], page = null, sect = null, last = new Map();
   list.forEach(function (r) {
@@ -34,8 +22,6 @@ function isDdc(pages, r) {
   return !!(r.c || (pages[r.u] && pages[r.u].c));
 }
 
-/* 名字命中落在这些页上时，补一条跳到装备库的检索。护甲详解、首领、配装不在此列。
-   exotic-weapon 同时盖住详解与刷取清单；shopping-other 是杂项，不算武器。 */
 function libJump(q, rows) {
   var WPN_HIT = /^(exotic-weapon|shopping-(primary|special|heavy)|weapon-|legendary-)/;
   for (var i = 0; i < rows.length; i++) {
@@ -46,11 +32,6 @@ function libJump(q, rows) {
   return null;
 }
 
-/* 三档仍是页面、条目名、正文；每一档里 Compendium 页（c:1）排在前面。
-   mode: 'name' 只搜页面标题与条目名；'body' 只搜页面描述与条目正文；'all' 全量三档。
-   资料库物品名额外走拼音（全拼／简拼／混输）与英文名，页面标题与正文只走原文子串。
-   武器名命中时在 DDC 条目名之后插一条跳到装备库；没有条目名、只命中了
-   异域武器这类页标题时，插在 DDC 页面命中之后。 */
 function ranked(index, pages, terms, hit, q, mode) {
   var scope = mode || 'all';
   var wantName = scope !== 'body';
@@ -94,14 +75,8 @@ function ranked(index, pages, terms, hit, q, mode) {
 export default function init(box, deps) {
   var words = deps.words, hit = deps.hit;
 
-  /* 摘要从命中处截取：整条正文最长有几百字，从头截会把命中的那半句切在外面。
-     取够宽屏一行的量，末尾由 CSS 的 ellipsis 收口。 */
   var SNIP = 140;
-  /* 一行看得见多少字：1440 宽下摘要列约 660px，12.5px 的汉字合 53 个，留一档余量。
-     命中词必须落在这一截里，否则加亮的那个词被 ellipsis 吃掉，等于没标。 */
   var FIT = 48;
-  /* 先给这么多条，其余压在一枚「展开」后面。搜「伤害」能命中近千条，一次铺开
-     只是把首页拉成一条几万像素的长卷；真要全看的时候点一下就有。 */
   var CAP = 40;
 
   function snip(text, terms) {
@@ -110,23 +85,17 @@ export default function init(box, deps) {
       var i = low.indexOf(t);
       if (i >= 0 && (at < 0 || i < at)) at = i;
     });
-    /* 三条一起定起点：从命中处往前 16 字起（命中的那半句要完整）；尾部不够长时
-       整体前挪把这一行填满（不挪的话右边空掉一大片，而前面本来有话可读）；
-       前挪不过 FIT，命中词不能被挪出可视的那一截。 */
     var from = Math.max(0, at - FIT, Math.min(at - 16, text.length - SNIP));
     return (from > 0 ? '…' : '') + text.slice(from, from + SNIP)
       + (from + SNIP < text.length ? '…' : '');
   }
 
-  /* 命中词加亮：文本节点与 <mark> 交替 append，**不拼 innerHTML**——索引里的正文
-     带 < 与 & 这类字符，拼字符串就得自己再转义一遍。 */
   function light(box, text, terms) {
     var low = text.toLowerCase(), at = 0;
     for (;;) {
       var best = -1, len = 0;
       terms.forEach(function (t) {
         var i = low.indexOf(t, at);
-        /* 同一处起头时取长的那个词，短词否则会把长词切成两半 */
         if (i >= 0 && (best < 0 || i < best || (i === best && t.length > len))) {
           best = i;
           len = t.length;
@@ -249,9 +218,6 @@ export default function init(box, deps) {
         var list = Array.isArray(raw) ? raw : (raw && raw.data);
         if (!Array.isArray(list)) throw new Error('索引格式错误');
         index = unpack(list);
-        /* **判据与 draw() 里那一处必须是同一个。**那边按 `!r.n` 分页面与条目，
-           这边若改按 `r.d` 分，两个字段都为空的记录就走不到 `_t` 这一支，
-           draw() 拿到 undefined 当正文，整只搜索框当场抛错。 */
         index.forEach(function (r) {
           if (!r.n) {
             r._title = (r.t || '').toLowerCase();
@@ -273,15 +239,11 @@ export default function init(box, deps) {
       });
     }
 
-    /* 一条命中一行：名称、来处、摘要三段。命中的词在名称与摘要里都加亮，
-       扫读时不必自己在一段话里找那个词。 */
     function row(r, q, terms) {
       var li = document.createElement('li');
       li.setAttribute('role', 'presentation');
       var a = document.createElement('a');
       a.className = 'hit';
-      /* 条目带上 ?q= 与分节锚点；无页内搜索的页面不拼 ?q=，别名命中改填条目名。
-         装备库那一条没有分节，只带查询词。 */
       var noSearch = r.ns || (pages[r.u] && pages[r.u].ns);
       var py = typeof window !== 'undefined' && window.starsidePy;
       var qStr = r.n && !r.jump && py && py.hit(r.n, terms) && !hit(r._n, terms) ? r.n : q;
@@ -310,8 +272,6 @@ export default function init(box, deps) {
       return li;
     }
 
-    /* 一次 append 一个 fragment，浏览器只排一次版；逐条 append 会让几百条各
-       触发一次布局。 */
     var seq = 0;
     function show(rows, q, terms) {
       var frag = document.createDocumentFragment();
@@ -374,9 +334,6 @@ export default function init(box, deps) {
       });
     });
 
-    /* 三档排序：页面、条目名命中、正文命中。名字命中的排在正文命中前面——
-       搜「棱镜」时那一页本身与叫这个名字的条目，比正文里顺带提到的有用。
-       同档内 Compendium 页优先；武器名命中再插一条跳到装备库。 */
     function draw() {
       var q = input.value.trim();
       list.textContent = '';

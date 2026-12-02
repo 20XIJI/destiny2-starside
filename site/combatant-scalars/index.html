@@ -14,7 +14,27 @@
 <link rel="preload" href="../assets/fonts/chakra-petch-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/site.css">
-<link rel="stylesheet" href="style.css">
+<style>:root { --accent: var(--c-enemy); }
+.gen thead th img {
+display: block;
+margin: 0 auto 5px;
+opacity: .62;
+}
+.gen tbody th[scope="row"] {
+color: var(--bone);
+font-weight: 400;
+white-space: nowrap;
+}
+.gen tbody th[scope="row"].named {
+color: var(--bone);
+box-shadow: inset 2px 0 0 var(--c-term);
+}
+.gen tbody td {
+font-variant-numeric: tabular-nums;
+text-align: center;
+white-space: nowrap;
+}
+.gen tbody td[data-tier="8"] { font-weight: 600; }</style>
 <script type="module" src="../assets/sky-page.js"></script>
 </head>
 <body>

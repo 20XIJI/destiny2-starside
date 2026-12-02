@@ -1,14 +1,5 @@
-/* 护甲模组组件：五个部位加十一个副本／活动的模组卡片。
-   通用主题、字体与配色 token 在 /assets/site.css，本文件不重复定义任何着色 token。
-   这一页由 tools/convert-doc.py 从 references/docs/armor-mods.md 生成，
-   改文案改 markdown，改结构改生成器的 render()，别手改 index.html。 */
-
-/* 三列并排，走超宽档 1400px（design.md 四节）。
-   强调色取护甲充能的蓝，与首页卡片左缘 .k-charge 一致。 */
 :root { --wrap: var(--wrap-wide); --min: 1064px; --accent: var(--c-charge); }
 
-/* 副本徽标：源表每个副本段前挂一张横幅图，分节标题就是它的位置。
-   显示宽度取原图的一半，两倍像素密度下仍然锐利。 */
 .block > .sect-label img {
   width: 122px;
   height: auto;
@@ -17,33 +8,20 @@
   border-radius: 2px;
 }
 
-/* ── 模组卡片 ──
-   源稿是表格（一行一个模组，搜索按行隐藏），这里把它排成神器模组页那样的卡片：
-   <tr> 即一张卡，图标与名称占卡片首行，效果占第二行。
-
-   卡片跨父网格两行 + grid-template-rows: subgrid，同一排三张卡的首行与效果行
-   各自对齐——否则名称长短不一时，三张卡的效果起点会各在各的高度上。 */
 .gen {
   display: grid;
   grid-template-columns: repeat(3, minmax(280px, 1fr));
   width: 100%;
-  /* 四条边全归卡片自己画（上左走 border，右下走 box-shadow，见 .gen tr）。
-     容器一条都不画：十六节里十一节的模组数不是 3 的倍数，末排缺一两张时容器的
-     border-bottom 照样拉满整行宽、border-right 照样到底，在空位那块围出半个空盒子。 */
   background: none;
   border: 0;
   border-radius: 0;
   box-shadow: none;
 }
 
-/* 说明的基色给 tbody，不写在格子上：整格只有一个 {标记|…} 时 class 落在 <td> 本身，
-   .gen tbody td:last-child（两类两元素）会压过单类的 .joke，那句吐槽就退成正文色。 */
 .gen tbody { color: var(--bone); }
 
-/* 表头收起：卡片模式下没有列名可言，费用的名目由格子自己带（见 .cost::after） */
 .gen thead { display: none; }
 
-/* 行组不生成盒子，<tr> 直接成为父网格的项 */
 .gen tbody { display: contents; }
 
 .gen tr {
@@ -58,9 +36,6 @@
   background: var(--surf-1);
   border-top: 1px solid var(--bd-in);
   border-left: 1px solid var(--bd-in);
-  /* 右下两边用阴影画，不画在容器上。阴影不占布局，落点与右邻的 border-left、下邻的
-     border-top 是同一像素，仍是一条 1px 线；末排缺卡时线只画到有卡的地方为止。
-     也不按 :nth-child(3n) 补边——搜索隐藏的行仍参与计数，一过滤边框就错位。 */
   box-shadow: 1px 0 0 var(--bd-in), 0 1px 0 var(--bd-in);
 }
 
@@ -99,8 +74,6 @@
   object-fit: contain;
 }
 
-/* 模组名：卡片的标题，与图标同一行纵向居中。靠左跟着图标：site.css 给行标题的
-   居中是为表格合并块定的，卡片里居中会让名字悬在图标与费用之间的正中 */
 .gen tbody th[scope="row"] {
   grid-area: name;
   align-self: center;
@@ -118,9 +91,6 @@
   overflow-wrap: anywhere;
 }
 
-/* 费用：装备该模组要占的护甲能量，挂在卡片首行右端。
-   等宽字面取护甲充能的金——费用与充能是同一套资源语言。
-   名目由 ::after 补在数字后面：表头收起后，光一个数字认不出是什么。 */
 .gen td.cost {
   grid-area: cost;
   align-self: center;
@@ -133,8 +103,6 @@
   white-space: nowrap;
 }
 
-/* 费用几点就画几枚方块，数字照写在后面（生成器的 cost_cell()）。几档费用
-   （「1–2–3」）没有方块，只写字 */
 .gen td.cost .pips {
   display: inline-flex;
   gap: 3px;
@@ -158,8 +126,6 @@
   letter-spacing: .1em;
 }
 
-/* 效果：卡片正文，顶对齐——每张卡的说明长短不一，居中会让三张卡的首行错开。
-   基色不写在这里，见上面的 .gen tbody。 */
 .gen tbody td:last-child {
   grid-area: desc;
   align-self: start;
@@ -171,12 +137,10 @@
   overflow-wrap: anywhere;
 }
 
-/* 格内的空行由生成器还原成段落（「说明排印：是」），段距交给 margin */
 .gen tbody td:last-child p { margin: 0; }
 
 .gen tbody td:last-child p + p { margin-top: .85em; }
 
-/* 素字里的数值（markup.typeset() 包的 <b>）提亮一档；条件行里的跟着条件行暗下来 */
 .gen tbody td:last-child b { color: var(--bone); font-weight: 600; }
 
 .gen tbody td:last-child .cond b { color: var(--bone); }

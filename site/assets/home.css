@@ -1,11 +1,4 @@
-/* 首页专属样式（由 site.css 拆出，仅 site/index.html 引入） */
-
-/* ── 首页 ──
-   首页收掉背景网格线，只留顶部大气层与深空底色，让整屏的星空画布（.starfield）与
-   星座连线完整透出。`.hero` 只出现在手写的首页上，`:has()` 因此够用，不必给 body 加类名。 */
 body:has(.hero) {
-  /* 最小内容宽度：两列 560 + 24 沟 + .index 两侧 22 = 1188。窄于此横向滚动，
-     不塌成单列——同 armor-sets / boss-hp 那几页写 1104 的道理（design.md 五节）。 */
   --min: 1188px;
 
   background:
@@ -16,7 +9,6 @@ body:has(.hero) {
   background-size: 100% 640px, auto;
 }
 
-/* 分组标题右侧的分隔线：由左向右自然渐隐入深空背景 */
 body:has(.hero) .group-label::after {
   height: 1px;
   background: linear-gradient(90deg, var(--hair), rgba(255, 255, 255, .03));
@@ -24,8 +16,6 @@ body:has(.hero) .group-label::after {
 
 body:has(.hero) .entries > li { position: relative; }
 
-/* 字标扫光：sky.js 加上 .sheen，一道亮带掠过一次，动画结束即撤掉。
-   底色两端与中段同为 --bone-hi，位置停在 0 时整个字仍是普通填充。 */
 .wordmark.sheen {
   color: transparent;
   -webkit-text-fill-color: transparent;
@@ -37,26 +27,13 @@ body:has(.hero) .entries > li { position: relative; }
 
 @keyframes sheen { to { background-position: 0 0; } }
 
-/* ── 首屏三条带 ──
-   **首页的留白只取 8 / 16 / 24 / 44 / 88 五个数。**44 与 88 是背景刻线的半个与一个
-   模数，前景因此与那张看得见的网格咬合。这里不写 clamp：站点不做窄屏适配
-   （design.md 五节），随视口漂移的间距与定死的 88px 刻线是两套节奏，凑在一起
-   就是那种指不出来源的别扭。
-
-   三条带自上而下：站务行 + 字标铭牌 + 一句说明 → 分隔线 → 搜索 → 分隔线 → 目录。
-   搜索框居中因此是**那一条带自己的构图**，不再是两端对齐的版面里孤零零一个居中物件。 */
 .hero {
-  position: relative;              /* 徽记绝对定位在右半边 */
+  position: relative;
   max-width: var(--wrap-wide);
   margin: 0 auto;
   padding: 88px 22px 24px;
 }
 
-/* 站务块：群号与更新日志各占一行，右对齐，与字标垂直居中对齐。
-   **两行竖排而不是一行并排**：一行时两者靠一道竖发丝线分隔，读作一串面包屑；
-   竖排之后它们是并列的两个入口，右缘对齐版面右缘，与字标构成一条两端的横轴。
-   字号比铭牌大一档、亮度提一档——它是可点的入口，铭牌只是署名。 */
-/* 三职业徽记视频：纯黑底配 mix-blend-mode: screen 透出星空画布。 */
 video.hero-mark {
   position: absolute;
   top: 50%;
@@ -70,9 +47,6 @@ video.hero-mark {
   pointer-events: none;
 }
 
-/* 搜索带的左端。带上原本只有居中的搜索框与右端的发电，左侧空着；
-   这两条是工具不是身份，从字标那一行挪下来，三件各据一端。
-   与搜索框同在 88px 上半带的正中（带顶内边距 18 + 搜索框半高 25 = 43）。 */
 .hero-util {
   position: absolute;
   left: 22px;
@@ -107,7 +81,6 @@ video.hero-mark {
   gap: 14px;
 }
 
-/* 群号是要被复制走的一串数字，所以是按钮而不是一行小字。 */
 .qq {
   display: inline-flex;
   align-items: center;
@@ -144,7 +117,6 @@ video.hero-mark {
 .qq:hover b { color: var(--bone); }
 .qq:hover svg { opacity: 1; }
 
-/* 复制之后闪一句回执：成功上强调色，失败连错误名一起写出来，不静默 */
 .qq[data-tip] svg { display: none; }
 
 .qq[data-tip]::after {
@@ -153,18 +125,12 @@ video.hero-mark {
   font-family: var(--font-cn);
 }
 
-/* 字标：大写 + 宽字距，取游戏内 HUD 标题的排法；右侧一道竖发丝线接着铭牌。
-   **铭牌贴着字标，不顶到版面右缘。**顶到右缘时两块之间空出七百多像素，读作
-   一块东西被撕开，而不是两块各自成立的东西。 */
 .wordmark-row {
   display: flex;
   align-items: stretch;
   gap: 24px;
 }
 
-/* 字标左边那枚站标：与 favicon、导航条、档位轨同一枚形状，这里是它最大的一次
-   露面。**站标接手识别度之后字距不必独扛**——原先 .26em 是唯一的处理手段，
-   那是公版做法；收到 .16em，锁定由「标 + 字」两件东西一起成立。 */
 .hero-sigil {
   --sig: 15px;
   align-self: center;
@@ -180,13 +146,9 @@ video.hero-mark {
   line-height: 1;
   letter-spacing: .16em;
   text-transform: uppercase;
-  /* 字距会在末字母后也补一个间隔，整体因此偏右，减回去。减掉之后盒子右缘正好
-     落在末字母的右缘，上面那个 gap 才是真的 24px。 */
   margin-right: -.16em;
 }
 
-/* 铭牌：站名与署名两行。**竖线由 align-items: stretch 撑到字标那么高**，
-   不写死高度——字标字号一改，线自己跟着长。 */
 .wordmark-meta {
   display: flex;
   flex-direction: column;
@@ -204,16 +166,12 @@ video.hero-mark {
   border-left: 1px solid var(--hair-lit);
 }
 
-/* 站名与中文副名同一行：拉丁走 uppercase 那档字距，中文接在后面，
-   两者只差字族与字距，不另起一行 */
 .wordmark-meta .cn {
   font-family: var(--font-cn);
   font-style: normal;
-  letter-spacing: .12em;      /* 中文不吃拉丁那档字距 */
+  letter-spacing: .12em;
 }
 
-/* 署名提一档亮度：上面那行说这是什么站，这一行说谁做的。
-   BY 字面就写大写：这一列的 uppercase 会连带把 ID 末尾的小写 w 一起大写 */
 .wordmark-meta .by {
   color: var(--bone-dim);
   text-transform: none;
@@ -227,11 +185,6 @@ video.hero-mark {
 
 .wordmark-meta .by > a:not(.support):hover { color: var(--accent); }
 
-/* 站外的资助入口接在署名后面，隔一道竖发丝线——「谁做的、去哪儿资助他」是同一件事，
-   跟站务块里那两个入口不是一类。
-
-   **字面写「发电」，不写「赞助」「支持」这类品类词。**那是爱发电社区自己的动词，
-   落地在那个站上；而「支持」在中文里与「技术支持」撞义，「赞助」读作商业冠名。 */
 .support {
   display: inline-flex;
   align-items: center;
@@ -252,13 +205,6 @@ video.hero-mark {
   border-left: 1px solid var(--hair);
 }
 
-/* 三枚菱形，与站标 .site-nav .mark 同形——档位母题在这里的第二次露面。
-
-   **静置就在充能，不是等悬停才动。**一枚亮点沿三枚左→右跑，三枚各晚 .18s 起步。
-   停成「两实一空」那种静态形态时整枚读作一口气顶住：它是唯一不动的小图形，
-   反而比动着更抢眼一点、又什么都没说。
-
-   **取 currentcolor**：悬停只改 .support 自己的 color，菱形自动跟上，两态不必各写一遍。 */
 .sup-cell { display: flex; gap: 3px; }
 
 .sup-cell i {
@@ -277,7 +223,6 @@ video.hero-mark {
   14%, 32% { background: currentcolor; }
 }
 
-/* 关掉动效的系统里退回站标那个两实一空的形态，不留三枚空框 */
 @media (prefers-reduced-motion: reduce) {
   .sup-cell i { background: currentcolor; }
   .sup-cell i:last-child { background: none; }
@@ -291,7 +236,6 @@ video.hero-mark {
   line-height: 1.72;
 }
 
-/* 数据约定：与定位句分行分级，两者性质不同，也免得挤成一行断在词中间 */
 .hero-sub {
   max-width: 60em;
   margin: 8px 0 0;
@@ -300,12 +244,10 @@ video.hero-mark {
   line-height: 1.76;
 }
 
-/* 举例里的方括号照正文的 .pvp 样子给，读者才认得出说的是哪一处 */
 .hero-sub .pvp-eg { color: var(--pvp); }
 
-/* 搜索带：上下各一道通栏细线，中间一道分隔线把带分成「搜索框」与「当前轮换」两层。 */
 .hero-band {
-  position: relative;              /* 发电能量核绝对定位在带的右端 */
+  position: relative;
   z-index: 30;
   max-width: var(--wrap-wide);
   margin: 0 auto;
@@ -315,14 +257,10 @@ video.hero-mark {
   background: linear-gradient(90deg, transparent, rgba(15, 19, 29, .42) 20%, rgba(15, 19, 29, .42) 80%, transparent);
 }
 
-/* 首页的全站搜索。工具条上那只保持素矩形（形状归 chip 的角标担着），首页这只不同：
-   它是首屏唯一的输入控件，居中、圆角、聚焦时展宽并亮起一圈，先要被看见。
-   框与结果列表都由 app.js 建，容器空着即无 JS，首页照常可读。 */
 .hero-search {
   position: relative;
   display: grid;
   justify-items: center;
-  /* 整行铺开而两侧留空，不拦指针事件以免盖住前面的绝对定位入口 */
   pointer-events: none;
 }
 
@@ -372,7 +310,6 @@ video.hero-mark {
   position: relative;
   width: min(100%, 704px);
   margin-inline: auto;
-  /* 展宽走 width 而不是 transform: scale，缩放会把字一起拉变形 */
   transition: width .34s cubic-bezier(.22, .68, .3, 1);
 }
 
@@ -476,7 +413,6 @@ video.hero-mark {
   border-color: var(--c-enemy);
 }
 
-/* 一体展开浮层：与上方输入框同宽、零缝隙衔接，脱离文档流不挤压下方轮换条与卡片墙 */
 .hero-panel {
   position: absolute;
   top: calc(100% - 1px);
@@ -535,19 +471,9 @@ video.hero-mark {
   text-align: left;
 }
 
-/* ── 首屏那枚发电能量核 ──
-   搜索框 704px 居中，带的右端因此空着三百多像素。这个站是随查随用的 wiki，
-   多数人只看得到开屏那一幕，而每次切回来都要用搜索框——视线必经这一带，
-   所以入口落在这里，不落在要滚到底才看得见的地方。
-
-   三层菱形环反向自转、六枚小菱形公转、三道电流从外向内汇入、核心跟着呼吸。
-   静置走 --accent，悬停整件转 --accent-warm：一冷一暖是它唯一的状态变化。
-   全部只动 transform 与 background，在合成器上跑完，不触发布局与重绘。 */
 .pledge {
   position: absolute;
   right: 22px;
-  /* **不写 top: 50%。**命中列表出现时带会长高，居中会把它顶到结果中间去。
-     15 = 带的上内边距 18 + 搜索框半高 25 − 图形半高 28。 */
   top: 15px;
   display: flex;
   align-items: center;
@@ -559,8 +485,6 @@ video.hero-mark {
 
 .pledge:hover { color: var(--accent-warm); }
 
-/* 搜索框聚焦时展宽到 880，视口窄于约 1256px 就会顶到这一枚。聚焦即让位：
-   那一刻读者在搜东西，装饰退场。不支持 :has() 的浏览器两者略微交叠，不缺东西。 */
 .hero-band:has(.tool-search:focus, .hero-search[data-open]) .pledge {
   opacity: 0;
   pointer-events: none;
@@ -591,12 +515,10 @@ video.hero-mark {
   border: 1px solid currentcolor;
 }
 
-/* 三层反向自转，周期互质到没人等得到整组复位 */
 .pl-art .r1 { width: 50px; height: 50px; margin: -25px; animation: pl-spin 44s linear infinite; }
 .pl-art .r2 { width: 36px; height: 36px; margin: -18px; animation: pl-spin 32s linear infinite reverse; }
 .pl-art .r3 { width: 22px; height: 22px; margin: -11px; animation: pl-spin 24s linear infinite; }
 
-/* 环本身是菱形，所以起点就是 45°，不是 0° */
 @keyframes pl-spin { from { transform: rotate(45deg); } to { transform: rotate(405deg); } }
 
 .pl-art .orbit {
@@ -609,7 +531,6 @@ video.hero-mark {
 
 @keyframes pl-orbit { to { transform: rotate(360deg); } }
 
-/* 末尾那个 rotate(45deg) 把方块转成菱形，前一个 rotate 决定它落在圆周哪一格 */
 .pl-art .orbit i {
   position: absolute;
   top: 50%;
@@ -646,8 +567,6 @@ video.hero-mark {
 
 .pledge:hover .core { background: currentcolor; animation-duration: 1.4s; }
 
-/* 三道电流：细线从环外指向核心，线上一个光点向内跑。三道错开一个周期的三分之一，
-   核心的呼吸与它们同周期，看着就是「吸进去一口、亮一下」。 */
 .pl-art .lead {
   position: absolute;
   top: 50%;
@@ -684,19 +603,11 @@ video.hero-mark {
   85%, 100% { transform: translateX(0); opacity: 0; }
 }
 
-/* 动效是锦上添花，系统里关了就一概不放。上面那条 * 已经把 animation 关掉，
-   这里把两处只靠关键帧取值的地方补回静态形态：核心是空心的、光点钉在核心上。 */
 @media (prefers-reduced-motion: reduce) {
   .pl-art .core { background: currentcolor; }
   .pl-art .lead b { opacity: 0; }
 }
 
-/* 命中列表：一条一行，名称、来处、摘要三段横排。三段按内容定宽再让摘要吃掉剩下的
-   宽度——摘要是最长也最不重要的那一段，让它单行截断，名称与来处则始终完整。
-
-   **列宽定在整张列表上，逐行接 subgrid。**每行各自成 grid 时，来处一行长一行短，
-   摘要的起点就排成锯齿。底色与圆角仍归最里层那个 <a>——display: contents 那种
-   摊平写法画不出行的底色。 */
 .hits {
   display: grid;
   grid-template-columns: minmax(7em, max-content) minmax(8em, max-content) minmax(0, 1fr);
@@ -741,7 +652,6 @@ video.hero-mark {
   letter-spacing: .12em;
 }
 
-/* 摘要单行截断：一条命中占一行，扫读时靠名称与来处定位，摘要只答「是不是这一条」 */
 .hits .hit-x {
   overflow: hidden;
   color: var(--bone-dim);
@@ -750,15 +660,12 @@ video.hero-mark {
   text-overflow: ellipsis;
 }
 
-/* 命中的词借 UI 强调色，不另起一个色相；底色留空，一列色块会盖过正文 */
 .hits mark {
   color: var(--accent);
   background: none;
   font-weight: 600;
 }
 
-/* 展开其余那一枚：列表下方居中。它是动作（点一下多出十几条结果），走 .op，
-   这里只压位置与尺寸。 */
 .hits-more {
   display: block;
   margin: 16px auto 0;
@@ -766,7 +673,6 @@ video.hero-mark {
   font-size: 12px;
 }
 
-/* 淡入只在结果从无到有时放一次，由 app.js 挂类；每敲一个字重放一遍会闪 */
 .hits.is-in { animation: hits-in .3s cubic-bezier(.22, .68, .3, 1) both; }
 
 @keyframes hits-in {
@@ -776,7 +682,6 @@ video.hero-mark {
   }
 }
 
-/* 动效是锦上添花，系统里关了就一概不放 */
 @media (prefers-reduced-motion: reduce) {
   .hero-shell,
   .hero-search .tool-search,
@@ -788,7 +693,6 @@ video.hero-mark {
   .hits.is-in { animation: none; }
 }
 
-/* ── 搜索带底栏：当前轮换素字徽记行 ── */
 .hero-rota {
   display: flex;
   flex-wrap: wrap;
@@ -887,17 +791,6 @@ video.hero-mark {
   padding: 44px 22px 88px;
 }
 
-/* ── 分组标签行 ──
-   资料一多，二十五张卡片平铺就目不暇接。按用途分四组，每组前面一行标签 + 一条
-   发丝线；**卡片全部同屏可见，不折叠、不分页**——首页的作用是让人一眼看见站里
-   有什么，藏起来一半就不成其为目录了。
-
-   **首页只有这一层标签。**上面曾经还有一层区段标签（.sect-label），11px 暗色，
-   压着 15px 亮色的组名——父级比子级轻，两条平行发丝线又隔得只有 50px，读作
-   一道结巴的分隔线。资料页仍用 .sect-label，那里它是唯一一层。
-
-   与资料页的区段标签同一套形状语言：accent 方块换成一道暗短横，不走大写与 .2em
-   字距——那是拉丁小标题的排法，中文不吃（design.md 二节）。 */
 .group-label {
   display: flex;
   align-items: center;
@@ -925,23 +818,8 @@ video.hero-mark {
   background: var(--hair);
 }
 
-/* 组间距 88＝一个刻线模数，卡片沟 24 的三倍有余，换组一眼看得出 */
 .entries + .group-label { margin-top: 88px; }
 
-/* 恒为双列：单列时每张卡占掉 182px 纵向空间，条目一多就翻页。
-
-   **不写 auto-fill。**它在窄视口下会自己退回单列，那是窄屏适配，而 design.md
-   五节写死了不做——站内其余六页一律用 body 的 --min 表达最小内容宽度、把窄屏
-   交给横向滚动，首页照同一条办（--min 见 body:has(.hero)）。那些页面靠表格的
-   固有宽度自然溢出，唯独卡片网格会塌，所以只有这里塌过。 */
-/* **不写 grid-auto-rows: 1fr。**它把所有行拉到最高那一行，于是描述只有两行的卡
-   跟着三行的一起长高，实测每张空出四五十像素。行高交给内容，同一行两张仍由
-   grid 默认的 stretch 拉平——参差的是行与行，不是并排的两张。
-
-   **沟 24 ≥ 卡片内边距 24。**沟比内边距窄时两列读作一整块被切开的板子，
-   原先 12px 的缝里还露出背景刻线的线头。 */
-/* 首页卡片的左缘亮边：静置时只有卡高的一半、居中，悬停与键盘聚焦时向两端伸到全长；
-   scaleY 以卡中线为原点，只动合成层。 */
 body:has(.hero) .entry::after {
   transform: scaleY(.5);
   transition: opacity .18s ease, transform .32s cubic-bezier(.2, .7, .2, 1);
@@ -950,9 +828,6 @@ body:has(.hero) .entry::after {
 body:has(.hero) .entry:hover::after,
 body:has(.hero) .entry:focus-visible::after { transform: none; }
 
-/* 星轨：sky.js 在 main.index 里铺一层，同列相邻卡片的节点之间连一条虚线。
-   层压在卡片之上，线只经过节点下方那一列——卡内文字从节点右侧起，线碰不到。
-   光点用 transform 动，走在合成器上；系统要求减少动效时它停在透明的起点，线与菱形照旧。 */
 body:has(.hero) main.index { position: relative; }
 
 .routes {
@@ -995,7 +870,6 @@ body:has(.hero) main.index { position: relative; }
   animation: route-hop 9s linear infinite var(--d, 0s);
 }
 
-/* 九秒一轮，前 23% 走完整条线，其余时间隐去；各条线的相位错开 */
 @keyframes route-hop {
   0% { transform: translateY(0); opacity: 0; }
   3% { opacity: 1; }
@@ -1004,14 +878,6 @@ body:has(.hero) main.index { position: relative; }
   100% { transform: translateY(var(--len)); opacity: 0; }
 }
 
-/* ── 首页卡片的内容预览 ──
-   首页的卡不写概括句，改放那一页的真实内容：图标、名字、前三名、一条曲线。读者认出
-   东西比读一句「X、Y 与 Z 的效果与数值」快。预览由 tools/build-home.py 从各页产出现取，
-   写在卡里 <!--pv--> 与 <!--/pv--> 之间。这一段只作用于 main.index 里的卡：配装索引页
-   与刷取指南页的 .entry 照旧。
-
-   **单类规则里写 color 时要带别的声明**：只有一条 color: var(…) 的单类规则会被
-   check_terms.py 的 G3 当成着色 token，源稿里没人用就报死配置。 */
 .index .entry {
   padding-top: 18px;
   padding-bottom: 18px;
@@ -1026,7 +892,6 @@ body:has(.hero) main.index { position: relative; }
   margin-top: 10px;
 }
 
-/* 一排图标：装备库那排 48，异域武器与异域护甲 40；装不下时整枚折入下排并裁掉，避免半枚截断 */
 .pv-icons {
   display: flex;
   flex-wrap: wrap;
@@ -1047,8 +912,6 @@ body:has(.hero) main.index { position: relative; }
   height: 48px;
 }
 
-/* 条目：图标在左、名字在右，最多两行。列数由 build-home.py 按条数写在 style 上
-   （条数的一半向上取整），同一列上下对齐。 */
 .pv-items {
   display: grid;
   align-items: center;
@@ -1086,7 +949,6 @@ body:has(.hero) main.index { position: relative; }
   white-space: nowrap;
 }
 
-/* 配装名跟着分支色走：li 上的 .b-* 已把 --accent 换成那个分支的色 */
 .pv-it[class*="b-"] .pv-nm {
   color: var(--accent);
   font-weight: 600;
@@ -1104,8 +966,6 @@ body:has(.hero) main.index { position: relative; }
   font: 700 13px/1.3 var(--font-disp);
 }
 
-/* 前三名：名次、图标、名字、数值。名字下面那道短线按数值比第一名的比例画，
-   颜色取卡片左缘那一支（--edge），没有就走 UI 强调色。 */
 .pv-rank {
   display: grid;
   grid-template-columns: auto auto minmax(0, 1fr) auto;
@@ -1125,7 +985,6 @@ body:has(.hero) main.index { position: relative; }
   border-radius: var(--r-sm);
 }
 
-/* 没有图标的那一格（首领）：占位不占宽 */
 .pv-rank > i { width: 0; }
 
 .pv-rname {
@@ -1185,9 +1044,6 @@ body:has(.hero) main.index { position: relative; }
   font: 12px/1.5 var(--font-cn);
 }
 
-/* 文字块。**底色写在容器上、不写在 .pv-chip 上**：元素名那几块带着站内的着色类
-   （.el-arc 等），它们排在前面、与 .pv-chip 同权重，.pv-chip 自己写 color 会把元素色
-   盖掉。字重由这里的 font 简写压回 400，与其余文字块同一档。 */
 .pv-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1215,7 +1071,6 @@ body:has(.hero) main.index { position: relative; }
   border-color: var(--edge, var(--accent));
 }
 
-/* 配装工具：六枚战术槽位线描印章（超能·技能·星相·武器·神器·护甲） */
 .pv-forge {
   display: flex;
   flex-wrap: wrap;
@@ -1256,7 +1111,6 @@ body:has(.hero) main.index { position: relative; }
   border-color: color-mix(in oklab, var(--accent) 32%, var(--hair-lit));
 }
 
-/* 合集工具：三阶遭遇战切装轨道（01 清怪推进 · 02 机制破盾 · 03 首领爆发） */
 .pv-stages {
   display: flex;
   flex-wrap: wrap;
@@ -1348,7 +1202,6 @@ body:has(.hero) main.index { position: relative; }
   font: 12px/1.8 var(--font-cn);
 }
 
-/* 小表：首行列名，行名在左，数值右对齐成列 */
 .pv-table {
   display: inline-grid;
   align-items: baseline;
@@ -1374,7 +1227,6 @@ body:has(.hero) main.index { position: relative; }
   text-align: right;
 }
 
-/* 轮换三行：名目、当前那几站、本周／此刻。当前那几站由首页的内联脚本按本机时钟填 */
 .pv-rota {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1411,4 +1263,3 @@ body:has(.hero) main.index { position: relative; }
 }
 
 .pv-rota .pv-chip { padding: 1px 8px; }
-

@@ -1,6 +1,3 @@
-/* 刷取清单 · 异域武器：83 把武器的评级、实测总伤与 DPS，以及每一档评级的理由。
-   记录网格版式在 /assets/site.css。 */
-
 :root { --accent: var(--c-exotic); }
 
 .block {
