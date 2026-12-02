@@ -104,7 +104,7 @@ class Page:
     def icon(self, key, size="", sized=True):
         got = rows.icon_file(key)
         if not got or not os.path.exists(os.path.join(rows.shell.SITE, got)):
-            rows.PROBLEMS.append((self.page, self.name(key), "图标", "%s 没有图" % key))
+            rows.PROBLEMS.append(rows.Problem(self.page, self.name(key), "图标", "%s 没有图" % key))
             return ""
         return self.img(rows.rel(got, self.where), size, sized)
 

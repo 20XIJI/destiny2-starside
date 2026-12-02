@@ -2319,7 +2319,6 @@ def _new_armor_section():
 
 
 def new_blocks():
-    """填表页的五个分节：与详情页同构的空槽版面。单套那一页与合集那一页共用。"""
     return (
         _new_class_section()
         + _new_weapon_section()

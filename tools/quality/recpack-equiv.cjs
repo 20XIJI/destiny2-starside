@@ -1,10 +1,4 @@
 'use strict';
-/* RecPack 等价对账：在 Node 下加载 site/assets/engine.js，渲染 site/assets/rec/*.json.gz 的每一页，校验：
-   1) recpack.item_plain_text() 产出与 engine.js 渲染正文顺序逐项一致
-   2) 零嵌套着色 <span>、零未闭合 {token|...} / 残留花括号
-   3) 每个 data-e 下标均落在 pack.e 有效范围，对应 recs[collection/hash] 为合法 40 位 sha1
-   4) engine.editMap(pack) 与 live recpack/Origins 100% 逐项一致
-   5) 每个 data-b 增量单调递增、无倒退 */
 
 const assert = require('assert');
 const { execFileSync } = require('child_process');
@@ -115,7 +109,6 @@ function verifyPack(filterSlugs) {
     const up = (pack.pages[slug].src && fs.existsSync(path.join(ROOT, 'site/elements', slug, 'index.html'))) ? '../../' : '../';
     const html = engine.renderPageHtml(pack, slug, { up });
 
-    // 1. recpack.item_plain_text() 与 engine.js 渲染正文逐项一致
     const gotPlain = normalizePlain(html);
     assert.ok(exp.items_plain.length > 0, `${slug} (${file}): expected at least 1 item in pack`);
     for (let i = 0; i < exp.items_plain.length; i++) {

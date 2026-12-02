@@ -70,6 +70,7 @@ import json
 import os
 import re
 import sys
+from typing import Any, TypedDict
 
 import io_util
 import shell
@@ -541,7 +542,12 @@ def rates_of(kept, groups):
             RATE.get((sub, arch), seen.most_common(1)[0][0])
 
 
-def sockets_of(item, socket_types, gone):
+class SocketsPayload(TypedDict, total=False):
+    socketEntries: list[dict[str, Any]]
+    socketCategories: list[dict[str, Any]]
+
+
+def sockets_of(item, socket_types, gone) -> SocketsPayload | None:
     """一把武器的插槽，原样存下：栏序即 `socketEntries` 的下标，不另记位置。
 
     `reusablePlugItems` 只在该条**没有任何 plugSet hash** 时写（548 条）。全写会让
@@ -579,7 +585,7 @@ def sockets_of(item, socket_types, gone):
     cats = [{'socketCategoryHash': c['socketCategoryHash'],
              'socketIndexes': list(c['socketIndexes'])}
             for c in blk.get('socketCategories') or ()]
-    out: dict[str, object] = {}
+    out: SocketsPayload = {}
     if entries:
         out['socketEntries'] = entries
     if cats:
@@ -1378,8 +1384,7 @@ def _distill_items(src):
         if not got:
             die('神器 %s 的影子条目 %s 没有插槽' % (key, shadow))
         kept[shadow]['sockets'] = got
-        entries = list(got['socketEntries'])  # type: ignore[arg-type]
-        for e in entries:
+        for e in got.get('socketEntries', ()):
             if 'socketTypeHash' in e:
                 want_types.add(str(e['socketTypeHash']))
             for field in ('reusablePlugSetHash', 'randomizedPlugSetHash'):

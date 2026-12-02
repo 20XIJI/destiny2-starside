@@ -30,8 +30,6 @@ CLOUD = "destiny2-starside"  # 静态托管上的挂载路径，与 tcb app depl
 PREFIX = "site/"
 # 不上传静态托管的本地文件：
 # 1. rotation/*.json 由云函数定时写到托管上，本地只是快照，上传会覆盖线上较新数据；
-# 2. 以下大体积 .js 兜底副本及 site/builds/shards/*.js 仅留作本地离线单测与 file:// 降级，
-#    线上已统一走对应 .json.gz。
 ROTATION_FILES = (
     "rotation/eververse.json",
     "rotation/xur.json",
@@ -95,8 +93,6 @@ def uncomment(text: str) -> str:
     after_dot = False
 
     def scan_template(pos: int) -> tuple[int, bool]:
-        """从模板字面量内部（紧跟 ` 或 } 之后）扫描到下一个 ${ 或结束 `。
-        返回 (新位置, 是否进入 ${ 表达式)。"""
         start = pos
         while pos < n:
             ch = text[pos]
@@ -115,13 +111,11 @@ def uncomment(text: str) -> str:
 
     while i < n:
         ch = text[i]
-        # 空白不改变 expr_ok
         if ch in " \t\r\n\f\v":
             out.append(ch)
             i += 1
             continue
 
-        # 单行注释 // ...
         if ch == "/" and i + 1 < n and text[i + 1] == "/":
             end = text.find("\n", i + 2)
             if end < 0:
@@ -131,7 +125,6 @@ def uncomment(text: str) -> str:
             i = end + 1
             continue
 
-        # 块注释 /* ... */ → 等量换行
         if ch == "/" and i + 1 < n and text[i + 1] == "*":
             end = text.find("*/", i + 2)
             if end < 0:
@@ -141,7 +134,6 @@ def uncomment(text: str) -> str:
             i = end + 2
             continue
 
-        # JS 正则字面量 /.../（未闭合或跨行时回退为普通 /，兼容 CSS）
         if ch == "/" and expr_ok:
             j = i + 1
             in_class = False
@@ -181,7 +173,6 @@ def uncomment(text: str) -> str:
             after_dot = False
             continue
 
-        # 单/双引号字符串
         if ch in ("'", '"'):
             quote = ch
             j = i + 1
@@ -203,7 +194,6 @@ def uncomment(text: str) -> str:
             after_dot = False
             continue
 
-        # 模板字面量 `...`
         if ch == "`":
             out.append("`")
             i, entered_expr = scan_template(i + 1)
@@ -217,7 +207,6 @@ def uncomment(text: str) -> str:
             after_dot = False
             continue
 
-        # 花括号：跟踪模板插值嵌套；语句块闭合 } 允许紧跟正则字面量
         if ch == "{":
             brace_depth += 1
             out.append(ch)
@@ -250,7 +239,6 @@ def uncomment(text: str) -> str:
             after_dot = False
             continue
 
-        # 标识符 / 关键字
         if _is_ident_start(ch):
             j = i + 1
             while j < n and _is_ident_part(text[j]):
@@ -267,7 +255,6 @@ def uncomment(text: str) -> str:
                 last_word = word
             continue
 
-        # 数字字面量
         if ch.isdigit():
             j = i + 1
             while j < n and (text[j].isalnum() or text[j] in (".", "_")):
@@ -279,7 +266,6 @@ def uncomment(text: str) -> str:
             after_dot = False
             continue
 
-        # ++ / --：后缀保持 expr_ok=False，避免把后续除法误判为正则
         if ch in ("+", "-") and i + 1 < n and text[i + 1] == ch:
             out.append(text[i : i + 2])
             i += 2
@@ -287,7 +273,6 @@ def uncomment(text: str) -> str:
             after_dot = False
             continue
 
-        # 其余标点与运算符
         out.append(ch)
         i += 1
         if ch == "(":

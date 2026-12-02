@@ -1037,7 +1037,6 @@ def quick_types(wrows, types):
 
 
 def build_weapons(b, F, sources, source_idx):
-    """阶段 1：武器归组、排序、词条栏、催化与作者评级。"""
     weapons = {h: r for h, r in F.items.items() if r.get("itemType") == 3}
     info = {}
     for h, r in weapons.items():
@@ -1308,7 +1307,6 @@ def build_weapons(b, F, sources, source_idx):
 
 
 def build_armor(b, F, sources, source_idx, xs):
-    """阶段 2：异域护甲归组、排序、词条与作者评级。"""
     armor = {h: r for h, r in F.items.items() if r.get("itemType") == 2}
     agroups = collections.defaultdict(list)
     for h, r in armor.items():
@@ -1423,7 +1421,6 @@ def build_armor(b, F, sources, source_idx, xs):
 
 
 def encode_pool(b, w_data, en_w, en_a):
-    """阶段 3：词条池、属性组、大师杰作与模组下标编码。"""
     pidx = {h: i for i, h in enumerate(b.plugs)}
     sidx = {h: i for i, h in enumerate(b.stats)}
 
@@ -1499,7 +1496,6 @@ def encode_pool(b, w_data, en_w, en_a):
 
 
 def encode_text(b, w_data, a_data, pidx):
-    """阶段 4：说明正文、作者点评、护甲套装与关联配装编码。"""
     order = w_data["order"]
     aorder = a_data["aorder"]
     rep_of = w_data["rep_of"]
@@ -1547,7 +1543,6 @@ def encode_text(b, w_data, a_data, pidx):
 
 
 def validate_perk_fx(pool, fx_path=None):
-    """校验 site/weapons/perk-fx.json 中的全部词条哈希均存在于 pool.p。"""
     path = fx_path or os.path.join(shell.SITE, "weapons", "perk-fx.json")
     if not os.path.isfile(path):
         return

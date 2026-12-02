@@ -126,7 +126,7 @@ class PackBuilder:
     def icon_for_key(self, p: layout.Page, key: str, sized: bool = False) -> int | None:
         got = rows.icon_file(key)
         if not got or not os.path.exists(os.path.join(shell.SITE, got)):
-            rows.PROBLEMS.append((p.page, p.name(key), "图标", "%s 没有图" % key))
+            rows.PROBLEMS.append(rows.Problem(p.page, p.name(key), "图标", "%s 没有图" % key))
             return None
         return self.add_icon(got, sized=sized)
 
@@ -581,7 +581,6 @@ class PackBuilder:
     def compile_weapon(
         self, p: layout.Page, key: str, rank: int, author: str
     ) -> dict[str, Any]:
-        """编译单条 r-weapon 记录。"""
         rec = rows.facts().at(key) or {}
         au_all = rows.authors_of(rec)
         A, L = au_all.get("Aegis") or {}, au_all.get("LGpig") or {}
@@ -1876,7 +1875,6 @@ _F_SRC = FieldDesc("src", _plain_src, _dialect_src)
 _F_AU_SPACED = FieldDesc("au_spaced", lambda it, _p: _plain_au(it, spaced=True), _dialect_au)
 _F_AU_COMPACT = FieldDesc("au_compact", lambda it, _p: _plain_au(it, spaced=False), _dialect_au)
 
-# 8 类 RecPack 记录的唯一声明式字段表，同时驱动 item_plain_text() 与 iter_dialect_strings()。
 RECORD_FIELDS: dict[str, tuple[FieldDesc, ...]] = {
     "sp-row": (_F_SP_SIDES,),
     "mx-row": (_F_ID_NM, _F_MX_CELLS),

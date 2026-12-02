@@ -4523,15 +4523,12 @@ class IncrementalBuild(Isolated):
         self.replace(_resolve, "shared", lambda: (None, None))
         self.replace(sys, "argv", ["build.py"])
 
-        # 1. 首次运行建基线
         self.assertEqual(orch.main(), 0)
         calls.clear()
 
-        # 2. 无改动时零执行
         self.assertEqual(orch.main(), 0)
         self.assertEqual(calls, [], "unchanged workspace must skip all builders and gates")
 
-        # 3. 改 data/equipable-item-sets.json → 触发 armor-sets、farming-sets/test-raid 与门禁
         self.file("data/equipable-item-sets.json", '{"v": 2}')
         self.assertEqual(orch.main(), 0)
         names = [c[0] for c in calls]
@@ -4543,7 +4540,6 @@ class IncrementalBuild(Isolated):
             self.assertIn(gate, names)
         calls.clear()
 
-        # 4. 改 references/docs/raid-guides.md → 触发 raid-guides、test-raid 与 farming-sets
         self.file("references/docs/raid-guides.md", "# 副本攻略 v2\n")
         self.assertEqual(orch.main(), 0)
         rebuilt_slugs = {c[1][0] for c in calls if c[0] == "convert-doc.build"}
@@ -4553,7 +4549,6 @@ class IncrementalBuild(Isolated):
         )
         calls.clear()
 
-        # 5. 改 site/assets/app.js → 触发三道门禁但不重跑无关资料页
         self.file("site/assets/app.js", "// edited\n")
         self.assertEqual(orch.main(), 0)
         names = [c[0] for c in calls]
@@ -4562,7 +4557,6 @@ class IncrementalBuild(Isolated):
             self.assertIn(gate, names)
         calls.clear()
 
-        # 6. 改 perk-fx / 配装视图拼接源码 / 公共同步模块 → 触发对应生成器
         for rel, expected_tool in (
             ("site/weapons/perk-fx.json", "build-weapons.py"),
             ("site/builds/tip.js", "convert-build.py"),

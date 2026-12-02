@@ -119,10 +119,10 @@ test('weapons: clicking a condition swaps it inside its exclusive group and leav
 })
 
 test('weapons: quoted frame: and source: match the whole name, unquoted ones match a part', () => {
-  const { named } = weaponFns(['named'], '')
-  assert.equal(named(false, '熔炉竞技场行动', '熔炉竞技场'), true, '不加引号：包含')
-  assert.equal(named(true, '熔炉竞技场行动', '熔炉竞技场'), false, '加引号：整名')
-  assert.equal(named(true, '熔炉竞技场', '熔炉竞技场'), true)
+  const { matchesName } = weaponFns(['matchesName'], '')
+  assert.equal(matchesName(false, '熔炉竞技场行动', '熔炉竞技场'), true, '不加引号：包含')
+  assert.equal(matchesName(true, '熔炉竞技场行动', '熔炉竞技场'), false, '加引号：整名')
+  assert.equal(matchesName(true, '熔炉竞技场', '熔炉竞技场'), true)
   const deps = 'function has(list, x) { return list.indexOf(x) !== -1; }\n'
   const { tokenize, tokKey } = weaponFns(['normQ', 'tokenize', 'tokKey'], deps +
     'var S = { scope: "wpn" };\nfunction isKey() { return ""; }\nfunction bareIs() { return null; }\n')
@@ -132,17 +132,17 @@ test('weapons: quoted frame: and source: match the whole name, unquoted ones mat
 
 test('weapons: source: ignores quotes, parentheses and spaces on both sides', () => {
   const deps = 'function fold(s) { return String(s).toLowerCase().replace(/\\s+/g, ""); }\n'
-  const { srcFold } = weaponFns(['srcFold'], deps)
-  assert.equal(srcFold('“飞狼再临”任务'), srcFold('飞狼再临任务'))
-  assert.equal(srcFold('永恒沙漠（史诗）'), srcFold('永恒沙漠史诗'))
-  assert.equal(srcFold('3v3 多人竞技'), srcFold('3v3多人竞技'))
-  assert.notEqual(srcFold('永恒沙漠（史诗）'), srcFold('永恒沙漠'))
+  const { stripQueryDelimiters } = weaponFns(['stripQueryDelimiters'], deps)
+  assert.equal(stripQueryDelimiters('“飞狼再临”任务'), stripQueryDelimiters('飞狼再临任务'))
+  assert.equal(stripQueryDelimiters('永恒沙漠（史诗）'), stripQueryDelimiters('永恒沙漠史诗'))
+  assert.equal(stripQueryDelimiters('3v3 多人竞技'), stripQueryDelimiters('3v3多人竞技'))
+  assert.notEqual(stripQueryDelimiters('永恒沙漠（史诗）'), stripQueryDelimiters('永恒沙漠'))
 })
 
 test('weapons: multi-source items match each source independently and format cleanly', () => {
   const deps = 'var V = { src: ["忠诚纪念碑", "萨瓦拉", "枪匠"] };\n' +
     'function fold(s) { return String(s).toLowerCase().replace(/\\s+/g, ""); }\n'
-  const { srcsOf, srcOf, named, srcFold } = weaponFns(['srcsOf', 'srcOf', 'named', 'srcFold'], deps)
+  const { srcsOf, srcOf, matchesName, stripQueryDelimiters } = weaponFns(['srcsOf', 'srcOf', 'matchesName', 'stripQueryDelimiters'], deps)
   const single = [0, '', 0, 0, 0, 0, 0, 0, 0, 0, '', '', 0, 0]
   const multi = [0, '', 0, 0, 0, 0, 0, 0, 0, 0, '', '', 0, [0, 1]]
   const none = [0, '', 0, 0, 0, 0, 0, 0, 0, 0, '', '', 0, -1]
@@ -156,7 +156,7 @@ test('weapons: multi-source items match each source independently and format cle
   assert.deepEqual([...srcsOf(none, 13)], [])
   assert.equal(srcOf(none, 13), '')
 
-  const matchSource = (r, at, q, v) => srcsOf(r, at).some((s) => named(q, srcFold(s), srcFold(v)))
+  const matchSource = (r, at, q, v) => srcsOf(r, at).some((s) => matchesName(q, stripQueryDelimiters(s), stripQueryDelimiters(v)))
   assert.equal(matchSource(multi, 13, true, '忠诚纪念碑'), true, '多来源武器全等匹配首个来源')
   assert.equal(matchSource(multi, 13, true, '萨瓦拉'), true, '多来源武器全等匹配第二个来源')
   assert.equal(matchSource(multi, 13, true, '枪匠'), false, '多来源武器不匹配未包含的来源')
@@ -1125,7 +1125,6 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
   await new Promise((r) => setTimeout(r, 10))
   assert.ok(!cacheMap.has('https://starside.work/weapons/text.json.gz?v=v3'), 'malformed payload must not be cached')
 
-  // 4. loadPinyin delegates to starsideBoot.ensurePinyin and re-evaluates active query on load
   ctx.loadPinyin()
   assert.equal(pinyinCalls.length, 1)
   assert.equal(pinyinCalls[0].opts.base, 'https://starside.work/assets/')

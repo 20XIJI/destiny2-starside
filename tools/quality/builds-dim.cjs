@@ -59,7 +59,6 @@ test('builds-dim: dim.py::loadout -> dimToMd -> source.js round-trip', () => {
   const V = loadVocab()
   const { title, cls, branch, loadout } = realDimLoadoutFromPython()
 
-  // parseDimInput handles DIM URL, dim.gg share URL, raw JSON, and malformed JSON
   const url = 'https://app.destinyitemmanager.com/loadouts?loadout=' + encodeURIComponent(JSON.stringify(loadout))
   const parsedUrl = dimImport.parseDimInput(url)
   assert.equal(parsedUrl.kind, 'json')
@@ -68,7 +67,6 @@ test('builds-dim: dim.py::loadout -> dimToMd -> source.js round-trip', () => {
   assert.equal(dimImport.parseDimInput('{bad json').kind, 'error')
   assert.equal(dimImport.parseDimInput('https://app.destinyitemmanager.com/loadouts').kind, 'error')
 
-  // dimToMd -> source.js round-trip
   const { md, skip } = dimImport.dimToMd(loadout, V)
   assert.deepEqual(skip, [], `real build round-trip should have no skipped items, got: ${skip.join(', ')}`)
   const sum = source.summary(md)
@@ -119,7 +117,6 @@ test('builds-dim: 4-piece armor set expansion and params.mods overflow/unknown s
   assert.ok(skip.some((s) => s.includes('超出 3 格上限')), `4th helmet mod must be recorded in skip, got: ${JSON.stringify(skip)}`)
   assert.ok(skip.includes('护甲模组 #9999999999'), `unknown mod hash must be recorded in skip, got: ${JSON.stringify(skip)}`)
 
-  // D.piece fallback when setBonuses is absent
   const pieceMap = (V.dim && V.dim.piece) || {}
   const pieceHashes = Object.entries(pieceMap).filter(([, sh]) => sh === setHash).map(([ph]) => Number(ph))
   if (pieceHashes.length >= 4) {

@@ -1,4 +1,3 @@
-// 站点唯一的后端：访问计数、点赞、配装投稿、在线编辑台与周常同步。
 const crypto = require('crypto')
 const tcb = require('@cloudbase/node-sdk')
 const { cellSpans, rowOf, cellSafe, barePipe } = require('./dialect.js')

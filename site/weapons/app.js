@@ -268,11 +268,8 @@
   var KEYS_WPN = ['is', 'name', 'aegis', 'lgpig', 'perk', 'perk1', 'perk2', 'col1', 'col2', 'col3', 'col4', 'col5',
                   'perkname', 'perktext', 'origintrait', 'frame', 'stat', 'season', 'source', 'breaker'];
   var KEYS_ARMOR = ['is', 'name', 'lgpig', 'perk', 'season', 'source'];
-  /* 护甲套装认得的关键字：kw() 那一段只写了这几个，别的放进来补全会列出 stat:、
-     frame: 这些，选了永远是 0 条。 */
-  var KEYS_SETS = ['is', 'name', 'perk', 'season', 'source'];
   function keysOf(scope) {
-    return scope === 'armor' ? KEYS_ARMOR : scope === 'sets' ? KEYS_SETS : KEYS_WPN;
+    return scope === 'armor' ? KEYS_ARMOR : scope === 'sets' ? Object.keys(SET_KW) : KEYS_WPN;
   }
   var POOL_KEYS = ['perk', 'perk1', 'perk2', 'col1', 'col2', 'col3', 'col4', 'col5', 'perkname', 'origintrait', 'stat'];
   var KEY_META = {
@@ -313,8 +310,6 @@
   function normQ(s) {
     return s.replace(/：/g, ':').replace(/（/g, '(').replace(/）/g, ')').replace(/[“”]/g, '"').replace(/　/g, ' ');
   }
-  /* 切成 token，每个带它在原文里的 [a, b)。全角标点按半角认，长度不变，位置照旧对得上。
-     同时支持英文关键字与中文别名，宽容冒号与比较符后的误敲空格（如 stat:射速: 600）。 */
   function tokenize(src) {
     var ALIAS = {
       '类型': 'is', '标签': 'is', '是': 'is',
@@ -364,7 +359,6 @@
       if (km) {
         i += km.len;
         var got = value();
-        /* 冒号后误敲空格且紧接一个普通值（非关键字/括号/逻辑词），自动合并 */
         if (!got.v && !got.q) {
           var j = i;
           while (j < n && (s[j] === ' ' || s[j] === '\t')) { j++; }
@@ -373,7 +367,6 @@
             got = value();
           }
         }
-        /* stat:射速: 600、season:>= 26、aegis:>= A、lgpig:输出: >=T0.5：宽容比较符后的空格 */
         if (!got.q && (km.k === 'stat' && /(?:[:>=<])$/.test(got.v) ||
             (km.k === 'season' || km.k === 'aegis') && /^(?:>=|<=|[><=])$/.test(got.v) ||
             km.k === 'lgpig' && /(?:[:>=<])$/.test(got.v))) {
@@ -400,7 +393,6 @@
     }
     return out;
   }
-  /* not > and > or；括号分组。未知关键字当裸词；悬空的 or、不配对的括号与未填完的空条件忽略。 */
   function parse(tokens, keys) {
     var at = 0;
     function peek() { return tokens[at]; }
@@ -455,12 +447,8 @@
     return out.length === 1 ? out[0] : out.length ? { op: 'and', xs: out } : null;
   }
   function fold(s) { return String(s).replace(/（/g, '(').replace(/）/g, ')').toLowerCase().replace(/\s+/g, ''); }
-  /* source: 的值写不进引号与括号：它们是查询语法，而来源名里有（“飞狼再临”任务、永恒沙漠（史诗））。
-     两边都去掉这几个字符再比，来源下拉写出的 source:飞狼再临任务 才认得原名。 */
-  function srcFold(s) { return fold(s).replace(/[“”"()（）]/g, ''); }
-  /* frame: 与 source: 的值加引号是整名相同，不加是包含。条件条的下拉写出的是带引号的：
-     「熔炉竞技场」既是一个来源，也是别的来源名的一段，按包含算会比列出的数多。 */
-  function named(q, hay, needle) { return q ? hay === needle : hay.indexOf(needle) !== -1; }
+  function stripQueryDelimiters(s) { return fold(s).replace(/[“”"()（）]/g, ''); }
+  function matchesName(exact, hay, needle) { return exact ? hay === needle : hay.indexOf(needle) !== -1; }
   function cmp(spec, n) {
     var m = /^(>=|<=|>|<|=)?(\d+(?:\.\d+)?)$/.exec(spec);
     if (!m) { return false; }
@@ -1906,24 +1894,25 @@
       default: return kw(scope, node.k, node.v, i, node.q);
     }
   }
+  var SET_KW = {
+    is: function (_t, v, i) { return isIn('sets', v, i); },
+    name: function (t, v, i, f) { return fold(t[T_NAME] + ' ' + t[T_EN]).indexOf(f) !== -1 || pyName('sets', i, v); },
+    perk: function (t, v, _i, f) {
+      var sfx = t[T_FX].map(function (x) { return x[0]; });
+      return fold(sfx.join(' ')).indexOf(f) !== -1 || anyPyMatch(sfx, v);
+    },
+    season: function (t, _v, _i, f) { return fold(t[T_SSN]).indexOf(f) !== -1; },
+    source: function (t, v, _i, _f, q) {
+      return q
+        ? stripQueryDelimiters(setSrc(t)) === stripQueryDelimiters(v)
+        : (stripQueryDelimiters(t[T_SRC] + ' ' + t[T_KIND]).indexOf(stripQueryDelimiters(v)) !== -1 || pyMatch(t[T_SRC], v) || pyMatch(t[T_KIND], v));
+    }
+  };
   function kw(scope, k, v, i, q) {
     var f = fold(v), r;
     if (scope === 'sets') {
-      var t = SR[i];
-      switch (k) {
-        case 'is': return isIn('sets', v, i);
-        case 'name': return fold(t[T_NAME] + ' ' + t[T_EN]).indexOf(f) !== -1 || pyName('sets', i, v);
-        case 'perk': {
-          var sfx = t[T_FX].map(function (x) { return x[0]; });
-          return fold(sfx.join(' ')).indexOf(f) !== -1 || anyPyMatch(sfx, v);
-        }
-        case 'season': return fold(t[T_SSN]).indexOf(f) !== -1;
-        case 'source':
-          return q
-            ? srcFold(setSrc(t)) === srcFold(v)
-            : (srcFold(t[T_SRC] + ' ' + t[T_KIND]).indexOf(srcFold(v)) !== -1 || pyMatch(t[T_SRC], v) || pyMatch(t[T_KIND], v));
-      }
-      return false;
+      var fn = SET_KW[k];
+      return fn ? fn(SR[i], v, i, f, q) : false;
     }
     if (scope === 'armor') {
       r = AR[i];
@@ -1944,7 +1933,7 @@
           return false;
         }
         case 'season': return cmp(v, r[A_SSN]);
-        case 'source': return srcsOf(r, A_SRC).some(function (s) { return named(q, srcFold(s), srcFold(v)) || (!q && pyMatch(s, v)); });
+        case 'source': return srcsOf(r, A_SRC).some(function (s) { return matchesName(q, stripQueryDelimiters(s), stripQueryDelimiters(v)) || (!q && pyMatch(s, v)); });
         case 'lgpig': return matchLgArmor(r[A_ROLE], v);
       }
       return false;
@@ -1955,9 +1944,9 @@
       case 'name': return fold(r[W_NAME] + ' ' + enOf('wpn', i)).indexOf(f) !== -1 || pyName('wpn', i, v);
       case 'aegis': return matchAegis(r[W_GRADE], v);
       case 'lgpig': return matchLgWpn(r[W_GRADE], v);
-      case 'frame': return named(q, fold(frameOf(r)[0]), f) || (!q && pyMatch(frameOf(r)[0], v));
+      case 'frame': return matchesName(q, fold(frameOf(r)[0]), f) || (!q && pyMatch(frameOf(r)[0], v));
       case 'season': return cmp(v, r[W_SSN]);
-      case 'source': return srcsOf(r, W_SRC).some(function (s) { return named(q, srcFold(s), srcFold(v)) || (!q && pyMatch(s, v)); });
+      case 'source': return srcsOf(r, W_SRC).some(function (s) { return matchesName(q, stripQueryDelimiters(s), stripQueryDelimiters(v)) || (!q && pyMatch(s, v)); });
       case 'breaker': return r[W_BR] > 0 && (fold(V.br[r[W_BR]][0]).indexOf(f) !== -1 || pyMatch(V.br[r[W_BR]][0], v));
     }
     if (!P) { return false; }
@@ -2764,7 +2753,7 @@
       face + (solo ? '' : '<span class="n">' + n + '</span>') + '</button>';
   }
   /* source: 与 frame: 的值写不进空格、引号与括号（它们是查询语法），来源名里有（“飞狼再临”任务、
-     3v3 多人竞技、永恒沙漠（史诗））。token 里去掉这几个字符，比对时 srcFold() 也去掉，标签仍写原名。
+     3v3 多人竞技、永恒沙漠（史诗））。token 里去掉这几个字符，比对时 stripQueryDelimiters() 也去掉，标签仍写原名。
      来源名有的写成整句，句末的句号只在标签里去掉。 */
   var TOKEN_DROP = /[\s“”"()（）]/g;
   function valuesOf(key, i) {
@@ -4486,10 +4475,10 @@
         var seenSrc = {};
         SR.forEach(function (row) {
           [row[T_SRC], row[T_KIND]].forEach(function (s) {
-            if (!s || seenSrc[s] || (srcFold(s).indexOf(srcFold(t.v)) === -1 && !pyMatch(s, t.v))) { return; }
+            if (!s || seenSrc[s] || (stripQueryDelimiters(s).indexOf(stripQueryDelimiters(t.v)) === -1 && !pyMatch(s, t.v))) { return; }
             seenSrc[s] = 1;
             vals.push([s, count(function (i) {
-              return srcFold(SR[i][T_SRC] + ' ' + SR[i][T_KIND]).indexOf(srcFold(s)) !== -1;
+              return stripQueryDelimiters(SR[i][T_SRC] + ' ' + SR[i][T_KIND]).indexOf(stripQueryDelimiters(s)) !== -1;
             })]);
           });
         });

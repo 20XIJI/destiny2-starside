@@ -892,8 +892,6 @@ body:has(.entries) { --wrap: var(--wrap-wide); --min: 1188px; }
   pointer-events: none;
 }
 
-/* [data-tier=...] .node 伪元素配色、@keyframes tier-breathe 与 .core-mosaic 统一定义在 builds/card.css。 */
-
 /* ── 强度那一排开关：按框的颜色染，保留 meta 的棱镜流光着色与小星芒 ──── */
 .facet-bar[data-facet="强度"] .toggle[data-v="强力"] { --tone: #f0a24a; color: #f0a24a; }
 .facet-bar[data-facet="强度"] .toggle[data-v="创意"] { --tone: #9ec7d8; color: #9ec7d8; }

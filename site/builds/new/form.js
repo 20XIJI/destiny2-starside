@@ -1,4 +1,3 @@
-/* DIM 反向导入纯引擎：解析 dim.gg / DIM Loadout URL / JSON 并转换为本站配装源稿 Markdown。 */
 (function (root) {
   'use strict';
 

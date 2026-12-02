@@ -200,7 +200,7 @@ _LAYOUT_RE = re.compile(r"^版式：(.*)$", re.M)
 def doc_refs(src: Path, slug: str, shell_mod=None) -> list[Path]:
     """解析单篇资料源稿的跨页、样式与护甲套装/副本封面依赖。"""
     if shell_mod is None:
-        import shell as shell_mod  # noqa: WPS433
+        import shell as shell_mod
     src_path = Path(src)
     text = src_path.read_text(encoding="utf-8")
     refs: list[str] = []
@@ -240,9 +240,9 @@ def gate_inputs(
     rec_gz_files: list[Path],
 ) -> list[Path]:
     """从三道门禁动态聚合 gates_dirty 监听文件列表。"""
-    import check_shell  # noqa: WPS433
-    import check_terms  # noqa: WPS433
-    import check_type  # noqa: WPS433
+    import check_shell
+    import check_terms
+    import check_type
 
     site_rels = (
         set(check_terms.HANDWRITTEN_G1)

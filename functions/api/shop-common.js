@@ -1,8 +1,4 @@
 'use strict'
-/**
- * 永恒之诗与仄（Xûr）轮换同步脚本共享基础设施。
- * 由 tools/build-terms.py 复制到 functions/api/shop-common.js，不手改副本。
- */
 
 const fs = require('fs')
 const path = require('path')

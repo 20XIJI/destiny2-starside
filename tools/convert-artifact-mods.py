@@ -271,7 +271,7 @@ def parse(md, icons, line_map=None):
         if tags and site_tags:
             die("分节「%s」同时写了标签与标签（站点补充），二选一" % name)
         sec = {
-            "at": real_line(at - part.count("\n")),  # 「## 神器：名称」那一行
+            "at": real_line(at - part.count("\n")),
             "name": inline(name),
             "paren": inline(meta_opt(head_chunk, "括注")),
             "icon": img(icons, meta(head_chunk, "本体图", name), "art-icon"),
@@ -300,7 +300,7 @@ def parse(md, icons, line_map=None):
             sec["mods"].append(
                 {
                     "tier": TIERS[tier_cn],
-                    "at": real_line(mbase),  # 「### 一级 · 名称」那一行
+                    "at": real_line(mbase),
                     "icon": img(icons, meta(mod_body, "图标", mod_name), "mod-icon"),
                     "key": meta_opt(mod_body, "主键"),
                     "name": inline(mod_name),

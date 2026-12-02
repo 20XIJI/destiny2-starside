@@ -138,12 +138,18 @@ IMPACT = "4043523819"  # 伤害（刀剑）
 PERK_SOCKETS = ("intrinsic", "trait")
 PARA = "\\\\ \\\\"  # 段落之间：格内换行两次
 
+class Problem(NamedTuple):
+    page: str
+    title: str
+    col: str
+    reason: str
+
+
 @dataclass
 class RowsState:
     """主键骨架展开的进程级缓存与问题列表，可按运行轮次重置。"""
 
-    # (页, 行标题, 列, 原因)
-    problems: list[tuple[str, str, str, str]] = field(default_factory=list)
+    problems: list[Problem] = field(default_factory=list)
     facts: resolve.Facts | None = None
     users: collections.Counter[str] | None = None
     types: dict[int | None, str] | None = None
@@ -167,7 +173,7 @@ class RowsState:
 
 
 _STATE = RowsState()
-PROBLEMS: list[tuple[str, str, str, str]] = _STATE.problems
+PROBLEMS: list[Problem] = _STATE.problems
 
 
 def get_state() -> RowsState:
@@ -854,7 +860,7 @@ class Table:
 
     def problem(self, title: str, col: str, why: str) -> None:
         self.state.problems.append(
-            (
+            Problem(
                 self.page,
                 markup.text_of(markup.strip_marks(title), collapse=True),
                 col,

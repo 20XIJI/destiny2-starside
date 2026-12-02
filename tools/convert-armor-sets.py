@@ -20,6 +20,7 @@ import html
 import io
 import os
 import re
+from typing import NamedTuple
 
 import editmap
 import items
@@ -267,12 +268,20 @@ _GUARDS = items.GUARD_RX
 # 从这里取，不在那边另抄一份名单。
 INLINE_TOKENS = {'term', 'unsure', 'pvp'}
 
-_STATE: dict[str, object] = {}
+class _InlineState(NamedTuple):
+    glossary: list[tuple[str, str]]
+    glossary_words: list[str]
+    token: dict[str, str]
+    quoted_token: dict[str, str]
+    inline: re.Pattern[str]
 
 
-def _ensure_inline() -> dict[str, object]:
-    """首次渲染或查询词表时惰性编译正则，避免 import 本模块时加载 13.4 MB 实体数据。"""
-    if _STATE:
+_STATE: _InlineState | None = None
+
+
+def _ensure_inline() -> _InlineState:
+    global _STATE
+    if _STATE is not None:
         return _STATE
     glossary: list[tuple[str, str]] = merge()
     terms_pat = '|'.join(items.pattern(w) for w, _ in glossary)
@@ -289,19 +298,19 @@ def _ensure_inline() -> dict[str, object]:
         r'|(?P<guard>' + '|'.join(r.pattern for r in _GUARDS) + r')'
         r'|(?P<term>(?:(?<![除而])非)?(?:' + terms_pat + r'))'
     )
-    _STATE.update({
-        'GLOSSARY': glossary,
-        'GLOSSARY_WORDS': [w for w, _ in glossary],
-        'TOKEN': {w: t for w, t in glossary},
-        'QUOTED_TOKEN': quoted_token,
-        'INLINE': rx,
-    })
+    _STATE = _InlineState(
+        glossary=glossary,
+        glossary_words=[w for w, _ in glossary],
+        token={w: t for w, t in glossary},
+        quoted_token=quoted_token,
+        inline=rx,
+    )
     return _STATE
 
 
 def __getattr__(name: str):
     if name in ('GLOSSARY', 'GLOSSARY_WORDS', 'INLINE'):
-        return _ensure_inline()[name]
+        return getattr(_ensure_inline(), name.lower())
     raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
 
 
@@ -312,9 +321,9 @@ hits: dict[str, int] = {}
 
 def inline(text: str) -> str:
     state = _ensure_inline()
-    inline_rx: re.Pattern[str] = state['INLINE']  # type: ignore[assignment]
-    tok_map: dict[str, str] = state['TOKEN']  # type: ignore[assignment]
-    quoted_tok: dict[str, str] = state['QUOTED_TOKEN']  # type: ignore[assignment]
+    inline_rx = state.inline
+    tok_map = state.token
+    quoted_tok = state.quoted_token
     markers = Markers(text)
     closes = {start: (token, end) for token, start, end in markers.frames if token}
 
@@ -532,8 +541,8 @@ def check(cats: list[Category], out: str) -> None:
 
     # 词表里挂着却一次都没命中的规则是死配置，当场报出来而不是静默留着
     state = _ensure_inline()
-    glossary: list[tuple[str, str]] = state['GLOSSARY']  # type: ignore[assignment]
-    glossary_words: list[str] = state['GLOSSARY_WORDS']  # type: ignore[assignment]
+    glossary = state.glossary
+    glossary_words = state.glossary_words
     dead = [w for w, _ in glossary if w in PAGE_WORDS and not hits.get(w)]
     if dead:
         die('词表里这些词一次都没命中，删掉或改写：%s' % '、'.join(dead))
@@ -579,8 +588,6 @@ def check(cats: list[Category], out: str) -> None:
 # ── 图标 ──────────────────────────────────────────────────────────────
 
 
-# 既有 112 枚序号图标的稳定 perk hash 映射，避免重排源稿时按位置错绑图标；
-# 新增效果按 `<perk_hash>.png` 命名与绑定。
 _LEGACY_ICON: dict[str, str] = {
     '4287944422': '001.png', '4287944423': '002.png', '4160419914': '003.png', '4160419915': '004.png',
     '1076851135': '005.png', '1076851134': '006.png', '1246205950': '007.png', '1246205951': '008.png',
@@ -614,7 +621,6 @@ _LEGACY_ICON: dict[str, str] = {
 
 
 def _icon_for_bonus(icon_dir: str, b: Bonus, idx: int) -> str | None:
-    """按 perk hash 查效果图标，优先 `<hash>.png`/`.webp`，回退既有映射，仅无主键时用序号。"""
     if b.key:
         bare = b.key.removeprefix('perk:')
         for cand in (f'{bare}.png', f'{bare}.webp', _LEGACY_ICON.get(bare, '')):
@@ -664,7 +670,6 @@ def fill_icons(cats: list[Category]) -> None:
 
 
 def attach_icons(cats: list[Category]) -> None:
-    """按 perk hash 把已有图标挂回效果上。"""
     d = os.path.join(OUT_DIR, 'icons')
     idx = 0
     for cat in cats:

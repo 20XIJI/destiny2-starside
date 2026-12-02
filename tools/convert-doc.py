@@ -192,8 +192,6 @@ CYCLE_LINE = re.compile(r"^周期：(.*)$", re.M)
 
 @dataclass
 class BuildContext:
-    """单页构建上下文：替代模块级可变全局，隔离每次 build() 的页面状态。"""
-
     slug: str = ""
     page: str = ""
     icons: Icons | None = None
@@ -966,7 +964,6 @@ def guides_of(spec: str, ctx: BuildContext | None = None) -> list[str]:
 def _parse_record_groups(
     lines: list[str], ctx: BuildContext
 ) -> tuple[layout.Page, list[tuple[str | None, list[str]]]]:
-    """解析一节的主键行 → groups，同时登记 layout_page.titles 与 dex。"""
     groups: list[tuple[str | None, list[str]]] = []
     cur: tuple[str | None, list[str]] | None = None
     covered: dict[str, list[str]] = {}
@@ -990,7 +987,7 @@ def _parse_record_groups(
         if len(all_keys) > 1:
             covered[key] = all_keys
         if ctx.layout_page is not None:
-            ctx.layout_page.titles[key] = hit.group(2).strip()  # 行标题以源稿为准
+            ctx.layout_page.titles[key] = hit.group(2).strip()
         cur[1].append(key)
 
     page_ctx = ctx.layout_page
