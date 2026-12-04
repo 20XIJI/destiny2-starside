@@ -52,21 +52,10 @@ const LOCATION_ZH = {
   Tower: "高塔"
 }
 
-const { getApiKey, fetchWithRetry, formatName } = fs.existsSync(path.resolve(__dirname, "./shop-common.js"))
-  ? require("./shop-common.js")
-  : require("./sync-shop-common.js")
+const { getApiKey, fetchWithRetry, formatName } = require("./shop-common.js")
 
 function loadRecs() {
-  const candidates = [
-    path.resolve(__dirname, "./xur-recs.json"),
-    path.resolve(__dirname, "../tools/xur-recs.json")
-  ]
-  for (const p of candidates) {
-    if (fs.existsSync(p)) {
-      return JSON.parse(fs.readFileSync(p, "utf8"))
-    }
-  }
-  throw new Error("未找到仄词条推荐表 xur-recs.json")
+  return JSON.parse(fs.readFileSync(path.resolve(__dirname, "./xur-recs.json"), "utf8"))
 }
 
 function absUrl(p) {

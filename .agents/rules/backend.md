@@ -21,7 +21,7 @@ paths:
 
 站点只有一个后端：`functions/api/`，一支 Node 云函数挂在 CloudBase 的 HTTP 访问
 服务上（`https://<envId>.service.tcloudbase.com/api`），管三件事：访问计数、配装
-点赞、配装投稿。入口 `functions/api/index.js` 按域转发到 `functions/api/routes/{auth,edits,builds,rotation}.js`，轮换公共工具 `functions/api/shop-common.js` 由 `tools/build-terms.py` 从 `tools/sync-shop-common.js` 复制（不手改）。前端一律用裸 `fetch` 打它，**不引 CloudBase 的 JS SDK**：那份
+点赞、配装投稿。入口 `functions/api/index.js` 按域转发到 `functions/api/routes/{auth,edits,builds,rotation}.js`。前端一律用裸 `fetch` 打它，**不引 CloudBase 的 JS SDK**：那份
 runtime 比整站首屏还大。
 
 接口地址只有 `shell.API` 一处定义。资料页由 `shell.foot()` 带上，配装页与填表页
@@ -60,18 +60,19 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 不必先发一次 OPTIONS 预检。云函数不看 content-type，一律把正文当 JSON 解；网关带
 `isBase64Encoded` 转交的先解 base64，`npm test` 钉着两种事件读出同一个结果。
 
-同一个浏览器每天只算一次，记的因此是访客数不是页面加载数。计数是写、挡不进
-缓存，唯一能压的就是发的次数：一天一次，调用数与访客数持平，翻多少页都不再涨。
-窗口写在 localStorage 的一个定长键上（`svd` 存天），不一天一个键。localStorage
-不可用时去不了重，那台机器每次加载都算一次。落在计数窗口外、页面又没有
-`<span id="sv">` 时一个请求都不发。
+同一个浏览器每天在可见页首次访问时记录 `svd`（存天），并按 `1/11` 概率向后端发送一次
+`POST {a:"hit",s:0}`，后端对应每次 `_.inc(11)`（11 与 10 互质，个位数自然变化）。
+`localStorage` 不可用或页面不可见时跳过上报，不再放大无效写库。落在计数窗口外、页面
+又没有 `<span id="sv">` 时一个请求都不发。
 
-首页那句数字在浏览器里存十分钟：`svt` 存「取到时刻|文本」，过期再读一次
-`?a=stats`。它按自己的时刻作废，不借 `svd` 判当天：`svd` 由当天先开的那一页写，
-`svt` 只有首页写，先开别的页再进首页，读到的是几天前那一句。云函数里 `stats()`
-按一分钟缓存在实例内存里，连日期一起记，过零点即作废。
+首页那句数字在浏览器里存十分钟：`svt` 存「日期|取到时刻|文本」，过期或跨日时优先读
+静态托管 `rotation/stats.json`（走 `tcbgw` 缓存，0 云函数/0 DB；404 时回退 `?a=stats`
+并触发后端补发）。云函数在 `hit` 写库且距上次发布满 10 分钟时顺带刷新 `rotation/stats.json`；
+静态快照日期落后于今天时前端将今日数显示为 0。
 
-赞数按五分钟缓存在函数实例内存里，客户端每小时缓存一次。页面从 localStorage 读取
+配装赞数被动进页优先读静态托管 `rotation/likes.json`（404 回退 `?a=likes`），客户端仍按
+每自然小时缓存一份 `lkm`；仅在用户主动点攒或后台删除配装时由云函数刷新 `rotation/likes.json`，
+且用户点完赞后的当次刷新直连 `?a=likes` 确保立刻看到最新赞数。页面从 localStorage 读取
 点赞状态和待确认操作，用 IndexedDB 事务串行化跨标签的状态变更。写入结果未知时保留
 操作，刷新后仍可点击重试；后端按浏览器身份与序号去重，重复请求不再改变聚合数。
 旧版本地点赞状态在首次操作时迁移。IndexedDB 不可用时显示错误、不发送写入；
@@ -141,10 +142,10 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 上传凭证取运行时注入的 `TENCENTCLOUD_SECRETID` / `SECRETKEY` / `SESSIONTOKEN`。函数的执行
 角色没有托管桶写权限时上传报错，定时器回执 `ok: 0`，库已写入、托管上仍是旧文件。
 
-这两份 JSON 不在 `site/` 的发布清单里（`deploy.py` 的 `SKIP`，`.gitignore` 同列）：本机
-`node tools/sync-*.js` 写出的是本地快照，发上去会盖掉线上较新的。`deploy.py --all --prune`
-会把它们当远端多余文件删掉，所以 prune 之后脚本当场调一次 `sync_rotation` 与 `sync_xur`
-重新发布。
+`rotation/{eververse,xur,stats,likes}.json` 四份云端快照都不在 `site/` 的发布清单里
+（`deploy.py` 的 `SKIP`，`.gitignore` 同列）：本机调试写出的快照不要发上去覆盖线上较新
+数据。`deploy.py --all --prune` 会把它们当远端多余文件删掉，所以 prune 之后脚本当场调
+一次 `sync_rotation`、`sync_xur`、`stats` 与 `likes`（带 `republish: true`）重新发布。
 
 页面请求带 `?v=<最近一档定时同步的时刻>`：过了同步点 URL 就变，浏览器不会拿同步前那份缓存。
 
@@ -155,7 +156,7 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 搬不上云函数。
 
 八个文件手写，不进生成器：`admin/index.html`、`admin/shared.js`、`admin/admin.js`、`admin/sky.js`、`admin/style.css`、`admin/dialect.js`、`admin/edit.js`、`admin/edit.css`；
-另有生成物 `admin/terms.js` 与 `admin/pages.js`。颜色、字体只引 `assets/site.css` 的
+另有生成物 `admin/terms.json.gz` 与 `admin/pages.js`。颜色、字体只引 `assets/site.css` 的
 token，按钮、列表、收件箱与登录页都写在 `admin/style.css`，不借资料页的 `.op` /
 `.toggle`（理由见 design.md 五之二）。
 
@@ -414,7 +415,7 @@ editors  { _id: uid, name, lv, at }
 索引页与首页也会各下一份 `edit.js`，而它们改不动任何源稿，`edit.js` 进去第一件事
 就是 return；编辑台把填表页当 iframe 载进来，那 20 KB 因此每换一条配装白下一次。
 相对前缀从 `site.css` 那个 `<link>` 上现取：页面深浅不一，写死 `../` 会在
-`elements/arc/` 这种两层的页面上指错；站内绝对路径又会在 `file://` 下指到磁盘根目录。
+`elements/arc/` 这种两层的页面上指错；所以按 `assets/site.css` `<link>` 推导相对根路径。
 它与 `HIT` 分成两段：那个 IIFE 里有 early return，接在后面会被跳过。
 手写的首页 `index.html` 要跟着改，`check_shell.py` 的不变片段表里有 `shell.EDIT`。
 
@@ -438,10 +439,10 @@ editors  { _id: uid, name, lv, at }
 开编辑态只等一发：
 
 1. 词表现读，不在模块顶层捕获。`shared.js` 在 `lint()` 里现读 `window.starsideTerms`：
-   `toggle()` 只注入 `dialect.js`、`source.js` 与 `shared.js`（不再拉完整审核台 `admin.js`），104 KB 的词表进编辑态之后空闲预取，
+   `toggle()` 只注入 `dialect.js`、`source.js` 与 `shared.js`（不再拉完整审核台 `admin.js`），词表 `admin/terms.json.gz` 进编辑态之后经 `starsideBoot.load()` 空闲预取，
    点开某一块时若还没到就等它一次，到了再把调色板与闸门提示补上。预览不等它。
    `paint()` 只认花括号、不查词表，所以改完当场就看得见渲染的样子。
-   同一条也让 `/admin/` 那一屏不必引 `terms.js`：`lint()` 全仓只有 `edit.js` 一个
+   同一条也让 `/admin/` 那一屏不必引 `terms.json.gz`：`lint()` 全仓只有 `edit.js` 一个
    调用点，编辑台自己不跑闸门。
 2. `doc` 与 `pend` 合成一发。`pend` 带 `md` 时把这一篇的正文与 hash 一并带回，
    `stale` 由服务端比 `hash` 自己判。它本来就要读一次 `docs`（`judge` 那一路拿正文跑
@@ -467,7 +468,7 @@ editors  { _id: uid, name, lv, at }
 指错块，而页面上看不出来。
 
 `vocab.py` 捕获说明片段时要剥掉 `data-b`：它是反查源稿用的行号，落进
-`builds/desc.js` 的悬停面板里没有用处，只会让那份文件白涨一截。
+`builds/desc-{live,form}.json.gz` 的悬停面板里没有用处，只会让那份文件白涨一截。
 
 格号不落进 HTML，用 DOM 的 `cellIndex` 现取：4339 行表格约三万五千格，逐格戳要
 多出几十 KB。合并行没有 `<th scope="row">`，`cellIndex` 整体前移一位，源稿格号
@@ -612,13 +613,13 @@ N 条提案、D 篇通过文档须满足 `N <= 49` 且 `2*N + 2*D + 2 <= 100`，
 
 #### 前端闸门是提示，不是拦截
 
-`admin/terms.js` 由 `tools/build-terms.py` 从现有的唯一真相导出，不另立词表：
+`admin/terms.json.gz` 由 `tools/build-terms.py` 从现有的唯一真相导出，不另立词表：
 `items.TERMS`（G1 正名、G2 token 唯一）、`check_terms.tint_classes`
 （G4 token 有定义，同时是芯片的调色板）、`items.forward_terms()`（G3 正查，与构建
 同一份；只参与反查的词不送）。改一处两边同时生效。芯片那一份再用 `used_tokens()` 返回的 `used` 收一道，与 G5 的色板页同一条
 判据：不收时 50 枚里有 18 枚是外壳与组件的类（`wordmark`、`site-foot`、`entry-stamp`、
 `tool-search`…），全站源稿里一次都没出现过，点一下只会生成一个不该有的标记。
-收完剩 33 枚。一条记录一行，与 `assets/search.js` 同理，按行写让 git 存得下增量。
+收完剩 33 枚。
 
 浏览器里另加两条本地闸门查不到的：花括号闭合，以及表格行的格数与表头一致。
 切格要记花括号深度，`{ico|…}` 内部也有竖线。
@@ -629,7 +630,7 @@ N 条提案、D 篇通过文档须满足 `N <= 49` 且 `2*N + 2*D + 2 <= 100`，
    `GUARD` 里更长的专名、已经在某个标记里的、表头行。表头行要跨块判：块是一行
    一个，分隔行落在下一块里，在块内看下一行永远判不出来，32 处列名曾因此被要求着色。
 2. G4 按页判：站内每页再叠一层自己的样式表，`{ico|…}` 只在 `ability-cooldown` 有。
-   只按 `site.css` 判会把九千多处整批报成没定义。`terms.js` 只存相对 `site.css` 的增量。
+   只按 `site.css` 判会把九千多处整批报成没定义。`terms.json.gz` 只存相对 `site.css` 的增量。
 3. G1 的 `KEEP` 白名单：`Destiny 2: Boss Damage` 这类官方专名整条放行，链接目标同理。
 
 「该着色」那类提示只在编辑那一块时列出来，闭合的块只显示错误：一屏都挂着的话，

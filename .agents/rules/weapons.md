@@ -76,7 +76,7 @@ LGpig 定位, 来源下标, 同组代表行, 同族下标（A_FAM）`。
 
 ## 用过它的配装
 
-详情最底下一块，摆的就是**配装推荐页那张卡**：`text.json.gz` 不再内嵌卡片 HTML 快照（已移除 `text["bdc"]`），只存 `text["bd"]`（按主键映射到 `builds/catalog.json.gz` 里的配装下标数组）与版本号 `text["bdv"]`。详情命中引用时，`weapons/app.js` 按需加载 `../builds/boot.js`、`../builds/card.js` 与 `../builds/catalog.json.gz?v=<bdv>`，调用 `window.starsideCard.cardHtml()` 实时渲染，复用外链 `../builds/card.css` 样式。强度光环、审核意见、合集的马赛克与「3 套」角标因此原样都在，配装页改一处，这一页跟着变；支持右上「隐藏 Aegis」开关（`wpn.hideAegis`）。
+详情最底下一块，摆的就是**配装推荐页那张卡**：`text.json.gz` 不再内嵌卡片 HTML 快照（已移除 `text["bdc"]`），只存 `text["bd"]`（按主键映射到 `builds/catalog.json.gz` 里的配装下标数组）与版本号 `text["bdv"]`。详情命中引用时，`weapons/app.js` 按需加载 `../assets/boot.js`、`../builds/card.js` 与 `../builds/catalog.json.gz?v=<bdv>`，调用 `window.starsideCard.cardHtml()` 实时渲染，复用外链 `../builds/card.css` 样式。强度光环、审核意见、合集的马赛克与「3 套」角标因此原样都在，配装页改一处，这一页跟着变；支持右上「隐藏 Aegis」开关（`wpn.hideAegis`）。
 
 **按主键收**（`builds_by_key()`）：配装源稿的槽位值写成「名字#主键」，按名字收会把
 同名不同物（故我在的狼群弹药与加拉尔号角的那一条）的配装混成一堆。

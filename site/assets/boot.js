@@ -2,6 +2,7 @@
   'use strict';
 
   var CACHE_NAME = 'starside-data-v1';
+  var BUILDS_CACHE = 'starside-builds-v1';
   var BOOT_SRC = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
   var mem = Object.create(null);
   var inflight = Object.create(null);
@@ -25,30 +26,13 @@
     ).text();
   }
 
-  function noGz() {
-    return (typeof location !== 'undefined' && location.protocol === 'file:')
-      || typeof DecompressionStream !== 'function'
-      || typeof fetch !== 'function';
-  }
-
-  function loadScript(src, globalKey, onEl) {
-    if (globalKey && window[globalKey]) {
-      return Promise.resolve(window[globalKey]);
-    }
-    if (!src) {
-      return Promise.reject(new Error('缺少降级脚本地址'));
-    }
+  function loadScript(src, onEl) {
+    if (!src) return Promise.reject(new Error('缺少脚本地址'));
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
       if (onEl) onEl(s);
       s.src = src;
-      s.onload = function () {
-        if (globalKey && !window[globalKey]) {
-          reject(new Error('降级脚本未提供 ' + globalKey + '：' + src));
-          return;
-        }
-        resolve(globalKey ? window[globalKey] : null);
-      };
+      s.onload = function () { resolve(null); };
       s.onerror = function () {
         if (s.parentNode) s.parentNode.removeChild(s);
         reject(new Error('脚本载入失败：' + src));
@@ -64,44 +48,30 @@
     return new URL(url, base).href;
   }
 
-  function load(url, ver, fallbackJs, globalKey) {
+  function load(url, ver, opts) {
+    var o = (opts && typeof opts === 'object') ? opts : {};
+    var cacheName = o.cache || CACHE_NAME;
     var absFull = resolveUrl(url);
     var base = absFull.split('?')[0];
-    var v = ver ? String(ver) : '';
+    var v = ver ? String(ver) : (new URL(absFull).searchParams.get('v') || '');
     var reqUrl = v ? base + '?v=' + encodeURIComponent(v) : absFull;
     var prefix = base + '?v=';
 
-    if (Object.prototype.hasOwnProperty.call(mem, base)) {
-      return Promise.resolve(mem[base]);
+    if (Object.prototype.hasOwnProperty.call(mem, reqUrl)) {
+      return Promise.resolve(mem[reqUrl]);
     }
-    if (inflight[base]) {
-      return inflight[base];
-    }
-
-    if (noGz()) {
-      var fbUrl = fallbackJs ? resolveUrl(fallbackJs) : '';
-      var fbPromise = loadScript(fbUrl, globalKey).then(function (data) {
-        mem[base] = data;
-        delete inflight[base];
-        return data;
-      }, function (err) {
-        delete inflight[base];
-        throw err;
-      });
-      inflight[base] = fbPromise;
-      return fbPromise;
+    if (inflight[reqUrl]) {
+      return inflight[reqUrl];
     }
 
-    var useCache = !isLocalHost() && typeof caches !== 'undefined';
+    var useCache = !isLocalHost() && typeof caches !== 'undefined' && (!o.strict || !!v);
     var hit = false;
     var pre = (typeof window !== 'undefined' && window.__ssPre && window.__ssPre[reqUrl]) || null;
-    if (pre) {
-      delete window.__ssPre[reqUrl];
-    }
+    if (pre) delete window.__ssPre[reqUrl];
 
     var fromCache = pre
       ? pre.then(function (res) {
-          if (res && res.e) { throw res.e; }
+          if (res && res.e) throw res.e;
           if (res && res.b) {
             hit = !!res.h;
             return res.b;
@@ -109,20 +79,18 @@
           return null;
         })
       : ((useCache && v)
-          ? caches.open(CACHE_NAME).then(function (c) {
+          ? caches.open(cacheName).then(function (c) {
               return c.match(reqUrl).then(function (r) { return r ? r.arrayBuffer() : null; });
             }).catch(function () { return null; })
           : Promise.resolve(null));
 
     var p = fromCache.then(function (buf) {
       if (buf) {
-        if (!pre) { hit = true; }
+        if (!pre) hit = true;
         return buf;
       }
       return fetch(reqUrl).then(function (r) {
-        if (!r.ok) {
-          throw new Error('HTTP ' + r.status + ' ' + reqUrl);
-        }
+        if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + reqUrl);
         return r.arrayBuffer();
       });
     }).then(function (buf) {
@@ -131,13 +99,17 @@
         if (!data || typeof data !== 'object') {
           throw new Error('数据格式错误：' + reqUrl);
         }
-        var dataVer = (typeof data.v === 'string' && data.v) ? data.v : '';
+        var dataVer = (typeof data.v === 'string' && data.v)
+          || (typeof data.ver === 'string' && data.ver) || '';
+        if (o.strict && v && dataVer !== v) {
+          throw new Error('数据版本不匹配：期望 ' + v + '，实际 ' + dataVer);
+        }
         var storeVer = dataVer || v;
         var storeUrl = storeVer ? base + '?v=' + encodeURIComponent(storeVer) : base;
         var skewed = !!(dataVer && v && dataVer !== v);
 
         if (useCache && (!hit || skewed)) {
-          caches.open(CACHE_NAME).then(function (c) {
+          caches.open(cacheName).then(function (c) {
             var putTask = storeVer ? c.put(storeUrl, new Response(buf)) : Promise.resolve();
             return putTask.then(function () {
               return c.keys();
@@ -149,20 +121,24 @@
             });
           }).catch(function () {});
         }
-        mem[base] = data;
-        delete inflight[base];
+        mem[reqUrl] = data;
+        delete inflight[reqUrl];
         return data;
       });
     }).catch(function (err) {
       if (useCache && hit) {
-        caches.open(CACHE_NAME).then(function (c) { return c.delete(reqUrl); }).catch(function () {});
+        caches.open(cacheName).then(function (c) { return c.delete(reqUrl); }).catch(function () {});
       }
-      delete inflight[base];
+      delete inflight[reqUrl];
       throw err;
     });
 
-    inflight[base] = p;
+    inflight[reqUrl] = p;
     return p;
+  }
+
+  function loadGz(url) {
+    return load(url, '', { cache: BUILDS_CACHE, strict: true });
   }
 
   function ensurePinyin(cb, opts) {
@@ -172,7 +148,7 @@
     if (onErr && pyErr.indexOf(onErr) < 0) pyErr.push(onErr);
     if (pyState) return;
     pyState = 1;
-    var f = noGz() ? 'pinyin.js' : 'pinyin-match.js';
+    var f = 'pinyin-match.js';
     var base = (opts && opts.base) || BOOT_SRC;
     var l = !base && document.querySelector('link[href$="assets/site.css"]');
     var src = base ? new URL(f, base).href
@@ -190,7 +166,7 @@
       if (err) console.error(err);
       pyErr.splice(0).forEach(function (fn) { fn(err); });
     }
-    loadScript(src, null, function (s) { el = s; }).then(function () {
+    loadScript(src, function (s) { el = s; }).then(function () {
       if (window.starsidePy) { done(); return; }
       var r = window.starsidePyReady;
       if (r && r.then) return r.then(done, fail);
@@ -200,7 +176,9 @@
 
   var api = window.starsideBoot || {};
   api.DATA_CACHE = CACHE_NAME;
+  api.CACHE = BUILDS_CACHE;
   api.load = load;
+  api.loadGz = loadGz;
   api.ensurePinyin = ensurePinyin;
   window.starsideBoot = api;
 })();

@@ -32,6 +32,8 @@ const AUTH = `https://${ENV}.api.tcloudbasegateway.com`
 
 const MAX_MD = 256 * 1024
 const SEED_PV = 4668
+const HIT_STEP = 11
+const STATS_PUBLISH_MS = 10 * 60e3
 const BODY_PAGE = 200
 const BODY_CAP = 20000
 
@@ -98,11 +100,12 @@ async function runTx(fn) {
 
 async function hit() {
   const d = today()
-  const r = await stat.update({ pv: _.inc(1), d: { [d]: _.inc(1) } })
-  if (!r.updated) await stat.set({ pv: SEED_PV + 1, d: { [d]: 1 } })
+  const r = await stat.update({ pv: _.inc(HIT_STEP), d: { [d]: _.inc(HIT_STEP) } })
+  if (!r.updated) await stat.set({ pv: SEED_PV + HIT_STEP, d: { [d]: HIT_STEP } })
 }
 
 let lk = { t: 0, m: null }
+let likesPublished = false
 async function likeMap() {
   if (lk.m && Date.now() - lk.t < 3e5) return lk.m
   const r = await allDocs(likes, 1000)
@@ -114,14 +117,29 @@ async function likeMap() {
 function invalidateLikes() {
   lk = { t: 0, m: null }
 }
+async function publishLikes() {
+  const m = await likeMap()
+  await rotationRoutes.publish(ctx, 'likes.json', m)
+  likesPublished = true
+  return m
+}
 
 let sc = { t: 0, d: '', v: null }
-async function stats() {
+let sp = { t: 0, d: '' }
+async function stats(force = false) {
   const d = today()
-  if (sc.d === d && Date.now() - sc.t < 6e4) return sc.v
+  if (!force && sc.d === d && Date.now() - sc.t < 6e4) return sc.v
   const c = (await stat.get()).data[0] || {}
   sc = { t: Date.now(), d, v: { today: (c.d || {})[d] || 0, total: c.pv || 0 } }
   return sc.v
+}
+async function publishStats(force = false) {
+  const d = today()
+  if (!force && sp.d === d && Date.now() - sp.t < STATS_PUBLISH_MS) return null
+  const v = await stats(true)
+  await rotationRoutes.publish(ctx, 'stats.json', { ...v, d })
+  sp = { t: Date.now(), d }
+  return v
 }
 
 function admin(body) {
@@ -189,13 +207,24 @@ const ctx = {
   cellSpans, rowOf, cellSafe, barePipe,
   buildId, buildSummary, buildMeta,
   sha1, fingerprint, canon,
-  allDocs, allBuildBodies, checked, runTx, invalidateLikes,
+  allDocs, allBuildBodies, checked, runTx, invalidateLikes, publishLikes,
   shopStale: () => rotationRoutes.shopStale(ctx),
 }
 
 async function route(a, body, event) {
   const me = await guard(a, body, event)
-  if (a === 'stats') return stats()
+  if (a === 'stats') {
+    if (body.republish) {
+      admin(body)
+      return { ok: 1, ...(await publishStats(true)) }
+    }
+    const v = await stats()
+    if (sp.d !== sc.d || Date.now() - sp.t >= STATS_PUBLISH_MS) {
+      await rotationRoutes.publish(ctx, 'stats.json', { ...v, d: sc.d })
+      sp = { t: Date.now(), d: sc.d }
+    }
+    return v
+  }
   if (a === 'sync_rotation') return rotationRoutes.syncRotation(ctx, body.slots, body.adaSlots, { force: Boolean(body.force), republish: Boolean(body.republish) })
   if (a === 'sync_xur') return rotationRoutes.syncXurInventory(ctx, body.kyber, { force: Boolean(body.force), republish: Boolean(body.republish) })
   if (a === 'me') return authRoutes.me(ctx, body, me)
@@ -227,9 +256,23 @@ async function route(a, body, event) {
   if (a === 'rlanded') return editsRoutes.rlanded(ctx, body)
   if (a === 'hit') {
     await hit()
-    return body.s === 0 ? { ok: 1 } : stats()
+    const v = await publishStats(false)
+    return body.s === 0 ? { ok: 1 } : (v || stats())
   }
-  if (a === 'likes') return likeMap()
+  if (a === 'likes') {
+    if (body.republish) {
+      admin(body)
+      invalidateLikes()
+      await publishLikes()
+      return { ok: 1 }
+    }
+    const m = await likeMap()
+    if (!likesPublished) {
+      await rotationRoutes.publish(ctx, 'likes.json', m)
+      likesPublished = true
+    }
+    return m
+  }
   throw new Error('bad action')
 }
 

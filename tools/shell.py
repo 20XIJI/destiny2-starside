@@ -166,18 +166,19 @@ API = "https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api"
 HIT = (
     "<script>(function(){"
     "var d=new Date(Date.now()+288e5).toISOString().slice(0,10);"
-    'var o=document.getElementById("sv"),f=1;'
-    'try{f=localStorage.getItem("svd")===d?0:1;if(f)localStorage.setItem("svd",d)}catch(_){}'
-    "if(!f){if(!o)return;"
-    'try{var c=localStorage.getItem("svt")||"",i=c.indexOf("|"),a=Date.now()-c.slice(0,i);'
-    "if(i>0&&a>=0&&a<6e5){o.textContent=c.slice(i+1);return}}catch(_){}}"
+    'var o=document.getElementById("sv"),f=0;'
+    'if(document.visibilityState==="visible")try{if(localStorage.getItem("svd")!==d){localStorage.setItem("svd",d);f=1}}catch(_){}'
     # POST 不写 content-type：字符串正文缺省是 text/plain，属于跨域的简单请求，
     # 不必先发一次 OPTIONS 预检；云函数照样把正文当 JSON 解。
-    'var r=f?fetch("%s",{method:"POST",body:JSON.stringify({a:"hit",s:o?1:0})}):fetch("%s?a=stats");'
-    "r.then(function(x){return x.json()})"
-    '.then(function(s){if(o){var t="今日 "+s.today+" 位访客 · 累计 "+s.total;'
-    'o.textContent=t;try{localStorage.setItem("svt",Date.now()+"|"+t)}catch(_){}}},'
-    'function(x){if(o)o.textContent="访客统计暂不可用"})})()</script>' % (API, API)
+    'if(f&&Math.random()<1/11)fetch("%s",{method:"POST",body:JSON.stringify({a:"hit",s:0})}).catch(function(){});'
+    "if(!o)return;"
+    'try{var c=localStorage.getItem("svt")||"",p=c.split("|"),a=Date.now()-p[1];'
+    "if(p[0]===d&&a>=0&&a<6e5){o.textContent=p[2];return}}catch(_){}"
+    'var u=new URL("../rotation/stats.json",document.querySelector("[rel=icon]").href).href;'
+    'fetch(u).then(function(x){return x.ok?x.json():fetch("%s?a=stats").then(function(y){if(!y.ok)throw 0;return y.json()})})'
+    '.then(function(s){var n=s.d&&s.d!==d?0:s.today;var t="今日 "+n+" 位访客 · 累计 "+s.total;'
+    'o.textContent=t;try{localStorage.setItem("svt",d+"|"+Date.now()+"|"+t)}catch(_){}},'
+    'function(){o.textContent="访客统计暂不可用"})})()</script>' % (API, API)
 )
 
 

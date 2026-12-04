@@ -1369,7 +1369,7 @@
 }
 
 .wpn-one.swap {
-  animation: wpn-one-in .2s cubic-bezier(.16, 1, .3, 1) both;
+  animation: cs-in .2s cubic-bezier(.16, 1, .3, 1) both;
 }
 
 .wpn-one[data-el="1"] { --el-c: var(--el-1); }
@@ -1378,11 +1378,6 @@
 .wpn-one[data-el="4"] { --el-c: var(--el-4); }
 .wpn-one[data-el="6"] { --el-c: var(--el-6); }
 .wpn-one[data-el="7"] { --el-c: var(--el-7); }
-
-@keyframes wpn-one-in {
-  from { opacity: 0; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
 
 .one-head {
   grid-column: 1 / -1;

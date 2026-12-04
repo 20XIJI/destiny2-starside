@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""闸门词表 → admin/terms.js，给在线编辑台的前端提示用。
+"""闸门词表 → admin/terms.json.gz，给在线编辑台的前端提示用。
 
 **不另立词表**：三份都从现有的唯一真相现取，改一处两边同时生效。
 
@@ -8,8 +8,7 @@
     items.forward_terms()      → 该着色的都着了（G3 正查），与构建同一份
 
 前端跑出来的是提示不是拦截：逐字保真、结构断言那几条要 Python，留在本地。
-一条记录一行，与 assets/search.js 同理——这份文件每改一次词表就要重生成并入库，
-按行写让 git 存得下增量。
+确定性 gzip 压缩写出，由 assets/boot.js 按需拉取并缓存进 `starside-data-v1`。
 """
 
 import argparse
@@ -26,7 +25,6 @@ import items
 import markup
 import shell
 
-OUT = os.path.join(shell.SITE, "admin", "terms.js")
 OUT_GZ = os.path.join(shell.SITE, "admin", "terms.json.gz")
 TREE = os.path.join(shell.SITE, "admin", "pages.js")
 COPIES = [
@@ -37,22 +35,6 @@ COPIES = [
     (
         os.path.join(shell.SITE, "builds", "source.js"),
         os.path.join(shell.ROOT, "functions", "api", "source.js"),
-    ),
-    (
-        os.path.join(shell.ROOT, "tools", "sync-shop-common.js"),
-        os.path.join(shell.ROOT, "functions", "api", "shop-common.js"),
-    ),
-    (
-        os.path.join(shell.ROOT, "tools", "sync-eververse.js"),
-        os.path.join(shell.ROOT, "functions", "api", "eververse.js"),
-    ),
-    (
-        os.path.join(shell.ROOT, "tools", "sync-xur.js"),
-        os.path.join(shell.ROOT, "functions", "api", "xur.js"),
-    ),
-    (
-        os.path.join(shell.ROOT, "tools", "xur-recs.json"),
-        os.path.join(shell.ROOT, "functions", "api", "xur-recs.json"),
     ),
 ]
 
@@ -90,32 +72,6 @@ def build_data():
         "g6": sorted(os.path.basename(p)[:-3] for p in items.pages()),
         "items": [[w, tok, kind] for w, (tok, kind) in words],
     }
-
-
-def build(data=None):
-    if data is None:
-        data = build_data()
-    lines = [
-        "// 由 tools/build-terms.py 生成，不手改。改词表改 items.py 的 TERMS 或 tools/items.json。",
-        "window.starsideTerms = {",
-    ]
-    lines.append("terms: [")
-    lines += ["  %s," % j(t) for t in data["terms"]]
-    lines.append("],")
-    lines.append("tokens: {")
-    lines += ["  %s: %s," % (j(c), j(v)) for c, v in data["tokens"].items()]
-    lines.append("},")
-    lines.append("classes: %s," % j(data["classes"]))
-    lines.append("pageClasses: {")
-    lines += ["  %s: %s," % (j(k), j(v)) for k, v in data["pageClasses"].items()]
-    lines.append("},")
-    lines.append("guard: %s," % j(data["guard"]))
-    lines.append("keep: %s," % j(data["keep"]))
-    lines.append("g6: %s," % j(data["g6"]))
-    lines.append("items: [")
-    lines += ["  %s," % j(row) for row in data["items"]]
-    lines.append("]}\n")
-    return "\n".join(lines)
 
 
 def build_gz(data=None):
@@ -237,17 +193,18 @@ def docs_where(docs, pid):
     return docs[slug]["where"] if slug in docs else pid
 
 
-def check(out):
+def check(data):
     """空表与缺档当场报出。词表是现取的，写死条数会让每次改术语都误报。"""
-    if "terms: [\n]" in out or "items: [\n]" in out:
+    if not data["terms"] or not data["items"]:
         sys.exit("词表是空的，items.TERMS 或 items.json 没读到")
+    tokens = data["tokens"]
     for must in ("el-arc", "exotic", "perk", "art-perk"):
-        if '"%s"' % must not in out:
-            sys.exit("terms.js 里没有 %s，调色板缺了一档" % must)
+        if must not in tokens:
+            sys.exit("terms.json.gz 里没有 %s，调色板缺了一档" % must)
 
 
 def xur_recs():
-    """data/inventory-items.json → tools/xur-recs.json（老九云函数的词条推荐与评级表）。"""
+    """data/inventory-items.json → functions/api/xur-recs.json（老九云函数的词条推荐与评级表）。"""
     import resolve
 
     mark_cols = {
@@ -325,22 +282,16 @@ def main():
     argparse.ArgumentParser(
         description=__doc__,
         allow_abbrev=False,
-        epilog="产出 admin/terms.js、admin/terms.json.gz 与 admin/pages.js；资料产出应先生成；完整链运行 npm run build",
+        epilog="产出 admin/terms.json.gz 与 admin/pages.js；资料产出应先生成；完整链运行 npm run build",
     ).parse_args()
     data = build_data()
-    out = build(data)
-    check(out)
+    check(data)
     gz, ver = build_gz(data)
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, "w", encoding="utf-8") as f:
-        f.write(out)
+    os.makedirs(os.path.dirname(OUT_GZ), exist_ok=True)
     with open(OUT_GZ, "wb") as f:
         f.write(gz)
-    print(
-        "admin/terms.js  %.1f KB（terms.json.gz %.1f KB，v=%s）"
-        % (len(out.encode()) / 1024, len(gz) / 1024, ver)
-    )
-    recs_path = os.path.join(shell.ROOT, "tools", "xur-recs.json")
+    print("admin/terms.json.gz  %.1f KB（v=%s）" % (len(gz) / 1024, ver))
+    recs_path = os.path.join(shell.ROOT, "functions", "api", "xur-recs.json")
     with open(recs_path, "w", encoding="utf-8") as f:
         f.write(xur_recs())
     for src, dst in COPIES:

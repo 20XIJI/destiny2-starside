@@ -112,11 +112,29 @@
     });
   }
 
-  function load() {
+  function staticUrl() {
+    try {
+      var icon = document.querySelector && document.querySelector('[rel=icon]');
+      if (icon && icon.href && typeof URL !== 'undefined') {
+        return new URL('../rotation/likes.json', icon.href).href;
+      }
+    } catch {}
+    return null;
+  }
+
+  function load(live) {
     if (loading) return;
     loading = true;
     buttons(true);
-    fetch(API + '?a=likes').then(json).then(function (m) {
+    var sUrl = !live && staticUrl();
+    var req = sUrl
+      ? fetch(sUrl).then(function (r) {
+          if (r.ok) return r.json();
+          if (r.status === 404) return fetch(API + '?a=likes').then(json);
+          throw Error('HTTP ' + r.status);
+        })
+      : fetch(API + '?a=likes').then(json);
+    req.then(function (m) {
       if (!m || typeof m !== 'object' || Array.isArray(m) || m.error) {
         throw Error((m && m.error) || '赞数格式错误');
       }
@@ -207,7 +225,7 @@
         }));
         return true;
       }).then(function (changed) {
-        if (changed) { M = null; load(); }
+        if (changed) { M = null; load(true); }
         else same.forEach(render);
       });
     }).catch(function (x) {

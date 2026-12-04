@@ -116,9 +116,7 @@
       termsAt = ensureTermsDeps().then(function () {
         return window.starsideBoot.load(
           HERE + 'admin/terms.json.gz',
-          window.starsideTermsVer || '',
-          HERE + 'admin/terms.js',
-          'starsideTerms'
+          window.starsideTermsVer || ''
         )
       }).then(function (res) {
         var data = (res && res.data && typeof res.data === 'object') ? res.data : res

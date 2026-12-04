@@ -4,7 +4,7 @@ The Weapons Armory (`/weapons/index.html`) lets a user search and filter 2,208 w
 
 ## Sub-features
 
-- `wpn-gz-packs` boots `window.WPN` from `index.json.gz` via `DecompressionStream('gzip')` (falling back to `index.js`) in parallel with `window.WPN_PACKS` (`wpn-boot.bin` on weapons, `wpn-armor.bin` + `wpn-boot.bin` on `?s=armor`, `sets.bin` on `?s=sets`, lazily hydrated to `blob:` URLs), and warms `pool.json.gz`, `wpn-pool-0..1`, `wpn-rest-0..2`, `wpn-armor`, and `sets` after `load`.
+- `wpn-gz-packs` boots `window.WPN` from `index.json.gz` via `DecompressionStream('gzip')` in parallel with `window.WPN_PACKS` (`wpn-boot.bin` on weapons, `wpn-armor.bin` + `wpn-boot.bin` on `?s=armor`, `sets.bin` on `?s=sets`, lazily hydrated to `blob:` URLs), and warms `pool.json.gz`, `wpn-pool-0..1`, `wpn-rest-0..2`, `wpn-armor`, and `sets` after `load`.
 - `wpn-scope` switches between `武器`, `异域护甲` (`?s=armor`), and `护甲套装` (`?s=sets`) scopes and updates the card grid and quick filters.
 - `wpn-query` filters items by DIM syntax (`is:`, `perk:`, strict `perk1:`/`perk2:`, `col1:`–`col5:`, `stat:`, `breaker:`, `aegis:`, `lgpig:`), per-group (`slot`/`ty`/`el`/`br`/`cls`) mutually exclusive quick-filter preset icons, lazy pinyin search, and removable condition pills (with 120 ms input debounce).
 - `wpn-detail-perks` opens a weapon's split view (`.wpn-split`), loads `pool.json.gz` and `text.json.gz`, recalculates `.stats-box` stats and URL state (`?w=…&p=…&cat=…`) when perks, catalyst (`.col.col-cat` `[data-act="cat"]`), masterwork, or tier (`T1`–`T5`) change, and renders `.cat-meta` (`催化来源` / `解锁进度`).
@@ -29,15 +29,13 @@ Preconditions:
     const res = performance.getEntriesByType('resource').map(e => e.name);
     return {
       gz: res.some(u => u.includes('weapons/index.json.gz')),
-      js: res.some(u => u.includes('weapons/index.js')),
       bootBin: res.some(u => u.includes('assets/packs/wpn-boot.bin')),
       counts: [window.WPN.w.length, window.WPN.a.length, window.WPN.t.length],
       blobs: [...document.querySelectorAll('.wpn-grid img')].filter(i => i.src.startsWith('blob:')).length
     };
   }"
   ```
-  Expect `gz: true`, `js: false`, `bootBin: true`, `counts: [2208, 348, 56]`, and `blobs > 0`.
-- **Verify `.js` fallback path (`wpn-gz-packs`).** Route `**/weapons/index.json.gz*` to HTTP `404`, reload, confirm `weapons/index.js` loaded and `window.WPN.ver` is populated, then `unroute "**/weapons/index.json.gz*"`.
+  Expect `gz: true`, `bootBin: true`, `counts: [2208, 348, 56]`, and `blobs > 0`.
 - **Quick-filter presets & strict column query (`wpn-query`).** Click `.wpn-quick [data-act='preset'][data-v='is:手炮']` then `data-v='is:脉冲步枪'`, confirming `.wpn-input` replaces `is:手炮` with `is:脉冲步枪`. Fill `.wpn-input` with `perk1:治疗弹匣 perk2:狂乱`, wait >150 ms for the 120 ms debounce + `pool.json.gz`, and assert matching cards appear in `#find [data-act="open"]`.
 - **Open multi-perk/catalyst weapon detail & simulate rolls (`wpn-detail-perks`).** Navigate to `http://127.0.0.1:$PORT/weapons/index.html?w=3698448090` (`单人合唱`, which has selectable perk columns, 3-choice catalyst `.col-cat`, and `.cat-meta`). Verify `.wpn-split`, `.stats-box .stats-list`, `.col-cat .col-sub` (`3 选 1`), `.cat-meta` (`2` `<dt>` entries), and `window.WPN_POOL.ver === window.WPN.ver`. Click `[data-act="perk"][aria-pressed="false"] >> nth=0` and `[data-act="cat"][aria-pressed="false"] >> nth=0`; verify `location.search` gains `&p=` and `&cat=` and `.stats-box .stats-list` numbers update.
 - **Switch PvE / PvP stats (`wpn-pvp`).** Click `[data-act='statsmode'][data-v='pvp']`, wait for `.stats-box .pvp-stats`, and confirm `aria-pressed="true"` and TTK metrics render.

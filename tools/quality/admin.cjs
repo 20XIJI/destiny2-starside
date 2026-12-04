@@ -1,7 +1,7 @@
 'use strict'
 const {
   assert, fs, path, vm, zlib, root, site,
-  test, funcSource, tableRows,
+  test, funcSource, tableRows, readGz,
 } = require('./harness.cjs')
 
 
@@ -9,8 +9,6 @@ test('the shared modules are byte-identical in both places they have to live', (
   for (const [rel, fn] of [
     ['site/admin/dialect.js', 'dialect.js'],
     ['site/builds/source.js', 'source.js'],
-    ['tools/sync-eververse.js', 'eververse.js'],
-    ['tools/sync-xur.js', 'xur.js']
   ]) {
     const one = fs.readFileSync(path.join(root, rel), 'utf8')
     const two = fs.readFileSync(path.join(root, 'functions/api', fn), 'utf8')
@@ -59,8 +57,9 @@ test('the dialect splits every real table row into cells that agree with its own
 })
 function adminApi(extra) {
   const sandbox = { console, atob, module: { exports: {} }, window: { addEventListener() {} }, ...extra }
+  sandbox.window.starsideTerms = readGz('admin/terms.json.gz').data
   vm.createContext(sandbox)
-  for (const rel of ['admin/dialect.js', 'builds/source.js', 'admin/terms.js', 'admin/shared.js', 'admin/admin.js']) {
+  for (const rel of ['admin/dialect.js', 'builds/source.js', 'admin/shared.js', 'admin/admin.js']) {
     vm.runInContext(fs.readFileSync(path.join(site, rel), 'utf8'), sandbox, { filename: rel })
   }
   return { api: sandbox.module.exports, shared: sandbox.window.starsideShared, terms: sandbox.window.starsideTerms }
@@ -133,7 +132,7 @@ const BOUND = /(?<=[\u4e00-\u9fff])(?=[A-Za-z0-9])|(?<=[A-Za-z0-9])(?=[\u4e00-\u
 test('the editing console flags item names written with the typographic space', () => {
   const { api, terms } = adminApi()
   const mixed = terms.items.filter((row) => BOUND.test(row[0]) && (BOUND.lastIndex = 0, true))
-  assert.ok(mixed.length > 20, `terms.js 里中英混排的名字只有 ${mixed.length} 个，词表挪走了？`)
+  assert.ok(mixed.length > 20, `terms.json.gz 里中英混排的名字只有 ${mixed.length} 个，词表挪走了？`)
   const missed = []
   for (const [word, token] of mixed) {
     const spaced = word.replace(BOUND, ' ')
@@ -382,7 +381,9 @@ test('form pages contain every focusMissing target and starsidePy.hit matches it
 
   const pyBox = { window: {} }
   pyBox.window = pyBox
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'assets/pinyin.js'), 'utf8'), pyBox)
+  vm.createContext(pyBox)
+  vm.runInNewContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), pyBox)
+  pyBox.starsidePyInit(readGz('assets/pinyin-dict.json.gz'))
   assert.ok(pyBox.starsidePy.hit('加拉尔号角', ['jlehj']), '拼音首字母应当命中加拉尔号角')
   assert.ok(pyBox.starsidePy.hit('加拉尔号角', ['gjallarhorn']), '英文名应当命中加拉尔号角')
 })
@@ -592,13 +593,11 @@ test('defaultSlug uses -set for build sets, and edit.js resolves data-cell & for
   assert.equal(liveRows[0].md, '')
 })
 
-test('admin/terms.json.gz matches admin/terms.js and carries deterministic version hash (I3)', () => {
-  const gz = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'admin/terms.json.gz'))).toString('utf8'))
+test('admin/terms.json.gz carries deterministic version hash and palette tokens (I3)', () => {
+  const gz = readGz('admin/terms.json.gz')
   assert.match(gz.v, /^[0-9a-f]{8}$/)
-  const ctx = { window: {} }
-  vm.createContext(ctx)
-  vm.runInContext(fs.readFileSync(path.join(site, 'admin/terms.js'), 'utf8'), ctx)
-  assert.deepEqual(gz.data, JSON.parse(JSON.stringify(ctx.window.starsideTerms)), 'terms.json.gz 载荷应与 terms.js 逐键同构')
+  assert.ok(Array.isArray(gz.data.terms) && gz.data.terms.length > 0)
+  assert.ok(gz.data.tokens && gz.data.tokens['el-arc'])
 })
 
 test('admin/pages.js exposes starsideTermsVer and boot.load hits starside-data-v1 with 0 network fetches on second call', async () => {
@@ -640,13 +639,13 @@ test('admin/pages.js exposes starsideTermsVer and boot.load hits starside-data-v
     return ctx.window.starsideBoot
   }
 
-  const d1 = await makeBoot().load('../admin/terms.json.gz', ver, '../admin/terms.js', 'starsideTerms')
+  const d1 = await makeBoot().load('../admin/terms.json.gz', ver)
   assert.equal(d1.v, ver)
   assert.equal(fetchCount, 1, '首次加载应走一次网络')
   await new Promise((r) => setTimeout(r, 15))
   assert.ok(openedCaches.includes('starside-data-v1'), '应写入 starside-data-v1 缓存')
 
-  const d2 = await makeBoot().load('../admin/terms.json.gz', ver, '../admin/terms.js', 'starsideTerms')
+  const d2 = await makeBoot().load('../admin/terms.json.gz', ver)
   assert.equal(d2.v, ver)
   assert.equal(fetchCount, 1, '二次加载携带 starsideTermsVer 应命中 Cache API 且 0 次网络请求')
 })

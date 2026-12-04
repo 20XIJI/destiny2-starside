@@ -236,6 +236,7 @@ async function like(ctx, body) {
   }
   await applyLike(ctx, id, actor, seq, before, on)
   ctx.invalidateLikes()
+  await ctx.publishLikes()
   return { ok: 1 }
 }
 
@@ -292,6 +293,7 @@ async function drop(ctx, body) {
     await ctx.subs.where({ season: m[1], slug: m[2], ok: 1 }).remove()
     await ctx.likes.doc(`${m[1].split('-')[0]}_${m[2]}`).remove()
     ctx.invalidateLikes()
+    await ctx.publishLikes()
   }
   return { ok: 1 }
 }

@@ -4,7 +4,7 @@ Reference pages (`/artifact-mods/index.html`, `/weapon-frames/index.html`, `/pow
 
 ## Sub-features
 
-- `ref-search-chips` filters `.mod` / `.set` / `.rec` / `.gen tbody tr:not(.lane)` items by substring, `data-facets`, or item-name pinyin (lazy-loading `assets/boot.js` → `assets/pinyin-match.js` → `assets/pinyin-dict.json.gz`, with `assets/pinyin.js` as `file://`/fallback), hides empty sections and their `.chip` links, and scrolls instantaneously (`behavior: 'instant'`) to a section via `replaceState` on chip click.
+- `ref-search-chips` filters `.mod` / `.set` / `.rec` / `.gen tbody tr:not(.lane)` items by substring, `data-facets`, or item-name pinyin (lazy-loading `assets/boot.js` → `assets/pinyin-match.js` → `assets/pinyin-dict.json.gz`), hides empty sections and their `.chip` links, and scrolls instantaneously (`behavior: 'instant'`) to a section via `replaceState` on chip click.
 - `ref-recpack` boots the 20 `NEW` record-block pages (`main[data-rec-pack]`) from `assets/rec/*.json.gz` via `assets/engine.js`, initially rendering `INITIAL_BATCH = 12` `.rec` nodes while filtering across all unhydrated records on search/facet input once `window.starsideEngine.ready` resolves.
 - `ref-col-groups` toggles table column groups on `/weapon-frames/index.html` (`data-cols`, `data-solo`), enforcing mutual exclusion among numeric DPS/reload column groups while keeping identity columns visible.
 - `ref-chart` renders the interactive Power Delta observer on `/power-delta/index.html` (`960×320`) with three modes (`mult` / `marginal` / `ehp`), combat-zone zoom (`.chart-tog.zoom`), curve overlay (`.chart-tog.s1`), mark toggle (`标注`, hidden outside `mult`), bottom deck slider (`.cd-slider` / `.cd-num`), and source table drawer (`数据表`).

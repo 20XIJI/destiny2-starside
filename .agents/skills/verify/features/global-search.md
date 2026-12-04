@@ -5,7 +5,7 @@ Global search lets a user search all reference pages, items, and builds from the
 ## Sub-features
 
 - `search-cn` matches page titles and item names by default (`data-mode="name"`) or expands to body text via `.hero-scope-btn[data-mode="body"|"all"]`, ranking Compendium (`c:1`) pages first within each tier and inserting a Weapons Armory jump link (`r.jump`) for weapon hits.
-- `search-pinyin-en` lazy-loads `assets/pinyin-dict.json.gz` + `assets/pinyin-match.js` (`window.starsidePy`, falling back to `assets/pinyin.js` under `file://`) alongside `assets/search.json.gz` (`assets/search.js` fallback) on first interaction and matches catalog item names by pinyin initials/full spelling or English name without exposing English text in the page body.
+- `search-pinyin-en` lazy-loads `assets/pinyin-dict.json.gz` + `assets/pinyin-match.js` (`window.starsidePy`) alongside `assets/search.json.gz` on first interaction and matches catalog item names by pinyin initials/full spelling or English name without exposing English text in the page body.
 - `search-land` navigates from a search hit (`<page>?q=<term>#<section>`) into the target reference page, pre-filling its toolbar search box and filtering rows (waiting for `window.starsideEngine.ready` on `RecPack` pages).
 - `search-empty` marks `.hero-search[data-miss]` and reports `按名称没有命中` in default `name` mode (`按详情没有命中` in `body`, `没有命中` in `all`) when a query has no matches.
 - `search-clear` uses two-step `Escape` (1st press collapses `.hero-panel` and sets `aria-expanded="false"` while preserving input value; 2nd press clears input and empties `#hero-hits`). Native search clear-X buttons are hidden globally.
@@ -33,6 +33,6 @@ Preconditions:
 
 ## Gotchas
 
-- `assets/search.json.gz` and `assets/pinyin-dict.json.gz` + `assets/pinyin-match.js` (with `search.js` / `pinyin.js` fallback under `file://`) load only on first search interaction (`pointerdown` / `focus` / `input`) — there is no `requestIdleCallback` preload. Wait for `.tool-count` to leave `索引载入中…` and for `window.starsidePy` before asserting pinyin/English hits.
+- `assets/search.json.gz` and `assets/pinyin-dict.json.gz` + `assets/pinyin-match.js` load only on first search interaction (`pointerdown` / `focus` / `input`) — there is no `requestIdleCallback` preload. Wait for `.tool-count` to leave `索引载入中…` and for `window.starsidePy` before asserting pinyin/English hits.
 - Page-title matches (`top`, including build titles like `枯萎囤积` DPS builds) rank ahead of item matches (`named`), so click by `href` selector (`a.hit[href^="exotic-weapon/index.html"]`) rather than `#hero-hit-0`.
 - Initial `#hero-hits` display is capped at `40` rows behind `button.hits-more`; the `装备库` jump row (`r.jump`) is excluded from `N 条命中`.

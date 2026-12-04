@@ -212,7 +212,7 @@ export default function init(box, deps) {
       var ver = box.getAttribute('data-search-ver') || '';
       var boot = window.starsideBoot;
       var task = boot && typeof boot.load === 'function'
-        ? boot.load('assets/search.json.gz', ver, 'assets/search.js', 'starsideIndex')
+        ? boot.load('assets/search.json.gz', ver)
         : Promise.reject(new Error('缺少 starsideBoot'));
       task.then(function (raw) {
         var list = Array.isArray(raw) ? raw : (raw && raw.data);

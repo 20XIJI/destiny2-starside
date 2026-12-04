@@ -1,10 +1,10 @@
 # Builds directory & single-shell viewer
 
-The Builds Directory (`/builds/index.html` and `/builds/sets/index.html`) loads `catalog.json.gz` via `builds/boot.js` + `builds/card.js`, exposes an open 5-axis exclusive facet console (`职业`, `属性`, `场景`, `标签`, `强度`) with a default-on `隐藏 Aegis` toggle and full-equipment Chinese/pinyin search (`data-q`), and opens every solo build or multi-build set inside the unified single-shell viewer (`/builds/view/index.html?id=s29/<slug>` via `builds/shards/s29.json.gz` + `builds/render.js`) with `.dpanel` hover tooltips, `shot.js` PNG share cards, and `.to-wpn` armory links.
+The Builds Directory (`/builds/index.html` and `/builds/sets/index.html`) loads `catalog.json.gz` via `assets/boot.js` (`starsideBoot.loadGz`) + `builds/card.js`, exposes an open 5-axis exclusive facet console (`职业`, `属性`, `场景`, `标签`, `强度`) with a default-on `隐藏 Aegis` toggle and full-equipment Chinese/pinyin search (`data-q`), and opens every solo build or multi-build set inside the unified single-shell viewer (`/builds/view/index.html?id=s29/<slug>` via `builds/shards/s29.json.gz` + `builds/render.js`) with `.dpanel` hover tooltips, `shot.js` PNG share cards, and `.to-wpn` armory links.
 
 ## Sub-features
 
-- `builds-console` renders 5 open single-select facet bars (`职业`, `属性`, `场景`, `标签`, `强度`, no `全部` buttons — click active button again to clear), default-on `button[data-hide-by="Aegis"][aria-pressed="true"]`, `button[data-facet-reset]` (`重置`, preserves `隐藏 Aegis`), and full-equipment Chinese/pinyin search (`li[data-q]`, lazy-loading `assets/boot.js` + `assets/pinyin-match.js` + `assets/pinyin-dict.json.gz`, with `assets/pinyin.js` as `file://`/fallback).
+- `builds-console` renders 5 open single-select facet bars (`职业`, `属性`, `场景`, `标签`, `强度`, no `全部` buttons — click active button again to clear), default-on `button[data-hide-by="Aegis"][aria-pressed="true"]`, `button[data-facet-reset]` (`重置`, preserves `隐藏 Aegis`), and full-equipment Chinese/pinyin search (`li[data-q]`, lazy-loading `assets/boot.js` + `assets/pinyin-match.js` + `assets/pinyin-dict.json.gz`).
 - `builds-regroup` moves overlapping `突袭\t地牢` cards into the selected scene block while preserving `ord` order, and shows `.scene-share` prompts when relevant.
 - `builds-empty-reset` displays `.tool-empty` with `button.op` (`清空筛选`) when combined filters + search yield 0 matches, clearing all filters AND turning `隐藏 Aegis` off (`aria-pressed="false"`).
 - `builds-view-detail` renders solo builds and multi-build sets in `/builds/view/index.html?id=s29/<slug>`, synchronously attaching `main[data-src]` / `data-kind="build"`, displaying `.dpanel` hover tooltips (`desc-live.json.gz`), `.to-wpn` links (`../../weapons/index.html?w=…`), S2 `.head-acts` (`点赞`, `复制配装`, `导入 DIM`, `截图` -> `dialog.shot-dlg` with `仅配置`/`复制图片`/`保存 PNG`/`关闭`), and `[data-setview]` single-vs-all toggling on sets.
@@ -31,6 +31,6 @@ Preconditions:
 ## Gotchas
 
 - `button[data-hide-by="Aegis"]` defaults to `aria-pressed="true"`, so DOM-first cards (such as Aegis builds) can be `[hidden]`. Always target visible cards with `ul.entries li:not([hidden]) a.entry` before clicking.
-- Build cards and facet buttons are rendered dynamically from `builds/catalog.json.gz` via `builds/boot.js` + `builds/card.js` (and detail pages from `builds/shards/s29.json.gz` + `builds/render.js`); always wait for `ul.entries a.entry` or `a.item[data-d]` after navigation.
+- Build cards and facet buttons are rendered dynamically from `builds/catalog.json.gz` via `assets/boot.js` + `builds/card.js` (and detail pages from `builds/shards/s29.json.gz` + `builds/render.js`); always wait for `ul.entries a.entry` or `a.item[data-d]` after navigation.
 - Hover descriptions render inside `<aside class="dpanel">` (not `.item-tip`) loaded from `builds/desc-live.json.gz` (unless `localStorage.tipoff` is set).
 - Legacy `/builds/s29/<slug>/index.html` URLs were removed in favor of `/builds/view/index.html?id=s29/<slug>` (redirected via `site/404.html` in production).

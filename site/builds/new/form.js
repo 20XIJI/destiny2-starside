@@ -2300,12 +2300,11 @@
 
   var vVer = (me && me.dataset && me.dataset.vocab) || '';
   var vocabUrl = UP + 'builds/vocab.json.gz' + (vVer ? '?v=' + vVer : '');
-  var fallbackVocabUrl = UP + 'builds/vocab.js' + (vVer ? '?v=' + vVer : '');
   window.starsideFormReady = (window.starsideVocab
     ? Promise.resolve(window.starsideVocab)
     : (window.starsideBoot
-      ? window.starsideBoot.loadGz(vocabUrl, fallbackVocabUrl, 'starsideVocab')
-      : Promise.reject(new Error('缺少 builds/boot.js'))))
+      ? window.starsideBoot.loadGz(vocabUrl)
+      : Promise.reject(new Error('缺少 assets/boot.js'))))
     .then(function (vocab) {
       window.starsideVocab = vocab;
       return init(vocab);

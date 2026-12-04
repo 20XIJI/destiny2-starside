@@ -266,9 +266,7 @@
     var rootPrefix = up === 2 ? '../../' : '../';
     var q = ver ? '?v=' + encodeURIComponent(ver) : '';
     return window.starsideBoot.loadGz(
-      buildsPrefix + 'catalog.json.gz' + q,
-      buildsPrefix + 'catalog.js' + q,
-      'starsideCatalog'
+      buildsPrefix + 'catalog.json.gz' + q
     ).then(function (cat) {
       main.innerHTML = renderIndexHtml(cat, { sets: sets, up: up });
       if (window.starsideLikes && typeof window.starsideLikes.mount === 'function') {

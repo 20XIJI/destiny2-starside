@@ -16,6 +16,7 @@ const site = path.join(root, 'site')
 const source = fs.readFileSync(process.env.QUALITY_API_SOURCE || path.join(root, 'functions/api/index.js'), 'utf8')
 const copy = (v) => v === undefined ? undefined : JSON.parse(JSON.stringify(v))
 const digest = (md) => crypto.createHash('sha1').update(md).digest('hex')
+const readGz = (rel) => JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, rel))).toString('utf8'))
 const tests = []
 function test(name, fn) { tests.push([name, fn]) }
 
@@ -124,7 +125,19 @@ function harness(seed = {}, hooks = {}) {
             }
             const row = state[name].get(id)
             if (!row) return { updated: 0 }
-            Object.assign(row, copy(fields))
+            const applyPatch = (dst, src) => {
+              for (const [k, v] of Object.entries(src)) {
+                if (v && typeof v === 'object' && Object.hasOwn(v, '$inc')) {
+                  dst[k] = (Number(dst[k]) || 0) + v.$inc
+                } else if (v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).some((x) => x && typeof x === 'object' && Object.hasOwn(x, '$inc'))) {
+                  if (!dst[k] || typeof dst[k] !== 'object') dst[k] = {}
+                  applyPatch(dst[k], v)
+                } else {
+                  dst[k] = copy(v)
+                }
+              }
+            }
+            applyPatch(row, fields)
             if (tx) tx.writes.add(name + '\0' + id)
             return { updated: 1 }
           },
@@ -153,7 +166,7 @@ function harness(seed = {}, hooks = {}) {
     }
   }
   const db = {
-    command: { neq: (v) => ({ $ne: v }), in: (v) => ({ $in: copy(v) }) },
+    command: { neq: (v) => ({ $ne: v }), in: (v) => ({ $in: copy(v) }), inc: (v) => ({ $inc: v }) },
     RegExp: ({ regexp, options }) => ({ $regex: regexp, $options: options || '' }),
     collection,
     async runTransaction(fn, retries) {
@@ -312,5 +325,5 @@ async function main() {
 module.exports = {
   assert, fs, path, vm, crypto, zlib, root, site, source, copy, digest,
   tests, test, harness, md, submission, edit, reviewSeed, jobs, rejectedBatch,
-  funcSource, tableRows, main,
+  funcSource, tableRows, readGz, main,
 }

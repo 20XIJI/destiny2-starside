@@ -31,4 +31,4 @@ Preconditions:
 
 - `shell.SW` intentionally skips registration on `localhost` / `127.0.0.1` without `?sw=1` so local editing is never obscured by stale SW caches.
 - `sw.js` intercepts and caches `assets/fonts/*.woff2` (in `starside-ico-v1`) as well as packed `.webp` / `armor-sets/icons/*.png` icons (including `rotation/icons/*.webp` via `local-rotation.bin`), and internally caches `assets/packs/index.json.gz?v=` (`starside-meta-v1`) and `*.bin?v=` (`starside-packs-v1`). Semantic currency icons (`assets/icons/{dust,coin,glimmer,silver}.webp`) and other non-icon/non-font resources (HTML, JS, CSS, JSON, `rotation/*.json`, `/api`) pass through uncached by `sw.js`.
-- On `file://`, `shell.SW` skips registration and `/weapons/index.html` sets `window.WPN_PACKS = null` so icons fall back immediately to native relative paths with zero timeout stall.
+- `shell.SW` only registers `sw.js` on `https:` or `localhost` / `127.0.0.1` with `?sw=1`.

@@ -9,9 +9,7 @@ const BUNGIE_CDN_ROOT = 'https://www.bungie.net'
 const EVERVERSE_FEED_URL = 'https://public-api.wordpress.com/wp/v2/sites/kyberscorner.com/pages/47643?_fields=modified,content'
 const ADA_FEED_URL = 'https://public-api.wordpress.com/wp/v2/sites/kyberscorner.com/pages/235055?_fields=modified,content'
 
-const { getApiKey, fetchWithRetry, formatName } = fs.existsSync(path.resolve(__dirname, './shop-common.js'))
-  ? require('./shop-common.js')
-  : require('./sync-shop-common.js')
+const { getApiKey, fetchWithRetry, formatName } = require('./shop-common.js')
 
 function mapExpectedType(enType = '', category = '') {
   const t = enType.toLowerCase()

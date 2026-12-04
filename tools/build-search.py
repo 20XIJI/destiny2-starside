@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
-"""全站搜索索引：扫已生成的页面产出 assets/search.js。
+"""全站搜索索引：扫已生成的页面产出 assets/search.json.gz。
 
 首页的搜索框搜的就是这一份。**扫产出而不是扫源稿**：三个生成器的产出结构统一
 （section[id]、.gen tbody tr、.mod、.set），一份实现覆盖全部页面；源稿那边要按
 生成器分三种方言处理，且没有分节 id，链过去落不到位置。
 
-顺手按 data/ 物品名裁一份 assets/pinyin.js（词典 + 中文白名单 + 英文名 + 匹配函数），
-首页、资料页工具条与装备库的拼音与英文检索都读它。介绍不进表。
+顺手按 data/ 物品名裁一份 assets/pinyin-dict.json.gz（词典 + 中文白名单 + 英文名）
+并更新 assets/pinyin-match.js 版本戳，首页、资料页工具条与装备库的拼音与英文检索都读它。介绍不进表。
 
-产出是一个 JS 文件而不是 JSON：**双击打开的站点要能搜**，而 file:// 下 fetch 取
-同目录的文件会被 CORS 挡掉，<script> 不会。文件里就一句 window.starsideIndex = [ … ]，
-一条记录一行——这份文件每改一次源稿就要重生成并入库，按行写让 git 存得下增量。
-按页面、分节分组写，三种记录（条目有两种写法），按出现顺序归属：
+产出是确定性 gzip 压缩的 JSON（`{"v": ..., "data": [...]}`），由 assets/boot.js
+按需拉取并持久缓存进 `starside-data-v1`。按页面、分节分组写，三种记录（条目有两种写法），按出现顺序归属：
 
     {"u":页面, "t":标题, "d":描述}   每页一条，其后是这一页的分节与条目
     源稿写「数据源：是」的页再带 "c":1，首页搜索把它们排到同档最前
@@ -19,7 +17,7 @@
     [名称, 全文]                     条目；全文里第一个 ¶ 写的是名称
     [名称]                           条目，全文与前一个同名条目相同
 
-站上不压缩传输，字节原样下到读者那里。所以页面与分节不在每个条目上重复，名称不在
+为了减小首包体积，页面与分节不在每个条目上重复，名称不在
 全文里再写一遍，同名条目逐字相同的全文只写一次（异域武器、异域护甲的详解页与刷取
 清单页各有一百多条相同，神器模组页同一个模组挂在两件神器下）。首页 home.js 的
 unpack() 把它展开回每条带齐 u a l n x 的记录，匹配与渲染只认展开后的形状。
@@ -45,7 +43,6 @@ import recpack
 import rows as rows_mod
 import shell
 
-OUT = os.path.join(shell.SITE, "assets", "search.js")
 OUT_GZ = os.path.join(shell.SITE, "assets", "search.json.gz")
 HERO_SEARCH_TAG = re.compile(r'<div class="hero-search"(?: data-search-ver="[^"]*")?>')
 
@@ -301,7 +298,7 @@ def main() -> int:
     argparse.ArgumentParser(
         description=__doc__,
         allow_abbrev=False,
-        epilog="产出 assets/search.js；资料产出应先生成；完整链运行 npm run build",
+        epilog="产出 assets/search.json.gz；资料产出应先生成；完整链运行 npm run build",
     ).parse_args()
     out, total, page_count = [], 0, 0
     last: dict[str, str] = {}
@@ -334,9 +331,6 @@ def main() -> int:
             )
         )
         page_count += 1
-    body = "window.starsideIndex = [\n%s\n];\n" % ",\n".join(out)
-    with open(OUT, "w", encoding="utf-8") as f:
-        f.write(body)
     raw_data = ("[" + ",".join(out) + "]").encode("utf-8")
     ver = hashlib.md5(raw_data).hexdigest()[:8]
     gz_payload = ('{"v":"%s","data":' % ver).encode("utf-8") + raw_data + b"}"
@@ -355,16 +349,15 @@ def main() -> int:
         if updated != home_html:
             with open(home_path, "w", encoding="utf-8") as f:
                 f.write(updated)
-    py = pinyin.emit()
+    pinyin.emit()
     names, ens = pinyin.item_catalog()
     print(
-        "assets/search.js —— %.1f KB（search.json.gz %.1f KB，v=%s），%d 个页面 %d 个条目"
-        % (len(body.encode()) / 1024, len(gz_bytes) / 1024, ver, page_count, total)
+        "assets/search.json.gz —— %.1f KB（v=%s），%d 个页面 %d 个条目"
+        % (len(gz_bytes) / 1024, ver, page_count, total)
     )
     print(
-        "assets/pinyin.js —— %.1f KB（pinyin-dict.json.gz %.1f KB），%d 个物品名 %d 个汉字 %d 个英文名"
+        "assets/pinyin-dict.json.gz —— %.1f KB，%d 个物品名 %d 个汉字 %d 个英文名"
         % (
-            len(py.encode()) / 1024,
             os.path.getsize(pinyin.OUT_DICT) / 1024,
             len(names),
             len(pinyin.dict_chars()),

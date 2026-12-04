@@ -541,36 +541,27 @@
           if (S.sel != null) { renderDetail(); }
         }
       }
-      function loadScript() {
+      if (name === 'pvp') {
         var s = document.createElement('script');
-        if (cb && (name === 'pool' || name === 'pvp')) { s.fetchPriority = 'high'; }
-        var ver = (name === 'pool' || name === 'text') && wpnVer ? '?v=' + wpnVer : '';
-        s.src = new URL(name + '.js' + ver, HERE).href;
+        if (cb) { s.fetchPriority = 'high'; }
+        s.src = new URL('pvp.js', HERE).href;
         s.onload = function () {
-          var loaded = name === 'pool' ? window.WPN_POOL : name === 'text' ? window.WPN_TEXT : window.WPN_PVP;
-          if (!validLoaded(loaded, wpnVer)) {
-            if (name === 'pool') { window.WPN_POOL = null; }
-            else if (name === 'text') { window.WPN_TEXT = null; }
-            fail();
-            return;
-          }
+          if (!validLoaded(window.WPN_PVP, wpnVer)) { fail(); return; }
           finish();
         };
         s.onerror = fail;
         document.head.appendChild(s);
-      }
-      if ((name === 'pool' || name === 'text') && typeof fetch === 'function' &&
-          typeof DecompressionStream === 'function' && typeof loadGzData === 'function') {
+      } else if (typeof fetch === 'function' && typeof DecompressionStream === 'function') {
         loadGzData(name, wpnVer, !!cb).then(function (data) {
           if (name === 'pool') { window.WPN_POOL = data; } else { window.WPN_TEXT = data; }
           finish();
         }).catch(function (err) {
           console.error(err);
           if (name === 'pool') { window.WPN_POOL = null; } else { window.WPN_TEXT = null; }
-          loadScript();
+          fail();
         });
       } else {
-        loadScript();
+        fail();
       }
     }
     if (cb) { job.cbs.push(cb); }
@@ -638,13 +629,12 @@
     bdCatLoading = true;
     bdCatFailed = false;
     Promise.all([
-      loadBuildScript('../builds/boot.js', function () { return !!(window.starsideBoot && window.starsideBoot.loadGz); }),
+      loadBuildScript('../assets/boot.js', function () { return !!(window.starsideBoot && window.starsideBoot.loadGz); }),
       loadBuildScript('../builds/card.js', function () { return !!window.starsideCard; })
     ]).then(function () {
       var v = (T && T.bdv) ? '?v=' + encodeURIComponent(T.bdv) : '';
       var gzUrl = new URL('../builds/catalog.json.gz' + v, HERE).href;
-      var jsUrl = new URL('../builds/catalog.js' + v, HERE).href;
-      return window.starsideBoot.loadGz(gzUrl, jsUrl, 'starsideCatalog');
+      return window.starsideBoot.loadGz(gzUrl);
     }).then(function (cat) {
       BD_CAT = cat;
       bdCatLoading = false;

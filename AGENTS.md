@@ -8,7 +8,7 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 
 | 目录 / 文件 | 职责与改法 |
 |---|---|
-| `site/` | 唯一部署目录。仅 `index.html`、`404.html`、`sw.js`、`assets/`（含手写 `boot.js`、`engine.js`、`test-notice.js`；不含生成物 `search.{js,json.gz}`、`pinyin.js`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.{js,json.gz}`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{boot,card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含构建拼接物 `builds/view.bundle.js`）与 `weapons/{app,pvp}.js`、`weapons/perk-fx.json` 等脚本样式手写；其余 HTML、数据载荷与拼接脚本由生成器产出 |
+| `site/` | 唯一部署目录。仅 `index.html`、`404.html`、`sw.js`、`assets/`（含手写 `boot.js`、`engine.js`、`test-notice.js`；不含生成物 `search.json.gz`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.json.gz`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含构建拼接物 `builds/view.bundle.js`）与 `weapons/{app,pvp}.js`、`weapons/perk-fx.json` 等脚本样式手写；其余 HTML、数据载荷与拼接脚本由生成器产出 |
 | `references/docs/` | 散文与表资料页源稿（45 篇），改文案直接改 `.md` |
 | `references/keys/` | 主键骨架源稿（23 篇，含 `artifact-mods.md`、`armor-sets.md`），改行文案改 `data/` 记录 |
 | `references/builds/` | 按赛季存放配装源稿 JSON；`references/pages/` 存矩阵映射 |
@@ -49,8 +49,8 @@ python3 tools/convert-armor-sets.py           # 护甲套装页
 python3 tools/convert-build.py                # 推荐配装页、合集与词表
 python3 tools/build-weapons.py                # 装备库载荷与页壳
 python3 tools/build-home.py                   # 首页预览与 rota.js 攻略映射
-python3 tools/build-search.py                 # 全站搜索索引 search.{json.gz,js} 与裁切版 pinyin-dict.json.gz / pinyin-match.js / pinyin.js
-python3 tools/build-terms.py                  # 编辑台词表 terms.{json.gz,js}、页面树与复制共享模块到 functions/api/
+python3 tools/build-search.py                 # 全站搜索索引 search.json.gz 与裁切版 pinyin-dict.json.gz / pinyin-match.js
+python3 tools/build-terms.py                  # 编辑台词表 terms.json.gz、页面树与复制共享模块到 functions/api/
 python3 tools/build-notices.py                # 站点公告数据 assets/notice-data.js
 python3 tools/build-icon-packs.py             # 全站无重复二进制图标包 assets/packs/*.bin 与 index.json.gz
 
@@ -77,7 +77,7 @@ oxlint --type-aware --type-check site/ functions/ tools/
 ## 前端性能与部署红线
 
 - **首屏与按需加载**：`markup.loading_attr()` 统一判定 `fetchpriority="high"` 与 `loading="lazy"`；`assets/site.css` 拆出首页 `assets/home.css` 与记录页 `assets/rec.css`，`<= 1.5 KB` 的页面 `style.css` 直接内联进 `<style>`；拼音匹配 `assets/pinyin-dict.json.gz` + `assets/pinyin-match.js` 全站按搜索框聚焦/输入或 `?q=` 懒加载，不在 HTML 首屏硬引；长页 `content-visibility: auto` 不可套在含 `sticky` 后代的容器上，且只写 `contain-intrinsic-height`（禁写含宽度的 `contain-intrinsic-size`）。
-- **静态资源与缓存**：`deploy.py` 上传时自动剥离非数据 JS/CSS 的块注释与缩进并做 `node --check`，并通过 `SKIP` 停传 10 份大体积 `.js` 兜底副本（本地保留供单测与 `file://`）。图标均按内容 md5 前 10 位命名 `.webp`，**严禁原地覆盖 `.webp`**。线上 `starside.work` 走 CloudBase 个人版 HTTP 网关（`tcbgw`，HTTP/1.1、无服务端 gzip、全类型默认 `max-age=300`；详规见 `.agents/rules/deploy.md`），大体积纯数据载荷统一走 `.json.gz` + 客户端 `DecompressionStream('gzip')` 与 `Cache API` 持久缓存（`starside-data-v1`/`starside-wpn-v1`/`starside-builds-v1`）；20 个 `NEW` 记录块页采用 `RecPack` 薄 HTML 壳 + `assets/rec/*.json.gz` + `assets/engine.js` 先过滤后视口窗口水合；全站引用图标通过 `tools/iconpacks.py` + `tools/build-icon-packs.py` 打包为无重复 SSIP 二进制包（`assets/packs/*.bin` + `index.json.gz`，共用 `starside-packs-v1`），并由 `site/sw.js`（`shell.SW` 注册）执行严格白名单缓存；不引入构建哈希文件名。
+- **静态资源与缓存**：`deploy.py` 上传时自动剥离非数据 JS/CSS 的块注释与缩进并做 `node --check`，并通过 `SKIP` 排除 `rotation/{eververse,xur,stats,likes}.json`。图标均按内容 md5 前 10 位命名 `.webp`，**严禁原地覆盖 `.webp`**。线上 `starside.work` 走 CloudBase 个人版 HTTP 网关（`tcbgw`，HTTP/1.1、无服务端 gzip、全类型默认 `max-age=300`；详规见 `.agents/rules/deploy.md`），大体积纯数据载荷统一走 `.json.gz` + 客户端 `DecompressionStream('gzip')` 与 `Cache API` 持久缓存（`starside-data-v1`/`starside-wpn-v1`/`starside-builds-v1`）；20 个 `NEW` 记录块页采用 `RecPack` 薄 HTML 壳 + `assets/rec/*.json.gz` + `assets/engine.js` 先过滤后视口窗口水合；全站引用图标通过 `tools/iconpacks.py` + `tools/build-icon-packs.py` 打包为无重复 SSIP 二进制包（`assets/packs/*.bin` + `index.json.gz`，共用 `starside-packs-v1`），并由 `site/sw.js`（`shell.SW` 注册）执行严格白名单缓存；不引入构建哈希文件名。
 - **发布纪律**：部署前工作区必须干净；`--prune` 禁止与增量部署混用；严禁使用 CloudBase 控制台「更新服务」（仅用于紧急回滚）。
 
 ## 验证与工作流

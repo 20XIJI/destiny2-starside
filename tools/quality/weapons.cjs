@@ -1,8 +1,51 @@
 'use strict'
 const {
   assert, fs, path, vm, zlib, site,
-  test, funcSource,
+  test, funcSource, readGz,
 } = require('./harness.cjs')
+
+const WPN_GZ = readGz('weapons/index.json.gz')
+const POOL_GZ = readGz('weapons/pool.json.gz')
+const TEXT_GZ = readGz('weapons/text.json.gz')
+const APP_RAW = fs.readFileSync(path.join(site, 'weapons/app.js'), 'utf8')
+
+function fakeEl(extra) {
+  return Object.assign({
+    innerHTML: '', outerHTML: '', value: '', hidden: false,
+    style: { setProperty() {} },
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    setAttribute() {}, removeAttribute() {}, getAttribute: () => '',
+    addEventListener() {}, appendChild() {}, insertBefore() {}, insertAdjacentHTML() {}, prepend() {}, remove() {},
+    getBoundingClientRect: () => ({ height: 47, top: 0, left: 0, right: 100, bottom: 47, width: 100 }),
+    querySelector: () => fakeEl(), querySelectorAll: () => [],
+  }, extra)
+}
+
+function makeAppCtx(opts = {}) {
+  const win = Object.assign({
+    WPN: WPN_GZ, WPN_POOL: POOL_GZ,
+    addEventListener() {}, matchMedia: () => ({ matches: false }), scrollTo() {}, scrollX: 0, scrollY: 0, innerHeight: 900,
+  }, opts.win)
+  const doc = Object.assign({
+    currentScript: { src: 'http://localhost/weapons/app.js' }, activeElement: null,
+    documentElement: { clientWidth: 1440, style: { setProperty() {} } },
+    body: { appendChild() {} }, head: { appendChild() {} },
+    createElement: () => fakeEl(), createElementNS: () => fakeEl(),
+    getElementById: () => fakeEl(), querySelector: () => fakeEl(), addEventListener() {},
+  }, opts.doc)
+  return Object.assign({
+    window: win,
+    location: { href: 'http://localhost/weapons/index.html', pathname: '/weapons/index.html', search: '' },
+    history: { pushState() {}, replaceState() {} },
+    localStorage: { getItem: () => null, setItem() {} },
+    URLSearchParams, URL,
+    ResizeObserver: function () { this.observe = () => {}; this.disconnect = () => {} },
+    IntersectionObserver: function () { this.observe = () => {}; this.disconnect = () => {} },
+    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, setTimeout: () => 1, clearTimeout() {},
+    console: { error() {}, warn() {}, log() {} },
+    document: doc,
+  }, opts.extra)
+}
 
 function weaponFns(names, deps = '') {
   const ctx = { URLSearchParams }
@@ -53,9 +96,7 @@ test('weapons: the query parser keeps DIM precedence and token positions', () =>
 })
 
 test('weapons: launcher subtypes partition the catalog by slot without narrowing the generic type', () => {
-  const catalog = {}
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/index.js'), 'utf8'), { window: catalog })
-  const { v, w } = catalog.WPN
+  const { v, w } = readGz('weapons/index.json.gz')
   const deps = 'var V=' + JSON.stringify(v) + ',WR=' + JSON.stringify(w) +
     ',TYPE_FACETS={};V.qt.forEach(function(e){(TYPE_FACETS[e[2]]||=[]).push(e)});\n' +
     'var W_H=0,W_SUB=2,W_EL=3,W_AMMO=4,W_SLOT=5,W_BR=6,W_TIER=8,W_FLAG=9;\n' +
@@ -165,12 +206,8 @@ test('weapons: multi-source items match each source independently and format cle
   assert.deepEqual([...valuesOf('source', 0)], ['忠诚纪念碑', '萨瓦拉'], '筛选栏 valuesOf 返回全部独立来源')
 })
 
-test('weapons: index.js sources list contains no boilerplate or unparsed tags', () => {
-  const text = fs.readFileSync(path.join(site, 'weapons/index.js'), 'utf8')
-  const ctx = { window: {} }
-  vm.createContext(ctx)
-  vm.runInContext(text, ctx)
-  const srcs = ctx.window.WPN.v.src
+test('weapons: index.json.gz sources list contains no boilerplate or unparsed tags', () => {
+  const srcs = readGz('weapons/index.json.gz').v.src
   assert.equal(srcs.includes('随机特性：此物品无法从收藏品再次获取。'), false, 'V.src 包含 manifest 占位符')
   for (const s of srcs) {
     assert.equal(s.includes('{src|'), false, 'V.src 未脱出标记: ' + s)
@@ -350,13 +387,9 @@ test('weapons: group flags match holo/adept reps, mid-token parens stay intact, 
   assert.match(html, /很小很小的棒猪，更符合国内理解/)
 })
 test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/focusout invariants', () => {
-  const appSrc = fs.readFileSync(path.join(site, 'weapons/app.js'), 'utf8')
+  const appSrc = APP_RAW
     .replace(/\}\(\)\);\s*$/, 'window.__WPN_TEST = { S, card, weaponDetail, armorDetail, setDetail, factsHtml, defaultRoll, sameRoll, rollOf, renderDetail, renderBrowse, poolReady, textReady, getDetailKey: () => detailKey, getHoverRaf: () => hoverRaf, setHoverRaf: (id) => { hoverRaf = id } };\n}());\n')
-  const wpnBox = { window: {} }
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/index.js'), 'utf8'), wpnBox)
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/pool.js'), 'utf8'), wpnBox)
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/text.js'), 'utf8'), wpnBox)
-
+  const wpnBox = { window: { WPN: WPN_GZ, WPN_POOL: POOL_GZ, WPN_TEXT: TEXT_GZ } }
   const docListeners = {}
   const canceledRafs = []
   let focusedSel = null
@@ -382,69 +415,21 @@ test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/
   const bodyEl = {
     innerHTML: '',
     appendChild() {},
-    querySelector(sel) {
-      if (sel === '.wpn-detail') return detailBox
-      return null
-    },
+    querySelector(sel) { return sel === '.wpn-detail' ? detailBox : null },
   }
-  const fakeEl = () => ({
-    innerHTML: '',
-    outerHTML: '<ol class="wpn-grid skel"></ol>',
-    value: '',
-    hidden: false,
-    lastElementChild: {},
-    style: { setProperty() {} },
-    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-    setAttribute() {},
-    removeAttribute() {},
-    getAttribute: () => '',
-    addEventListener() {},
-    appendChild() {},
-    insertBefore() {},
-    insertAdjacentHTML() {},
-    prepend() {},
-    remove() {},
-    getBoundingClientRect: () => ({ height: 47, top: 0, left: 0, right: 100, bottom: 47, width: 100 }),
-    querySelector: (s) => s === '.wpn-body' ? bodyEl : fakeEl(),
-    querySelectorAll: () => [],
-  })
-  const ctx = {
-    window: {
-      WPN: wpnBox.window.WPN,
-      WPN_POOL: wpnBox.window.WPN_POOL,
-      WPN_TEXT: wpnBox.window.WPN_TEXT,
-      addEventListener() {},
-      matchMedia: () => ({ matches: false }),
-      scrollTo() {},
-      scrollX: 0,
-      scrollY: 0,
-      innerHeight: 900,
-    },
-    location: { href: 'http://localhost/weapons/index.html', pathname: '/weapons/index.html', search: '' },
-    history: { pushState() {}, replaceState() {} },
-    localStorage: { getItem: () => null, setItem() {} },
-    URLSearchParams,
-    URL,
-    ResizeObserver: function () { this.observe = () => {}; this.disconnect = () => {} },
-    IntersectionObserver: function () { this.observe = () => {}; this.disconnect = () => {} },
-    requestAnimationFrame: () => 77,
-    cancelAnimationFrame: (id) => { canceledRafs.push(id) },
-    setTimeout: () => 1,
-    clearTimeout() {},
-    console,
-    document: {
-      currentScript: { src: 'http://localhost/weapons/app.js' },
-      activeElement: null,
-      documentElement: { clientWidth: 1440, style: { setProperty() {} } },
-      body: { appendChild() {} },
-      head: { appendChild() {} },
-      createElement: () => fakeEl(),
-      createElementNS: () => fakeEl(),
-      getElementById: (id) => id === 'find' ? fakeEl() : { getAttribute: () => '0 0 36 18' },
-      querySelector: () => fakeEl(),
+  const ctx = makeAppCtx({
+    win: { WPN_TEXT: TEXT_GZ },
+    doc: {
+      getElementById: (id) => id === 'find' ? fakeEl({ outerHTML: '<ol class="wpn-grid skel"></ol>', lastElementChild: {}, querySelector: (s) => s === '.wpn-body' ? bodyEl : fakeEl() }) : { getAttribute: () => '0 0 36 18' },
+      querySelector: (s) => fakeEl({ outerHTML: '<ol class="wpn-grid skel"></ol>', lastElementChild: {}, querySelector: (sel) => (s === '#find' && sel === '.wpn-body') ? bodyEl : fakeEl() }),
       addEventListener(type, fn) { docListeners[type] = fn },
     },
-  }
+    extra: {
+      requestAnimationFrame: () => 77,
+      cancelAnimationFrame: (id) => { canceledRafs.push(id) },
+      console,
+    },
+  })
   vm.runInNewContext(appSrc, ctx)
   const T = ctx.window.__WPN_TEST
   T.poolReady()
@@ -511,41 +496,13 @@ test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/
 
 test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godroll.tv', () => {
   const perkFx = JSON.parse(fs.readFileSync(path.join(site, 'weapons/perk-fx.json'), 'utf8'))
-  const wpnBox = { window: {} }
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/index.js'), 'utf8'), wpnBox)
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/pool.js'), 'utf8'), wpnBox)
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/text.js'), 'utf8'), wpnBox)
-  const appSrc = fs.readFileSync(path.join(site, 'weapons/app.js'), 'utf8')
+  const appSrc = APP_RAW
     .replace(/\}\(\)\);\s*$/, 'PERK_FX = __PFX; poolReady(); textReady(); pvpReady(); window.__PVP_TEST = Object.assign({ S, WR, BY_HASH, V, P, HSTAT, SIDX, PIDX, rollOf, defaultRoll, compute, plugButton, plugName, cellsOf, shownPlug, poolRow, fxDmgOf, fxAll, resolvedPerkSpec, basePlugFor, hasPerkBadge, perkSteps, perkStepOf, perkSpec, resolveAmmoSpec }, PVP);\n}());\n')
   const pvpSrc = fs.readFileSync(path.join(site, 'weapons/pvp.js'), 'utf8')
-  const fakeEl = () => ({
-    innerHTML: '', outerHTML: '', value: '', hidden: false,
-    style: { setProperty() {} },
-    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-    setAttribute() {}, removeAttribute() {}, getAttribute: () => '',
-    addEventListener() {}, appendChild() {}, insertBefore() {}, insertAdjacentHTML() {}, prepend() {}, remove() {},
-    getBoundingClientRect: () => ({ height: 47, top: 0, left: 0, right: 100, bottom: 47, width: 100 }),
-    querySelector: () => fakeEl(), querySelectorAll: () => [],
+  const ctx = makeAppCtx({
+    win: { WPN_TEXT: TEXT_GZ },
+    extra: { __PFX: perkFx, console },
   })
-  const ctx = {
-    __PFX: perkFx,
-    window: { WPN: wpnBox.window.WPN, WPN_POOL: wpnBox.window.WPN_POOL, WPN_TEXT: wpnBox.window.WPN_TEXT, addEventListener() {}, matchMedia: () => ({ matches: false }), scrollTo() {}, scrollX: 0, scrollY: 0, innerHeight: 900 },
-    location: { href: 'http://localhost/weapons/index.html', pathname: '/weapons/index.html', search: '' },
-    history: { pushState() {}, replaceState() {} },
-    localStorage: { getItem: () => null, setItem() {} },
-    URLSearchParams, URL,
-    ResizeObserver: function () { this.observe = () => {}; this.disconnect = () => {} },
-    IntersectionObserver: function () { this.observe = () => {}; this.disconnect = () => {} },
-    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, setTimeout: () => 1, clearTimeout() {},
-    console,
-    document: {
-      currentScript: { src: 'http://localhost/weapons/app.js' }, activeElement: null,
-      documentElement: { clientWidth: 1440, style: { setProperty() {} } },
-      body: { appendChild() {} }, head: { appendChild() {} },
-      createElement: () => fakeEl(), createElementNS: () => fakeEl(),
-      getElementById: () => fakeEl(), querySelector: () => fakeEl(), addEventListener() {},
-    },
-  }
   vm.runInNewContext(pvpSrc, ctx)
   vm.runInContext(appSrc, ctx)
   const T = ctx.window.__PVP_TEST
@@ -759,20 +716,25 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
   T.S.perkStep = {}
 })
 
-test('weapons: completing an unused prefetch preserves loaded browse results', () => {
-  let script
+test('weapons: completing an unused prefetch preserves loaded browse results', async () => {
+  let resolveFetch
   const cards = Array.from({ length: 240 }, (_, i) => i)
+  const poolBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ p: [], s: [] }), 'utf8'))
   const ctx = {
-    URL, HERE: 'https://example.test/weapons/app.js', loads: {}, window: {},
-    document: { createElement: () => ({}), head: { appendChild(el) { script = el } } },
+    URL, Promise, Uint8Array, TextDecoder, Blob, Response, DecompressionStream, JSON,
+    HERE: 'https://example.test/weapons/app.js', loads: {}, window: {},
+    loadGzData() {
+      return new Promise((r) => { resolveFetch = r }).then(() => JSON.parse(zlib.gunzipSync(poolBuf).toString('utf8')))
+    },
+    fetch() { return new Promise(() => {}) },
     poolReady() {}, textReady() {},
     render() { cards.length = 120 }
   }
   vm.createContext(ctx)
   vm.runInContext(funcSource('weapons/app.js', 'need'), ctx)
   ctx.need('pool')
-  ctx.window.WPN_POOL = { p: [], s: [] }
-  script.onload()
+  resolveFetch()
+  await new Promise((r) => setTimeout(r, 0))
   assert.equal(cards.length, 240)
 })
 
@@ -815,42 +777,16 @@ test('weapons: removing a filter preserves an uncommitted search', () => {
 
 test('weapons: pvp module loads only on demand, sets high priority, and surfaces load errors', () => {
   const inserted = []
-  const wpnBox = { window: {} }
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/index.js'), 'utf8'), wpnBox)
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/pool.js'), 'utf8'), wpnBox)
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/text.js'), 'utf8'), wpnBox)
-  const fakeEl = () => ({
-    innerHTML: '', outerHTML: '', value: '', hidden: false,
-    style: { setProperty() {} },
-    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-    setAttribute() {}, removeAttribute() {}, getAttribute: () => '',
-    addEventListener() {}, appendChild() {}, insertBefore() {}, insertAdjacentHTML() {}, prepend() {}, remove() {},
-    getBoundingClientRect: () => ({ height: 47, top: 0, left: 0, right: 100, bottom: 47, width: 100 }),
-    querySelector: () => fakeEl(), querySelectorAll: () => [],
-  })
   const findEl = fakeEl()
-  const ctx = {
-    __PFX: JSON.parse(fs.readFileSync(path.join(site, 'weapons/perk-fx.json'), 'utf8')),
-    window: { WPN: wpnBox.window.WPN, WPN_POOL: wpnBox.window.WPN_POOL, WPN_TEXT: wpnBox.window.WPN_TEXT, addEventListener() {}, matchMedia: () => ({ matches: false }), scrollTo() {}, scrollX: 0, scrollY: 0, innerHeight: 900 },
-    location: { href: 'http://localhost/weapons/index.html', pathname: '/weapons/index.html', search: '' },
-    history: { pushState() {}, replaceState() {} },
-    localStorage: { getItem: () => null, setItem() {} },
-    URLSearchParams, URL,
-    ResizeObserver: function () { this.observe = () => {}; this.disconnect = () => {} },
-    IntersectionObserver: function () { this.observe = () => {}; this.disconnect = () => {} },
-    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, setTimeout: () => 1, clearTimeout() {},
-    console: { error() {}, warn() {}, log() {} },
-    document: {
-      currentScript: { src: 'http://localhost/weapons/app.js' }, activeElement: null,
-      documentElement: { clientWidth: 1440, style: { setProperty() {} } },
-      body: { appendChild() {} },
+  const ctx = makeAppCtx({
+    win: { WPN_TEXT: TEXT_GZ },
+    doc: {
       head: { appendChild(el) { inserted.push(el) } },
-      createElement: () => fakeEl(), createElementNS: () => fakeEl(),
       getElementById: (id) => id === 'find' ? findEl : fakeEl(),
-      querySelector: () => fakeEl(), addEventListener() {},
     },
-  }
-  const appSrc = fs.readFileSync(path.join(site, 'weapons/app.js'), 'utf8')
+    extra: { __PFX: JSON.parse(fs.readFileSync(path.join(site, 'weapons/perk-fx.json'), 'utf8')) },
+  })
+  const appSrc = APP_RAW
     .replace(/\}\(\)\);\s*$/, 'PERK_FX = __PFX; poolReady(); textReady(); window.__PVP_LAZY = { S, statsBlock, compute, renderDetail, need };\n}());\n')
   vm.runInNewContext(appSrc, ctx)
   const T = ctx.window.__PVP_LAZY
@@ -882,79 +818,54 @@ test('weapons: pvp module loads only on demand, sets high priority, and surfaces
   assert.match(readyHtml, /class="pvp-stats"/)
 })
 
-test('weapons: usedByHtml toggles Aegis builds cleanly and evaluate defers text.js on name hits', () => {
-  const inserted = []
-  const wpnBox = { window: {} }
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/index.js'), 'utf8'), wpnBox)
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/pool.js'), 'utf8'), wpnBox)
+test('weapons: usedByHtml toggles Aegis builds cleanly and evaluate defers text.json.gz on name hits', async () => {
+  const fetched = []
+  const wpnIndex = WPN_GZ
   const docListeners = {}
-  const fakeEl = () => ({
-    innerHTML: '', outerHTML: '', value: '', hidden: false,
-    style: { setProperty() {} },
-    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-    setAttribute() {}, removeAttribute() {}, getAttribute: () => '',
-    addEventListener() {}, appendChild() {}, insertBefore() {}, insertAdjacentHTML() {}, prepend() {}, remove() {},
-    getBoundingClientRect: () => ({ height: 47, top: 0, left: 0, right: 100, bottom: 47, width: 100 }),
-    querySelector: () => fakeEl(), querySelectorAll: () => [],
-  })
-  const findEl = fakeEl()
   const storeMap = new Map()
-  const ctx = {
-    window: {
-      WPN: wpnBox.window.WPN,
-      WPN_POOL: wpnBox.window.WPN_POOL,
-      addEventListener() {}, matchMedia: () => ({ matches: false }), scrollTo() {}, scrollX: 0, scrollY: 0, innerHeight: 900,
+  const ctx = makeAppCtx({
+    doc: { addEventListener(type, fn) { docListeners[type] = fn } },
+    extra: {
+      localStorage: { getItem: (k) => storeMap.get(k) ?? null, setItem: (k, v) => storeMap.set(k, v) },
+      Uint8Array, DecompressionStream: function () {},
+      fetch(u) { fetched.push(u); return new Promise(() => {}) },
     },
-    location: { href: 'http://localhost/weapons/index.html', pathname: '/weapons/index.html', search: '' },
-    history: { pushState() {}, replaceState() {} },
-    localStorage: { getItem: (k) => storeMap.get(k) ?? null, setItem: (k, v) => storeMap.set(k, v) },
-    URLSearchParams, URL,
-    ResizeObserver: function () { this.observe = () => {}; this.disconnect = () => {} },
-    IntersectionObserver: function () { this.observe = () => {}; this.disconnect = () => {} },
-    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, setTimeout: () => 1, clearTimeout() {},
-    console: { error() {}, warn() {}, log() {} },
-    document: {
-      currentScript: { src: 'http://localhost/weapons/app.js' }, activeElement: null,
-      documentElement: { clientWidth: 1440, style: { setProperty() {} } },
-      body: { appendChild() {} },
-      head: { appendChild(el) { inserted.push(el) } },
-      createElement: () => fakeEl(), createElementNS: () => fakeEl(),
-      getElementById: (id) => id === 'find' ? findEl : fakeEl(),
-      querySelector: () => fakeEl(),
-      addEventListener(type, fn) { docListeners[type] = fn },
-    },
-  }
-  const appSrc = fs.readFileSync(path.join(site, 'weapons/app.js'), 'utf8')
+  })
+  const appSrc = APP_RAW
     .replace(/\}\(\)\);\s*$/, 'poolReady(); window.__B3 = { S, evaluate, usedByHtml, getT: () => T, setT: (v) => { T = v }, resetTextLoad: () => { waiting.text = false; delete loads.text; } };\n}());\n')
   vm.runInNewContext(appSrc, ctx)
   const B = ctx.window.__B3
 
   B.S.q = '枯萎囤积'
   B.evaluate()
-  assert.equal(inserted.some((el) => /\/weapons\/text\.js(?:\?|$)/.test(String(el.src))), false,
-    '仅搜武器名命中时不应请求 2.1MB 的 text.js')
+  await Promise.resolve()
+  assert.equal(fetched.some((u) => /\/weapons\/text\.json\.gz(?:\?|$)/.test(String(u))), false,
+    '仅搜武器名命中时不应请求 text.json.gz')
 
-  inserted.length = 0
+  fetched.length = 0
   B.S.scope = 'sets'
-  B.S.q = wpnBox.window.WPN.t[0][1]
+  B.S.q = wpnIndex.t[0][1]
   B.evaluate()
-  assert.equal(inserted.some((el) => /\/weapons\/text\.js(?:\?|$)/.test(String(el.src))), true,
-    '套装范围裸词检索仍需拉取 text.js 以匹配套装效果正文')
+  await Promise.resolve()
+  assert.equal(fetched.some((u) => /\/weapons\/text\.json\.gz(?:\?|$)/.test(String(u))), true,
+    '套装范围裸词检索仍需拉取 text.json.gz 以匹配套装效果正文')
 
-  inserted.length = 0
+  fetched.length = 0
   B.resetTextLoad()
   B.S.scope = 'wpn'
   B.S.q = '-不存在的描述词'
   B.evaluate()
-  assert.equal(inserted.some((el) => /\/weapons\/text\.js(?:\?|$)/.test(String(el.src))), true,
-    '带否定裸词且存在非命中结果时仍需拉取 text.js')
+  await Promise.resolve()
+  assert.equal(fetched.some((u) => /\/weapons\/text\.json\.gz(?:\?|$)/.test(String(u))), true,
+    '带否定裸词且存在非命中结果时仍需拉取 text.json.gz')
 
-  inserted.length = 0
+  fetched.length = 0
   B.resetTextLoad()
   B.S.q = '绝无此枪描述词'
   B.evaluate()
-  assert.equal(inserted.some((el) => /\/weapons\/text\.js(?:\?|$)/.test(String(el.src))), true,
-    '零命中降级回查说明时应当触发载入 text.js')
+  await Promise.resolve()
+  assert.equal(fetched.some((u) => /\/weapons\/text\.json\.gz(?:\?|$)/.test(String(u))), true,
+    '零命中降级回查说明时应当触发载入 text.json.gz')
 
   const cardCtx = { window: {} }
   vm.createContext(cardCtx)
@@ -1156,54 +1067,19 @@ test('weapons: aegis: and lgpig: query matchers handle tiers, comparisons, paire
 })
 
 test('weapons: pinyin matches perks, structured fields, and autocomplete across scopes', () => {
-  const wpnBox = { window: {} }
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'assets/pinyin.js'), 'utf8'), wpnBox)
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/index.js'), 'utf8'), wpnBox)
-  vm.runInNewContext(fs.readFileSync(path.join(site, 'weapons/pool.js'), 'utf8'), wpnBox)
-  const fakeEl = () => ({
-    innerHTML: '', outerHTML: '', value: '', hidden: true, selectionStart: 0, textContent: '',
-    scrollTop: 0,
-    style: { setProperty() {} },
-    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-    setAttribute() {}, removeAttribute() {}, getAttribute: () => '',
-    addEventListener() {}, appendChild() {}, insertBefore() {}, insertAdjacentHTML() {}, prepend() {}, remove() {},
-    getBoundingClientRect: () => ({ height: 47, top: 0, left: 0, right: 100, bottom: 47, width: 100 }),
-    querySelector: () => fakeEl(), querySelectorAll: () => [],
+  const wpnBox = { window: { WPN: WPN_GZ, WPN_POOL: POOL_GZ } }
+  vm.createContext(wpnBox)
+  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), wpnBox)
+  wpnBox.window.starsidePyInit(readGz('assets/pinyin-dict.json.gz'))
+  const inputEl = fakeEl({ hidden: true, selectionStart: 0, textContent: '', scrollTop: 0 })
+  const acListEl = fakeEl({ hidden: true, selectionStart: 0, textContent: '', scrollTop: 0 })
+  const acBoxEl = fakeEl({ hidden: true, selectionStart: 0, textContent: '', scrollTop: 0, querySelector: (sel) => sel === '.wpn-suggest-list' ? acListEl : fakeEl() })
+  const barEl = fakeEl({ querySelector: (sel) => sel === '.wpn-suggest' ? acBoxEl : sel === '.wpn-input' ? inputEl : fakeEl() })
+  const ctx = makeAppCtx({
+    win: { starsidePy: wpnBox.window.starsidePy },
+    doc: { activeElement: inputEl, querySelector: (sel) => sel === '.wpn-bar' ? barEl : fakeEl() },
   })
-  const inputEl = fakeEl()
-  const acListEl = fakeEl()
-  const acBoxEl = fakeEl()
-  acBoxEl.querySelector = (sel) => sel === '.wpn-suggest-list' ? acListEl : fakeEl()
-  const barEl = fakeEl()
-  barEl.querySelector = (sel) => sel === '.wpn-suggest' ? acBoxEl : sel === '.wpn-input' ? inputEl : fakeEl()
-  const ctx = {
-    window: {
-      starsidePy: wpnBox.window.starsidePy,
-      WPN: wpnBox.window.WPN,
-      WPN_POOL: wpnBox.window.WPN_POOL,
-      addEventListener() {}, matchMedia: () => ({ matches: false }), scrollTo() {}, scrollX: 0, scrollY: 0, innerHeight: 900,
-    },
-    location: { href: 'http://localhost/weapons/index.html', pathname: '/weapons/index.html', search: '' },
-    history: { pushState() {}, replaceState() {} },
-    localStorage: { getItem: () => null, setItem() {} },
-    URLSearchParams, URL,
-    ResizeObserver: function () { this.observe = () => {}; this.disconnect = () => {} },
-    IntersectionObserver: function () { this.observe = () => {}; this.disconnect = () => {} },
-    requestAnimationFrame: () => 1, cancelAnimationFrame() {}, setTimeout: () => 1, clearTimeout() {},
-    console: { error() {}, warn() {}, log() {} },
-    document: {
-      currentScript: { src: 'http://localhost/weapons/app.js' },
-      activeElement: inputEl,
-      documentElement: { clientWidth: 1440, style: { setProperty() {} } },
-      body: { appendChild() {} },
-      head: { appendChild() {} },
-      createElement: () => fakeEl(), createElementNS: () => fakeEl(),
-      getElementById: () => fakeEl(),
-      querySelector: (sel) => sel === '.wpn-bar' ? barEl : fakeEl(),
-      addEventListener() {},
-    },
-  }
-  const appSrc = fs.readFileSync(path.join(site, 'weapons/app.js'), 'utf8')
+  const appSrc = APP_RAW
     .replace(/\}\(\)\);\s*$/, 'poolReady(); window.__PY = { S, run, parse, tokenize, isIncompleteTok, keysOf, suggest, ac };\n}());\n')
   vm.runInNewContext(appSrc, ctx)
   const api = ctx.window.__PY

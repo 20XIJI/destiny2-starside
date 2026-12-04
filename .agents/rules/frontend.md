@@ -13,15 +13,12 @@ paths:
   - "site/assets/sky.js"
   - "site/assets/sky-core.js"
   - "site/assets/sky-page.js"
-  - "site/assets/search.js"
-  - "site/assets/pinyin.js"
   - "site/assets/pinyin-match.js"
   - "site/dps-ranking/filter.js"
   - "site/sw.js"
   - "tools/build-search.py"
   - "tools/build-notices.py"
   - "tools/pinyin.py"
-  - "tools/pinyin-match.js"
 ---
 
 # 全站搜索与 app.js
@@ -59,31 +56,28 @@ paths:
 载入失败要 `console.error` 炸出来，不静默吞掉——吞掉的话页面上只是少一张图。
 
 资料库物品名的拼音与英文检索走 `assets/pinyin-dict.json.gz` + `assets/pinyin-match.js`（构建时由 `tools/pinyin.py` 按
-`data/` 里物品、套装、护甲模组族的中文名现裁词典，并带中文白名单与英文名；同时保留 `assets/pinyin.js` 作本地 `file://` 与旧浏览器兜底）。只打在这些名字上：首页 `ranked()` 的条目名档、
+`data/` 里物品、套装、护甲模组族的中文名现裁词典，并带中文白名单与英文名）。只打在这些名字上：首页 `ranked()` 的条目名档、
 资料页工具条从行标题／`.r-nm`／`h4`／`h3` 取出且落在白名单里的那一截、装备库
 的武器／护甲／套装名。页面标题、介绍、首领名、副本名与词条说明仍是原文子串。
 全拼、简拼、中英混与多音字；英文名大小写、连字符与撇号不计。
 拼音词典与匹配器全站一律按交互按需懒加载（搜索框聚焦/输入或 URL 带 `?q=` 时由 `app.js`、`home.js`、`weapons/app.js`、`builds/new/form.js` 经 `assets/boot.js` 按需拉取并缓存至 `starside-data-v1`），不在 HTML 首屏硬引（由 `check_shell.py` 钉住）。
-`file://` 下自动降级加载 `assets/pinyin.js`。
 
-`assets/boot.js`（`window.starsideBoot`）统一负责 `.json.gz` 解压（`0x1f 0x8b` 魔数判定 + `DecompressionStream('gzip')`）、`starside-data-v1` `Cache API` 读写与部署偏斜保护（仅按响应 `data.v` 写键并清理同路径旧 `?v=*`），服务 `assets/search.json.gz`、`admin/terms.json.gz`、`assets/pinyin-dict.json.gz` 与 20 份 `assets/rec/*.json.gz`。
+`assets/boot.js`（`window.starsideBoot`）统一负责 `.json.gz` 解压（`0x1f 0x8b` 魔数判定 + `DecompressionStream('gzip')`）、`starside-data-v1` / `starside-builds-v1` `Cache API` 读写与部署偏斜保护（仅按响应 `data.v` 写键并清理同路径旧 `?v=*`），服务 `assets/search.json.gz`、`admin/terms.json.gz`、`assets/pinyin-dict.json.gz`、20 份 `assets/rec/*.json.gz` 与 `builds/*.json.gz`。
 
-`assets/search.json.gz` 与 `assets/search.js` 由 `tools/build-search.py` 生成，**不手改**。
+`assets/search.json.gz` 由 `tools/build-search.py` 生成，**不手改**。
 站点全局的机制与闸门在 `AGENTS.md`，视觉规范在 `design.md`。
 
 ## 全站搜索
 
 首页 `index.html` 的 `.hero-search` 是搜全站的入口；资料页工具条上那只只搜本页，两者互不影响。
 
-索引 `assets/search.js` 由 `tools/build-search.py` 从已生成的页面现扫，不手改：改文案改源稿，
+索引 `assets/search.json.gz` 由 `tools/build-search.py` 从已生成的页面现扫，不手改：改文案改源稿，
 重跑 `npm run build`。扫产出而不是扫源稿：三个生成器的产出结构统一（`section[id]`、
 `.gen tbody tr`、`.mod`、`.set`），一份实现覆盖全部页面；源稿那边要按生成器分三种方言处理，
 且没有分节 id，链过去落不到位置。页面清单取 `shell.pages()`，与 `check_shell.py` 同一份，
 新增一篇资料不必回来登记。
 
-产出是一个 JS 文件而不是 JSON：双击打开的站点也要能搜，而 `file://` 下 `fetch` 取同目录的
-文件会被 CORS 挡掉，`<script>` 不会。文件里就一句 `window.starsideIndex = [ … ]`，
-一条记录一行：这份文件每改一次源稿就要重生成并入库，按行写让 git 存得下增量。
+产出为确定性 gzip 压缩 JSON（`{"v": ..., "data": [...]}`），经 `assets/boot.js` 拉取并持久缓存进 `starside-data-v1`（本地开发走 `npm start`）。
 记录按页面、分节分组，按出现顺序归属前面最近的页面与分节：
 
 | 记录 | 形状 |
@@ -130,9 +124,8 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 什么都不必登记，跑 `npm run build` 即可。新增一行表格、一个模组、一整篇资料，
 索引都从产出现扫；页面清单走 `shell.pages()`，新页面自己会出现在里面。
 
-`check_shell.py` 钉住这一条：清单里的每个页面都得在 `assets/search.js` 里出现，
+`check_shell.py` 钉住这一条：清单里的每个页面都得在 `assets/search.json.gz` 里出现，
 只跑了生成器、忘了跑 `build-search.py` 的那一次当场报出，不等读者搜不到才发现。
-条目级的陈旧靠 `npm run build` 之后 `git status` 里 `assets/search.js` 的改动看出来。
 
 ### 站内链接落到行上
 
@@ -168,7 +161,7 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 没有搜索框的页面（索引带 `ns:1` 标记）只滚到分节。先过滤再滚：defer 脚本在解析完成后、锚点定位前执行，
 顺序天然是对的。
 
-索引不进首屏，由 `home.js` 经 `starsideBoot.load()` 从 `assets/search.json.gz`（~512 KB，并持久缓存至 `starside-data-v1`）取回；`file://` 或无 `DecompressionStream` 时自动降级注入 `assets/search.js`。取回仅在首次搜索交互（`pointerdown` / `focus` / `input`）时懒加载，不做空闲预取。取不到时在计数位（`.tool-count`）上报出来，不留一个搜不出东西的空框。
+索引不进首屏，由 `home.js` 经 `starsideBoot.load()` 从 `assets/search.json.gz`（~512 KB，并持久缓存至 `starside-data-v1`）取回。取回仅在首次搜索交互（`pointerdown` / `focus` / `input`）时懒加载，不做空闲预取。取不到时在计数位（`.tool-count`）上报出来，不留一个搜不出东西的空框。
 
 ## assets/app.js
 

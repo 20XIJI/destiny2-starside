@@ -1,7 +1,7 @@
 'use strict'
 const {
   assert, fs, path, vm, zlib, site,
-  test, funcSource,
+  test, funcSource, readGz,
 } = require('./harness.cjs')
 
 test('app.js and the page-specific modules it lazy-loads stay in step', () => {
@@ -23,10 +23,8 @@ test('the site search index unpacks into full records that carry the English nam
   const ctx = {}
   ctx.window = ctx
   vm.createContext(ctx)
-  vm.runInContext(fs.readFileSync(path.join(site, 'assets/search.js'), 'utf8'), ctx,
-    { filename: 'assets/search.js' })
   vm.runInContext(funcSource('assets/home.js', 'unpack') + '\nthis.unpack = unpack', ctx)
-  const rows = ctx.unpack(ctx.starsideIndex)
+  const rows = ctx.unpack(readGz('assets/search.json.gz').data)
   const pages = new Set(rows.filter((r) => !r.n).map((r) => r.u))
   const entries = rows.filter((r) => r.n)
   assert.ok(entries.length > 3000, `只读到 ${entries.length} 个条目`)
@@ -49,13 +47,11 @@ test('homepage search ranks Compendium pages first and jumps to the weapons libr
   const ctx = {}
   ctx.window = ctx
   vm.createContext(ctx)
-  vm.runInContext(fs.readFileSync(path.join(site, 'assets/search.js'), 'utf8'), ctx,
-    { filename: 'assets/search.js' })
   vm.runInContext(
     ['unpack', 'isDdc', 'libJump', 'ranked'].map((n) => funcSource('assets/home.js', n)).join('\n')
     + '\nthis.unpack=unpack;this.isDdc=isDdc;this.libJump=libJump;this.ranked=ranked',
     ctx)
-  const packed = ctx.starsideIndex
+  const packed = readGz('assets/search.json.gz').data
   const flag = (url) => packed.some((r) => r && r.u === url && r.c === 1)
   assert.equal(flag('exotic-weapon/index.html'), true, '异域武器详解该标 c:1')
   assert.equal(flag('exotic-armor/index.html'), true, '异域护甲详解该标 c:1')
@@ -113,13 +109,13 @@ test('homepage search ranks Compendium pages first and jumps to the weapons libr
 })
 
 test('item names match full pinyin, initials, and mixed input, descriptions do not', () => {
-  const ctx = {}
+  const ctx = { window: {} }
   ctx.window = ctx
   vm.createContext(ctx)
-  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin.js'), 'utf8'), ctx,
-    { filename: 'assets/pinyin.js' })
-  const py = ctx.starsidePy
-  assert.ok(py && typeof py.match === 'function', 'pinyin.js 没挂上 starsidePy')
+  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), ctx,
+    { filename: 'assets/pinyin-match.js' })
+  const py = ctx.starsidePyInit(readGz('assets/pinyin-dict.json.gz'))
+  assert.ok(py && typeof py.match === 'function', 'pinyin-match.js 没挂上 starsidePy')
   assert.equal(py.isItem('故我在'), true)
   assert.equal(py.isItem('故我在（电弧元素）'), true, '站内消歧括注剥掉后仍是物品名')
   assert.equal(py.isItem('虹吸'), true)
@@ -154,13 +150,11 @@ test('item names match full pinyin, initials, and mixed input, descriptions do n
   assert.equal(py.match('故我在', 'gz'), false, '简拼不能跳过中间的字')
   assert.equal(py.match('故我在', 'daojian'), false, '介绍里的字不该靠拼音命中名字')
 
-  vm.runInContext(fs.readFileSync(path.join(site, 'assets/search.js'), 'utf8'), ctx,
-    { filename: 'assets/search.js' })
   vm.runInContext(
     ['unpack', 'isDdc', 'libJump', 'ranked'].map((n) => funcSource('assets/home.js', n)).join('\n')
     + '\nthis.unpack=unpack;this.ranked=ranked',
     ctx)
-  const index = ctx.unpack(ctx.starsideIndex)
+  const index = ctx.unpack(readGz('assets/search.json.gz').data)
   const pages = {}
   index.forEach((r) => {
     if (!r.n) r._t = ((r.t || '') + ' ' + (r.d || '')).toLowerCase()
@@ -560,6 +554,9 @@ function footerCounter() {
   const sent = []
   let clock = 0
   let reply = null
+  let rand = 0.01
+  let staticOk = true
+  let vis = 'visible'
   class Clock extends Date {
     constructor(...a) { super(...(a.length ? a : [clock])) }
     static now() { return clock }
@@ -568,22 +565,41 @@ function footerCounter() {
     store, sent,
     at(iso) { clock = Date.parse(iso) },
     later(ms) { clock += ms },
-    answer(today, total) { reply = { today, total } },
+    roll(v) { rand = v },
+    staticStatus(ok) { staticOk = ok },
+    visibility(v) { vis = v },
+    answer(today, total, d) { reply = d ? { today, total, d } : { today, total } },
     async open(home) {
       const sv = { textContent: '' }
       const body = reply
+      const ok = staticOk
       vm.runInNewContext(code[1], {
         Date: Clock,
-        document: { getElementById: (id) => (id === 'sv' && home ? sv : null) },
+        URL,
+        Math: Object.assign(Object.create(Math), { random: () => rand }),
+        document: {
+          visibilityState: vis,
+          getElementById: (id) => (id === 'sv' && home ? sv : null),
+          querySelector: (sel) => (sel === '[rel=icon]' ? { href: 'https://starside.work/assets/favicon.svg' } : null),
+        },
         localStorage: {
           getItem: (k) => (store.has(k) ? store.get(k) : null),
           setItem: (k, v) => store.set(k, String(v)),
         },
         fetch(url, init) {
-          sent.push(init ? JSON.parse(init.body) : url.slice(url.indexOf('?')))
-          return Promise.resolve({ json: () => body })
+          if (init) {
+            sent.push(JSON.parse(init.body))
+            return Promise.resolve({ ok: true, json: () => ({ ok: 1 }) })
+          }
+          if (url.endsWith('/rotation/stats.json')) {
+            sent.push('stats.json')
+            return Promise.resolve({ ok, status: ok ? 200 : 404, json: () => body })
+          }
+          sent.push(url.slice(url.indexOf('?')))
+          return Promise.resolve({ ok: true, status: 200, json: () => body })
         },
       })
+      await new Promise(setImmediate)
       await new Promise(setImmediate)
       return sv.textContent
     },
@@ -593,30 +609,32 @@ function footerCounter() {
 test('the footer count is fresh when the day began on a page without it', async () => {
   const f = footerCounter()
   f.at('2026-09-06T04:00:00Z')
-  f.answer(712, 11217)
+  f.answer(712, 11217, '2026-09-06')
   assert.equal(await f.open(true), '今日 712 位访客 · 累计 11217')
   f.at('2026-09-10T04:00:00Z')
-  f.answer(1288, 17092)
+  f.answer(1288, 17092, '2026-09-10')
   assert.equal(await f.open(false), '')
-  assert.deepEqual(f.sent.at(-1), { a: 'hit', s: 0 }, '当天第一页要计数，且没有 sv 的页不要数')
+  assert.deepEqual(f.sent.at(-1), { a: 'hit', s: 0 }, '抽中时当天第一页要上报 hit，且无 sv 页不读 stats')
   assert.equal(await f.open(true), '今日 1288 位访客 · 累计 17092', '首页照搬了几天前那一句')
-  assert.equal(f.sent.at(-1), '?a=stats', '当天已计过数，首页只该读')
-  assert.equal(f.sent.length, 3)
+  assert.equal(f.sent.at(-1), 'stats.json', '首页应读静态 stats.json')
+  assert.equal(f.sent.length, 4)
 })
 
-test('the footer count is reused for ten minutes, then read again', async () => {
+test('the footer count is reused for ten minutes, samples 1/11 hits, and falls back on 404', async () => {
   const f = footerCounter()
   f.at('2026-09-10T04:00:00Z')
-  f.answer(10, 100)
+  f.roll(0.5)
+  f.answer(10, 100, '2026-09-10')
   assert.equal(await f.open(true), '今日 10 位访客 · 累计 100')
-  assert.deepEqual(f.sent, [{ a: 'hit', s: 1 }])
-  f.answer(20, 110)
+  assert.deepEqual(f.sent, ['stats.json'], '未抽中 1/11 时不应上报 hit，仅读静态 stats.json')
+  f.answer(20, 110, '2026-09-10')
   f.later(9 * 60e3)
-  assert.equal(await f.open(true), '今日 10 位访客 · 累计 100', '十分钟内不该再打后端')
+  assert.equal(await f.open(true), '今日 10 位访客 · 累计 100', '十分钟内不该再请求')
   assert.equal(f.sent.length, 1)
   f.later(2 * 60e3)
+  f.staticStatus(false)
   assert.equal(await f.open(true), '今日 20 位访客 · 累计 110')
-  assert.deepEqual(f.sent.slice(1), ['?a=stats'], '过了十分钟只该读，不该再计一次数')
+  assert.deepEqual(f.sent.slice(1), ['stats.json', '?a=stats'], '静态文件 404 时应回退到 ?a=stats')
 })
 
 test('a footer count cached as bare text is read again, not shown', async () => {
@@ -624,18 +642,18 @@ test('a footer count cached as bare text is read again, not shown', async () => 
   f.at('2026-09-10T04:00:00Z')
   f.store.set('svd', '2026-09-10')
   f.store.set('svt', '今日 712 位访客 · 累计 11217')
-  f.answer(1288, 17092)
-  assert.equal(await f.open(true), '今日 1288 位访客 · 累计 17092')
-  assert.deepEqual(f.sent, ['?a=stats'])
+  f.answer(1288, 17092, '2026-09-09')
+  assert.equal(await f.open(true), '今日 0 位访客 · 累计 17092', '静态快照日期落后于今天时今日数应归零')
+  assert.deepEqual(f.sent, ['stats.json'])
 })
 
 test('pinyin-match accepts literal separators as well as skipping them', () => {
-  const ctx = {}
+  const ctx = { window: {} }
   ctx.window = ctx
   vm.createContext(ctx)
-  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin.js'), 'utf8'), ctx,
-    { filename: 'assets/pinyin.js' })
-  const py = ctx.starsidePy
+  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), ctx,
+    { filename: 'assets/pinyin-match.js' })
+  const py = ctx.starsidePyInit(readGz('assets/pinyin-dict.json.gz'))
   assert.equal(py.hit('雪上加霜', ['one-two']), true, '英文别名命中支持连字符')
   assert.equal(py.hit('雪上加霜', ['onetwo']), true, '英文别名命中可跳过连字符')
   assert.equal(py.match('故我在（电弧）', 'gwz（dh'), true, '中文非字母分隔符亦可字面匹配')
@@ -798,8 +816,8 @@ test('home search defers index load until interaction, sets role=presentation, a
   const ctx = {
     window: {
       starsideBoot: {
-        load(url, ver, fb, key) {
-          bootCalls.push({ url, ver, fb, key })
+        load(url, ver) {
+          bootCalls.push({ url, ver })
           return Promise.resolve({ v: ver, data: sampleData })
         }
       },
@@ -840,8 +858,6 @@ test('home search defers index load until interaction, sets role=presentation, a
   assert.deepEqual(bootCalls[0], {
     url: 'assets/search.json.gz',
     ver: 'abcd1234',
-    fb: 'assets/search.js',
-    key: 'starsideIndex',
   })
   await new Promise((r) => setTimeout(r, 0))
 
@@ -860,7 +876,7 @@ test('home search defers index load until interaction, sets role=presentation, a
   )
 })
 
-test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, plain JSON, and file:// fallback', async () => {
+test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, plain JSON, and __ssPre', async () => {
   const bootCode = fs.readFileSync(path.join(site, 'assets/boot.js'), 'utf8')
   const cacheMap = new Map()
   const fakeCache = {
@@ -900,7 +916,7 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   cacheMap.set('https://starside.work/assets/search.json.gz?v=older', new Response(skewAB))
   nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return skewAB } })
   const r1 = makeBootCtx()
-  const d1 = await r1.boot.load('assets/search.json.gz', 'old', 'assets/search.js', 'starsideIndex')
+  const d1 = await r1.boot.load('assets/search.json.gz', 'old')
   assert.deepEqual(d1, { v: 'new', data: [1, 2, 3] })
   await new Promise((r) => setTimeout(r, 15))
   assert.ok(!cacheMap.has('https://starside.work/assets/search.json.gz?v=old'), '偏斜响应绝不能写入 ?v=old 键')
@@ -909,14 +925,14 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
 
   const beforeFetch = fetchCalls.length
   const r2 = makeBootCtx()
-  const d2 = await r2.boot.load('assets/search.json.gz', 'new', 'assets/search.js', 'starsideIndex')
+  const d2 = await r2.boot.load('assets/search.json.gz', 'new')
   assert.deepEqual(d2, { v: 'new', data: [1, 2, 3] })
   assert.equal(fetchCalls.length, beforeFetch, '命中 starside-data-v1 缓存时不应发起网络请求')
 
   nextResp = () => ({ ok: false, status: 500, async arrayBuffer() { return new ArrayBuffer(0) } })
   const r3 = makeBootCtx()
   await assert.rejects(
-    () => r3.boot.load('assets/fail.json.gz', 'v1', 'assets/fail.js', 'failKey'),
+    () => r3.boot.load('assets/fail.json.gz', 'v1'),
     /HTTP 500/
   )
   assert.ok(!cacheMap.has('https://starside.work/assets/fail.json.gz?v=v1'))
@@ -925,30 +941,68 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   const plainAB = plainBuf.buffer.slice(plainBuf.byteOffset, plainBuf.byteOffset + plainBuf.byteLength)
   nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return plainAB } })
   const r4 = makeBootCtx()
-  const d4 = await r4.boot.load('assets/plain.json.gz', 'p1', 'assets/plain.js', 'plainKey')
+  const d4 = await r4.boot.load('assets/plain.json.gz', 'p1')
   assert.deepEqual(d4, { v: 'p1', ok: true })
 
-  const r5 = makeBootCtx('file:', '')
-  const p5 = r5.boot.load('assets/search.json.gz', 'v1', 'assets/search.js', 'starsideIndex')
-  assert.equal(r5.scripts.length, 1)
-  assert.ok(r5.scripts[0].src.endsWith('/assets/search.js'))
-  r5.ctx.window.starsideIndex = ['ok']
-  r5.scripts[0].onload()
-  assert.deepEqual(await p5, ['ok'])
+  const preBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 'abc12345', ver: 'abc12345', ok: 1 }), 'utf8'))
+  const preAB = preBuf.buffer.slice(preBuf.byteOffset, preBuf.byteOffset + preBuf.byteLength)
+  nextResp = () => { throw new Error('should not issue duplicate fetch when __ssPre exists') }
+  const rPre = makeBootCtx()
+  const urlA = 'https://starside.work/assets/rec/demo.json.gz?v=abc12345'
+  rPre.ctx.window.__ssPre = { [urlA]: Promise.resolve({ b: preAB, h: false }) }
+  assert.equal((await rPre.boot.load('assets/rec/demo.json.gz', 'abc12345')).ok, 1)
+  assert.equal(rPre.ctx.window.__ssPre[urlA], undefined, '__ssPre 消费后应清理')
+  await new Promise((r) => setTimeout(r, 15))
+  assert.ok(cacheMap.has(urlA), '冷未命中 __ssPre 应写入 Cache API')
+
+  const urlAErr = 'https://starside.work/assets/rec/err.json.gz?v=abc12345'
+  rPre.ctx.window.__ssPre = { [urlAErr]: Promise.resolve({ e: new Error('HTTP 503') }) }
+  await assert.rejects(() => rPre.boot.load('assets/rec/err.json.gz', 'abc12345'), /HTTP 503/)
+
+  const urlB = 'https://starside.work/builds/shards/s29.json.gz?v=abc12345'
+  rPre.ctx.window.__ssPre = { [urlB]: Promise.resolve({ b: preAB, h: true }) }
+  assert.equal((await rPre.boot.loadGz('/builds/shards/s29.json.gz?v=abc12345')).ok, 1)
+
+  nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return preAB } })
+  const badVerUrl = 'https://starside.work/builds/shards/s29.json.gz?v=stale000'
+  cacheMap.set(badVerUrl, new Response(preAB))
+  const rStrict = makeBootCtx()
+  await assert.rejects(
+    () => rStrict.boot.loadGz('/builds/shards/s29.json.gz?v=stale000'),
+    /数据版本不匹配/
+  )
+  await new Promise((r) => setTimeout(r, 15))
+  assert.ok(!cacheMap.has(badVerUrl), 'strict 版本不匹配且命中缓存时应清理坏缓存键')
+
+  const noVerBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 'nv1', ok: 2 }), 'utf8'))
+  const noVerAB = noVerBuf.buffer.slice(noVerBuf.byteOffset, noVerBuf.byteOffset + noVerBuf.byteLength)
+  nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return noVerAB } })
+  const rNoVer = makeBootCtx()
+  assert.equal((await rNoVer.boot.loadGz('/builds/catalog.json.gz')).ok, 2)
+  await new Promise((r) => setTimeout(r, 15))
+  assert.ok(!Array.from(cacheMap.keys()).some((k) => k.includes('/builds/catalog.json.gz')), '无 ?v= 的 strict loadGz 不应写入 Cache API')
+
+  const rPy = makeBootCtx()
+  let pyDone = 0
+  rPy.ctx.document.querySelector = () => null
+  rPy.boot.ensurePinyin(() => { pyDone += 1 }, { base: 'https://starside.work/assets/boot.js' })
+  assert.equal(rPy.scripts.length, 1)
+  assert.equal(rPy.scripts[0].src, 'https://starside.work/assets/pinyin-match.js')
+  rPy.ctx.window.starsidePy = { hit: () => true }
+  rPy.scripts[0].onload()
+  await new Promise((r) => setTimeout(r, 0))
+  assert.equal(pyDone, 1, 'ensurePinyin 加载 pinyin-match.js 后应执行回调')
 
   const swText = fs.readFileSync(path.join(site, 'sw.js'), 'utf8')
   assert.match(swText, /'starside-data-v1':\s*1/, 'sw.js KEEP_CACHES 必须登记 starside-data-v1')
 })
 
-test('generated search.json.gz and pinyin-dict.json.gz match JS fallbacks and preserve key lookups (I3)', () => {
-  const sGz = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'assets/search.json.gz'))).toString('utf8'))
+test('generated search.json.gz and pinyin-dict.json.gz carry deterministic hashes and key lookups (I3)', () => {
+  const sGz = readGz('assets/search.json.gz')
   assert.match(sGz.v, /^[0-9a-f]{8}$/)
-  const sCtx = {}; sCtx.window = sCtx
-  vm.createContext(sCtx)
-  vm.runInContext(fs.readFileSync(path.join(site, 'assets/search.js'), 'utf8'), sCtx)
-  assert.deepEqual(sGz.data, JSON.parse(JSON.stringify(sCtx.starsideIndex)), 'search.json.gz 载荷应与 search.js 逐项同构')
+  assert.ok(Array.isArray(sGz.data) && sGz.data.length > 3000)
 
-  const pGz = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'assets/pinyin-dict.json.gz'))).toString('utf8'))
+  const pGz = readGz('assets/pinyin-dict.json.gz')
   assert.match(pGz.v, /^[0-9a-f]{8}$/)
   const pCtx = { Promise, window: {} }
   vm.createContext(pCtx)
@@ -1183,27 +1237,27 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   assert.ok(sw.memPacks['p' + (sw.MAX_MEM_PACKS + 2)], '最新的包应当保留在内存中')
 })
 
-test('weapons boot_script disables WPN_PACKS cleanly on file:// without hanging icons', () => {
+test('weapons boot_script fails loud without DecompressionStream and avoids null-fetch', () => {
   const html = fs.readFileSync(path.join(site, 'weapons/index.html'), 'utf8')
   const m = html.match(/<script>\(function\(\)\{var V="[^"]+",C="starside-wpn-v1"[\s\S]*?<\/script>/)
   assert.ok(m, 'weapons/index.html 缺少 boot_script')
   const js = m[0].replace(/^<script>|<\/script>$/g, '')
-  const appended = []
+  const findEl = { innerHTML: '' }
   const ctx = {
-    location: { hostname: '', protocol: 'file:', href: 'file:///site/weapons/index.html', search: '' },
+    location: { hostname: 'starside.work', protocol: 'https:', href: 'https://starside.work/weapons/index.html', search: '' },
     window: null,
     document: {
-      head: { appendChild(s) { appended.push(s.src) } },
+      head: { appendChild() {} },
       createElement() { return {} },
-      getElementById() { return null },
+      getElementById(id) { return id === 'find' ? findEl : null },
     },
-    URL, URLSearchParams, Promise, Uint8Array, DataView, TextDecoder, JSON, Error, setTimeout, console,
-    fetch() { throw new Error('file:// should not fetch') },
+    URL, URLSearchParams, Promise, Uint8Array, DataView, TextDecoder, JSON, Error, setTimeout,
+    console: { error() {} },
+    fetch() { throw new Error('must not fetch without DecompressionStream') },
   }
   ctx.window = ctx
   vm.runInNewContext(js, ctx)
-  assert.equal(ctx.window.WPN_PACKS, null, 'file:// 下 WPN_PACKS 应为 null，避免 1500ms 空白占位')
-  assert.ok(appended.some((s) => s.startsWith('index.js?v=')), 'file:// 应降级加载 index.js')
+  assert.match(findEl.innerHTML, /武器数据载入失败/, '缺少 DecompressionStream 时应直接提示载入失败')
 })
 
 test('builds/card.js renders real catalog.json.gz into solo and set index grids with drop targets', () => {
@@ -1262,58 +1316,4 @@ test('exotic-armor sp-row exposes individual spirit names for pinyin matching (c
     if (names.some((nm) => py.hit(nm, ['ckzl']))) ckzlHits++
   }
   assert.ok(ckzlHits > 0, 'sp-row 拆分后的独立名应能被拼音 ckzl 命中「刺客之灵」')
-})
-
-test('assets/boot.js and builds/boot.js reuse window.__ssPre without duplicate fetch and propagate errors', async () => {
-  const payload = JSON.stringify({ v: 'abc12345', ver: 'abc12345', ok: 1 })
-  const gz = zlib.gzipSync(Buffer.from(payload, 'utf8'))
-  const gzAb = gz.buffer.slice(gz.byteOffset, gz.byteOffset + gz.byteLength)
-
-  async function runBoot(scriptRel) {
-    let netCalls = 0
-    let putCalls = 0
-    const cacheMap = new Map()
-    const ctx = {
-      URL, Promise, Uint8Array, TextDecoder, JSON, Error, Blob, Response, DecompressionStream,
-      location: { hostname: 'starside.work', protocol: 'https:', href: 'https://starside.work/exotic-weapons/index.html' },
-      document: { baseURI: 'https://starside.work/exotic-weapons/index.html' },
-      caches: {
-        async open() {
-          return {
-            async match(u) { return cacheMap.get(u) || null },
-            async put(u, r) { putCalls++; cacheMap.set(u, r) },
-            async keys() { return [...cacheMap.keys()].map((url) => ({ url })) },
-            async delete(k) { cacheMap.delete(typeof k === 'string' ? k : k.url) },
-          }
-        },
-      },
-      fetch() { netCalls++; throw new Error('should not issue duplicate fetch when __ssPre exists') },
-      window: null,
-    }
-    ctx.window = ctx
-    vm.createContext(ctx)
-    vm.runInContext(fs.readFileSync(path.join(site, scriptRel), 'utf8'), ctx)
-    return { ctx, getNet: () => netCalls, getPut: () => putCalls }
-  }
-
-  const a1 = await runBoot('assets/boot.js')
-  const urlA = 'https://starside.work/assets/rec/demo.json.gz?v=abc12345'
-  a1.ctx.window.__ssPre = { [urlA]: Promise.resolve({ b: gzAb, h: false }) }
-  const dataA = await a1.ctx.window.starsideBoot.load('../assets/rec/demo.json.gz', 'abc12345')
-  assert.equal(dataA.ok, 1)
-  assert.equal(a1.getNet(), 0, 'assets/boot.js 应复用 __ssPre 不重复发请求')
-  assert.equal(a1.getPut(), 1, '冷未命中 __ssPre 应写入 Cache API')
-  assert.equal(a1.ctx.window.__ssPre[urlA], undefined, '__ssPre 消费后应清理')
-
-  const urlAErr = 'https://starside.work/assets/rec/err.json.gz?v=abc12345'
-  a1.ctx.window.__ssPre = { [urlAErr]: Promise.resolve({ e: new Error('HTTP 503') }) }
-  await assert.rejects(() => a1.ctx.window.starsideBoot.load('../assets/rec/err.json.gz', 'abc12345'), /HTTP 503/)
-
-  const b1 = await runBoot('builds/boot.js')
-  const urlB = 'https://starside.work/builds/shards/s29.json.gz?v=abc12345'
-  b1.ctx.window.__ssPre = { [urlB]: Promise.resolve({ b: gzAb, h: true }) }
-  const dataB = await b1.ctx.window.starsideBoot.loadGz('/builds/shards/s29.json.gz?v=abc12345')
-  assert.equal(dataB.ok, 1)
-  assert.equal(b1.getNet(), 0, 'builds/boot.js 应复用 __ssPre 不重复发请求')
-  assert.equal(b1.getPut(), 0, '热命中 __ssPre 不应重复写 Cache API')
 })

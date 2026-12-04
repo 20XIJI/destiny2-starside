@@ -176,7 +176,9 @@ __pycache__/
 site/admin/prototype/
 site/weapons/prototype/
 
-# 每日/每周轮换商店的本地抓取快照，线上由云函数定时刷新与前端按天缓存提供，不入库。
+# 云端发布的静态快照（商店轮换与统计/赞数），线上由云函数刷新，不入库。
 site/rotation/eververse.json
 site/rotation/xur.json
+site/rotation/stats.json
+site/rotation/likes.json
 *.remote

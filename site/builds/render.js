@@ -729,9 +729,8 @@
     var ver = shards[parsed.season] || '';
     var q = ver ? '?v=' + encodeURIComponent(ver) : '';
     var gzUrl = '../shards/' + parsed.season + '.json.gz' + q;
-    var fbUrl = '../shards/' + parsed.season + '.js' + q;
 
-    return window.starsideBoot.loadGz(gzUrl, fbUrl, 'starsideShard_' + parsed.season).then(function (shard) {
+    return window.starsideBoot.loadGz(gzUrl).then(function (shard) {
       var build = shard && shard.builds && shard.builds[parsed.slug];
       if (!build) {
         renderError(main, '配装不存在或已下架。');

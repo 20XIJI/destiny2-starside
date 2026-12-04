@@ -349,11 +349,8 @@ def lg_list(slug):
 
 def weapons_index():
     gz_path = os.path.join(shell.SITE, "weapons", "index.json.gz")
-    if os.path.isfile(gz_path):
-        with open(gz_path, "rb") as f:
-            return json.loads(gzip.decompress(f.read()).decode("utf-8"))
-    s = read("weapons/index.js")
-    return json.loads(s[s.index("{") : s.rstrip().rstrip(";").rindex("}") + 1])
+    with open(gz_path, "rb") as f:
+        return json.loads(gzip.decompress(f.read()).decode("utf-8"))
 
 
 def weapons(img):

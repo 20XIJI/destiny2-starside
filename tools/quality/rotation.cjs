@@ -3,7 +3,7 @@ const { ROTATION_SLOTS, ADA_SLOTS, XUR_SLOTS } = require('./rotation-slots.cjs')
 const { assert, fs, path, vm, root, site, test, harness } = require('./harness.cjs')
 
 test('eververse: timer trigger syncs 26 validated items into counters/rotation and publishes rotation/eververse.json to static hosting', async () => {
-  const { EVERVERSE_FEED_URL, ADA_FEED_URL } = require(path.join(root, 'tools/sync-eververse.js'))
+  const { EVERVERSE_FEED_URL, ADA_FEED_URL } = require(path.join(root, 'functions/api/eververse.js'))
   const allSlots = [...ROTATION_SLOTS, ...ADA_SLOTS]
   const byHash = new Map(allSlots.map((s, i) => [String(s.hash), { s, i }]))
   const feedHtml = ROTATION_SLOTS.map((s) => {
@@ -104,7 +104,7 @@ test('eververse: timer trigger syncs 26 validated items into counters/rotation a
 })
 
 test('eververse: Bungie 503 maintenance or subclass mismatch aborts sync without overwriting existing rotation doc', async () => {
-  const { EVERVERSE_FEED_URL } = require(path.join(root, 'tools/sync-eververse.js'))
+  const { EVERVERSE_FEED_URL } = require(path.join(root, 'functions/api/eververse.js'))
   const feedHtml = ROTATION_SLOTS.map((s) => {
     const item = {
       name: 'Item ' + s.hash,
@@ -164,7 +164,7 @@ test('eververse: Bungie 503 maintenance or subclass mismatch aborts sync without
   assert.match(resSub.error, /分支职业/)
   assert.deepEqual(hSub.store.counters.get('rotation'), existing, '命中子职业时必须熔断，不得覆盖数据')
 
-  const { ADA_FEED_URL } = require(path.join(root, 'tools/sync-eververse.js'))
+  const { ADA_FEED_URL } = require(path.join(root, 'functions/api/eververse.js'))
   const byHash = new Map(ROTATION_SLOTS.map((s, i) => [String(s.hash), { s, i }]))
   async function hAdaFailFetch(url) {
       if (url === EVERVERSE_FEED_URL) {
@@ -209,7 +209,7 @@ test('eververse: Bungie 503 maintenance or subclass mismatch aborts sync without
 })
 
 test('eververse: universal armor ornaments, class finishers, and data-kdh-preview Ada-1 HTML sync cleanly', async () => {
-  const { EVERVERSE_FEED_URL, ADA_FEED_URL } = require(path.join(root, 'tools/sync-eververse.js'))
+  const { EVERVERSE_FEED_URL, ADA_FEED_URL } = require(path.join(root, 'functions/api/eververse.js'))
   const customFeed = ROTATION_SLOTS.map((s, idx) => {
     let itemType = s.expectedType === '武器皮肤' ? 'Weapon Ornament'
       : s.expectedType === '泰坦皮肤' ? 'Titan Universal Ornament'
@@ -286,7 +286,7 @@ test('eververse: universal armor ornaments, class finishers, and data-kdh-previe
 
 test('eververse: 7-day history, 4-week ada history, stale upstream detection, and idempotent retry', async () => {
   const { EVERVERSE_FEED_URL, ADA_FEED_URL,
-    eververseWindow, weeklyCycleRange, slotsSignature, adaSignature } = require(path.join(root, 'tools/sync-eververse.js'))
+    eververseWindow, weeklyCycleRange, slotsSignature, adaSignature } = require(path.join(root, 'functions/api/eververse.js'))
   const allSlots = [...ROTATION_SLOTS, ...ADA_SLOTS]
   const byHash = new Map(allSlots.map((s, i) => [String(s.hash), { s, i }]))
   const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
@@ -462,7 +462,7 @@ test('eververse: 7-day history, 4-week ada history, stale upstream detection, an
 })
 
 test('xur: timer trigger xur-sat-0103 syncs weekly inventory via Bungie official API with recommended perks and publishes rotation/xur.json to static hosting', async () => {
-  const { XUR_FEED_URL } = require(path.join(root, 'tools/sync-xur.js'))
+  const { XUR_FEED_URL } = require(path.join(root, 'functions/api/xur.js'))
   const xurHtml = `<script id="kyber-xur-inline-data">\nwindow.KYBER_XUR_DATA = ${JSON.stringify({ slots: XUR_SLOTS, location: 'Bazaar, Tower' })};\n</script>`
   const h = harness({}, {
     async fetch(url) {
@@ -648,7 +648,7 @@ test('xur: timer trigger xur-sat-0103 syncs weekly inventory via Bungie official
 })
 
 test('xur: 4-week history in counters/xur, idempotent retry, and duplicate signature rejection', async () => {
-  const { XUR_FEED_URL, currentXurWindow, xurSignature } = require(path.join(root, 'tools/sync-xur.js'))
+  const { XUR_FEED_URL, currentXurWindow, xurSignature } = require(path.join(root, 'functions/api/xur.js'))
   const wk = currentXurWindow()
   const altSlots = XUR_SLOTS.map((s, i) => (i === 0 ? { ...s, costs: [{ hash: 800069450, quantity: 999 }] } : s))
   assert.notEqual(
@@ -1043,7 +1043,7 @@ test('rota: week boundary and card dates stay UTC+8 regardless of local timezone
 })
 
 test('eververse & xur: adaError short-circuits Ada fetch, entities decode, and who surfaces auth errors', async () => {
-  const { syncEververse, parseEververseHtml } = require(path.join(root, 'tools/sync-eververse.js'))
+  const { syncEververse, parseEververseHtml } = require(path.join(root, 'functions/api/eververse.js'))
   const html = `<div data-ke-item='{"link":"/items/1","market":"dust","cost":"1,500","tier":"Exotic","itemType":"Emote","name":"Test&#x27;s"}'></div>`.repeat(18)
   assert.equal(parseEververseHtml(html).slots.length, 18)
 

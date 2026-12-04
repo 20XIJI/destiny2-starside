@@ -1039,3 +1039,107 @@ test('unexpected TypeError is sanitized to server error and boot prefers persist
   const res = await hErr.as('ed', { a: 'edits' })
   assert.equal(res.error, 'server error', '非预期内部 TypeError 必须脱敏为 server error')
 })
+
+test('hit increments by 11, throttles static stats.json publishing, and likes publishes static snapshot', async () => {
+  const day = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)
+  const h = harness({
+    counters: [{ _id: 'stat', pv: 1000, d: { [day]: 50 } }],
+    likes: [{ _id: 's29_demo', n: 5 }]
+  })
+
+  const r1 = await h.request({ a: 'hit', s: 0 }, false)
+  assert.deepEqual(r1, { status: 200, ok: 1 })
+  assert.equal(h.store.counters.get('stat').pv, 1011)
+  assert.equal(h.store.counters.get('stat').d[day], 61)
+  assert.deepEqual(h.published['destiny2-starside/rotation/stats.json'], {
+    today: 61, total: 1011, d: day
+  })
+  const statGetsAfterFirst = h.calls.filter((c) => c.op === 'get' && c.name === 'counters').length
+  assert.equal(statGetsAfterFirst, 1)
+
+  const r2 = await h.request({ a: 'hit', s: 0 }, false)
+  assert.deepEqual(r2, { status: 200, ok: 1 })
+  assert.equal(h.store.counters.get('stat').pv, 1022)
+  assert.equal(h.calls.filter((c) => c.op === 'get' && c.name === 'counters').length, 1,
+    '10 分钟冷却期内第二次 hit 不应重读数据库发布 stats.json')
+
+  const denied = await h.request({ a: 'stats', republish: true }, false)
+  assert.equal(denied.status, 400)
+  assert.equal(denied.error, 'forbidden')
+
+  const repubStats = await h.request({ a: 'stats', republish: true, k: 'isolated-quality-token' })
+  assert.equal(repubStats.status, 200)
+  assert.equal(h.published['destiny2-starside/rotation/stats.json'].total, 1022)
+
+  const actor = 'a'.repeat(32)
+  const likeRes = await h.request({ a: 'like', id: 's29_demo', actor, seq: 1, before: false, on: true }, false)
+  assert.deepEqual(likeRes, { status: 200, ok: 1 })
+  assert.deepEqual(h.published['destiny2-starside/rotation/likes.json'], { s29_demo: 6 })
+
+  const repubLikes = await h.request({ a: 'likes', republish: true, k: 'isolated-quality-token' })
+  assert.deepEqual(repubLikes, { status: 200, ok: 1 })
+})
+
+test('likes.js reads static rotation/likes.json passively, falls back on 404, and refreshes live after click', async () => {
+  const code = fs.readFileSync(path.join(site, 'builds/likes.js'), 'utf8')
+  const id = 's29_static-test'
+  const indexedDB = likeIndexedDB()
+  const urls = []
+  let staticStatus = 200
+  let liveCount = 12
+  const number = { textContent: '' }
+  const button = {
+    tagName: 'BUTTON', dataset: { like: id }, disabled: false, attrs: { 'aria-pressed': 'false' },
+    querySelector: () => number,
+    getAttribute(k) { return this.attrs[k] },
+    setAttribute(k, v) { this.attrs[k] = v },
+    closest() { return this }
+  }
+  const storage = {}
+  let click
+  const ctx = {
+    URL,
+    window: { indexedDB, crypto: crypto.webcrypto, addEventListener() {} },
+    indexedDB, crypto: crypto.webcrypto,
+    document: {
+      querySelector: (sel) => (sel === '[rel=icon]' ? { href: 'https://starside.work/assets/favicon.svg' } : null),
+      querySelectorAll: () => [button],
+      addEventListener(type, fn) { if (type === 'click') click = fn }
+    },
+    localStorage: {
+      getItem: (k) => storage[k] || null,
+      setItem(k, v) { storage[k] = String(v) },
+      removeItem(k) { delete storage[k] }
+    },
+    async fetch(url, options) {
+      urls.push({ url, method: options ? options.method : 'GET' })
+      if (!options && url.endsWith('/rotation/likes.json')) {
+        return { ok: staticStatus === 200, status: staticStatus, json: async () => ({ [id]: liveCount }) }
+      }
+      if (!options) return { ok: true, status: 200, json: async () => ({ [id]: liveCount }) }
+      liveCount += 1
+      return { ok: true, status: 200, json: async () => ({ ok: 1 }) }
+    }
+  }
+  vm.runInNewContext(code, ctx)
+  const flush = () => new Promise((resolve) => setImmediate(resolve))
+  await flush()
+  assert.equal(urls.length, 1)
+  assert.equal(urls[0].url, 'https://starside.work/rotation/likes.json')
+  assert.equal(number.textContent, 12)
+
+  click({ target: button })
+  await flush()
+  await flush()
+  assert.equal(urls[1].method, 'POST')
+  assert.match(urls[2].url, /\?a=likes$/, '用户点完赞后应走实时接口刷新，避免吃到静态缓存')
+  assert.equal(number.textContent, 13)
+
+  urls.length = 0
+  delete storage.lkm
+  staticStatus = 404
+  ctx.window.starsideLikes.refresh()
+  await flush()
+  assert.equal(urls[0].url, 'https://starside.work/rotation/likes.json')
+  assert.match(urls[1].url, /\?a=likes$/, '静态快照 404 时应自动回退到 ?a=likes')
+})

@@ -2,13 +2,14 @@
 """data/ 物品名 → 拼音与英文检索表。
 
 构建时按物品、套装、护甲模组族的中文名里出现过的汉字，从 tools/pinyin.json
-裁出一份，写成 site/assets/pinyin.js（词典 + 中文白名单 + 英文名 + 匹配函数）。
+裁出一份，写成 site/assets/pinyin-dict.json.gz（词典 + 中文白名单 + 英文名），
+并同步刷新 site/assets/pinyin-match.js 顶部的版本戳。
 介绍、正文、首领名、副本名不进表。全表来自 mozillazg/pinyin-data（MIT），
 换表才跑 --distill。
 
 用法：
     python3 tools/pinyin.py --distill     # 从 GitHub 重蒸 tools/pinyin.json
-    python3 tools/pinyin.py               # 按 data/ 物品名写出 pinyin.js
+    python3 tools/pinyin.py               # 按 data/ 物品名写出 pinyin-dict.json.gz
 """
 
 from __future__ import annotations
@@ -28,10 +29,9 @@ from resolve import EN, Facts, norm, text
 
 ROOT = shell.ROOT
 TABLE = os.path.join(ROOT, 'tools', 'pinyin.json')
-MATCH_JS = os.path.join(ROOT, 'tools', 'pinyin-match.js')
-OUT = os.path.join(shell.SITE, 'assets', 'pinyin.js')
 OUT_DICT = os.path.join(shell.SITE, 'assets', 'pinyin-dict.json.gz')
 OUT_MATCH = os.path.join(shell.SITE, 'assets', 'pinyin-match.js')
+_VER_LINE = re.compile(r'^window\.starsidePyVer\s*=\s*"[^"]*";\r?\n')
 HAN = re.compile(r'[\u4e00-\u9fff]')
 TONES = str.maketrans({
     'ā': 'a', 'á': 'a', 'ǎ': 'a', 'à': 'a',
@@ -75,11 +75,10 @@ def weapon_extra_texts() -> list[str]:
     """
     out: list[str] = [WEAPON_UI_LABELS]
     wpn_dir = os.path.join(shell.SITE, 'weapons')
-    idx_path = os.path.join(wpn_dir, 'index.js')
+    idx_path = os.path.join(wpn_dir, 'index.json.gz')
     if os.path.isfile(idx_path):
-        with open(idx_path, encoding='utf-8') as f:
-            raw = f.read()
-        idx = json.loads(raw.split('=', 1)[1].rstrip(';\n '))
+        with open(idx_path, 'rb') as f:
+            idx = json.loads(gzip.decompress(f.read()).decode('utf-8'))
         v = idx.get('v') or {}
         out.extend(v.get('src') or ())
         out.extend(v.get('slot') or ())
@@ -103,11 +102,10 @@ def weapon_extra_texts() -> list[str]:
                 for fx in row[7] or ():
                     if fx:
                         out.append(str(fx[0]))
-    pool_path = os.path.join(wpn_dir, 'pool.js')
+    pool_path = os.path.join(wpn_dir, 'pool.json.gz')
     if os.path.isfile(pool_path):
-        with open(pool_path, encoding='utf-8') as f:
-            raw = f.read()
-        pool = json.loads(raw.split('=', 1)[1].rstrip(';\n '))
+        with open(pool_path, 'rb') as f:
+            pool = json.loads(gzip.decompress(f.read()).decode('utf-8'))
         for stat in pool.get('s') or ():
             if len(stat) > 1:
                 out.append(str(stat[1]))
@@ -172,24 +170,11 @@ def _parts() -> tuple[dict[str, str], list[str], list[str], str]:
         markup.die('拼音表缺这些字：%s。跑 python3 tools/pinyin.py --distill'
                    % ''.join(missing))
     data = {ch: table[ch] for ch in used}
-    with open(MATCH_JS, encoding='utf-8') as f:
-        match = f.read()
+    with open(OUT_MATCH, encoding='utf-8') as f:
+        match = _VER_LINE.sub('', f.read(), count=1)
     if not match.lstrip().startswith('(function'):
-        markup.die('tools/pinyin-match.js 形状不对')
+        markup.die('site/assets/pinyin-match.js 形状不对')
     return data, names, ens, match
-
-
-def build() -> str:
-    """词典 + 中文白名单 + 英文名（与白名单同序）+ 匹配函数。"""
-    data, names, ens, match = _parts()
-    blob = json.dumps(data, ensure_ascii=False, separators=(',', ':'))
-    items = json.dumps(names, ensure_ascii=False, separators=(',', ':'))
-    english = json.dumps(ens, ensure_ascii=False, separators=(',', ':'))
-    return (
-        'window.starsidePinyin = %s;\n'
-        'window.starsidePyItems = %s;\n'
-        'window.starsidePyEn = %s;\n%s' % (blob, items, english, match)
-    )
 
 
 def build_split() -> tuple[bytes, str, str]:
@@ -209,18 +194,15 @@ def build_split() -> tuple[bytes, str, str]:
     return gz, match_out, ver
 
 
-def emit(dest: str = OUT) -> str:
-    body = build()
+def emit(dest: str = OUT_DICT) -> bytes:
+    gz, match_out, _ = build_split()
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    with open(dest, 'w', encoding='utf-8') as f:
-        f.write(body)
-    if os.path.abspath(dest) == os.path.abspath(OUT):
-        gz, match_out, _ = build_split()
-        with open(OUT_DICT, 'wb') as f:
-            f.write(gz)
+    with open(dest, 'wb') as f:
+        f.write(gz)
+    if os.path.abspath(dest) == os.path.abspath(OUT_DICT):
         with open(OUT_MATCH, 'w', encoding='utf-8') as f:
             f.write(match_out)
-    return body
+    return gz
 
 
 def distill() -> None:
@@ -272,9 +254,9 @@ def main() -> int:
         distill()
         return 0
     names, ens = item_catalog()
-    body = emit()
-    print('assets/pinyin.js —— %.1f KB，%d 个物品名 %d 个汉字 %d 个英文名'
-          % (len(body.encode()) / 1024, len(names), len(dict_chars()),
+    gz = emit()
+    print('assets/pinyin-dict.json.gz —— %.1f KB，%d 个物品名 %d 个汉字 %d 个英文名'
+          % (len(gz) / 1024, len(names), len(dict_chars()),
              sum(1 for e in ens if e)))
     return 0
 

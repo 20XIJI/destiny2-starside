@@ -48,7 +48,7 @@ def _rel_to_root(path: str | Path) -> str:
 def builds_bundle_rels() -> tuple[str, ...]:
     mod = _tool_mod("convert-build.py")
     view_srcs: tuple[str, ...] = getattr(mod, "VIEW_BUNDLE_SRCS")
-    return tuple(f"site/builds/{name}" for name in view_srcs)
+    return tuple(f"site/{rel}" for rel in view_srcs)
 
 
 def terms_copy_rels() -> tuple[str, ...]:
@@ -554,7 +554,6 @@ def main() -> int:
                 "tools/build-icon-packs.py",
                 "site/assets/rota.js",
                 "site/eververse/index.html",
-                "site/builds/vocab.js",
                 "site/builds/vocab.json.gz",
                 "site/builds/catalog.json.gz",
                 "data/index/builds-catalog.json",
@@ -581,19 +580,16 @@ def main() -> int:
     else:
         skipped += 1
 
+    search_inputs = entity_facts + under(
+        "tools/build-search.py",
+        "tools/pinyin.py",
+        "tools/pinyin.json",
+        "site/assets/pinyin-match.js",
+        "site/eververse/index.html",
+        "data/index/builds-catalog.json",
+    )
     search_dirty = (
-        dirty(
-            "search",
-            entity_facts
-            + under(
-                "tools/build-search.py",
-                "tools/pinyin.py",
-                "tools/pinyin.json",
-                "tools/pinyin-match.js",
-                "site/eververse/index.html",
-                "data/index/builds-catalog.json",
-            ),
-        )
+        dirty("search", search_inputs)
         or art_dirty
         or sets_dirty
         or bool(page_dirty)
@@ -605,7 +601,9 @@ def main() -> int:
         ran = True
         executed += 1
         file_cache.pop(str(ROOT / "site" / "index.html"), None)
+        file_cache.pop(str(ROOT / "site" / "assets" / "pinyin-match.js"), None)
         next_stamp["home"] = digest_files(home_inputs, file_cache, next_stat=next_stat)
+        next_stamp["search"] = digest_files(search_inputs, file_cache, next_stat=next_stat)
     else:
         skipped += 1
 

@@ -29,31 +29,21 @@ PREFIX = "site/"
 ROTATION_FILES = (
     "rotation/eververse.json",
     "rotation/xur.json",
+    "rotation/stats.json",
+    "rotation/likes.json",
 )
 SKIP = {
     "site/rotation/eververse.json",
     "site/rotation/xur.json",
-    "site/builds/desc.js",
-    "site/builds/vocab.js",
-    "site/builds/catalog.js",
-    "site/weapons/text.js",
-    "site/weapons/pool.js",
-    "site/weapons/index.js",
-    "site/assets/search.js",
-    "site/admin/terms.js",
-    "site/assets/pinyin.js",
+    "site/rotation/stats.json",
+    "site/rotation/likes.json",
 }
-SHARD_JS_PREFIX = "site/builds/shards/"
 DELETE_WORKERS = 6
 
 
 def keep(path: str) -> bool:
     """git 给的仓库相对路径发不发。"""
-    if not path.startswith(PREFIX) or path in SKIP:
-        return False
-    if path.startswith(SHARD_JS_PREFIX) and path.endswith(".js"):
-        return False
-    return True
+    return path.startswith(PREFIX) and path not in SKIP
 
 
 _REGEX_KEYWORDS = frozenset({
@@ -600,7 +590,7 @@ def main() -> None:
     if prune:
         import sync
         errs = []
-        for action in ("sync_rotation", "sync_xur"):
+        for action in ("sync_rotation", "sync_xur", "stats", "likes"):
             try:
                 print(f"重新发布 {action}：{sync.api(action, republish=True)}")
             except Exception as why:

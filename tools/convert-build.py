@@ -1202,14 +1202,6 @@ def render_shards(idx, descs, made):
         }
         gz_path = os.path.join(out_dir, "%s.json.gz" % season)
         ver, gz_len = write_gz(gz_path, payload)
-        full = {"ver": ver, **payload}
-        raw_json = json.dumps(
-            full, ensure_ascii=False, separators=(",", ":"), sort_keys=True
-        )
-        with open(
-            os.path.join(out_dir, "%s.js" % season), "w", encoding="utf-8"
-        ) as f:
-            f.write("window.starsideShard_%s = %s;\n" % (season, raw_json))
         shard_keys = {
             "%s\t%s\t%s" % (e[1], e[0], e[7])
             for e in pool.values()
@@ -1230,7 +1222,13 @@ def render_shards(idx, descs, made):
     return vers, all_live_keys
 
 
-VIEW_BUNDLE_SRCS = ("boot.js", "tip.js", "set.js", "likes.js", "render.js")
+VIEW_BUNDLE_SRCS = (
+    "assets/boot.js",
+    "builds/tip.js",
+    "builds/set.js",
+    "builds/likes.js",
+    "builds/render.js",
+)
 VIEW_BUNDLE = "view.bundle.js"
 
 
@@ -1238,8 +1236,8 @@ def build_view_bundle():
     """将 builds/view/ 使用的 5 个脚本按依赖顺序确定性合并为 site/builds/view.bundle.js。"""
     base = os.path.join(shell.SITE, OUT_DIR)
     parts = []
-    for name in VIEW_BUNDLE_SRCS:
-        with open(os.path.join(base, name), encoding="utf-8") as f:
+    for rel in VIEW_BUNDLE_SRCS:
+        with open(os.path.join(shell.SITE, rel), encoding="utf-8") as f:
             parts.append(f.read().rstrip())
     bundle = ";\n".join(parts) + "\n"
     with open(os.path.join(base, VIEW_BUNDLE), "w", encoding="utf-8") as f:
@@ -1313,7 +1311,7 @@ def render_view(stamp, shard_vers, live_ver=""):
 
 
 def render_catalog(idx, made):
-    """写出 site/builds/catalog.json.gz（含本地 .js 兜底）与构建中间态 data/index/builds-catalog.json。"""
+    """写出 site/builds/catalog.json.gz 与构建中间态 data/index/builds-catalog.json。"""
     live = [m for m in made if m["season"] == SEASON]
     live.sort(
         key=lambda m: (
@@ -1391,8 +1389,6 @@ def render_catalog(idx, made):
     raw_json = json.dumps(
         full, ensure_ascii=False, separators=(",", ":"), sort_keys=True
     )
-    with open(os.path.join(out_dir, "catalog.js"), "w", encoding="utf-8") as f:
-        f.write("window.starsideCatalog = %s;\n" % raw_json)
     idx_dir = os.path.join(shell.ROOT, "data", "index")
     os.makedirs(idx_dir, exist_ok=True)
     with open(
@@ -1569,7 +1565,7 @@ def render_index(idx, made, sets=False, catalog_ver=""):
     out = finish(
         o,
         [
-            (bp + "boot.js", ""),
+            ("../" * up) + "assets/boot.js",
             (bp + "card.js", ""),
             (bp + "likes.js", ' data-api="%s"' % shell.API),
         ],
@@ -1672,10 +1668,10 @@ def write_gz(path, payload):
 
 
 def render_vocab(idx):
-    """builds/vocab.js：填表页的词表。
+    """builds/vocab.json.gz：填表页的词表。
 
     与生成器查的是同一份词表，所以填表页列得出来的名字，生成器一定查得到；
-    表只建一次，两处用。一条一行，git 存得下增量。
+    表只建一次，两处用。
 
     一行八列 [名字, 分节, 页面, 图标, 着色, 副名, 位置, 主键]，尾部的空列剥掉。
     **主键是唯一真相**：填表页写出的源稿在名字后面接 `#主键`，生成器按它查表，
@@ -1726,44 +1722,23 @@ def render_vocab(idx):
         }
         owner[("__%s__" % kind,)] = kind
         slots[kind] = kind
-    rows = []
     lists_obj = {}
     perk_at = {}
     for key, slot in owner.items():
-        cells = []
         parsed_rows = []
         for i, cols in enumerate(sorted(by_slot.get(slot, ()))):
             cols = list(cols)
             while cols and cols[-1] == "":
                 cols.pop()
             parsed_rows.append(cols)
-            cells.append(json.dumps(cols, ensure_ascii=False))
             if slot == "Perk":
                 perk_at[cols[0]] = i
         lists_obj[slot] = parsed_rows
-        rows.append("%s:[%s]" % (json.dumps(slot, ensure_ascii=False), ",".join(cells)))
     perks_obj = weapon_perks(idx, perk_at)
     spirits_obj = spirit_columns(idx)
     exotic_cols_obj = exotic_columns(idx)
     buckets_obj = weapon_buckets(idx)
     dim_obj = dim_lookup(by_slot)
-    body = (
-        "window.starsideVocab = {\nsep: %s,\nlists: {\n%s\n},\nslots: %s,"
-        "\nperks: %s,\nspirits: %s,\nexoticCols: %s,\nbuckets: %s,\ndim: %s\n};\n"
-        % (
-            json.dumps(vocab.KIND_TAIL, ensure_ascii=False),
-            ",\n".join(rows),
-            json.dumps(slots, ensure_ascii=False),
-            json.dumps(perks_obj, ensure_ascii=False, sort_keys=True),
-            json.dumps(spirits_obj, ensure_ascii=False, sort_keys=True),
-            json.dumps(exotic_cols_obj, ensure_ascii=False, sort_keys=True),
-            json.dumps(buckets_obj, ensure_ascii=False, sort_keys=True),
-            json.dumps(dim_obj, ensure_ascii=False, sort_keys=True),
-        )
-    )
-    path = os.path.join(shell.SITE, OUT_DIR, "vocab.js")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(body)
     gz_path = os.path.join(shell.SITE, OUT_DIR, "vocab.json.gz")
     vocab_ver, gz_len = write_gz(
         gz_path,
@@ -1779,14 +1754,8 @@ def render_vocab(idx):
         },
     )
     print(
-        "builds/vocab.js —— %.1f KB（vocab.json.gz %.1f KB，ver=%s），%d 个槽位共 %d 份列表"
-        % (
-            len(body.encode()) / 1024,
-            gz_len / 1024,
-            vocab_ver,
-            len(slots),
-            len(owner),
-        )
+        "builds/vocab.json.gz —— %.1f KB（ver=%s），%d 个槽位共 %d 份列表"
+        % (gz_len / 1024, vocab_ver, len(slots), len(owner))
     )
     return vocab_ver
 
@@ -2009,17 +1978,17 @@ def spirit_columns(idx):
 def desc_table(idx):
     """悬停面板的正文：「页面\t名字\t分节」→ 说明原文。
 
-    **说明不进 vocab.js。**站内的说明文本合计二十万字上下，塞进词表会让填表页一
-    打开就下将近一兆——只想导入一份源稿看一眼的人也得等。所以照 assets/search.js
-    那条已有约定另出文件：不进首屏，页面加载完在空闲时预取，第一次悬停再兜一次。
+    **说明不进 vocab.json.gz。**站内的说明文本合计二十万字上下，塞进词表会让填表页一
+    打开就下将近一兆——只想导入一份源稿看一眼的人也得等。所以照 assets/search.json.gz
+    那条已有约定另出文件：不进首屏，仅在首次悬停或键盘聚焦到格子时按需加载。
 
     键里的分节那一段解决同名不同效果——「玻璃拱顶」的 2 件与 4 件是两条效果，名字
     一样。值是那一条在站内那一页上的说明原文，带着着色 span：那些类定义在
     assets/site.css，这一页已经引了它，带色不额外要钱。
 
-    整份 builds/desc.js（填表页）与每个详情页自己那份都从这一张取，同一个键在两处
-    因此逐字相同。它们与 search.js 同理是页面文本的第二份副本，但在另一个文件里、
-    不进任何页面的 HTML，各生成器的逐字保真闸门因此照旧成立。
+    `desc-live.json.gz`（线上已发布分片用到的键）与 `desc-form.json.gz`（填表候选其余键）
+    都从这一张表拆分出来，同一个键与站内页面逐字相同；它们同 `search.json.gz` 一样
+    是页面文本的第二份独立 `.json.gz` 载荷、不进任何页面的 HTML，各生成器的逐字保真闸门因此照旧成立。
     """
     seen = {}
     for hits in idx.values():
@@ -2032,20 +2001,8 @@ def desc_table(idx):
     return seen
 
 
-def desc_js(table):
-    rows = [
-        "%s:%s" % (json.dumps(k, ensure_ascii=False), json.dumps(v, ensure_ascii=False))
-        for k, v in sorted(table.items())
-    ]
-    return "window.starsideDesc = {\n%s\n};\n" % ",\n".join(rows)
-
-
 def render_desc(table, live_keys):
-    """builds/desc.js（兜底）+ builds/desc-live.json.gz / builds/desc-form.json.gz（两份键严格互斥）。"""
-    body = desc_js(table)
-    path = os.path.join(shell.SITE, OUT_DIR, "desc.js")
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(body)
+    """builds/desc-live.json.gz 与 builds/desc-form.json.gz（两份键严格互斥）。"""
     live_table = {k: table[k] for k in sorted(live_keys) if k in table}
     form_table = {k: v for k, v in sorted(table.items()) if k not in live_keys}
     live_ver, live_gz = write_gz(
@@ -2057,9 +2014,8 @@ def render_desc(table, live_keys):
         {"d": form_table},
     )
     print(
-        "builds/desc.js —— %.1f KB，%d 条说明（desc-live.json.gz %.1f KB/%d 条，desc-form.json.gz %.1f KB/%d 条）"
+        "builds/desc-*.json.gz —— %d 条说明（desc-live %.1f KB/%d 条，desc-form %.1f KB/%d 条）"
         % (
-            len(body.encode()) / 1024,
             len(table),
             live_gz / 1024,
             len(live_table),
@@ -2405,8 +2361,8 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
     只会让两边各自漂。合集那一页多出来的只有页顶那一层合集头部与左边那列目录，
     中间那块空槽版面逐字相同（new_blocks()）。
 
-    候选不写进 HTML：两千条选项写进来就是把词表抄了第二份，由 form.js 按
-    builds/vocab.js 建。这两页因此只有骨架，没有一个装备名。
+    候选不写进 HTML：两千条选项写进来就是把词表抄了第二份，由 `form.js` 按
+    `builds/vocab.json.gz` 建。这两页因此只有骨架，没有一个装备名。
     """
     up = 3 if sets else 2
     name = SET_FORM_NAME if sets else FORM_NAME
@@ -2482,7 +2438,7 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
     out = finish(
         o,
         [
-            back + "boot.js",
+            "../" * up + "assets/boot.js",
             (back + "tip.js", ' data-live="%s" data-form="%s"' % (live_ver, form_ver)),
             back + "source.js",
             "../" * up + "admin/dialect.js",

@@ -22,7 +22,7 @@ paths:
 
 全目录收拢为 **5 个薄 HTML 壳 + 分层 `.json.gz`（`Cache API` `starside-builds-v1`）+ 唯一 JS 卡片/详情渲染模块**：
 - 5 个 HTML 壳：`builds/index.html`、`builds/sets/index.html`、`builds/view/index.html`、`builds/new/index.html`、`builds/new/set/index.html`（均进入 `shell.pages()`；`builds/view/index.html` 作为模板壳由 `check_shell.py` 显式豁免搜索直链检查，单套/合集条目改由 `build-search.py` 读 `data/index/builds-catalog.json` 写出 `builds/view/index.html?id=<season>/<slug>`）。
-- 载荷与渲染模块：`builds/boot.js`（统一 `.json.gz` + `Cache API` 引导器，低版本/file:// 兜底 `.js`）、`builds/card.js` + `builds/card.css`（索引页、合集页与装备库共用卡片渲染）、`builds/render.js`（统一详情页 DOM 渲染、SVG sprite、DIM URL 拼装与 `toMarkdown()`，不写入 `source.js`）、`builds/likes.js`（独立点赞脚本）。`builds/view/index.html` 单 `<script defer>` 加载构建期由 `convert-build.py` 合并产出的 `builds/view.bundle.js`（含 `boot`/`tip`/`set`/`likes`/`render` 五个脚本）。
+- 载荷与渲染模块：`assets/boot.js`（全站统一 `.json.gz` + `Cache API` 引导器）、`builds/card.js` + `builds/card.css`（索引页、合集页与装备库共用卡片渲染）、`builds/render.js`（统一详情页 DOM 渲染、SVG sprite、DIM URL 拼装与 `toMarkdown()`，不写入 `source.js`）、`builds/likes.js`（独立点赞脚本）。`builds/view/index.html` 单 `<script defer>` 加载构建期由 `convert-build.py` 合并产出的 `builds/view.bundle.js`（含 `assets/boot.js` 与 `builds/{tip,set,likes,render}.js` 五个脚本）。
 - 赛季走目录：`references/builds/s29-凯旋纪念碑/` 里的配装编进 `builds/shards/s29.json.gz`，访问统一走 `builds/view/index.html?id=s29/<slug>`（旧静态链接 `/builds/s29/<slug>/index.html` 经 `site/404.html` 同步重定向并保留 `#set-N`）。`builds/view/index.html` 在 `<main>` 后紧邻 3 行同步内联脚本按赛季映射表挂接 `data-src`/`data-kind="build"`/`data-url`，保持 `shell.EDIT` 与 `admin/edit.js` 零改动。
 - 当前赛季只有 `shell.SEASON` 一处定义：只有这一季进 `builds/catalog.json.gz`（及中间态 `data/index/builds-catalog.json`）、索引页与全站搜索；旧赛季照常打进各自 `builds/shards/<season>.json.gz`，手里已有链接的人仍打得开。换季改那一个字符串。
 
@@ -347,22 +347,22 @@ hash，`#set-3` 直达对应成员。视图开关落在左栏的头上、不做�
 `form.js` 的 `fill()` 写，脚本本身因此不必认识行、槽位与词表。分节那一段解决同名
 不同效果：「玻璃拱顶」的 2 件与 4 件是两条效果，名字一样。
 
-说明另存文件，不进 `vocab.json.gz`，也不进页面。`convert-build.py` 从同一张 `desc_table()` 拆出两份键严格互斥的 `.json.gz`（并保留全量 `builds/desc.js` 兜底）：
+说明另存文件，不进 `vocab.json.gz`，也不进页面。`convert-build.py` 从同一张 `desc_table()` 拆出两份键严格互斥的 `.json.gz`：
 
 | 文件 | 内容 | 加载方 |
 |---|---|---|
 | `builds/desc-live.json.gz` | 全部已发布配装分片 `pool` 中实际用到的 `data-d` 键（~887 条、~119 KB gz） | `builds/view/index.html`（`data-live`）与填表页一阶按需拉取 |
 | `builds/desc-form.json.gz` | 仅填表候选独用的其余说明（~2827 条、~296 KB gz） | 填表页（`data-form`）在 `desc-live` 未命中时二阶按需拉取 |
 
-`tip.js` 通过 `builds/boot.js` 按需加载并缓存到 `starside-builds-v1` 桶，不进首屏、不提前预取。任何 `data-d` 键不在 `desc_table()` 中即中止构建；`npm test` 的 `Generated` 校验 `desc-live` 与 `desc-form` 零重叠、并集等于全量 `desc.js`，且 `desc-live` 覆盖全部赛季分片 `data-d` 键。
+`tip.js` 通过 `assets/boot.js`（`starsideBoot.loadGz`）按需加载并缓存到 `starside-builds-v1` 桶，不进首屏、不提前预取。任何 `data-d` 键不在 `desc_table()` 中即中止构建；`npm test` 的 `Generated` 校验 `desc-live` 与 `desc-form` 零重叠，且 `desc-live` 覆盖全部赛季分片 `data-d` 键。
 
-照 `assets/search.js` 那条约定：不进首屏、不提前预取，仅在首次悬停或键盘聚焦到格子时按需加载。
+照 `assets/search.json.gz` 那条约定：不进首屏、不提前预取，仅在首次悬停或键盘聚焦到格子时按需加载。
 说明还没到时面板照样立起来，名字照写，正文写「说明载入中…」，到了就地换成说明；
 取失败写「说明载入失败」，下一次悬停再取。页面还没载完指针就停在格子上时，那一下
 `pointerover` 发生在 `tip.js` 挂上监听之前，所以脚本挂好后按 `:hover` 现找一次指针底下
 那一格。关掉开关连预取都不做，状态记在 localStorage 的 `tipoff`，与点赞去重同一条约定。
 
-它与 `search.js` 同理是页面文本的第二份副本，但在另一个文件里、不进任何页面的 HTML，
+它与 `search.json.gz` 同理是页面文本的第二份副本，但在另一个文件里、不进任何页面的 HTML，
 各生成器的逐字保真闸门因此照旧成立。
 
 ### 截图
@@ -408,10 +408,10 @@ Chrome 里就没来），来不了就每截一次多攒一个浮层，各攥着�
 
 ### 填表页
 
-`builds/new/` 是给推荐人填的公开页：选完直接生成标准源稿，复制发过来即可挂站。页头右端提供统一「导入」按钮（`#open-import`）与原生 `<dialog id="imp-dlg">`，自动识别本站配装文本、`dim.gg` 分享短链及 `loadout=` 导出 URL/JSON（`vocab.js` 附带 `dim` 反查表补齐子职业/神器/技能插件 hash）；从 DIM 导入后传说武器 Perk 留空并提示手动补充。
+`builds/new/` 是给推荐人填的公开页：选完直接生成标准源稿，复制发过来即可挂站。页头右端提供统一「导入」按钮（`#open-import`）与原生 `<dialog id="imp-dlg">`，自动识别本站配装文本、`dim.gg` 分享短链及 `loadout=` 导出 URL/JSON（`vocab.json.gz` 附带 `dim` 反查表补齐子职业/神器/技能插件 hash）；从 DIM 导入后传说武器 Perk 留空并提示手动补充。
 `builds/new/set/` 是它的合集版。
 
-两页共用同一份手写的 `builds/new/form.js`（Node 可直接 `require` 其导出规则与 DIM 导入纯函数，浏览器保持单请求与 `file://` 可用），模式由 `#sheet` 上的 `data-set` 声明，与 `app.js` 从
+两页共用同一份手写的 `builds/new/form.js`（Node 可直接 `require` 其导出规则与 DIM 导入纯函数，浏览器经 `npm start` 单页加载），模式由 `#sheet` 上的 `data-set` 声明，与 `app.js` 从
 `.toolbar` 的 `data-*` 读配置同一条约定；中间那块空槽版面逐字相同（`new_blocks()`），
 合集那一页多出来的只有页顶那一层合集头部与左边那列目录。`pen` 是「一套配装」那一层的
 范围：合集页顶另有一层输入位，`resetAll()` 与 `val()` 不能把它们一起清掉；单套页
@@ -465,8 +465,8 @@ Chrome 里就没来），来不了就每截一次多攒一个浮层，各攥着�
 两遍。版面与候选范围写在 `slot_cell()` 的 `data-*` 上一处，`form.js` 现读，与 `app.js`
 从 `.toolbar` 的 `data-*` 读配置同一条约定。
 
-候选不写进 HTML：三千多条选项写进来就是把词表抄了第二份，由 `builds/vocab.js` 建。
-`vocab.js` 与生成器查的是同一份词表，填表页列得出来的名字，生成器一定查得到。
+候选不写进 HTML：三千多条选项写进来就是把词表抄了第二份，由 `builds/vocab.json.gz` 建。
+`vocab.json.gz` 与生成器查的是同一份词表，填表页列得出来的名字，生成器一定查得到。
 头一行是 `sep`：分节括注的切分符号，由 `vocab.KIND_TAIL` 一处定义随词表发过去，
 `form.js` 的 `bare()` 读它，不再自己写一份——两处各写一份时改一处就是七个神器格
 全部列不出候选，而页面照常渲染、三道闸门全绿。
@@ -620,7 +620,7 @@ Perk 那两格只列「武器 PERK」。一把枪的两列可选 Perk 就是这�
 格子上写 `data-col`，栏序即候选：传说枪是 `Perk 1` / `Perk 2` / 起源特性，异域枪是它
 自己那两栏，职业物品是两条之灵。收窄只有 `form.js` 的 `narrow()` 一处。
 
-传说枪的候选来自 `vocab.js` 的 `perks`（`{武器名: [[一栏的下标…], [二栏…], [起源栏…]]}`），
+传说枪的候选来自 `vocab.json.gz` 的 `perks`（`{武器名: [[一栏的下标…], [二栏…], [起源栏…]]}`），
 池走 `Facts.pool()`，主键取索引条目自带的那一枚、不按名字反查——「隐士（冲锋枪）」
 这类带消歧括注的名字查不回去。那一栏查不到候选的照旧列整页：列不全好过列不出来。
 
@@ -641,7 +641,7 @@ Perk 那两格只列「武器 PERK」。一把枪的两列可选 Perk 就是这�
 
 ### 三个槽位各装一把枪
 
-`vocab.js` 发一份 `buckets`（`{武器名: 'k'|'e'|'h'}`，按 `bucketTypeHash` 现取）。
+`vocab.json.gz` 发一份 `buckets`（`{武器名: 'k'|'e'|'h'}`，按 `bucketTypeHash` 现取）。
 异域占了哪个槽，传说那两格就只剩另外两个槽：异域选了能量枪，两把传说只剩动能与
 威能可填。换异域时同槽的那把传说当场清掉——它已经配不出来了。购物清单那四页按
 弹药分（主武器、特殊、威能）**不是**按槽位分：动能与能量两个槽都装得下主武器与

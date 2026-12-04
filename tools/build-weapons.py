@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """装备库（武器与异域护甲）：实体层 → weapons/ 下的三份载荷与页壳。
 
-    weapons/index.js   window.WPN       首屏要下：卡片墙、筛选、结果栏要的一切
-    weapons/pool.js    window.WPN_POOL  词条池、属性曲线、大师杰作与模组：详情与 perk:/stat: 查询要
-    weapons/text.js    window.WPN_TEXT  描述、说明、站内实测、作者评语：详情与 perktext: 查询要
+    weapons/index.json.gz   首屏要下：卡片墙、筛选、结果栏要的一切
+    weapons/pool.json.gz    词条池、属性曲线、大师杰作与模组：详情与 perk:/stat: 查询要
+    weapons/text.json.gz    描述、说明、站内实测、作者评语：详情与 perktext: 查询要
     weapons/index.html 外壳 + 查询栏 + 首屏骨架 + 类型小图标 sprite，内容由 weapons/app.js 画
 
 只读实体层（resolve.Facts），不写任何数据。插件在载荷里存 hash 不存下标：地址栏里的
@@ -1572,9 +1572,9 @@ def build(facts):
     }
     pack_vers = iconpacks.weapons_pack_versions(index, pool, shell.SITE)
     out = {
-        "weapons/index.js": js("WPN", index),
-        "weapons/pool.js": js("WPN_POOL", pool),
-        "weapons/text.js": js("WPN_TEXT", text),
+        "weapons/index.json.gz": gz_json(index),
+        "weapons/pool.json.gz": gz_json(pool),
+        "weapons/text.json.gz": gz_json(text),
         "weapons/index.html": page(stats, glyphs, ver, pack_vers),
     }
     return out, stats
@@ -1592,13 +1592,6 @@ class Table:
             self._at[key] = len(self.items)
             self.items.append(value)
         return self._at[key]
-
-
-def js(name, payload):
-    return "window.%s = %s;\n" % (
-        name,
-        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
-    )
 
 
 DESC = (
@@ -1704,21 +1697,19 @@ def skeleton():
     )
 
 
-def gz_json(js_body):
-    """从 `window.X = {...};\\n` 提取纯 JSON 并确定性 gzip 压缩（mtime=0）。"""
-    raw = js_body.split(" = ", 1)[1].rstrip().rstrip(";").encode("utf-8")
+def gz_json(payload):
+    """把载荷序列化为紧凑 JSON 并确定性 gzip 压缩（mtime=0）。"""
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     return gzip.compress(raw, compresslevel=9, mtime=0)
 
 
 def boot_script(ver, pack_vers):
-    """首屏异步并行载入 index.json.gz 与首包图标 .bin（校验通过后写入 Cache API，坏缓存自愈），
-    就绪后拉起 app.js；不支持 DecompressionStream 的旧浏览器无缝降级 index.js。"""
+    """首屏异步并行载入 index.json.gz 与首包图标 .bin（校验通过后写入 Cache API，坏缓存自愈），就绪后拉起 app.js。"""
     pv_json = json.dumps(pack_vers, ensure_ascii=False, separators=(",", ":"))
     return (
         "<script>(function(){"
         'var V="%s",C="starside-wpn-v1",PC="starside-packs-v1",PV=%s,'
-        'L=location.hostname==="localhost"||location.hostname==="127.0.0.1",'
-        'FILE=location.protocol==="file:";'
+        'L=location.hostname==="localhost"||location.hostname==="127.0.0.1";'
         "function ok(d){return !!(d&&d.ver===V&&d.v&&Array.isArray(d.v.qt)&&Array.isArray(d.w)&&Array.isArray(d.a)&&Array.isArray(d.t))}"
         "function fail(e){if(e)console.error(e);var r=document.getElementById(\"find\");if(r)r.innerHTML='<p class=\"empty\">武器数据载入失败，请刷新重试。</p>'}"
         "function parsePack(b){var u=new Uint8Array(b);if(u.byteLength<8||u[0]!==83||u[1]!==83||u[2]!==73||u[3]!==80)throw Error(\"pack magic\");"
@@ -1726,7 +1717,7 @@ def boot_script(ver, pack_vers):
         'var es=JSON.parse(new TextDecoder().decode(u.subarray(8,8+h))),off=8+h,m=Object.create(null);'
         "for(var i=0;i<es.length;i++){var n=es[i][1];if(off+n>u.byteLength)throw Error(\"pack body\");m[es[i][0]]=[off,n];off+=n}"
         "return {u8:u,map:m}}"
-        "var WP=FILE||typeof fetch!==\"function\"?null:{ver:PV,cache:PC,loaded:{},inflight:{},failed:{},parse:parsePack};"
+        "var WP=typeof fetch!==\"function\"?null:{ver:PV,cache:PC,loaded:{},inflight:{},failed:{},parse:parsePack};"
         "window.WPN_PACKS=WP;"
         "if(WP){WP.load=function(id,hi){"
         "if(WP.loaded[id])return Promise.resolve(WP.loaded[id]);"
@@ -1751,12 +1742,9 @@ def boot_script(ver, pack_vers):
         "var bootWait=!WP?Promise.resolve():Promise.all(bootIds.map(function(id){return WP.load(id,true).catch(function(){})}));"
         "function run(){var s=document.createElement(\"script\");s.src=\"app.js\";s.onerror=function(){fail(Error(\"app.js\"))};document.head.appendChild(s)}"
         "function launch(){Promise.race([bootWait,new Promise(function(r){setTimeout(r,220)})]).then(run)}"
-        "function fb(e){if(e)console.error(e);var s=document.createElement(\"script\");s.src=\"index.js?v=\"+V;"
-        "s.onload=function(){if(!ok(window.WPN)){window.WPN=null;fail(Error(\"index.js ver\"));return}launch()};"
-        "s.onerror=function(){fail(Error(\"index.js\"))};document.head.appendChild(s)}"
         "function dec(b){var h=new Uint8Array(b,0,2);if(h[0]!==31||h[1]!==139)return Promise.resolve(new TextDecoder().decode(b));"
         'return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text()}'
-        'if(typeof DecompressionStream!=="function"||typeof fetch!=="function"){fb();return}'
+        'if(typeof DecompressionStream!=="function"||typeof fetch!=="function"){fail(Error("DecompressionStream"));return}'
         'var u=new URL("index.json.gz?v="+V,location.href).href,hit=false;'
         'var useC=!L&&typeof caches!=="undefined";'
         "(useC?caches.open(C).then(function(c){return c.match(u).then(function(r){return r?r.arrayBuffer():null})}):Promise.resolve(null))"
@@ -1768,7 +1756,7 @@ def boot_script(ver, pack_vers):
         'return Promise.all(ks.filter(function(k){return k.url.indexOf("index.json.gz")!==-1&&k.url!==u}).map(function(k){return c.delete(k)}))})})'
         ".catch(function(){})}return d})})"
         ".catch(function(e){if(useC&&hit){caches.open(C).then(function(c){return c.delete(u)}).catch(function(){})}throw e})"
-        ".then(function(d){window.WPN=d;launch()},fb)})()</script>"
+        ".then(function(d){window.WPN=d;launch()},fail)})()</script>"
     ) % (ver, pv_json)
 
 
@@ -1849,17 +1837,9 @@ def main() -> int:
                 % (stats["weapons"], stats["cards"], stats["armor"]),
             )
             continue
-        with open(path, "w", encoding="utf-8") as f:
+        with open(path, "wb") as f:
             f.write(body)
-        raw = body.encode()
-        gz = gz_json(body)
-        gz_path = path[:-3] + ".json.gz"
-        with open(gz_path, "wb") as f:
-            f.write(gz)
-        print(
-            "%s —— %.0f KB，json.gz %.0f KB"
-            % (rel, len(raw) / 1024, len(gz) / 1024)
-        )
+        print("%s —— %.0f KB" % (rel, len(body) / 1024))
     print(
         "作者推荐落不到池里的词条名 %d 个（基线 %d）"
         % (len(stats["mark_miss"]), MARK_MISS_BASELINE)

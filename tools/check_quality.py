@@ -106,7 +106,7 @@ class Entrypoints(Isolated):
         self.replace(deploy, "ROOT", self.root)
         self.replace(deploy, "git", forbidden)
         self.replace(search.shell, "pages", forbidden)
-        self.replace(terms, "build", forbidden)
+        self.replace(terms, "build_gz", forbidden)
         self.replace(wpn, "build", forbidden)
         for module, cases in (
             (
@@ -125,10 +125,10 @@ class Entrypoints(Isolated):
             (terms, [("--help", 0), ("--dry-run", 2)]),
             (wpn, [("--help", 0), ("--dry-run", 2), ("extra", 2)]),
         ):
-            sentinel = self.file("output.js", "unchanged")
+            sentinel = self.file("output.json.gz", "unchanged")
             before = sentinel.stat().st_mtime_ns
-            if hasattr(module, "OUT"):
-                self.replace(module, "OUT", str(sentinel))
+            if hasattr(module, "OUT_GZ"):
+                self.replace(module, "OUT_GZ", str(sentinel))
             for args, code in cases:
                 with self.subTest(module=module.__name__, args=args):
                     self.replace(sys, "argv", [module.__name__, *args.split()])
@@ -929,12 +929,14 @@ class WeaponsExtras(unittest.TestCase):
 
     SITE = TOOLS.parent / "site"
 
-    def load(self, name, var):
-        text = (self.SITE / "weapons" / name).read_text(encoding="utf-8")
-        return json.loads(text[len("window.%s = " % var) :].rstrip().rstrip(";"))
+    def load(self, name):
+        gz_name = name.removesuffix(".js") + ".json.gz"
+        return json.loads(
+            gzip.decompress((self.SITE / "weapons" / gz_name).read_bytes()).decode("utf-8")
+        )
 
     def test_every_armor_set_is_there_with_both_effects(self):
-        got = self.load("index.js", "WPN")["t"]
+        got = self.load("index")["t"]
         self.assertEqual(len(got), 56, "护甲套装不是 56 套：%d" % len(got))
         for row in got:
             with self.subTest(set=row[1]):
@@ -949,18 +951,18 @@ class WeaponsExtras(unittest.TestCase):
                 for one in row[7]:
                     self.assertTrue(one[2], "%s 的效果没有图" % row[1])
                 self.assertTrue(row[3] or row[4], "%s 既没有来源也没有类型" % row[1])
-        text = self.load("text.js", "WPN_TEXT")
+        text = self.load("text")
         self.assertEqual(len(text["st"]), 56, "套装的详情正文条数对不上")
 
     def test_the_builds_that_used_it_land_on_real_cards(self):
-        text = self.load("text.js", "WPN_TEXT")
-        index = self.load("index.js", "WPN")
-        self.assertNotIn("bdc", text, "weapons/text.js 不应再内联配装卡片 HTML（bdc）")
-        self.assertTrue(text.get("bdv"), "weapons/text.js 缺少配装目录版本 bdv")
+        text = self.load("text")
+        index = self.load("index")
+        self.assertNotIn("bdc", text, "weapons/text.json.gz 不应再内联配装卡片 HTML（bdc）")
+        self.assertTrue(text.get("bdv"), "weapons/text.json.gz 缺少配装目录版本 bdv")
         cat_gz = self.SITE / "builds" / "catalog.json.gz"
         self.assertTrue(cat_gz.is_file(), "缺少 site/builds/catalog.json.gz")
         cat = json.loads(gzip.decompress(cat_gz.read_bytes()).decode("utf-8"))
-        self.assertEqual(cat.get("ver"), text["bdv"], "weapons/text.js 的 bdv 与 catalog.json.gz 版本不一致")
+        self.assertEqual(cat.get("ver"), text["bdv"], "weapons/text.json.gz 的 bdv 与 catalog.json.gz 版本不一致")
         builds = cat.get("builds") or []
         self.assertGreater(len(builds), 100, "配装目录只有 %d 套" % len(builds))
         live = (
@@ -979,7 +981,7 @@ class WeaponsExtras(unittest.TestCase):
         )
 
     def test_weapon_sources_clean_and_valid(self):
-        index = self.load("index.js", "WPN")
+        index = self.load("index")
         srcs = index["v"]["src"]
         self.assertNotIn(
             "随机特性：此物品无法从收藏品再次获取。", srcs, "来源中包含 manifest 占位符"
@@ -1094,16 +1096,11 @@ class BuildKeys(unittest.TestCase):
         sys.path.insert(0, str(TOOLS))
         import migrate
 
-        text = (self.SITE / "builds" / "vocab.js").read_text(encoding="utf-8")
-        slots = json.loads(
-            markup.must(
-                re.search(r"^slots: (\{.*\})[,;]?$", text, re.M),
-                "builds/vocab.js 里没有 slots",
-            ).group(1)
-        )
+        vocab = ArtifactPicker.load_vocab()
+        slots = vocab["slots"]
         keys = {
             slot: {
-                r[7] for r in ArtifactPicker.rows(text, owner) if len(r) > 7 and r[7]
+                r[7] for r in vocab["lists"][owner] if len(r) > 7 and r[7]
             }
             for slot, owner in slots.items()
         }
@@ -1136,17 +1133,9 @@ class FormCandidates(unittest.TestCase):
     SITE = TOOLS.parent / "site"
 
     def vocab(self):
-        text = (self.SITE / "builds" / "vocab.js").read_text(encoding="utf-8")
-        self.text = text
-
-        def field(key):
-            hit = markup.must(
-                re.search(r"^%s: (\{.*\})[,;]?$" % key, text, re.M),
-                "builds/vocab.js 里没有 %s：先跑一次 npm run build" % key,
-            )
-            return json.loads(hit.group(1))
-
-        return field("perks"), field("exoticCols"), ArtifactPicker.rows(text, "Perk")
+        data = ArtifactPicker.load_vocab()
+        self.data = data
+        return data["perks"], data["exoticCols"], data["lists"]["Perk"]
 
     def test_a_legendary_gun_lists_each_column_on_its_own_cell(self):
         perks, _, plist = self.vocab()
@@ -1188,7 +1177,7 @@ class FormCandidates(unittest.TestCase):
     def test_the_exotic_gun_cell_lists_each_gun_once(self):
         """异域武器那一栏只收真装备：组合行是同一把枪换一套固有，不是另一把异域。"""
         self.vocab()
-        guns = [r[0] for r in ArtifactPicker.rows(self.text, "异域武器")]
+        guns = [r[0] for r in self.data["lists"]["异域武器"]]
         self.assertEqual(len(guns), len(set(guns)), "异域武器那一栏有重名")
         for name in ("故我在", "英勇利刃"):
             same = [n for n in guns if n.startswith(name)]
@@ -1202,13 +1191,8 @@ class FormCandidates(unittest.TestCase):
         购物清单那四页按弹药分（主武器、特殊、威能），不是按槽位分——动能与能量两个
         槽都装得下主武器与特殊武器，按页面判会把半数选项判错。
         """
-        text = (self.SITE / "builds" / "vocab.js").read_text(encoding="utf-8")
-        got = json.loads(
-            markup.must(
-                re.search(r"^buckets: (\{.*\})[,;]?$", text, re.M),
-                "builds/vocab.js 里没有 buckets",
-            ).group(1)
-        )
+        data = ArtifactPicker.load_vocab()
+        got = data["buckets"]
         self.assertEqual(set(got.values()), {"k", "e", "h"}, "槽位不是那三个")
         self.assertEqual(
             (got.get("故我在"), got.get("英勇利刃")),
@@ -1216,7 +1200,7 @@ class FormCandidates(unittest.TestCase):
             "故我在占能量槽、英勇利刃占动能槽",
         )
         for key in ("异域武器", "传说武器"):
-            miss = [r[0] for r in ArtifactPicker.rows(text, key) if r[0] not in got]
+            miss = [r[0] for r in data["lists"][key] if r[0] not in got]
             self.assertEqual(miss[:5], [], "%s 里有 %d 把枪没有槽位" % (key, len(miss)))
 
     def test_the_armor_cell_lists_only_what_can_be_worn(self):
@@ -1226,15 +1210,10 @@ class FormCandidates(unittest.TestCase):
         的一件，摆在主格里会让人把「噬星者之灵」当成一件异域护甲填进去。
         """
         self.vocab()
-        armor = ArtifactPicker.rows(self.text, "异域护甲")
+        armor = self.data["lists"]["异域护甲"]
         kinds = {r[1] for r in armor}
         self.assertNotIn("永劫教派", kinds, "穿不上的学派模组又进了异域护甲那一栏")
-        spirits = json.loads(
-            markup.must(
-                re.search(r"^spirits: (\{.*\})[,;]?$", self.text, re.M),
-                "builds/vocab.js 里没有 spirits",
-            ).group(1)
-        )
+        spirits = self.data["spirits"]
         names = {n for cols in spirits.values() for one in cols for n in one}
         self.assertEqual(len(names), 36, "之灵不是 36 条：%d" % len(names))
         have = {r[0] for r in armor}
@@ -1252,36 +1231,29 @@ class ArtifactPicker(unittest.TestCase):
     七个神器格全部列不出候选，而页面照常渲染、三道闸门全绿；那时这条测试只能
     拿正则去 form.js 的源码里刮那个字面量。
 
-    现在符号随 vocab.js 发过去（vocab.KIND_TAIL 一处定义），这里读那个字段，
+    现在符号随 vocab.json.gz 发过去（vocab.KIND_TAIL 一处定义），这里读那个字段，
     断言七件神器各自收得到自己那 21 枚模组。
     """
 
     SITE = TOOLS.parent / "site"
-    VOCAB = SITE / "builds" / "vocab.js"
+    VOCAB = SITE / "builds" / "vocab.json.gz"
 
-    @staticmethod
-    def rows(text, key):
-        head = '"%s":[' % key
-        start = text.index(head) + len(head) - 1
-        return json.loads(text[start : text.index("\n", start)].rstrip(","))
+    @classmethod
+    def load_vocab(cls):
+        return json.loads(gzip.decompress(cls.VOCAB.read_bytes()).decode("utf-8"))
 
     def test_every_artifact_collects_its_own_mods(self):
-        vocab = self.VOCAB.read_text(encoding="utf-8")
-        sep = json.loads(
-            markup.must(
-                re.search(r'^sep: (".*?"),?$', vocab, re.M),
-                "builds/vocab.js 里没有 sep：契约没发出去",
-            ).group(1)
-        )
+        vocab = self.load_vocab()
+        sep = vocab["sep"]
         form = (self.SITE / "builds" / "new" / "form.js").read_text(encoding="utf-8")
         self.assertIn(
             "split(V.sep)",
             form,
-            "form.js 又自己写了一份切分符号，应该读 vocab.js 带过来的那个",
+            "form.js 又自己写了一份切分符号，应该读 vocab.json.gz 带过来的那个",
         )
-        mods = self.rows(vocab, "神器")
+        mods = vocab["lists"]["神器"]
         self.assertGreater(len(mods), 100, "神器模组词表是空的，先跑一次 npm run build")
-        for name, *_ in self.rows(vocab, "神器本体"):
+        for name, *_ in vocab["lists"]["神器本体"]:
             hit = [m for m in mods if m[1].split(sep)[0].strip() == name]
             self.assertTrue(
                 hit,
@@ -1314,7 +1286,7 @@ def as_record(md):
 class Generated(unittest.TestCase):
     """入库的生成物与它们的来源对得上。
 
-    `admin/terms.js` 与 `admin/pages.js` 是「Python 定义 → 浏览器只认数据」那条
+    `admin/terms.json.gz` 与 `admin/pages.js` 是「Python 定义 → 浏览器只认数据」那条
     管道的产物，而 `npm run build` 里 build-terms.py 排在三道闸门之前——闸门那一侧
     永远看到的是刚生成的那一份，查不出过期。这条放在 `npm test` 里才不是空转。
 
@@ -1327,9 +1299,9 @@ class Generated(unittest.TestCase):
 
     def test_terms_table_matches_its_sources(self):
         self.assertEqual(
-            build_terms.build(),
-            self.read("admin/terms.js"),
-            "admin/terms.js 过期了，跑 python3 tools/build-terms.py",
+            build_terms.build_gz()[0],
+            (TOOLS.parent / "site" / "admin" / "terms.json.gz").read_bytes(),
+            "admin/terms.json.gz 过期了，跑 python3 tools/build-terms.py",
         )
 
     def test_page_tree_matches_its_sources(self):
@@ -1365,8 +1337,12 @@ class Generated(unittest.TestCase):
             self.assertIn(slug, shard["builds"])
 
     def test_hover_descriptions_format_stats_exotics_and_omit_raw_weapon_stats(self):
-        text = self.read("builds/desc.js")
-        full = json.loads(text[len("window.starsideDesc = ") : -2])
+        site = TOOLS.parent / "site"
+        full = {}
+        for gz_name in ("desc-live.json.gz", "desc-form.json.gz"):
+            full.update(
+                json.loads(gzip.decompress((site / "builds" / gz_name).read_bytes()).decode("utf-8"))["d"]
+            )
         for v in full.values():
             self.assertNotIn("每分钟发射数 +", v)
             self.assertNotIn('<p class="v">碎片槽</p>', v)
@@ -1423,14 +1399,8 @@ class Generated(unittest.TestCase):
         )
 
     def test_each_build_page_carries_the_hover_text_of_its_own_cells(self):
-        """desc-live.json.gz 与 desc-form.json.gz 严格互斥，并集等于全量 desc.js，
-        且 desc-live 覆盖全部赛季分片 pool 中带悬停说明的 data-d 键。"""
+        """desc-live.json.gz 与 desc-form.json.gz 严格互斥，且 desc-live 覆盖全部赛季分片 pool 中带悬停说明的 data-d 键。"""
         site = TOOLS.parent / "site"
-        full_text = (site / "builds" / "desc.js").read_text(encoding="utf-8")
-        self.assertTrue(
-            full_text.startswith("window.starsideDesc = {") and full_text.endswith("};\n")
-        )
-        full = json.loads(full_text[len("window.starsideDesc = ") : -2])
         live_obj = json.loads(
             gzip.decompress((site / "builds" / "desc-live.json.gz").read_bytes()).decode("utf-8")
         )
@@ -1440,11 +1410,7 @@ class Generated(unittest.TestCase):
         live = live_obj["d"]
         form = form_obj["d"]
         self.assertEqual(set(live) & set(form), set(), "desc-live 与 desc-form 存在重复键")
-        self.assertEqual(set(live) | set(form), set(full), "desc-live ∪ desc-form 与 desc.js 不一致")
-        for k, v in live.items():
-            self.assertEqual(v, full[k])
-        for k, v in form.items():
-            self.assertEqual(v, full[k])
+        self.assertGreater(len(form), 1000)
 
         shard_files = sorted((site / "builds" / "shards").glob("*.json.gz"))
         self.assertGreaterEqual(len(shard_files), 1, "未找到赛季分片 .json.gz")
@@ -1472,25 +1438,16 @@ class Generated(unittest.TestCase):
         self.assertEqual(by["故我在"], "Ergo Sum")
         self.assertEqual(by["虹吸"], "")
         self.assertEqual(
-            pinyin.build(),
-            self.read("assets/pinyin.js"),
-            "assets/pinyin.js 过期了，跑 python3 tools/build-search.py",
+            pinyin.build_split()[0],
+            (TOOLS.parent / "site" / "assets" / "pinyin-dict.json.gz").read_bytes(),
+            "assets/pinyin-dict.json.gz 过期了，跑 python3 tools/build-search.py",
         )
-
-    def test_the_cloud_function_carries_the_same_dialect(self):
-        for src, dst in build_terms.COPIES:
-            with self.subTest(dst=Path(dst).name):
-                self.assertEqual(
-                    Path(dst).read_text(encoding="utf-8"),
-                    Path(src).read_text(encoding="utf-8"),
-                    "%s 与 %s 分家了，跑一次构建" % (dst, src),
-                )
 
     def test_xur_recs_matches_its_sources(self):
         self.assertEqual(
-            (TOOLS / "xur-recs.json").read_text(encoding="utf-8"),
+            (TOOLS.parent / "functions" / "api" / "xur-recs.json").read_text(encoding="utf-8"),
             build_terms.xur_recs(),
-            "tools/xur-recs.json 过期了，跑 python3 tools/build-terms.py",
+            "functions/api/xur-recs.json 过期了，跑 python3 tools/build-terms.py",
         )
 
     def test_weapons_card_css_link_has_balanced_braces_and_complete_keyframes(self):
@@ -2195,23 +2152,22 @@ class WeaponPage(unittest.TestCase):
         for rel, body in self.out.items():
             if rel.endswith("index.html"):
                 body = markup.delta_bmarks(body)
+                with self.subTest(rel=rel):
+                    disk = (TOOLS.parent / "site" / rel).read_text(encoding="utf-8")
+                    self.assertTrue(
+                        disk == body,
+                        "%s 与现跑生成器的产出对不上：跑 python3 tools/build-weapons.py"
+                        % rel,
+                    )
+                continue
             with self.subTest(rel=rel):
-                disk = (TOOLS.parent / "site" / rel).read_text(encoding="utf-8")
-                self.assertTrue(
-                    disk == body,
+                disk_gz = (TOOLS.parent / "site" / rel).read_bytes()
+                self.assertEqual(
+                    disk_gz,
+                    body,
                     "%s 与现跑生成器的产出对不上：跑 python3 tools/build-weapons.py"
                     % rel,
                 )
-            if rel.endswith(".js"):
-                gz_rel = rel[:-3] + ".json.gz"
-                with self.subTest(rel=gz_rel):
-                    disk_gz = (TOOLS.parent / "site" / gz_rel).read_bytes()
-                    self.assertEqual(
-                        disk_gz,
-                        weapons.gz_json(body),
-                        "%s 与现跑生成器的产出对不上：跑 python3 tools/build-weapons.py"
-                        % gz_rel,
-                    )
 
     def test_every_enhanced_perk_has_its_base_and_author_names_resolve(self):
         self.assertEqual(self.stats["orphans"], [])
@@ -2408,20 +2364,9 @@ class DeploySelection(unittest.TestCase):
         self.assertFalse(
             deploy.keep("site/rotation/eververse.json")
             or deploy.keep("site/rotation/xur.json")
+            or deploy.keep("site/rotation/stats.json")
+            or deploy.keep("site/rotation/likes.json")
         )
-        for skipped in (
-            "site/builds/desc.js",
-            "site/builds/vocab.js",
-            "site/builds/catalog.js",
-            "site/builds/shards/s29.js",
-            "site/weapons/text.js",
-            "site/weapons/pool.js",
-            "site/weapons/index.js",
-            "site/assets/search.js",
-            "site/admin/terms.js",
-            "site/assets/pinyin.js",
-        ):
-            self.assertFalse(deploy.keep(skipped), f"冗余兜底副本不应上传：{skipped}")
         self.assertFalse(
             deploy.keep("index.html") or deploy.keep("functions/api/index.js")
         )
@@ -2491,7 +2436,6 @@ class DeploySelection(unittest.TestCase):
             for rel in (
                 "assets/site.css",
                 "assets/app.js",
-                "assets/search.js",
                 "admin/shared.js",
                 "admin/admin.js",
                 "admin/dialect.js",
@@ -2771,7 +2715,7 @@ class Deployment(Isolated):
         self.assertEqual(self.refs(), [("update-ref", deploy.REF, self.TARGET)])
         self.assertEqual(
             republished,
-            [("sync_rotation", True), ("sync_xur", True)],
+            [("sync_rotation", True), ("sync_xur", True), ("stats", True), ("likes", True)],
         )
 
     def test_full_prune_continues_second_republish_if_first_fails(self):
@@ -2789,7 +2733,7 @@ class Deployment(Isolated):
         self.replace(sync, "api", fake_api)
         with self.assertRaises(RuntimeError):
             deploy.main()
-        self.assertEqual(republished, ["sync_rotation", "sync_xur"])
+        self.assertEqual(republished, ["sync_rotation", "sync_xur", "stats", "likes"])
         self.assertEqual(self.refs(), [])
 
     def test_full_prune_preview_identifies_unqueried_deletions(self):
@@ -3804,8 +3748,8 @@ class Generation(Isolated):
         self.replace(
             build.vocab, "SEARCHABLE", {page: False for page in build.vocab.sources()}
         )
-        for js_name in build.VIEW_BUNDLE_SRCS:
-            self.file("site/builds/" + js_name, "(function(){})()\n")
+        for rel in build.VIEW_BUNDLE_SRCS:
+            self.file("site/" + rel, "(function(){})()\n")
 
     def home(self, sets):
         links = [
@@ -3962,16 +3906,11 @@ class Generation(Isolated):
             "builds/new/index.html",
             "builds/new/set/index.html",
             "builds/catalog.json.gz",
-            "builds/catalog.js",
             "builds/shards/s29.json.gz",
-            "builds/shards/s29.js",
             "builds/shards/s28.json.gz",
-            "builds/shards/s28.js",
             "builds/vocab.json.gz",
-            "builds/vocab.js",
             "builds/desc-live.json.gz",
             "builds/desc-form.json.gz",
-            "builds/desc.js",
         ):
             self.assertTrue((self.site / path).is_file(), path)
         s29 = json.loads(
@@ -4335,11 +4274,11 @@ class IncrementalBuild(Isolated):
             "tools/type-icons.json",
             "tools/pinyin.py",
             "tools/pinyin.json",
-            "tools/pinyin-match.js",
-            "tools/sync-shop-common.js",
-            "tools/sync-eververse.js",
-            "tools/sync-xur.js",
-            "tools/xur-recs.json",
+            "site/assets/pinyin-match.js",
+            "functions/api/shop-common.js",
+            "functions/api/eververse.js",
+            "functions/api/xur.js",
+            "functions/api/xur-recs.json",
             "tools/convert-artifact-mods.py",
             "tools/convert-armor-sets.py",
             "tools/convert-doc.py",
@@ -4358,18 +4297,17 @@ class IncrementalBuild(Isolated):
             "design.md",
             "site/index.html",
             "site/assets/app.js",
+            "site/assets/boot.js",
             "site/assets/engine.js",
             "site/assets/rota.js",
             "site/assets/packs/index.json.gz",
             "site/admin/dialect.js",
             "site/eververse/index.html",
-            "site/builds/boot.js",
             "site/builds/tip.js",
             "site/builds/set.js",
             "site/builds/likes.js",
             "site/builds/render.js",
             "site/builds/source.js",
-            "site/builds/vocab.js",
             "site/builds/vocab.json.gz",
             "site/builds/catalog.json.gz",
             "site/weapons/index.json.gz",
@@ -4464,7 +4402,7 @@ class IncrementalBuild(Isolated):
         for rel, expected_tool in (
             ("site/weapons/perk-fx.json", "build-weapons.py"),
             ("site/builds/tip.js", "convert-build.py"),
-            ("tools/sync-shop-common.js", "build-terms.py"),
+            ("site/admin/dialect.js", "build-terms.py"),
         ):
             self.file(rel, "// edited %s\n" % rel)
             self.assertEqual(orch.main(), 0)
@@ -4475,7 +4413,7 @@ class IncrementalBuild(Isolated):
     def test_incremental_dependency_lists_track_bundles_and_copies(self):
         orch = load("quality_build_deps", "build.py")
         self.assertIn("site/builds/tip.js", orch.builds_bundle_rels())
-        self.assertIn("tools/sync-shop-common.js", orch.terms_copy_rels())
+        self.assertIn("site/admin/dialect.js", orch.terms_copy_rels())
 
     def test_test_cache_skips_only_unchanged_and_never_caches_failures(self):
         stamp = {"WeaponPage": "sig-a", "DimExport": "sig-b"}
@@ -4742,7 +4680,6 @@ def _corpus_digests(root: Path) -> dict[str, str]:
     )
     site_css = sorted((root / "site").rglob("*.css"))
     build_pages = glob_files(root / "site" / "builds", "*/*/index.html")
-    build_descs = glob_files(root / "site" / "builds", "*/*/desc.js")
     edit_jsons = glob_files(root / "site", "*/edit.json") + glob_files(
         root / "site", "*/*/edit.json"
     )
@@ -4783,7 +4720,6 @@ def _corpus_digests(root: Path) -> dict[str, str]:
         + builds_json
         + site_css
         + build_pages
-        + build_descs
         + files(
             "tools/build-terms.py",
             "tools/build-home.py",
@@ -4798,7 +4734,7 @@ def _corpus_digests(root: Path) -> dict[str, str]:
             "tools/perks.json",
             "tools/pinyin.py",
             "tools/pinyin.json",
-            "tools/pinyin-match.js",
+            "site/assets/pinyin-match.js",
             "tools/shell.py",
             "tools/markup.py",
             "tools/resolve.py",
@@ -4807,11 +4743,12 @@ def _corpus_digests(root: Path) -> dict[str, str]:
             "site/index.html",
             "site/assets/notice-data.js",
             "site/assets/rota.js",
-            "site/assets/pinyin.js",
-            "site/admin/terms.js",
+            "site/assets/pinyin-dict.json.gz",
+            "site/admin/terms.json.gz",
             "site/admin/pages.js",
-            "site/builds/vocab.js",
-            "site/builds/desc.js",
+            "site/builds/vocab.json.gz",
+            "site/builds/desc-live.json.gz",
+            "site/builds/desc-form.json.gz",
             "site/builds/new/index.html",
             "site/weapons/index.html",
             "site/elements/prismatic/index.html",
@@ -4858,7 +4795,7 @@ def _corpus_digests(root: Path) -> dict[str, str]:
             "tools/migrate.py",
             "tools/resolve.py",
             "tools/facts.py",
-            "site/builds/vocab.js",
+            "site/builds/vocab.json.gz",
         ),
         "MarkerIndex": self_file + docs_md + keys_md + files("tools/markup.py"),
         "BuildSourceShape": self_file

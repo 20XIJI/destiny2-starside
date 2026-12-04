@@ -20,7 +20,7 @@ paths:
 | 正式域名 | `starside.work` → `CNAME starside.work.tcbaccess.tencentcloudbase.com.` |
 | 接入层 | CloudBase **HTTP 网关**（`server: tcbgw`），非独立 CDN 节点 |
 | 环境与套餐 | `dea-mods-d1g0j2rile2323f73` · `ap-shanghai` · **CloudBase 个人版**（无权自定义 CDN 规则） |
-| 路由绑定 | `/` → 静态托管 `destiny2-starside`（COS 桶 `ff38-static-dea-mods-d1g0j2rile2323f73-1351976047`）<br>`/api` → 云函数 `api`（`lam-i2hsm5gr`，`Nodejs20.19`，512 MB，60s 超时） |
+| 路由绑定 | `/` → 静态托管 `destiny2-starside`（COS 桶 `ff38-static-dea-mods-d1g0j2rile2323f73-1351976047`）<br>`/api` → 云函数 `api`（`lam-i2hsm5gr`，`Nodejs20.19`，256 MB，60s 超时） |
 | 测试域名 | `https://dea-mods-d1g0j2rile2323f73-1351976047.tcloudbaseapp.com`（固定 `cache-control: no-store, max-age=0`） |
 
 ## 平台实测硬约束（`tcbgw`）
@@ -32,21 +32,21 @@ paths:
 ## 工程应对策略
 
 - **大体积纯数据载荷走预压缩 `.json.gz` + 客户端 `DecompressionStream('gzip')`**：
-  - 生成器以 `gzip.compress(raw, compresslevel=9, mtime=0)` 输出确定性 `.json.gz`（保留 `.js` 作本地 `file://` 与离线单测兜底）。
+  - 生成器以 `gzip.compress(raw, compresslevel=9, mtime=0)` 输出确定性 `.json.gz`（本地预览统一走 `npm start`）。
   - 客户端解压前必须检查魔数前两字节 `0x1f 0x8b`，避免未来切换支持自动压缩的 CDN 后发生双解压报错。
   - 全站通用索引与记录包统一经 `site/assets/boot.js`（`window.starsideBoot`）加载并持久缓存至 `starside-data-v1`（已登记于 `site/sw.js` `KEEP_CACHES`），覆盖 `assets/search.json.gz`、`admin/terms.json.gz`、`assets/pinyin-dict.json.gz` 以及 20 份 `assets/rec/*.json.gz`；内置部署偏斜保护（仅按响应内 `data.v` 写键并清理旧 `?v=*`）。
   - 20 个 `convert-doc.py::NEW` 记录块页采用 `RecPack` 策略：页面仅下发薄 HTML 壳（保留 HTTP 200 路由、`<title>`/`og:*`/`<h1>`/页脚与 `<= 1.5 KB` 内联 `<style>`），数据走对应 `assets/rec/<slug>.json.gz`，并在 `<head>` 阻塞样式表前以内联 Cache-API-first 预拉脚本把 `.json.gz` 与样式表、`engine.js` 并行（命中 `starside-data-v1` 不重发），由 `site/assets/engine.js` 先过滤后按视口窗口增量水合。
   - 装备库 `weapons/{index,pool,text}.json.gz` 将首次进入+详情数据量从 `3.18 MB` 压至 `660 KB`（`starside-wpn-v1`）。
-  - 配装子系统 `builds/{catalog,vocab,desc-live,desc-form}.json.gz` 与 `builds/shards/<season>.json.gz` 统一经 `builds/boot.js` 解压并持久缓存至 `starside-builds-v1`（`builds/view/index.html` 单 `<script defer>` 加载构建期合并的 `builds/view.bundle.js`，并在 `<head>` 阻塞样式表前对当前赛季分片做 Cache-API-first 并行预拉）；旧外链 `/builds/s29/<slug>/index.html` 走 `site/404.html` 零残桩重定向至 `builds/view/index.html?id=s29/<slug>`。
+  - 配装子系统 `builds/{catalog,vocab,desc-live,desc-form}.json.gz` 与 `builds/shards/<season>.json.gz` 统一经 `assets/boot.js`（`starsideBoot.loadGz`）解压并持久缓存至 `starside-builds-v1`（`builds/view/index.html` 单 `<script defer>` 加载构建期合并的 `builds/view.bundle.js`，并在 `<head>` 阻塞样式表前对当前赛季分片做 Cache-API-first 并行预拉）；旧外链 `/builds/s29/<slug>/index.html` 走 `site/404.html` 零残桩重定向至 `builds/view/index.html?id=s29/<slug>`。
 - **按构建版本号 `ver` 写入浏览器 `Cache API`**：
   - 缓存键绑定 `?v=<ver>`，发版变版本号时自动清理同名前缀旧缓存；`localhost` / `127.0.0.1` 跳过持久缓存以保证本地开发实时性。
   - 禁止在 `<head>` 为 `Cache API` 托管的 `.json.gz` 添加 `<link rel="preload" as="fetch">`（`tcbgw` `max-age=300` 下会在 >5 分钟热访时绕过 `Cache API` 强下整包）。
 - **按需懒加载非首屏大索引与劝返脚本**：
   - `assets/pinyin-dict.json.gz` + `assets/pinyin-match.js` 全站仅在搜索框聚焦/输入或 URL 带 `q=` 时动态载入，不阻塞首屏。
   - `shell.NOTICE` 仅在 `*.tcloudbase(app)?.com` 域名按 `[rel=icon]` 基址动态 `import` `assets/test-notice.js`，正式域名零额外请求。
-- **`tools/deploy.py::SKIP` 停传冗余 `.js` 兜底副本**：
-  - 除 `site/rotation/{eververse,xur}.json` 外，`SKIP` 排除 `site/builds/{desc,vocab,catalog,shards/s29}.js`、`site/weapons/{text,pool,index}.js`、`site/assets/search.js`、`site/admin/terms.js`、`site/assets/pinyin.js` 共 10 份大体积 `.js` 兜底副本（本地保留供 `npm test` 与 `file://`，不上传 COS）。
+- **`tools/deploy.py::SKIP` 停传云端发布的静态快照**：
+  - `SKIP` 排除 `site/rotation/{eververse,xur,stats,likes}.json`（`--all --prune` 后置重发布补齐）。
 - **全站无重复二进制图标包（`SSIP` `.bin`）+ 严格白名单 Service Worker（`site/sw.js`）**：
   - `tools/iconpacks.py` + `tools/build-icon-packs.py` 将全站引用图标（含 `site/assets/rec/*.json.gz` `icons[]`）按「1 图标 → 1 包、零重复」无损拼接至 `site/assets/packs/*.bin`（共 25 包、约 8.80 MB，含 `builds-core.bin` 与填表独用 `builds-picker.bin`）与紧凑清单 `index.json.gz`（71.4 KB），语义名货币图标（`dust/coin/glimmer/silver.webp`）排除出包。
   - 装备库 `weapons/index.html` 在 `boot_script` 内按当前范围与 `index.json.gz` 并行拉取首包（如 `wpn-boot.bin` 339 KB），`weapons/app.js` 按需懒建 `Blob URL` 并在 `load` 后静默预热其余分片，与 `sw.js` 共用 `starside-packs-v1` `Cache API` 桶。
-  - `site/sw.js` 通过 `shell.SW` 在全站注册（`file://` 与默认 `localhost` 跳过，`?sw=1` 本地强制启用、`?nosw=1` 一键注销）：只拦截打包清单内图标、内容哈希 `.webp` 与 `.woff2` 字体；HTML/JS/CSS/JSON、`/api` 与 `rotation/*` 全部透传。已缓存的 `.bin` 包直接 0 网络切片返回；包未命中时按 `index.json.gz` 的 `p` 密度白名单（单页命中该包 ≥ 20 张或有效字节占比 ≥ 35%）决定是否冷拉整包，稀疏命中降级单图直出并落 `starside-ico-v1`，避免攻略页/首页因 1–3 张散落图标拖下跨区大包。
+  - `site/sw.js` 通过 `shell.SW` 在全站注册（默认 `localhost` 跳过，`?sw=1` 本地强制启用、`?nosw=1` 一键注销）：只拦截打包清单内图标、内容哈希 `.webp` 与 `.woff2` 字体；HTML/JS/CSS/JSON、`/api` 与 `rotation/*` 全部透传。已缓存的 `.bin` 包直接 0 网络切片返回；包未命中时按 `index.json.gz` 的 `p` 密度白名单（单页命中该包 ≥ 20 张或有效字节占比 ≥ 35%）决定是否冷拉整包，稀疏命中降级单图直出并落 `starside-ico-v1`，避免攻略页/首页因 1–3 张散落图标拖下跨区大包。

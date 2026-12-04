@@ -145,12 +145,9 @@ window.starsidePyVer = "1b12dcd8";
   if (typeof document !== 'undefined' && window.starsideBoot && typeof window.starsideBoot.load === 'function') {
     var here = (document.currentScript && document.currentScript.src) || location.href;
     var dictUrl = new URL('pinyin-dict.json.gz', here).href;
-    var fbUrl = new URL('pinyin.js', here).href;
     window.starsidePyReady = window.starsideBoot.load(
       dictUrl,
-      window.starsidePyVer || '',
-      fbUrl,
-      'starsidePy'
+      window.starsidePyVer || ''
     ).then(function (pack) {
       if (window.starsidePy) return window.starsidePy;
       var py = window.starsidePyInit(pack);

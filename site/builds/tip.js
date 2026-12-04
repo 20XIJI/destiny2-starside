@@ -7,7 +7,6 @@
   var HAS_FORM = 'form' in me.dataset;
   var LIVE_URL = BASE + 'desc-live.json.gz' + (LIVE_VER ? '?v=' + LIVE_VER : '');
   var FORM_URL = BASE + 'desc-form.json.gz' + (FORM_VER ? '?v=' + FORM_VER : '');
-  var FALLBACK_JS = BASE + 'desc.js';
   var box = null, off = 0, now = null, px = -1, py = -1;
   var liveReady = false, liveLoading = false, liveFailed = false;
   var formReady = false, formLoading = false, formFailed = false;
@@ -21,20 +20,20 @@
     if (!d || typeof d !== 'object') return false;
     var dst = window.starsideDesc || (window.starsideDesc = {});
     Object.keys(d).forEach(function (k) { dst[k] = d[k]; });
-    return !(res && res.d);
+    return true;
   }
 
   function loadForm() {
     if (!HAS_FORM || formReady || formLoading) return;
     if (!window.starsideBoot) {
       formFailed = true;
-      console.error('悬停详情：缺少 builds/boot.js');
+      console.error('悬停详情：缺少 assets/boot.js');
       if (now) show(now);
       return;
     }
     formLoading = true;
     formFailed = false;
-    window.starsideBoot.loadGz(FORM_URL, FALLBACK_JS, 'starsideDesc').then(function (res) {
+    window.starsideBoot.loadGz(FORM_URL).then(function (res) {
       mergeDesc(res);
       formReady = true;
       formLoading = false;
@@ -58,17 +57,16 @@
     if (liveLoading) return;
     if (!window.starsideBoot) {
       liveFailed = true;
-      console.error('悬停详情：缺少 builds/boot.js');
+      console.error('悬停详情：缺少 assets/boot.js');
       if (now) show(now);
       return;
     }
     liveLoading = true;
     liveFailed = false;
-    window.starsideBoot.loadGz(LIVE_URL, FALLBACK_JS, 'starsideDesc').then(function (res) {
-      var fullFallback = mergeDesc(res);
+    window.starsideBoot.loadGz(LIVE_URL).then(function (res) {
+      mergeDesc(res);
       liveReady = true;
       liveLoading = false;
-      if (fullFallback) formReady = true;
       if (now) show(now);
     }).catch(function (err) {
       liveLoading = false;
