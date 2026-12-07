@@ -90,8 +90,8 @@
   };
 
   var WD_BUCKETS = [
-    { id: 'debuffs', name: '易伤', tag: '易伤', desc: '打在目标身上，同类取最高值生效' },
-    { id: 'empowering', name: '全局增伤', tag: '全局增伤', desc: '加在角色身上，同类取最高值生效' },
+    { id: 'debuffs', name: '减益', tag: '减益', desc: '打在目标身上，同类取最高值生效' },
+    { id: 'empowering', name: '增益', tag: '增益', desc: '加在角色身上，同类取最高值生效' },
     { id: 'surges', name: '武器激涌', tag: '激涌', desc: '护甲激涌 1–4 层，同元素取最高层数' },
     { id: 'indep', name: '独立乘区', tag: '', desc: '属性、套装、武器特性与异域专属，全员相乘叠加' },
     { id: 'activity', name: '活动修正', tag: '活动', desc: '活动激涌与超载互斥，其余活动赐福独立相乘' }
@@ -624,18 +624,29 @@
     return null;
   }
 
-  function renderLedger(data, res) {
+  function buildLedgerModel(data, res) {
     var rows = (res && res.rows) || [];
-    if (!rows.length) return '';
     var st = curState();
     var rowMap = getRowMap(res);
-    var itemsHtml = rows.map(function (r) {
+    var claimedGrant = Object.create(null);
+    var items = [];
+    var effCount = 0;
+    var mutedCount = 0;
+
+    rows.forEach(function (r) {
+      if (r.autoGranted && !r.active) {
+        var origins = findGrantSources(data, st, r.id);
+        if (origins.length) return;
+      }
       var src = findSource(data, r.id);
       var gSup = src ? grantSupersededInfo(data, st, src, rowMap, res) : null;
       var isSup = Boolean(r.superseded || (gSup && gSup.superseded));
-      var muted = Boolean(isSup || r.blocked || r.missing || r.disabledInSuper);
+      var dupTag = '';
       var valStr = '';
+      var bucketId = 'independent';
+
       if (curMode === 'dr') {
+        bucketId = 'dr';
         if (r.superseded) valStr = '被覆盖';
         else if (r.blocked) valStr = '冲突';
         else if (r.disabledInSuper) valStr = '超能失效';
@@ -645,36 +656,107 @@
         else if (r.id === 'health-stat') valStr = '护盾 ' + fmtNum(typeof E.shieldHP === 'function' ? E.shieldHP(st[r.id] || 0) : 130);
         else valStr = '生效';
       } else {
-        if (r.superseded) valStr = fmtPct(r.val, true);
-        else if (r.val) valStr = fmtPct(r.val, true);
-        else if (src && src.weakenGrant) valStr = '触发 ' + src.weakenGrant + '% 虚弱';
-        else if (src && src.radiant) valStr = '触发焕光';
-        else if (src && src.blessing) valStr = '触发赐福';
-        else if (src && src.surgeGrant) valStr = '触发激涌';
-        else valStr = '生效';
+        bucketId = src ? wdBucketOf(src) : 'independent';
+        if (src && !src.group && !r.val) {
+          var grantKey = null;
+          var grantVal = 0;
+          var grantLabel = '';
+          if (src.weakenGrant) { grantKey = 'weaken:' + src.weakenGrant; grantVal = src.weakenGrant / 100; grantLabel = '虚弱'; }
+          else if (src.radiant) { grantKey = 'radiant'; grantVal = 0.20; grantLabel = '焕光'; }
+          else if (src.blessing) { grantKey = 'blessing'; grantVal = 0.35; grantLabel = '赐福'; }
+          else if (src.surgeGrant) {
+            var tier = grantTierOf(src, st);
+            var sVals = [0.10, 0.17, 0.22, 0.25];
+            grantKey = 'surge:' + tier;
+            grantVal = sVals[Math.max(0, tier - 1)] || 0.10;
+            grantLabel = tier + '层激涌';
+          }
+          if (grantKey) {
+            if (!isSup && claimedGrant[grantKey]) {
+              isSup = true;
+              dupTag = '同源不叠加';
+            } else if (!isSup) {
+              claimedGrant[grantKey] = r.name;
+            }
+            valStr = fmtPct(grantVal, true);
+            if (!dupTag && !isSup) dupTag = grantLabel;
+          }
+        }
+        if (!valStr) {
+          if (r.superseded) valStr = fmtPct(r.val, true);
+          else if (r.val) valStr = fmtPct(r.val, true);
+          else valStr = '生效';
+        }
       }
-      var tagHtml = '';
-      if (isSup) tagHtml = '<span class="calc-lrow-tag">被覆盖</span>';
-      else if (r.autoGranted && !r.active) {
-        var origins = findGrantSources(data, st, r.id);
-        var tip = origins.length ? ('由 ' + origins.join('、') + ' 自动计入') : '自动计入';
-        tagHtml = '<span class="calc-lrow-tag" title="' + esc(tip) + '">自动计入</span>';
-      }
-      var rmHtml = r.active
-        ? '<button type="button" class="calc-ico-btn calc-lrow-rm" data-remove-id="' + esc(r.id) + '" aria-label="移除 ' + esc(r.name) + '">' + ICO_CLOSE + '</button>'
+
+      var muted = Boolean(isSup || r.blocked || r.missing || r.disabledInSuper);
+      if (muted) mutedCount++;
+      else effCount++;
+
+      items.push({
+        row: r,
+        src: src,
+        bucketId: bucketId,
+        valStr: valStr,
+        tag: isSup ? (dupTag || '被覆盖') : dupTag,
+        muted: muted,
+        tone: toneOf(src)
+      });
+    });
+
+    if (curMode === 'dr') {
+      return {
+        groups: items.length ? [{ id: 'dr', name: '减伤与护盾', multStr: '', items: items }] : [],
+        effCount: effCount,
+        mutedCount: mutedCount
+      };
+    }
+
+    var targetId = st.__target || (data.targets && data.targets[0] ? data.targets[0].id : '');
+    var multMap = computeWDBuckets(res, targetId);
+    var groups = [];
+    WD_BUCKETS.forEach(function (b) {
+      var list = items.filter(function (it) { return it.bucketId === b.id; });
+      if (!list.length) return;
+      var m = multMap[b.id] || 1;
+      groups.push({
+        id: b.id,
+        name: b.name,
+        multStr: '×' + m.toFixed(2),
+        items: list
+      });
+    });
+    return { groups: groups, effCount: effCount, mutedCount: mutedCount };
+  }
+
+  function renderLedger(data, res) {
+    var model = buildLedgerModel(data, res);
+    if (!model.groups.length) return '';
+    var countText = '生效 ' + model.effCount + ' 项' + (model.mutedCount ? (' · ' + model.mutedCount + ' 未计入') : '');
+    var bodyHtml = model.groups.map(function (g) {
+      var headHtml = curMode === 'wd'
+        ? '<div class="calc-lgrp-head"><span>' + esc(g.name) + '</span><span class="calc-lgrp-mult">' + esc(g.multStr) + '</span></div>'
         : '';
-      return '<div class="calc-lrow' + (muted ? ' is-muted' : '') + '" data-tone="' + esc(toneOf(src)) + '">' +
-        (src ? iconHtml(src, 'calc-lrow-ico') : '') +
-        '<button type="button" class="calc-lrow-go" data-jump-id="' + esc(r.id) + '" title="' + esc(r.name) + '">' + esc(r.name) + '</button>' +
-        tagHtml +
-        '<span class="calc-lrow-val">' + esc(valStr) + '</span>' +
-        rmHtml +
-      '</div>';
+      var rowsHtml = g.items.map(function (it) {
+        var r = it.row;
+        var tagHtml = it.tag ? '<span class="calc-lrow-tag">' + esc(it.tag) + '</span>' : '';
+        var rmHtml = r.active
+          ? '<button type="button" class="calc-ico-btn calc-lrow-rm" data-remove-id="' + esc(r.id) + '" aria-label="移除 ' + esc(r.name) + '">' + ICO_CLOSE + '</button>'
+          : '';
+        return '<div class="calc-lrow' + (it.muted ? ' is-muted' : '') + '" data-tone="' + esc(it.tone) + '">' +
+          (it.src ? iconHtml(it.src, 'calc-lrow-ico') : '') +
+          '<button type="button" class="calc-lrow-go" data-jump-id="' + esc(r.id) + '" title="' + esc(r.name) + '">' + esc(r.name) + '</button>' +
+          tagHtml +
+          '<span class="calc-lrow-val">' + esc(it.valStr) + '</span>' +
+          rmHtml +
+        '</div>';
+      }).join('');
+      return '<div class="calc-lgrp">' + headHtml + rowsHtml + '</div>';
     }).join('');
 
     return '<div class="calc-ledger">' +
-      '<div class="calc-sec-head"><span>生效乘区</span><span>' + rows.length + ' 项</span></div>' +
-      '<div class="calc-ledger-list">' + itemsHtml + '</div>' +
+      '<div class="calc-sec-head"><span>生效乘区</span><span>' + esc(countText) + '</span></div>' +
+      '<div class="calc-ledger-list">' + bodyHtml + '</div>' +
     '</div>';
   }
 
@@ -693,7 +775,7 @@
           (activeN > 0 ? '已启用 <b>' + activeN + '</b> 项' : '未启用来源') +
         '</span>' +
         '<div class="calc-side-acts">' +
-          '<button type="button" class="calc-act calc-copy" data-side-act="copy">复制链接</button>' +
+          '<button type="button" class="calc-act calc-copy" data-side-act="shot">生成结果图</button>' +
           '<button type="button" class="calc-act calc-reset" data-side-act="reset">重置</button>' +
         '</div>' +
       '</div>';
@@ -1728,20 +1810,332 @@
     renderAll();
   }
 
-  function copyShareLink(btn) {
-    syncUrl();
-    var url = location.href;
-    function flash() {
-      if (!btn) return;
-      btn.textContent = '已复制';
-      clearTimeout(ui.copiedTimer);
-      ui.copiedTimer = setTimeout(function () { btn.textContent = '复制链接'; }, 1500);
-    }
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-      navigator.clipboard.writeText(url).then(flash, flash);
-    } else {
-      flash();
-    }
+  function loadIconImage(src) {
+    return new Promise(function (resolve) {
+      if (!src || !src.icon) { resolve(null); return; }
+      var imgs = appEl ? appEl.querySelectorAll('img') : [];
+      for (var i = 0; i < imgs.length; i++) {
+        var el = imgs[i];
+        var psrc = el.getAttribute('data-pack-src') || el.getAttribute('src') || '';
+        if (psrc.indexOf(src.icon) >= 0 && el.complete && el.naturalWidth > 0) {
+          resolve(el);
+          return;
+        }
+      }
+      var img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { resolve(null); };
+      img.src = '../' + src.icon;
+    });
+  }
+
+  function exportResultCard(btn) {
+    var data = curData();
+    var st = curState();
+    if (!data || !st) return;
+    if (btn) btn.textContent = '生成中…';
+    var res = curMode === 'dr' ? E.computeDR(data, st) : E.computeWD(data, st);
+    var model = buildLedgerModel(data, res);
+
+    var allItems = [];
+    model.groups.forEach(function (g) {
+      g.items.forEach(function (it) { allItems.push(it); });
+    });
+
+    void Promise.all(allItems.map(function (it) { return loadIconImage(it.src); })).then(function (loadedImgs) {
+      var imgMap = new Map();
+      allItems.forEach(function (it, idx) { imgMap.set(it, loadedImgs[idx]); });
+
+      var W = 760;
+      var PAD = 28;
+      var DPR = 2;
+      var INNER = W - PAD * 2;
+      var TONE_HEX = {
+        void: '#b185ff', solar: '#f59e0b', arc: '#38bdf8', stasis: '#60a5fa',
+        strand: '#4ade80', prismatic: '#f472b6', exotic: '#facc15', legend: '#c084fc',
+        artifact: '#2dd4bf', set: '#34d399', enemy: '#f87171', neutral: '#e6e2d8'
+      };
+
+      function rrect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+      }
+
+      function truncText(ctx, text, maxW) {
+        var s = String(text || '');
+        if (ctx.measureText(s).width <= maxW) return s;
+        while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
+        return s + '…';
+      }
+
+      var heroH = curMode === 'wd' ? 172 : 124;
+      var groupsH = 0;
+      model.groups.forEach(function (g) {
+        var cols = g.items.length > 1 ? 2 : 1;
+        var rowsN = Math.ceil(g.items.length / cols);
+        groupsH += 34 + rowsN * 54 + 10 + 12;
+      });
+      var H = 56 + heroH + 20 + groupsH + 34;
+
+      var canvas = document.createElement('canvas');
+      canvas.width = W * DPR;
+      canvas.height = H * DPR;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.scale(DPR, DPR);
+
+      // Deep space background
+      var bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+      bgGrad.addColorStop(0, '#0c1019');
+      bgGrad.addColorStop(1, '#090c12');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(245, 242, 234, 0.12)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+
+      // Top subtle highlight
+      var topGrad = ctx.createLinearGradient(0, 0, W, 0);
+      topGrad.addColorStop(0, 'rgba(245, 242, 234, 0.04)');
+      topGrad.addColorStop(0.5, 'rgba(245, 242, 234, 0.22)');
+      topGrad.addColorStop(1, 'rgba(245, 242, 234, 0.04)');
+      ctx.fillStyle = topGrad;
+      ctx.fillRect(1, 1, W - 2, 2);
+
+      // Header
+      ctx.fillStyle = '#e6e2d8';
+      ctx.font = '600 12px "Chakra Petch", sans-serif';
+      ctx.fillText('◆  STARSIDE', PAD, 34);
+      ctx.fillStyle = '#7c8596';
+      ctx.font = '400 12px "Noto Sans SC", sans-serif';
+      ctx.fillText('增伤与减伤计算器', PAD + 92, 34);
+
+      var modeTxt = (curMode === 'wd' ? '武器增伤 & 易伤' : '伤害抗性 & 有效生命') +
+        ' · 生效 ' + model.effCount + ' 项' + (model.mutedCount ? (' / ' + model.mutedCount + ' 未计入') : '');
+      ctx.fillStyle = '#9ca3af';
+      ctx.font = '500 12px "Noto Sans SC", sans-serif';
+      ctx.fillText(modeTxt, W - PAD - ctx.measureText(modeTxt).width, 34);
+
+      // Hero card
+      var heroY = 52;
+      rrect(ctx, PAD, heroY, INNER, heroH, 10);
+      ctx.fillStyle = '#121723';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(245, 242, 234, 0.1)';
+      ctx.stroke();
+
+      if (curMode === 'wd') {
+        var targetId = st.__target || (data.targets && data.targets[0] ? data.targets[0].id : '');
+        var tObj = (data.targets || []).find(function (t) { return t.id === targetId; }) || { short: '首领' };
+        var tRes = (res.perTarget && res.perTarget[targetId]) || { increase: 0 };
+
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(PAD + 20, heroY + 20, 6, 6);
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = '500 13px "Noto Sans SC", sans-serif';
+        ctx.fillText(tObj.short + (st.__enhanced ? ' · 强化 Perk' : ''), PAD + 32, heroY + 27);
+
+        ctx.fillStyle = '#f5f2ea';
+        ctx.font = '700 46px "Chakra Petch", sans-serif';
+        var mainPct = fmtPct(tRes.increase, true);
+        ctx.fillText(mainPct, PAD + 20, heroY + 82);
+        var mainW = ctx.measureText(mainPct).width;
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = '600 20px "Chakra Petch", sans-serif';
+        ctx.fillText('×' + (1 + (tRes.increase || 0)).toFixed(2), PAD + 32 + mainW, heroY + 78);
+
+        // Right-side 2x2 bucket formula grid
+        var multMap = computeWDBuckets(res, targetId);
+        var bList = WD_BUCKETS.slice(0, 4);
+        var bx0 = PAD + INNER - 284;
+        var by0 = heroY + 14;
+        bList.forEach(function (b, i) {
+          var col = i % 2;
+          var row = Math.floor(i / 2);
+          var x = bx0 + col * 136;
+          var y = by0 + row * 44;
+          var mv = multMap[b.id] || 1;
+          rrect(ctx, x, y, 128, 36, 6);
+          ctx.fillStyle = mv > 1.0001 ? 'rgba(245, 242, 234, 0.05)' : 'rgba(255, 255, 255, 0.015)';
+          ctx.fill();
+          ctx.strokeStyle = mv > 1.0001 ? 'rgba(245, 242, 234, 0.12)' : 'rgba(255, 255, 255, 0.05)';
+          ctx.stroke();
+          ctx.fillStyle = mv > 1.0001 ? '#cbd5e1' : '#64748b';
+          ctx.font = '500 11px "Noto Sans SC", sans-serif';
+          ctx.fillText(b.name, x + 10, y + 22);
+          var mStr = '×' + mv.toFixed(2);
+          ctx.fillStyle = mv > 1.0001 ? '#f5f2ea' : '#64748b';
+          ctx.font = '600 13px "Chakra Petch", sans-serif';
+          ctx.fillText(mStr, x + 118 - ctx.measureText(mStr).width, y + 22);
+        });
+
+        // Bottom 5-target strip
+        var stripY = heroY + 112;
+        ctx.strokeStyle = 'rgba(245, 242, 234, 0.08)';
+        ctx.beginPath();
+        ctx.moveTo(PAD, stripY);
+        ctx.lineTo(PAD + INNER, stripY);
+        ctx.stroke();
+
+        var keyTargets = (data.targets || []).filter(function (t) {
+          return t.id !== 'vehicle' && t.id !== 'shield';
+        }).slice(0, 5);
+        var tw = INNER / Math.max(1, keyTargets.length);
+        keyTargets.forEach(function (t, i) {
+          var tx = PAD + i * tw;
+          if (i > 0) {
+            ctx.beginPath();
+            ctx.moveTo(tx, stripY);
+            ctx.lineTo(tx, heroY + heroH);
+            ctx.stroke();
+          }
+          var tr = (res.perTarget && res.perTarget[t.id]) || { increase: 0 };
+          ctx.fillStyle = t.id === targetId ? '#facc15' : '#9ca3af';
+          ctx.font = '500 11px "Noto Sans SC", sans-serif';
+          ctx.fillText(t.short, tx + 14, stripY + 22);
+          ctx.fillStyle = '#f5f2ea';
+          ctx.font = '600 15px "Chakra Petch", sans-serif';
+          ctx.fillText(fmtPct(tr.increase, true), tx + 14, stripY + 44);
+        });
+      } else {
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = '500 13px "Noto Sans SC", sans-serif';
+        ctx.fillText('综合伤害抗性 & 有效生命（EHP）', PAD + 20, heroY + 27);
+        ctx.fillStyle = '#f5f2ea';
+        ctx.font = '700 46px "Chakra Petch", sans-serif';
+        var drPct = fmtPct(res.totalDR || 0, false);
+        ctx.fillText(drPct, PAD + 20, heroY + 82);
+        var ehpTxt = 'EHP ' + fmtNum(Math.round(res.ehp || 0));
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = '600 22px "Chakra Petch", sans-serif';
+        ctx.fillText(ehpTxt, PAD + INNER - 20 - ctx.measureText(ehpTxt).width, heroY + 76);
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = '400 12px "Noto Sans SC", sans-serif';
+        ctx.fillText('生命 ' + fmtNum(res.healthHP || 70) + '  ·  护盾 ' + fmtNum(res.shieldHP || 130) + '  ·  覆盖护盾 ' + fmtNum(res.overshieldHP || 0), PAD + 20, heroY + 108);
+      }
+
+      // Grouped multiplier cards with icons
+      var y = heroY + heroH + 18;
+      model.groups.forEach(function (g) {
+        var cols = g.items.length > 1 ? 2 : 1;
+        var rowsN = Math.ceil(g.items.length / cols);
+        var boxH = 34 + rowsN * 54 + 10;
+
+        rrect(ctx, PAD, y, INNER, boxH, 8);
+        ctx.fillStyle = '#111622';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(245, 242, 234, 0.09)';
+        ctx.stroke();
+
+        // Group header
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '600 12px "Noto Sans SC", sans-serif';
+        ctx.fillText(g.name, PAD + 14, y + 22);
+        if (g.multStr) {
+          ctx.fillStyle = '#f5f2ea';
+          ctx.font = '600 13px "Chakra Petch", sans-serif';
+          ctx.fillText(g.multStr, PAD + INNER - 14 - ctx.measureText(g.multStr).width, y + 22);
+        }
+        ctx.strokeStyle = 'rgba(245, 242, 234, 0.07)';
+        ctx.beginPath();
+        ctx.moveTo(PAD, y + 32);
+        ctx.lineTo(PAD + INNER, y + 32);
+        ctx.stroke();
+
+        var cellW = (INNER - 24 - (cols - 1) * 10) / cols;
+        g.items.forEach(function (it, idx) {
+          var c = idx % cols;
+          var r = Math.floor(idx / cols);
+          var cx = PAD + 12 + c * (cellW + 10);
+          var cy = y + 40 + r * 54;
+          var toneCol = it.muted ? '#64748b' : (TONE_HEX[it.tone] || '#e6e2d8');
+
+          rrect(ctx, cx, cy, cellW, 46, 6);
+          ctx.fillStyle = it.muted ? 'rgba(255, 255, 255, 0.015)' : 'rgba(255, 255, 255, 0.035)';
+          ctx.fill();
+          ctx.strokeStyle = it.muted ? 'rgba(255, 255, 255, 0.04)' : 'rgba(245, 242, 234, 0.08)';
+          ctx.stroke();
+
+          // Tone accent strip
+          ctx.fillStyle = toneCol;
+          ctx.fillRect(cx, cy + 8, 3, 30);
+
+          // Icon (32x32)
+          var ix = cx + 11;
+          var iy = cy + 7;
+          var img = imgMap.get(it);
+          ctx.save();
+          rrect(ctx, ix, iy, 32, 32, 5);
+          ctx.clip();
+          if (img) {
+            if (it.muted) ctx.globalAlpha = 0.45;
+            ctx.drawImage(img, ix, iy, 32, 32);
+            ctx.globalAlpha = 1;
+          } else {
+            ctx.fillStyle = '#1b2233';
+            ctx.fillRect(ix, iy, 32, 32);
+          }
+          ctx.restore();
+          rrect(ctx, ix, iy, 32, 32, 5);
+          ctx.strokeStyle = 'rgba(245, 242, 234, 0.14)';
+          ctx.stroke();
+
+          // Right value
+          ctx.fillStyle = toneCol;
+          ctx.font = '600 14px "Chakra Petch", sans-serif';
+          var vw = ctx.measureText(it.valStr).width;
+          var vx = cx + cellW - 12 - vw;
+          ctx.fillText(it.valStr, vx, cy + 28);
+          if (it.muted) {
+            ctx.strokeStyle = '#64748b';
+            ctx.beginPath();
+            ctx.moveTo(vx, cy + 23);
+            ctx.lineTo(vx + vw, cy + 23);
+            ctx.stroke();
+          }
+
+          // Title + subline
+          var textX = ix + 42;
+          var maxTextW = Math.max(40, vx - textX - 10);
+          var subTxt = it.tag || (it.src && it.src.note) || '';
+          ctx.fillStyle = it.muted ? '#64748b' : '#f5f2ea';
+          ctx.font = '600 13px "Noto Sans SC", sans-serif';
+          ctx.fillText(truncText(ctx, it.row.name, maxTextW), textX, subTxt ? (cy + 20) : (cy + 28));
+
+          if (subTxt) {
+            ctx.fillStyle = it.muted ? '#64748b' : '#94a3b8';
+            ctx.font = '400 11px "Noto Sans SC", sans-serif';
+            ctx.fillText(truncText(ctx, subTxt, maxTextW), textX, cy + 36);
+          }
+        });
+
+        y += boxH + 12;
+      });
+
+      // Footer
+      ctx.fillStyle = '#64748b';
+      ctx.font = '400 11px "Chakra Petch", sans-serif';
+      ctx.fillText('starside.work/calc', PAD, H - 14);
+
+      var a = document.createElement('a');
+      a.href = canvas.toDataURL('image/png');
+      a.download = 'starside-calc-' + curMode + '.png';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+
+      if (btn) {
+        btn.textContent = '已生成';
+        clearTimeout(ui.copiedTimer);
+        ui.copiedTimer = setTimeout(function () { btn.textContent = '生成结果图'; }, 1500);
+      }
+    });
   }
 
   function switchMode(mode) {
@@ -1868,7 +2262,7 @@
       var sideAct = t.closest('[data-side-act]');
       if (sideAct) {
         var act = sideAct.getAttribute('data-side-act');
-        if (act === 'copy') copyShareLink(sideAct);
+        if (act === 'shot') exportResultCard(sideAct);
         else if (act === 'reset') resetCurrentMode();
         return;
       }
