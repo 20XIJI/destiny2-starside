@@ -6,76 +6,58 @@
   --recess: color-mix(in oklab, var(--ink) 56%, var(--surf-1));
 }
 
-.page-head { padding: 38px 22px 16px; }
+.page-head { padding: 36px 22px 18px; }
 .page-head h1 { padding-bottom: 0; border-bottom: 0; }
 
-.page-note {
-  margin: 10px 0 0;
-  color: var(--bone-dim);
-  font: 400 13px/1.6 var(--font-cn);
-  letter-spacing: .03em;
-}
-
-.page-note b {
-  margin-right: 5px;
-  color: var(--bone);
-  font: 600 16px/1 var(--font-disp);
-  letter-spacing: .04em;
-}
-
-.page-note i {
-  display: inline-block;
-  width: 4px;
-  height: 4px;
-  margin: 0 14px;
-  vertical-align: 2px;
-  background: var(--bone-ghost);
-  transform: rotate(45deg);
-}
-
 .calc-mode {
-  display: flex;
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 3px;
   margin-top: 16px;
-  border-bottom: 1px solid var(--hair-lit);
+  padding: 3px;
+  background: var(--surf-1);
+  border: 1px solid var(--hair-lit);
+  border-radius: var(--r-md);
+  box-shadow: var(--sh-block);
 }
 
 .calc-mode .toggle {
-  height: auto;
-  padding: 8px 14px 10px;
-  margin-bottom: -1px;
-  gap: 7px;
+  height: 36px;
+  padding: 0 18px;
+  gap: 8px;
   color: var(--bone-dim);
-  font: 600 14px/1.4 var(--font-cn);
-  letter-spacing: .06em;
-  background: none;
+  font: 600 14px/1 var(--font-cn);
+  letter-spacing: .04em;
+  background: transparent;
   border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
+  border-radius: var(--r-sm);
   box-shadow: none;
-  transition: color .15s var(--ease), border-color .15s var(--ease);
+  transition: color .15s var(--ease), background-color .15s var(--ease);
 }
 
 .calc-mode .toggle::before { content: none; }
-.calc-mode .toggle:hover { color: var(--bone); background: none; box-shadow: none; }
+.calc-mode .toggle:hover { color: var(--bone); background: var(--surf-2); box-shadow: none; }
 .calc-mode .toggle:active { transform: none; box-shadow: none; }
 
 .calc-mode .toggle[aria-pressed="true"] {
-  color: var(--bone);
-  background: none;
-  border-color: transparent transparent var(--bone);
+  color: var(--ink);
+  background: var(--bone);
   box-shadow: none;
 }
 
 .calc-mode-cnt {
-  padding: 1px 6px;
+  padding: 2px 6px;
   color: var(--bone);
-  font: 600 12px/1.2 var(--font-disp);
+  font: 600 12px/1 var(--font-disp);
+  font-variant-numeric: tabular-nums;
   background: var(--surf-2);
-  border: 1px solid var(--hair-lit);
   border-radius: var(--r-sm);
+}
+
+.calc-mode .toggle[aria-pressed="true"] .calc-mode-cnt {
+  color: var(--bone);
+  background: var(--ink);
 }
 
 /* Top banners (error / build import) */

@@ -137,26 +137,50 @@ def _check_href(loc: str, href: str, errs: list[str]) -> None:
         errs.append("%s href 含空锚点：%s" % (loc, href))
 
 
-def _primary_head(s: dict[str, Any], facts: resolve.Facts) -> tuple[str, str, dict[str, Any]] | None:
+def _resolve_rec(h: str, facts: resolve.Facts) -> tuple[str, str, dict[str, Any]] | None:
+    for tname in ("inventory-items", "sandbox-perks", "stats", "traits"):
+        tbl = facts.tables[tname]
+        rec = tbl.get(h)
+        if rec is None:
+            continue
+        same_as = rec.get("sameAs")
+        if same_as is not None:
+            h = str(same_as)
+            rec = tbl.get(h)
+        return (tname, h, rec) if rec is not None else None
+    return None
+
+
+def _resolve_full_info(s: dict[str, Any], facts: resolve.Facts) -> str | None:
     set_hash = s.get("setHash")
     if set_hash is not None:
-        sh = str(set_hash)
-        rec = facts.sets.get(sh)
-        return ("equipable-item-sets", sh, rec) if rec is not None else None
+        rec = facts.sets.get(str(set_hash))
+        if rec is not None:
+            rg = resolve.text(rec, "realgame_details")
+            if rg and rg.strip():
+                return rg.strip()
     hashes = s.get("hashes")
-    if isinstance(hashes, list) and hashes:
-        h = str(hashes[0])
-        for tname in ("inventory-items", "sandbox-perks", "stats", "traits"):
-            tbl = facts.tables[tname]
-            rec = tbl.get(h)
-            if rec is None:
+    if isinstance(hashes, list):
+        for h in hashes:
+            resolved = _resolve_rec(str(h), facts)
+            if resolved is None:
                 continue
-            same_as = rec.get("sameAs")
-            if same_as is not None:
-                h = str(same_as)
-                rec = tbl.get(h)
-            return (tname, h, rec) if rec is not None else None
+            rg = resolve.text(resolved[2], "realgame_details")
+            if rg and rg.strip():
+                return rg.strip()
     return None
+
+
+def _render_info_html(raw_text: str) -> str:
+    parts: list[str] = []
+    for chunk in re.split(r"\\\\|\r?\n", raw_text):
+        ln = chunk.strip()
+        if not ln:
+            continue
+        is_bul = bool(re.match(r"^[·•]\s*", ln))
+        rendered = markup.inline(ln, rich=True)
+        parts.append('<p class="bul">%s</p>' % rendered if is_bul else "<p>%s</p>" % rendered)
+    return "".join(parts)
 
 
 def _validate_mode(
@@ -264,24 +288,217 @@ def _validate_mode(
             else:
                 _check_href(loc, href, errs)
 
-        head = _primary_head(s, facts)
-        if head is not None:
-            tname, hkey, rec = head
-            calc_map = ((rec.get("i18n") or {}).get("zh-CN") or {}).get("calc")
-            desc = calc_map.get("%s:%s" % (mode, sid)) if isinstance(calc_map, dict) else None
-            if not isinstance(desc, str) or not desc.strip():
-                errs.append("%s: 主键 %s/%s 缺少 i18n.zh-CN.calc['%s:%s']" % (loc, tname, hkey, mode, sid))
+        raw_info: str | None = _resolve_full_info(s, facts)
+        if raw_info is None:
+            if isinstance(s.get("info"), str) and str(s.get("info")).strip():
+                raw_info = str(s.get("info")).strip()
             else:
-                s["info"] = desc.strip()
-        elif not isinstance(s.get("info"), str) or not str(s.get("info")).strip():
-            errs.append("%s: 无主键条目缺少内联 info" % loc)
+                errs.append("%s: 缺少 realgame_details 且无内联 info" % loc)
 
-        for field in ("name", "note", "info", "detail"):
+        if raw_info is not None:
+            _check_g1("%s:info" % loc, raw_info, errs)
+            s["info"] = _render_info_html(raw_info)
+
+        for field in ("name", "note", "detail"):
             _check_g1("%s:%s" % (loc, field), s.get(field), errs)
 
     serialized = json.dumps(raw, ensure_ascii=False)
     if "bungie.net" in serialized:
         errs.append("%s: 载荷中残留 bungie.net 外链" % mode)
+
+
+_ELEM_ORDER = {
+    "void": 0,
+    "solar": 1,
+    "arc": 2,
+    "stasis": 3,
+    "strand": 4,
+    "prismatic": 5,
+    "prism": 5,
+    "neutral": 6,
+}
+_CLS_ORDER = {"titan": 0, "hunter": 1, "warlock": 2}
+_PCI_RANKS = (
+    (".supers", 0),
+    (".class_abilities", 1),
+    (".melee", 2),
+    (".grenades", 3),
+    (".aspects", 4),
+    (".totems", 4),
+    (".fragments", 5),
+)
+
+
+def _peak_value(mode: str, s: dict[str, Any]) -> float:
+    f = s.get("formula") or {}
+    ft = f.get("type")
+    val = 0.0
+
+    def _max_num(obj: Any) -> float:
+        if isinstance(obj, (int, float)):
+            return float(obj)
+        if isinstance(obj, list):
+            nums = [_max_num(x) for x in obj]
+            return max(nums) if nums else 0.0
+        if isinstance(obj, dict):
+            nums = [_max_num(v) for v in obj.values()]
+            return max(nums) if nums else 0.0
+        return 0.0
+
+    if ft in ("const", "requiresFlag"):
+        val = float(f.get("val") or 0.0)
+    elif ft in ("table", "modeTable"):
+        val = _max_num(f.get("vals"))
+    elif ft == "linear":
+        base = float(f.get("base") or 0.0)
+        slope = float(f.get("slope") or 0.0)
+        mx = float(f.get("max") or (s.get("stacks") or {}).get("max") or 1)
+        val = max(base, base + slope * mx)
+    elif ft == "inverseLinear":
+        val = float(f.get("maxVal") or 0.0) * float(f.get("slope") or 0.0)
+    elif ft == "targetMap":
+        val = max(_max_num(f.get("map")), float(f.get("default") or 0.0))
+    elif ft == "modeTargetMap":
+        val = max(
+            (max(_max_num(m.get("map")), float(m.get("default") or 0.0)) for m in (f.get("modes") or ()) if isinstance(m, dict)),
+            default=0.0,
+        )
+    elif ft == "modeStackTable":
+        val = _max_num(f.get("modes"))
+    elif ft == "modeStackLinear":
+        mx = float((s.get("stacks") or {}).get("max") or 1)
+        vals = [
+            float(cfg.get("cap") or (float(cfg.get("base") or 0.0) + float(cfg.get("slope") or 0.0) * mx))
+            for cfg in (f.get("modes") or ())
+            if isinstance(cfg, dict)
+        ]
+        val = max(vals) if vals else 0.0
+    elif ft == "lerp":
+        vals = [
+            max(float(m.get("minY") or 0.0), float(m.get("maxY") or 0.0))
+            for m in (f.get("modes") or ())
+            if isinstance(m, dict)
+        ]
+        val = max(vals) if vals else max(float(f.get("minY") or 0.0), float(f.get("maxY") or 0.0))
+    elif ft == "stepThreshold":
+        step_vals = [float(pair[1]) for pair in (f.get("steps") or ()) if isinstance(pair, list) and len(pair) >= 2]
+        val = max(step_vals + [float(f.get("default") or 0.0)])
+    elif ft == "superSwitch":
+        val = max(float(f.get("normal") or 0.0), float(f.get("inSuper") or 0.0))
+    elif ft == "expDecay":
+        val = float(f.get("base") or 0.5)
+    elif ft == "weaken":
+        val = 0.35
+    elif ft == "radiant":
+        val = 0.20
+    elif ft == "surge":
+        val = 0.25
+    elif ft == "weaponsStat":
+        val = 0.15
+    elif ft == "primaryHoning":
+        val = 0.30
+    elif ft == "expandingAbyss":
+        val = 0.35
+    elif ft == "torch":
+        val = 0.10
+    elif ft == "wrecker":
+        val = 0.40
+    elif ft == "dmt":
+        val = 0.20
+    elif ft == "nlb":
+        val = 1.00
+    elif ft == "outbreak":
+        val = 3.50
+    elif ft in ("modPoly", "resistPoly", "spark", "frostArmor", "facetProtection", "techeun", "yearningEcho"):
+        val = 0.40
+
+    if mode == "wd" and val == 0.0:
+        wg = s.get("weakenGrant")
+        if isinstance(wg, (int, float)) and wg > 0:
+            val = float(wg) / 100.0
+        elif s.get("blessing"):
+            val = 0.25
+        elif s.get("radiant"):
+            val = 0.20
+        elif s.get("surgeGrant"):
+            sg = s.get("surgeGrant")
+            val = 0.25 if sg == 4 else 0.22 if sg == 3 else 0.17 if sg == 2 else 0.10
+    if s.get("penalty"):
+        val = -abs(val)
+    return val
+
+
+def _ability_rank(mode: str, s: dict[str, Any], facts: resolve.Facts) -> int:
+    for h in s.get("hashes") or ():
+        rec = facts.items.get(str(h))
+        if not rec:
+            continue
+        pci = str((rec.get("plug") or {}).get("plugCategoryIdentifier") or "")
+        if not pci:
+            continue
+        if ".transcendence" in pci:
+            return 0
+        for suffix, rank in _PCI_RANKS:
+            if pci.endswith(suffix) or (suffix + ".") in pci:
+                return rank + (1 if mode == "dr" else 0)
+    sid = str(s.get("id") or "")
+    if mode == "wd":
+        if sid in ("banner-shield", "weapons-of-light"):
+            return 0
+        return 9
+    if sid.startswith(("barricade-", "rift-")):
+        return 2
+    return 0
+
+
+def _cls_rank(s: dict[str, Any]) -> int:
+    classes = s.get("classes") or []
+    if isinstance(classes, list) and len(classes) == 1:
+        return _CLS_ORDER.get(str(classes[0]), 3)
+    return 3
+
+
+def _sort_sources(mode: str, raw: dict[str, Any], facts: resolve.Facts) -> None:
+    sources = raw.get("sources")
+    if not isinstance(sources, list) or not sources:
+        return
+
+    def key_fn(pair: tuple[int, dict[str, Any]]) -> tuple[Any, ...]:
+        idx, s = pair
+        name = str(s.get("name") or "")
+        peak = _peak_value(mode, s)
+        cls_r = _cls_rank(s)
+        if mode == "wd":
+            sub = str(s.get("sub") or "")
+            debuff_r = 0 if s.get("cat") == "debuffs" else 1
+            if sub == "通用效果":
+                return (0, idx)
+            if sub == "技能与分支职业":
+                elem_r = _ELEM_ORDER.get(str(s.get("tone") or ""), 9)
+                ab_r = _ability_rank(mode, s, facts)
+                return (1, debuff_r, elem_r, ab_r, -peak, cls_r, name)
+            if sub == "异域护甲":
+                return (2, cls_r, debuff_r, -peak, name)
+            return (3, debuff_r, -peak, name)
+        cat = str(s.get("cat") or "")
+        if cat == "general":
+            return (0, idx)
+        if cat == "subclass":
+            elem_r = _ELEM_ORDER.get(str(s.get("element") or s.get("tone") or ""), 9)
+            ab_r = _ability_rank(mode, s, facts)
+            return (1, elem_r, ab_r, -peak, cls_r, name)
+        if cat == "supers":
+            elem_r = _ELEM_ORDER.get(str(s.get("element") or s.get("tone") or ""), 9)
+            return (2, elem_r, -peak, cls_r, name)
+        if cat == "exotics":
+            return (3, cls_r, -peak, name)
+        if cat == "mods":
+            elem_r = _ELEM_ORDER.get(str(s.get("element") or s.get("tone") or ""), 9)
+            return (4, elem_r, -peak, name)
+        return (5, -peak, name)
+
+    for rank, (_, s) in enumerate(sorted(enumerate(sources), key=key_fn)):
+        s["ord"] = rank
 
 
 def pack_payload(raw: dict[str, Any]) -> tuple[str, bytes]:
@@ -323,16 +540,11 @@ def render_html(
         '伤害抗性 &amp; 有效生命<span class="calc-mode-cnt" hidden></span></button>'
         "</div>"
     )
-    note = (
-        "<b>%d</b>武器增伤与易伤<i></i><b>%d</b>伤害抗性与有效生命<i></i>s29 凯旋纪念碑"
-        % (wd_count, dr_count)
-    )
     page_head = (
         '<header class="page-head" data-sky-end=".calc-mode">\n'
         "<h1>增伤与减伤计算器</h1>\n"
-        '<p class="page-note">%s</p>\n'
         "%s\n"
-        "</header>\n" % (note, mode_bar)
+        "</header>\n" % mode_bar
     )
 
     shards_attr = html.escape(json.dumps({"s29": s29_ver}, separators=(",", ":")), quote=True)
@@ -408,6 +620,9 @@ def build(
     if errs:
         head = "calc 规则校验失败（共 %d 项）：\n  " % len(errs)
         markup.die(head + "\n  ".join(errs[:30]))
+
+    _sort_sources("dr", dr_raw, facts)
+    _sort_sources("wd", wd_raw, facts)
 
     dr_ver, dr_gz = pack_payload(dr_raw)
     wd_ver, wd_gz = pack_payload(wd_raw)

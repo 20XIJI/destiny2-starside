@@ -33,7 +33,7 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 
 - **静态路由**：`serve.json` 禁用 `cleanUrls`，站内链接写全 `xxx/index.html`；新增资料页须同步在首页 `site/index.html` 加 `.entry` 卡片及 `tools/build-home.py` 的 `PREVIEW` 登记。
 - **样式层**：先引 `assets/site.css`（全部语义配色、版心 `--wrap`/`--min`、外壳叠色与 UI 强调色 `--accent` 只在此定义），再引页面 `style.css`。
-- **数据层读写**：换 manifest 跑 `python3 tools/facts.py --distill`；改完 `data/*.json` 站内字段跑 `python3 tools/facts.py --link`；`sameAs` 只跳一层且正文只在行首记录上；`minted.json` 自发主键从 `2^32`（`4294967296`）起；修改 `data/*.json` 某主键的 `realgame_details` 时，若该行首记录下挂有 `i18n["zh-CN"]["calc"]`（`/calc` 增伤/易伤/减伤生效条件与效果简述），须顺带同步更新对应的 `wd:<id>` / `dr:<id>` 简述。
+- **数据层读写**：换 manifest 跑 `python3 tools/facts.py --distill`；改完 `data/*.json` 站内字段跑 `python3 tools/facts.py --link`；`sameAs` 只跳一层且正文只在行首记录上；`minted.json` 自发主键从 `2^32`（`4294967296`）起。
 - **公共辅助一处定义**：文本剥离、归一化、计数断言、标记解析与图标登记统一调用 `tools/markup.py`（`inline()` 默认关闭 `rich=True` 富文本，按需开启）；外壳与弹窗检查标签唯一定义在 `tools/shell.py`。
 
 ## 常用命令

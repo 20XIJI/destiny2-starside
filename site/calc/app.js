@@ -162,18 +162,6 @@
     });
   }
 
-  function formatRichInfo(text) {
-    if (!text) return '';
-    return String(text).split('\n').map(function (ln) {
-      var isBul = /^[·•]\s*/.test(ln);
-      var safe = esc(ln).replace(/\[([^\]]+)\]/g, function (_m, inner) {
-        var cls = inner.indexOf('?') >= 0 ? 'unsure' : 'pvp';
-        return '<span class="' + cls + '">[' + inner + ']</span>';
-      });
-      return '<p' + (isBul ? ' class="bul"' : '') + '>' + safe + '</p>';
-    }).join('');
-  }
-
   function fmtPct(v, signed) {
     if (!Number.isFinite(v)) return '∞';
     var n = Math.round(v * 1000) / 10;
@@ -226,9 +214,18 @@
   function defaultStackOf(data, st, src) {
     if (!src || !src.stacks) return 1;
     var stk = src.stacks;
-    var defVal = (typeof stk.initial === 'number' && stk.initial > 0)
-      ? stk.initial
-      : ((stk.options && stk.options.length) ? Number(stk.options[0]) : ((stk.input && stk.input.min > 0) ? stk.input.min : 1));
+    var defVal;
+    if (typeof stk.initial === 'number' && stk.initial > 0) {
+      defVal = stk.initial;
+    } else if (curMode === 'dr' && src.chestMod) {
+      defVal = 1;
+    } else if (stk.options && stk.options.length) {
+      defVal = Number(stk.options[stk.options.length - 1]);
+    } else if (stk.input && stk.input.max > 0) {
+      defVal = stk.input.max;
+    } else {
+      defVal = 1;
+    }
     if (curMode === 'dr' && src.chestMod && typeof E.modRoom === 'function') {
       var room = E.modRoom(data, st, src.id);
       if (room <= 0) return 0;
@@ -1086,14 +1083,12 @@
     var val = null;
     if (row && row.perTarget && typeof row.perTarget[targetId] === 'number') val = row.perTarget[targetId];
     else if (row && typeof row.val === 'number') val = row.val;
-    else if (typeof E.valueAt === 'function') val = E.valueAt(data, st, src, targetId);
-    if (typeof val === 'number' && val !== 0) return fmtPct(val, true);
-    if (!active && src.kind === 'stacks' && typeof E.valueAt === 'function') {
+    else if (!active && src.kind === 'stacks' && typeof E.valueAt === 'function') {
       var probeSt = Object.assign({}, st);
       probeSt[sKey(src)] = defaultStackOf(data, st, src);
-      var pv = E.valueAt(data, probeSt, src, targetId);
-      if (typeof pv === 'number' && pv !== 0) return fmtPct(pv, true);
-    }
+      val = E.valueAt(data, probeSt, src, targetId);
+    } else if (typeof E.valueAt === 'function') val = E.valueAt(data, st, src, targetId);
+    if (typeof val === 'number' && val !== 0) return fmtPct(val, true);
     if (src.weakenGrant) return src.weakenGrant + '% 虚弱';
     if (src.radiant) return '焕光';
     if (src.blessing) return '赐福';
@@ -1375,7 +1370,9 @@
       function appendCards(parts, items) {
         var deckList = [];
         var tileList = [];
-        items.forEach(function (src) {
+        items.slice().sort(function (a, b) {
+          return (a.ord || 0) - (b.ord || 0);
+        }).forEach(function (src) {
           if (isAlwaysOpen(src)) deckList.push(src);
           else tileList.push(src);
         });
@@ -1504,7 +1501,7 @@
       '</div>' +
       '<div class="calc-dlg-body">' +
         capHtml +
-        (src.info ? '<div class="calc-dlg-p">' + formatRichInfo(src.info) + '</div>' : '') +
+        (src.info ? '<div class="calc-dlg-p">' + src.info + '</div>' : '') +
         (src.detail ? '<p class="calc-dlg-detail">' + esc(src.detail) + '</p>' : '') +
       '</div>' +
       '<div class="calc-dlg-foot">' +
