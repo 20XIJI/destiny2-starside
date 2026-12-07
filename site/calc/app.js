@@ -64,15 +64,15 @@
   };
 
   var WD_BROWSE_CATS = [
-    { id: 'general', name: '基础与通用', blurb: '通用易伤、增伤、激涌入口、武器属性与动能固有' },
-    { id: 'subclass', name: '分支与技能', blurb: '星相、碎片、职业技能与超能提供的增伤或易伤' },
-    { id: 'weapons-perk', name: '武器特性', blurb: '武器 Perk、弹匣与起源特性，除标注外全部独立相乘' },
-    { id: 'exotic-weapons', name: '异域武器', blurb: '异域武器固有机制、易伤或专属增伤' },
-    { id: 'exotic-armor', name: '异域护甲', blurb: '异域护甲提供的易伤、增伤、激涌或专属加成' },
-    { id: 'sets', name: '护甲套装', blurb: '2 件与 4 件套装增伤效果（总件数上限 5 件）' },
-    { id: 'artifact', name: '神器模组', blurb: '当前赛季神器增伤与易伤模组，跨神器互斥' },
-    { id: 'raid-mods', name: '突袭与目的地', blurb: '突袭护甲模组、永劫教派与目的地专属增伤' },
-    { id: 'activity', name: '世界与活动', blurb: '活动激涌、超载武器与活动赐福（激涌与超载不叠加）' }
+    { id: 'general', name: '基础与通用' },
+    { id: 'subclass', name: '分支与技能' },
+    { id: 'weapons-perk', name: '武器特性' },
+    { id: 'exotic-weapons', name: '异域武器' },
+    { id: 'exotic-armor', name: '异域护甲' },
+    { id: 'sets', name: '护甲套装' },
+    { id: 'artifact', name: '神器模组' },
+    { id: 'raid-mods', name: '突袭与目的地' },
+    { id: 'activity', name: '世界与活动' }
   ];
 
   var WD_SUB_TO_CAT = {
@@ -90,11 +90,11 @@
   };
 
   var WD_BUCKETS = [
-    { id: 'debuffs', name: '减益', tag: '减益', desc: '打在目标身上，同类取最高值生效' },
-    { id: 'empowering', name: '增益', tag: '增益', desc: '加在角色身上，同类取最高值生效' },
-    { id: 'surges', name: '武器激涌', tag: '激涌', desc: '护甲激涌 1–4 层，同元素取最高层数' },
-    { id: 'indep', name: '独立乘区', tag: '', desc: '属性、套装、武器特性与异域专属，全员相乘叠加' },
-    { id: 'activity', name: '活动修正', tag: '活动', desc: '活动激涌与超载互斥，其余活动赐福独立相乘' }
+    { id: 'debuffs', name: '减益', tag: '减益' },
+    { id: 'empowering', name: '增益', tag: '增益' },
+    { id: 'surges', name: '武器激涌', tag: '激涌' },
+    { id: 'indep', name: '独立乘区', tag: '' },
+    { id: 'activity', name: '活动修正', tag: '活动' }
   ];
 
   var ICO_INFO = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.6M8 4.9h.01" stroke-linecap="round"/></svg>';
@@ -252,12 +252,11 @@
   function matchesQuery(src, q, catName, bucketName) {
     if (!q) return true;
     var ql = q.toLowerCase();
-    var hay = [src.name || '', src.en || '', src.note || '', src.artifact || '', src.sub || '', catName || '', bucketName || ''].join(' ').toLowerCase();
+    var hay = [src.name || '', src.en || '', src.artifact || '', src.sub || '', catName || '', bucketName || ''].join(' ').toLowerCase();
     if (hay.indexOf(ql) >= 0) return true;
     if (window.starsidePy && /[a-z]/.test(ql)) {
       if (window.starsidePy.match(src.name || '', ql)) return true;
       if (src.artifact && window.starsidePy.match(src.artifact, ql)) return true;
-      if (src.note && window.starsidePy.match(src.note, ql)) return true;
       if (catName && window.starsidePy.match(catName, ql)) return true;
       if (bucketName && window.starsidePy.match(bucketName, ql)) return true;
     }
@@ -643,7 +642,7 @@
         var m = mult[b.id] || 1;
         var filled = Math.abs(m - 1) > 0.0005;
         var selected = ui.bucket === b.id;
-        return '<button type="button" class="calc-fslot' + (filled ? ' is-filled' : '') + '" data-bucket="' + b.id + '" aria-pressed="' + (selected ? 'true' : 'false') + '" title="' + esc(b.desc) + '（点击筛选该乘区）">' +
+        return '<button type="button" class="calc-fslot' + (filled ? ' is-filled' : '') + '" data-bucket="' + b.id + '" aria-pressed="' + (selected ? 'true' : 'false') + '" title="点击筛选' + esc(b.name) + '">' +
           '<span class="calc-fslot-k">' + esc(b.name) + '</span>' +
           '<span class="calc-fslot-v">' + esc(fmtMult(m)) + '</span>' +
         '</button>';
@@ -886,7 +885,6 @@
           '</div>' +
           '<div class="calc-hero-foot">' +
             '<div class="calc-hero-sub">' +
-              '<span class="calc-hero-kv">每 100 伤害 → <b>' + esc(fmtNum(100 * heroRes.multiplier)) + '</b></span>' +
               (res.activeArtifact ? '<span class="calc-hero-kv is-art">' + esc(res.activeArtifact) + '</span>' : '') +
               (res.setPieces ? '<span class="calc-hero-kv">套装 <b>' + res.setPieces + '/5</b></span>' : '') +
             '</div>' +
@@ -939,7 +937,6 @@
         '</div>' +
         '<div class="calc-hero-foot">' +
           '<div class="calc-hero-sub">' +
-            '<span class="calc-hero-kv">每 100 伤害实受 <b>' + esc(fmtNum(100 * res.multiplier)) + '</b></span>' +
             (res.activeArtifact ? '<span class="calc-hero-kv is-art">' + esc(res.activeArtifact) + '</span>' : '') +
           '</div>' +
           '<div class="calc-hero-preview" aria-live="polite"></div>' +
@@ -1059,7 +1056,7 @@
       if (activeBucket) {
         var bi = wdBucketInfo(activeBucket);
         bucketBarEl.innerHTML =
-          '<span class="calc-bucket-info">按乘区筛选：<b>' + esc(bi.name) + '</b><span class="calc-bucket-desc">' + esc(bi.desc) + '</span></span>' +
+          '<span class="calc-bucket-info">按乘区筛选：<b>' + esc(bi.name) + '</b></span>' +
           '<button type="button" class="calc-act" data-bucket-clear>退出乘区筛选</button>';
         bucketBarEl.hidden = false;
       } else {
@@ -1569,10 +1566,7 @@
       htmlParts.push(
         '<section class="calc-group' + (isCollapsed ? ' is-collapsed' : '') + '" data-group="' + esc(cat.id) + '">' +
           '<button type="button" class="calc-group-head" data-collapse="' + esc(cat.id) + '" aria-expanded="' + (!isCollapsed ? 'true' : 'false') + '">' +
-            '<span class="calc-group-title-wrap">' +
-              '<span class="calc-group-title">' + esc(cat.name) + '</span>' +
-              (cat.blurb ? '<span class="calc-group-blurb">' + esc(cat.blurb) + '</span>' : '') +
-            '</span>' +
+            '<span class="calc-group-title">' + esc(cat.name) + '</span>' +
             '<span class="calc-group-rule" aria-hidden="true"></span>' +
             '<span class="calc-group-right">' +
               '<span>' + (activeInGroup ? '<b>' + activeInGroup + '</b> / ' : '') + list.length + '</span>' +
@@ -1643,7 +1637,6 @@
       '<div class="calc-dlg-body">' +
         capHtml +
         (src.info ? '<div class="calc-dlg-p">' + src.info + '</div>' : '') +
-        (src.detail ? '<p class="calc-dlg-detail">' + esc(src.detail) + '</p>' : '') +
       '</div>' +
       '<div class="calc-dlg-foot">' +
         (src.href ? '<a class="op" href="' + esc(src.href) + '">查看站内资料 →</a>' : '<span></span>') +
@@ -2189,7 +2182,7 @@
 
             var textX = ix + 42;
             var maxTextW = Math.max(40, vx - textX - 10);
-            var subTxt = it.tag || (it.src && it.src.note) || '';
+            var subTxt = it.tag || '';
             ctx.fillStyle = it.muted ? '#64748b' : '#f5f2ea';
             ctx.font = '600 13px "Noto Sans SC", sans-serif';
             ctx.fillText(truncText(ctx, it.row.name, maxTextW), textX, subTxt ? (cy + 20) : (cy + 28));

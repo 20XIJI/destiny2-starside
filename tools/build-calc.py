@@ -224,7 +224,6 @@ def _validate_mode(
             else:
                 cat_ids.add(cid)
             _check_g1("%s:cat:%s:name" % (mode, cid), c.get("name"), errs)
-            _check_g1("%s:cat:%s:blurb" % (mode, cid), c.get("blurb"), errs)
 
     raw_arts = raw.get("artifacts")
     if not isinstance(raw_arts, list) or set(raw_arts) != s29_arts:
@@ -317,8 +316,7 @@ def _validate_mode(
             _check_g1("%s:info" % loc, raw_info, errs)
             s["info"] = _render_info_html(raw_info)
 
-        for field in ("name", "note", "detail"):
-            _check_g1("%s:%s" % (loc, field), s.get(field), errs)
+        _check_g1("%s:name" % loc, s.get("name"), errs)
 
     serialized = json.dumps(raw, ensure_ascii=False)
     if "bungie.net" in serialized:
@@ -599,13 +597,12 @@ def render_html(
         "</main>\n" % (dr_ver, wd_ver, shards_attr, wd_count, dr_count)
     )
 
-    first = "PvE 生命固有抗性 34.5%、护盾强化 130–150 与武器属性双档均按 DDC 口径计算；神器模组仅限当前赛季且同配装单神器互斥。"
     thanks = (
         '<a href="%s" target="_blank" rel="noopener">CourtProjects（Destiny 2 Damage Buffs/Debuffs）</a>'
         '与 <a href="%s" target="_blank" rel="noopener">Kaio But Stupid（Destiny 2 Damage Resistance Table）</a>'
         "整理增伤、易伤与抗性实测表" % (COURT_URL, KAIO_URL)
     )
-    foot = shell.foot(STAMP, first, source=shell.COMPENDIUM_SRC, thanks=thanks)
+    foot = shell.foot(STAMP, "", source=shell.COMPENDIUM_SRC, thanks=thanks)
     return "\n".join([head, nav, page_head, main, foot])
 
 

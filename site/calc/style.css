@@ -778,7 +778,6 @@
 .calc-bucket-bar[hidden] { display: none; }
 .calc-bucket-info { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: var(--bone-dim); }
 .calc-bucket-info b { color: var(--bone); font-weight: 600; }
-.calc-bucket-desc { color: var(--bone-ghost); }
 
 /* Category Groups — Starside calibrated ruler spine */
 .calc-groups { display: flex; flex-direction: column; gap: 28px; }
@@ -797,12 +796,11 @@
   cursor: pointer;
 }
 
-.calc-group-title-wrap { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; flex: none; }
-
 .calc-group-title {
   display: inline-flex;
   align-items: center;
   gap: 9px;
+  flex: none;
   color: var(--bone);
   font: 600 16px/1.25 var(--font-cn);
   letter-spacing: .02em;
@@ -816,8 +814,6 @@
   transform: rotate(45deg);
   flex: none;
 }
-
-.calc-group-blurb { color: var(--bone-dim); font-size: 12px; }
 
 .calc-group-rule {
   flex: 1;
@@ -1334,15 +1330,6 @@ span.calc-dlg-ico { background: var(--ink); border: 1px solid var(--hair); }
 .calc-dlg-p { margin: 0; color: var(--bone); }
 .calc-dlg-p p { margin: 0 0 6px; }
 .calc-dlg-p p:last-child { margin-bottom: 0; }
-
-.calc-dlg-detail {
-  margin: 0;
-  padding: 10px 12px;
-  color: var(--bone-dim);
-  font-size: 12px;
-  background: var(--recess);
-  border-left: 2px solid var(--hair-lit);
-}
 
 .calc-dlg-foot {
   display: flex;

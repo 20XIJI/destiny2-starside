@@ -50,58 +50,47 @@
   "categories": [
     {
       "id": "general",
-      "name": "基础与通用",
-      "blurb": "PvE 基础规则、生命/职业属性、战斗人员减益与抗性层数"
+      "name": "基础与通用"
     },
     {
       "id": "subclass",
-      "name": "分支与技能",
-      "blurb": "星相、碎片、职业技能与元素防御增益"
+      "name": "分支与技能"
     },
     {
       "id": "mods",
-      "name": "护甲模组",
-      "blurb": "胸甲抗性模组（上限 3 槽）与职业物品模组"
+      "name": "护甲模组"
     },
     {
       "id": "artifact",
-      "name": "神器模组",
-      "blurb": "当前赛季（s29 凯旋纪念碑）神器抗性模组，跨神器互斥"
+      "name": "神器模组"
     },
     {
       "id": "sets",
-      "name": "护甲套装",
-      "blurb": "2 件与 4 件套装效果（总件数上限 5 件）"
+      "name": "护甲套装"
     },
     {
       "id": "exotics",
-      "name": "异域护甲",
-      "blurb": "异域护甲提供的伤害抗性与覆盖护盾"
+      "name": "异域护甲"
     },
     {
       "id": "weapons",
-      "name": "异域武器",
-      "blurb": "异域武器赋予的伤害抗性与护盾"
+      "name": "异域武器"
     },
     {
       "id": "origin",
-      "name": "起源特性",
-      "blurb": "武器起源特性提供的伤害抗性"
+      "name": "起源特性"
     },
     {
       "id": "guards",
-      "name": "格挡",
-      "blurb": "偃月、刀剑与遗物格挡减伤"
+      "name": "格挡"
     },
     {
       "id": "supers",
-      "name": "超能",
-      "blurb": "超能激活期间的 PvE 伤害抗性（同时仅生效一项）"
+      "name": "超能"
     },
     {
       "id": "activity",
-      "name": "活动修正",
-      "blurb": "活动修改器、突袭与遭遇战专属抗性"
+      "name": "活动修正"
     }
   ],
   "artifacts": [
@@ -148,9 +137,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "PvE 战斗人员基础减伤 30%",
-      "info": "所有守护者在 PvE 活动中对战斗人员固定拥有 30% 伤害抗性（独立于生命值固有 34.5% 抗性）。默认关闭以对齐 237 基础有效生命。",
-      "detail": null
+      "info": "所有守护者在 PvE 活动中对战斗人员固定拥有 30% 伤害抗性（独立于生命值固有 34.5% 抗性）。默认关闭以对齐 237 基础有效生命。"
     },
     {
       "id": "health-stat",
@@ -232,9 +219,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "101–200 提升护盾值（130 → 150）",
-      "info": "生命值属性超过 100 后按 11 档实测曲线提高对战斗人员的护盾值，200 时提供 +20（总护盾 150）。",
-      "detail": null
+      "info": "生命值属性超过 100 后按 11 档实测曲线提高对战斗人员的护盾值，200 时提供 +20（总护盾 150）。"
     },
     {
       "id": "class-stat-overshield",
@@ -282,9 +267,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "101–200 每点 +0.4 覆盖护盾（独立 25% 抗性）",
-      "info": "职业属性超过 100 后每点提供 0.4 点覆盖护盾（200 时 40 HP），该护盾自带 25% 独立伤害抗性。",
-      "detail": null
+      "info": "职业属性超过 100 后每点提供 0.4 点覆盖护盾（200 时 40 HP），该护盾自带 25% 独立伤害抗性。"
     },
     {
       "id": "exhaust",
@@ -320,9 +303,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "25% 伤害抗性",
-      "info": "疲惫（战斗人员降伤）：25% 伤害抗性。",
-      "detail": null
+      "info": "疲惫（战斗人员降伤）：25% 伤害抗性。"
     },
     {
       "id": "sever",
@@ -359,9 +340,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "40% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "resist",
@@ -405,9 +384,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "抗性 1–5 层（10%–50%）",
-      "info": "通用抗性层数系统，多个抗性来源取最高层数生效（1/2/3/4/5 层分别为 10%/25%/40%/45%/50%）。",
-      "detail": null
+      "info": "通用抗性层数系统，多个抗性来源取最高层数生效（1/2/3/4/5 层分别为 10%/25%/40%/45%/50%）。"
     },
     {
       "id": "concussive",
@@ -452,8 +429,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "条件伤害抗性",
-      "detail": null,
       "info": "震荡阻尼器：条件伤害抗性。"
     },
     {
@@ -490,9 +465,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "胸甲抗性模组（15%/25%/30%）",
-      "detail": null
+      "requires": null
     },
     {
       "id": "melee-res",
@@ -537,8 +510,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "条件伤害抗性",
-      "detail": null,
       "info": "近战伤害抗性：条件伤害抗性。"
     },
     {
@@ -584,8 +555,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "条件伤害抗性",
-      "detail": null,
       "info": "狙击伤害抗性：条件伤害抗性。"
     },
     {
@@ -631,8 +600,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "条件伤害抗性",
-      "detail": null,
       "info": "电弧抗性：条件伤害抗性。"
     },
     {
@@ -678,8 +645,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "条件伤害抗性",
-      "detail": null,
       "info": "灼烧抗性：条件伤害抗性。"
     },
     {
@@ -725,8 +690,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "条件伤害抗性",
-      "detail": null,
       "info": "虚空抗性：条件伤害抗性。"
     },
     {
@@ -772,8 +735,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "条件伤害抗性",
-      "detail": null,
       "info": "冰影抗性：条件伤害抗性。"
     },
     {
@@ -819,8 +780,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "条件伤害抗性",
-      "detail": null,
       "info": "缚丝抗性：条件伤害抗性。"
     },
     {
@@ -857,9 +816,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供 200 点覆盖护盾",
-      "detail": null
+      "requires": null
     },
     {
       "id": "energy-diffusion",
@@ -896,9 +853,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "10% 伤害抗性 · s29 神器：猎人日志",
-      "detail": null
+      "requires": null
     },
     {
       "id": "passive-aggressive",
@@ -935,9 +890,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "50% 伤害抗性 · s29 神器：NPA 斥力调节器",
-      "detail": null
+      "requires": null
     },
     {
       "id": "armorsmith",
@@ -973,9 +926,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供抗性 x1 · s29 神器：加密数据盘",
-      "detail": null
+      "requires": null
     },
     {
       "id": "sustained-fire",
@@ -1012,9 +963,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供抗性 x2 · s29 神器：猎人日志",
-      "detail": null
+      "requires": null
     },
     {
       "id": "heavy-ordnance",
@@ -1050,9 +999,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供抗性 x2 · s29 神器：废墟石板",
-      "detail": null
+      "requires": null
     },
     {
       "id": "shoulder-to-shoulder",
@@ -1088,9 +1035,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供抗性 x2 · s29 神器：好奇之器",
-      "detail": null
+      "requires": null
     },
     {
       "id": "total-carnage",
@@ -1126,9 +1071,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供抗性 x2 · s29 神器：杀手公爵药剂师背包",
-      "detail": null
+      "requires": null
     },
     {
       "id": "barricade-cast",
@@ -1166,9 +1109,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "80% 伤害抗性",
-      "info": "屏障（施放动画）：80% 伤害抗性。",
-      "detail": null
+      "info": "屏障（施放动画）：80% 伤害抗性。"
     },
     {
       "id": "rift-cast",
@@ -1206,9 +1147,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "20% 伤害抗性",
-      "info": "裂痕（施放动画）：20% 伤害抗性。",
-      "detail": null
+      "info": "裂痕（施放动画）：20% 伤害抗性。"
     },
     {
       "id": "barricade-splash",
@@ -1246,9 +1185,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "80% 伤害抗性",
-      "info": "屏障（范围伤害抗性）：80% 伤害抗性。",
-      "detail": null
+      "info": "屏障（范围伤害抗性）：80% 伤害抗性。"
     },
     {
       "id": "amplified",
@@ -1288,9 +1225,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "15% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "flow-state",
@@ -1330,9 +1265,7 @@
       "disabledInSuper": false,
       "worksInSuper": true,
       "blockedBy": null,
-      "requires": null,
-      "note": "条件伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "juggernaut-enemy",
@@ -1371,9 +1304,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "10% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "juggernaut-splash",
@@ -1412,9 +1343,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "60% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "juggernaut-overshield",
@@ -1454,9 +1383,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "条件伤害抗性 · 仅作用于护盾",
-      "detail": null
+      "requires": null
     },
     {
       "id": "spark",
@@ -1492,9 +1419,7 @@
       "disabledInSuper": true,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "条件伤害抗性 · 超能期间不生效",
-      "detail": null
+      "requires": null
     },
     {
       "id": "speed-booster",
@@ -1533,9 +1458,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "15% 伤害抗性",
-      "info": "速度提升：15% 伤害抗性。",
-      "detail": null
+      "info": "速度提升：15% 伤害抗性。"
     },
     {
       "id": "tempest-strike",
@@ -1574,9 +1497,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "75% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "thunderclap",
@@ -1619,9 +1540,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "80% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "consecration",
@@ -1664,9 +1583,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "25% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "unbreakable",
@@ -1709,9 +1626,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "95% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "void-overshield",
@@ -1750,9 +1665,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "70% 抗性 + 45 点覆盖护盾 · 仅作用于护盾",
-      "info": "虚空覆盖护盾：70% 抗性 + 45 点覆盖护盾 · 仅作用于护盾。",
-      "detail": null
+      "info": "虚空覆盖护盾：70% 抗性 + 45 点覆盖护盾 · 仅作用于护盾。"
     },
     {
       "id": "healing-rift",
@@ -1800,9 +1713,7 @@
       "blockedBy": [
         "void-overshield"
       ],
-      "requires": null,
-      "note": "提供 15 点覆盖护盾",
-      "detail": null
+      "requires": null
     },
     {
       "id": "frost-armor",
@@ -1853,9 +1764,7 @@
       "disabledInSuper": false,
       "worksInSuper": true,
       "blockedBy": null,
-      "requires": null,
-      "note": "条件伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "winters-shroud",
@@ -1898,9 +1807,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "50% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "cryoclasm",
@@ -1939,9 +1846,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "95% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "shatterdive",
@@ -1980,9 +1885,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "flechette-storm",
@@ -2021,9 +1924,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "25% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "weavewalk",
@@ -2062,9 +1963,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "woven-mail",
@@ -2105,9 +2004,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "条件伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "facet-of-protection",
@@ -2143,9 +2040,7 @@
       "disabledInSuper": true,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "条件伤害抗性 · 超能期间不生效",
-      "detail": null
+      "requires": null
     },
     {
       "id": "transcendence",
@@ -2184,9 +2079,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "20% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-fists-of-havoc",
@@ -2225,9 +2118,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "91.6% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-thundercrash",
@@ -2270,9 +2161,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "85% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-storms-edge",
@@ -2315,9 +2204,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "89% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-chaos-reach",
@@ -2356,9 +2243,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "91% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-stormtrance",
@@ -2401,9 +2286,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "91.6% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-arc-staff",
@@ -2442,9 +2325,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90.6% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-gathering-storm",
@@ -2483,9 +2364,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "89.8% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-hammer-of-sol",
@@ -2528,9 +2407,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90.2% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-burning-maul",
@@ -2569,9 +2446,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90.6% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-daybreak",
@@ -2610,9 +2485,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90.2% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-blade-barrage",
@@ -2651,9 +2524,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "89.8% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "golden-gun",
@@ -2696,8 +2567,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "60% 伤害抗性",
-      "detail": null,
       "info": "黄金枪：60% 伤害抗性。"
     },
     {
@@ -2737,9 +2606,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": "golden-gun",
-      "note": "15% 伤害抗性",
-      "detail": null
+      "requires": "golden-gun"
     },
     {
       "id": "well-of-radiance",
@@ -2776,9 +2643,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "20% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "well-vs-bosses",
@@ -2815,9 +2680,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "10% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "song-of-flame",
@@ -2855,9 +2718,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "30% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "song-of-flame-caster",
@@ -2900,9 +2761,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-nova-bomb-vortex",
@@ -2941,9 +2800,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "89.8% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-nova-bomb-cataclysm",
@@ -2986,9 +2843,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "89.8% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-nova-warp",
@@ -3027,9 +2882,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "91.6% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-spectral-blades",
@@ -3068,9 +2921,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "91.6% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-shadowshot-deadfall",
@@ -3113,9 +2964,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90.6% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-moebius-quiver",
@@ -3154,9 +3003,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90.6% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-sentinel-shield",
@@ -3195,9 +3042,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90.6% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "armor-of-light",
@@ -3233,9 +3078,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "40% 伤害抗性",
-      "info": "光明护甲：40% 伤害抗性。",
-      "detail": null
+      "info": "光明护甲：40% 伤害抗性。"
     },
     {
       "id": "super-twilight-arsenal",
@@ -3278,9 +3121,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-winters-wrath",
@@ -3323,9 +3164,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90.2% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-silence-and-squall",
@@ -3368,9 +3207,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90.6% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-glacial-quake",
@@ -3413,9 +3250,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "89.4% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-bladefury",
@@ -3458,9 +3293,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-silkstrike",
@@ -3503,9 +3336,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "89% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "super-needlestorm",
@@ -3548,9 +3379,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "90.6% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "glaive-guard",
@@ -3586,9 +3415,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "97.5% 伤害抗性",
-      "info": "偃月格挡：97.5% 伤害抗性。",
-      "detail": null
+      "info": "偃月格挡：97.5% 伤害抗性。"
     },
     {
       "id": "sword-guard",
@@ -3637,9 +3464,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "随层数线性提升伤害抗性",
-      "info": "格挡在身前展开能量护盾（移速倍率 0.85×），能量随时间被动消耗（速率由防御持久决定）。被挡下攻击的伤害抗性由防御抗性决定：按防御抗性属性从 82.5% [52.5%] 提升至 95% [65%] 伤害抗性。",
-      "detail": null
+      "info": "格挡在身前展开能量护盾（移速倍率 0.85×），能量随时间被动消耗（速率由防御持久决定）。被挡下攻击的伤害抗性由防御抗性决定：按防御抗性属性从 82.5% [52.5%] 提升至 95% [65%] 伤害抗性。"
     },
     {
       "id": "praxic-blade-block",
@@ -3676,9 +3501,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "100% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "transmutation-sphere",
@@ -3714,9 +3537,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "80% 伤害抗性",
-      "info": "异变球体格挡：80% 伤害抗性。",
-      "detail": null
+      "info": "异变球体格挡：80% 伤害抗性。"
     },
     {
       "id": "clenched-fist",
@@ -3753,8 +3574,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "提供抗性 x4",
-      "detail": null,
       "info": "最大化装备中的威能弹药刀剑的格挡属性。使用刀剑格挡时，受到的伤害降低。使用刀剑阻挡射击后快速伤害目标可获得恢复，持续时间取决于阻挡的射击数。"
     },
     {
@@ -3804,9 +3623,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "随层数线性提升伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "vanguards-determination",
@@ -3853,9 +3670,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "随层数线性提升伤害抗性",
-      "info": "使用职业技能后 20 秒内造成武器击杀时：获得 1 层「先锋决心」，持续 10 ↑12.5 秒，最多叠加 3 层（20 秒内再次击杀刷新持续时间；后台生效，在同特性武器间共享）：・×1：5% [2%] 伤害抗性・×2：10% [4%] 伤害抗性・×3：15% [6%] 伤害抗性",
-      "detail": null
+      "info": "使用职业技能后 20 秒内造成武器击杀时：获得 1 层「先锋决心」，持续 10 ↑12.5 秒，最多叠加 3 层（20 秒内再次击杀刷新持续时间；后台生效，在同特性武器间共享）：・×1：5% [2%] 伤害抗性・×2：10% [4%] 伤害抗性・×3：15% [6%] 伤害抗性"
     },
     {
       "id": "arc-conductor",
@@ -3893,9 +3708,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "50% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "ravenous-beast",
@@ -3932,9 +3745,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "50% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "soulfire-zeal",
@@ -3971,9 +3782,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "15% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "wolfsbane",
@@ -4028,9 +3837,7 @@
       "disabledInSuper": true,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "15%–30% 伤害抗性 · 超能期间不生效",
-      "detail": null
+      "requires": null
     },
     {
       "id": "praxic-blade",
@@ -4067,9 +3874,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "20% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "turnabout",
@@ -4107,9 +3912,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供 50 点覆盖护盾",
-      "detail": null
+      "requires": null
     },
     {
       "id": "heir-apparent",
@@ -4145,9 +3948,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供 80 点覆盖护盾",
-      "detail": null
+      "requires": null
     },
     {
       "id": "legions-bulwark",
@@ -4184,9 +3985,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": "heir-apparent",
-      "note": "75% 伤害抗性 · 仅作用于护盾",
-      "detail": null
+      "requires": "heir-apparent"
     },
     {
       "id": "queensfoil-rush",
@@ -4222,9 +4021,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供 200 点覆盖护盾",
-      "detail": null
+      "requires": null
     },
     {
       "id": "aion-splash",
@@ -4261,9 +4058,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "20% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "aion-self",
@@ -4300,9 +4095,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "60% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "crotas-memory",
@@ -4349,9 +4142,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "随层数线性提升伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "exodus-down",
@@ -4406,9 +4197,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "13%–35% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "iron-panoply",
@@ -4445,9 +4234,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "15% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "rapid-repair",
@@ -4483,9 +4270,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供抗性 x1",
-      "detail": null
+      "requires": null
     },
     {
       "id": "shoot-to-scoot",
@@ -4521,9 +4306,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供抗性 x4",
-      "detail": null
+      "requires": null
     },
     {
       "id": "so-very-thin",
@@ -4559,9 +4342,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供抗性 x3",
-      "detail": null
+      "requires": null
     },
     {
       "id": "unfaltering-focus",
@@ -4597,9 +4378,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供抗性 x1",
-      "detail": null
+      "requires": null
     },
     {
       "id": "nezarecs-nightmare",
@@ -4636,9 +4415,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "20% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "promised",
@@ -4674,9 +4451,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供抗性 x2",
-      "detail": null
+      "requires": null
     },
     {
       "id": "great-hunt",
@@ -4712,9 +4487,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供抗性 x1",
-      "detail": null
+      "requires": null
     },
     {
       "id": "watchtower",
@@ -4750,9 +4523,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供抗性 x2",
-      "detail": null
+      "requires": null
     },
     {
       "id": "cursed-fist",
@@ -4789,9 +4560,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "50% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "radiolaria-breach",
@@ -4828,9 +4597,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "50% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "smoke-jumper",
@@ -4867,9 +4634,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "40% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "swordmaster",
@@ -4905,9 +4670,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供抗性 x4",
-      "detail": null
+      "requires": null
     },
     {
       "id": "techeuns-regalia",
@@ -4958,9 +4721,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "条件伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "thunderhead",
@@ -5023,9 +4784,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "11.3%–30% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "yearning-echo",
@@ -5077,9 +4836,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "条件伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "acd0-feedback",
@@ -5139,8 +4896,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "23.3%–80% 伤害抗性",
-      "detail": null,
       "info": "近战命中获得护甲充能：近战命中时获得 1 层护甲充能。持有护甲充能时，对来自战斗人员的近战伤害获得抗性。受到近战伤害时触发电弧爆发：受到近战命中时消耗全部护甲充能，在 ? 米半径内造成电弧伤害并施加震颤。护甲充能层数加成（按 1 至 6 层）：・爆发电弧伤害：90 ｜ 130 ｜ 170 ｜ 200 ｜ 225 ｜ 245 点・战斗人员近战抗性：23"
     },
     {
@@ -5183,8 +4938,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "75% 伤害抗性",
-      "detail": null,
       "info": "常驻被动：\n爆炸自伤降低 75%。\n\n击杀累积充能：\n击杀为爆炸波行者累积充能（满 100% 充能）：\n・红血：10%\n・橙血及以上：25%\n・守护者：20%\n・异域武器「阿莱索尼姆」遗存：10%\n\n满充能后的爆发反冲：\n充能达到 100% 后，造成近战「战栗打击」或近战「风暴怒吼」伤害，或受到爆炸自伤时触发：\n向后弹开 25 米并获得 5 层冰霜护甲；同时释放扩散波形在 15 米内施加冻结[? 层减速，持续 ? 秒]。\n射出 8 枚追踪弹片，每枚在 8 米内造成 623 [?] 点伤害（弹片击杀不累积充能）。\n\n载荷类武器 Perk 虽不造成自伤，仍可触发爆发。"
     },
     {
@@ -5227,8 +4980,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "20% 伤害抗性",
-      "detail": null,
       "info": "超量充能手雷强化：\n用星相「混沌加速」为手雷超量充能时获得 20% 伤害抗性；超量充能手雷施加虚弱，持续 6?[2.5?] 秒。\n\n超量充能手雷造成伤害时：\n触发「混沌交易」，持续 1.75 秒（冷却 4 秒，使用手雷清除冷却）。生效期间基础手雷回复速率获得额外加成：\n・量子光束：+5000% [+4000%]\n・散射手雷：+3700% [+2700%]\n・涡流手雷：+3400% [+2400%]\n・手持超新星：+2600% [+1600%]"
     },
     {
@@ -5277,8 +5028,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "提供抗性 x2–x4",
-      "detail": null,
       "info": "电弧射弹释放：\n使用星相「飞升」或「裂空打击」时，向前释放 3 枚追踪电弧射弹。\n电弧射弹造成最高 200[40] 伤害并施加震颤；手持刀剑时可触发刀剑的命中类 Perk。\n\n震颤叠层抵抗：\n对 18 米内的敌方目标施加震颤时，获得 1 层抵抗，持续 10 秒，最多 4 层；再次施加刷新时长。\n\n震颤抵抗层数收益：\n・施加 1 次震颤（抵抗 ×2）：25%[5%] 伤害抗性\n・施加 2 次震颤（抵抗 ×3）：40%[7.5%] 伤害抗性\n・施加 3 次震颤（抵抗 ×4）：50%[10%] 伤害抗性"
     },
     {
@@ -5318,8 +5067,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "提供抗性 x4",
-      "detail": null,
       "info": "显著提升你的雷霆冲击伤害并在命中后为你提供伤害抗性。增幅时的近战最后一击会为你提供超能能量。"
     },
     {
@@ -5361,8 +5108,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "80% 伤害抗性",
-      "detail": null,
       "info": "常驻被动（装备冰影超能）：每获得 1 层冰霜护甲回复 10 [5] 点生命值。连续用冰影击杀 2 名敌方目标（间隔 ≤3 秒）获得 1 层冰霜护甲。屏障替换为冰川守卫：屏障类技能替换为冰川守卫（冷却变为 70 秒）。施放动画期间对战斗人员获得 80% 伤害抗性；施放时自己获得满层冰霜护甲，并对 8 米内的敌方目标施加 100 [40] 层减速。"
     },
     {
@@ -5403,8 +5148,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "提供抗性 x4 · 超能期间不生效",
-      "detail": null,
       "info": "近战充能与隐身抗性：额外提供一次烟雾弹近战技能充能。虚空隐身提供 50%[10%] 伤害抗性（抵抗 ×4；超能期间不生效）。赋予盟友隐身收益：使盟友获得虚空隐身时，通过「陷阱炸弹」每名提供 +60%近战技能能量，通过星相「伺机而动」每名提供 +30%近战技能能量，并使盟友开始回复生命值。由自己赋予隐身的盟友共享该伤害抗性。"
     },
     {
@@ -5447,8 +5190,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "99.5% 伤害抗性",
-      "detail": null,
       "info": "超能「新星炸弹」施放期间：\n伤害抗性从 99.5% 起步，接近结束时降至 75%。\n施放后获得 5 秒窗口，可投掷「新星炸弹：长矛」（8 米内造成最高 2269 [?] 伤害，首领最高 2950）。\n\n长矛与新星灾变联动：\n长矛打碎新星灾变时（须相距 ≥20 米），额外触发新星涡流；单次超能对首领最高造成约 14500 伤害。\n\n超能能量返还：\n新星炸弹每次击杀返还 5?%超能能量，最多返还 50%。\n处于吞食时，武器击杀按目标档位额外回复超能能量（T1 至 T4 与守护者均提供 ?%）。"
     },
     {
@@ -5491,8 +5232,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "25% 伤害抗性",
-      "detail": null,
       "info": "常驻裂痕抗性：为站在裂痕内的守护者提供 25% [5%] 伤害抗性（抵抗 ×2；与光焰之井重叠仍生效）。进入重伤时：立即返还 50% [25%] 职业技能能量（持续至脱离重伤为止，实际上起到冷却的作用）。阵亡时：在原地生成一个治愈裂痕，持续 15 秒。"
     },
     {
@@ -5533,9 +5272,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "50% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "stomp-ee5",
@@ -5577,8 +5314,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "30% 伤害抗性",
-      "detail": null,
       "info": "空中减伤与机动强化：处于空中时，对来自战斗人员的伤害获得 30% 抗性。滑铲与跳跃强化：滑铲距离由 6.5 米提高到 8.5 米，并大幅强化所有跳跃能力。"
     },
     {
@@ -5616,9 +5351,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "25% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "sect-vigor-revive",
@@ -5655,9 +5388,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "40% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "wings-of-sacred-dawn",
@@ -5699,8 +5430,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "15% 伤害抗性",
-      "detail": null,
       "info": "常驻被动：装备烈日超能技能时，空中被动获得 +50 空中效率。空中机瞄触发「晨星圣典」：悬停 2.8 秒，战斗人员瞄准自己的精度降低；命中可延长时长（最长 ? 秒）。生效期间获得 15% 伤害抗性与 25% 受击抖动抗性。悬停期间烈日武器击杀：获得 1 层恢复（持续 ? 秒），并补满收起的武器。"
     },
     {
@@ -5742,8 +5471,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": "super-fists-of-havoc",
-      "note": "提供 75 点覆盖护盾",
-      "detail": null,
       "info": "电弧击杀武器激涌：连续用电弧击杀 2–3 名战斗人员（间隔 ≤10 秒）获得 1 层电弧武器激涌，持续 11 [6] 秒，最多 4 层。超能「浩劫之拳」护盾与回能：施放浩劫之拳获得 75 点覆盖护盾并免除精准伤害；护盾脱战 5 秒后回充（7 秒回满）。浩劫之拳击杀回复 ?%超能能量。超能结束后：获得 4 层电弧武器激涌，持续 30 [6] 秒。"
     },
     {
@@ -5785,8 +5512,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "提供 75 点覆盖护盾",
-      "detail": null,
       "info": "无畏护甲的护盾生效期间：每 1.6 秒提供 1 层电光充能；护盾结束后 2.2 秒内操控动画时长倍率 0.9×。速度加成生效期间：在身后留下一片区域，为盟友提供速度加成。"
     },
     {
@@ -5828,8 +5553,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "提供 95 点覆盖护盾",
-      "detail": null,
       "info": "受到伤害时：高亮首个造成伤害的敌方目标 8 秒（同时限 1 名；超能期间、目标距离 击杀被标记目标：回复 50 点生命值，并获得 95 点覆盖护盾，持续 6 秒。触发后进入 8 秒冷却，期间无法再次标记（施放超能可清除冷却）。"
     },
     {
@@ -5870,8 +5593,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "提供 100 点覆盖护盾",
-      "detail": null,
       "info": "复活时的护盾场域：\n复活盟友或被复活时展开 15 米场域（持续 10 秒），自己与盟友获得护盾加持。\n离开场域范围暂时失去护盾加持。\n\n护盾加持与失效：\n提供 100 点覆盖护盾（脱战 2 秒后 1 秒回满）。\n护盾被打破后加持移除不可再次获得；若自己的护盾被打破，所有盟友的护盾加持一并移除。\n\n同元素武器击杀恢复：\n用与超能同元素的武器击杀时，自己与 15 米内盟友获得 1 层恢复，持续 3+1.5 秒（冷却 3 秒）。"
     },
     {
@@ -5912,8 +5633,6 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "提供 100 点覆盖护盾",
-      "detail": null,
       "info": "拾取能量球：\n拾取能量球额外回复 2%超能能量（所选超能为三连发黄金枪时额外回复 0.5%）。\n超能已满时拾取能量球获得 1 层光能盛宴，最多 6 层。\n\n施放超能消耗层数：\n消耗全部光能盛宴层数，回复生命值并获得持续 14 秒的超能伤害加成。\n满 6 层光能盛宴时施放超能，还获得 100 点覆盖护盾，持续 16 秒。\n\n光能盛宴各层收益（按 1 至 6 层）：\n・超能伤害加成：+18.2% ｜ +36.4% ｜ +54.6% ｜ +59.7% ｜ +64.8% ｜ +70%\n・生命值回复：? ｜ ? ｜ ? ｜ ? ｜ ? ｜ 200 点"
     },
     {
@@ -5963,9 +5682,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "随层数线性提升伤害抗性",
-      "info": "梦魇克星模组（暗影要塞）：随层数线性提升伤害抗性。",
-      "detail": null
+      "info": "梦魇克星模组（暗影要塞）：随层数线性提升伤害抗性。"
     },
     {
       "id": "resistant-tether",
@@ -6015,9 +5732,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "随层数线性提升伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "voltaic-mote-collector",
@@ -6053,9 +5768,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "提供 90 点覆盖护盾",
-      "detail": null
+      "requires": null
     },
     {
       "id": "taken-barrier",
@@ -6092,9 +5805,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "20% 伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "old-gods-boon",
@@ -6143,9 +5854,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "随层数线性提升伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "stoic-when-panicked",
@@ -6195,9 +5904,7 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null,
-      "note": "随层数线性提升伤害抗性",
-      "detail": null
+      "requires": null
     },
     {
       "id": "glass-cannon",
@@ -6233,9 +5940,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "50% 伤害抗性",
-      "info": "玻璃大炮：50% 伤害抗性。",
-      "detail": null
+      "info": "玻璃大炮：50% 伤害抗性。"
     },
     {
       "id": "grit",
@@ -6317,9 +6022,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "随层数线性提升伤害抗性",
-      "info": "坚毅：随层数线性提升伤害抗性。",
-      "detail": null
+      "info": "坚毅：随层数线性提升伤害抗性。"
     },
     {
       "id": "shot-caller",
@@ -6355,9 +6058,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "20% 伤害抗性",
-      "info": "指挥官：20% 伤害抗性。",
-      "detail": null
+      "info": "指挥官：20% 伤害抗性。"
     },
     {
       "id": "stunning-emotes",
@@ -6401,9 +6102,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "note": "条件伤害抗性",
-      "info": "炫目表情：条件伤害抗性。",
-      "detail": null
+      "info": "炫目表情：条件伤害抗性。"
     }
   ]
 }
