@@ -512,45 +512,32 @@ def _sort_sources(mode: str, raw: dict[str, Any], facts: resolve.Facts) -> None:
         name = str(s.get("name") or "")
         peak = _peak_value(mode, s)
         cls_r = _cls_rank(s)
+        elem_r = _ELEM_ORDER.get(str(s.get("element") or s.get("tone") or ""), 9)
         if mode == "wd":
             sub = str(s.get("sub") or "")
-            debuff_r = 0 if s.get("cat") == "debuffs" else 1
             if sub == "通用效果":
                 return (0, idx)
-            if sub == "技能与分支职业":
-                elem_r = _ELEM_ORDER.get(str(s.get("tone") or ""), 9)
-                ab_r = _ability_rank(s, facts)
-                return (1, debuff_r, -peak, elem_r, ab_r, cls_r, name)
-            if sub == "异域护甲":
-                return (2, debuff_r, -peak, cls_r, name)
+            debuff_r = 0 if s.get("cat") == "debuffs" else 1
             if sub == "护甲套装":
                 return (3, int(s.get("setPieces") or 9), -peak, name)
-            return (4, debuff_r, -peak, name)
+            sec_r = 1 if sub == "技能与分支职业" else (2 if sub == "异域护甲" else 4)
+            ab_r = _ability_rank(s, facts) if sec_r == 1 else 0
+            return (sec_r, debuff_r, -peak, elem_r, ab_r, cls_r, name)
+
         cat = str(s.get("cat") or "")
         if cat == "general":
             return (0, idx)
         ft = (s.get("formula") or {}).get("type")
-        is_pure_grant = ft == "none" or (ft == "requiresFlag" and bool(s.get("overshield")))
         tail_r = 0
-        if is_pure_grant:
+        if ft == "none" or (ft == "requiresFlag" and bool(s.get("overshield"))):
             tail_r = 1 if s.get("resistGrant") else (2 if s.get("overshield") else 3)
             os_val = s.get("overshield")
             if tail_r == 2 and isinstance(os_val, (int, float)):
                 peak = float(os_val)
-        if cat == "subclass":
-            elem_r = _ELEM_ORDER.get(str(s.get("element") or s.get("tone") or ""), 9)
-            return (1, tail_r, -peak, elem_r, cls_r, name)
-        if cat == "supers":
-            elem_r = _ELEM_ORDER.get(str(s.get("element") or s.get("tone") or ""), 9)
-            return (2, tail_r, -peak, elem_r, cls_r, name)
-        if cat == "exotics":
-            return (3, tail_r, -peak, cls_r, name)
-        if cat == "mods":
-            elem_r = _ELEM_ORDER.get(str(s.get("element") or s.get("tone") or ""), 9)
-            return (4, tail_r, -peak, elem_r, name)
         if cat == "sets":
             return (5, int(s.get("setPieces") or 9), tail_r, -peak, name)
-        return (6, tail_r, -peak, name)
+        sec_r = {"subclass": 1, "supers": 2, "exotics": 3, "mods": 4}.get(cat, 6)
+        return (sec_r, tail_r, -peak, elem_r, cls_r, name)
 
     for rank, (_, s) in enumerate(sorted(enumerate(sources), key=key_fn)):
         s["ord"] = rank

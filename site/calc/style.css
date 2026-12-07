@@ -938,25 +938,6 @@
   padding-left: 0;
 }
 
-.calc-deck:not(.is-trio) > .calc-card.is-deck.is-full,
-.calc-deck:not(.is-trio) > .calc-card.is-deck:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-
-.calc-deck > .calc-card.is-deck.is-inline-rail.is-full,
-.calc-deck > .calc-card.is-deck.is-inline-rail:last-child:nth-child(odd) {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 10px 14px;
-}
-
-.calc-deck > .calc-card.is-deck.is-inline-rail.is-full .calc-card-top,
-.calc-deck > .calc-card.is-deck.is-inline-rail:last-child:nth-child(odd) .calc-card-top { flex: 1; }
-.calc-deck > .calc-card.is-deck.is-inline-rail.is-full .calc-ctrl,
-.calc-deck > .calc-card.is-deck.is-inline-rail:last-child:nth-child(odd) .calc-ctrl { flex: none; padding-top: 0; border-top: 0; }
-
 /* Resting cards stay silent; color edge wakes only on hover or activation */
 .calc-card::after {
   content: "";
@@ -1078,9 +1059,8 @@ span.calc-ico { background: var(--recess); border: 1px solid var(--bd-in); }
   gap: 6px;
 }
 
-.calc-card.is-deck:not(.is-full) .calc-ctrl,
+.calc-card.is-deck .calc-ctrl,
 .calc-card.is-tile.is-expanded .calc-ctrl { padding-left: 42px; }
-.calc-deck > .calc-card.is-deck.is-inline-rail:last-child:nth-child(odd) .calc-ctrl { padding-left: 0; }
 
 .calc-ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 

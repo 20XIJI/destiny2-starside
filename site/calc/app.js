@@ -511,26 +511,85 @@
     return '<span class="calc-pips" aria-hidden="true">' + out + '</span>';
   }
 
-  function findGrantSources(data, st, targetId) {
-    if (!data || !st) return [];
-    var names = [];
+  var SURGE_VALS = [0.10, 0.17, 0.22, 0.25];
+  var GRANTS = [
+    {
+      mode: 'wd', baseId: 'weaken', prop: 'weakenGrant', label: '虚弱',
+      tier: function (s) { return Number(s.weakenGrant) || 0; },
+      manual: function (st) { return Number(st.weaken || 0); },
+      val: function (t) { return t / 100; }
+    },
+    {
+      mode: 'wd', baseId: 'radiant', prop: 'radiant', label: '焕光',
+      tier: function (s) { return s.radiant ? 1 : 0; },
+      manual: function (st) { return st.radiant ? 1 : 0; },
+      val: function () { return 0.20; }
+    },
+    {
+      mode: 'wd', baseId: 'blessing-of-the-sky', prop: 'blessing', label: '赐福',
+      tier: function (s) { return s.blessing ? 1 : 0; },
+      manual: function (st) { return st['blessing-of-the-sky'] ? 1 : 0; },
+      val: function () { return 0.35; }
+    },
+    {
+      mode: 'wd', baseId: 'weapon-surge', prop: 'surgeGrant', label: '激涌',
+      tier: function (s, st) {
+        if (typeof s.surgeGrant === 'number') return s.surgeGrant;
+        if (s.surgeGrant === 'stacks') return Math.round(Number(st[sKey(s)] || 0));
+        if (s.surgeGrant && Array.isArray(s.surgeGrant.byMode)) {
+          var mi = Number(st[mKey(s)]);
+          if (isNaN(mi)) mi = (s.mode && s.mode.initial) || 0;
+          return s.surgeGrant.byMode[mi] || 0;
+        }
+        return 0;
+      },
+      manual: function (st) { return Number(st['weapon-surge'] || 0); },
+      val: function (t) { return SURGE_VALS[Math.max(0, Math.min(3, t - 1))] || 0.10; }
+    },
+    {
+      mode: 'dr', baseId: 'resist', prop: 'resistGrant', label: '抗性',
+      tier: function (s, st) {
+        return s.resistGrant === 'stacks' ? Math.round(Number(st[sKey(s)] || 0)) : (Number(s.resistGrant) || 0);
+      },
+      manual: function (st) { return Number(st.resist || 0); },
+      val: function () { return 0; }
+    }
+  ];
+
+  function grantSpecFor(src) {
+    if (!src) return null;
+    for (var i = 0; i < GRANTS.length; i++) {
+      var g = GRANTS[i];
+      if (g.mode === curMode && (src.id === g.baseId || (!src.group && src[g.prop]))) return g;
+    }
+    return null;
+  }
+
+  function activeGrantProviders(data, st, spec) {
+    if (!data || !st || !spec) return [];
+    var out = [];
     var superActive = curMode === 'dr' && typeof E.isSuperActive === 'function' ? E.isSuperActive(data, st) : false;
     for (var i = 0; i < data.sources.length; i++) {
       var s = data.sources[i];
-      if (s.id === targetId || !E.isActive(s, st)) continue;
+      if (s.id === spec.baseId || !s[spec.prop] || !E.isActive(s, st)) continue;
       if (E.artifactLocked(data, st, s)) continue;
       if (curMode === 'dr') {
         if (superActive && s.disabledInSuper) continue;
         if (typeof E.isBlocked === 'function' && E.isBlocked(data, st, s)) continue;
         if (typeof E.isMissingRequired === 'function' && E.isMissingRequired(data, st, s)) continue;
       }
-      if (targetId === 'weaken' && s.weakenGrant) names.push(s.name);
-      else if (targetId === 'radiant' && s.radiant) names.push(s.name);
-      else if (targetId === 'blessing-of-the-sky' && s.blessing) names.push(s.name);
-      else if (targetId === 'weapon-surge' && s.surgeGrant) names.push(s.name);
-      else if (targetId === 'resist' && s.resistGrant) names.push(s.name);
+      out.push({ src: s, tier: spec.tier(s, st) });
     }
-    return names;
+    return out;
+  }
+
+  function findGrantSources(data, st, targetId) {
+    for (var i = 0; i < GRANTS.length; i++) {
+      if (GRANTS[i].mode === curMode && GRANTS[i].baseId === targetId) {
+        return activeGrantProviders(data, st, GRANTS[i]).map(function (p) { return p.src.name; });
+      }
+    }
+    return [];
   }
 
   function computeWDBuckets(res, targetId) {
@@ -572,128 +631,43 @@
     '</div>';
   }
 
-  function grantTierOf(src, st) {
-    if (!src || !src.surgeGrant) return 0;
-    if (typeof src.surgeGrant === 'number') return src.surgeGrant;
-    if (src.surgeGrant === 'stacks') return Math.round(Number(st[sKey(src)] || 0));
-    if (src.surgeGrant && Array.isArray(src.surgeGrant.byMode)) {
-      var mi = Number(st[mKey(src)]);
-      if (isNaN(mi)) mi = (src.mode && src.mode.initial) || 0;
-      return src.surgeGrant.byMode[mi] || 0;
-    }
-    return 0;
-  }
-
-  function resistTierOf(src, st) {
-    if (!src || !src.resistGrant) return 0;
-    if (src.resistGrant === 'stacks') return Math.round(Number(st[sKey(src)] || 0));
-    return Number(src.resistGrant) || 0;
-  }
-
   function grantSupersededInfo(data, st, src, rowMap, res) {
     if (!src || !res || !Array.isArray(res.rows)) return null;
-    if (curMode === 'dr') {
-      var effRes = Number(res.effectiveResist || 0);
-      var manualRes = Number(st.resist || 0);
-      if (src.id === 'resist') {
-        if (manualRes > 0 && effRes > manualRes) {
-          var origins = findGrantSources(data, st, 'resist');
-          return { superseded: true, winner: origins[0] || '更高抗性' };
-        }
-        return null;
+    var spec = grantSpecFor(src);
+    if (!spec) return null;
+
+    var providers = activeGrantProviders(data, st, spec);
+    var manualT = spec.manual(st);
+    var maxProvT = 0;
+    var winProv = '';
+    for (var i = 0; i < providers.length; i++) {
+      if (providers[i].tier > maxProvT) {
+        maxProvT = providers[i].tier;
+        winProv = providers[i].src.name;
       }
-      if (src.resistGrant) {
-        var rTier = resistTierOf(src, st);
-        if (effRes > rTier) return { superseded: true, winner: '更高抗性' };
-        if (manualRes >= rTier && rTier > 0) return { superseded: true, winner: '抗性' };
-        return null;
-      }
-      return null;
     }
 
-    if (src.id === 'weaken') {
-      var manualW = Number(st.weaken || 0);
-      if (manualW > 0) {
-        var maxGrantW = 0;
-        var winGrantW = '';
-        for (var wi = 0; wi < data.sources.length; wi++) {
-          var ws = data.sources[wi];
-          if (ws.weakenGrant && E.isActive(ws, st) && !E.artifactLocked(data, st, ws) && ws.weakenGrant > maxGrantW) {
-            maxGrantW = ws.weakenGrant;
-            winGrantW = ws.name;
-          }
-        }
-        if (maxGrantW > manualW) return { superseded: true, winner: winGrantW };
-      }
-      return null;
-    }
-    if (src.id === 'weapon-surge') {
-      var manualS = Number(st['weapon-surge'] || 0);
-      if (manualS > 0) {
-        var maxGrantS = 0;
-        var winGrantS = '';
-        for (var si = 0; si < data.sources.length; si++) {
-          var ss = data.sources[si];
-          if (ss.surgeGrant && E.isActive(ss, st) && !E.artifactLocked(data, st, ss)) {
-            var gt = grantTierOf(ss, st);
-            if (gt > maxGrantS) { maxGrantS = gt; winGrantS = ss.name; }
-          }
-        }
-        if (maxGrantS > manualS) return { superseded: true, winner: winGrantS };
-      }
-      return null;
+    if (src.id === spec.baseId) {
+      return (manualT > 0 && maxProvT > manualT) ? { superseded: true, winner: winProv } : null;
     }
 
-    if (src.group) return null;
-    if (src.weakenGrant) {
-      var gWin = null;
-      for (var i = 0; i < res.rows.length; i++) {
-        var r = res.rows[i];
-        if (r.group === 'global' && !r.superseded && r.effectiveVal > 0) { gWin = r; break; }
-      }
-      if (!gWin) return null;
-      if (gWin.id !== 'weaken') return { superseded: true, winner: gWin.name };
-      var baseMaxW = Number(st.weaken || 0);
-      var baseWinW = gWin.name;
-      for (var j = 0; j < data.sources.length; j++) {
-        var os = data.sources[j];
-        if (os.weakenGrant && E.isActive(os, st) && !E.artifactLocked(data, st, os) && os.weakenGrant > baseMaxW) {
-          baseMaxW = os.weakenGrant;
-          baseWinW = os.name;
+    var baseRow = rowMap && rowMap[spec.baseId];
+    if (curMode === 'wd') {
+      if (spec.baseId === 'weaken') {
+        for (var j = 0; j < res.rows.length; j++) {
+          var r = res.rows[j];
+          if (r.group === 'global' && !r.superseded && r.effectiveVal > 0 && r.id !== 'weaken') {
+            return { superseded: true, winner: r.name };
+          }
         }
+      } else if (baseRow && baseRow.superseded) {
+        return { superseded: true, winner: findWinnerName(res, baseRow) };
       }
-      if (baseMaxW > src.weakenGrant + 0.05) return { superseded: true, winner: baseWinW };
-      if (gWin.active && Number(st.weaken || 0) >= src.weakenGrant) return { superseded: true, winner: gWin.name };
-      return null;
     }
-    if (src.radiant && src.id !== 'radiant') {
-      var radRow = rowMap && rowMap.radiant;
-      if (!radRow) return null;
-      if (radRow.superseded) return { superseded: true, winner: findWinnerName(res, radRow) };
-      if (radRow.active) return { superseded: true, winner: radRow.name };
-      return null;
-    }
-    if (src.blessing && src.id !== 'blessing-of-the-sky') {
-      var blRow = rowMap && rowMap['blessing-of-the-sky'];
-      if (!blRow) return null;
-      if (blRow.superseded) return { superseded: true, winner: findWinnerName(res, blRow) };
-      if (blRow.active) return { superseded: true, winner: blRow.name };
-      return null;
-    }
-    if (src.surgeGrant && src.id !== 'weapon-surge') {
-      var wsRow = rowMap && rowMap['weapon-surge'];
-      if (!wsRow) return null;
-      if (wsRow.superseded) return { superseded: true, winner: findWinnerName(res, wsRow) };
-      var myTier = grantTierOf(src, st);
-      var surgeVals = [0.10, 0.17, 0.22, 0.25];
-      var curTier = 0;
-      for (var t = 0; t < surgeVals.length; t++) {
-        if (wsRow.effectiveVal >= surgeVals[t] - 0.001) curTier = t + 1;
-      }
-      if (curTier > myTier) return { superseded: true, winner: wsRow.name };
-      if (wsRow.active && Number(st['weapon-surge'] || 0) >= myTier) return { superseded: true, winner: wsRow.name };
-      return null;
-    }
+
+    var myT = spec.tier(src, st);
+    if (maxProvT > myT) return { superseded: true, winner: winProv };
+    if (manualT >= myT && myT > 0) return { superseded: true, winner: (baseRow && baseRow.name) || spec.label };
     return null;
   }
 
@@ -707,20 +681,17 @@
     var mutedCount = 0;
 
     rows.forEach(function (r) {
-      if (r.autoGranted && !r.active) {
-        var origins = findGrantSources(data, st, r.id);
-        if (origins.length) return;
-      }
+      if (r.autoGranted && !r.active && findGrantSources(data, st, r.id).length) return;
       var src = findSource(data, r.id);
+      var spec = grantSpecFor(src);
       var gSup = src ? grantSupersededInfo(data, st, src, rowMap, res) : null;
       var isSup = Boolean(r.superseded || (gSup && gSup.superseded));
       var dupTag = '';
       var valStr = '';
-      var bucketId = 'independent';
+      var bucketId = curMode === 'dr' ? 'dr' : (src ? wdBucketOf(src) : 'independent');
       var immuneMuted = false;
 
       if (curMode === 'dr') {
-        bucketId = 'dr';
         if (r.blocked) valStr = '冲突';
         else if (r.disabledInSuper) valStr = '超能失效';
         else if (r.missing) { valStr = '缺前置'; dupTag = '缺前置'; }
@@ -729,66 +700,32 @@
           valStr = r.overshieldHP > 0 ? ('+' + fmtNum(r.overshieldHP) + ' 盾') : '0 覆盖护盾';
         } else if (r.dr > 0) valStr = fmtPct(r.dr, false);
         else if (r.overshieldHP > 0) valStr = '+' + fmtNum(r.overshieldHP) + ' 盾';
-        else if (r.resistGrant > 0) {
-          var rk = 'resist:' + r.resistGrant;
-          if (!isSup && claimedGrant[rk]) {
-            isSup = true;
-            dupTag = '同源不叠加';
-          } else if (!isSup) {
-            claimedGrant[rk] = r.name;
-          }
+        else if (spec && r.resistGrant > 0) {
+          var rk = spec.baseId + ':' + r.resistGrant;
+          if (!isSup && claimedGrant[rk]) { isSup = true; dupTag = '同源不叠加'; }
+          else if (!isSup) claimedGrant[rk] = r.name;
           valStr = '抗性 x' + r.resistGrant;
-        } else if (r.id === 'health-stat') valStr = '护盾 ' + fmtNum(typeof E.shieldHP === 'function' ? E.shieldHP(st[r.id] || 0) : 130);
-        else valStr = '生效';
+        } else if (r.id === 'health-stat') {
+          valStr = '护盾 ' + fmtNum(typeof E.shieldHP === 'function' ? E.shieldHP(st[r.id] || 0) : 130);
+        } else valStr = '生效';
       } else {
-        bucketId = src ? wdBucketOf(src) : 'independent';
-        if (isSup && src && src.id === 'weaken' && Number(st.weaken || 0) > 0) {
-          valStr = fmtPct(Number(st.weaken) / 100, true);
-        } else if (isSup && src && src.id === 'weapon-surge' && Number(st['weapon-surge'] || 0) > 0) {
-          var sTbl = [0.10, 0.17, 0.22, 0.25];
-          valStr = fmtPct(sTbl[Math.max(0, Math.min(3, Number(st['weapon-surge']) - 1))], true);
-        } else if (src && !src.group && !r.val) {
-          var grantKey = null;
-          var baseId = null;
-          var grantVal = 0;
-          var grantLabel = '';
-          if (src.weakenGrant) { grantKey = 'weaken:' + src.weakenGrant; baseId = 'weaken'; grantVal = src.weakenGrant / 100; grantLabel = '虚弱'; }
-          else if (src.radiant) { grantKey = 'radiant'; baseId = 'radiant'; grantVal = 0.20; grantLabel = '焕光'; }
-          else if (src.blessing) { grantKey = 'blessing'; baseId = 'blessing-of-the-sky'; grantVal = 0.35; grantLabel = '赐福'; }
-          else if (src.surgeGrant) {
-            var tier = grantTierOf(src, st);
-            var sVals = [0.10, 0.17, 0.22, 0.25];
-            grantKey = 'surge:' + tier;
-            baseId = 'weapon-surge';
-            grantVal = sVals[Math.max(0, tier - 1)] || 0.10;
-            grantLabel = tier + '层激涌';
+        if (spec && src.id === spec.baseId && isSup && spec.manual(st) > 0) {
+          valStr = fmtPct(spec.val(spec.manual(st)), true);
+        } else if (spec && src.id !== spec.baseId && !r.val) {
+          var tier = spec.tier(src, st);
+          var gKey = spec.baseId + ':' + tier;
+          var gVal = spec.val(tier);
+          var baseRow = rowMap && rowMap[spec.baseId];
+          if (!isSup && baseRow && typeof baseRow.val === 'number') {
+            if (baseRow.val === 0) { immuneMuted = true; dupTag = '目标免疫'; gVal = 0; }
+            else gVal = baseRow.val;
           }
-          if (grantKey) {
-            var baseRow = baseId && rowMap ? rowMap[baseId] : null;
-            if (!isSup && baseRow && typeof baseRow.val === 'number') {
-              if (baseRow.val === 0) {
-                immuneMuted = true;
-                dupTag = '目标免疫';
-                grantVal = 0;
-              } else {
-                grantVal = baseRow.val;
-              }
-            }
-            if (!isSup && !immuneMuted && claimedGrant[grantKey]) {
-              isSup = true;
-              dupTag = '同源不叠加';
-            } else if (!isSup && !immuneMuted) {
-              claimedGrant[grantKey] = r.name;
-            }
-            valStr = fmtPct(grantVal, true);
-            if (!dupTag && !isSup) dupTag = grantLabel;
-          }
+          if (!isSup && !immuneMuted && claimedGrant[gKey]) { isSup = true; dupTag = '同源不叠加'; }
+          else if (!isSup && !immuneMuted) claimedGrant[gKey] = r.name;
+          valStr = fmtPct(gVal, true);
+          if (!dupTag && !isSup) dupTag = spec.baseId === 'weapon-surge' ? (tier + '层激涌') : spec.label;
         }
-        if (!valStr) {
-          if (r.superseded) valStr = fmtPct(r.val, true);
-          else if (r.val) valStr = fmtPct(r.val, true);
-          else valStr = '生效';
-        }
+        if (!valStr) valStr = (r.superseded || r.val) ? fmtPct(r.val, true) : '生效';
       }
 
       var muted = Boolean(isSup || immuneMuted || r.blocked || r.missing || r.disabledInSuper);
@@ -892,8 +829,8 @@
           (activeN > 0 ? '已启用 <b>' + activeN + '</b> 项' : '未启用来源') +
         '</span>' +
         '<div class="calc-side-acts">' +
-          '<button type="button" class="calc-act calc-copy" data-side-act="shot">生成结果图</button>' +
-          '<button type="button" class="calc-act calc-reset" data-side-act="reset">重置</button>' +
+          '<button type="button" class="calc-act" data-side-act="shot">生成结果图</button>' +
+          '<button type="button" class="calc-act" data-side-act="reset">重置</button>' +
         '</div>' +
       '</div>';
 
@@ -1250,11 +1187,10 @@
       }
       if (row && row.superseded) return '被覆盖';
       if (drVal > 0) return fmtPct(drVal, false);
-      if (src.resistGrant) {
-        var rTier = src.resistGrant === 'stacks'
-          ? (active ? Number(st[sKey(src)] || 0) : defaultStackOf(data, st, src, true))
-          : (Number(src.resistGrant) || 1);
-        return '抗性 x' + rTier;
+      var gSpec = grantSpecFor(src);
+      if (gSpec && gSpec.prop === 'resistGrant') {
+        var rSt = active ? st : Object.assign({}, st, (function () { var o = {}; o[sKey(src)] = defaultStackOf(data, st, src, true); return o; })());
+        return '抗性 x' + (gSpec.tier(src, rSt) || 1);
       }
       if (src.overshield) {
         var osAmt = typeof src.overshield === 'number' ? src.overshield : (src.overshield && src.overshield.hp ? src.overshield.hp : 0);
@@ -1274,17 +1210,17 @@
       val = E.valueAt(data, probeSt, src, targetId);
     } else if (typeof E.valueAt === 'function') val = E.valueAt(data, st, src, targetId);
     if (typeof val === 'number' && val !== 0) return fmtPct(val, true);
-    if (src.weakenGrant) return src.weakenGrant + '% 虚弱';
-    if (src.radiant) return '焕光';
-    if (src.blessing) return '赐福';
-    if (src.surgeGrant) {
-      var sgSt = st;
-      if (!active && src.surgeGrant === 'stacks') {
-        sgSt = Object.assign({}, st);
-        sgSt[sKey(src)] = defaultStackOf(data, st, src, true);
+    var wSpec = grantSpecFor(src);
+    if (wSpec && src.id !== wSpec.baseId) {
+      if (wSpec.prop === 'weakenGrant') return src.weakenGrant + '% 虚弱';
+      if (wSpec.prop === 'surgeGrant') {
+        var sgSt = (!active && src.surgeGrant === 'stacks')
+          ? Object.assign({}, st, (function () { var o = {}; o[sKey(src)] = defaultStackOf(data, st, src, true); return o; })())
+          : st;
+        var sg = wSpec.tier(src, sgSt);
+        return sg ? sg + ' 层激涌' : '激涌';
       }
-      var sg = grantTierOf(src, sgSt);
-      return sg ? sg + ' 层激涌' : '激涌';
+      return wSpec.label;
     }
     var off = offTargetInfo(data, st, src, targetId);
     if (off && off.val) return fmtPct(off.val, true);
@@ -1308,10 +1244,6 @@
     if (src.chestMod) return '<span class="calc-meta">胸甲抗性槽</span>';
     if (src.setPieces) return '<span class="calc-meta">' + src.setPieces + ' 件套装</span>';
     return '';
-  }
-
-  function isParamCard(src) {
-    return src.kind === 'stat' || src.kind === 'stacks' || Boolean(src.mode && Array.isArray(src.mode.options) && src.mode.options.length);
   }
 
   function isAlwaysOpen(src) {
@@ -1502,7 +1434,7 @@
           }).join('') + '</div>';
       }
 
-      function renderCard(src, isDeck, forceFull) {
+      function renderCard(src, isDeck) {
         var row = rowMap[src.id] || null;
         var active = E.isActive(src, st);
         var autoGranted = Boolean(row && row.autoGranted);
@@ -1511,9 +1443,9 @@
         var superseded = Boolean((row && row.superseded) || (gSup && gSup.superseded));
         var clickable = (src.kind === 'toggle' || src.kind === 'stacks') && !lockInfo.locked;
         var winner = (row && row.superseded) ? findWinnerName(result, row) : (gSup ? gSup.winner : '');
-        var showCtrl = isDeck || (isParamCard(src) && active);
+        var hasCtrl = src.kind === 'stat' || src.kind === 'stacks' || Boolean(src.mode && Array.isArray(src.mode.options) && src.mode.options.length);
+        var showCtrl = isDeck || (hasCtrl && active);
         var spanExpanded = !isDeck && showCtrl && ((src.stacks && src.mode) || (src.mode && src.mode.options && src.mode.options.length > 4));
-        var inlineRail = isDeck && src.kind !== 'stat' && !(src.stacks && src.stacks.input) && !(src.stacks && src.mode);
 
         var curVal = 0;
         if (curMode === 'wd') {
@@ -1526,8 +1458,6 @@
 
         var cls = 'calc-card'
           + (isDeck ? ' is-deck' : ' is-tile')
-          + (forceFull ? ' is-full' : '')
-          + (inlineRail ? ' is-inline-rail' : '')
           + (showCtrl && !isDeck ? ' is-expanded' : '')
           + (spanExpanded ? ' is-span' : '')
           + (clickable ? ' is-clickable' : '')
@@ -1570,30 +1500,16 @@
           else tileList.push(src);
         });
         if (deckList.length) {
-          var tierOf = function (s) {
-            if (s.kind === 'stat') return 2;
-            if (s.stacks && s.mode) return 1;
-            return 0;
-          };
-          deckList = deckList.map(function (s, i) { return { s: s, t: tierOf(s), i: i }; })
-            .sort(function (a, b) { return a.t - b.t || a.i - b.i; })
-            .map(function (x) { return x.s; });
-          var statCount = 0;
-          var lastNonStatIdx = -1;
-          deckList.forEach(function (s, idx) {
-            if (s.kind === 'stat') statCount++;
-            else lastNonStatIdx = idx;
+          deckList.sort(function (a, b) {
+            return (a.kind === 'stat' ? 1 : 0) - (b.kind === 'stat' ? 1 : 0) || (a.ord || 0) - (b.ord || 0);
           });
-          var isTrio = deckList.length === 3;
-          var oddBeforeStat = !isTrio && statCount === 1 && ((deckList.length - statCount) % 2 === 1);
-          var deckCls = 'calc-deck' + (isTrio ? (' is-trio' + (curMode === 'dr' ? ' is-dr-trio' : '')) : '');
-          parts.push('<div class="' + deckCls + '">' + deckList.map(function (s, idx) {
-            var full = !isTrio && ((statCount === 1 && s.kind === 'stat') || (oddBeforeStat && idx === lastNonStatIdx));
-            return renderCard(s, true, full);
+          var deckCls = 'calc-deck' + (deckList.length === 3 ? (' is-trio' + (curMode === 'dr' ? ' is-dr-trio' : '')) : '');
+          parts.push('<div class="' + deckCls + '">' + deckList.map(function (s) {
+            return renderCard(s, true);
           }).join('') + '</div>');
         }
         if (tileList.length) {
-          parts.push('<div class="calc-tiles">' + tileList.map(function (s) { return renderCard(s, false, false); }).join('') + '</div>');
+          parts.push('<div class="calc-tiles">' + tileList.map(function (s) { return renderCard(s, false); }).join('') + '</div>');
         }
       }
 
