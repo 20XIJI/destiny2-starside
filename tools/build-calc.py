@@ -195,7 +195,8 @@ def _render_info_html(raw_text: str) -> str:
         if not ln:
             continue
         is_bul = bool(re.match(r"^[·•]\s*", ln))
-        rendered = markup.inline(ln, rich=True)
+        safe = html.escape(ln, quote=False)
+        rendered = markup.inline(safe, rich=True)
         parts.append('<p class="bul">%s</p>' % rendered if is_bul else "<p>%s</p>" % rendered)
     return "".join(parts)
 
@@ -369,8 +370,12 @@ def _peak_value(mode: str, s: dict[str, Any]) -> float:
     elif ft == "linear":
         base = float(f.get("base") or 0.0)
         slope = float(f.get("slope") or 0.0)
+        sub = float(f.get("sub") or 0.0)
         mx = float(f.get("max") or (s.get("stacks") or {}).get("max") or 1)
-        val = max(base, base + slope * mx)
+        val = max(base, base + slope * max(0.0, mx - sub))
+        cap = f.get("cap")
+        if isinstance(cap, (int, float)):
+            val = min(val, float(cap))
     elif ft == "inverseLinear":
         val = float(f.get("maxVal") or 0.0) * float(f.get("slope") or 0.0)
     elif ft == "targetMap":
@@ -451,18 +456,27 @@ def _peak_value(mode: str, s: dict[str, Any]) -> float:
         if isinstance(wg, (int, float)) and wg > 0:
             val = float(wg) / 100.0
         elif s.get("blessing"):
-            val = 0.25
+            val = 0.35
         elif s.get("radiant"):
             val = 0.20
         elif s.get("surgeGrant"):
             sg = s.get("surgeGrant")
-            val = 0.25 if sg == 4 else 0.22 if sg == 3 else 0.17 if sg == 2 else 0.10
+            tier = 0
+            if isinstance(sg, (int, float)):
+                tier = int(sg)
+            elif sg == "stacks":
+                opts = (s.get("stacks") or {}).get("options") or []
+                tier = int(max(opts)) if opts else int((s.get("stacks") or {}).get("input", {}).get("max") or 1)
+            elif isinstance(sg, dict) and isinstance(sg.get("byMode"), list) and sg["byMode"]:
+                tier = int(max(sg["byMode"]))
+            surge_vals = (0.10, 0.17, 0.22, 0.25)
+            val = surge_vals[max(0, min(3, tier - 1))] if tier > 0 else 0.10
     if s.get("penalty"):
         val = -abs(val)
     return val
 
 
-def _ability_rank(mode: str, s: dict[str, Any], facts: resolve.Facts) -> int:
+def _ability_rank(s: dict[str, Any], facts: resolve.Facts) -> int:
     for h in s.get("hashes") or ():
         rec = facts.items.get(str(h))
         if not rec:
@@ -474,15 +488,11 @@ def _ability_rank(mode: str, s: dict[str, Any], facts: resolve.Facts) -> int:
             return 0
         for suffix, rank in _PCI_RANKS:
             if pci.endswith(suffix) or (suffix + ".") in pci:
-                return rank + (1 if mode == "dr" else 0)
+                return rank
     sid = str(s.get("id") or "")
-    if mode == "wd":
-        if sid in ("banner-shield", "weapons-of-light"):
-            return 0
-        return 9
-    if sid.startswith(("barricade-", "rift-")):
-        return 2
-    return 0
+    if sid in ("banner-shield", "weapons-of-light"):
+        return 0
+    return 9
 
 
 def _cls_rank(s: dict[str, Any]) -> int:
@@ -509,7 +519,7 @@ def _sort_sources(mode: str, raw: dict[str, Any], facts: resolve.Facts) -> None:
                 return (0, idx)
             if sub == "技能与分支职业":
                 elem_r = _ELEM_ORDER.get(str(s.get("tone") or ""), 9)
-                ab_r = _ability_rank(mode, s, facts)
+                ab_r = _ability_rank(s, facts)
                 return (1, debuff_r, elem_r, ab_r, -peak, cls_r, name)
             if sub == "异域护甲":
                 return (2, cls_r, debuff_r, -peak, name)

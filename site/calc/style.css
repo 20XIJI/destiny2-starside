@@ -514,15 +514,6 @@
 .calc-ehp-val { margin-top: 3px; color: var(--bone); font: 700 20px/1.15 var(--font-disp); }
 .calc-ehp-card.is-total .calc-ehp-val { color: var(--c-health); }
 
-.calc-ehp-note {
-  padding: 8px 14px;
-  color: var(--bone-dim);
-  font-size: 12px;
-  line-height: 1.5;
-  background: var(--recess);
-  border-bottom: 1px solid var(--bd-in);
-}
-
 /* Flush DR Environment Controls */
 .calc-side-block {
   display: flex;
@@ -1079,7 +1070,6 @@ span.calc-ico { background: var(--recess); border: 1px solid var(--bd-in); }
 .calc-card:hover .calc-info-btn,
 .calc-card:focus-within .calc-info-btn,
 .calc-info-btn:focus-visible { opacity: 1; color: var(--bone-dim); }
-.calc-tip-btn { color: var(--bone-ghost); }
 
 /* Quiet, borderless-top deck controls aligned to title spine */
 .calc-ctrl {
