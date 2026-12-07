@@ -20,7 +20,7 @@
   })();
 
   var CLASS_OPTS = [
-    { id: 'all', name: '全部' },
+    { id: 'all', name: '全职业' },
     { id: 'hunter', name: '猎人' },
     { id: 'titan', name: '泰坦' },
     { id: 'warlock', name: '术士' }
@@ -36,12 +36,37 @@
     kinetic: '动能'
   };
 
+  var ELEMENT_VARS = {
+    arc: 'var(--c-arc)',
+    solar: 'var(--c-solar)',
+    void: 'var(--c-void)',
+    stasis: 'var(--c-stasis)',
+    strand: 'var(--c-strand)',
+    prismatic: 'var(--c-prism)',
+    kinetic: 'var(--c-kinetic)'
+  };
+
+  var TARGET_PIPS = {
+    '红血': 'var(--c-bar-red)',
+    '橙血': 'var(--c-bar-orange)',
+    '勇士': 'var(--c-bar-yellow)',
+    '初级首领': 'var(--c-bar-yellow)',
+    '首领': 'var(--c-bar-yellow)',
+    '护盾': 'var(--c-charge)',
+    '战斗人员护盾': 'var(--c-charge)'
+  };
+
   var EHP_TIPS = {
     health: '生命 EHP = 70 / ((1 - 0.345) × 综合承伤倍率)，含 DDC 实测 34.5% 生命固有抗性。',
     shields: '护盾 EHP = (130 + 生命值属性护盾加成) / 综合承伤倍率（生命 101–200 按 11 档曲线增至 150）。',
     overshield: '覆盖护盾 EHP = Σ(覆盖护盾值 / (独立抗性系数 × 综合承伤倍率))；职业属性 101–200 提供 0.4/点（25% 抗性）。',
     total: '总有效生命 = 生命 EHP + 护盾 EHP + 覆盖护盾 EHP；综合承伤倍率为 0 时为 ∞。'
   };
+
+  var ICO_INFO = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.6M8 4.9h.01" stroke-linecap="round"/></svg>';
+  var ICO_SEARCH = '<svg class="calc-search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5L14 14" stroke-linecap="round"/></svg>';
+  var ICO_CLOSE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke-linecap="round"/></svg>';
+  var ICO_CHEV = '<svg class="calc-group-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4.5 6.2L8 9.8l3.5-3.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   var GLYPH_SVG = {
     shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6l7-3z"/></svg>',
@@ -77,6 +102,7 @@
   var toolbarEl = null;
   var searchInputEl = null;
   var searchClearEl = null;
+  var clsBarEl = null;
   var catBarEl = null;
   var groupsEl = null;
   var dialogEl = null;
@@ -86,6 +112,18 @@
     return String(s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  }
+
+  function formatRichInfo(text) {
+    if (!text) return '';
+    return String(text).split('\n').map(function (ln) {
+      var isBul = /^[·•]\s*/.test(ln);
+      var safe = esc(ln).replace(/\[([^\]]+)\]/g, function (_m, inner) {
+        var cls = inner.indexOf('?') >= 0 ? 'unsure' : 'pvp';
+        return '<span class="' + cls + '">[' + inner + ']</span>';
+      });
+      return '<p' + (isBul ? ' class="bul"' : '') + '>' + safe + '</p>';
+    }).join('');
   }
 
   function fmtPct(v, signed) {
@@ -106,20 +144,24 @@
     return v >= 1000 ? Math.round(v).toString() : v.toFixed(1);
   }
 
-  function sKey(src) {
-    return E && typeof E.stateKey === 'function' ? E.stateKey(src) : src.id;
-  }
-
-  function mKey(src) {
-    return E && typeof E.modeKey === 'function' ? E.modeKey(src) : (src.id + '__mode');
-  }
-
+  function sKey(src) { return E && typeof E.stateKey === 'function' ? E.stateKey(src) : src.id; }
+  function mKey(src) { return E && typeof E.modeKey === 'function' ? E.modeKey(src) : (src.id + '__mode'); }
   function curData() { return payloads[curMode]; }
   function curState() { return states[curMode]; }
 
+  function toneOf(src) {
+    if (!src) return 'neutral';
+    return src.element || src.tone || 'neutral';
+  }
+
+  function targetPipOf(target) {
+    if (!target) return 'var(--bone-dim)';
+    return TARGET_PIPS[target.short] || TARGET_PIPS[target.name] || 'var(--bone-dim)';
+  }
+
   function iconHtml(src, clsName) {
     if (src.icon) {
-      return '<img class="' + clsName + '" src="../' + esc(src.icon) + '" alt="" loading="lazy" width="32" height="32">';
+      return '<img class="' + clsName + '" src="../' + esc(src.icon) + '" alt="" loading="lazy" width="34" height="34">';
     }
     var svg = GLYPH_SVG[src.glyph] || GLYPH_SVG.shield;
     return '<span class="' + clsName + '" aria-hidden="true">' + svg + '</span>';
@@ -135,14 +177,7 @@
   function matchesQuery(src, q, catName) {
     if (!q) return true;
     var ql = q.toLowerCase();
-    var hay = [
-      src.name || '',
-      src.en || '',
-      src.note || '',
-      src.artifact || '',
-      src.sub || '',
-      catName || ''
-    ].join(' ').toLowerCase();
+    var hay = [src.name || '', src.en || '', src.note || '', src.artifact || '', src.sub || '', catName || ''].join(' ').toLowerCase();
     if (hay.indexOf(ql) >= 0) return true;
     if (window.starsidePy && /[a-z]/.test(ql)) {
       if (window.starsidePy.match(src.name || '', ql)) return true;
@@ -185,14 +220,20 @@
     toolbarEl = document.createElement('div');
     toolbarEl.className = 'calc-toolbar';
     toolbarEl.innerHTML =
-      '<div class="calc-search-wrap">' +
-        '<input id="calc-search" class="calc-search" type="search" placeholder="搜索中文、拼音、英文名或效果…" autocomplete="off" aria-label="搜索增伤或减伤来源">' +
-        '<button type="button" class="calc-search-clear" aria-label="清空搜索" hidden>×</button>' +
+      '<div class="calc-toolbar-top">' +
+        '<div class="calc-search-wrap">' +
+          ICO_SEARCH +
+          '<input id="calc-search" class="calc-search" type="search" placeholder="搜索中文、拼音、英文名或效果…" autocomplete="off" aria-label="搜索增伤或减伤来源">' +
+          '<kbd class="calc-search-kbd" aria-hidden="true">/</kbd>' +
+          '<button type="button" class="calc-search-clear" aria-label="清空搜索" hidden>' + ICO_CLOSE + '</button>' +
+        '</div>' +
+        '<div class="calc-seg calc-cls-seg" role="group" aria-label="职业筛选"></div>' +
       '</div>' +
       '<div class="calc-cat-bar facet-bar" role="toolbar" aria-label="来源分类筛选"></div>';
 
     searchInputEl = toolbarEl.querySelector('#calc-search');
     searchClearEl = toolbarEl.querySelector('.calc-search-clear');
+    clsBarEl = toolbarEl.querySelector('.calc-cls-seg');
     catBarEl = toolbarEl.querySelector('.calc-cat-bar');
 
     groupsEl = document.createElement('div');
@@ -200,7 +241,6 @@
 
     sourcesEl.appendChild(toolbarEl);
     sourcesEl.appendChild(groupsEl);
-
     grid.appendChild(sideEl);
     grid.appendChild(sourcesEl);
 
@@ -212,8 +252,19 @@
     dialogEl = document.createElement('dialog');
     dialogEl.id = 'calc-dialog';
     dialogEl.className = 'calc-dialog';
-    dialogEl.setAttribute('tabindex', '-1');
+    dialogEl.setAttribute('closedby', 'any');
     document.body.appendChild(dialogEl);
+
+    // Safari fallback for closedby="any" light dismiss
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      var pressedOutside = false;
+      var outside = function (e) {
+        var r = dialogEl.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      dialogEl.addEventListener('pointerdown', function (e) { pressedOutside = outside(e); });
+      dialogEl.addEventListener('pointerup', function (e) { if (pressedOutside && outside(e)) dialogEl.close(); });
+    }
 
     searchInputEl.addEventListener('pointerdown', requestPinyin);
     searchInputEl.addEventListener('focus', requestPinyin);
@@ -224,6 +275,16 @@
       renderCatBar();
       renderGroups();
     });
+    searchInputEl.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && searchInputEl.value) {
+        ev.stopPropagation();
+        searchInputEl.value = '';
+        ui.query[curMode] = '';
+        searchClearEl.hidden = true;
+        renderCatBar();
+        renderGroups();
+      }
+    });
     searchClearEl.addEventListener('click', function () {
       searchInputEl.value = '';
       ui.query[curMode] = '';
@@ -233,23 +294,29 @@
       searchInputEl.focus();
     });
 
-    dialogEl.addEventListener('click', function (ev) {
-      if (ev.target === dialogEl) dialogEl.close();
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+      var tag = ev.target && ev.target.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (dialogEl && dialogEl.open) return;
+      ev.preventDefault();
+      searchInputEl.focus();
     });
+  }
+
+  function renderClassBar() {
+    if (!clsBarEl) return;
+    clsBarEl.innerHTML = CLASS_OPTS.map(function (c) {
+      return '<button type="button" class="calc-seg-btn" data-cls="' + c.id + '" aria-pressed="' + (ui.cls === c.id ? 'true' : 'false') + '">' + c.name + '</button>';
+    }).join('');
   }
 
   function renderBanners() {
     if (ui.error) {
       var btns = '';
-      if (ui.error.retry) {
-        btns += '<button type="button" class="op is-primary" data-err-act="retry">重试</button>';
-      }
-      if (ui.error.reset) {
-        btns += '<button type="button" class="op" data-err-act="reset">重置为默认状态</button>';
-      }
-      if (ui.error.dismiss) {
-        btns += '<button type="button" class="op is-quiet" data-err-act="dismiss">关闭</button>';
-      }
+      if (ui.error.retry) btns += '<button type="button" class="op is-primary" data-err-act="retry">重试</button>';
+      if (ui.error.reset) btns += '<button type="button" class="op" data-err-act="reset">重置为默认状态</button>';
+      if (ui.error.dismiss) btns += '<button type="button" class="op is-quiet" data-err-act="dismiss">关闭</button>';
       errBannerEl.innerHTML =
         '<div class="calc-banner-main">' +
           '<span class="calc-banner-title">' + esc(ui.error.title) + '</span>' +
@@ -297,11 +364,7 @@
     if (encoded) p.set('s', encoded);
     var qs = p.toString();
     var next = location.pathname + (qs ? '?' + qs : '') + location.hash;
-    try {
-      history.replaceState(null, '', next);
-    } catch {
-      return;
-    }
+    try { history.replaceState(null, '', next); } catch { return; }
   }
 
   function loadModePayload(mode) {
@@ -315,10 +378,27 @@
     });
   }
 
+  function countActiveFor(mode) {
+    var d = payloads[mode];
+    var s = states[mode];
+    if (!d || !s || !E) return 0;
+    var n = 0;
+    for (var i = 0; i < d.sources.length; i++) {
+      if (E.isActive(d.sources[i], s)) n++;
+    }
+    return n;
+  }
+
   function updateModeButtons() {
     modeBtns.forEach(function (btn) {
-      var active = btn.getAttribute('data-mode') === curMode;
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      var m = btn.getAttribute('data-mode');
+      btn.setAttribute('aria-pressed', m === curMode ? 'true' : 'false');
+      var cntEl = btn.querySelector('.calc-mode-cnt');
+      if (cntEl) {
+        var n = countActiveFor(m);
+        cntEl.textContent = String(n);
+        cntEl.hidden = n <= 0;
+      }
     });
   }
 
@@ -340,26 +420,80 @@
     return curMode === 'dr' ? E.computeDR(data, st) : E.computeWD(data, st);
   }
 
+  function findSource(data, id) {
+    if (!data) return null;
+    for (var i = 0; i < data.sources.length; i++) {
+      if (data.sources[i].id === id) return data.sources[i];
+    }
+    return null;
+  }
+
+  function renderPips(used, cap) {
+    var out = '';
+    for (var i = 0; i < cap; i++) out += '<i' + (i < used ? ' class="on"' : '') + '></i>';
+    return '<span class="calc-pips" aria-hidden="true">' + out + '</span>';
+  }
+
+  function renderLedger(data, res) {
+    var rows = (res && res.rows) || [];
+    var itemsHtml = '';
+    if (!rows.length) {
+      itemsHtml = '<div class="calc-ledger-empty">点击右侧来源启用，或从配装页一键导入</div>';
+    } else {
+      itemsHtml = rows.map(function (r) {
+        var src = findSource(data, r.id);
+        var muted = Boolean(r.superseded || r.blocked || r.missing || r.disabledInSuper);
+        var valStr = '';
+        if (curMode === 'dr') {
+          if (r.superseded) valStr = '被覆盖';
+          else if (r.blocked) valStr = '冲突';
+          else if (r.disabledInSuper) valStr = '超能失效';
+          else if (r.dr > 0) valStr = fmtPct(r.dr, false);
+          else if (r.overshieldHP > 0) valStr = '+' + fmtNum(r.overshieldHP) + ' 盾';
+          else if (r.resistGrant > 0) valStr = r.resistGrant + ' 层抗性';
+          else if (r.id === 'health-stat') valStr = '护盾 ' + fmtNum(typeof E.shieldHP === 'function' ? E.shieldHP(curState()[r.id] || 0) : 130);
+          else valStr = '生效';
+        } else {
+          if (r.superseded) valStr = fmtPct(r.val, true);
+          else if (r.val) valStr = fmtPct(r.val, true);
+          else if (src && src.weakenGrant) valStr = src.weakenGrant + '% 虚弱';
+          else if (src && src.radiant) valStr = '焕光';
+          else if (src && src.blessing) valStr = '赐福';
+          else if (src && src.surgeGrant) valStr = '激涌';
+          else valStr = '生效';
+        }
+        var tagHtml = '';
+        if (r.superseded) tagHtml = '<span class="calc-lrow-tag">被覆盖</span>';
+        else if (r.autoGranted && !r.active) tagHtml = '<span class="calc-lrow-tag">自动</span>';
+        var rmHtml = r.active
+          ? '<button type="button" class="calc-lrow-rm" data-remove-id="' + esc(r.id) + '" aria-label="移除 ' + esc(r.name) + '">' + ICO_CLOSE + '</button>'
+          : '';
+        return '<div class="calc-lrow' + (muted ? ' is-muted' : '') + '" data-tone="' + esc(toneOf(src)) + '">' +
+          (src ? iconHtml(src, 'calc-lrow-ico') : '') +
+          '<button type="button" class="calc-lrow-go" data-jump-id="' + esc(r.id) + '" title="' + esc(r.name) + '">' + esc(r.name) + '</button>' +
+          tagHtml +
+          '<span class="calc-lrow-val">' + esc(valStr) + '</span>' +
+          rmHtml +
+        '</div>';
+      }).join('');
+    }
+    return '<div class="calc-ledger">' +
+      '<div class="calc-ledger-head"><span>生效乘区明细</span><span>' + rows.length + ' 项</span></div>' +
+      '<div class="calc-ledger-list">' + itemsHtml + '</div>' +
+    '</div>';
+  }
+
   function renderSide(res) {
     var data = curData();
     var st = curState();
     if (!data || !st || !res) {
-      sideEl.innerHTML = ui.loading
-        ? '<div class="calc-loading">正在载入数据…</div>'
-        : '<div class="calc-loading">等待数据载入</div>';
+      sideEl.innerHTML = '<div class="calc-loading">' + (ui.loading ? '正在载入数据…' : '等待数据载入') + '</div>';
       return;
     }
 
-    var clsHtml = '<div class="calc-side-block">' +
-      '<div class="calc-side-row"><span class="calc-field-k">职业筛选</span><div class="calc-seg" role="group" aria-label="职业筛选">' +
-      CLASS_OPTS.map(function (c) {
-        return '<button type="button" class="calc-seg-btn" data-cls="' + c.id + '" aria-pressed="' + (ui.cls === c.id ? 'true' : 'false') + '">' + c.name + '</button>';
-      }).join('') +
-      '</div></div></div>';
-
     var headHtml =
       '<div class="calc-side-head">' +
-        '<span class="calc-side-label">' + (curMode === 'dr' ? '伤害抗性 & 有效生命' : '武器增伤 & 易伤') + '</span>' +
+        '<span class="calc-side-label">' + (curMode === 'dr' ? '伤害抗性 · 观测仪' : '武器增伤 · 观测仪') + '</span>' +
         '<div class="calc-side-acts">' +
           '<button type="button" class="op calc-copy" data-side-act="copy">复制链接</button>' +
           '<button type="button" class="op is-quiet calc-reset" data-side-act="reset">重置</button>' +
@@ -375,118 +509,139 @@
         if (targets[ti].id === targetId) { promoted = targets[ti]; break; }
       }
       var heroRes = (res.perTarget && res.perTarget[promoted.id]) || { increase: 0, multiplier: 1 };
-      var heroNumCls = heroRes.increase > 0 ? ' is-pos' : (heroRes.increase < 0 ? ' is-neg' : '');
+      var heroNumCls = heroRes.increase < 0 ? ' is-neg' : '';
       var heroLive = ui.liveStatId === 'weapons-stat' ? ' is-live' : '';
+      var heroPip = targetPipOf(promoted);
       var shieldTypes = data.shieldTypes || [];
       var curShield = st.__shield || 'kinetic';
 
-      var shieldSelHtml = '<div class="calc-shield-sel" role="group" aria-label="护盾匹配元素">' +
+      var shieldSelHtml = '<div class="calc-shield-sel"><div class="calc-seg" role="group" aria-label="护盾匹配元素">' +
         shieldTypes.map(function (sh) {
           return '<button type="button" class="calc-seg-btn" data-shield="' + esc(sh.id) + '" aria-pressed="' + (curShield === sh.id ? 'true' : 'false') + '">' + esc(sh.name) + '</button>';
-        }).join('') + '</div>';
+        }).join('') + '</div></div>';
 
       var heroHtml =
-        '<div class="calc-hero' + heroLive + '" data-hero-target="' + esc(promoted.id) + '">' +
+        '<div class="calc-hero' + heroLive + '" style="--hero-tone:' + heroPip + '" data-hero-target="' + esc(promoted.id) + '">' +
           '<div class="calc-hero-top">' +
-            '<span class="calc-hero-k">主显示目标 · ' + esc(promoted.name) + '</span>' +
-            '<span class="calc-pill">已启用 ' + (res.activeCount || 0) + ' 项</span>' +
+            '<span class="calc-hero-k"><i class="calc-bar-pip" style="--pip:' + heroPip + '" aria-hidden="true"></i>主显示目标 · ' + esc(promoted.name) + '</span>' +
+            '<span class="calc-hero-cnt">已启用 <b>' + (res.activeCount || 0) + '</b></span>' +
           '</div>' +
-          '<div class="calc-hero-num' + heroNumCls + '">' + esc(fmtPct(heroRes.increase, true)) + '</div>' +
+          '<div class="calc-hero-main">' +
+            '<div class="calc-hero-num' + heroNumCls + '">' + esc(fmtPct(heroRes.increase, true)) + '</div>' +
+            '<div class="calc-hero-mult">' + esc(fmtMult(heroRes.multiplier)) + '</div>' +
+          '</div>' +
           '<div class="calc-hero-sub">' +
-            '<span>伤害倍率 <b>' + esc(fmtMult(heroRes.multiplier)) + '</b></span>' +
-            '<span>每 100 伤害 → <b>' + esc(fmtNum(100 * heroRes.multiplier)) + '</b></span>' +
+            '<span class="calc-hero-kv">每 100 伤害 → <b>' + esc(fmtNum(100 * heroRes.multiplier)) + '</b></span>' +
+            (res.activeArtifact ? '<span class="calc-hero-kv is-art">' + esc(res.activeArtifact) + '</span>' : '') +
+            (res.setPieces ? '<span class="calc-hero-kv">套装 <b>' + res.setPieces + '/5</b></span>' : '') +
           '</div>' +
           (promoted.id === 'shield' ? shieldSelHtml : '') +
         '</div>';
 
       var optsHtml =
         '<div class="calc-side-row">' +
+          '<span class="calc-field-k">词条口径</span>' +
           '<button type="button" class="toggle" data-wd-opt="enhanced" aria-pressed="' + (st.__enhanced ? 'true' : 'false') + '">强化 Perk 数值</button>' +
-          '<div class="calc-caps">' +
-            (res.activeArtifact ? '<span class="calc-pill is-art">神器：' + esc(res.activeArtifact) + '</span>' : '') +
-            (res.setPieces ? '<span class="calc-pill' + (res.setPieces >= 5 ? ' is-full' : '') + '">套装 ' + res.setPieces + '/5</span>' : '') +
-          '</div>' +
         '</div>';
+
+      var maxInc = 0.0001;
+      targets.forEach(function (t) {
+        var r = (res.perTarget && res.perTarget[t.id]) || { increase: 0 };
+        if (Math.abs(r.increase) > maxInc) maxInc = Math.abs(r.increase);
+      });
 
       var othersHtml = '<div class="calc-targets">' + targets.filter(function (t) {
         return t.id !== promoted.id;
       }).map(function (t) {
         var r = (res.perTarget && res.perTarget[t.id]) || { increase: 0, multiplier: 1 };
-        var pCls = r.increase > 0 ? ' is-pos' : (r.increase < 0 ? ' is-neg' : '');
+        var pCls = r.increase < 0 ? ' is-neg' : (r.increase === 0 ? ' is-zero' : '');
         var isShield = t.id === 'shield';
+        var pip = targetPipOf(t);
         var liveCls = ui.liveStatId === 'weapons-stat' && t.id !== 'construct' && t.id !== 'shield' ? ' is-live' : '';
-        return '<div class="calc-tcard' + (isShield ? ' is-shield' : '') + liveCls + '" role="button" tabindex="0" data-promote="' + esc(t.id) + '">' +
+        var barW = r.increase > 0 ? Math.max(4, Math.round((r.increase / maxInc) * 100)) : 0;
+        return '<div class="calc-tcard' + (isShield ? ' is-shield' : '') + liveCls + '" style="--pip:' + pip + '" role="button" tabindex="0" data-promote="' + esc(t.id) + '">' +
           '<div class="calc-tcard-top">' +
-            '<span class="calc-tcard-name">' + esc(t.short || t.name) + '</span>' +
+            '<span class="calc-tcard-name"><i class="calc-bar-pip" style="--pip:' + pip + '" aria-hidden="true"></i>' + esc(t.short || t.name) + '</span>' +
             '<span class="calc-tcard-mult">' + esc(fmtMult(r.multiplier)) + '</span>' +
           '</div>' +
           '<div class="calc-tcard-pct' + pCls + '">' + esc(fmtPct(r.increase, true)) + '</div>' +
           (isShield ? shieldSelHtml : '') +
+          '<span class="calc-tcard-meter" aria-hidden="true"><i style="width:' + barW + '%"></i></span>' +
         '</div>';
       }).join('') + '</div>';
 
-      sideEl.innerHTML = headHtml + heroHtml + optsHtml + othersHtml + clsHtml;
+      sideEl.innerHTML = headHtml + '<div class="calc-side-body">' + heroHtml + optsHtml + othersHtml + renderLedger(data, res) + '</div>';
       return;
     }
 
-    // DR mode
     var hasEnv = (st.__pressure && st.__pressure !== 'std') || (st.__threat && st.__threat !== 'none') || Boolean(st.__twisted);
     var effCls = res.incomingMult > 1 ? ' is-danger' : ' is-safe';
     var ehp = res.ehp || { health: 0, shields: 0, overshield: 0, total: 0 };
     var liveH = ui.liveStatId === 'health-stat';
     var liveC = ui.liveStatId === 'class-stat-overshield';
-    var drNumCls = (res.totalDR || 0) > 0 ? ' is-pos' : '';
+    var drTone = (res.totalDR || 0) > 0 ? 'var(--bone)' : 'var(--bone-dim)';
 
     var drHeroHtml =
-      '<div class="calc-hero is-dr">' +
+      '<div class="calc-hero is-dr" style="--hero-tone:' + drTone + '">' +
         '<div class="calc-hero-top">' +
           '<span class="calc-hero-k">综合伤害抗性</span>' +
-          '<span class="calc-hero-cnt">已启用 ' + (res.activeCount || 0) + ' 项</span>' +
+          '<span class="calc-hero-cnt">已启用 <b>' + (res.activeCount || 0) + '</b></span>' +
         '</div>' +
-        '<div class="calc-hero-num' + drNumCls + '">' + esc(fmtPct(res.totalDR || 0, false)) + '</div>' +
+        '<div class="calc-hero-main">' +
+          '<div class="calc-hero-num">' + esc(fmtPct(res.totalDR || 0, false)) + '</div>' +
+          '<div class="calc-hero-mult">' + esc(fmtMult(res.multiplier)) + '</div>' +
+        '</div>' +
         '<div class="calc-hero-sub">' +
-          '<span>承伤倍率 <b>' + esc(fmtMult(res.multiplier)) + '</b></span>' +
-          '<span>100 伤害实受 <b>' + esc(fmtNum(100 * res.multiplier)) + '</b></span>' +
+          '<span class="calc-hero-kv">每 100 伤害实受 <b>' + esc(fmtNum(100 * res.multiplier)) + '</b></span>' +
+          (res.activeArtifact ? '<span class="calc-hero-kv is-art">' + esc(res.activeArtifact) + '</span>' : '') +
         '</div>' +
         (hasEnv
           ? '<div class="calc-eff-strip' + effCls + '">' +
-              '<span>综合承伤 <b>' + esc(fmtMult(res.incomingMult)) + '</b></span>' +
+              '<span>压光后承伤 <b>' + esc(fmtMult(res.incomingMult)) + '</b></span>' +
               '<span>等效抗性 <b>' + esc(fmtPct(res.effectiveDR, false)) + '</b></span>' +
             '</div>'
           : '') +
       '</div>';
 
+    var totFinite = Number.isFinite(ehp.total) && ehp.total > 0;
+    var hpW = totFinite ? (ehp.health / ehp.total) * 100 : 45;
+    var shW = totFinite ? (ehp.shields / ehp.total) * 100 : 55;
+    var osW = totFinite ? (ehp.overshield / ehp.total) * 100 : 0;
+
     var ehpCards = [
-      { id: 'health', name: '生命', val: ehp.health, live: false },
-      { id: 'shields', name: '护盾', val: ehp.shields, live: liveH },
-      { id: 'overshield', name: '覆盖护盾', val: ehp.overshield, live: liveC },
-      { id: 'total', name: '总计', val: ehp.total, live: liveH || liveC, total: true }
+      { id: 'health', name: '生命', dot: 'is-hp', val: ehp.health, live: false },
+      { id: 'shields', name: '护盾', dot: 'is-sh', val: ehp.shields, live: liveH },
+      { id: 'overshield', name: '覆盖护盾', dot: 'is-os', val: ehp.overshield, live: liveC },
+      { id: 'total', name: '总有效生命', dot: 'is-tot', val: ehp.total, live: liveH || liveC, total: true }
     ];
 
-    var ehpHtml = '<div class="calc-ehp-grid">' + ehpCards.map(function (c) {
-      var tip = EHP_TIPS[c.id];
-      var open = ui.openTip === c.id;
-      return '<div class="calc-ehp-card' + (c.total ? ' is-total' : '') + (c.live ? ' is-live' : '') + '" data-ehp="' + c.id + '">' +
-        '<div class="calc-ehp-head">' +
-          '<span>' + c.name + '</span>' +
-          '<button type="button" class="calc-tip-btn" data-ehp-tip="' + c.id + '" title="' + esc(tip) + '" aria-label="' + c.name + '计算公式" aria-expanded="' + (open ? 'true' : 'false') + '">ⓘ</button>' +
+    var ehpHtml =
+      '<div class="calc-ehp-wrap">' +
+        '<div class="calc-ehp-bar" aria-hidden="true">' +
+          '<span class="calc-ehp-seg is-hp" style="width:' + hpW.toFixed(1) + '%"></span>' +
+          '<span class="calc-ehp-seg is-sh" style="width:' + shW.toFixed(1) + '%"></span>' +
+          '<span class="calc-ehp-seg is-os" style="width:' + osW.toFixed(1) + '%"></span>' +
         '</div>' +
-        '<div class="calc-ehp-val">' + esc(fmtNum(c.val)) + '</div>' +
-        (open ? '<div class="calc-ehp-note">' + esc(tip) + '</div>' : '') +
+        '<div class="calc-ehp-grid">' + ehpCards.map(function (c) {
+          var tip = EHP_TIPS[c.id];
+          var open = ui.openTip === c.id;
+          return '<div class="calc-ehp-card' + (c.total ? ' is-total' : '') + (c.live ? ' is-live' : '') + '" data-ehp="' + c.id + '">' +
+            '<div class="calc-ehp-head">' +
+              '<span class="calc-ehp-lbl"><i class="calc-ehp-dot ' + c.dot + '" aria-hidden="true"></i>' + c.name + '</span>' +
+              '<button type="button" class="calc-tip-btn" data-ehp-tip="' + c.id + '" title="' + esc(tip) + '" aria-label="' + c.name + '计算公式" aria-expanded="' + (open ? 'true' : 'false') + '">' + ICO_INFO + '</button>' +
+            '</div>' +
+            '<div class="calc-ehp-val">' + esc(fmtNum(c.val)) + '</div>' +
+          '</div>';
+        }).join('') + '</div>' +
+        (ui.openTip && EHP_TIPS[ui.openTip] ? '<div class="calc-ehp-note">' + esc(EHP_TIPS[ui.openTip]) + '</div>' : '') +
       '</div>';
-    }).join('') + '</div>';
 
     var constants = data.constants || {};
     var pressures = constants.pressures || [
-      { id: 'std', name: '标准' },
-      { id: 'ult', name: '终极 -30' },
-      { id: 'gm', name: '宗师 -50' }
+      { id: 'std', name: '标准' }, { id: 'ult', name: '终极 -30' }, { id: 'gm', name: '宗师 -50' }
     ];
     var threats = constants.threats || [
-      { id: 'none', name: '无' },
-      { id: 't25', name: '+25%' },
-      { id: 't50', name: '+50%' },
-      { id: 't66', name: '+66.6%' }
+      { id: 'none', name: '无' }, { id: 't25', name: '+25%' }, { id: 't50', name: '+50%' }, { id: 't66', name: '+66.6%' }
     ];
 
     var envHtml =
@@ -508,15 +663,17 @@
         '</div>' +
       '</div>';
 
+    var chestUsed = res.chestUsed || 0;
+    var setPieces = res.setPieces || 0;
+    var effRes = res.effectiveResist || 0;
     var capsHtml =
-      '<div class="calc-side-block"><div class="calc-caps">' +
-        '<span class="calc-pill' + ((res.chestUsed || 0) >= 3 ? ' is-full' : '') + '">胸甲 ' + (res.chestUsed || 0) + '/3</span>' +
-        '<span class="calc-pill' + ((res.setPieces || 0) >= 5 ? ' is-full' : '') + '">套装 ' + (res.setPieces || 0) + '/5</span>' +
-        '<span class="calc-pill">抗性 ' + (res.effectiveResist || 0) + ' 层</span>' +
-        (res.activeArtifact ? '<span class="calc-pill is-art">神器：' + esc(res.activeArtifact) + '</span>' : '') +
-      '</div></div>';
+      '<div class="calc-cap-grid">' +
+        '<div class="calc-cap-cell' + (chestUsed >= 3 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>胸甲</span><b>' + chestUsed + '/3</b></div>' + renderPips(chestUsed, 3) + '</div>' +
+        '<div class="calc-cap-cell' + (setPieces >= 5 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>套装</span><b>' + setPieces + '/5</b></div>' + renderPips(setPieces, 5) + '</div>' +
+        '<div class="calc-cap-cell' + (effRes >= 4 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>抗性</span><b>' + effRes + '/4</b></div>' + renderPips(effRes, 4) + '</div>' +
+      '</div>';
 
-    sideEl.innerHTML = headHtml + drHeroHtml + ehpHtml + envHtml + capsHtml + clsHtml;
+    sideEl.innerHTML = headHtml + '<div class="calc-side-body">' + drHeroHtml + ehpHtml + envHtml + capsHtml + renderLedger(data, res) + '</div>';
   }
 
   function renderCatBar() {
@@ -539,7 +696,7 @@
 
     var activeCat = ui.cat[curMode] || 'all';
     var html = '<button type="button" class="toggle" data-cat="all" aria-pressed="' + (activeCat === 'all' ? 'true' : 'false') + '">全部 <span class="calc-cat-cnt">' + totalMatched + '</span></button>';
-    html += '<button type="button" class="toggle" data-cat="__active" aria-pressed="' + (activeCat === '__active' ? 'true' : 'false') + '">已启用 <span class="calc-cat-cnt">' + activeMatched + '</span></button>';
+    html += '<button type="button" class="toggle" data-cat="__active" aria-pressed="' + (activeCat === '__active' ? 'true' : 'false') + '">已启用 <span class="calc-cat-cnt' + (activeMatched > 0 ? ' has-on' : '') + '">' + activeMatched + '</span></button>';
     data.categories.forEach(function (c) {
       var n = counts[c.id] || 0;
       html += '<button type="button" class="toggle" data-cat="' + esc(c.id) + '" aria-pressed="' + (activeCat === c.id ? 'true' : 'false') + '">' + esc(c.name) + ' <span class="calc-cat-cnt">' + n + '</span></button>';
@@ -550,35 +707,34 @@
   function getLockInfo(data, st, src, row, res) {
     if (E.artifactLocked(data, st, src)) {
       var actArt = E.activeArtifact(data, st);
-      return { locked: true, reason: '已锁定：当前神器为 ' + (actArt || '') };
+      return { locked: true, reason: '当前神器锁定为 ' + (actArt || '') };
     }
     if (curMode === 'dr') {
-      if (typeof E.chestModLocked === 'function' && E.chestModLocked(data, st, src)) {
-        return { locked: true, reason: '胸甲已满 3 槽' };
-      }
-      if (typeof E.setLocked === 'function' && E.setLocked(data, st, src)) {
-        return { locked: true, reason: '套装已满 5 件' };
-      }
+      if (typeof E.chestModLocked === 'function' && E.chestModLocked(data, st, src)) return { locked: true, reason: '胸甲已满 3 槽' };
+      if (typeof E.setLocked === 'function' && E.setLocked(data, st, src)) return { locked: true, reason: '套装已满 5 件' };
       if (src.cat === 'supers' && src.super !== false && !src.requires) {
         var curSup = typeof E.activeSuper === 'function' ? E.activeSuper(data, st) : res.activeSuper;
         var curSupId = curSup && typeof curSup === 'object' ? curSup.id : curSup;
-        if (curSupId && curSupId !== src.id && !E.isActive(src, st)) {
-          return { locked: true, reason: '已启用其他超能' };
-        }
+        if (curSupId && curSupId !== src.id && !E.isActive(src, st)) return { locked: true, reason: '已启用其他超能' };
       }
     } else if (src.setHash && src.setPieces && typeof E.setLocked === 'function' && E.setLocked(data, st, src)) {
       return { locked: true, reason: '套装已满 5 件' };
     }
-    if (row && row.blocked) {
-      return { locked: false, warn: '已被冲突项屏蔽' };
-    }
-    if (row && row.missing) {
-      return { locked: false, warn: '缺少前置条件' };
-    }
+    if (row && row.blocked) return { locked: false, warn: '已被冲突项屏蔽' };
+    if (row && row.missing) return { locked: false, warn: '缺少前置条件' };
     if (curMode === 'dr' && ((row && row.disabledInSuper) || (src.disabledInSuper && typeof E.superActive === 'function' && E.superActive(data, st)))) {
       return { locked: false, warn: '超能期间失效' };
     }
     return { locked: false };
+  }
+
+  function findWinnerName(res, row) {
+    if (!res || !Array.isArray(res.rows) || !row || !row.group) return '';
+    for (var i = 0; i < res.rows.length; i++) {
+      var r = res.rows[i];
+      if (r.group === row.group && !r.superseded && r.effectiveVal > 0) return r.name;
+    }
+    return '';
   }
 
   function formatCardBadge(data, st, src, row) {
@@ -596,29 +752,20 @@
         }
         return String(sv);
       }
-      var drVal = row && typeof row.dr === 'number' ? row.dr
-        : (typeof E.drOf === 'function' ? E.drOf(data, st, src) : 0);
+      var drVal = row && typeof row.dr === 'number' ? row.dr : (typeof E.drOf === 'function' ? E.drOf(data, st, src) : 0);
       if (row && row.superseded) return '被覆盖';
       if (drVal > 0) return fmtPct(drVal, false) + ' DR';
       if (src.resistGrant) return '提供抗性';
       if (src.overshield) return '覆盖护盾';
       return active ? '已启用' : '0%';
     }
-
-    // WD mode
-    if (row && row.superseded) return '被覆盖';
+    if (row && row.superseded) return fmtPct(row.val || 0, true);
     var targetId = st.__target || (data.targets && data.targets[0] ? data.targets[0].id : '');
     var val = null;
-    if (row && row.perTarget && typeof row.perTarget[targetId] === 'number') {
-      val = row.perTarget[targetId];
-    } else if (row && typeof row.val === 'number') {
-      val = row.val;
-    } else if (typeof E.valueAt === 'function') {
-      val = E.valueAt(data, st, src, targetId);
-    }
-    if (typeof val === 'number' && val !== 0) {
-      return fmtPct(val, true);
-    }
+    if (row && row.perTarget && typeof row.perTarget[targetId] === 'number') val = row.perTarget[targetId];
+    else if (row && typeof row.val === 'number') val = row.val;
+    else if (typeof E.valueAt === 'function') val = E.valueAt(data, st, src, targetId);
+    if (typeof val === 'number' && val !== 0) return fmtPct(val, true);
     if (src.weakenGrant) return src.weakenGrant + '% 虚弱';
     if (src.radiant) return '焕光';
     if (src.blessing) return '赐福';
@@ -629,14 +776,14 @@
     return active ? '已启用' : '—';
   }
 
-  function cardMetaHtml(src, lockInfo, autoGranted, superseded) {
-    if (superseded) return '<span class="calc-meta is-warn">已被同桶更高项覆盖</span>';
+  function cardMetaHtml(src, lockInfo, autoGranted, superseded, winnerName) {
+    if (superseded) return '<span class="calc-meta is-warn">' + (winnerName ? '被 ' + esc(winnerName) + ' 覆盖' : '已被同桶更高项覆盖') + '</span>';
     if (lockInfo.locked) return '<span class="calc-meta is-lock">' + esc(lockInfo.reason) + '</span>';
     if (lockInfo.warn) return '<span class="calc-meta is-warn">' + esc(lockInfo.warn) + '</span>';
     if (autoGranted) return '<span class="calc-meta is-auto">由其他来源自动触发</span>';
     if (src.artifact) return '<span class="calc-meta is-art">' + esc(src.artifact) + '</span>';
-    if (src.chestMod) return '<span class="calc-meta">胸甲槽位</span>';
-    if (src.setPieces) return '<span class="calc-meta">' + src.setPieces + ' 件套</span>';
+    if (src.chestMod) return '<span class="calc-meta">胸甲抗性槽</span>';
+    if (src.setPieces) return '<span class="calc-meta">' + src.setPieces + ' 件套装</span>';
     return '';
   }
 
@@ -650,20 +797,17 @@
     var curIdx = Number(st[mk]);
     if (isNaN(curIdx)) curIdx = src.mode.initial || 0;
     var labels = src.mode.labels || src.mode.options;
-
     if (labels.length > 4) {
       return '<div class="calc-ctrl-row">' +
         '<select class="calc-select" data-mode-select="' + esc(src.id) + '" aria-label="' + esc(src.name) + '模式"' + (locked ? ' disabled' : '') + '>' +
         labels.map(function (lbl, idx) {
           return '<option value="' + idx + '"' + (idx === curIdx ? ' selected' : '') + '>' + esc(lbl) + '</option>';
-        }).join('') +
-        '</select></div>';
+        }).join('') + '</select></div>';
     }
-    return '<div class="calc-ctrl-row">' +
+    return '<div class="calc-ctrl-row"><div class="calc-rail">' +
       labels.map(function (lbl, idx) {
-        return '<button type="button" class="calc-seg-btn" data-mode-btn="' + esc(src.id) + '" data-idx="' + idx + '" aria-pressed="' + (idx === curIdx ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + esc(lbl) + '</button>';
-      }).join('') +
-    '</div>';
+        return '<button type="button" class="calc-step-btn" data-mode-btn="' + esc(src.id) + '" data-idx="' + idx + '" aria-pressed="' + (idx === curIdx ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + esc(lbl) + '</button>';
+      }).join('') + '</div></div>';
   }
 
   function renderCardControls(data, st, src, locked) {
@@ -677,13 +821,24 @@
       var max = inp.max !== undefined ? inp.max : 200;
       var step = inp.step || 1;
       var numVal = Number(curVal || 0);
+      var pct = ((numVal - min) / Math.max(1, max - min) * 100).toFixed(1) + '%';
+      var over100 = numVal > 100;
+      var presets = [0, 100, 150, 200];
       parts.push(
-        '<div class="calc-stat-row">' +
-          '<div class="calc-slider-wrap">' +
-            '<input type="range" class="calc-slider" data-stat-range="' + esc(src.id) + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + numVal + '" aria-label="' + esc(src.name) + '"' + (locked ? ' disabled' : '') + '>' +
-            '<div class="calc-slider-ticks"><span>' + min + '</span><span class="calc-tick-100">100</span><span>' + max + '</span></div>' +
+        '<div class="calc-stat-blk' + (over100 ? ' is-over100' : '') + '">' +
+          '<div class="calc-stat-row">' +
+            '<div class="calc-slat">' +
+              '<i class="calc-slat-knee" aria-hidden="true"></i>' +
+              '<input type="range" class="calc-slider" style="--pct:' + pct + '" data-stat-range="' + esc(src.id) + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + numVal + '" aria-label="' + esc(src.name) + '"' + (locked ? ' disabled' : '') + '>' +
+            '</div>' +
+            '<input type="number" class="calc-num" data-stat-num="' + esc(src.id) + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + numVal + '" aria-label="' + esc(src.name) + '数值"' + (locked ? ' disabled' : '') + '>' +
           '</div>' +
-          '<input type="number" class="calc-num" data-stat-num="' + esc(src.id) + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + numVal + '" aria-label="' + esc(src.name) + '数值"' + (locked ? ' disabled' : '') + '>' +
+          '<div class="calc-stat-presets">' +
+            '<div class="calc-qchips">' + presets.map(function (pv) {
+              return '<button type="button" class="calc-qchip' + (pv === 100 ? ' is-knee' : '') + '" data-stat-preset="' + esc(src.id) + '" data-val="' + pv + '" aria-pressed="' + (numVal === pv ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + pv + '</button>';
+            }).join('') + '</div>' +
+            '<span class="calc-stat-hint">' + (over100 ? '超 100 强化区间' : '100 以上启用高档加成') + '</span>' +
+          '</div>' +
         '</div>'
       );
     } else if (src.kind === 'stacks' && src.stacks) {
@@ -692,16 +847,15 @@
       var labels = stk.labels || null;
       var unit = stk.unit || '';
       var hasInput = Boolean(stk.input);
-      var room = (curMode === 'dr' && src.chestMod && typeof E.modRoom === 'function')
-        ? E.modRoom(data, st, src.id) : Infinity;
+      var room = (curMode === 'dr' && src.chestMod && typeof E.modRoom === 'function') ? E.modRoom(data, st, src.id) : Infinity;
 
       if (opts.length && (!hasInput || opts.length <= 6)) {
-        parts.push('<div class="calc-ctrl-row">' + opts.map(function (optVal, idx) {
+        parts.push('<div class="calc-ctrl-row"><div class="calc-rail">' + opts.map(function (optVal, idx) {
           var activeOpt = Number(curVal) === Number(optVal) && E.isActive(src, st);
           var optDis = locked || (src.chestMod && optVal > room);
           var lbl = labels && labels[idx] ? labels[idx] : (optVal + unit);
           return '<button type="button" class="calc-step-btn" data-stack-opt="' + esc(src.id) + '" data-val="' + optVal + '" aria-pressed="' + (activeOpt ? 'true' : 'false') + '"' + (optDis ? ' disabled' : '') + '>' + esc(lbl) + '</button>';
-        }).join('') + '</div>');
+        }).join('') + '</div></div>');
       }
       if (hasInput) {
         var si = stk.input;
@@ -712,12 +866,14 @@
         var shown = isAct ? Number(curVal) : 0;
         parts.push(
           '<div class="calc-ctrl-row">' +
-            '<button type="button" class="calc-step-btn" data-stack-delta="' + esc(src.id) + '" data-delta="' + (-sStep) + '" aria-label="减少"' + (locked ? ' disabled' : '') + '>−</button>' +
-            '<input type="number" class="calc-num" data-stack-num="' + esc(src.id) + '" min="0" max="' + sMax + '" step="' + sStep + '" value="' + shown + '" aria-label="' + esc(src.name) + '层数"' + (locked ? ' disabled' : '') + '>' +
-            '<button type="button" class="calc-step-btn" data-stack-delta="' + esc(src.id) + '" data-delta="' + sStep + '" aria-label="增加"' + (locked ? ' disabled' : '') + '>+</button>' +
+            '<div class="calc-rail">' +
+              '<button type="button" class="calc-step-btn" data-stack-delta="' + esc(src.id) + '" data-delta="' + (-sStep) + '" aria-label="减少"' + (locked ? ' disabled' : '') + '>−</button>' +
+              '<input type="number" class="calc-num" data-stack-num="' + esc(src.id) + '" min="0" max="' + sMax + '" step="' + sStep + '" value="' + shown + '" aria-label="' + esc(src.name) + '层数"' + (locked ? ' disabled' : '') + '>' +
+              '<button type="button" class="calc-step-btn" data-stack-delta="' + esc(src.id) + '" data-delta="' + sStep + '" aria-label="增加"' + (locked ? ' disabled' : '') + '>+</button>' +
+            '</div>' +
             (stk.zeroActive
-              ? '<button type="button" class="calc-step-btn" data-toggle-id="' + esc(src.id) + '" aria-pressed="' + (isAct ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + (isAct ? '已启用' : '启用') + '</button>'
-              : (sMin > 0 && isAct ? '<button type="button" class="calc-step-btn" data-stack-clear="' + esc(src.id) + '">清除</button>' : '')) +
+              ? '<button type="button" class="op" style="height:28px" data-toggle-id="' + esc(src.id) + '" aria-pressed="' + (isAct ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + (isAct ? '已启用' : '启用') + '</button>'
+              : (sMin > 0 && isAct ? '<button type="button" class="op is-quiet" style="height:28px" data-stack-clear="' + esc(src.id) + '">清除</button>' : '')) +
           '</div>'
         );
       }
@@ -732,9 +888,7 @@
     var data = curData();
     var st = curState();
     if (!data || !st) {
-      groupsEl.innerHTML = ui.loading
-        ? '<div class="calc-loading">正在载入来源列表…</div>'
-        : '';
+      groupsEl.innerHTML = ui.loading ? '<div class="calc-loading">正在载入来源列表…</div>' : '';
       return;
     }
     var result = res || computeCurrent();
@@ -766,7 +920,6 @@
       var list = grouped[cat.id];
       if (!list || !list.length) return;
 
-      // Determine optional per-group facet pills (DR artifact / element only; WD groups by sub inline)
       var facetKind = '';
       var facetVals = [];
       var seen = Object.create(null);
@@ -780,10 +933,7 @@
 
       var curFacet = ui.subFacet[curMode][cat.id] || 'all';
       if (curFacet !== 'all' && !seen[curFacet]) curFacet = 'all';
-
-      var filtered = curFacet === 'all' ? list : list.filter(function (s) {
-        return s[facetKind] === curFacet;
-      });
+      var filtered = curFacet === 'all' ? list : list.filter(function (s) { return s[facetKind] === curFacet; });
 
       var activeInGroup = 0;
       list.forEach(function (s) { if (E.isActive(s, st)) activeInGroup++; });
@@ -795,9 +945,9 @@
           '<button type="button" class="toggle" data-subcat="' + esc(cat.id) + '" data-subval="all" aria-pressed="' + (curFacet === 'all' ? 'true' : 'false') + '">全部</button>' +
           facetVals.map(function (fv) {
             var lbl = facetKind === 'element' ? (ELEMENT_NAMES[fv] || fv) : fv;
-            return '<button type="button" class="toggle" data-subcat="' + esc(cat.id) + '" data-subval="' + esc(fv) + '" aria-pressed="' + (curFacet === fv ? 'true' : 'false') + '">' + esc(lbl) + '</button>';
-          }).join('') +
-        '</div>';
+            var toneStyle = facetKind === 'element' && ELEMENT_VARS[fv] ? ' style="--tone:' + ELEMENT_VARS[fv] + '"' : (facetKind === 'artifact' ? ' style="--tone:var(--c-artifact)"' : '');
+            return '<button type="button" class="toggle"' + toneStyle + ' data-subcat="' + esc(cat.id) + '" data-subval="' + esc(fv) + '" aria-pressed="' + (curFacet === fv ? 'true' : 'false') + '">' + esc(lbl) + '</button>';
+          }).join('') + '</div>';
       }
 
       function renderCard(src, isDeck) {
@@ -807,19 +957,22 @@
         var lockInfo = getLockInfo(data, st, src, row, result);
         var superseded = Boolean(row && row.superseded);
         var clickable = src.kind === 'toggle' && !lockInfo.locked;
+        var winner = superseded ? findWinnerName(result, row) : '';
+        var inlineRail = isDeck && src.kind !== 'stat' && !(src.stacks && src.stacks.input) && !(src.mode && src.mode.options && src.mode.options.length > 4) && !(src.stacks && src.mode);
 
         var cls = 'calc-card'
           + (isDeck ? ' is-deck' : ' is-tile')
+          + (inlineRail ? ' is-inline-rail' : '')
           + (clickable ? ' is-clickable' : '')
           + ((active || autoGranted) ? ' is-on' : '')
           + (lockInfo.locked ? ' is-locked' : '')
           + (superseded ? ' is-superseded' : '');
 
-        var metaHtml = cardMetaHtml(src, lockInfo, autoGranted && !active, superseded);
+        var metaHtml = cardMetaHtml(src, lockInfo, autoGranted && !active, superseded, winner);
         var badgeText = formatCardBadge(data, st, src, row);
         var ctrlHtml = isDeck ? renderCardControls(data, st, src, lockInfo.locked) : '';
 
-        return '<article class="' + cls + '" data-id="' + esc(src.id) + '"' + (clickable ? ' role="button" tabindex="0" aria-pressed="' + (active ? 'true' : 'false') + '"' : '') + '>' +
+        return '<article class="' + cls + '" data-id="' + esc(src.id) + '" data-tone="' + esc(toneOf(src)) + '"' + (clickable ? ' role="button" tabindex="0" aria-pressed="' + (active ? 'true' : 'false') + '"' : '') + '>' +
           '<div class="calc-card-top">' +
             iconHtml(src, 'calc-ico') +
             '<div class="calc-card-id">' +
@@ -828,7 +981,7 @@
             '</div>' +
             '<div class="calc-card-val">' +
               '<span class="calc-val-badge">' + esc(badgeText) + '</span>' +
-              '<button type="button" class="calc-info-btn" data-info="' + esc(src.id) + '" aria-label="查看 ' + esc(src.name) + ' 详情">ⓘ</button>' +
+              '<button type="button" class="calc-info-btn" data-info="' + esc(src.id) + '" aria-label="查看 ' + esc(src.name) + ' 详情">' + ICO_INFO + '</button>' +
             '</div>' +
           '</div>' +
           ctrlHtml +
@@ -842,27 +995,19 @@
           if (isParamCard(src)) deckList.push(src);
           else tileList.push(src);
         });
-        if (deckList.length) {
-          parts.push('<div class="calc-deck">' + deckList.map(function (s) { return renderCard(s, true); }).join('') + '</div>');
-        }
-        if (tileList.length) {
-          parts.push('<div class="calc-tiles">' + tileList.map(function (s) { return renderCard(s, false); }).join('') + '</div>');
-        }
+        if (deckList.length) parts.push('<div class="calc-deck">' + deckList.map(function (s) { return renderCard(s, true); }).join('') + '</div>');
+        if (tileList.length) parts.push('<div class="calc-tiles">' + tileList.map(function (s) { return renderCard(s, false); }).join('') + '</div>');
       }
 
       var bodyParts = [];
       if (subBarHtml) bodyParts.push(subBarHtml);
-
       var hasMultiSub = curMode === 'wd' && catSubCounts[cat.id] && Object.keys(catSubCounts[cat.id]).length > 1;
       if (hasMultiSub) {
         var subOrder = [];
         var subBuckets = Object.create(null);
         filtered.forEach(function (src) {
           var key = src.sub || '其他';
-          if (!subBuckets[key]) {
-            subBuckets[key] = [];
-            subOrder.push(key);
-          }
+          if (!subBuckets[key]) { subBuckets[key] = []; subOrder.push(key); }
           subBuckets[key].push(src);
         });
         subOrder.forEach(function (subName) {
@@ -884,8 +1029,8 @@
             '</span>' +
             '<span class="calc-group-rule" aria-hidden="true"></span>' +
             '<span class="calc-group-right">' +
-              '<span>' + (activeInGroup ? activeInGroup + ' / ' : '') + list.length + '</span>' +
-              '<span class="calc-group-chev" aria-hidden="true"></span>' +
+              '<span>' + (activeInGroup ? '<b>' + activeInGroup + '</b> / ' : '') + list.length + '</span>' +
+              ICO_CHEV +
             '</span>' +
           '</button>' +
           '<div class="calc-group-body">' + bodyParts.join('') + '</div>' +
@@ -893,16 +1038,13 @@
       );
     });
 
-    if (!htmlParts.length) {
-      groupsEl.innerHTML = '<div class="calc-empty">没有符合当前筛选条件的条目。</div>';
-    } else {
-      groupsEl.innerHTML = htmlParts.join('');
-    }
+    groupsEl.innerHTML = htmlParts.length ? htmlParts.join('') : '<div class="calc-empty">没有符合当前筛选条件的条目。</div>';
   }
 
   function renderAll() {
     updateModeButtons();
     renderBanners();
+    renderClassBar();
     var res = computeCurrent();
     renderSide(res);
     renderCatBar();
@@ -913,10 +1055,7 @@
     var data = curData();
     var st = curState();
     if (!data || !st || !dialogEl) return;
-    var src = null;
-    for (var i = 0; i < data.sources.length; i++) {
-      if (data.sources[i].id === srcId) { src = data.sources[i]; break; }
-    }
+    var src = findSource(data, srcId);
     if (!src) return;
 
     var catName = src.cat;
@@ -924,6 +1063,8 @@
     var res = computeCurrent();
     var row = getRowMap(res)[src.id] || null;
     var badgeText = formatCardBadge(data, st, src, row);
+    var active = E.isActive(src, st);
+    var lockInfo = getLockInfo(data, st, src, row, res);
 
     var metaPills = ['<span class="calc-pill">' + esc(catName) + (src.sub ? ' · ' + esc(src.sub) : '') + '</span>'];
     metaPills.push('<span class="calc-pill is-ok">当前数值：' + esc(badgeText) + '</span>');
@@ -931,74 +1072,47 @@
     if (src.chestMod) metaPills.push('<span class="calc-pill">胸甲抗性模组（上限 3 槽）</span>');
     if (src.setPieces) metaPills.push('<span class="calc-pill">护甲套装 ' + src.setPieces + ' 件</span>');
 
-    var targetTableHtml = '';
-    if (curMode === 'wd' && data.targets && typeof E.valueAt === 'function') {
-      var previewSt = st;
-      if (!E.isActive(src, st)) {
-        previewSt = Object.assign({}, st);
-        var sk = sKey(src);
-        if (src.kind === 'toggle') previewSt[sk] = true;
-        else if (src.kind === 'stacks' && src.stacks && src.stacks.options && src.stacks.options.length) {
-          previewSt[sk] = src.stacks.initial || src.stacks.options[0];
-        }
-      }
-      var tVals = data.targets.map(function (t) {
-        var v = E.valueAt(data, previewSt, src, t.id);
-        return { name: t.name, v: typeof v === 'number' ? v : 0 };
-      });
-      var nonZero = tVals.filter(function (x) { return x.v !== 0; });
-      var uniq = Object.create(null);
-      tVals.forEach(function (x) { uniq[x.v.toFixed(6)] = 1; });
-      if (nonZero.length > 0 && Object.keys(uniq).length > 1) {
-        var rowsHtml = nonZero.map(function (x) {
-          return '<tr><th>' + esc(x.name) + '</th><td>' + esc(fmtPct(x.v, true)) + '</td></tr>';
-        }).join('');
-        if (nonZero.length < tVals.length) {
-          rowsHtml += '<tr class="is-muted"><th>其余目标</th><td>不生效</td></tr>';
-        }
-        targetTableHtml =
-          '<div class="calc-dlg-sec-k">分目标生效档位</div>' +
-          '<table class="calc-dlg-table"><tbody>' + rowsHtml + '</tbody></table>';
-      }
-    }
+    var toggleBtnHtml = src.kind === 'toggle' && !lockInfo.locked
+      ? '<button type="button" class="op' + (active ? '' : ' is-primary') + '" data-dlg-toggle="' + esc(src.id) + '">' + (active ? '取消启用' : '启用来源') + '</button>'
+      : '';
 
+    dialogEl.setAttribute('data-tone', toneOf(src));
     dialogEl.innerHTML =
-      '<div class="calc-dlg-head">' +
+      '<div class="calc-dlg-head calc-dlg-tone" data-tone="' + esc(toneOf(src)) + '">' +
         iconHtml(src, 'calc-dlg-ico') +
         '<div class="calc-dlg-titles">' +
-          '<h2 class="calc-dlg-title">' + esc(src.name) + '</h2>' +
+          '<h2 id="calc-dlg-h" class="calc-dlg-title">' + esc(src.name) + '</h2>' +
           (src.en ? '<div class="calc-dlg-en">' + esc(src.en) + '</div>' : '') +
         '</div>' +
-        '<button type="button" class="calc-dlg-close" data-dlg-close aria-label="关闭详情">×</button>' +
+        '<button type="button" class="calc-dlg-close" data-dlg-close aria-label="关闭详情">' + ICO_CLOSE + '</button>' +
       '</div>' +
       '<div class="calc-dlg-body">' +
         '<div class="calc-dlg-meta">' + metaPills.join('') + '</div>' +
-        (src.info ? '<p class="calc-dlg-p">' + esc(src.info) + '</p>' : '') +
+        (src.info ? '<div class="calc-dlg-p">' + formatRichInfo(src.info) + '</div>' : '') +
         (src.detail ? '<p class="calc-dlg-detail">' + esc(src.detail) + '</p>' : '') +
-        targetTableHtml +
       '</div>' +
       '<div class="calc-dlg-foot">' +
         (src.href ? '<a class="op" href="' + esc(src.href) + '">查看站内资料 →</a>' : '<span></span>') +
-        '<button type="button" class="op is-quiet" data-dlg-close>关闭</button>' +
+        '<div class="calc-dlg-foot-r">' + toggleBtnHtml + '<button type="button" class="op is-quiet" data-dlg-close>关闭</button></div>' +
       '</div>';
 
+    dialogEl.setAttribute('aria-labelledby', 'calc-dlg-h');
+    dialogEl.setAttribute('tabindex', '-1');
     var closeBtns = dialogEl.querySelectorAll('[data-dlg-close]');
-    for (var j = 0; j < closeBtns.length; j++) {
-      closeBtns[j].addEventListener('click', function () { dialogEl.close(); });
+    for (var j = 0; j < closeBtns.length; j++) closeBtns[j].addEventListener('click', function () { dialogEl.close(); });
+    var tBtn = dialogEl.querySelector('[data-dlg-toggle]');
+    if (tBtn) {
+      tBtn.addEventListener('click', function () {
+        toggleSource(src.id);
+        dialogEl.close();
+      });
     }
     if (typeof dialogEl.showModal === 'function') {
       dialogEl.showModal();
-      dialogEl.focus();
+      dialogEl.focus({ preventScroll: true });
     } else {
       dialogEl.setAttribute('open', 'open');
     }
-  }
-
-  function findSource(data, id) {
-    for (var i = 0; i < data.sources.length; i++) {
-      if (data.sources[i].id === id) return data.sources[i];
-    }
-    return null;
   }
 
   function commitState(nextState, skipGroups) {
@@ -1006,10 +1120,49 @@
     if (!data) return;
     states[curMode] = E.sanitizeState(data, nextState);
     syncUrl();
+    updateModeButtons();
     var res = computeCurrent();
     renderSide(res);
     renderCatBar();
     if (!skipGroups) renderGroups(res);
+  }
+
+  function removeSource(srcId) {
+    var data = curData();
+    var st = curState();
+    var src = findSource(data, srcId);
+    if (!src || !st) return;
+    var next = Object.assign({}, st);
+    delete next[sKey(src)];
+    commitState(next, false);
+  }
+
+  function jumpToSource(srcId) {
+    var data = curData();
+    var src = findSource(data, srcId);
+    if (!src) return;
+    if (ui.cat[curMode] !== 'all' && ui.cat[curMode] !== src.cat) {
+      ui.cat[curMode] = 'all';
+      renderCatBar();
+    }
+    if (ui.collapsed[curMode][src.cat]) {
+      ui.collapsed[curMode][src.cat] = false;
+      renderGroups();
+    }
+    var card = groupsEl.querySelector('.calc-card[data-id="' + srcId + '"]');
+    if (!card) {
+      ui.query[curMode] = '';
+      if (searchInputEl) searchInputEl.value = '';
+      if (searchClearEl) searchClearEl.hidden = true;
+      renderCatBar();
+      renderGroups();
+      card = groupsEl.querySelector('.calc-card[data-id="' + srcId + '"]');
+    }
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      card.classList.add('is-flash');
+      setTimeout(function () { card.classList.remove('is-flash'); }, 900);
+    }
   }
 
   function toggleSource(srcId) {
@@ -1029,7 +1182,7 @@
     commitState(next, false);
   }
 
-  function updateStatLive(srcId, rawVal, fromRange) {
+  function updateStatLive(srcId, rawVal, inputSource) {
     var data = curData();
     var st = curState();
     if (!data || !st) return;
@@ -1049,8 +1202,18 @@
 
     var card = groupsEl.querySelector('.calc-card[data-id="' + srcId + '"]');
     if (card) {
-      var other = card.querySelector(fromRange ? '[data-stat-num]' : '[data-stat-range]');
-      if (other) other.value = String(n);
+      var range = card.querySelector('[data-stat-range]');
+      var num = card.querySelector('[data-stat-num]');
+      if (range && inputSource !== 'range') range.value = String(n);
+      if (num && inputSource !== 'num') num.value = String(n);
+      var pct = ((n - min) / Math.max(1, max - min) * 100).toFixed(1) + '%';
+      if (range) range.style.setProperty('--pct', pct);
+      var blk = card.querySelector('.calc-stat-blk');
+      if (blk) blk.classList.toggle('is-over100', n > 100);
+      var hint = card.querySelector('.calc-stat-hint');
+      if (hint) hint.textContent = n > 100 ? '超 100 强化区间' : '100 以上启用高档加成';
+      var qcs = card.querySelectorAll('[data-stat-preset]');
+      for (var i = 0; i < qcs.length; i++) qcs[i].setAttribute('aria-pressed', Number(qcs[i].getAttribute('data-val')) === n ? 'true' : 'false');
       var res = computeCurrent();
       var row = getRowMap(res)[src.id] || null;
       var badge = card.querySelector('.calc-val-badge');
@@ -1127,17 +1290,11 @@
     var mi = miRaw !== null && miRaw !== '' ? Number(miRaw) : 0;
     var shardVer = SHARDS[season] || '';
     if (!season || !slug || isNaN(mi) || mi < 0) {
-      ui.error = {
-        title: '配装导入参数无效',
-        detail: '无法解析配装标识：' + fromParam,
-        reset: true
-      };
+      ui.error = { title: '配装导入参数无效', detail: '无法解析配装标识：' + fromParam, reset: true };
       return loadModePayload(curMode).then(function () { renderAll(); });
     }
-
     ui.loading = true;
     renderAll();
-
     var shardUrl = '../builds/shards/' + encodeURIComponent(season) + '.json.gz';
     return Promise.all([
       BOOT.load(shardUrl, shardVer, { cache: 'starside-builds-v1' }),
@@ -1145,10 +1302,7 @@
       loadModePayload('wd')
     ]).then(function (arr) {
       ui.loading = false;
-      var shard = arr[0];
-      var drData = arr[1];
-      var wdData = arr[2];
-      var imported = E.importBuild(shard, slug, mi, drData, wdData);
+      var imported = E.importBuild(arr[0], slug, mi, arr[1], arr[2]);
       if (!imported || !imported.ok) {
         var code = (imported && imported.error) || 'BUILD_NOT_FOUND';
         ui.error = {
@@ -1164,14 +1318,8 @@
       states.wd = imported.wdState;
       ui.error = null;
       ui.importInfo = {
-        from: fromParam,
-        slug: slug,
-        title: imported.title,
-        cls: imported.cls,
-        branch: imported.branch,
-        artifact: imported.artifact,
-        drCount: (imported.matchedDR || []).length,
-        wdCount: (imported.matchedWD || []).length
+        from: fromParam, slug: slug, title: imported.title, cls: imported.cls, branch: imported.branch,
+        artifact: imported.artifact, drCount: (imported.matchedDR || []).length, wdCount: (imported.matchedWD || []).length
       };
       syncUrl();
       renderAll();
@@ -1189,42 +1337,39 @@
 
   function wireEvents() {
     modeBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        switchMode(btn.getAttribute('data-mode'));
-      });
+      btn.addEventListener('click', function () { switchMode(btn.getAttribute('data-mode')); });
     });
 
     errBannerEl.addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-err-act]');
       if (!b || !ui.error) return;
       var act = b.getAttribute('data-err-act');
-      if (act === 'retry' && typeof ui.error.retry === 'function') {
-        var fn = ui.error.retry;
-        ui.error = null;
-        fn();
-      } else if (act === 'reset') {
-        ui.error = null;
-        resetCurrentMode();
-      } else if (act === 'dismiss') {
-        ui.error = null;
-        renderBanners();
-      }
+      if (act === 'retry' && typeof ui.error.retry === 'function') { var fn = ui.error.retry; ui.error = null; fn(); }
+      else if (act === 'reset') { ui.error = null; resetCurrentMode(); }
+      else if (act === 'dismiss') { ui.error = null; renderBanners(); }
     });
 
     impBannerEl.addEventListener('click', function (ev) {
       var b = ev.target.closest('[data-imp-act]');
       if (!b) return;
       var act = b.getAttribute('data-imp-act');
-      if (act === 'dismiss') {
-        ui.importInfo = null;
-        renderBanners();
-      } else if (act === 'reset') {
+      if (act === 'dismiss') { ui.importInfo = null; renderBanners(); }
+      else if (act === 'reset') {
         ui.importInfo = null;
         if (payloads.dr) states.dr = E.defaults(payloads.dr);
         if (payloads.wd) states.wd = E.defaults(payloads.wd);
         syncUrl();
         renderAll();
       }
+    });
+
+    clsBarEl.addEventListener('click', function (ev) {
+      var clsBtn = ev.target.closest('[data-cls]');
+      if (!clsBtn) return;
+      ui.cls = clsBtn.getAttribute('data-cls');
+      renderClassBar();
+      renderCatBar();
+      renderGroups();
     });
 
     sideEl.addEventListener('click', function (ev) {
@@ -1236,60 +1381,27 @@
         else if (act === 'reset') resetCurrentMode();
         return;
       }
-
+      var rmBtn = t.closest('[data-remove-id]');
+      if (rmBtn) { removeSource(rmBtn.getAttribute('data-remove-id')); return; }
+      var jumpBtn = t.closest('[data-jump-id]');
+      if (jumpBtn) { jumpToSource(jumpBtn.getAttribute('data-jump-id')); return; }
       var shBtn = t.closest('[data-shield]');
-      if (shBtn) {
-        ev.stopPropagation();
-        var nextSh = Object.assign({}, curState(), { __shield: shBtn.getAttribute('data-shield') });
-        commitState(nextSh, false);
-        return;
-      }
-
+      if (shBtn) { ev.stopPropagation(); commitState(Object.assign({}, curState(), { __shield: shBtn.getAttribute('data-shield') }), false); return; }
       var prom = t.closest('[data-promote]');
-      if (prom) {
-        var nextT = Object.assign({}, curState(), { __target: prom.getAttribute('data-promote') });
-        commitState(nextT, false);
-        return;
-      }
-
+      if (prom) { commitState(Object.assign({}, curState(), { __target: prom.getAttribute('data-promote') }), false); return; }
       var wdOpt = t.closest('[data-wd-opt]');
-      if (wdOpt) {
-        var stW = curState();
-        commitState(Object.assign({}, stW, { __enhanced: !stW.__enhanced }), false);
-        return;
-      }
-
+      if (wdOpt) { var stW = curState(); commitState(Object.assign({}, stW, { __enhanced: !stW.__enhanced }), false); return; }
       var prBtn = t.closest('[data-pressure]');
-      if (prBtn) {
-        commitState(Object.assign({}, curState(), { __pressure: prBtn.getAttribute('data-pressure') }), false);
-        return;
-      }
-
+      if (prBtn) { commitState(Object.assign({}, curState(), { __pressure: prBtn.getAttribute('data-pressure') }), false); return; }
       var thBtn = t.closest('[data-threat]');
-      if (thBtn) {
-        commitState(Object.assign({}, curState(), { __threat: thBtn.getAttribute('data-threat') }), false);
-        return;
-      }
-
+      if (thBtn) { commitState(Object.assign({}, curState(), { __threat: thBtn.getAttribute('data-threat') }), false); return; }
       var drOpt = t.closest('[data-dr-opt="twisted"]');
-      if (drOpt) {
-        var stD = curState();
-        commitState(Object.assign({}, stD, { __twisted: !stD.__twisted }), false);
-        return;
-      }
-
+      if (drOpt) { var stD = curState(); commitState(Object.assign({}, stD, { __twisted: !stD.__twisted }), false); return; }
       var tipBtn = t.closest('[data-ehp-tip]');
       if (tipBtn) {
         var tipId = tipBtn.getAttribute('data-ehp-tip');
         ui.openTip = ui.openTip === tipId ? null : tipId;
         renderSide(computeCurrent());
-        return;
-      }
-
-      var clsBtn = t.closest('[data-cls]');
-      if (clsBtn) {
-        ui.cls = clsBtn.getAttribute('data-cls');
-        renderAll();
       }
     });
 
@@ -1312,46 +1424,33 @@
 
     groupsEl.addEventListener('click', function (ev) {
       var t = ev.target;
-
       var infoBtn = t.closest('[data-info]');
-      if (infoBtn) {
-        ev.stopPropagation();
-        openDetailDialog(infoBtn.getAttribute('data-info'));
-        return;
-      }
-
+      if (infoBtn) { ev.stopPropagation(); openDetailDialog(infoBtn.getAttribute('data-info')); return; }
       var colBtn = t.closest('[data-collapse]');
-      if (colBtn) {
-        var gid = colBtn.getAttribute('data-collapse');
-        ui.collapsed[curMode][gid] = !ui.collapsed[curMode][gid];
-        renderGroups();
-        return;
-      }
-
+      if (colBtn) { var gid = colBtn.getAttribute('data-collapse'); ui.collapsed[curMode][gid] = !ui.collapsed[curMode][gid]; renderGroups(); return; }
       var subBtn = t.closest('[data-subcat]');
-      if (subBtn) {
-        ui.subFacet[curMode][subBtn.getAttribute('data-subcat')] = subBtn.getAttribute('data-subval');
-        renderGroups();
+      if (subBtn) { ui.subFacet[curMode][subBtn.getAttribute('data-subcat')] = subBtn.getAttribute('data-subval'); renderGroups(); return; }
+      var statPre = t.closest('[data-stat-preset]');
+      if (statPre) {
+        ev.stopPropagation();
+        updateStatLive(statPre.getAttribute('data-stat-preset'), Number(statPre.getAttribute('data-val')), 'preset');
+        endStatLive();
         return;
       }
-
       var modeBtn = t.closest('[data-mode-btn]');
       if (modeBtn) {
         ev.stopPropagation();
-        var dataM = curData();
-        var srcM = findSource(dataM, modeBtn.getAttribute('data-mode-btn'));
+        var srcM = findSource(curData(), modeBtn.getAttribute('data-mode-btn'));
         if (!srcM) return;
         var nextM = Object.assign({}, curState());
         nextM[mKey(srcM)] = Number(modeBtn.getAttribute('data-idx'));
         commitState(nextM, false);
         return;
       }
-
       var stkOpt = t.closest('[data-stack-opt]');
       if (stkOpt) {
         ev.stopPropagation();
-        var dataS = curData();
-        var srcS = findSource(dataS, stkOpt.getAttribute('data-stack-opt'));
+        var srcS = findSource(curData(), stkOpt.getAttribute('data-stack-opt'));
         if (!srcS) return;
         var v = Number(stkOpt.getAttribute('data-val'));
         var stS = curState();
@@ -1361,12 +1460,10 @@
         commitState(nextS, false);
         return;
       }
-
       var stkDelta = t.closest('[data-stack-delta]');
       if (stkDelta) {
         ev.stopPropagation();
-        var dataD = curData();
-        var srcD = findSource(dataD, stkDelta.getAttribute('data-stack-delta'));
+        var srcD = findSource(curData(), stkDelta.getAttribute('data-stack-delta'));
         if (!srcD || !srcD.stacks || !srcD.stacks.input) return;
         var stD = curState();
         var skD = sKey(srcD);
@@ -1379,7 +1476,6 @@
         commitState(nextD, false);
         return;
       }
-
       var stkClear = t.closest('[data-stack-clear]');
       if (stkClear) {
         ev.stopPropagation();
@@ -1390,37 +1486,24 @@
         commitState(nextC, false);
         return;
       }
-
       var togBtn = t.closest('[data-toggle-id]');
-      if (togBtn) {
-        ev.stopPropagation();
-        toggleSource(togBtn.getAttribute('data-toggle-id'));
-        return;
-      }
-
+      if (togBtn) { ev.stopPropagation(); toggleSource(togBtn.getAttribute('data-toggle-id')); return; }
       if (t.closest('input, select, button, a')) return;
       var card = t.closest('.calc-card.is-clickable');
-      if (card) {
-        toggleSource(card.getAttribute('data-id'));
-      }
+      if (card) toggleSource(card.getAttribute('data-id'));
     });
 
     groupsEl.addEventListener('keydown', function (ev) {
       if (ev.key !== 'Enter' && ev.key !== ' ') return;
       var card = ev.target.closest('.calc-card.is-clickable');
-      if (card && ev.target === card) {
-        ev.preventDefault();
-        toggleSource(card.getAttribute('data-id'));
-      }
+      if (card && ev.target === card) { ev.preventDefault(); toggleSource(card.getAttribute('data-id')); }
     });
 
     groupsEl.addEventListener('input', function (ev) {
       var t = ev.target;
-      if (t.hasAttribute('data-stat-range')) {
-        updateStatLive(t.getAttribute('data-stat-range'), t.value, true);
-      } else if (t.hasAttribute('data-stat-num')) {
-        updateStatLive(t.getAttribute('data-stat-num'), t.value, false);
-      } else if (t.hasAttribute('data-stack-num')) {
+      if (t.hasAttribute('data-stat-range')) updateStatLive(t.getAttribute('data-stat-range'), t.value, 'range');
+      else if (t.hasAttribute('data-stat-num')) updateStatLive(t.getAttribute('data-stat-num'), t.value, 'num');
+      else if (t.hasAttribute('data-stack-num')) {
         var src = findSource(curData(), t.getAttribute('data-stack-num'));
         if (!src) return;
         var next = Object.assign({}, curState());
@@ -1446,9 +1529,7 @@
 
     groupsEl.addEventListener('pointerup', endStatLive);
     groupsEl.addEventListener('focusout', function (ev) {
-      if (ev.target && (ev.target.hasAttribute('data-stat-range') || ev.target.hasAttribute('data-stat-num'))) {
-        endStatLive();
-      }
+      if (ev.target && (ev.target.hasAttribute('data-stat-range') || ev.target.hasAttribute('data-stat-num'))) endStatLive();
     });
   }
 
@@ -1463,11 +1544,7 @@
         var dec = E.decodeShare(data, sParam);
         if (!dec || !dec.ok) {
           states[mode] = E.defaults(data);
-          ui.error = {
-            title: '分享链接无效',
-            detail: '参数 ?s= 格式损坏或版本不兼容，已回退默认状态。',
-            reset: true
-          };
+          ui.error = { title: '分享链接无效', detail: '参数 ?s= 格式损坏或版本不兼容，已回退默认状态。', reset: true };
         } else {
           states[mode] = E.sanitizeState(data, dec.state);
         }
@@ -1476,11 +1553,7 @@
     }, function (err) {
       if (curMode !== mode) return;
       ui.loading = false;
-      ui.error = {
-        title: '数据载入失败',
-        detail: (err && err.message) ? err.message : '无法加载计算器数据，请检查网络后重试。',
-        retry: function () { loadInitial(sParam); }
-      };
+      ui.error = { title: '数据载入失败', detail: (err && err.message) ? err.message : '无法加载计算器数据，请检查网络后重试。', retry: function () { loadInitial(sParam); } };
       renderAll();
     });
   }
@@ -1488,31 +1561,18 @@
   function boot() {
     buildShellDom();
     if (!E || !BOOT) {
-      ui.error = {
-        title: '计算引擎初始化失败',
-        detail: '缺少核心脚本（engine.js 或 boot.js），请刷新页面重试。',
-        retry: function () { location.reload(); }
-      };
+      ui.error = { title: '计算引擎初始化失败', detail: '缺少核心脚本（engine.js 或 boot.js），请刷新页面重试。', retry: function () { location.reload(); } };
       renderBanners();
       return;
     }
-
     wireEvents();
-
     var sp = new URLSearchParams(location.search);
-    var mParam = sp.get('m');
-    curMode = mParam === 'dr' ? 'dr' : 'wd';
+    curMode = sp.get('m') === 'dr' ? 'dr' : 'wd';
     var fromParam = sp.get('from');
     var miParam = sp.get('mi');
     var sParam = sp.get('s');
-
     updateModeButtons();
-
-    if (fromParam) {
-      runBuildImport(fromParam, miParam);
-      return;
-    }
-
+    if (fromParam) { runBuildImport(fromParam, miParam); return; }
     loadInitial(sParam);
   }
 
