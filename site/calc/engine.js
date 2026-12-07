@@ -1325,24 +1325,16 @@
       addHash(mh);
     }
 
-    const gunPerkHashes = [];
-    const gunPerkNames = [];
-    const guns = Array.isArray(slots.guns) ? slots.guns : [];
-    for (let i = 0; i < guns.length; i++) {
-      const g = guns[i];
-      if (!Array.isArray(g) || !Array.isArray(g[1])) continue;
-      for (let j = 0; j < g[1].length; j++) {
-        const pEntry = pool[g[1][j]];
-        if (!Array.isArray(pEntry)) continue;
-        if (pEntry[0]) gunPerkNames.push(pEntry[0]);
-        if (typeof pEntry[8] === 'string') {
-          const sharp = pEntry[8].indexOf('#');
-          if (sharp !== -1) {
-            const ph = pEntry[8].slice(sharp + 1);
-            if (/^\d+$/.test(ph)) gunPerkHashes.push(ph);
-          }
-        }
-      }
+    function poolHashOf(entry) {
+      if (!Array.isArray(entry) || typeof entry[8] !== 'string') return null;
+      const sharp = entry[8].indexOf('#');
+      if (sharp === -1) return null;
+      const h = entry[8].slice(sharp + 1);
+      return /^\d+$/.test(h) ? h : null;
+    }
+
+    function isWeaponSource(s, isDR) {
+      return isDR ? (s.cat === 'weapons' || s.cat === 'origin') : (s.sub === '异域武器' || s.cat === 'perks');
     }
 
     const setBonuses = (params.setBonuses && typeof params.setBonuses === 'object') ? params.setBonuses : {};
@@ -1382,6 +1374,7 @@
         if (!hits) continue;
         for (let j = 0; j < hits.length; j++) {
           const s = hits[j];
+          if (isWeaponSource(s, isDR)) continue;
           const cnt = sourceModCount[s.id];
           acceptSource(s, cnt);
         }
@@ -1397,23 +1390,6 @@
           const s = hits[j];
           if (s.setPieces > 0 && s.setPieces <= pcs) {
             acceptSource(s);
-          }
-        }
-      }
-
-      if (!isDR) {
-        for (let i = 0; i < gunPerkHashes.length; i++) {
-          const hits = idxMap.byHash[gunPerkHashes[i]];
-          if (!hits) continue;
-          for (let j = 0; j < hits.length; j++) {
-            if (hits[j].cat === 'perks') acceptSource(hits[j]);
-          }
-        }
-        for (let i = 0; i < gunPerkNames.length; i++) {
-          const hits = idxMap.byName[gunPerkNames[i]];
-          if (!hits) continue;
-          for (let j = 0; j < hits.length; j++) {
-            if (hits[j].cat === 'perks') acceptSource(hits[j]);
           }
         }
       }
@@ -1458,6 +1434,75 @@
     const drRes = applyToMode(drData, true);
     const wdRes = applyToMode(wdData, false);
 
+    const wdIdx = buildIndexes(wdData);
+    const drIdx = buildIndexes(drData);
+    const buildGuns = [];
+    const seenGunNames = Object.create(null);
+
+    const pushGunIds = function (list, hits, filterFn) {
+      if (!hits) return;
+      for (let i = 0; i < hits.length; i++) {
+        const s = hits[i];
+        if (!filterFn(s)) continue;
+        if (list.indexOf(s.id) === -1) list.push(s.id);
+      }
+    };
+
+    const rawGuns = Array.isArray(slots.guns) ? slots.guns : [];
+    for (let i = 0; i < rawGuns.length; i++) {
+      const g = rawGuns[i];
+      if (!Array.isArray(g)) continue;
+      const gEntry = pool[g[0]];
+      const gName = Array.isArray(gEntry) && gEntry[0] ? String(gEntry[0]) : '';
+      const gHash = poolHashOf(gEntry);
+      const wdIds = [];
+      const drIds = [];
+      if (gHash) {
+        pushGunIds(wdIds, wdIdx.byHash[gHash], function (s) { return s.sub === '异域武器'; });
+        pushGunIds(drIds, drIdx.byHash[gHash], function (s) { return s.cat === 'weapons'; });
+      }
+      if (gName) {
+        pushGunIds(wdIds, wdIdx.byName[gName], function (s) { return s.sub === '异域武器'; });
+        pushGunIds(drIds, drIdx.byName[gName], function (s) { return s.cat === 'weapons'; });
+      }
+      const pKeys = Array.isArray(g[1]) ? g[1] : [];
+      for (let j = 0; j < pKeys.length; j++) {
+        const pEntry = pool[pKeys[j]];
+        if (!Array.isArray(pEntry)) continue;
+        const pHash = poolHashOf(pEntry);
+        const pName = pEntry[0] ? String(pEntry[0]) : '';
+        if (pHash) {
+          pushGunIds(wdIds, wdIdx.byHash[pHash], function (s) { return s.cat === 'perks'; });
+          pushGunIds(drIds, drIdx.byHash[pHash], function (s) { return s.cat === 'origin' || s.cat === 'weapons'; });
+        }
+        if (pName) {
+          pushGunIds(wdIds, wdIdx.byName[pName], function (s) { return s.cat === 'perks'; });
+          pushGunIds(drIds, drIdx.byName[pName], function (s) { return s.cat === 'origin' || s.cat === 'weapons'; });
+        }
+      }
+      if (wdIds.length || drIds.length) {
+        const label = gName || ('武器 ' + (buildGuns.length + 1));
+        seenGunNames[label] = true;
+        buildGuns.push({ name: label, wdIds, drIds });
+      }
+    }
+
+    const eqHashes = Object.keys(hashCounts);
+    for (let i = 0; i < eqHashes.length; i++) {
+      const h = eqHashes[i];
+      const wHits = (wdIdx.byHash[h] || []).filter(function (s) { return s.sub === '异域武器'; });
+      const dHits = (drIdx.byHash[h] || []).filter(function (s) { return s.cat === 'weapons'; });
+      if (!wHits.length && !dHits.length) continue;
+      const gName = (wHits[0] || dHits[0]).name;
+      if (seenGunNames[gName]) continue;
+      seenGunNames[gName] = true;
+      buildGuns.push({
+        name: gName,
+        wdIds: wHits.map(function (s) { return s.id; }),
+        drIds: dHits.map(function (s) { return s.id; })
+      });
+    }
+
     const unmatchedStats = [];
     const stats = Array.isArray(m.stats) ? m.stats : [];
     const statLabels = ['生命', '近战', '手雷', '超能', '职业', '武器'];
@@ -1482,6 +1527,7 @@
       wdState: wdRes.state,
       matchedDR: drRes.matched,
       matchedWD: wdRes.matched,
+      guns: buildGuns,
       unmatchedStats,
     };
   }

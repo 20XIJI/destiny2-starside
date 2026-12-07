@@ -103,7 +103,7 @@ def check_home_meta(home_src, bad):
         re.S,
     ):
         page, want = m.group(1), m.group(2)
-        path = os.path.join(shell.SITE, page)
+        path = os.path.join(shell.SITE, page.split("?", 1)[0])
         if not os.path.exists(path):
             bad.append("%s：首页卡片指向的文件不存在" % page)
             continue

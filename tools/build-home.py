@@ -625,11 +625,18 @@ EVERVERSE_ITEMS = (
     ("艾达-1 · 着色器", "assets/icons/glimmer.webp"),
 )
 
-PICK_CALC = (
-    ("wd", "tractor-cannon", "增伤"),
-    ("wd", "well-of-radiance", "增伤"),
-    ("dr", "woven-mail", "减伤"),
-    ("dr", "frost-armor", "减伤"),
+PICK_CALC_WD = (
+    ("tractor-cannon", "30% 减益"),
+    ("well-of-radiance", "+25% 增益"),
+    ("bait-and-switch", "+30% 独立"),
+    ("izanagis-burden", "+155% 异域"),
+)
+
+PICK_CALC_DR = (
+    ("woven-mail", "45% 抗性"),
+    ("frost-armor", "35.7% 抗性"),
+    ("void-overshield", "70% 护盾"),
+    ("concussive", "胸甲抗性"),
 )
 
 
@@ -994,17 +1001,17 @@ def calc_payload(mode):
         return json.loads(gzip.decompress(f.read()).decode("utf-8"))
 
 
-def calc(img):
-    pools = {
-        m: {s["id"]: s for s in calc_payload(m).get("sources") or ()}
-        for m in ("wd", "dr")
-    }
-    items = []
-    for mode, sid, tag in PICK_CALC:
-        src = find("计算器 %s 载荷" % mode, pools[mode], sid)
-        need(src.get("icon"), "首页预览：计算器 %s 缺少图标" % sid)
-        items.append(([src["icon"]], src["name"], esc(tag), ""))
-    return pv_items(img, items)
+def calc_mode_pv(mode, picks):
+    def build(img):
+        pool = {s["id"]: s for s in calc_payload(mode).get("sources") or ()}
+        items = []
+        for sid, tag in picks:
+            src = find("计算器 %s 载荷" % mode, pool, sid)
+            need(src.get("icon"), "首页预览：计算器 %s 缺少图标" % sid)
+            items.append(([src["icon"]], src["name"], esc(tag), ""))
+        return pv_items(img, items)
+
+    return build
 
 
 PREVIEW = {
@@ -1013,7 +1020,8 @@ PREVIEW = {
     "builds/sets/index.html": build_sets,
     "builds/new/index.html": build_forge,
     "builds/new/set/index.html": set_forge,
-    "calc/index.html": calc,
+    "calc/index.html?m=wd": calc_mode_pv("wd", PICK_CALC_WD),
+    "calc/index.html?m=dr": calc_mode_pv("dr", PICK_CALC_DR),
     "weapon-perks/index.html": perks,
     "weapon-frames/index.html": frames,
     "armor-mods/index.html": armor_mods,
@@ -1074,13 +1082,13 @@ def render(home):
         not extra,
         "首页已经没有这些卡，从 build-home.py 的 PREVIEW 里删掉：%s" % "、".join(extra),
     )
-    if "calc/index.html" in seen and os.path.isfile(
-        os.path.join(shell.SITE, "calc", "index.html")
-    ):
-        wd_n = len(calc_payload("wd").get("sources") or ())
-        dr_n = len(calc_payload("dr").get("sources") or ())
-        out = shell.sync_card(out, "calc/index.html", ("增伤", wd_n))
-        out = shell.sync_card(out, "calc/index.html", ("减伤", dr_n))
+    if os.path.isfile(os.path.join(shell.SITE, "calc", "index.html")):
+        if "calc/index.html?m=wd" in seen:
+            wd_n = len(calc_payload("wd").get("sources") or ())
+            out = shell.sync_card(out, "calc/index.html?m=wd", ("增伤", wd_n))
+        if "calc/index.html?m=dr" in seen:
+            dr_n = len(calc_payload("dr").get("sources") or ())
+            out = shell.sync_card(out, "calc/index.html?m=dr", ("减伤", dr_n))
     return out
 
 

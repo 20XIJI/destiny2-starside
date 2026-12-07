@@ -414,10 +414,22 @@
       if (info.artifact) meta.push('<span class="calc-meta-tag is-art">神器：' + esc(info.artifact) + '</span>');
       meta.push('<span class="calc-meta-tag is-ok">增伤 ' + info.wdCount + ' 项 · 减伤 ' + info.drCount + ' 项</span>');
       var backHref = '../builds/view/index.html?id=' + encodeURIComponent(info.from);
+      var gunsHtml = '';
+      if (info.guns && info.guns.length) {
+        var curGun = typeof info.activeGun === 'number' ? info.activeGun : -1;
+        gunsHtml = '<div class="calc-banner-guns">' +
+          '<span class="calc-banner-guns-k">单枪加成</span>' +
+          '<button type="button" class="calc-seg-btn" data-imp-gun="-1" aria-pressed="' + (curGun === -1 ? 'true' : 'false') + '">仅角色</button>' +
+          info.guns.map(function (g, idx) {
+            return '<button type="button" class="calc-seg-btn" data-imp-gun="' + idx + '" aria-pressed="' + (curGun === idx ? 'true' : 'false') + '">' + esc(g.name) + '</button>';
+          }).join('') +
+        '</div>';
+      }
       impBannerEl.innerHTML =
         '<div class="calc-banner-main">' +
           '<span class="calc-banner-title">已导入配装：' + esc(info.title || info.slug) + '</span>' +
           '<span class="calc-banner-meta">' + meta.join('') + '</span>' +
+          gunsHtml +
         '</div>' +
         '<div class="calc-banner-acts">' +
           '<a class="op" href="' + esc(backHref) + '">返回配装页</a>' +
@@ -2259,7 +2271,8 @@
       ui.error = null;
       ui.importInfo = {
         from: fromParam, slug: slug, title: imported.title, cls: imported.cls, branch: imported.branch,
-        artifact: imported.artifact, drCount: (imported.matchedDR || []).length, wdCount: (imported.matchedWD || []).length
+        artifact: imported.artifact, drCount: (imported.matchedDR || []).length, wdCount: (imported.matchedWD || []).length,
+        guns: imported.guns || [], activeGun: -1
       };
       syncUrl();
       renderAll();
@@ -2290,6 +2303,35 @@
     });
 
     impBannerEl.addEventListener('click', function (ev) {
+      var gunBtn = ev.target.closest('[data-imp-gun]');
+      if (gunBtn && ui.importInfo && Array.isArray(ui.importInfo.guns)) {
+        var nextIdx = Number(gunBtn.getAttribute('data-imp-gun'));
+        if (isNaN(nextIdx)) return;
+        var guns = ui.importInfo.guns;
+        ['wd', 'dr'].forEach(function (m) {
+          var d = payloads[m];
+          if (!d || !states[m]) return;
+          var def = E.defaults(d);
+          var next = Object.assign({}, states[m]);
+          var key = m === 'wd' ? 'wdIds' : 'drIds';
+          guns.forEach(function (g) {
+            (g[key] || []).forEach(function (id) { next[id] = def[id]; });
+          });
+          if (nextIdx >= 0 && guns[nextIdx]) {
+            (guns[nextIdx][key] || []).forEach(function (id) {
+              var s = findSource(d, id);
+              if (!s) return;
+              if (s.kind === 'stacks') next[id] = defaultStackOf(d, next, s, true);
+              else if (s.kind === 'toggle') next[id] = true;
+            });
+          }
+          states[m] = E.sanitizeState(d, next);
+        });
+        ui.importInfo.activeGun = nextIdx;
+        syncUrl();
+        renderAll();
+        return;
+      }
       var b = ev.target.closest('[data-imp-act]');
       if (!b) return;
       var act = b.getAttribute('data-imp-act');

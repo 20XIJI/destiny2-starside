@@ -452,6 +452,9 @@ test('calc I5: exhaustive importBuild across all s29 builds/members + concrete 0
       const wdArts = new Set(wd.sources.filter((s) => s.artifact && eng.isActive(s, res.wdState)).map((s) => s.artifact))
       assert.ok(drArts.size <= 1, `${slug}[${mi}] multiple DR artifacts`)
       assert.ok(wdArts.size <= 1, `${slug}[${mi}] multiple WD artifacts`)
+      assert.ok(Array.isArray(res.guns), `${slug}[${mi}] missing guns array`)
+      const leakedWdWpn = wd.sources.filter((s) => (s.cat === 'perks' || s.sub === '异域武器') && eng.isActive(s, res.wdState))
+      assert.equal(leakedWdWpn.length, 0, `${slug}[${mi}] default wdState leaked weapon sources: ${leakedWdWpn.map((s) => s.id)}`)
       if (members[mi].slots && members[mi].slots.art) {
         for (const a of drArts) assert.equal(a, members[mi].slots.art)
         for (const a of wdArts) assert.equal(a, members[mi].slots.art)
@@ -473,5 +476,6 @@ test('calc I5: exhaustive importBuild across all s29 builds/members + concrete 0
   assert.equal(sample.wdState['weapons-stat'], 150)
   assert.equal(sample.wdState['weakened-clear'], true)
   assert.equal(sample.wdState['arc-compounding'], true)
-  assert.ok(sample.wdState['chaos-reshaped'] >= 1, 'legendary gun perk chaos-reshaped imported')
+  assert.ok(!sample.wdState['chaos-reshaped'], 'legendary gun perk chaos-reshaped stays off in role-only default')
+  assert.ok(sample.guns.some((g) => g.wdIds.includes('chaos-reshaped')), 'chaos-reshaped grouped into per-gun switcher')
 })

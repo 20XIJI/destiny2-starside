@@ -473,7 +473,8 @@ def sync_card(home, href, count=None):
         re.search(r'<a class="entry" href="%s".*?</a>' % re.escape(href), home, re.S),
         "首页找不到 %s 那张卡" % href,
     )
-    with open(os.path.join(SITE, href), encoding="utf-8") as f:
+    page_rel = href.split("?", 1)[0]
+    with open(os.path.join(SITE, page_rel), encoding="utf-8") as f:
         page = f.read()
     stamp = markup.must(
         re.search(r'<span class="stamp">更新 ([\d.]+)</span>', page),
