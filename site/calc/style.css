@@ -602,10 +602,6 @@
 .calc-ledger-list {
   display: flex;
   flex-direction: column;
-  max-height: 220px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--hair-lit) transparent;
 }
 
 .calc-lrow {

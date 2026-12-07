@@ -595,13 +595,75 @@
     '</div>';
   }
 
+  function grantTierOf(src, st) {
+    if (!src || !src.surgeGrant) return 0;
+    if (typeof src.surgeGrant === 'number') return src.surgeGrant;
+    if (src.surgeGrant === 'stacks') return Math.round(Number(st[sKey(src)] || 0));
+    if (src.surgeGrant && Array.isArray(src.surgeGrant.byMode)) {
+      var mi = Number(st[mKey(src)]);
+      if (isNaN(mi)) mi = (src.mode && src.mode.initial) || 0;
+      return src.surgeGrant.byMode[mi] || 0;
+    }
+    return 0;
+  }
+
+  function grantSupersededInfo(data, st, src, rowMap, res) {
+    if (curMode !== 'wd' || !src || !res || !Array.isArray(res.rows)) return null;
+    if (src.group) return null;
+    if (src.weakenGrant) {
+      var gWin = null;
+      for (var i = 0; i < res.rows.length; i++) {
+        var r = res.rows[i];
+        if (r.group === 'global' && !r.superseded && r.effectiveVal > 0) { gWin = r; break; }
+      }
+      if (!gWin) return null;
+      if (gWin.id !== 'weaken') return { superseded: true, winner: gWin.name };
+      var effPct = gWin.effectiveVal * 100;
+      if (effPct > src.weakenGrant + 0.05) return { superseded: true, winner: gWin.name };
+      if (gWin.active && Number(st.weaken || 0) >= src.weakenGrant) return { superseded: true, winner: gWin.name };
+      return null;
+    }
+    if (src.radiant && src.id !== 'radiant') {
+      var radRow = rowMap && rowMap.radiant;
+      if (!radRow) return null;
+      if (radRow.superseded) return { superseded: true, winner: findWinnerName(res, radRow) };
+      if (radRow.active) return { superseded: true, winner: radRow.name };
+      return null;
+    }
+    if (src.blessing && src.id !== 'blessing-of-the-sky') {
+      var blRow = rowMap && rowMap['blessing-of-the-sky'];
+      if (!blRow) return null;
+      if (blRow.superseded) return { superseded: true, winner: findWinnerName(res, blRow) };
+      if (blRow.active) return { superseded: true, winner: blRow.name };
+      return null;
+    }
+    if (src.surgeGrant && src.id !== 'weapon-surge') {
+      var wsRow = rowMap && rowMap['weapon-surge'];
+      if (!wsRow) return null;
+      if (wsRow.superseded) return { superseded: true, winner: findWinnerName(res, wsRow) };
+      var myTier = grantTierOf(src, st);
+      var surgeVals = [0.10, 0.17, 0.22, 0.25];
+      var curTier = 0;
+      for (var t = 0; t < surgeVals.length; t++) {
+        if (wsRow.effectiveVal >= surgeVals[t] - 0.001) curTier = t + 1;
+      }
+      if (curTier > myTier) return { superseded: true, winner: wsRow.name };
+      if (wsRow.active && Number(st['weapon-surge'] || 0) >= myTier) return { superseded: true, winner: wsRow.name };
+      return null;
+    }
+    return null;
+  }
+
   function renderLedger(data, res) {
     var rows = (res && res.rows) || [];
     if (!rows.length) return '';
     var st = curState();
+    var rowMap = getRowMap(res);
     var itemsHtml = rows.map(function (r) {
       var src = findSource(data, r.id);
-      var muted = Boolean(r.superseded || r.blocked || r.missing || r.disabledInSuper);
+      var gSup = src ? grantSupersededInfo(data, st, src, rowMap, res) : null;
+      var isSup = Boolean(r.superseded || (gSup && gSup.superseded));
+      var muted = Boolean(isSup || r.blocked || r.missing || r.disabledInSuper);
       var valStr = '';
       if (curMode === 'dr') {
         if (r.superseded) valStr = '被覆盖';
@@ -622,7 +684,7 @@
         else valStr = '生效';
       }
       var tagHtml = '';
-      if (r.superseded) tagHtml = '<span class="calc-lrow-tag">被覆盖</span>';
+      if (isSup) tagHtml = '<span class="calc-lrow-tag">被覆盖</span>';
       else if (r.autoGranted && !r.active) {
         var origins = findGrantSources(data, st, r.id);
         var tip = origins.length ? ('由 ' + origins.join('、') + ' 自动计入') : '自动计入';
@@ -1232,9 +1294,10 @@
         var active = E.isActive(src, st);
         var autoGranted = Boolean(row && row.autoGranted);
         var lockInfo = getLockInfo(data, st, src, row, result);
-        var superseded = Boolean(row && row.superseded);
+        var gSup = active ? grantSupersededInfo(data, st, src, rowMap, result) : null;
+        var superseded = Boolean((row && row.superseded) || (gSup && gSup.superseded));
         var clickable = (src.kind === 'toggle' || src.kind === 'stacks') && !lockInfo.locked;
-        var winner = superseded ? findWinnerName(result, row) : '';
+        var winner = (row && row.superseded) ? findWinnerName(result, row) : (gSup ? gSup.winner : '');
         var inlineRail = isDeck && src.kind !== 'stat' && !(src.stacks && src.stacks.input) && !(src.mode && src.mode.options && src.mode.options.length > 4) && !(src.stacks && src.mode);
 
         var curVal = 0;
