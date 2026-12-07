@@ -1115,6 +1115,12 @@
       ' target="_blank" rel="noopener">导入 DIM</a>';
   }
 
+  function calcBtnHtml(season, slug, memberIdx, up) {
+    var qs = 'from=' + encodeURIComponent(season) + '/' + encodeURIComponent(slug);
+    if (memberIdx != null) qs += '&mi=' + memberIdx;
+    return '<a class="op calc-go" href="' + esc(up + 'calc/index.html?' + qs) + '">攻防计算</a>';
+  }
+
   function likeBtnHtml(season, slug) {
     return '<button class="op like" type="button" data-like="' + esc(season + '_' + slug) +
       '" aria-pressed="false" disabled><span aria-hidden="true">\u2665\ufe0e</span> <b></b></button>';
@@ -1346,6 +1352,7 @@
         out.push('<div class="id-row"><h2>' + esc(m.t) + '</h2><div class="head-acts">' +
           '<button class="op copy" type="button" data-member="' + i + '">复制配装</button>' +
           dimBtnHtml(m) +
+          calcBtnHtml(season, slug, i, up) +
           '<button class="op shot" type="button" data-shot=".set-one">截图</button></div></div>');
         out.push('<p class="cls">' + (clsE ? iconTag(clsE[4], 32, up, false) : '') +
           esc(m.cls) + ' · <span class="el-' + esc(brSlug) + '">' + esc(m.br) + '</span>' +
@@ -1370,6 +1377,7 @@
         likeBtnHtml(season, slug) +
         '<button class="op copy" type="button" data-member="0">复制配装</button>' +
         dimBtnHtml(m0) +
+        calcBtnHtml(season, slug, null, up) +
         '<button class="op shot" type="button" data-shot="main">截图</button>' +
         tipSw + '</div></div>');
       out.push('<p class="cls">' + (clsE0 ? iconTag(clsE0[4], 32, up, false) : '') +

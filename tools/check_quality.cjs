@@ -9,5 +9,6 @@ require('./quality/rotation.cjs')
 require('./quality/builds-equiv.cjs')
 require('./quality/builds-dim.cjs')
 require('./quality/recpack-equiv.cjs')
+require('./quality/calc.cjs')
 
 main().catch((error) => { console.error(error); process.exitCode = 1 })

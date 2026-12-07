@@ -58,6 +58,7 @@ HANDWRITTEN_G1 = (
     "weapons/pvp.js",
     "builds/new/form.js",
     "dps-ranking/filter.js",
+    "calc/app.js",
 )
 
 

@@ -60,9 +60,9 @@ paths:
 资料页工具条从行标题／`.r-nm`／`h4`／`h3` 取出且落在白名单里的那一截、装备库
 的武器／护甲／套装名。页面标题、介绍、首领名、副本名与词条说明仍是原文子串。
 全拼、简拼、中英混与多音字；英文名大小写、连字符与撇号不计。
-拼音词典与匹配器全站一律按交互按需懒加载（搜索框聚焦/输入或 URL 带 `?q=` 时由 `app.js`、`home.js`、`weapons/app.js`、`builds/new/form.js` 经 `assets/boot.js` 按需拉取并缓存至 `starside-data-v1`），不在 HTML 首屏硬引（由 `check_shell.py` 钉住）。
+拼音词典与匹配器全站一律按交互按需懒加载（搜索框聚焦/输入或 URL 带 `?q=` 时由 `app.js`、`home.js`、`weapons/app.js`、`builds/new/form.js`、`calc/app.js` 经 `assets/boot.js` 按需拉取并缓存至 `starside-data-v1`），不在 HTML 首屏硬引（由 `check_shell.py` 钉住）。
 
-`assets/boot.js`（`window.starsideBoot`）统一负责 `.json.gz` 解压（`0x1f 0x8b` 魔数判定 + `DecompressionStream('gzip')`）、`starside-data-v1` / `starside-builds-v1` `Cache API` 读写与部署偏斜保护（仅按响应 `data.v` 写键并清理同路径旧 `?v=*`），服务 `assets/search.json.gz`、`admin/terms.json.gz`、`assets/pinyin-dict.json.gz`、20 份 `assets/rec/*.json.gz` 与 `builds/*.json.gz`。
+`assets/boot.js`（`window.starsideBoot`）统一负责 `.json.gz` 解压（`0x1f 0x8b` 魔数判定 + `DecompressionStream('gzip')`）、`starside-data-v1` / `starside-builds-v1` `Cache API` 读写与部署偏斜保护（仅按响应 `data.v` 写键并清理同路径旧 `?v=*`），服务 `assets/search.json.gz`、`admin/terms.json.gz`、`assets/pinyin-dict.json.gz`、20 份 `assets/rec/*.json.gz`、`builds/*.json.gz` 与 `calc/{wd,dr}.json.gz`。
 
 `assets/search.json.gz` 由 `tools/build-search.py` 生成，**不手改**。
 站点全局的机制与闸门在 `AGENTS.md`，视觉规范在 `design.md`。

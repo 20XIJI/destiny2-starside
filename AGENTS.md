@@ -8,7 +8,7 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 
 | 目录 / 文件 | 职责与改法 |
 |---|---|
-| `site/` | 唯一部署目录。仅 `index.html`、`404.html`、`sw.js`、`assets/`（含手写 `boot.js`、`engine.js`、`test-notice.js`；不含生成物 `search.json.gz`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.json.gz`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含构建拼接物 `builds/view.bundle.js`）与 `weapons/{app,pvp}.js`、`weapons/perk-fx.json` 等脚本样式手写；其余 HTML、数据载荷与拼接脚本由生成器产出 |
+| `site/` | 唯一部署目录。仅 `index.html`、`404.html`、`sw.js`、`assets/`（含手写 `boot.js`、`engine.js`、`test-notice.js`；不含生成物 `search.json.gz`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.json.gz`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含构建拼接物 `builds/view.bundle.js`）、`weapons/{app,pvp}.js`、`weapons/perk-fx.json` 与 `calc/{engine,app}.js`、`calc/style.css`（不含生成物 `calc/index.html`、`calc/{dr,wd}.json.gz`）等脚本样式手写；其余 HTML、数据载荷与拼接脚本由生成器产出 |
 | `references/docs/` | 散文与表资料页源稿（45 篇），改文案直接改 `.md` |
 | `references/keys/` | 主键骨架源稿（23 篇，含 `artifact-mods.md`、`armor-sets.md`），改行文案改 `data/` 记录 |
 | `references/builds/` | 按赛季存放配装源稿 JSON；`references/pages/` 存矩阵映射 |
@@ -48,6 +48,7 @@ python3 tools/convert-artifact-mods.py        # 神器模组页
 python3 tools/convert-armor-sets.py           # 护甲套装页
 python3 tools/convert-build.py                # 推荐配装页、合集与词表
 python3 tools/build-weapons.py                # 装备库载荷与页壳
+python3 tools/build-calc.py                   # 增伤与减伤计算器载荷与页壳
 python3 tools/build-home.py                   # 首页预览与 rota.js 攻略映射
 python3 tools/build-search.py                 # 全站搜索索引 search.json.gz 与裁切版 pinyin-dict.json.gz / pinyin-match.js
 python3 tools/build-terms.py                  # 编辑台词表 terms.json.gz、页面树与复制共享模块到 functions/api/
@@ -70,7 +71,7 @@ oxlint --type-aware --type-check site/ functions/ tools/
 
 ## 构建闸门（`npm run build` 自动执行）
 
-1. **`check_terms.py`（G1–G5）**：以 `tools/items.py`、`tools/items.json`、`tools/perks.json` 为唯一术语真相。覆盖全部源稿（G1–G5）、`data/*.json` `facts.site_text`（G1/G2/G3 反查/G4）及 12 份手写页面/脚本（`index.html`、`eververse/{index.html,app.js}`、`assets/{armor-rng,app,home,chart,notice}.js`、`weapons/{app,pvp}.js`、`builds/new/form.js`、`dps-ranking/filter.js` 的 G1）；任何禁用词、错色 token、未定义 class 或色板不一致直接中止。
+1. **`check_terms.py`（G1–G5）**：以 `tools/items.py`、`tools/items.json`、`tools/perks.json` 为唯一术语真相。覆盖全部源稿（G1–G5）、`data/*.json` `facts.site_text`（G1/G2/G3 反查/G4）及 13 份手写页面/脚本（`index.html`、`eververse/{index.html,app.js}`、`assets/{armor-rng,app,home,chart,notice}.js`、`weapons/{app,pvp}.js`、`builds/new/form.js`、`dps-ranking/filter.js`、`calc/app.js` 的 G1）；任何禁用词、错色 token、未定义 class 或色板不一致直接中止。
 2. **`check_type.py`（T1–T6）**：禁止中文吃进宽字距（`>.2em`）、禁用非法 `background` 简写颜色层与嵌套 `:has()`、检查 HTML 开闭标签、禁止小数像素字号与越出五档字号表、禁止资料页正文块加窄 `max-width`、锁定 `--wrap` 两档白名单（`--wrap-std`/`--wrap-wide`）。
 3. **`check_shell.py`**：校验 `shell.py` 外壳（含 `shell.SW`、`shell.NOTICE`、`shell.ANNOUNCE`、`shell.HIT`、`shell.EDIT`）全站逐字一致、首页卡片时间戳/配色/配装数与磁盘产出一致、首屏关键外壳 gzip 体积不超过 `SHELL_BUDGET`（34 KB），以及所有资料页进入搜索索引。改共享外壳片段需同步手写页面。
 

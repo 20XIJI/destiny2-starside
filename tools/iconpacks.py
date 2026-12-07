@@ -310,6 +310,24 @@ def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str], set
                 else:
                     local_icons.add(rel)
 
+    calc_dir = site_root / "calc"
+    for name in ("dr.json.gz", "wd.json.gz"):
+        calc_gz = calc_dir / name
+        if not calc_gz.is_file():
+            continue
+        calc_obj = json.loads(gzip.decompress(calc_gz.read_bytes()).decode("utf-8"))
+        for src in calc_obj.get("sources") or ():
+            raw_icon = src.get("icon") if isinstance(src, dict) else None
+            if not isinstance(raw_icon, str) or not raw_icon:
+                continue
+            rel = _norm_site_rel(site_root, raw_icon, site_root)
+            if not rel or rel in SEMANTIC_SKIP or not rel.endswith((".webp", ".png")):
+                continue
+            if rel.startswith("assets/icons/"):
+                other_assets.add(rel)
+            else:
+                local_icons.add(rel)
+
     return builds_assets, picker_assets, other_assets, local_icons
 
 
@@ -471,6 +489,17 @@ def page_cold_packs(
             r"['\"]((?:(?:\.\./)?[a-z0-9-]+/)?icons/[0-9a-f]{10}\.webp)['\"]", rota_txt
         ):
             _add("rotation/", m, site_root / "rotation")
+
+    calc_dir = site_root / "calc"
+    for name in ("dr.json.gz", "wd.json.gz"):
+        calc_gz = calc_dir / name
+        if not calc_gz.is_file():
+            continue
+        calc_obj = json.loads(gzip.decompress(calc_gz.read_bytes()).decode("utf-8"))
+        for src in calc_obj.get("sources") or ():
+            raw_icon = src.get("icon") if isinstance(src, dict) else None
+            if isinstance(raw_icon, str) and raw_icon:
+                _add("calc/", raw_icon, site_root)
 
     allow: dict[str, list[str]] = {}
     for pkey, rels in sorted(page_icons.items()):

@@ -328,7 +328,7 @@ def narrow_prose_widths(css: str) -> list[tuple[str, str]]:
 def check_prose_width(bad: list[str]) -> int:
     n = 0
     for rel, css in css_sources():
-        if rel.startswith(("assets/", "admin/", "builds/", "weapons/", "eververse/")):
+        if rel.startswith(("assets/", "admin/", "builds/", "weapons/", "eververse/", "calc/")):
             continue
         for sel, val in narrow_prose_widths(css):
             n += 1

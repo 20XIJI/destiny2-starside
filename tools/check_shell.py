@@ -240,6 +240,11 @@ def main() -> int:
                 wpn_app = f.read()
             if "assets/pinyin-match.js" not in wpn_app and "ensurePinyin" not in wpn_app:
                 bad.append("%s：装备库未按需加载 pinyin-match.js，武器名的拼音检索会失效" % rel)
+        if rel == "calc/index.html":
+            with open(os.path.join(shell.SITE, "calc/app.js"), encoding="utf-8") as f:
+                calc_app = f.read()
+            if "assets/pinyin-match.js" not in calc_app and "ensurePinyin" not in calc_app:
+                bad.append("%s：计算器未按需加载 pinyin-match.js，条目名的拼音检索会失效" % rel)
         if "assets/app.js" in src and has_search:
             with open(os.path.join(shell.SITE, "assets/app.js"), encoding="utf-8") as f:
                 app_js_src = f.read()

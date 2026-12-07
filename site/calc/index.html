@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>增伤与减伤计算器 · Starside</title>
+<meta name="description" content="Destiny 2 武器增伤 & 易伤（294 条）与伤害抗性 & 有效生命（145 条）交互计算器：支持 8 类目标档位、单神器硬互斥、活动压光与威胁倍率、配装一键导入与链接分享。">
+<meta name="theme-color" content="#0b0d14">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Starside">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="增伤与减伤计算器 · Starside">
+<meta property="og:description" content="Destiny 2 武器增伤 & 易伤（294 条）与伤害抗性 & 有效生命（145 条）交互计算器：支持 8 类目标档位、单神器硬互斥、活动压光与威胁倍率、配装一键导入与链接分享。">
+<link rel="preload" href="../assets/fonts/chakra-petch-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="../assets/sky-page.js"></script>
+<script src="../assets/boot.js" defer></script>
+<script src="engine.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<div class="site-head">
+<nav class="site-nav">
+<span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+<a class="home" href="../index.html">Starside</a>
+<span class="sep">/</span>
+<span aria-current="page">增伤与减伤计算器</span>
+</nav>
+</div>
+
+<header class="page-head" data-sky-end=".calc-mode">
+<h1>增伤与减伤计算器</h1>
+<p class="page-note">收录 294 条武器增伤与易伤、145 条伤害抗性与有效生命来源，按 s29 凯旋纪念碑单神器互斥与 Destiny Data Compendium 实测口径计算。</p>
+<div class="calc-mode" role="tablist" aria-label="计算模式"><button type="button" class="toggle" role="tab" data-mode="wd" aria-pressed="true">武器增伤 &amp; 易伤</button><button type="button" class="toggle" role="tab" data-mode="dr" aria-pressed="false">伤害抗性 &amp; 有效生命</button></div>
+</header>
+
+<main id="calc-app" class="calc" data-dr-ver="6d3ec70d" data-wd-ver="e0ee820e" data-shards="{&quot;s29&quot;:&quot;05e70641ff&quot;}">
+<section id="calc-sources" aria-label="增伤与减伤来源">
+<noscript><p class="empty">增伤与减伤计算器需启用 JavaScript 运行（共收录 294 条增伤来源、145 条减伤来源）。</p></noscript>
+</section>
+</main>
+
+<footer class="site-foot">
+<p><span class="stamp">更新 2026.12.7</span>PvE 生命固有抗性 34.5%、护盾强化 130–150 与武器属性双档均按 DDC 口径计算；神器模组仅限当前赛季且同配装单神器互斥。</p>
+<p>数据源：<a href="https://docs.google.com/spreadsheets/u/0/d/1WaxvbLx7UoSZaBqdFr1u32F2uWVLo-CJunJB4nlGUE4" target="_blank" rel="noopener">Destiny Data Compendium</a>。本站统一了简体中文译名、术语着色与版式。</p>
+<p>特别鸣谢：<a href="https://docs.google.com/spreadsheets/u/0/d/1i1KUwgVkd8qhwYj481gkV9sZNJQCE-C3Q-dpQutPCi4/htmlview" target="_blank" rel="noopener">CourtProjects（Destiny 2 Damage Buffs/Debuffs）</a>与 <a href="https://docs.google.com/spreadsheets/d/12MW36h6eL8hmvYe5OcKPjadXVRcJvJuPKFgGOv3-4po/edit" target="_blank" rel="noopener">Kaio But Stupid（Destiny 2 Damage Resistance Table）</a>整理增伤、易伤与抗性实测表</p>
+<p>© 2026 日栎w · <a href="https://space.bilibili.com/26117485" target="_blank" rel="noopener">哔哩哔哩</a></p>
+<p class="legal">Starside 为非官方资料站，与 Bungie, Inc. 无从属关系。Destiny 2 及相关名称、标识为 Bungie, Inc. 的商标。</p>
+<p class="legal">ICP备案/许可证号：<a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">鲁ICP备2026052166号-1</a> <a class="beian" href="https://beian.mps.gov.cn/#/query/webSearch?code=37010202700801" target="_blank" rel="noreferrer">鲁公网安备37010202700801号</a></p>
+</footer>
+<script type="speculationrules">{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
+<script>(function(){var d=new Date(Date.now()+288e5).toISOString().slice(0,10);var o=document.getElementById("sv"),f=0;if(document.visibilityState==="visible")try{if(localStorage.getItem("svd")!==d){localStorage.setItem("svd",d);f=1}}catch(_){}if(f&&Math.random()<1/11)fetch("https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api",{method:"POST",body:JSON.stringify({a:"hit",s:0})}).catch(function(){});if(!o)return;try{var c=localStorage.getItem("svt")||"",p=c.split("|"),a=Date.now()-p[1];if(p[0]===d&&a>=0&&a<6e5){o.textContent=p[2];return}}catch(_){}var u=new URL("../rotation/stats.json",document.querySelector("[rel=icon]").href).href;fetch(u).then(function(x){return x.ok?x.json():fetch("https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api?a=stats").then(function(y){if(!y.ok)throw 0;return y.json()})}).then(function(s){var n=s.d&&s.d!==d?0:s.today;var t="今日 "+n+" 位访客 · 累计 "+s.total;o.textContent=t;try{localStorage.setItem("svt",d+"|"+Date.now()+"|"+t)}catch(_){}},function(){o.textContent="访客统计暂不可用"})})()</script>
+<script>try{if(localStorage.sa_at&&document.querySelector("main[data-src]")){var l=document.querySelector('link[href$="assets/site.css"]');if(l)import(l.href.replace("assets/site.css","admin/edit.js"))}}catch(_){}</script>
+<script>if(/\.tcloudbase(app)?\.com$/.test(location.hostname))import(new URL("test-notice.js",document.querySelector("[rel=icon]").href))</script>
+<script>try{if(window===top){var _s=0;try{_s=localStorage.getItem("sn")==="2026.11.30-e9e4dff4"||sessionStorage.getItem("sn")==="2026.11.30-e9e4dff4"}catch(_){}if(!_s){var l=document.querySelector('link[href$="assets/site.css"]');if(l)import(l.href.replace("assets/site.css","assets/notice.js"))}}}catch(_){}</script>
+<script>(function(){if(!("serviceWorker"in navigator))return;var h=location.hostname,p=location.protocol,q=location.search;if(p!=="https:"&&p!=="http:")return;if(/[?&]nosw=1(?:&|$)/.test(q)){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()})});return}if((h==="localhost"||h==="127.0.0.1")&&!/[?&]sw=1(?:&|$)/.test(q))return;var l=document.querySelector('link[href$="assets/site.css"]');if(!l)return;var u=new URL(l.href.replace("assets/site.css","sw.js"));window.addEventListener("load",function(){navigator.serviceWorker.register(u.href,{scope:new URL("./",u).href,updateViaCache:"none"}).catch(function(){})})})()</script>
+</body>
+</html>

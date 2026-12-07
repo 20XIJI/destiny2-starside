@@ -1,0 +1,413 @@
+#!/usr/bin/env python3
+"""构建增伤与减伤计算器（site/calc/）：校验声明式规则并产出确定性载荷与页壳。"""
+
+from __future__ import annotations
+
+import gzip
+import hashlib
+import html
+import json
+import os
+import posixpath
+import re
+import sys
+from typing import Any
+from urllib.parse import quote, urlsplit
+
+import io_util
+import items
+import markup
+import resolve
+import shell
+
+DR_RULES = os.path.join(shell.ROOT, "tools", "calc-dr.json")
+WD_RULES = os.path.join(shell.ROOT, "tools", "calc-wd.json")
+OUT_DIR = os.path.join(shell.SITE, "calc")
+ART_MD = os.path.join(shell.KEY_DIR, "artifact-mods.md")
+S29_SHARD = os.path.join(shell.SITE, "builds", "shards", "s29.json.gz")
+MOD_VARIANTS = os.path.join(shell.ROOT, "tools", "mod-variants.json")
+
+PAGE_TITLE = "增伤与减伤计算器 · Starside"
+PAGE_DESC = (
+    "Destiny 2 武器增伤 & 易伤（294 条）与伤害抗性 & 有效生命（145 条）交互计算器："
+    "支持 8 类目标档位、单神器硬互斥、活动压光与威胁倍率、配装一键导入与链接分享。"
+)
+STAMP = "2026.12.7"
+
+CODE_RE = re.compile(r"^[a-z0-9]{1,3}$")
+ART_HEAD_RE = re.compile(r"^##\s+神器：(.+)$")
+
+COURT_URL = "https://docs.google.com/spreadsheets/u/0/d/1i1KUwgVkd8qhwYj481gkV9sZNJQCE-C3Q-dpQutPCi4/htmlview"
+KAIO_URL = "https://docs.google.com/spreadsheets/d/12MW36h6eL8hmvYe5OcKPjadXVRcJvJuPKFgGOv3-4po/edit"
+
+VALID_DR_FORMULAS = frozenset(
+    {
+        "none",
+        "const",
+        "table",
+        "linear",
+        "modPoly",
+        "resistPoly",
+        "superSwitch",
+        "requiresFlag",
+        "spark",
+        "frostArmor",
+        "facetProtection",
+        "techeun",
+        "yearningEcho",
+        "expDecay",
+    }
+)
+
+VALID_WD_FORMULAS = frozenset(
+    {
+        "const",
+        "table",
+        "linear",
+        "modeTable",
+        "weaken",
+        "radiant",
+        "surge",
+        "weaponsStat",
+        "primaryHoning",
+        "expandingAbyss",
+        "targetMap",
+        "modeTargetMap",
+        "modeStackTable",
+        "modeStackLinear",
+        "dmt",
+        "torch",
+        "wrecker",
+        "inverseLinear",
+        "lerp",
+        "stepThreshold",
+        "nlb",
+        "outbreak",
+    }
+)
+
+
+def load_s29_artifacts(path: str = ART_MD) -> list[str]:
+    """从 references/keys/artifact-mods.md 读取当前赛季（s29）全部神器名。"""
+    if not os.path.isfile(path):
+        markup.die("找不到神器源稿：%s" % path)
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    arts = [m.group(1).strip() for ln in text.splitlines() if (m := ART_HEAD_RE.match(ln.strip()))]
+    if not arts:
+        markup.die("%s 中未解析出任何神器章节" % path)
+    return arts
+
+
+def load_s29_shard_ver(path: str = S29_SHARD) -> str:
+    """读取 s29 配装分片版本号，供前端带参导入使用。"""
+    if not os.path.isfile(path):
+        markup.die("找不到配装分片：%s" % path)
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        data = json.load(f)
+    ver = str(data.get("ver") or "").strip()
+    if not ver:
+        markup.die("%s 缺少 ver 字段" % path)
+    return ver
+
+
+def _check_g1(loc: str, text: str | None, errs: list[str]) -> None:
+    if not text:
+        return
+    for _, wrong, right in items.misspelled(text):
+        errs.append("%s 使用了禁用词「%s」，正名是「%s」" % (loc, wrong, right))
+
+
+def _check_href(loc: str, href: str, errs: list[str]) -> None:
+    if "bungie.net" in href or href.startswith(("http://", "https://")):
+        errs.append("%s href 含外链：%s" % (loc, href))
+        return
+    parsed = urlsplit(href)
+    if not parsed.path:
+        errs.append("%s href 缺少目标路径：%s" % (loc, href))
+        return
+    rel = posixpath.normpath(posixpath.join("calc", parsed.path))
+    if rel.startswith(".."):
+        errs.append("%s href 越出站点目录：%s" % (loc, href))
+        return
+    full = os.path.join(shell.SITE, rel)
+    if not os.path.isfile(full):
+        errs.append("%s href 目标文件不存在：%s（%s）" % (loc, href, rel))
+    if "#" in href and not parsed.fragment:
+        errs.append("%s href 含空锚点：%s" % (loc, href))
+
+
+def _validate_mode(
+    mode: str,
+    raw: dict[str, Any],
+    facts: resolve.Facts,
+    s29_arts: set[str],
+    errs: list[str],
+) -> None:
+    if raw.get("mode") != mode:
+        errs.append("%s: 顶层 mode 应为 %r，实际为 %r" % (mode, mode, raw.get("mode")))
+
+    cats = raw.get("categories")
+    if not isinstance(cats, list) or not cats:
+        errs.append("%s: categories 不能为空" % mode)
+        cat_ids: set[str] = set()
+    else:
+        cat_ids = set()
+        for c in cats:
+            cid = c.get("id")
+            if not cid or cid in cat_ids:
+                errs.append("%s: 分类 id 缺失或重复：%r" % (mode, cid))
+            else:
+                cat_ids.add(cid)
+            _check_g1("%s:cat:%s:name" % (mode, cid), c.get("name"), errs)
+            _check_g1("%s:cat:%s:blurb" % (mode, cid), c.get("blurb"), errs)
+
+    raw_arts = raw.get("artifacts")
+    if not isinstance(raw_arts, list) or set(raw_arts) != s29_arts:
+        errs.append("%s: artifacts 列表与 s29 神器清单不一致" % mode)
+
+    sources = raw.get("sources")
+    if not isinstance(sources, list) or not sources:
+        errs.append("%s: sources 不能为空" % mode)
+        return
+
+    valid_formulas = VALID_DR_FORMULAS if mode == "dr" else VALID_WD_FORMULAS
+    seen_ids: set[str] = set()
+    seen_codes: set[str] = set()
+
+    for s in sources:
+        sid = str(s.get("id") or "")
+        loc = "%s:%s" % (mode, sid or "<missing-id>")
+        if not sid:
+            errs.append("%s: 缺少 id" % loc)
+        elif sid in seen_ids:
+            errs.append("%s: 重复 id" % loc)
+        else:
+            seen_ids.add(sid)
+
+        code = s.get("code")
+        if not isinstance(code, str) or not CODE_RE.match(code):
+            errs.append("%s: 非法 code %r" % (loc, code))
+        elif code in seen_codes:
+            errs.append("%s: 重复 code %r" % (loc, code))
+        else:
+            seen_codes.add(code)
+
+        if s.get("cat") not in cat_ids:
+            errs.append("%s: 未知分类 %r" % (loc, s.get("cat")))
+
+        formula = s.get("formula")
+        if not isinstance(formula, dict) or formula.get("type") not in valid_formulas:
+            errs.append("%s: 非法 formula %r" % (loc, formula))
+
+        hashes = s.get("hashes")
+        if not isinstance(hashes, list):
+            errs.append("%s: hashes 必须为数组" % loc)
+        else:
+            for h in hashes:
+                hs = str(h)
+                if not hs.isdigit():
+                    errs.append("%s: 非数字 hash %r" % (loc, h))
+                elif (
+                    hs not in facts.items and hs not in facts.perks and hs not in facts.stats and hs not in facts.traits
+                ):
+                    errs.append("%s: hash %s 在 data/ 事实表中不存在" % (loc, hs))
+
+        set_hash = s.get("setHash")
+        set_pieces = s.get("setPieces", 0)
+        if set_hash is not None:
+            sh = str(set_hash)
+            if sh not in facts.sets:
+                errs.append("%s: setHash %s 在 equipable-item-sets.json 中不存在" % (loc, sh))
+            if set_pieces not in (2, 4):
+                errs.append("%s: setPieces 应为 2 或 4，实际为 %r" % (loc, set_pieces))
+
+        art = s.get("artifact")
+        if art is not None and art not in s29_arts:
+            errs.append("%s: 神器「%s」不在 s29 7 件神器内" % (loc, art))
+
+        icon = s.get("icon")
+        if icon is not None:
+            if not isinstance(icon, str) or not icon:
+                errs.append("%s: icon 必须为非空字符串或 null" % loc)
+            elif "bungie.net" in icon or icon.startswith(("http://", "https://")):
+                errs.append("%s: icon 含外链：%s" % (loc, icon))
+            elif not os.path.isfile(os.path.join(shell.SITE, icon)):
+                errs.append("%s: 本地图标不存在：site/%s" % (loc, icon))
+
+        href = s.get("href")
+        if href is not None:
+            if not isinstance(href, str) or not href:
+                errs.append("%s: href 必须为非空字符串或 null" % loc)
+            else:
+                _check_href(loc, href, errs)
+
+        for field in ("name", "note", "info", "detail"):
+            _check_g1("%s:%s" % (loc, field), s.get(field), errs)
+
+    serialized = json.dumps(raw, ensure_ascii=False)
+    if "bungie.net" in serialized:
+        errs.append("%s: 载荷中残留 bungie.net 外链" % mode)
+
+
+def pack_payload(raw: dict[str, Any]) -> tuple[str, bytes]:
+    """生成带 8 位内容 md5 版本号的确定性 gzip 载荷。"""
+    body = {k: v for k, v in raw.items() if k != "v"}
+    canon = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ver = hashlib.md5(canon).hexdigest()[:8]
+    with_ver = {"v": ver, **body}
+    payload = json.dumps(with_ver, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    gz = gzip.compress(payload, compresslevel=9, mtime=0)
+    return ver, gz
+
+
+def render_html(
+    dr_ver: str,
+    wd_ver: str,
+    s29_ver: str,
+    dr_count: int,
+    wd_count: int,
+) -> str:
+    """生成 site/calc/index.html 薄壳。"""
+    head = shell.head(PAGE_TITLE, PAGE_DESC, sky=True, sheets=["style.css"])
+    scripts = "\n".join(
+        [
+            '<script src="../assets/boot.js" defer></script>',
+            '<script src="engine.js" defer></script>',
+            '<script src="app.js" defer></script>',
+            "</head>",
+        ]
+    )
+    head = head.replace("</head>", scripts, 1)
+
+    nav = shell.nav("增伤与减伤计算器")
+    mode_bar = (
+        '<div class="calc-mode" role="tablist" aria-label="计算模式">'
+        '<button type="button" class="toggle" role="tab" data-mode="wd" aria-pressed="true">武器增伤 &amp; 易伤</button>'
+        '<button type="button" class="toggle" role="tab" data-mode="dr" aria-pressed="false">伤害抗性 &amp; 有效生命</button>'
+        "</div>"
+    )
+    note = (
+        "收录 %d 条武器增伤与易伤、%d 条伤害抗性与有效生命来源，"
+        "按 s29 凯旋纪念碑单神器互斥与 Destiny Data Compendium 实测口径计算。" % (wd_count, dr_count)
+    )
+    page_head = (
+        '<header class="page-head" data-sky-end=".calc-mode">\n'
+        "<h1>增伤与减伤计算器</h1>\n"
+        '<p class="page-note">%s</p>\n'
+        "%s\n"
+        "</header>\n" % (note, mode_bar)
+    )
+
+    shards_attr = html.escape(json.dumps({"s29": s29_ver}, separators=(",", ":")), quote=True)
+    main = (
+        '<main id="calc-app" class="calc" data-dr-ver="%s" data-wd-ver="%s" data-shards="%s">\n'
+        '<section id="calc-sources" aria-label="增伤与减伤来源">\n'
+        '<noscript><p class="empty">增伤与减伤计算器需启用 JavaScript 运行'
+        "（共收录 %d 条增伤来源、%d 条减伤来源）。</p></noscript>\n"
+        "</section>\n"
+        "</main>\n" % (dr_ver, wd_ver, shards_attr, wd_count, dr_count)
+    )
+
+    first = "PvE 生命固有抗性 34.5%、护盾强化 130–150 与武器属性双档均按 DDC 口径计算；神器模组仅限当前赛季且同配装单神器互斥。"
+    thanks = (
+        '<a href="%s" target="_blank" rel="noopener">CourtProjects（Destiny 2 Damage Buffs/Debuffs）</a>'
+        '与 <a href="%s" target="_blank" rel="noopener">Kaio But Stupid（Destiny 2 Damage Resistance Table）</a>'
+        "整理增伤、易伤与抗性实测表" % (COURT_URL, KAIO_URL)
+    )
+    foot = shell.foot(STAMP, first, source=shell.COMPENDIUM_SRC, thanks=thanks)
+    return "\n".join([head, nav, page_head, main, foot])
+
+
+def _load_mod_variants(path: str = MOD_VARIANTS) -> dict[str, dict[str, str]]:
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _fill_mod_variant_hrefs(
+    raw: dict[str, Any], variants: dict[str, dict[str, str]]
+) -> None:
+    """为护甲模组复合行变体（如 8 枚胸甲抗性模组）补齐 armor-mods 回链。"""
+    if not variants:
+        return
+    for s in raw.get("sources") or ():
+        if s.get("href"):
+            continue
+        meta = variants.get(str(s.get("name") or ""))
+        if not meta:
+            continue
+        row = meta.get("row") or ""
+        anchor = meta.get("anchor") or ""
+        if row and anchor:
+            s["href"] = "../armor-mods/index.html?q=%s#%s" % (quote(row), anchor)
+
+
+def build(
+    dr_path: str = DR_RULES,
+    wd_path: str = WD_RULES,
+    outdir: str = OUT_DIR,
+) -> tuple[str, str]:
+    """校验规则并原子写出 site/calc/{dr.json.gz,wd.json.gz,index.html}。"""
+    for p in (dr_path, wd_path):
+        if not os.path.isfile(p):
+            markup.die("找不到规则文件：%s" % p)
+
+    with open(dr_path, encoding="utf-8") as f:
+        dr_raw: dict[str, Any] = json.load(f)
+    with open(wd_path, encoding="utf-8") as f:
+        wd_raw: dict[str, Any] = json.load(f)
+
+    facts = resolve.Facts()
+    s29_arts = set(load_s29_artifacts())
+    s29_ver = load_s29_shard_ver()
+    mod_variants = _load_mod_variants()
+    _fill_mod_variant_hrefs(dr_raw, mod_variants)
+    _fill_mod_variant_hrefs(wd_raw, mod_variants)
+
+    errs: list[str] = []
+    _validate_mode("dr", dr_raw, facts, s29_arts, errs)
+    _validate_mode("wd", wd_raw, facts, s29_arts, errs)
+    if errs:
+        head = "calc 规则校验失败（共 %d 项）：\n  " % len(errs)
+        markup.die(head + "\n  ".join(errs[:30]))
+
+    dr_ver, dr_gz = pack_payload(dr_raw)
+    wd_ver, wd_gz = pack_payload(wd_raw)
+    page_html = render_html(
+        dr_ver,
+        wd_ver,
+        s29_ver,
+        len(dr_raw["sources"]),
+        len(wd_raw["sources"]),
+    )
+    markup.assert_shape(page_html, "calc/index.html")
+
+    os.makedirs(outdir, exist_ok=True)
+    io_util.atomic_write(os.path.join(outdir, "dr.json.gz"), dr_gz)
+    io_util.atomic_write(os.path.join(outdir, "wd.json.gz"), wd_gz)
+    io_util.atomic_write(os.path.join(outdir, "index.html"), page_html)
+
+    print(
+        "calc/index.html —— %.1f KB；dr.json.gz %.1f KB（%d 条，v=%s）；wd.json.gz %.1f KB（%d 条，v=%s）"
+        % (
+            len(page_html.encode("utf-8")) / 1024,
+            len(dr_gz) / 1024,
+            len(dr_raw["sources"]),
+            dr_ver,
+            len(wd_gz) / 1024,
+            len(wd_raw["sources"]),
+            wd_ver,
+        )
+    )
+    return dr_ver, wd_ver
+
+
+def main() -> int:
+    build()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

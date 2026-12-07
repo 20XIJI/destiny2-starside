@@ -522,6 +522,45 @@ def main() -> int:
     else:
         skipped += 1
 
+    shard_gz_files = sorted((ROOT / "site" / "builds" / "shards").glob("*.json.gz"))
+    calc_icon_files = [
+        p for p in icon_files if p.parent == ROOT / "site" / "calc" / "icons"
+    ]
+    calc_dirty = (
+        dirty(
+            "calc",
+            entity_facts
+            + calc_icon_files
+            + shard_gz_files
+            + under(
+                "tools/build-calc.py",
+                "tools/calc-dr.json",
+                "tools/calc-wd.json",
+                "tools/items.py",
+                "tools/items.json",
+                "tools/perks.json",
+                "references/keys/artifact-mods.md",
+            )
+            + shared,
+            extra=notice_id,
+        )
+        or builds_dirty
+        or not (ROOT / "site" / "calc" / "index.html").is_file()
+        or not (ROOT / "site" / "calc" / "dr.json.gz").is_file()
+        or not (ROOT / "site" / "calc" / "wd.json.gz").is_file()
+    )
+    if calc_dirty:
+        if not facts_loaded:
+            import resolve
+
+            resolve.shared()
+            facts_loaded = True
+        invoke(load_tool("build-calc.py"))
+        ran = True
+        executed += 1
+    else:
+        skipped += 1
+
     home_inputs = under("tools/build-home.py", "site/assets/rota.js") + [
         ROOT / "site" / "index.html",
         ROOT / "references" / "docs" / "raid-guides.md",
@@ -533,6 +572,7 @@ def main() -> int:
         or bool(page_dirty)
         or builds_dirty
         or weapons_dirty
+        or calc_dirty
     )
     if home_dirty:
         invoke(load_tool("build-home.py"))
@@ -544,7 +584,6 @@ def main() -> int:
     else:
         skipped += 1
 
-    shard_gz_files = sorted((ROOT / "site" / "builds" / "shards").glob("*.json.gz"))
     rec_gz_files = sorted((ROOT / "site" / "assets" / "rec").glob("*.json.gz"))
     packs_dirty = (
         dirty(
@@ -559,6 +598,8 @@ def main() -> int:
                 "data/index/builds-catalog.json",
                 "site/weapons/index.json.gz",
                 "site/weapons/pool.json.gz",
+                "site/calc/dr.json.gz",
+                "site/calc/wd.json.gz",
             )
             + shard_gz_files
             + rec_gz_files
@@ -570,6 +611,7 @@ def main() -> int:
         or notices_dirty
         or builds_dirty
         or weapons_dirty
+        or calc_dirty
         or home_dirty
         or not (ROOT / "site" / "assets" / "packs" / "index.json.gz").is_file()
     )
@@ -595,6 +637,7 @@ def main() -> int:
         or bool(page_dirty)
         or builds_dirty
         or weapons_dirty
+        or calc_dirty
     )
     if search_dirty:
         invoke(load_tool("build-search.py"))
