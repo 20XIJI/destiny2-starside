@@ -97,17 +97,6 @@
     { id: 'activity', name: '活动修正', tag: '活动', desc: '活动激涌与超载互斥，其余活动赐福独立相乘' }
   ];
 
-  var STARTER_PRESETS = {
-    wd: [
-      { id: 'team-std', name: '团队标准输出', desc: '光焰之井 · 30% 虚弱 · 3 激涌 · 诱导推销', patch: { 'well-of-radiance': true, weaken: 30, 'weapon-surge': 3, 'bait-and-switch': true } },
-      { id: 'solo-std', name: '常规单人清怪', desc: '焕光 · 15% 虚弱 · 2 激涌 · 100 武器', patch: { radiant: true, weaken: 15, 'weapon-surge': 2, 'weapons-stat': 100 } }
-    ],
-    dr: [
-      { id: 'high-end', name: '高难常规生存', desc: '100 生命 · 织造铠甲 · 2 层震荡', patch: { 'health-stat': 100, 'woven-mail': true, concussive: 2 } },
-      { id: 'frost-stack', name: '冰霜护甲叠层', desc: '100 生命 · 5 层冰霜 · 1 震荡 · 2 抗性', patch: { 'health-stat': 100, 'frost-armor': 5, concussive: 1, resist: 2 } }
-    ]
-  };
-
   var ICO_INFO = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.6M8 4.9h.01" stroke-linecap="round"/></svg>';
   var ICO_SEARCH = '<svg class="calc-search-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5L14 14" stroke-linecap="round"/></svg>';
   var ICO_CLOSE = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke-linecap="round"/></svg>';
@@ -576,22 +565,6 @@
     '</div>';
   }
 
-  function renderPresets() {
-    var list = STARTER_PRESETS[curMode] || [];
-    if (!list.length) return '';
-    return '<div class="calc-presets">' +
-      '<div class="calc-sec-head"><span>常用起手组合</span><span>点按载入</span></div>' +
-      '<div class="calc-preset-list">' +
-        list.map(function (p) {
-          return '<button type="button" class="calc-preset-btn" data-preset="' + esc(p.id) + '">' +
-            '<span class="calc-preset-name">' + esc(p.name) + '</span>' +
-            '<span class="calc-preset-desc">' + esc(p.desc) + '</span>' +
-          '</button>';
-        }).join('') +
-      '</div>' +
-    '</div>';
-  }
-
   function grantTierOf(src, st) {
     if (!src || !src.surgeGrant) return 0;
     if (typeof src.surgeGrant === 'number') return src.surgeGrant;
@@ -786,7 +759,7 @@
         '</div>';
       }).join('') + '</div>';
 
-      var tailHtml = activeN > 0 ? renderLedger(data, res) : renderPresets();
+      var tailHtml = activeN > 0 ? renderLedger(data, res) : '';
       sideEl.innerHTML = headHtml + '<div class="calc-side-body">' + heroHtml + formulaHtml + othersHtml + tailHtml + '</div>';
       return;
     }
@@ -891,7 +864,7 @@
         '<div class="calc-cap-cell' + (effRes >= 4 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>抗性</span><b>' + effRes + '/4</b></div>' + renderPips(effRes, 4) + '</div>' +
       '</div>';
 
-    var drTailHtml = activeN > 0 ? renderLedger(data, res) : renderPresets();
+    var drTailHtml = activeN > 0 ? renderLedger(data, res) : '';
     sideEl.innerHTML = headHtml + '<div class="calc-side-body">' + drHeroHtml + ehpHtml + envHtml + capsHtml + drTailHtml + '</div>';
   }
 
@@ -1154,6 +1127,7 @@
       var pct = ((numVal - min) / Math.max(1, max - min) * 100).toFixed(1) + '%';
       var over100 = numVal > 100;
       var presets = [0, 100, 150, 200];
+      var modeInline = renderModeControl(src, st, locked);
       parts.push(
         '<div class="calc-stat-blk' + (over100 ? ' is-over100' : '') + '">' +
           '<div class="calc-stat-row">' +
@@ -1164,10 +1138,12 @@
             '<input type="number" class="calc-num" data-stat-num="' + esc(src.id) + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + numVal + '" aria-label="' + esc(src.name) + '数值"' + (locked ? ' disabled' : '') + '>' +
           '</div>' +
           '<div class="calc-stat-presets">' +
-            '<div class="calc-qchips">' + presets.map(function (pv) {
-              return '<button type="button" class="calc-seg-btn' + (pv === 100 ? ' is-knee' : '') + '" data-stat-preset="' + esc(src.id) + '" data-val="' + pv + '" aria-pressed="' + (numVal === pv ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + pv + '</button>';
-            }).join('') + '</div>' +
-            '<span class="calc-stat-hint">' + (over100 ? '超 100 强化区间' : '100 以上启用高档加成') + '</span>' +
+            '<div class="calc-stat-left">' +
+              '<div class="calc-qchips">' + presets.map(function (pv) {
+                return '<button type="button" class="calc-seg-btn' + (pv === 100 ? ' is-knee' : '') + '" data-stat-preset="' + esc(src.id) + '" data-val="' + pv + '" aria-pressed="' + (numVal === pv ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + pv + '</button>';
+              }).join('') + '</div>' +
+              modeInline +
+            '</div>' +
           '</div>' +
         '</div>'
       );
@@ -1231,7 +1207,7 @@
       }
     }
 
-    var modeHtml = renderModeControl(src, st, locked);
+    var modeHtml = src.kind === 'stat' ? '' : renderModeControl(src, st, locked);
     if (modeHtml) parts.push(modeHtml);
     return parts.length ? '<div class="calc-ctrl">' + parts.join('') + '</div>' : '';
   }
@@ -1391,9 +1367,10 @@
             if (s.kind === 'stat') statCount++;
             else lastNonStatIdx = idx;
           });
-          var oddBeforeStat = statCount === 1 && ((deckList.length - statCount) % 2 === 1);
-          parts.push('<div class="calc-deck">' + deckList.map(function (s, idx) {
-            var full = (statCount === 1 && s.kind === 'stat') || (oddBeforeStat && idx === lastNonStatIdx);
+          var isTrio = deckList.length === 3;
+          var oddBeforeStat = !isTrio && statCount === 1 && ((deckList.length - statCount) % 2 === 1);
+          parts.push('<div class="calc-deck' + (isTrio ? ' is-trio' : '') + '">' + deckList.map(function (s, idx) {
+            var full = !isTrio && ((statCount === 1 && s.kind === 'stat') || (oddBeforeStat && idx === lastNonStatIdx));
             return renderCard(s, true, full);
           }).join('') + '</div>');
         }
@@ -1696,18 +1673,6 @@
     hero.classList.add('has-preview');
   }
 
-  function applyStarterPreset(presetId) {
-    var data = curData();
-    var list = STARTER_PRESETS[curMode] || [];
-    if (!data) return;
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].id === presetId) {
-        commitState(Object.assign(E.defaults(data), list[i].patch), false);
-        return;
-      }
-    }
-  }
-
   function updateStatLive(srcId, rawVal, inputSource) {
     var data = curData();
     var st = curState();
@@ -1921,8 +1886,6 @@
         renderGroups();
         return;
       }
-      var preBtn = t.closest('[data-preset]');
-      if (preBtn) { applyStarterPreset(preBtn.getAttribute('data-preset')); return; }
       var shBtn = t.closest('[data-shield]');
       if (shBtn) { ev.stopPropagation(); commitState(Object.assign({}, curState(), { __shield: shBtn.getAttribute('data-shield') }), false); return; }
       var prom = t.closest('[data-promote]');

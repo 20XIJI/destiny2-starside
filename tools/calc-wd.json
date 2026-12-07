@@ -3204,7 +3204,7 @@
       "code": "wsg",
       "cat": "surges",
       "sub": "通用效果",
-      "name": "武器激涌模组",
+      "name": "武器激涌",
       "en": "Weapon Surge",
       "icon": "calc/icons/a529a65530.webp",
       "glyph": null,
@@ -3230,12 +3230,14 @@
         "options": [
           1,
           2,
-          3
+          3,
+          4
         ],
         "labels": [
           "1 层",
           "2 层",
-          "3 层"
+          "3 层",
+          "4 层"
         ],
         "initial": 3,
         "unit": "份"
@@ -3953,8 +3955,8 @@
           "power"
         ],
         "labels": [
-          "主武器 / 特殊弹药",
-          "威能武器"
+          "主/特",
+          "威能"
         ],
         "initial": 0
       },
