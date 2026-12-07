@@ -161,7 +161,7 @@
 
   function iconHtml(src, clsName) {
     if (src.icon) {
-      return '<img class="' + clsName + '" src="../' + esc(src.icon) + '" alt="" loading="lazy" width="34" height="34">';
+      return '<img class="' + clsName + '" src="../' + esc(src.icon) + '" alt="" loading="lazy" width="32" height="32">';
     }
     var svg = GLYPH_SVG[src.glyph] || GLYPH_SVG.shield;
     return '<span class="' + clsName + '" aria-hidden="true">' + svg + '</span>';
@@ -227,13 +227,13 @@
           '<kbd class="calc-search-kbd" aria-hidden="true">/</kbd>' +
           '<button type="button" class="calc-search-clear" aria-label="清空搜索" hidden>' + ICO_CLOSE + '</button>' +
         '</div>' +
-        '<div class="calc-seg calc-cls-seg" role="group" aria-label="职业筛选"></div>' +
+        '<div class="calc-cls-bar" role="group" aria-label="职业筛选"></div>' +
       '</div>' +
       '<div class="calc-cat-bar facet-bar" role="toolbar" aria-label="来源分类筛选"></div>';
 
     searchInputEl = toolbarEl.querySelector('#calc-search');
     searchClearEl = toolbarEl.querySelector('.calc-search-clear');
-    clsBarEl = toolbarEl.querySelector('.calc-cls-seg');
+    clsBarEl = toolbarEl.querySelector('.calc-cls-bar');
     catBarEl = toolbarEl.querySelector('.calc-cat-bar');
 
     groupsEl = document.createElement('div');
@@ -307,7 +307,7 @@
   function renderClassBar() {
     if (!clsBarEl) return;
     clsBarEl.innerHTML = CLASS_OPTS.map(function (c) {
-      return '<button type="button" class="calc-seg-btn" data-cls="' + c.id + '" aria-pressed="' + (ui.cls === c.id ? 'true' : 'false') + '">' + c.name + '</button>';
+      return '<button type="button" class="calc-cls-btn" data-cls="' + c.id + '" aria-pressed="' + (ui.cls === c.id ? 'true' : 'false') + '">' + c.name + '</button>';
     }).join('');
   }
 
@@ -332,10 +332,9 @@
     if (ui.importInfo) {
       var info = ui.importInfo;
       var meta = [];
-      if (info.cls) meta.push('<span class="calc-pill">' + esc(info.cls) + (info.branch ? ' · ' + esc(info.branch) : '') + '</span>');
-      if (info.artifact) meta.push('<span class="calc-pill is-art">神器：' + esc(info.artifact) + '</span>');
-      meta.push('<span class="calc-pill is-ok">增伤匹配 ' + info.wdCount + ' 项</span>');
-      meta.push('<span class="calc-pill is-ok">减伤匹配 ' + info.drCount + ' 项</span>');
+      if (info.cls) meta.push('<span class="calc-meta-tag">' + esc(info.cls) + (info.branch ? ' · ' + esc(info.branch) : '') + '</span>');
+      if (info.artifact) meta.push('<span class="calc-meta-tag is-art">神器：' + esc(info.artifact) + '</span>');
+      meta.push('<span class="calc-meta-tag is-ok">增伤 ' + info.wdCount + ' 项 · 减伤 ' + info.drCount + ' 项</span>');
       var backHref = '../builds/view/index.html?id=' + encodeURIComponent(info.from);
       impBannerEl.innerHTML =
         '<div class="calc-banner-main">' +
@@ -345,7 +344,7 @@
         '<div class="calc-banner-acts">' +
           '<a class="op" href="' + esc(backHref) + '">返回配装页</a>' +
           '<button type="button" class="op is-quiet" data-imp-act="reset">清空导入</button>' +
-          '<button type="button" class="op is-quiet" data-imp-act="dismiss">关闭提示</button>' +
+          '<button type="button" class="op is-quiet" data-imp-act="dismiss">关闭</button>' +
         '</div>';
       impBannerEl.hidden = false;
     } else {
@@ -436,49 +435,46 @@
 
   function renderLedger(data, res) {
     var rows = (res && res.rows) || [];
-    var itemsHtml = '';
-    if (!rows.length) {
-      itemsHtml = '<div class="calc-ledger-empty">点击右侧来源启用，或从配装页一键导入</div>';
-    } else {
-      itemsHtml = rows.map(function (r) {
-        var src = findSource(data, r.id);
-        var muted = Boolean(r.superseded || r.blocked || r.missing || r.disabledInSuper);
-        var valStr = '';
-        if (curMode === 'dr') {
-          if (r.superseded) valStr = '被覆盖';
-          else if (r.blocked) valStr = '冲突';
-          else if (r.disabledInSuper) valStr = '超能失效';
-          else if (r.dr > 0) valStr = fmtPct(r.dr, false);
-          else if (r.overshieldHP > 0) valStr = '+' + fmtNum(r.overshieldHP) + ' 盾';
-          else if (r.resistGrant > 0) valStr = r.resistGrant + ' 层抗性';
-          else if (r.id === 'health-stat') valStr = '护盾 ' + fmtNum(typeof E.shieldHP === 'function' ? E.shieldHP(curState()[r.id] || 0) : 130);
-          else valStr = '生效';
-        } else {
-          if (r.superseded) valStr = fmtPct(r.val, true);
-          else if (r.val) valStr = fmtPct(r.val, true);
-          else if (src && src.weakenGrant) valStr = src.weakenGrant + '% 虚弱';
-          else if (src && src.radiant) valStr = '焕光';
-          else if (src && src.blessing) valStr = '赐福';
-          else if (src && src.surgeGrant) valStr = '激涌';
-          else valStr = '生效';
-        }
-        var tagHtml = '';
-        if (r.superseded) tagHtml = '<span class="calc-lrow-tag">被覆盖</span>';
-        else if (r.autoGranted && !r.active) tagHtml = '<span class="calc-lrow-tag">自动</span>';
-        var rmHtml = r.active
-          ? '<button type="button" class="calc-lrow-rm" data-remove-id="' + esc(r.id) + '" aria-label="移除 ' + esc(r.name) + '">' + ICO_CLOSE + '</button>'
-          : '';
-        return '<div class="calc-lrow' + (muted ? ' is-muted' : '') + '" data-tone="' + esc(toneOf(src)) + '">' +
-          (src ? iconHtml(src, 'calc-lrow-ico') : '') +
-          '<button type="button" class="calc-lrow-go" data-jump-id="' + esc(r.id) + '" title="' + esc(r.name) + '">' + esc(r.name) + '</button>' +
-          tagHtml +
-          '<span class="calc-lrow-val">' + esc(valStr) + '</span>' +
-          rmHtml +
-        '</div>';
-      }).join('');
-    }
+    if (!rows.length) return '';
+    var itemsHtml = rows.map(function (r) {
+      var src = findSource(data, r.id);
+      var muted = Boolean(r.superseded || r.blocked || r.missing || r.disabledInSuper);
+      var valStr = '';
+      if (curMode === 'dr') {
+        if (r.superseded) valStr = '被覆盖';
+        else if (r.blocked) valStr = '冲突';
+        else if (r.disabledInSuper) valStr = '超能失效';
+        else if (r.dr > 0) valStr = fmtPct(r.dr, false);
+        else if (r.overshieldHP > 0) valStr = '+' + fmtNum(r.overshieldHP) + ' 盾';
+        else if (r.resistGrant > 0) valStr = r.resistGrant + ' 层抗性';
+        else if (r.id === 'health-stat') valStr = '护盾 ' + fmtNum(typeof E.shieldHP === 'function' ? E.shieldHP(curState()[r.id] || 0) : 130);
+        else valStr = '生效';
+      } else {
+        if (r.superseded) valStr = fmtPct(r.val, true);
+        else if (r.val) valStr = fmtPct(r.val, true);
+        else if (src && src.weakenGrant) valStr = src.weakenGrant + '% 虚弱';
+        else if (src && src.radiant) valStr = '焕光';
+        else if (src && src.blessing) valStr = '赐福';
+        else if (src && src.surgeGrant) valStr = '激涌';
+        else valStr = '生效';
+      }
+      var tagHtml = '';
+      if (r.superseded) tagHtml = '<span class="calc-lrow-tag">被覆盖</span>';
+      else if (r.autoGranted && !r.active) tagHtml = '<span class="calc-lrow-tag">自动</span>';
+      var rmHtml = r.active
+        ? '<button type="button" class="calc-lrow-rm" data-remove-id="' + esc(r.id) + '" aria-label="移除 ' + esc(r.name) + '">' + ICO_CLOSE + '</button>'
+        : '';
+      return '<div class="calc-lrow' + (muted ? ' is-muted' : '') + '" data-tone="' + esc(toneOf(src)) + '">' +
+        (src ? iconHtml(src, 'calc-lrow-ico') : '') +
+        '<button type="button" class="calc-lrow-go" data-jump-id="' + esc(r.id) + '" title="' + esc(r.name) + '">' + esc(r.name) + '</button>' +
+        tagHtml +
+        '<span class="calc-lrow-val">' + esc(valStr) + '</span>' +
+        rmHtml +
+      '</div>';
+    }).join('');
+
     return '<div class="calc-ledger">' +
-      '<div class="calc-ledger-head"><span>生效乘区明细</span><span>' + rows.length + ' 项</span></div>' +
+      '<div class="calc-ledger-head"><span>生效乘区</span><span>' + rows.length + ' 项</span></div>' +
       '<div class="calc-ledger-list">' + itemsHtml + '</div>' +
     '</div>';
   }
@@ -491,12 +487,15 @@
       return;
     }
 
+    var activeN = res.activeCount || 0;
     var headHtml =
       '<div class="calc-side-head">' +
-        '<span class="calc-side-label">' + (curMode === 'dr' ? '伤害抗性 · 观测仪' : '武器增伤 · 观测仪') + '</span>' +
+        '<span class="calc-side-status' + (activeN > 0 ? ' has-on' : '') + '">' +
+          (activeN > 0 ? '已启用 <b>' + activeN + '</b> 项' : '未启用来源') +
+        '</span>' +
         '<div class="calc-side-acts">' +
-          '<button type="button" class="op calc-copy" data-side-act="copy">复制链接</button>' +
-          '<button type="button" class="op is-quiet calc-reset" data-side-act="reset">重置</button>' +
+          '<button type="button" class="calc-side-act calc-copy" data-side-act="copy">复制链接</button>' +
+          '<button type="button" class="calc-side-act calc-reset" data-side-act="reset">重置</button>' +
         '</div>' +
       '</div>';
 
@@ -509,22 +508,22 @@
         if (targets[ti].id === targetId) { promoted = targets[ti]; break; }
       }
       var heroRes = (res.perTarget && res.perTarget[promoted.id]) || { increase: 0, multiplier: 1 };
-      var heroNumCls = heroRes.increase < 0 ? ' is-neg' : '';
+      var heroNumCls = heroRes.increase < 0 ? ' is-neg' : (heroRes.increase === 0 ? ' is-zero' : '');
       var heroLive = ui.liveStatId === 'weapons-stat' ? ' is-live' : '';
       var heroPip = targetPipOf(promoted);
       var shieldTypes = data.shieldTypes || [];
       var curShield = st.__shield || 'kinetic';
 
-      var shieldSelHtml = '<div class="calc-shield-sel"><div class="calc-seg" role="group" aria-label="护盾匹配元素">' +
+      var shieldSelHtml = '<div class="calc-shield-sel" role="group" aria-label="护盾匹配元素">' +
         shieldTypes.map(function (sh) {
           return '<button type="button" class="calc-seg-btn" data-shield="' + esc(sh.id) + '" aria-pressed="' + (curShield === sh.id ? 'true' : 'false') + '">' + esc(sh.name) + '</button>';
-        }).join('') + '</div></div>';
+        }).join('') + '</div>';
 
       var heroHtml =
         '<div class="calc-hero' + heroLive + '" style="--hero-tone:' + heroPip + '" data-hero-target="' + esc(promoted.id) + '">' +
           '<div class="calc-hero-top">' +
-            '<span class="calc-hero-k"><i class="calc-bar-pip" style="--pip:' + heroPip + '" aria-hidden="true"></i>主显示目标 · ' + esc(promoted.name) + '</span>' +
-            '<span class="calc-hero-cnt">已启用 <b>' + (res.activeCount || 0) + '</b></span>' +
+            '<span class="calc-hero-k"><i class="calc-bar-pip" style="--pip:' + heroPip + '" aria-hidden="true"></i>' + esc(promoted.name) + '</span>' +
+            '<button type="button" class="calc-inline-tog" data-wd-opt="enhanced" aria-pressed="' + (st.__enhanced ? 'true' : 'false') + '">强化 Perk</button>' +
           '</div>' +
           '<div class="calc-hero-main">' +
             '<div class="calc-hero-num' + heroNumCls + '">' + esc(fmtPct(heroRes.increase, true)) + '</div>' +
@@ -538,18 +537,6 @@
           (promoted.id === 'shield' ? shieldSelHtml : '') +
         '</div>';
 
-      var optsHtml =
-        '<div class="calc-side-row">' +
-          '<span class="calc-field-k">词条口径</span>' +
-          '<button type="button" class="toggle" data-wd-opt="enhanced" aria-pressed="' + (st.__enhanced ? 'true' : 'false') + '">强化 Perk 数值</button>' +
-        '</div>';
-
-      var maxInc = 0.0001;
-      targets.forEach(function (t) {
-        var r = (res.perTarget && res.perTarget[t.id]) || { increase: 0 };
-        if (Math.abs(r.increase) > maxInc) maxInc = Math.abs(r.increase);
-      });
-
       var othersHtml = '<div class="calc-targets">' + targets.filter(function (t) {
         return t.id !== promoted.id;
       }).map(function (t) {
@@ -558,7 +545,6 @@
         var isShield = t.id === 'shield';
         var pip = targetPipOf(t);
         var liveCls = ui.liveStatId === 'weapons-stat' && t.id !== 'construct' && t.id !== 'shield' ? ' is-live' : '';
-        var barW = r.increase > 0 ? Math.max(4, Math.round((r.increase / maxInc) * 100)) : 0;
         return '<div class="calc-tcard' + (isShield ? ' is-shield' : '') + liveCls + '" style="--pip:' + pip + '" role="button" tabindex="0" data-promote="' + esc(t.id) + '">' +
           '<div class="calc-tcard-top">' +
             '<span class="calc-tcard-name"><i class="calc-bar-pip" style="--pip:' + pip + '" aria-hidden="true"></i>' + esc(t.short || t.name) + '</span>' +
@@ -566,11 +552,10 @@
           '</div>' +
           '<div class="calc-tcard-pct' + pCls + '">' + esc(fmtPct(r.increase, true)) + '</div>' +
           (isShield ? shieldSelHtml : '') +
-          '<span class="calc-tcard-meter" aria-hidden="true"><i style="width:' + barW + '%"></i></span>' +
         '</div>';
       }).join('') + '</div>';
 
-      sideEl.innerHTML = headHtml + '<div class="calc-side-body">' + heroHtml + optsHtml + othersHtml + renderLedger(data, res) + '</div>';
+      sideEl.innerHTML = headHtml + '<div class="calc-side-body">' + heroHtml + othersHtml + renderLedger(data, res) + '</div>';
       return;
     }
 
@@ -579,16 +564,16 @@
     var ehp = res.ehp || { health: 0, shields: 0, overshield: 0, total: 0 };
     var liveH = ui.liveStatId === 'health-stat';
     var liveC = ui.liveStatId === 'class-stat-overshield';
-    var drTone = (res.totalDR || 0) > 0 ? 'var(--bone)' : 'var(--bone-dim)';
+    var drZero = !(res.totalDR > 0);
+    var drTone = drZero ? 'var(--bone-ghost)' : 'var(--bone)';
 
     var drHeroHtml =
-      '<div class="calc-hero is-dr" style="--hero-tone:' + drTone + '">' +
+      '<div class="calc-hero" style="--hero-tone:' + drTone + '">' +
         '<div class="calc-hero-top">' +
           '<span class="calc-hero-k">综合伤害抗性</span>' +
-          '<span class="calc-hero-cnt">已启用 <b>' + (res.activeCount || 0) + '</b></span>' +
         '</div>' +
         '<div class="calc-hero-main">' +
-          '<div class="calc-hero-num">' + esc(fmtPct(res.totalDR || 0, false)) + '</div>' +
+          '<div class="calc-hero-num' + (drZero ? ' is-zero' : '') + '">' + esc(fmtPct(res.totalDR || 0, false)) + '</div>' +
           '<div class="calc-hero-mult">' + esc(fmtMult(res.multiplier)) + '</div>' +
         '</div>' +
         '<div class="calc-hero-sub">' +
@@ -616,25 +601,23 @@
     ];
 
     var ehpHtml =
-      '<div class="calc-ehp-wrap">' +
-        '<div class="calc-ehp-bar" aria-hidden="true">' +
-          '<span class="calc-ehp-seg is-hp" style="width:' + hpW.toFixed(1) + '%"></span>' +
-          '<span class="calc-ehp-seg is-sh" style="width:' + shW.toFixed(1) + '%"></span>' +
-          '<span class="calc-ehp-seg is-os" style="width:' + osW.toFixed(1) + '%"></span>' +
-        '</div>' +
-        '<div class="calc-ehp-grid">' + ehpCards.map(function (c) {
-          var tip = EHP_TIPS[c.id];
-          var open = ui.openTip === c.id;
-          return '<div class="calc-ehp-card' + (c.total ? ' is-total' : '') + (c.live ? ' is-live' : '') + '" data-ehp="' + c.id + '">' +
-            '<div class="calc-ehp-head">' +
-              '<span class="calc-ehp-lbl"><i class="calc-ehp-dot ' + c.dot + '" aria-hidden="true"></i>' + c.name + '</span>' +
-              '<button type="button" class="calc-tip-btn" data-ehp-tip="' + c.id + '" title="' + esc(tip) + '" aria-label="' + c.name + '计算公式" aria-expanded="' + (open ? 'true' : 'false') + '">' + ICO_INFO + '</button>' +
-            '</div>' +
-            '<div class="calc-ehp-val">' + esc(fmtNum(c.val)) + '</div>' +
-          '</div>';
-        }).join('') + '</div>' +
-        (ui.openTip && EHP_TIPS[ui.openTip] ? '<div class="calc-ehp-note">' + esc(EHP_TIPS[ui.openTip]) + '</div>' : '') +
-      '</div>';
+      '<div class="calc-ehp-bar" aria-hidden="true">' +
+        '<span class="calc-ehp-seg is-hp" style="width:' + hpW.toFixed(1) + '%"></span>' +
+        '<span class="calc-ehp-seg is-sh" style="width:' + shW.toFixed(1) + '%"></span>' +
+        '<span class="calc-ehp-seg is-os" style="width:' + osW.toFixed(1) + '%"></span>' +
+      '</div>' +
+      '<div class="calc-ehp-grid">' + ehpCards.map(function (c) {
+        var tip = EHP_TIPS[c.id];
+        var open = ui.openTip === c.id;
+        return '<div class="calc-ehp-card' + (c.total ? ' is-total' : '') + (c.live ? ' is-live' : '') + '" data-ehp="' + c.id + '">' +
+          '<div class="calc-ehp-head">' +
+            '<span class="calc-ehp-lbl"><i class="calc-ehp-dot ' + c.dot + '" aria-hidden="true"></i>' + c.name + '</span>' +
+            '<button type="button" class="calc-tip-btn" data-ehp-tip="' + c.id + '" title="' + esc(tip) + '" aria-label="' + c.name + '计算公式" aria-expanded="' + (open ? 'true' : 'false') + '">' + ICO_INFO + '</button>' +
+          '</div>' +
+          '<div class="calc-ehp-val">' + esc(fmtNum(c.val)) + '</div>' +
+        '</div>';
+      }).join('') + '</div>' +
+      (ui.openTip && EHP_TIPS[ui.openTip] ? '<div class="calc-ehp-note">' + esc(EHP_TIPS[ui.openTip]) + '</div>' : '');
 
     var constants = data.constants || {};
     var pressures = constants.pressures || [
@@ -646,20 +629,20 @@
 
     var envHtml =
       '<div class="calc-side-block">' +
-        '<div class="calc-side-row"><span class="calc-field-k">活动压光</span><div class="calc-seg" role="group" aria-label="活动压光">' +
+        '<div class="calc-side-row"><span class="calc-field-k">活动压光</span><div class="calc-inline-seg" role="group" aria-label="活动压光">' +
           pressures.map(function (pr) {
             var shortName = pr.id === 'std' ? '标准' : (pr.id === 'ult' ? '终极 -30' : (pr.id === 'gm' ? '宗师 -50' : pr.name));
             return '<button type="button" class="calc-seg-btn" data-pressure="' + esc(pr.id) + '" aria-pressed="' + (st.__pressure === pr.id ? 'true' : 'false') + '">' + esc(shortName) + '</button>';
           }).join('') +
         '</div></div>' +
-        '<div class="calc-side-row"><span class="calc-field-k">元素威胁</span><div class="calc-seg" role="group" aria-label="元素威胁">' +
+        '<div class="calc-side-row"><span class="calc-field-k">元素威胁</span><div class="calc-inline-seg" role="group" aria-label="元素威胁">' +
           threats.map(function (th) {
             var shortName = th.id === 'none' ? '无' : (th.id === 't25' ? '+25%' : (th.id === 't50' ? '+50%' : (th.id === 't66' ? '+66.6%' : th.name)));
             return '<button type="button" class="calc-seg-btn" data-threat="' + esc(th.id) + '" aria-pressed="' + (st.__threat === th.id ? 'true' : 'false') + '">' + esc(shortName) + '</button>';
           }).join('') +
         '</div></div>' +
         '<div class="calc-side-row"><span class="calc-field-k">修改器</span>' +
-          '<button type="button" class="toggle" data-dr-opt="twisted" aria-pressed="' + (st.__twisted ? 'true' : 'false') + '">扭曲 ×1.3</button>' +
+          '<button type="button" class="calc-inline-tog" data-dr-opt="twisted" aria-pressed="' + (st.__twisted ? 'true' : 'false') + '">扭曲 ×1.3</button>' +
         '</div>' +
       '</div>';
 
@@ -686,6 +669,7 @@
     var counts = Object.create(null);
     var totalMatched = 0;
     var activeMatched = 0;
+    var filtering = Boolean(ui.query[curMode] || ui.cls !== 'all');
     data.sources.forEach(function (src) {
       if (!matchesClass(src)) return;
       if (!matchesQuery(src, ui.query[curMode], catNameMap[src.cat])) return;
@@ -695,11 +679,12 @@
     });
 
     var activeCat = ui.cat[curMode] || 'all';
-    var html = '<button type="button" class="toggle" data-cat="all" aria-pressed="' + (activeCat === 'all' ? 'true' : 'false') + '">全部 <span class="calc-cat-cnt">' + totalMatched + '</span></button>';
-    html += '<button type="button" class="toggle" data-cat="__active" aria-pressed="' + (activeCat === '__active' ? 'true' : 'false') + '">已启用 <span class="calc-cat-cnt' + (activeMatched > 0 ? ' has-on' : '') + '">' + activeMatched + '</span></button>';
+    var html = '<button type="button" class="toggle" data-cat="all" aria-pressed="' + (activeCat === 'all' ? 'true' : 'false') + '">全部' + (filtering ? ' <span class="calc-cat-cnt">' + totalMatched + '</span>' : '') + '</button>';
+    html += '<button type="button" class="toggle" data-cat="__active" aria-pressed="' + (activeCat === '__active' ? 'true' : 'false') + '">已启用' + (activeMatched > 0 ? ' <span class="calc-cat-cnt has-on">' + activeMatched + '</span>' : '') + '</button>';
     data.categories.forEach(function (c) {
       var n = counts[c.id] || 0;
-      html += '<button type="button" class="toggle" data-cat="' + esc(c.id) + '" aria-pressed="' + (activeCat === c.id ? 'true' : 'false') + '">' + esc(c.name) + ' <span class="calc-cat-cnt">' + n + '</span></button>';
+      if (filtering && n === 0 && activeCat !== c.id) return;
+      html += '<button type="button" class="toggle" data-cat="' + esc(c.id) + '" aria-pressed="' + (activeCat === c.id ? 'true' : 'false') + '">' + esc(c.name) + (filtering ? ' <span class="calc-cat-cnt">' + n + '</span>' : '') + '</button>';
     });
     catBarEl.innerHTML = html;
   }
@@ -804,10 +789,10 @@
           return '<option value="' + idx + '"' + (idx === curIdx ? ' selected' : '') + '>' + esc(lbl) + '</option>';
         }).join('') + '</select></div>';
     }
-    return '<div class="calc-ctrl-row"><div class="calc-rail">' +
+    return '<div class="calc-modes">' +
       labels.map(function (lbl, idx) {
-        return '<button type="button" class="calc-step-btn" data-mode-btn="' + esc(src.id) + '" data-idx="' + idx + '" aria-pressed="' + (idx === curIdx ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + esc(lbl) + '</button>';
-      }).join('') + '</div></div>';
+        return '<button type="button" class="calc-mode-btn" data-mode-btn="' + esc(src.id) + '" data-idx="' + idx + '" aria-pressed="' + (idx === curIdx ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + esc(lbl) + '</button>';
+      }).join('') + '</div>';
   }
 
   function renderCardControls(data, st, src, locked) {
@@ -850,7 +835,7 @@
       var room = (curMode === 'dr' && src.chestMod && typeof E.modRoom === 'function') ? E.modRoom(data, st, src.id) : Infinity;
 
       if (opts.length && (!hasInput || opts.length <= 6)) {
-        parts.push('<div class="calc-ctrl-row"><div class="calc-rail">' + opts.map(function (optVal, idx) {
+        parts.push('<div class="calc-ctrl-row"><div class="calc-strip">' + opts.map(function (optVal, idx) {
           var activeOpt = Number(curVal) === Number(optVal) && E.isActive(src, st);
           var optDis = locked || (src.chestMod && optVal > room);
           var lbl = labels && labels[idx] ? labels[idx] : (optVal + unit);
@@ -866,14 +851,14 @@
         var shown = isAct ? Number(curVal) : 0;
         parts.push(
           '<div class="calc-ctrl-row">' +
-            '<div class="calc-rail">' +
+            '<div class="calc-stepper">' +
               '<button type="button" class="calc-step-btn" data-stack-delta="' + esc(src.id) + '" data-delta="' + (-sStep) + '" aria-label="减少"' + (locked ? ' disabled' : '') + '>−</button>' +
               '<input type="number" class="calc-num" data-stack-num="' + esc(src.id) + '" min="0" max="' + sMax + '" step="' + sStep + '" value="' + shown + '" aria-label="' + esc(src.name) + '层数"' + (locked ? ' disabled' : '') + '>' +
               '<button type="button" class="calc-step-btn" data-stack-delta="' + esc(src.id) + '" data-delta="' + sStep + '" aria-label="增加"' + (locked ? ' disabled' : '') + '>+</button>' +
             '</div>' +
             (stk.zeroActive
-              ? '<button type="button" class="op" style="height:28px" data-toggle-id="' + esc(src.id) + '" aria-pressed="' + (isAct ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + (isAct ? '已启用' : '启用') + '</button>'
-              : (sMin > 0 && isAct ? '<button type="button" class="op is-quiet" style="height:28px" data-stack-clear="' + esc(src.id) + '">清除</button>' : '')) +
+              ? '<button type="button" class="calc-inline-tog" data-toggle-id="' + esc(src.id) + '" aria-pressed="' + (isAct ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + (isAct ? '已启用' : '启用') + '</button>'
+              : (sMin > 0 && isAct ? '<button type="button" class="calc-side-act" data-stack-clear="' + esc(src.id) + '">清除</button>' : '')) +
           '</div>'
         );
       }
@@ -950,7 +935,7 @@
           }).join('') + '</div>';
       }
 
-      function renderCard(src, isDeck) {
+      function renderCard(src, isDeck, forceFull) {
         var row = rowMap[src.id] || null;
         var active = E.isActive(src, st);
         var autoGranted = Boolean(row && row.autoGranted);
@@ -962,6 +947,7 @@
 
         var cls = 'calc-card'
           + (isDeck ? ' is-deck' : ' is-tile')
+          + (forceFull ? ' is-full' : '')
           + (inlineRail ? ' is-inline-rail' : '')
           + (clickable ? ' is-clickable' : '')
           + ((active || autoGranted) ? ' is-on' : '')
@@ -995,8 +981,17 @@
           if (isParamCard(src)) deckList.push(src);
           else tileList.push(src);
         });
-        if (deckList.length) parts.push('<div class="calc-deck">' + deckList.map(function (s) { return renderCard(s, true); }).join('') + '</div>');
-        if (tileList.length) parts.push('<div class="calc-tiles">' + tileList.map(function (s) { return renderCard(s, false); }).join('') + '</div>');
+        if (deckList.length) {
+          var statCount = 0;
+          deckList.forEach(function (s) { if (s.kind === 'stat') statCount++; });
+          var spanAll = statCount === 1 && deckList.length === 2;
+          parts.push('<div class="calc-deck">' + deckList.map(function (s) {
+            return renderCard(s, true, spanAll || (statCount === 1 && s.kind === 'stat'));
+          }).join('') + '</div>');
+        }
+        if (tileList.length) {
+          parts.push('<div class="calc-tiles">' + tileList.map(function (s) { return renderCard(s, false, false); }).join('') + '</div>');
+        }
       }
 
       var bodyParts = [];
@@ -1010,10 +1005,12 @@
           if (!subBuckets[key]) { subBuckets[key] = []; subOrder.push(key); }
           subBuckets[key].push(src);
         });
-        subOrder.forEach(function (subName) {
+        subOrder.forEach(function (subName, subIdx) {
           var subItems = subBuckets[subName];
           if (!subItems || !subItems.length) return;
-          bodyParts.push('<h3 class="calc-subhead"><span>' + esc(subName) + '</span><span class="calc-subhead-cnt">' + subItems.length + '</span></h3>');
+          if (!(subIdx === 0 && subItems.length === 1 && subOrder.length > 1)) {
+            bodyParts.push('<h3 class="calc-subhead"><span>' + esc(subName) + '</span><span class="calc-subhead-cnt">' + subItems.length + '</span></h3>');
+          }
           appendCards(bodyParts, subItems);
         });
       } else {
@@ -1066,11 +1063,14 @@
     var active = E.isActive(src, st);
     var lockInfo = getLockInfo(data, st, src, row, res);
 
-    var metaPills = ['<span class="calc-pill">' + esc(catName) + (src.sub ? ' · ' + esc(src.sub) : '') + '</span>'];
-    metaPills.push('<span class="calc-pill is-ok">当前数值：' + esc(badgeText) + '</span>');
-    if (src.artifact) metaPills.push('<span class="calc-pill is-art">神器：' + esc(src.artifact) + '</span>');
-    if (src.chestMod) metaPills.push('<span class="calc-pill">胸甲抗性模组（上限 3 槽）</span>');
-    if (src.setPieces) metaPills.push('<span class="calc-pill">护甲套装 ' + src.setPieces + ' 件</span>');
+    var subLine = [src.en, catName + (src.sub ? ' / ' + src.sub : '')].filter(Boolean).join(' · ');
+    var capParts = [];
+    if (src.artifact) capParts.push('神器：' + src.artifact + '（跨神器互斥）');
+    if (src.chestMod) capParts.push('胸甲抗性模组（上限 3 槽）');
+    if (src.setPieces) capParts.push('护甲套装 ' + src.setPieces + ' 件（总上限 5 件）');
+    var capHtml = capParts.length
+      ? '<div class="calc-dlg-cap' + (src.artifact ? ' is-art' : '') + '">' + esc(capParts.join(' · ')) + '</div>'
+      : '';
 
     var toggleBtnHtml = src.kind === 'toggle' && !lockInfo.locked
       ? '<button type="button" class="op' + (active ? '' : ' is-primary') + '" data-dlg-toggle="' + esc(src.id) + '">' + (active ? '取消启用' : '启用来源') + '</button>'
@@ -1082,12 +1082,13 @@
         iconHtml(src, 'calc-dlg-ico') +
         '<div class="calc-dlg-titles">' +
           '<h2 id="calc-dlg-h" class="calc-dlg-title">' + esc(src.name) + '</h2>' +
-          (src.en ? '<div class="calc-dlg-en">' + esc(src.en) + '</div>' : '') +
+          (subLine ? '<div class="calc-dlg-en">' + esc(subLine) + '</div>' : '') +
         '</div>' +
+        '<span class="calc-dlg-val' + (active ? ' is-on' : '') + '">' + esc(badgeText) + '</span>' +
         '<button type="button" class="calc-dlg-close" data-dlg-close aria-label="关闭详情">' + ICO_CLOSE + '</button>' +
       '</div>' +
       '<div class="calc-dlg-body">' +
-        '<div class="calc-dlg-meta">' + metaPills.join('') + '</div>' +
+        capHtml +
         (src.info ? '<div class="calc-dlg-p">' + formatRichInfo(src.info) + '</div>' : '') +
         (src.detail ? '<p class="calc-dlg-detail">' + esc(src.detail) + '</p>' : '') +
       '</div>' +

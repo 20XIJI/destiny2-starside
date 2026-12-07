@@ -315,27 +315,16 @@ def render_html(
     head = head.replace("</head>", scripts, 1)
 
     nav = shell.nav("增伤与减伤计算器")
-    ico_wd = (
-        '<svg class="calc-mode-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" '
-        'stroke-width="1.4" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/>'
-        '<path d="M8 1.5v2.2M8 12.3v2.2M1.5 8h2.2M12.3 8h2.2"/></svg>'
-    )
-    ico_dr = (
-        '<svg class="calc-mode-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" '
-        'stroke-width="1.4" aria-hidden="true">'
-        '<path d="M8 1.8l5 2v4.3c0 3-2.1 5.2-5 6.1-2.9-.9-5-3.1-5-6.1V3.8l5-2z"/></svg>'
-    )
     mode_bar = (
         '<div class="calc-mode" role="tablist" aria-label="计算模式">'
         '<button type="button" class="toggle" role="tab" data-mode="wd" aria-pressed="true">'
-        '%s武器增伤 &amp; 易伤<span class="calc-mode-cnt" hidden></span></button>'
+        '武器增伤 &amp; 易伤<span class="calc-mode-cnt" hidden></span></button>'
         '<button type="button" class="toggle" role="tab" data-mode="dr" aria-pressed="false">'
-        '%s伤害抗性 &amp; 有效生命<span class="calc-mode-cnt" hidden></span></button>'
-        "</div>" % (ico_wd, ico_dr)
+        '伤害抗性 &amp; 有效生命<span class="calc-mode-cnt" hidden></span></button>'
+        "</div>"
     )
     note = (
-        "<b>%d</b>武器增伤与易伤<i></i><b>%d</b>伤害抗性与有效生命<i></i>"
-        "按 s29 凯旋纪念碑单神器互斥与 Destiny Data Compendium 实测口径计算"
+        "<b>%d</b>武器增伤与易伤<i></i><b>%d</b>伤害抗性与有效生命<i></i>s29 凯旋纪念碑"
         % (wd_count, dr_count)
     )
     page_head = (
