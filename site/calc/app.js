@@ -314,7 +314,7 @@
           ICO_SEARCH +
           '<input id="calc-search" class="calc-search" type="search" placeholder="搜索中文、拼音、英文名或效果…" autocomplete="off" aria-label="搜索增伤或减伤来源">' +
           '<kbd class="calc-search-kbd" aria-hidden="true">/</kbd>' +
-          '<button type="button" class="calc-search-clear" aria-label="清空搜索" hidden>' + ICO_CLOSE + '</button>' +
+          '<button type="button" class="calc-ico-btn calc-search-clear" aria-label="清空搜索" hidden>' + ICO_CLOSE + '</button>' +
         '</div>' +
         '<div class="calc-cls-bar" role="group" aria-label="职业筛选"></div>' +
       '</div>' +
@@ -398,7 +398,7 @@
   function renderClassBar() {
     if (!clsBarEl) return;
     clsBarEl.innerHTML = CLASS_OPTS.map(function (c) {
-      return '<button type="button" class="calc-cls-btn" data-cls="' + c.id + '" aria-pressed="' + (ui.cls === c.id ? 'true' : 'false') + '">' + c.name + '</button>';
+      return '<button type="button" class="calc-seg-btn" data-cls="' + c.id + '" aria-pressed="' + (ui.cls === c.id ? 'true' : 'false') + '">' + c.name + '</button>';
     }).join('');
   }
 
@@ -583,7 +583,7 @@
     var list = STARTER_PRESETS[curMode] || [];
     if (!list.length) return '';
     return '<div class="calc-presets">' +
-      '<div class="calc-ledger-head"><span>常用起手组合</span><span>点按载入</span></div>' +
+      '<div class="calc-sec-head"><span>常用起手组合</span><span>点按载入</span></div>' +
       '<div class="calc-preset-list">' +
         list.map(function (p) {
           return '<button type="button" class="calc-preset-btn" data-preset="' + esc(p.id) + '">' +
@@ -691,7 +691,7 @@
         tagHtml = '<span class="calc-lrow-tag" title="' + esc(tip) + '">自动计入</span>';
       }
       var rmHtml = r.active
-        ? '<button type="button" class="calc-lrow-rm" data-remove-id="' + esc(r.id) + '" aria-label="移除 ' + esc(r.name) + '">' + ICO_CLOSE + '</button>'
+        ? '<button type="button" class="calc-ico-btn calc-lrow-rm" data-remove-id="' + esc(r.id) + '" aria-label="移除 ' + esc(r.name) + '">' + ICO_CLOSE + '</button>'
         : '';
       return '<div class="calc-lrow' + (muted ? ' is-muted' : '') + '" data-tone="' + esc(toneOf(src)) + '">' +
         (src ? iconHtml(src, 'calc-lrow-ico') : '') +
@@ -703,7 +703,7 @@
     }).join('');
 
     return '<div class="calc-ledger">' +
-      '<div class="calc-ledger-head"><span>生效乘区</span><span>' + rows.length + ' 项</span></div>' +
+      '<div class="calc-sec-head"><span>生效乘区</span><span>' + rows.length + ' 项</span></div>' +
       '<div class="calc-ledger-list">' + itemsHtml + '</div>' +
     '</div>';
   }
@@ -723,8 +723,8 @@
           (activeN > 0 ? '已启用 <b>' + activeN + '</b> 项' : '未启用来源') +
         '</span>' +
         '<div class="calc-side-acts">' +
-          '<button type="button" class="calc-side-act calc-copy" data-side-act="copy">复制链接</button>' +
-          '<button type="button" class="calc-side-act calc-reset" data-side-act="reset">重置</button>' +
+          '<button type="button" class="calc-act calc-copy" data-side-act="copy">复制链接</button>' +
+          '<button type="button" class="calc-act calc-reset" data-side-act="reset">重置</button>' +
         '</div>' +
       '</div>';
 
@@ -850,7 +850,7 @@
         return '<div class="calc-ehp-card' + (c.total ? ' is-total' : '') + (c.live ? ' is-live' : '') + '" data-ehp="' + c.id + '">' +
           '<div class="calc-ehp-head">' +
             '<span class="calc-ehp-lbl"><i class="calc-ehp-dot ' + c.dot + '" aria-hidden="true"></i>' + c.name + '</span>' +
-            '<button type="button" class="calc-tip-btn" data-ehp-tip="' + c.id + '" title="' + esc(tip) + '" aria-label="' + c.name + '计算公式" aria-expanded="' + (open ? 'true' : 'false') + '">' + ICO_INFO + '</button>' +
+            '<button type="button" class="calc-ico-btn calc-tip-btn" data-ehp-tip="' + c.id + '" title="' + esc(tip) + '" aria-label="' + c.name + '计算公式" aria-expanded="' + (open ? 'true' : 'false') + '">' + ICO_INFO + '</button>' +
           '</div>' +
           '<div class="calc-ehp-val">' + esc(fmtNum(c.val)) + '</div>' +
         '</div>';
@@ -937,7 +937,7 @@
         var bi = wdBucketInfo(activeBucket);
         bucketBarEl.innerHTML =
           '<span class="calc-bucket-info">按乘区筛选：<b>' + esc(bi.name) + '</b><span class="calc-bucket-desc">' + esc(bi.desc) + '</span></span>' +
-          '<button type="button" class="calc-side-act" data-bucket-clear>退出乘区筛选</button>';
+          '<button type="button" class="calc-act" data-bucket-clear>退出乘区筛选</button>';
         bucketBarEl.hidden = false;
       } else {
         bucketBarEl.hidden = true;
@@ -1088,6 +1088,12 @@
     else if (row && typeof row.val === 'number') val = row.val;
     else if (typeof E.valueAt === 'function') val = E.valueAt(data, st, src, targetId);
     if (typeof val === 'number' && val !== 0) return fmtPct(val, true);
+    if (!active && src.kind === 'stacks' && typeof E.valueAt === 'function') {
+      var probeSt = Object.assign({}, st);
+      probeSt[sKey(src)] = defaultStackOf(data, st, src);
+      var pv = E.valueAt(data, probeSt, src, targetId);
+      if (typeof pv === 'number' && pv !== 0) return fmtPct(pv, true);
+    }
     if (src.weakenGrant) return src.weakenGrant + '% 虚弱';
     if (src.radiant) return '焕光';
     if (src.blessing) return '赐福';
@@ -1167,7 +1173,7 @@
           '</div>' +
           '<div class="calc-stat-presets">' +
             '<div class="calc-qchips">' + presets.map(function (pv) {
-              return '<button type="button" class="calc-qchip' + (pv === 100 ? ' is-knee' : '') + '" data-stat-preset="' + esc(src.id) + '" data-val="' + pv + '" aria-pressed="' + (numVal === pv ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + pv + '</button>';
+              return '<button type="button" class="calc-seg-btn' + (pv === 100 ? ' is-knee' : '') + '" data-stat-preset="' + esc(src.id) + '" data-val="' + pv + '" aria-pressed="' + (numVal === pv ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + pv + '</button>';
             }).join('') + '</div>' +
             '<span class="calc-stat-hint">' + (over100 ? '超 100 强化区间' : '100 以上启用高档加成') + '</span>' +
           '</div>' +
@@ -1175,17 +1181,37 @@
       );
     } else if (src.kind === 'stacks' && src.stacks) {
       var stk = src.stacks;
-      var opts = stk.options || [];
-      var labels = stk.labels || null;
+      var opts = (stk.options || []).slice();
+      var labels = stk.labels ? stk.labels.slice() : null;
       var unit = stk.unit || '';
       var hasInput = Boolean(stk.input);
       var room = (curMode === 'dr' && src.chestMod && typeof E.modRoom === 'function') ? E.modRoom(data, st, src.id) : Infinity;
+
+      if (!opts.length && hasInput && !stk.zeroActive) {
+        var si0 = stk.input;
+        var aMin = Math.max(1, si0.min !== undefined ? si0.min : 1);
+        var aMax = si0.max !== undefined ? si0.max : 100;
+        var aStep = si0.step || 1;
+        if (Math.floor(aStep) === aStep && aStep >= 1 && aMax >= aMin) {
+          var cnt = Math.floor((aMax - aMin) / aStep) + 1;
+          if (cnt >= 2 && cnt <= 7) {
+            opts = [];
+            labels = [];
+            for (var v0 = aMin; v0 <= aMax; v0 += aStep) {
+              opts.push(v0);
+              labels.push(unit ? (v0 + unit) : ('x' + v0));
+            }
+            hasInput = false;
+          }
+        }
+      }
 
       if (opts.length && (!hasInput || opts.length <= 6)) {
         parts.push('<div class="calc-ctrl-row"><div class="calc-strip">' + opts.map(function (optVal, idx) {
           var activeOpt = Number(curVal) === Number(optVal) && E.isActive(src, st);
           var optDis = locked || (src.chestMod && optVal > room);
           var lbl = labels && labels[idx] ? labels[idx] : (optVal + unit);
+          if (/^x\d+$/i.test(lbl)) lbl = lbl.slice(1) + '层';
           return '<button type="button" class="calc-step-btn" data-stack-opt="' + esc(src.id) + '" data-val="' + optVal + '" aria-pressed="' + (activeOpt ? 'true' : 'false') + '"' + (optDis ? ' disabled' : '') + '>' + esc(lbl) + '</button>';
         }).join('') + '</div></div>');
       }
@@ -1203,9 +1229,11 @@
               '<input type="number" class="calc-num" data-stack-num="' + esc(src.id) + '" min="0" max="' + sMax + '" step="' + sStep + '" value="' + shown + '" aria-label="' + esc(src.name) + '层数"' + (locked ? ' disabled' : '') + '>' +
               '<button type="button" class="calc-step-btn" data-stack-delta="' + esc(src.id) + '" data-delta="' + sStep + '" aria-label="增加"' + (locked ? ' disabled' : '') + '>+</button>' +
             '</div>' +
+            '<span class="calc-stack-cap">/ ' + sMax + '</span>' +
+            '<button type="button" class="calc-seg-btn" data-stack-opt="' + esc(src.id) + '" data-val="' + sMax + '" aria-pressed="' + (isAct && shown === sMax ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>满层</button>' +
             (stk.zeroActive
               ? '<button type="button" class="calc-inline-tog" data-toggle-id="' + esc(src.id) + '" aria-pressed="' + (isAct ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + (isAct ? '已启用' : '启用') + '</button>'
-              : (sMin > 0 && isAct ? '<button type="button" class="calc-side-act" data-stack-clear="' + esc(src.id) + '">清除</button>' : '')) +
+              : (sMin > 0 && isAct ? '<button type="button" class="calc-act" data-stack-clear="' + esc(src.id) + '">清除</button>' : '')) +
           '</div>'
         );
       }
@@ -1336,7 +1364,7 @@
             '</div>' +
             '<div class="calc-card-val">' +
               '<span class="calc-val-badge' + (offInfo ? ' is-off-target' : '') + '">' + esc(badgeText) + '</span>' +
-              '<button type="button" class="calc-info-btn" data-info="' + esc(src.id) + '" aria-label="查看 ' + esc(src.name) + ' 详情">' + ICO_INFO + '</button>' +
+              '<button type="button" class="calc-ico-btn calc-info-btn" data-info="' + esc(src.id) + '" aria-label="查看 ' + esc(src.name) + ' 详情">' + ICO_INFO + '</button>' +
             '</div>' +
           '</div>' +
           ctrlHtml +
@@ -1351,6 +1379,14 @@
           else tileList.push(src);
         });
         if (deckList.length) {
+          var tierOf = function (s) {
+            if (s.kind === 'stat') return 2;
+            if (s.stacks && s.mode) return 1;
+            return 0;
+          };
+          deckList = deckList.map(function (s, i) { return { s: s, t: tierOf(s), i: i }; })
+            .sort(function (a, b) { return a.t - b.t || a.i - b.i; })
+            .map(function (x) { return x.s; });
           var statCount = 0;
           var lastNonStatIdx = -1;
           deckList.forEach(function (s, idx) {
@@ -1463,7 +1499,7 @@
           (subLine ? '<div class="calc-dlg-en">' + esc(subLine) + '</div>' : '') +
         '</div>' +
         '<span class="calc-dlg-val' + (active ? ' is-on' : '') + '">' + esc(badgeText) + '</span>' +
-        '<button type="button" class="calc-dlg-close" data-dlg-close aria-label="关闭详情">' + ICO_CLOSE + '</button>' +
+        '<button type="button" class="calc-ico-btn calc-dlg-close" data-dlg-close aria-label="关闭详情">' + ICO_CLOSE + '</button>' +
       '</div>' +
       '<div class="calc-dlg-body">' +
         capHtml +
