@@ -156,6 +156,23 @@ def _resolve_full_info(s: dict[str, Any], facts: resolve.Facts) -> str | None:
     if set_hash is not None:
         rec = facts.sets.get(str(set_hash))
         if rec is not None:
+            want_pieces = s.get("setPieces")
+            for sp in rec.get("setPerks") or ():
+                if not isinstance(sp, dict):
+                    continue
+                if want_pieces and sp.get("requiredSetCount") != want_pieces:
+                    continue
+                pref = sp.get("perk")
+                if isinstance(pref, list) and len(pref) == 2:
+                    tname, ph = str(pref[0]), str(pref[1])
+                    tbl = facts.tables.get(tname)
+                    prec = tbl.get(ph) if tbl else None
+                    if prec is not None and prec.get("sameAs") is not None and tbl is not None:
+                        prec = tbl.get(str(prec["sameAs"])) or prec
+                    if prec is not None:
+                        rg = resolve.text(prec, "realgame_details")
+                        if rg and rg.strip():
+                            return rg.strip()
             rg = resolve.text(rec, "realgame_details")
             if rg and rg.strip():
                 return rg.strip()
@@ -409,8 +426,25 @@ def _peak_value(mode: str, s: dict[str, Any]) -> float:
         val = 1.00
     elif ft == "outbreak":
         val = 3.50
-    elif ft in ("modPoly", "resistPoly", "spark", "frostArmor", "facetProtection", "techeun", "yearningEcho"):
-        val = 0.40
+    elif ft == "resistPoly":
+        val = 0.50
+    elif ft == "frostArmor":
+        val = 0.36
+    elif ft == "modPoly":
+        val = 0.30
+    elif ft == "spark":
+        val = 0.25
+    elif ft in ("facetProtection", "techeun"):
+        val = 0.15
+    elif ft == "yearningEcho":
+        val = 0.06
+
+    if mode == "dr" and val == 0.0:
+        rg = s.get("resistGrant")
+        if isinstance(rg, (int, float)) and rg > 0:
+            val = float(rg) * 0.05
+        elif s.get("overshield"):
+            val = 0.01
 
     if mode == "wd" and val == 0.0:
         wg = s.get("weakenGrant")
@@ -479,23 +513,34 @@ def _sort_sources(mode: str, raw: dict[str, Any], facts: resolve.Facts) -> None:
                 return (1, debuff_r, elem_r, ab_r, -peak, cls_r, name)
             if sub == "异域护甲":
                 return (2, cls_r, debuff_r, -peak, name)
-            return (3, debuff_r, -peak, name)
+            if sub == "护甲套装":
+                return (3, int(s.get("setPieces") or 9), -peak, name)
+            return (4, debuff_r, -peak, name)
         cat = str(s.get("cat") or "")
         if cat == "general":
             return (0, idx)
+        ft = (s.get("formula") or {}).get("type")
+        is_pure_grant = ft == "none" or (ft == "requiresFlag" and bool(s.get("overshield")))
+        tail_r = 0
+        if is_pure_grant:
+            tail_r = 1 if s.get("resistGrant") else (2 if s.get("overshield") else 3)
+            os_val = s.get("overshield")
+            if tail_r == 2 and isinstance(os_val, (int, float)):
+                peak = float(os_val)
         if cat == "subclass":
             elem_r = _ELEM_ORDER.get(str(s.get("element") or s.get("tone") or ""), 9)
-            ab_r = _ability_rank(mode, s, facts)
-            return (1, elem_r, ab_r, -peak, cls_r, name)
+            return (1, tail_r, elem_r, -peak, cls_r, name)
         if cat == "supers":
             elem_r = _ELEM_ORDER.get(str(s.get("element") or s.get("tone") or ""), 9)
-            return (2, elem_r, -peak, cls_r, name)
+            return (2, tail_r, elem_r, -peak, cls_r, name)
         if cat == "exotics":
-            return (3, cls_r, -peak, name)
+            return (3, tail_r, cls_r, -peak, name)
         if cat == "mods":
             elem_r = _ELEM_ORDER.get(str(s.get("element") or s.get("tone") or ""), 9)
-            return (4, elem_r, -peak, name)
-        return (5, -peak, name)
+            return (4, tail_r, elem_r, -peak, name)
+        if cat == "sets":
+            return (5, int(s.get("setPieces") or 9), tail_r, -peak, name)
+        return (6, tail_r, -peak, name)
 
     for rank, (_, s) in enumerate(sorted(enumerate(sources), key=key_fn)):
         s["ord"] = rank

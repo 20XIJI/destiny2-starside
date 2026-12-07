@@ -532,8 +532,15 @@
   border-top: 1px solid var(--bd-in);
 }
 
-.calc-side-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.calc-field-k { color: var(--bone-dim); font: 400 12px/1.2 var(--font-cn); flex: none; }
+.calc-side-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.calc-side-row .calc-inline-tog { justify-self: start; }
+.calc-field-k { color: var(--bone-dim); font: 400 12px/1.2 var(--font-cn); }
 
 /* Flush 3-col Diamond Capacity Bar */
 .calc-cap-grid {
@@ -545,8 +552,8 @@
 .calc-cap-cell {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 8px 12px;
+  gap: 6px;
+  padding: 10px 14px 12px;
   box-shadow: inset -1px 0 0 var(--bd-in);
 }
 
@@ -917,6 +924,10 @@
 
 .calc-deck.is-trio {
   grid-template-columns: minmax(0, .92fr) minmax(0, 1fr) minmax(0, 1.38fr);
+}
+
+.calc-deck.is-trio.is-dr-trio {
+  grid-template-columns: minmax(0, .82fr) minmax(0, 1.14fr) minmax(0, 1.14fr);
 }
 
 .calc-card.is-deck {

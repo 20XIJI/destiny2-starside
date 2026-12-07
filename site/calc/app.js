@@ -705,11 +705,27 @@
     });
 
     if (curMode === 'dr') {
-      return {
-        groups: items.length ? [{ id: 'dr', name: '减伤与护盾', multStr: '', items: items }] : [],
-        effCount: effCount,
-        mutedCount: mutedCount
-      };
+      var drBuckets = [
+        { id: 'dr-res', name: '伤害抗性' },
+        { id: 'dr-ehp', name: '护盾与生命' },
+        { id: 'dr-debuff', name: '敌方降伤' }
+      ];
+      items.forEach(function (it) {
+        var r = it.row;
+        if (r.id === 'exhaust' || r.id === 'sever' || (it.src && it.src.name && it.src.name.indexOf('敌方减伤') >= 0)) {
+          it.bucketId = 'dr-debuff';
+        } else if (r.overshieldHP > 0 || r.id === 'health-stat' || r.id === 'class-stat-overshield' || (it.src && it.src.overshield && !(r.dr > 0))) {
+          it.bucketId = 'dr-ehp';
+        } else {
+          it.bucketId = 'dr-res';
+        }
+      });
+      var drGroups = [];
+      drBuckets.forEach(function (b) {
+        var list = items.filter(function (it) { return it.bucketId === b.id; });
+        if (list.length) drGroups.push({ id: b.id, name: b.name, multStr: '', items: list });
+      });
+      return { groups: drGroups, effCount: effCount, mutedCount: mutedCount };
     }
 
     var targetId = st.__target || (data.targets && data.targets[0] ? data.targets[0].id : '');
@@ -734,9 +750,8 @@
     if (!model.groups.length) return '';
     var countText = '生效 ' + model.effCount + ' 项' + (model.mutedCount ? (' · ' + model.mutedCount + ' 未计入') : '');
     var bodyHtml = model.groups.map(function (g) {
-      var headHtml = curMode === 'wd'
-        ? '<div class="calc-lgrp-head"><span>' + esc(g.name) + '</span><span class="calc-lgrp-mult">' + esc(g.multStr) + '</span></div>'
-        : '';
+      var headHtml = '<div class="calc-lgrp-head"><span>' + esc(g.name) + '</span>' +
+        (g.multStr ? '<span class="calc-lgrp-mult">' + esc(g.multStr) + '</span>' : '') + '</div>';
       var rowsHtml = g.items.map(function (it) {
         var r = it.row;
         var tagHtml = it.tag ? '<span class="calc-lrow-tag">' + esc(it.tag) + '</span>' : '';
@@ -898,16 +913,13 @@
       '</div>' +
       '<div class="calc-ehp-grid">' + ehpCards.map(function (c) {
         var tip = EHP_TIPS[c.id];
-        var open = ui.openTip === c.id;
-        return '<div class="calc-ehp-card' + (c.total ? ' is-total' : '') + (c.live ? ' is-live' : '') + '" data-ehp="' + c.id + '">' +
+        return '<div class="calc-ehp-card' + (c.total ? ' is-total' : '') + (c.live ? ' is-live' : '') + '" data-ehp="' + c.id + '" title="' + esc(tip) + '">' +
           '<div class="calc-ehp-head">' +
             '<span class="calc-ehp-lbl"><i class="calc-ehp-dot ' + c.dot + '" aria-hidden="true"></i>' + c.name + '</span>' +
-            '<button type="button" class="calc-ico-btn calc-tip-btn" data-ehp-tip="' + c.id + '" title="' + esc(tip) + '" aria-label="' + c.name + '计算公式" aria-expanded="' + (open ? 'true' : 'false') + '">' + ICO_INFO + '</button>' +
           '</div>' +
           '<div class="calc-ehp-val">' + esc(fmtNum(c.val)) + '</div>' +
         '</div>';
-      }).join('') + '</div>' +
-      (ui.openTip && EHP_TIPS[ui.openTip] ? '<div class="calc-ehp-note">' + esc(EHP_TIPS[ui.openTip]) + '</div>' : '');
+      }).join('') + '</div>';
 
     var constants = data.constants || {};
     var pressures = constants.pressures || [
@@ -942,7 +954,7 @@
     var capsHtml =
       '<div class="calc-cap-grid">' +
         '<div class="calc-cap-cell' + (chestUsed >= 3 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>胸甲</span><b>' + chestUsed + '/3</b></div>' + renderPips(chestUsed, 3) + '</div>' +
-        '<div class="calc-cap-cell' + (setPieces >= 5 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>套装</span><b>' + setPieces + '/5</b></div>' + renderPips(setPieces, 5) + '</div>' +
+        '<div class="calc-cap-cell' + (setPieces >= 4 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>套装</span><b>' + Math.min(4, setPieces) + '/4</b></div>' + renderPips(Math.min(4, setPieces), 4) + '</div>' +
         '<div class="calc-cap-cell' + (effRes >= 4 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>抗性</span><b>' + effRes + '/4</b></div>' + renderPips(effRes, 4) + '</div>' +
       '</div>';
 
@@ -1126,11 +1138,27 @@
         }
         return String(sv);
       }
-      var drVal = row && typeof row.dr === 'number' ? row.dr : (typeof E.drOf === 'function' ? E.drOf(data, st, src) : 0);
+      var drVal = row && typeof row.dr === 'number' ? row.dr : 0;
+      if (!active && src.kind === 'stacks' && typeof E.drOf === 'function') {
+        var drProbe = Object.assign({}, st);
+        drProbe[sKey(src)] = defaultStackOf(data, st, src);
+        drVal = E.drOf(data, drProbe, src);
+      } else if (!row && typeof E.drOf === 'function') {
+        drVal = E.drOf(data, st, src);
+      }
       if (row && row.superseded) return '被覆盖';
-      if (drVal > 0) return fmtPct(drVal, false) + ' DR';
-      if (src.resistGrant) return '提供抗性';
-      if (src.overshield) return '覆盖护盾';
+      if (drVal > 0) return fmtPct(drVal, false);
+      if (src.resistGrant) {
+        var rTier = src.resistGrant === 'stacks'
+          ? (active ? Number(st[sKey(src)] || 0) : defaultStackOf(data, st, src))
+          : (Number(src.resistGrant) || 1);
+        return '抗性 x' + rTier;
+      }
+      if (src.overshield) {
+        var osAmt = typeof src.overshield === 'number' ? src.overshield : (src.overshield && src.overshield.hp ? src.overshield.hp : 0);
+        var osStr = osAmt % 1 === 0 ? String(osAmt) : fmtNum(osAmt);
+        return osAmt > 0 ? ('+' + osStr + ' 护盾') : '覆盖护盾';
+      }
       return active ? '已启用' : '0%';
     }
     if (row && row.superseded) return fmtPct(row.val || 0, true);
@@ -1451,7 +1479,8 @@
           });
           var isTrio = deckList.length === 3;
           var oddBeforeStat = !isTrio && statCount === 1 && ((deckList.length - statCount) % 2 === 1);
-          parts.push('<div class="calc-deck' + (isTrio ? ' is-trio' : '') + '">' + deckList.map(function (s, idx) {
+          var deckCls = 'calc-deck' + (isTrio ? (' is-trio' + (curMode === 'dr' ? ' is-dr-trio' : '')) : '');
+          parts.push('<div class="' + deckCls + '">' + deckList.map(function (s, idx) {
             var full = !isTrio && ((statCount === 1 && s.kind === 'stat') || (oddBeforeStat && idx === lastNonStatIdx));
             return renderCard(s, true, full);
           }).join('') + '</div>');
