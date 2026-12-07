@@ -432,9 +432,9 @@
           gunsHtml +
         '</div>' +
         '<div class="calc-banner-acts">' +
-          '<a class="op" href="' + esc(backHref) + '">返回配装页</a>' +
-          '<button type="button" class="op is-quiet" data-imp-act="reset">清空导入</button>' +
-          '<button type="button" class="op is-quiet" data-imp-act="dismiss">关闭</button>' +
+          '<a class="calc-act" href="' + esc(backHref) + '">返回配装</a>' +
+          '<button type="button" class="calc-act" data-imp-act="reset">清空</button>' +
+          '<button type="button" class="calc-ico-btn" data-imp-act="dismiss" aria-label="关闭导入条">' + ICO_CLOSE + '</button>' +
         '</div>';
       impBannerEl.hidden = false;
     } else {
@@ -479,6 +479,14 @@
   }
 
   function updateModeButtons() {
+    function syncToolbarStuck() {
+      if (!toolbarEl) return;
+      var stickTop = parseFloat(getComputedStyle(toolbarEl).top) || 0;
+      toolbarEl.classList.toggle('is-stuck', window.scrollY > 8 && toolbarEl.getBoundingClientRect().top <= stickTop + 1);
+    }
+    window.addEventListener('scroll', syncToolbarStuck, { passive: true });
+    syncToolbarStuck();
+
     modeBtns.forEach(function (btn) {
       var m = btn.getAttribute('data-mode');
       btn.setAttribute('aria-pressed', m === curMode ? 'true' : 'false');
@@ -1150,13 +1158,23 @@
         if (st['woven-mail']) return { cls: 'is-warn', text: '受织造铠甲衰减（满层降至 30%）' };
         if (effRes > 0) return { cls: 'is-warn', text: '受 ' + effRes + ' 层抗性衰减' };
       }
-      if (src.formula && src.formula.type === 'spark' && active && !inSuper) {
-        if (st['woven-mail'] || Number(st['frost-armor']) > 0) return { cls: 'is-warn', text: '受织造/冰霜衰减（降至 15% 起）' };
-        if (effRes > 0) return { cls: 'is-warn', text: '受 ' + effRes + ' 层抗性衰减' };
+      if (src.formula && src.formula.type === 'spark' && !inSuper) {
+        if (!active && typeof E.drOf === 'function' && E.drOf(data, st, src) === 0 && effRes > 0) {
+          return { cls: 'is-warn', text: '被当前抗性衰减至 0%' };
+        }
+        if (active) {
+          if (st['woven-mail'] || Number(st['frost-armor']) > 0) return { cls: 'is-warn', text: '受织造/冰霜衰减（降至 15% 起）' };
+          if (effRes > 0) return { cls: 'is-warn', text: '受 ' + effRes + ' 层抗性衰减' };
+        }
       }
-      if (src.formula && src.formula.type === 'facetProtection' && active && !inSuper) {
-        if (st.transcendence) return { cls: 'is-auto', text: '超凡强化至 25%' };
-        if (effRes > 0) return { cls: 'is-warn', text: '受 ' + effRes + ' 层抗性衰减' };
+      if (src.formula && src.formula.type === 'facetProtection' && !inSuper) {
+        if (!active && typeof E.drOf === 'function' && E.drOf(data, st, src) === 0 && effRes > 0) {
+          return { cls: 'is-warn', text: '被当前抗性衰减至 0%' };
+        }
+        if (active) {
+          if (st.transcendence) return { cls: 'is-auto', text: '超凡强化至 25%' };
+          if (effRes > 0) return { cls: 'is-warn', text: '受 ' + effRes + ' 层抗性衰减' };
+        }
       }
       if (src.formula && src.formula.type === 'superSwitch' && active && inSuper) {
         return { cls: 'is-auto', text: '超能期间切换为超能档位' };
@@ -2289,6 +2307,14 @@
   }
 
   function wireEvents() {
+    function syncToolbarStuck() {
+      if (!toolbarEl) return;
+      var stickTop = parseFloat(getComputedStyle(toolbarEl).top) || 0;
+      toolbarEl.classList.toggle('is-stuck', window.scrollY > 8 && toolbarEl.getBoundingClientRect().top <= stickTop + 1);
+    }
+    window.addEventListener('scroll', syncToolbarStuck, { passive: true });
+    syncToolbarStuck();
+
     modeBtns.forEach(function (btn) {
       btn.addEventListener('click', function () { switchMode(btn.getAttribute('data-mode')); });
     });
