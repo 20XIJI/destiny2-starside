@@ -137,6 +137,28 @@ def _check_href(loc: str, href: str, errs: list[str]) -> None:
         errs.append("%s href 含空锚点：%s" % (loc, href))
 
 
+def _primary_head(s: dict[str, Any], facts: resolve.Facts) -> tuple[str, str, dict[str, Any]] | None:
+    set_hash = s.get("setHash")
+    if set_hash is not None:
+        sh = str(set_hash)
+        rec = facts.sets.get(sh)
+        return ("equipable-item-sets", sh, rec) if rec is not None else None
+    hashes = s.get("hashes")
+    if isinstance(hashes, list) and hashes:
+        h = str(hashes[0])
+        for tname in ("inventory-items", "sandbox-perks", "stats", "traits"):
+            tbl = facts.tables[tname]
+            rec = tbl.get(h)
+            if rec is None:
+                continue
+            same_as = rec.get("sameAs")
+            if same_as is not None:
+                h = str(same_as)
+                rec = tbl.get(h)
+            return (tname, h, rec) if rec is not None else None
+    return None
+
+
 def _validate_mode(
     mode: str,
     raw: dict[str, Any],
@@ -241,6 +263,18 @@ def _validate_mode(
                 errs.append("%s: href 必须为非空字符串或 null" % loc)
             else:
                 _check_href(loc, href, errs)
+
+        head = _primary_head(s, facts)
+        if head is not None:
+            tname, hkey, rec = head
+            calc_map = ((rec.get("i18n") or {}).get("zh-CN") or {}).get("calc")
+            desc = calc_map.get("%s:%s" % (mode, sid)) if isinstance(calc_map, dict) else None
+            if not isinstance(desc, str) or not desc.strip():
+                errs.append("%s: 主键 %s/%s 缺少 i18n.zh-CN.calc['%s:%s']" % (loc, tname, hkey, mode, sid))
+            else:
+                s["info"] = desc.strip()
+        elif not isinstance(s.get("info"), str) or not str(s.get("info")).strip():
+            errs.append("%s: 无主键条目缺少内联 info" % loc)
 
         for field in ("name", "note", "info", "detail"):
             _check_g1("%s:%s" % (loc, field), s.get(field), errs)

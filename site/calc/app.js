@@ -212,6 +212,7 @@
     dialogEl = document.createElement('dialog');
     dialogEl.id = 'calc-dialog';
     dialogEl.className = 'calc-dialog';
+    dialogEl.setAttribute('tabindex', '-1');
     document.body.appendChild(dialogEl);
 
     searchInputEl.addEventListener('pointerdown', requestPinyin);
@@ -429,24 +430,23 @@
     }
 
     // DR mode
-    var pctVal = Math.max(0, Math.min(100, (res.totalDR || 0) * 100));
     var hasEnv = (st.__pressure && st.__pressure !== 'std') || (st.__threat && st.__threat !== 'none') || Boolean(st.__twisted);
     var effCls = res.incomingMult > 1 ? ' is-danger' : ' is-safe';
     var ehp = res.ehp || { health: 0, shields: 0, overshield: 0, total: 0 };
     var liveH = ui.liveStatId === 'health-stat';
     var liveC = ui.liveStatId === 'class-stat-overshield';
+    var drNumCls = (res.totalDR || 0) > 0 ? ' is-pos' : '';
 
     var drHeroHtml =
       '<div class="calc-hero is-dr">' +
-        '<div class="calc-dr-hero">' +
-          '<div class="calc-ring" style="--pct:' + pctVal.toFixed(1) + '%">' +
-            '<div class="calc-ring-val">' + esc(fmtPct(res.totalDR || 0, false)) + '<span class="calc-ring-unit">总减伤</span></div>' +
-          '</div>' +
-          '<div class="calc-dr-meta">' +
-            '<div class="calc-dr-stat"><span>承伤倍率</span><b>' + esc(fmtMult(res.multiplier)) + '</b></div>' +
-            '<div class="calc-dr-stat"><span>100 伤害实受</span><b>' + esc(fmtNum(100 * res.multiplier)) + '</b></div>' +
-            '<div class="calc-dr-stat"><span>已启用来源</span><b>' + (res.activeCount || 0) + ' 项</b></div>' +
-          '</div>' +
+        '<div class="calc-hero-top">' +
+          '<span class="calc-hero-k">综合伤害抗性</span>' +
+          '<span class="calc-hero-cnt">已启用 ' + (res.activeCount || 0) + ' 项</span>' +
+        '</div>' +
+        '<div class="calc-hero-num' + drNumCls + '">' + esc(fmtPct(res.totalDR || 0, false)) + '</div>' +
+        '<div class="calc-hero-sub">' +
+          '<span>承伤倍率 <b>' + esc(fmtMult(res.multiplier)) + '</b></span>' +
+          '<span>100 伤害实受 <b>' + esc(fmtNum(100 * res.multiplier)) + '</b></span>' +
         '</div>' +
         (hasEnv
           ? '<div class="calc-eff-strip' + effCls + '">' +
@@ -469,7 +469,7 @@
       return '<div class="calc-ehp-card' + (c.total ? ' is-total' : '') + (c.live ? ' is-live' : '') + '" data-ehp="' + c.id + '">' +
         '<div class="calc-ehp-head">' +
           '<span>' + c.name + '</span>' +
-          '<button type="button" class="calc-tip-btn" data-ehp-tip="' + c.id + '" title="' + esc(tip) + '" aria-label="' + c.name + '计算公式" aria-expanded="' + (open ? 'true' : 'false') + '">?</button>' +
+          '<button type="button" class="calc-tip-btn" data-ehp-tip="' + c.id + '" title="' + esc(tip) + '" aria-label="' + c.name + '计算公式" aria-expanded="' + (open ? 'true' : 'false') + '">ⓘ</button>' +
         '</div>' +
         '<div class="calc-ehp-val">' + esc(fmtNum(c.val)) + '</div>' +
         (open ? '<div class="calc-ehp-note">' + esc(tip) + '</div>' : '') +
@@ -619,33 +619,29 @@
     if (typeof val === 'number' && val !== 0) {
       return fmtPct(val, true);
     }
-    if (src.weakenGrant) return '施加 ' + src.weakenGrant + '% 虚弱';
-    if (src.radiant) return '提供焕光';
-    if (src.blessing) return '提供赐福';
+    if (src.weakenGrant) return src.weakenGrant + '% 虚弱';
+    if (src.radiant) return '焕光';
+    if (src.blessing) return '赐福';
     if (src.surgeGrant) {
       var sg = typeof src.surgeGrant === 'number' ? src.surgeGrant : null;
-      return sg ? '提供 ' + sg + ' 层激涌' : '提供激涌';
+      return sg ? sg + ' 层激涌' : '激涌';
     }
     return active ? '已启用' : '—';
   }
 
-  function providerChipsHtml(src) {
-    var tags = [];
-    if (src.artifact) tags.push('<span class="calc-tag is-art">' + esc(src.artifact) + '</span>');
-    if (src.chestMod) tags.push('<span class="calc-tag">胸甲槽位</span>');
-    if (src.setPieces) tags.push('<span class="calc-tag">' + src.setPieces + ' 件套</span>');
-    if (src.resistGrant) {
-      var rg = src.resistGrant === 'stacks' ? '按层数' : ('+' + src.resistGrant + ' 层');
-      tags.push('<span class="calc-tag is-prov">提供抗性 ' + esc(rg) + '</span>');
-    }
-    if (src.weakenGrant) tags.push('<span class="calc-tag is-prov">提供 ' + src.weakenGrant + '% 虚弱</span>');
-    if (src.radiant) tags.push('<span class="calc-tag is-prov">提供焕光</span>');
-    if (src.blessing) tags.push('<span class="calc-tag is-prov">提供赐福</span>');
-    if (src.surgeGrant) {
-      var sgl = typeof src.surgeGrant === 'number' ? (src.surgeGrant + ' 层') : '按选项';
-      tags.push('<span class="calc-tag is-prov">提供激涌 ' + esc(sgl) + '</span>');
-    }
-    return tags;
+  function cardMetaHtml(src, lockInfo, autoGranted, superseded) {
+    if (superseded) return '<span class="calc-meta is-warn">已被同桶更高项覆盖</span>';
+    if (lockInfo.locked) return '<span class="calc-meta is-lock">' + esc(lockInfo.reason) + '</span>';
+    if (lockInfo.warn) return '<span class="calc-meta is-warn">' + esc(lockInfo.warn) + '</span>';
+    if (autoGranted) return '<span class="calc-meta is-auto">由其他来源自动触发</span>';
+    if (src.artifact) return '<span class="calc-meta is-art">' + esc(src.artifact) + '</span>';
+    if (src.chestMod) return '<span class="calc-meta">胸甲槽位</span>';
+    if (src.setPieces) return '<span class="calc-meta">' + src.setPieces + ' 件套</span>';
+    return '';
+  }
+
+  function isParamCard(src) {
+    return src.kind === 'stat' || src.kind === 'stacks' || Boolean(src.mode && Array.isArray(src.mode.options) && src.mode.options.length);
   }
 
   function renderModeControl(src, st, locked) {
@@ -756,22 +752,28 @@
       (grouped[src.cat] || (grouped[src.cat] = [])).push(src);
     });
 
+    var catSubCounts = Object.create(null);
+    if (curMode === 'wd') {
+      data.sources.forEach(function (src) {
+        if (!src.sub) return;
+        var s = catSubCounts[src.cat] || (catSubCounts[src.cat] = Object.create(null));
+        s[src.sub] = 1;
+      });
+    }
+
     var htmlParts = [];
     data.categories.forEach(function (cat) {
       var list = grouped[cat.id];
       if (!list || !list.length) return;
 
-      // Determine optional per-group facet pills (sub / artifact / element)
+      // Determine optional per-group facet pills (DR artifact / element only; WD groups by sub inline)
       var facetKind = '';
       var facetVals = [];
       var seen = Object.create(null);
       if (cat.id === 'artifact') {
         facetKind = 'artifact';
         list.forEach(function (s) { if (s.artifact && !seen[s.artifact]) { seen[s.artifact] = 1; facetVals.push(s.artifact); } });
-      } else if (curMode === 'wd') {
-        facetKind = 'sub';
-        list.forEach(function (s) { if (s.sub && !seen[s.sub]) { seen[s.sub] = 1; facetVals.push(s.sub); } });
-      } else if (cat.id === 'subclass' || cat.id === 'supers' || cat.id === 'mods') {
+      } else if (curMode === 'dr' && (cat.id === 'subclass' || cat.id === 'supers' || cat.id === 'mods')) {
         facetKind = 'element';
         list.forEach(function (s) { if (s.element && !seen[s.element]) { seen[s.element] = 1; facetVals.push(s.element); } });
       }
@@ -789,16 +791,16 @@
 
       var subBarHtml = '';
       if (facetVals.length > 1) {
-        subBarHtml = '<div class="calc-subbar">' +
-          '<button type="button" class="calc-seg-btn" data-subcat="' + esc(cat.id) + '" data-subval="all" aria-pressed="' + (curFacet === 'all' ? 'true' : 'false') + '">全部</button>' +
+        subBarHtml = '<div class="calc-subbar facet-bar">' +
+          '<button type="button" class="toggle" data-subcat="' + esc(cat.id) + '" data-subval="all" aria-pressed="' + (curFacet === 'all' ? 'true' : 'false') + '">全部</button>' +
           facetVals.map(function (fv) {
             var lbl = facetKind === 'element' ? (ELEMENT_NAMES[fv] || fv) : fv;
-            return '<button type="button" class="calc-seg-btn" data-subcat="' + esc(cat.id) + '" data-subval="' + esc(fv) + '" aria-pressed="' + (curFacet === fv ? 'true' : 'false') + '">' + esc(lbl) + '</button>';
+            return '<button type="button" class="toggle" data-subcat="' + esc(cat.id) + '" data-subval="' + esc(fv) + '" aria-pressed="' + (curFacet === fv ? 'true' : 'false') + '">' + esc(lbl) + '</button>';
           }).join('') +
         '</div>';
       }
 
-      var cardsHtml = filtered.map(function (src) {
+      function renderCard(src, isDeck) {
         var row = rowMap[src.id] || null;
         var active = E.isActive(src, st);
         var autoGranted = Boolean(row && row.autoGranted);
@@ -807,52 +809,87 @@
         var clickable = src.kind === 'toggle' && !lockInfo.locked;
 
         var cls = 'calc-card'
+          + (isDeck ? ' is-deck' : ' is-tile')
           + (clickable ? ' is-clickable' : '')
           + ((active || autoGranted) ? ' is-on' : '')
           + (lockInfo.locked ? ' is-locked' : '')
           + (superseded ? ' is-superseded' : '');
 
-        var tags = providerChipsHtml(src);
-        if (autoGranted && !active) tags.unshift('<span class="calc-tag is-prov">由其他来源自动触发</span>');
-        if (lockInfo.locked) tags.unshift('<span class="calc-tag is-lock">' + esc(lockInfo.reason) + '</span>');
-        else if (lockInfo.warn) tags.unshift('<span class="calc-tag is-warn">' + esc(lockInfo.warn) + '</span>');
-        if (superseded) tags.unshift('<span class="calc-tag is-warn">已被同桶更高项覆盖</span>');
-
+        var metaHtml = cardMetaHtml(src, lockInfo, autoGranted && !active, superseded);
         var badgeText = formatCardBadge(data, st, src, row);
-        var ctrlHtml = renderCardControls(data, st, src, lockInfo.locked);
+        var ctrlHtml = isDeck ? renderCardControls(data, st, src, lockInfo.locked) : '';
 
-        return '<article class="' + cls + '" data-id="' + esc(src.id) + '" data-tone="' + esc(src.tone || 'neutral') + '"' + (clickable ? ' role="button" tabindex="0" aria-pressed="' + (active ? 'true' : 'false') + '"' : '') + '>' +
+        return '<article class="' + cls + '" data-id="' + esc(src.id) + '"' + (clickable ? ' role="button" tabindex="0" aria-pressed="' + (active ? 'true' : 'false') + '"' : '') + '>' +
           '<div class="calc-card-top">' +
             iconHtml(src, 'calc-ico') +
             '<div class="calc-card-id">' +
-              '<div class="calc-card-name-row"><span class="calc-card-name">' + esc(src.name) + '</span></div>' +
-              (src.en ? '<div class="calc-card-en">' + esc(src.en) + '</div>' : '') +
+              '<span class="calc-card-name">' + esc(src.name) + '</span>' +
+              metaHtml +
             '</div>' +
             '<div class="calc-card-val">' +
               '<span class="calc-val-badge">' + esc(badgeText) + '</span>' +
-              '<button type="button" class="calc-info-btn" data-info="' + esc(src.id) + '" aria-label="查看 ' + esc(src.name) + ' 详情">?</button>' +
+              '<button type="button" class="calc-info-btn" data-info="' + esc(src.id) + '" aria-label="查看 ' + esc(src.name) + ' 详情">ⓘ</button>' +
             '</div>' +
           '</div>' +
-          (src.note ? '<p class="calc-card-note">' + esc(src.note) + '</p>' : '') +
-          (tags.length ? '<div class="calc-card-badges">' + tags.join('') + '</div>' : '') +
           ctrlHtml +
         '</article>';
-      }).join('');
+      }
+
+      function appendCards(parts, items) {
+        var deckList = [];
+        var tileList = [];
+        items.forEach(function (src) {
+          if (isParamCard(src)) deckList.push(src);
+          else tileList.push(src);
+        });
+        if (deckList.length) {
+          parts.push('<div class="calc-deck">' + deckList.map(function (s) { return renderCard(s, true); }).join('') + '</div>');
+        }
+        if (tileList.length) {
+          parts.push('<div class="calc-tiles">' + tileList.map(function (s) { return renderCard(s, false); }).join('') + '</div>');
+        }
+      }
+
+      var bodyParts = [];
+      if (subBarHtml) bodyParts.push(subBarHtml);
+
+      var hasMultiSub = curMode === 'wd' && catSubCounts[cat.id] && Object.keys(catSubCounts[cat.id]).length > 1;
+      if (hasMultiSub) {
+        var subOrder = [];
+        var subBuckets = Object.create(null);
+        filtered.forEach(function (src) {
+          var key = src.sub || '其他';
+          if (!subBuckets[key]) {
+            subBuckets[key] = [];
+            subOrder.push(key);
+          }
+          subBuckets[key].push(src);
+        });
+        subOrder.forEach(function (subName) {
+          var subItems = subBuckets[subName];
+          if (!subItems || !subItems.length) return;
+          bodyParts.push('<h3 class="calc-subhead"><span>' + esc(subName) + '</span><span class="calc-subhead-cnt">' + subItems.length + '</span></h3>');
+          appendCards(bodyParts, subItems);
+        });
+      } else {
+        appendCards(bodyParts, filtered);
+      }
 
       htmlParts.push(
-        '<div class="calc-group' + (isCollapsed ? ' is-collapsed' : '') + '" data-group="' + esc(cat.id) + '">' +
+        '<section class="calc-group' + (isCollapsed ? ' is-collapsed' : '') + '" data-group="' + esc(cat.id) + '">' +
           '<button type="button" class="calc-group-head" data-collapse="' + esc(cat.id) + '" aria-expanded="' + (!isCollapsed ? 'true' : 'false') + '">' +
             '<span class="calc-group-title-wrap">' +
               '<span class="calc-group-title">' + esc(cat.name) + '</span>' +
               (cat.blurb ? '<span class="calc-group-blurb">' + esc(cat.blurb) + '</span>' : '') +
             '</span>' +
+            '<span class="calc-group-rule" aria-hidden="true"></span>' +
             '<span class="calc-group-right">' +
               '<span>' + (activeInGroup ? activeInGroup + ' / ' : '') + list.length + '</span>' +
               '<span class="calc-group-chev" aria-hidden="true"></span>' +
             '</span>' +
           '</button>' +
-          '<div class="calc-group-body">' + subBarHtml + '<div class="calc-cards">' + cardsHtml + '</div></div>' +
-        '</div>'
+          '<div class="calc-group-body">' + bodyParts.join('') + '</div>' +
+        '</section>'
       );
     });
 
@@ -896,12 +933,33 @@
 
     var targetTableHtml = '';
     if (curMode === 'wd' && data.targets && typeof E.valueAt === 'function') {
-      var rowsHtml = data.targets.map(function (t) {
-        var v = E.valueAt(data, st, src, t.id);
-        var txt = (typeof v === 'number' && v !== 0) ? fmtPct(v, true) : '—';
-        return '<tr><th>' + esc(t.name) + '</th><td>' + esc(txt) + '</td></tr>';
-      }).join('');
-      targetTableHtml = '<table class="calc-dlg-table"><tbody>' + rowsHtml + '</tbody></table>';
+      var previewSt = st;
+      if (!E.isActive(src, st)) {
+        previewSt = Object.assign({}, st);
+        var sk = sKey(src);
+        if (src.kind === 'toggle') previewSt[sk] = true;
+        else if (src.kind === 'stacks' && src.stacks && src.stacks.options && src.stacks.options.length) {
+          previewSt[sk] = src.stacks.initial || src.stacks.options[0];
+        }
+      }
+      var tVals = data.targets.map(function (t) {
+        var v = E.valueAt(data, previewSt, src, t.id);
+        return { name: t.name, v: typeof v === 'number' ? v : 0 };
+      });
+      var nonZero = tVals.filter(function (x) { return x.v !== 0; });
+      var uniq = Object.create(null);
+      tVals.forEach(function (x) { uniq[x.v.toFixed(6)] = 1; });
+      if (nonZero.length > 0 && Object.keys(uniq).length > 1) {
+        var rowsHtml = nonZero.map(function (x) {
+          return '<tr><th>' + esc(x.name) + '</th><td>' + esc(fmtPct(x.v, true)) + '</td></tr>';
+        }).join('');
+        if (nonZero.length < tVals.length) {
+          rowsHtml += '<tr class="is-muted"><th>其余目标</th><td>不生效</td></tr>';
+        }
+        targetTableHtml =
+          '<div class="calc-dlg-sec-k">分目标生效档位</div>' +
+          '<table class="calc-dlg-table"><tbody>' + rowsHtml + '</tbody></table>';
+      }
     }
 
     dialogEl.innerHTML =
@@ -928,8 +986,12 @@
     for (var j = 0; j < closeBtns.length; j++) {
       closeBtns[j].addEventListener('click', function () { dialogEl.close(); });
     }
-    if (typeof dialogEl.showModal === 'function') dialogEl.showModal();
-    else dialogEl.setAttribute('open', 'open');
+    if (typeof dialogEl.showModal === 'function') {
+      dialogEl.showModal();
+      dialogEl.focus();
+    } else {
+      dialogEl.setAttribute('open', 'open');
+    }
   }
 
   function findSource(data, id) {
