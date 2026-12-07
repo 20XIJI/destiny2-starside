@@ -520,9 +520,9 @@ def _sort_sources(mode: str, raw: dict[str, Any], facts: resolve.Facts) -> None:
             if sub == "技能与分支职业":
                 elem_r = _ELEM_ORDER.get(str(s.get("tone") or ""), 9)
                 ab_r = _ability_rank(s, facts)
-                return (1, debuff_r, elem_r, ab_r, -peak, cls_r, name)
+                return (1, debuff_r, -peak, elem_r, ab_r, cls_r, name)
             if sub == "异域护甲":
-                return (2, cls_r, debuff_r, -peak, name)
+                return (2, debuff_r, -peak, cls_r, name)
             if sub == "护甲套装":
                 return (3, int(s.get("setPieces") or 9), -peak, name)
             return (4, debuff_r, -peak, name)
@@ -539,15 +539,15 @@ def _sort_sources(mode: str, raw: dict[str, Any], facts: resolve.Facts) -> None:
                 peak = float(os_val)
         if cat == "subclass":
             elem_r = _ELEM_ORDER.get(str(s.get("element") or s.get("tone") or ""), 9)
-            return (1, tail_r, elem_r, -peak, cls_r, name)
+            return (1, tail_r, -peak, elem_r, cls_r, name)
         if cat == "supers":
             elem_r = _ELEM_ORDER.get(str(s.get("element") or s.get("tone") or ""), 9)
-            return (2, tail_r, elem_r, -peak, cls_r, name)
+            return (2, tail_r, -peak, elem_r, cls_r, name)
         if cat == "exotics":
-            return (3, tail_r, cls_r, -peak, name)
+            return (3, tail_r, -peak, cls_r, name)
         if cat == "mods":
             elem_r = _ELEM_ORDER.get(str(s.get("element") or s.get("tone") or ""), 9)
-            return (4, tail_r, elem_r, -peak, name)
+            return (4, tail_r, -peak, elem_r, name)
         if cat == "sets":
             return (5, int(s.get("setPieces") or 9), tail_r, -peak, name)
         return (6, tail_r, -peak, name)
