@@ -917,6 +917,14 @@
   transition: background .15s var(--ease), opacity .15s ease;
 }
 
+.calc-card.is-tile.is-expanded {
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 10px 10px 11px 13px;
+}
+
+.calc-card.is-tile.is-span { grid-column: 1 / -1; }
+
 /* Parameter Cards: unified seamless hairline sheet (zero ragged black gaps) */
 .calc-deck {
   display: grid;
@@ -1083,7 +1091,8 @@ span.calc-ico { background: var(--recess); border: 1px solid var(--bd-in); }
   gap: 6px;
 }
 
-.calc-card.is-deck:not(.is-full) .calc-ctrl { padding-left: 42px; }
+.calc-card.is-deck:not(.is-full) .calc-ctrl,
+.calc-card.is-tile.is-expanded .calc-ctrl { padding-left: 42px; }
 .calc-deck > .calc-card.is-deck.is-inline-rail:last-child:nth-child(odd) .calc-ctrl { padding-left: 0; }
 
 .calc-ctrl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -1120,40 +1129,6 @@ span.calc-ico { background: var(--recess); border: 1px solid var(--bd-in); }
 
 .calc-step-btn[disabled] { color: var(--bone-ghost); opacity: .4; cursor: default; }
 
-/* Borderless underline mode tabs — desaturated when card is OFF */
-.calc-modes {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-}
-
-.calc-mode-btn {
-  padding: 2px 0 4px;
-  color: var(--bone-dim);
-  font: 400 12px/1.3 var(--font-cn);
-  background: transparent;
-  border: 0;
-  border-bottom: 1.5px solid transparent;
-  cursor: pointer;
-  transition: color .14s ease, border-color .14s ease;
-}
-
-.calc-mode-btn:hover:not([disabled]) { color: var(--bone); }
-
-.calc-mode-btn[aria-pressed="true"] {
-  color: var(--bone);
-  font-weight: 500;
-  border-bottom-color: var(--hair-lit);
-}
-
-.calc-card.is-on .calc-mode-btn[aria-pressed="true"] {
-  color: var(--tone);
-  border-bottom-color: var(--tone);
-}
-
-.calc-mode-btn[disabled] { color: var(--bone-ghost); opacity: .45; cursor: default; }
-
 /* Single-border unified numeric stepper */
 .calc-stepper {
   display: inline-flex;
@@ -1185,19 +1160,6 @@ span.calc-ico { background: var(--recess); border: 1px solid var(--bd-in); }
 .calc-num::-webkit-inner-spin-button,
 .calc-num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .calc-num:focus { outline: none; border-color: var(--bone); background: var(--surf-1); }
-
-.calc-select {
-  width: 100%;
-  height: 28px;
-  padding: 0 8px;
-  color: var(--bone);
-  font: 400 12px/1.3 var(--font-cn);
-  background: var(--recess);
-  border: 1px solid var(--hair);
-  border-radius: var(--r-sm);
-}
-
-.calc-select:focus { outline: none; border-color: var(--bone); }
 
 /* Precision 0-200 Dual-Zone Stat Slider */
 .calc-stat-blk { display: flex; flex-direction: column; gap: 6px; }

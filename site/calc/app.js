@@ -1129,22 +1129,19 @@
     return src.kind === 'stat' || src.kind === 'stacks' || Boolean(src.mode && Array.isArray(src.mode.options) && src.mode.options.length);
   }
 
+  function isAlwaysOpen(src) {
+    return src.kind === 'stat' || (browseCatOf(src) === 'general' && src.kind === 'stacks');
+  }
+
   function renderModeControl(src, st, locked) {
     if (!src.mode || !Array.isArray(src.mode.options) || !src.mode.options.length) return '';
     var mk = mKey(src);
     var curIdx = Number(st[mk]);
     if (isNaN(curIdx)) curIdx = src.mode.initial || 0;
     var labels = src.mode.labels || src.mode.options;
-    if (labels.length > 4) {
-      return '<div class="calc-ctrl-row">' +
-        '<select class="calc-select" data-mode-select="' + esc(src.id) + '" aria-label="' + esc(src.name) + '模式"' + (locked ? ' disabled' : '') + '>' +
-        labels.map(function (lbl, idx) {
-          return '<option value="' + idx + '"' + (idx === curIdx ? ' selected' : '') + '>' + esc(lbl) + '</option>';
-        }).join('') + '</select></div>';
-    }
-    return '<div class="calc-modes">' +
+    return '<div class="calc-ctrl-row">' +
       labels.map(function (lbl, idx) {
-        return '<button type="button" class="calc-mode-btn" data-mode-btn="' + esc(src.id) + '" data-idx="' + idx + '" aria-pressed="' + (idx === curIdx ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + esc(lbl) + '</button>';
+        return '<button type="button" class="calc-seg-btn" data-mode-btn="' + esc(src.id) + '" data-idx="' + idx + '" aria-pressed="' + (idx === curIdx ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + esc(lbl) + '</button>';
       }).join('') + '</div>';
   }
 
@@ -1326,7 +1323,9 @@
         var superseded = Boolean((row && row.superseded) || (gSup && gSup.superseded));
         var clickable = (src.kind === 'toggle' || src.kind === 'stacks') && !lockInfo.locked;
         var winner = (row && row.superseded) ? findWinnerName(result, row) : (gSup ? gSup.winner : '');
-        var inlineRail = isDeck && src.kind !== 'stat' && !(src.stacks && src.stacks.input) && !(src.mode && src.mode.options && src.mode.options.length > 4) && !(src.stacks && src.mode);
+        var showCtrl = isDeck || (isParamCard(src) && active);
+        var spanExpanded = !isDeck && showCtrl && ((src.stacks && src.mode) || (src.mode && src.mode.options && src.mode.options.length > 4));
+        var inlineRail = isDeck && src.kind !== 'stat' && !(src.stacks && src.stacks.input) && !(src.stacks && src.mode);
 
         var curVal = 0;
         if (curMode === 'wd') {
@@ -1341,6 +1340,8 @@
           + (isDeck ? ' is-deck' : ' is-tile')
           + (forceFull ? ' is-full' : '')
           + (inlineRail ? ' is-inline-rail' : '')
+          + (showCtrl && !isDeck ? ' is-expanded' : '')
+          + (spanExpanded ? ' is-span' : '')
           + (clickable ? ' is-clickable' : '')
           + ((active || autoGranted) ? ' is-on' : '')
           + (lockInfo.locked ? ' is-locked' : '')
@@ -1348,7 +1349,7 @@
 
         var metaHtml = cardMetaHtml(data, st, src, lockInfo, autoGranted && !active, superseded, winner, interHint, offInfo, active);
         var badgeText = formatCardBadge(data, st, src, row);
-        var ctrlHtml = isDeck ? renderCardControls(data, st, src, lockInfo.locked) : '';
+        var ctrlHtml = showCtrl ? renderCardControls(data, st, src, lockInfo.locked) : '';
         var bTag = '';
         if (curMode === 'wd' && !activeBucket) {
           var bInfo = wdBucketInfo(wdBucketOf(src));
@@ -1375,7 +1376,7 @@
         var deckList = [];
         var tileList = [];
         items.forEach(function (src) {
-          if (isParamCard(src)) deckList.push(src);
+          if (isAlwaysOpen(src)) deckList.push(src);
           else tileList.push(src);
         });
         if (deckList.length) {
@@ -1671,7 +1672,7 @@
         html = (wasOn ? '移除' : '启用') + '后对「' + esc(promoted.short || promoted.name) + '」无变化（+0%）';
       } else {
         toneCls = relDelta > 0 ? ' is-up' : ' is-down';
-        html = (wasOn ? '移除' : '启用') + ' → <b>' + esc(fmtPct(simT.increase, true)) + '</b>（边际 <b>' + esc(fmtPct(relDelta, true)) + '</b>）';
+        html = (wasOn ? '移除' : '启用') + ' → <b>' + esc(fmtPct(simT.increase, true)) + '</b> · <b>' + esc(fmtPct(relDelta, true)) + '</b>';
       }
     } else {
       var drDiff = (simRes.totalDR || 0) - (curRes.totalDR || 0);
@@ -2066,17 +2067,7 @@
 
     groupsEl.addEventListener('change', function (ev) {
       var t = ev.target;
-      if (t.hasAttribute('data-mode-select')) {
-        var srcM = findSource(curData(), t.getAttribute('data-mode-select'));
-        if (!srcM) return;
-        var stMs = curState();
-        var nextM = Object.assign({}, stMs);
-        nextM[mKey(srcM)] = Number(t.value);
-        if (srcM.kind === 'toggle' && !E.isActive(srcM, stMs) && !E.artifactLocked(curData(), stMs, srcM)) {
-          nextM[sKey(srcM)] = true;
-        }
-        commitState(nextM, false);
-      } else if (t.hasAttribute('data-stat-range') || t.hasAttribute('data-stat-num')) {
+      if (t.hasAttribute('data-stat-range') || t.hasAttribute('data-stat-num')) {
         endStatLive();
       } else if (t.hasAttribute('data-stack-num')) {
         renderAll();
