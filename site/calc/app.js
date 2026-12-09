@@ -234,9 +234,10 @@
     return TARGET_PIPS[target.short] || TARGET_PIPS[target.name] || 'var(--bone-dim)';
   }
 
-  function iconHtml(src, clsName) {
+  function iconHtml(src, clsName, eager) {
     if (src.icon) {
-      return '<img class="' + clsName + '" src="../' + esc(src.icon) + '" alt="" loading="lazy" width="32" height="32">';
+      var attrs = eager ? ' decoding="async"' : ' loading="lazy" decoding="async"';
+      return '<img class="' + clsName + '" src="../' + esc(src.icon) + '" alt=""' + attrs + ' width="32" height="32">';
     }
     var svg = GLYPH_SVG[src.glyph] || GLYPH_SVG.shield;
     return '<span class="' + clsName + '" aria-hidden="true">' + svg + '</span>';
@@ -1427,6 +1428,7 @@
     }
 
     var htmlParts = [];
+    var iconIdx = 0;
     cats.forEach(function (cat) {
       var list = grouped[cat.id];
       if (!list || !list.length) return;
@@ -1501,9 +1503,12 @@
           if (bInfo.tag) bTag = '<span class="calc-btag">' + esc(bInfo.tag) + '</span>';
         }
 
+        var eagerIcon = !isCollapsed && Boolean(src.icon) && iconIdx < 12;
+        if (!isCollapsed && src.icon) iconIdx++;
+
         return '<article class="' + cls + '" data-id="' + esc(src.id) + '" data-tone="' + esc(toneOf(src)) + '"' + (clickable ? ' role="button" tabindex="0" aria-pressed="' + (active ? 'true' : 'false') + '"' : '') + '>' +
           '<div class="calc-card-top">' +
-            iconHtml(src, 'calc-ico') +
+            iconHtml(src, 'calc-ico', eagerIcon) +
             '<div class="calc-card-id">' +
               '<span class="calc-card-head"><span class="calc-card-name">' + esc(src.name) + '</span>' + bTag + '</span>' +
               metaHtml +
@@ -1626,7 +1631,7 @@
     dialogEl.setAttribute('data-tone', toneOf(src));
     dialogEl.innerHTML =
       '<div class="calc-dlg-head calc-dlg-tone" data-tone="' + esc(toneOf(src)) + '">' +
-        iconHtml(src, 'calc-dlg-ico') +
+        iconHtml(src, 'calc-dlg-ico', true) +
         '<div class="calc-dlg-titles">' +
           '<h2 id="calc-dlg-h" class="calc-dlg-title">' + esc(src.name) + '</h2>' +
           (subLine ? '<div class="calc-dlg-en">' + esc(subLine) + '</div>' : '') +

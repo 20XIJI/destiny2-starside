@@ -1501,15 +1501,40 @@ def render_index(idx, made, sets=False, catalog_ver=""):
     cls_icons, elem_icons = facet_icons(idx, live, up, sets)
     has_aegis = any("Aegis" in m["authors"] for m in live)
     bp = "../" if sets else ""
+    at = "../" * up
+    cat_rel = bp + "catalog.json.gz" + (
+        "?v=" + quote(catalog_ver, safe="") if catalog_ver else ""
+    )
+    pre_cat = (
+        shell.emit_sspre(
+            "starside-builds-v1",
+            "new URL(%s,document.baseURI).href" % json.dumps(cat_rel),
+        )
+        if catalog_ver
+        else ""
+    )
+    preload_app = '<link rel="preload" href="%sassets/app.js" as="script">' % at
+    pre_head = "\n".join(x for x in (preload_app, pre_cat) if x)
+    head_html = shell.head(
+        "%s · Starside" % name,
+        SETS_DESC if sets else INDEX_DESC,
+        app_js=False,
+        up=up,
+        sky=True,
+        sheets=["../style.css", "../card.css"] if sets else ["style.css", "card.css"],
+        pre_head=pre_head,
+    )
+    head_scripts = "\n".join(
+        [
+            '<script src="%sassets/boot.js" defer></script>' % at,
+            '<script src="%scard.js" defer></script>' % bp,
+            '<script src="%slikes.js" data-api="%s" defer></script>' % (bp, shell.API),
+            "</head>",
+        ]
+    )
+    head_html = head_html.replace("</head>", head_scripts, 1)
     o = [
-        shell.head(
-            "%s · Starside" % name,
-            SETS_DESC if sets else INDEX_DESC,
-            app_js=False,
-            up=up,
-            sky=True,
-            sheets=["../style.css", "../card.css"] if sets else ["style.css", "card.css"],
-        ),
+        head_html,
         shell.nav(
             name,
             up=up,
@@ -1562,14 +1587,7 @@ def render_index(idx, made, sets=False, catalog_ver=""):
         "",
         shell.foot(stamp, "，配装由推荐人提供，随赛季更新。"),
     ]
-    out = finish(
-        o,
-        [
-            ("../" * up) + "assets/boot.js",
-            (bp + "card.js", ""),
-            (bp + "likes.js", ' data-api="%s"' % shell.API),
-        ],
-    )
+    out = finish(o, [])
     outdir = (
         os.path.join(shell.SITE, OUT_DIR, "sets")
         if sets

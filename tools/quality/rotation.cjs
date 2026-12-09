@@ -129,6 +129,7 @@ test('eververse: Bungie 503 maintenance or subclass mismatch aborts sync without
   }).join('')
   const existing = { _id: 'rotation', updatedAt: '2026-10-19T01:30:00Z', total: 26, items: [{ name: '旧有效数据' }] }
   const h503 = harness({ counters: [existing] }, {
+    fastTimers: true,
     async fetch() {
       return { ok: false, status: 503, async json() { return {} } }
     }
@@ -136,6 +137,7 @@ test('eververse: Bungie 503 maintenance or subclass mismatch aborts sync without
   const res503 = await h503.main({ Type: 'Timer', TriggerName: 'eververse-daily-0130' })
   assert.equal(res503.ok, 0)
   assert.match(res503.error, /HTTP 503/)
+  assert.deepEqual(h503.delays, [400, 800], '503 应按 400ms/800ms 退避重试 3 次')
   assert.deepEqual(h503.store.counters.get('rotation'), existing, '503 维护时不得覆盖已有有效数据')
 
   const hSub = harness({ counters: [existing] }, {
@@ -192,20 +194,23 @@ test('eververse: Bungie 503 maintenance or subclass mismatch aborts sync without
         }
       }
   }
-  const hAdaFail = harness({}, { fetch: hAdaFailFetch })
+  const hAdaFail = harness({}, { fastTimers: true, fetch: hAdaFailFetch })
   const resAdaFail = await hAdaFail.main({ Type: 'Timer', TriggerName: 'eververse-daily-0103' })
   assert.equal(resAdaFail.ok, 1, 'Ada feed 故障不阻断每日光尘商店更新')
   assert.equal(resAdaFail.total, 26)
   assert.equal(resAdaFail.adaTotal, 0)
   assert.match(resAdaFail.adaError, /HTTP 503/)
+  assert.deepEqual(hAdaFail.delays, [400, 800], 'Ada feed 503 应按 400ms/800ms 退避重试')
 
   const hDeny = harness({}, {
+    fastTimers: true,
     fetch: hAdaFailFetch,
     async upload() { throw new Error('AccessDenied') }
   })
   const resDeny = await hDeny.main({ Type: 'Timer', TriggerName: 'eververse-daily-0103' })
   assert.equal(resDeny.ok, 0)
   assert.match(resDeny.error, /AccessDenied/)
+  assert.deepEqual(hDeny.delays, [400, 800])
 })
 
 test('eververse: universal armor ornaments, class finishers, and data-kdh-preview Ada-1 HTML sync cleanly', async () => {

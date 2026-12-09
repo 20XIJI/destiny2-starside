@@ -45,6 +45,17 @@ _WEAPONS_PACK_IDS = (
     *(f"wpn-pool-{i}" for i in range(WEAPONS_POOL_SHARDS)),
     *(f"wpn-rest-{i}" for i in range(WEAPONS_REST_SHARDS)),
 )
+SHELL_ASSET_SKIP = frozenset({"sw.js", "assets/packs/sw-ver.js"})
+_SHELL_EXCLUDE_PREFIXES = ("admin/", "rotation/")
+
+
+def is_shell_asset(rel: str) -> bool:
+    """判断站点相对路径是否属于 SW 壳资源表管理的非管理端 JS/CSS。"""
+    return (
+        rel.endswith((".js", ".css"))
+        and rel not in SHELL_ASSET_SKIP
+        and not rel.startswith(_SHELL_EXCLUDE_PREFIXES)
+    )
 
 
 def bucket(key: str, n: int) -> int:
@@ -519,13 +530,29 @@ def page_cold_packs(
     return allow
 
 
+def shell_asset_versions(site_dir: str | Path) -> dict[str, str]:
+    """计算全站静态非管理 JS/CSS 的内容哈希表 {rel_path: 8 位 md5}。"""
+    site_root = Path(site_dir).resolve()
+    out: dict[str, str] = {}
+    for p in sorted(site_root.rglob("*")):
+        if not p.is_file():
+            continue
+        rel = p.relative_to(site_root).as_posix()
+        if not is_shell_asset(rel):
+            continue
+        out[rel] = pack_version(p.read_bytes())
+    return out
+
+
 def build_manifest(
     packs: dict[str, list[str]],
     versions: dict[str, str],
     dir_map: dict[str, str],
     page_packs: dict[str, list[str]] | None = None,
+    shell_assets: dict[str, str] | None = None,
+    data_ver: str = "",
 ) -> dict:
-    """生成给 Service Worker 使用的紧凑清单（dir 前缀 + assets/icons stem 列表 + misc 列表 + 冷拉白名单）。"""
+    """生成给 Service Worker 使用的紧凑清单（dir 前缀 + assets/icons stem 列表 + misc 列表 + 冷拉白名单 + 壳资源哈希表）。"""
     assets_files: dict[str, list[str]] = {}
     misc_files: dict[str, list[str]] = {}
 
@@ -548,11 +575,20 @@ def build_manifest(
     norm_pages = {
         k: sorted(v) for k, v in sorted((page_packs or {}).items()) if v
     }
+    norm_shell = {
+        k: v for k, v in sorted((shell_assets or {}).items()) if k and v
+    }
     ver_parts = [f"{pid}:{versions[pid]}" for pid in sorted(versions)]
     if norm_pages:
         ver_parts.append(
             "p:" + json.dumps(norm_pages, ensure_ascii=False, separators=(",", ":"))
         )
+    if norm_shell:
+        ver_parts.append(
+            "s:" + json.dumps(norm_shell, ensure_ascii=False, separators=(",", ":"))
+        )
+    if data_ver:
+        ver_parts.append("d:" + data_ver)
     ver = hashlib.md5("|".join(ver_parts).encode("utf-8")).hexdigest()[:10]
     out: dict = {
         "ver": ver,
@@ -563,4 +599,6 @@ def build_manifest(
     }
     if norm_pages:
         out["p"] = norm_pages
+    if norm_shell:
+        out["s"] = norm_shell
     return out

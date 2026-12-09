@@ -1550,7 +1550,7 @@ def build(facts):
 
     pool, pidx = encode_pool(b, w_data, en_w, en_a)
     text, srows = encode_text(b, w_data, a_data, pidx)
-    index = {"v": vocab, "w": wrows, "a": arows, "t": srows}
+    index = {"v": vocab, "w": wrows, "a": arows, "t": srows, "sp": sprite(glyphs)}
     ver = hashlib.md5(
         (
             json.dumps(index, ensure_ascii=False, separators=(",", ":"))
@@ -1576,7 +1576,7 @@ def build(facts):
         "weapons/index.json.gz": gz_json(index),
         "weapons/pool.json.gz": gz_json(pool),
         "weapons/text.json.gz": gz_json(text),
-        "weapons/index.html": page(stats, glyphs, ver, pack_vers),
+        "weapons/index.html": page(stats, ver, pack_vers),
     }
     return out, stats
 
@@ -1711,8 +1711,8 @@ def boot_script(ver, pack_vers):
         "<script>(function(){"
         'var V="%s",C="starside-wpn-v1",PC="starside-packs-v1",PV=%s,'
         'L=location.hostname==="localhost"||location.hostname==="127.0.0.1";'
-        "function ok(d){return !!(d&&d.ver===V&&d.v&&Array.isArray(d.v.qt)&&Array.isArray(d.w)&&Array.isArray(d.a)&&Array.isArray(d.t))}"
-        "function fail(e){if(e)console.error(e);var r=document.getElementById(\"find\");if(r)r.innerHTML='<p class=\"empty\">武器数据载入失败，请刷新重试。</p>'}"
+        "function ok(d){return !!(d&&d.ver===V&&d.v&&Array.isArray(d.v.qt)&&Array.isArray(d.w)&&Array.isArray(d.a)&&Array.isArray(d.t)&&typeof d.sp===\"string\")}"
+        "function fail(e){if(e)console.error(e);var show=function(){var r=document.getElementById(\"find\");if(r)r.innerHTML='<p class=\"empty\">武器数据载入失败，请刷新重试。</p>'};if(document.getElementById(\"find\"))show();else if(document.addEventListener)document.addEventListener(\"DOMContentLoaded\",show,{once:true})}"
         "function parsePack(b){var u=new Uint8Array(b);if(u.byteLength<8||u[0]!==83||u[1]!==83||u[2]!==73||u[3]!==80)throw Error(\"pack magic\");"
         "var h=new DataView(b).getUint32(4,true);if(8+h>u.byteLength)throw Error(\"pack hdr\");"
         'var es=JSON.parse(new TextDecoder().decode(u.subarray(8,8+h))),off=8+h,m=Object.create(null);'
@@ -1741,7 +1741,7 @@ def boot_script(ver, pack_vers):
         "var sc=(new URLSearchParams(location.search)).get(\"s\")||\"wpn\";"
         'var bootIds=sc==="sets"?["sets"]:sc==="armor"?["wpn-armor","wpn-boot"]:["wpn-boot"];'
         "var bootWait=!WP?Promise.resolve():Promise.all(bootIds.map(function(id){return WP.load(id,true).catch(function(){})}));"
-        "function run(){var s=document.createElement(\"script\");s.src=\"app.js\";s.onerror=function(){fail(Error(\"app.js\"))};document.head.appendChild(s)}"
+        "function run(){var go=function(){var s=document.createElement(\"script\");s.src=\"app.js\";s.onerror=function(){fail(Error(\"app.js\"))};document.head.appendChild(s)};if(document.readyState===\"loading\"&&document.addEventListener)document.addEventListener(\"DOMContentLoaded\",go,{once:true});else go()}"
         "function launch(){Promise.race([bootWait,new Promise(function(r){setTimeout(r,220)})]).then(run)}"
         "function dec(b){var h=new Uint8Array(b,0,2);if(h[0]!==31||h[1]!==139)return Promise.resolve(new TextDecoder().decode(b));"
         'return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text()}'
@@ -1761,12 +1761,14 @@ def boot_script(ver, pack_vers):
     ) % (ver, pv_json)
 
 
-def page(stats, glyphs, ver, pack_vers):
+def page(stats, ver, pack_vers):
     head = shell.head(
         "装备库 · Starside",
         DESC,
         sky=True,
         sheets=["../builds/card.css", "style.css"],
+        pre_head='<link rel="preload" href="app.js" as="script">\n'
+        + boot_script(ver, pack_vers),
     )
     nav = shell.nav("装备库")
     first = (
@@ -1779,10 +1781,7 @@ def page(stats, glyphs, ver, pack_vers):
         '<a href="../exotic-armor/index.html">异域护甲</a>两页' % (AEGIS_SRC, LGPIG_SRC)
     )
     body = [
-        head.replace(
-            "</head>",
-            '<link rel="preload" href="app.js" as="script">\n</head>',
-        ),
+        head,
         nav,
         shell.page_head(
             "装备库", note=catalog(stats), attrs=' data-sky-end=".wpn-scope"'
@@ -1795,8 +1794,6 @@ def page(stats, glyphs, ver, pack_vers):
         "JavaScript 运行（共收录 %d 把武器、%d 件异域护甲）。</p></noscript>%s</section>"
         % (stats["weapons"], stats["armor"], skeleton()),
         "</main>",
-        sprite(glyphs),
-        boot_script(ver, pack_vers),
         shell.foot(
             stamp(),
             first,

@@ -8,10 +8,13 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import importlib.util
 import json
+import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -104,16 +107,21 @@ def digest_files(
     if extra:
         h.update(extra.encode())
         h.update(b"\0")
+    root_path = Path(ROOT)
+    root_prefix = root_path.as_posix().rstrip("/") + "/"
     for raw in sorted({str(p) for p in paths}):
         entry = None if cache is None else cache.get(raw)
         if entry is None:
-            p = Path(raw)
-            rel = p.as_posix()
-            try:
-                rel = p.resolve().relative_to(ROOT).as_posix()
-            except (ValueError, OSError):
-                pass
-            st = p.stat()
+            if raw.startswith(root_prefix):
+                rel = raw[len(root_prefix) :]
+            else:
+                p = Path(raw)
+                rel = p.as_posix()
+                try:
+                    rel = p.resolve().relative_to(root_path).as_posix()
+                except (ValueError, OSError):
+                    pass
+            st = os.stat(raw)
             sig = [st.st_mtime_ns, st.st_size]
             prev = stat_cache.get(rel) if stat_cache is not None else None
             if prev is not None and len(prev) == 3 and prev[0] == sig[0] and prev[1] == sig[1]:
@@ -122,7 +130,8 @@ def digest_files(
                 fh = hashlib.sha1()
                 fh.update(rel.encode())
                 fh.update(b"\0")
-                fh.update(p.read_bytes())
+                with open(raw, "rb") as f:
+                    fh.update(f.read())
                 entry = fh.digest()
             if next_stat is not None:
                 next_stat[rel] = [sig[0], sig[1], entry.hex()]
@@ -185,6 +194,72 @@ def invoke(mod, extra_args: tuple[str, ...] = ()) -> None:
     print("  · %-28s %4.1fs" % (name, time.perf_counter() - t0), flush=True)
     if code not in (0, None):
         sys.exit(code)
+
+
+_DEFAULT_LOAD_TOOL = load_tool
+_DEFAULT_INVOKE = invoke
+
+
+def _run_gates(gates: list[tuple[str, tuple[str, ...]]]) -> None:
+    if invoke is not _DEFAULT_INVOKE or load_tool is not _DEFAULT_LOAD_TOOL:
+        for name, extra_args in gates:
+            invoke(load_tool(name), extra_args)
+        return
+
+    def _run_one(item: tuple[str, tuple[str, ...]]) -> tuple[str, int, str, str, float]:
+        name, extra_args = item
+        t0 = time.perf_counter()
+        proc = subprocess.run(
+            [sys.executable, str(Path(ROOT) / "tools" / name), *extra_args],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+        )
+        return name, proc.returncode, proc.stdout, proc.stderr, time.perf_counter() - t0
+
+    with ThreadPoolExecutor(max_workers=len(gates)) as pool:
+        results = list(pool.map(_run_one, gates))
+
+    first_fail: int | None = None
+    for name, code, out, err, dt in results:
+        if out:
+            sys.stdout.write(out)
+            sys.stdout.flush()
+        if err:
+            sys.stderr.write(err)
+            sys.stderr.flush()
+        print("  · %-28s %4.1fs" % (name, dt), flush=True)
+        if code not in (0, None) and first_fail is None:
+            first_fail = code
+    if first_fail is not None:
+        sys.exit(first_fail)
+
+
+def _scan_site(site_dir: Path) -> tuple[list[Path], list[Path], list[Path]]:
+    import iconpacks
+
+    icon_files: list[Path] = []
+    css_files: list[Path] = []
+    pack_shell_files: list[Path] = []
+    if not site_dir.is_dir():
+        return icon_files, css_files, pack_shell_files
+    for dirpath, dirnames, filenames in os.walk(site_dir):
+        dirnames.sort()
+        rel_dir = os.path.relpath(dirpath, site_dir)
+        rel_prefix = "" if rel_dir == "." else rel_dir.replace(os.sep, "/") + "/"
+        in_packs = rel_prefix.startswith("packs/") or "/packs/" in rel_prefix
+        base = Path(dirpath)
+        for name in sorted(filenames):
+            if name.endswith((".webp", ".png")):
+                if not in_packs:
+                    icon_files.append(base / name)
+            elif name.endswith((".css", ".js")):
+                p = base / name
+                if name.endswith(".css"):
+                    css_files.append(p)
+                if iconpacks.is_shell_asset(rel_prefix + name):
+                    pack_shell_files.append(p)
+    return icon_files, css_files, pack_shell_files
 
 
 def under(*rel) -> list[Path]:
@@ -336,8 +411,14 @@ def main() -> int:
     else:
         skipped += 1
     if normalize_only:
+        merged_files = {**(stamp.get("_files") or {}), **next_stat}
         save_stamp(
-            {**stamp, "orch": next_stamp["orch"], "normalize": next_stamp["normalize"]}
+            {
+                **stamp,
+                "_files": merged_files,
+                "orch": next_stamp["orch"],
+                "normalize": next_stamp["normalize"],
+            }
         )
         return 0
 
@@ -480,11 +561,7 @@ def main() -> int:
     else:
         skipped += 1
 
-    icon_files = [
-        p
-        for p in sorted((ROOT / "site").rglob("*"))
-        if p.is_file() and p.suffix in (".webp", ".png") and "packs" not in p.parts
-    ]
+    icon_files, css_files, pack_shell_files = _scan_site(ROOT / "site")
     wpn_icon_dirs = {
         ROOT / "site" / "assets" / "icons",
         ROOT / "site" / "armor-sets" / "icons",
@@ -580,45 +657,11 @@ def main() -> int:
         executed += 1
         for p in home_inputs:
             file_cache.pop(str(p), None)
+            try:
+                stat_cache.pop(p.relative_to(ROOT).as_posix(), None)
+            except ValueError:
+                pass
         next_stamp["home"] = digest_files(home_inputs, file_cache, next_stat=next_stat)
-    else:
-        skipped += 1
-
-    rec_gz_files = sorted((ROOT / "site" / "assets" / "rec").glob("*.json.gz"))
-    packs_dirty = (
-        dirty(
-            "icon_packs",
-            under(
-                "tools/iconpacks.py",
-                "tools/build-icon-packs.py",
-                "site/assets/rota.js",
-                "site/eververse/index.html",
-                "site/builds/vocab.json.gz",
-                "site/builds/catalog.json.gz",
-                "data/index/builds-catalog.json",
-                "site/weapons/index.json.gz",
-                "site/weapons/pool.json.gz",
-                "site/calc/dr.json.gz",
-                "site/calc/wd.json.gz",
-            )
-            + shard_gz_files
-            + rec_gz_files
-            + icon_files,
-        )
-        or art_dirty
-        or sets_dirty
-        or bool(page_dirty)
-        or notices_dirty
-        or builds_dirty
-        or weapons_dirty
-        or calc_dirty
-        or home_dirty
-        or not (ROOT / "site" / "assets" / "packs" / "index.json.gz").is_file()
-    )
-    if packs_dirty:
-        invoke(load_tool("build-icon-packs.py"))
-        ran = True
-        executed += 1
     else:
         skipped += 1
 
@@ -643,14 +686,57 @@ def main() -> int:
         invoke(load_tool("build-search.py"))
         ran = True
         executed += 1
-        file_cache.pop(str(ROOT / "site" / "index.html"), None)
-        file_cache.pop(str(ROOT / "site" / "assets" / "pinyin-match.js"), None)
+        for rel_out in ("site/index.html", "site/assets/pinyin-match.js"):
+            file_cache.pop(str(ROOT / rel_out), None)
+            stat_cache.pop(rel_out, None)
         next_stamp["home"] = digest_files(home_inputs, file_cache, next_stat=next_stat)
         next_stamp["search"] = digest_files(search_inputs, file_cache, next_stat=next_stat)
     else:
         skipped += 1
 
-    css_files = sorted((ROOT / "site").rglob("*.css"))
+    rec_gz_files = sorted((ROOT / "site" / "assets" / "rec").glob("*.json.gz"))
+    packs_dirty = (
+        dirty(
+            "icon_packs",
+            under(
+                "tools/iconpacks.py",
+                "tools/build-icon-packs.py",
+                "site/assets/rota.js",
+                "site/eververse/index.html",
+                "site/builds/vocab.json.gz",
+                "site/builds/catalog.json.gz",
+                "site/builds/desc-live.json.gz",
+                "site/builds/desc-form.json.gz",
+                "data/index/builds-catalog.json",
+                "site/weapons/index.json.gz",
+                "site/weapons/pool.json.gz",
+                "site/weapons/text.json.gz",
+                "site/calc/dr.json.gz",
+                "site/calc/wd.json.gz",
+            )
+            + shard_gz_files
+            + rec_gz_files
+            + icon_files
+            + pack_shell_files,
+        )
+        or art_dirty
+        or sets_dirty
+        or bool(page_dirty)
+        or notices_dirty
+        or builds_dirty
+        or weapons_dirty
+        or calc_dirty
+        or home_dirty
+        or search_dirty
+        or not (ROOT / "site" / "assets" / "packs" / "index.json.gz").is_file()
+    )
+    if packs_dirty:
+        invoke(load_tool("build-icon-packs.py"))
+        ran = True
+        executed += 1
+    else:
+        skipped += 1
+
     terms_dirty = dirty(
         "terms",
         all_facts
@@ -680,8 +766,13 @@ def main() -> int:
     )
     if ran or gates_dirty:
         gate_args = ("--all",) if force else ()
-        for name in ("check_shell.py", "check_terms.py", "check_type.py"):
-            invoke(load_tool(name), gate_args if name == "check_terms.py" else ())
+        _run_gates(
+            [
+                ("check_shell.py", ()),
+                ("check_terms.py", gate_args),
+                ("check_type.py", ()),
+            ]
+        )
         ran = True
         executed += 1
     else:

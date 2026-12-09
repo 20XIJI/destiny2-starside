@@ -27,6 +27,9 @@
   var TIER_STEP = { F: 1, E: 2, D: 3, C: 5, B: 6, A: 7, S: 8 };
 
   var V = D.v;
+  if (D.sp && document.body && !document.querySelector('svg.sprite')) {
+    document.body.insertAdjacentHTML('beforeend', D.sp);
+  }
   var TYPE_FACETS = {};
   V.qt.forEach(function (entry) {
     (TYPE_FACETS[entry[2]] || (TYPE_FACETS[entry[2]] = [])).push(entry);
@@ -49,7 +52,7 @@
   var BLOB_URL = Object.create(null);
   var PACK_WIRED = Object.create(null);
   var PACK_FB_TIMER = 0;
-  var PACK_FB_MS = 1500;
+  var PACK_FB_MS = 3500;
   var BLANK_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   var BOOT_UI_STEMS = Object.create(null);
   (function () {
@@ -114,6 +117,17 @@
       }(ids[i]));
     }
   }
+  function warmScopePack(sc, high) {
+    if (sc === 'armor') { ensureIconPacks(['wpn-armor', 'wpn-boot'], !!high); }
+    else if (sc === 'sets') { ensureIconPacks(['sets'], !!high); }
+    else if (sc === 'wpn') { ensureIconPacks(['wpn-boot'], !!high); }
+  }
+  function onScopeIntent(e) {
+    var b = e.target && e.target.closest && e.target.closest('[data-act="scope"]');
+    if (b) { warmScopePack(b.getAttribute('data-v'), false); }
+  }
+  scopeBox.addEventListener('mouseover', onScopeIntent);
+  scopeBox.addEventListener('focusin', onScopeIntent);
   function armPackFallback() {
     if (PACK_FB_TIMER) { clearTimeout(PACK_FB_TIMER); PACK_FB_TIMER = 0; }
     var nodes = document.querySelectorAll('img[data-ico-k]');
@@ -150,7 +164,12 @@
       var targets = packTargets(g);
       var pending = !forceFallback && (!dl || now < dl) && packHasPending(targets);
       if (pending) {
-        for (var j = 0; j < targets.length; j++) { needTrigger[targets[j]] = 1; }
+        var fresh = false;
+        for (var j = 0; j < targets.length; j++) {
+          if (!PACK_WIRED[targets[j]]) { fresh = true; }
+          needTrigger[targets[j]] = 1;
+        }
+        if (fresh) { img.setAttribute('data-ico-dl', String(now + PACK_FB_MS)); }
       } else {
         var fb = img.getAttribute('data-ico-fb');
         if (fb) { img.src = fb; }
@@ -4789,7 +4808,7 @@
         return;
       }
       case 'scope':
-        if (v !== S.scope) { S.scope = v; S.q = ''; S.sel = null; S.savedScrollY = 0; input.value = ''; setQuery('', true); }
+        if (v !== S.scope) { warmScopePack(v, true); S.scope = v; S.q = ''; S.sel = null; S.savedScrollY = 0; input.value = ''; setQuery('', true); }
         return;
       case 'view':
         S.view = v; store('wpn.view', v); S.sel = null; writeUrl(true); render(); return;
@@ -5195,14 +5214,5 @@
     });
   }
   render();
-  function warmAfterLoad() {
-    need('pool');
-    ensureIconPacks(['wpn-pool-0', 'wpn-pool-1'], false);
-    setTimeout(function () {
-      ensureIconPacks(['wpn-rest-0', 'wpn-rest-1', 'wpn-rest-2', 'wpn-armor', 'sets'], false);
-    }, 120);
-  }
-  if (document.readyState === 'complete') { warmAfterLoad(); }
-  else { window.addEventListener('load', warmAfterLoad); }
 
 }());

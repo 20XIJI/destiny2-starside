@@ -22,11 +22,11 @@ paths:
 
 | 文件 | 何时载 | 内容 |
 |---|---|---|
-| `index.json.gz` → `window.WPN` | 首屏内联 `boot_script` 与首包 SSIP 图标包（如 `assets/packs/wpn-boot.bin` → `window.WPN_PACKS`，缓存 `starside-packs-v1`）及 `preload app.js` 并行拉取，按 `ver` 持久化进 `Cache API`（`starside-wpn-v1`） | 词表 `v` + 武器行 `w` + 护甲行 `a` + 套装行 `t` |
-| `pool.json.gz` → `window.WPN_POOL` | load 之后预取；详情或查询先用到就立刻高优先级取，按 `ver` 持久化进 `Cache API` | 属性表、属性组曲线、插件字典、词条栏、大师杰作、模组、神器模组 |
+| `index.json.gz` → `window.WPN` | `<head>` 阻塞样式表前内联 `boot_script` 与首包 SSIP 图标包（如 `assets/packs/wpn-boot.bin` → `window.WPN_PACKS`，缓存 `starside-packs-v1`）及 `preload app.js` 并行拉取，按 `ver` 持久化进 `Cache API`（`starside-wpn-v1`） | 词表 `v` + 武器行 `w` + 护甲行 `a` + 套装行 `t` + 类型小图标 sprite `sp` |
+| `pool.json.gz` → `window.WPN_POOL` | 不预取；仅打开详情或查询需要词条/属性池时按需高优先级取，按 `ver` 持久化进 `Cache API` | 属性表、属性组曲线、插件字典、词条栏、大师杰作、模组、神器模组 |
 | `pvp.js` → `window.WPN_PVP` | 切到 PvP 属性模式时按需载入（高优先级） | PvP 伤害表、TTK 模拟器、PvP 面板与动画 |
 | `text.json.gz` → `window.WPN_TEXT` | 不预取；仅打开详情或查询说明与描述时取，按 `ver` 持久化进 `Cache API` | 描述、Bungie 说明、站内实测、作者评语、异域站内详情、催化来源/解锁（`ci`）、神器模组说明、配装索引映射（`bd`/`bdv`） |
-| `index.html` | — | 外壳（`shell.head/nav/foot`）+ 页首 + 范围开关 + 查询条 + 首屏骨架 + 类型小图标 sprite + `boot_script` |
+| `index.html` | — | 外壳（`shell.head/nav/foot`，`<head>` 阻塞样式表前嵌 `boot_script`）+ 页首 + 范围开关 + 查询条 + 首屏骨架 |
 
 页首、范围开关、查询条与首屏骨架写在页壳里（`shell.page_head()`、`scope_row()`、`toolbar()`、
 `skeleton()`），首次绘制就是页面的真实结构：查询条按真实高度占住，快速检索与条件条各占一块
@@ -319,7 +319,7 @@ design.md 的约束之外，本页定的几条：
 - 不做窄屏适配。
 
 类型与弹药的小图标在 `tools/type-icons.json`，取自 justrealmilk/destiny-icons（CC0），
-`build-weapons.py` 内联成页内 sprite；`app.js` 的 `glyph()` 引用时带上 symbol 的
+`build-weapons.py` 打包进 `weapons/index.json.gz` 的 `sp` 字段，由 `weapons/app.js` 启动时注入 DOM；`app.js` 的 `glyph()` 引用时带上 symbol 的
 viewBox，不带的话外层 svg 按 300px 宽算。
 
 快速检索枪型词表 `v.qt` 由 `build-weapons.py` 的 `quick_types()` 生成，每项是

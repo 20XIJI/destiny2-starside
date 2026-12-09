@@ -18,23 +18,25 @@
       .replace(/"/g, '&quot;');
   }
 
-  function iconTag(icons, idx, size, prefix, eager) {
+  function iconTag(icons, idx, size, prefix, eager, budget) {
     if (idx == null || idx < 0 || !icons || !icons[idx]) return '';
-    var load = eager ? 'fetchpriority="high"' : 'loading="lazy"';
+    var inBudget = budget ? budget.left > 0 : !!eager;
+    if (budget && inBudget) budget.left--;
+    var hint = inBudget ? (eager ? 'fetchpriority="high" ' : '') : 'loading="lazy" ';
     return '<img src="' + esc(prefix + icons[idx]) + '" alt="" width="' + size +
-      '" height="' + size + '" ' + load + '>';
+      '" height="' + size + '" ' + hint + 'decoding="async">';
   }
 
-  function coreNodeHtml(b, icons, prefix, eager) {
+  function coreNodeHtml(b, icons, prefix, eager, budget) {
     var cores = b.core || [];
     if (!cores.length) return '<span class="node"></span>';
     if (cores.length === 1) {
-      return '<span class="node">' + iconTag(icons, cores[0], 64, prefix, eager) + '</span>';
+      return '<span class="node">' + iconTag(icons, cores[0], 64, prefix, eager, budget) + '</span>';
     }
     var tile = 29;
     var imgs = '';
     for (var i = 0; i < cores.length; i++) {
-      imgs += iconTag(icons, cores[i], tile, prefix, eager);
+      imgs += iconTag(icons, cores[i], tile, prefix, eager, budget);
     }
     return '<span class="node"><span class="core-mosaic" style="--sz:64px;--tile:' +
       tile + 'px">' + imgs + '</span></span>';
@@ -69,7 +71,7 @@
     return '<span class="tags">' + roles + sc + '</span>';
   }
 
-  function stripHtml(strip, icons, prefix) {
+  function stripHtml(strip, icons, prefix, budget) {
     var cells = '';
     var list = strip || [];
     var n = Math.min(list.length, 3);
@@ -80,7 +82,7 @@
       var token = item[2];
       var cls = item[3];
       var ic = (icIdx != null && icIdx >= 0 && icons && icons[icIdx])
-        ? '<span class="pv-ic">' + iconTag(icons, icIdx, 24, prefix, false) + '</span>'
+        ? '<span class="pv-ic">' + iconTag(icons, icIdx, 24, prefix, false, budget) + '</span>'
         : '';
       var nm = token
         ? '<span class="' + esc(token) + '">' + esc(name) + '</span>'
@@ -94,7 +96,7 @@
     return '<div class="card-strip">' + cells + '</div>';
   }
 
-  function stagesHtml(stages, icons, prefix) {
+  function stagesHtml(stages, icons, prefix, budget) {
     var out = '';
     var list = stages || [];
     for (var i = 0; i < list.length; i++) {
@@ -122,7 +124,7 @@
         ? '<span class="st-gear">' + gearParts.join('<i class="st-sep">·</i>') + '</span>'
         : '';
       out += '<div class="st-row b-' + esc(brSlug) + '"><i class="st-idx">0' + (i + 1) + '</i>' +
-        iconTag(icons, coreIdx, 22, prefix, false) +
+        iconTag(icons, coreIdx, 22, prefix, false, budget) +
         '<span class="st-nm">' + esc(title) + '</span>' + rBadge + gearHtml + '</div>';
     }
     return '<div class="set-stages">' + out + '</div>';
@@ -132,7 +134,8 @@
     opts = opts || {};
     var prefix = opts.prefix != null ? opts.prefix : '../';
     var hrefPrefix = opts.hrefPrefix != null ? opts.hrefPrefix : '';
-    var eager = !!opts.eager;
+    var budget = opts.iconBudget || null;
+    var eager = budget ? true : !!opts.eager;
     var icons = catalog.icons || [];
     var brSlug = BRANCH_SLUG[b.br] || b.br;
     var isSet = b.set > 0;
@@ -150,9 +153,10 @@
     var likeId = (b.s || catalog.season || 's29') + '_' + b.slug;
     var tagAttr = (b.tag && b.tag.length) ? ' data-tag="' + esc(b.tag.join('\t')) + '"' : '';
     var qAttr = (b.q && b.q.length) ? ' data-q="' + esc(b.q.join('\t')) + '"' : '';
+    var coreHtml = coreNodeHtml(b, icons, prefix, eager, budget);
     var bodyPreview = isSet
-      ? stagesHtml(b.st, icons, prefix)
-      : stripHtml(b.strip, icons, prefix);
+      ? stagesHtml(b.st, icons, prefix, budget)
+      : stripHtml(b.strip, icons, prefix, budget);
 
     return '<li class="b-' + esc(brSlug) +
       '" data-branch="' + esc(b.br) +
@@ -162,7 +166,7 @@
       '" data-by="' + esc(authors.join('\t')) + '"' +
       tagAttr + qAttr + '>' +
       '<a class="entry" href="' + esc(hrefPrefix + 'view/index.html?id=' + b.id) + '">' +
-      coreNodeHtml(b, icons, prefix, eager) +
+      coreHtml +
       '<div class="entry-body">' +
       '<div class="card-top">' +
       (isSet ? '<span class="n-sets">' + b.set + ' 套</span>' : '') +
@@ -202,6 +206,7 @@
     var classes = (catalog.classes || ['猎人', '泰坦', '术士']).concat(['多职业']);
     var out = [];
     var n = 0;
+    var iconBudget = { left: 12 };
     for (var s = 0; s < scenes.length; s++) {
       var top = scenes[s];
       var pool = [];
@@ -235,7 +240,7 @@
         out.push('<ul class="entries" data-cls="' + esc(cls) + '">');
         for (i = 0; i < pool.length; i++) {
           if (pool[i].cls === cls) {
-            out.push(cardHtml(pool[i], catalog, { prefix: prefix, hrefPrefix: hrefPrefix }));
+            out.push(cardHtml(pool[i], catalog, { prefix: prefix, hrefPrefix: hrefPrefix, iconBudget: iconBudget }));
           }
         }
         out.push('</ul>');

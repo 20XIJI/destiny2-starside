@@ -158,7 +158,11 @@ ICP = (
 
 SPEC = (
     '<script type="speculationrules">'
-    '{"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}'
+    '{"prerender":[{"where":{"and":[{"href_matches":"/*"},'
+    '{"not":{"href_matches":"/admin/*"}},'
+    '{"not":{"href_matches":"/builds/new/*"}}]},'
+    '"eagerness":"moderate"}],'
+    '"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}'
     "</script>"
 )
 
@@ -237,11 +241,14 @@ def announce_tag(nid=None):
         nid = notice_id()
     id_js = json.dumps(nid)
     return (
-        "<script>try{if(window===top){var _s=0;"
+        "<script>(function(){try{if(window===top){var _s=0;"
         'try{_s=localStorage.getItem("sn")===%s||sessionStorage.getItem("sn")===%s}catch(_){}'
         'if(!_s){var l=document.querySelector(\'link[href$="assets/site.css"]\');'
-        'if(l)import(l.href.replace("assets/site.css","assets/notice.js"))'
-        "}}}catch(_){}</script>" % (id_js, id_js)
+        'if(l){var u=l.href.replace("assets/site.css","assets/notice.js"),'
+        'go=function(){if(document.prerendering){document.addEventListener("prerenderingchange",go,{once:true});return}import(u)};'
+        'if(document.readyState==="complete")setTimeout(go,0);'
+        'else addEventListener("load",function(){setTimeout(go,0)},{once:true})}'
+        "}}}catch(_){}})()</script>" % (id_js, id_js)
     )
 
 
@@ -258,9 +265,10 @@ SW = (
     "var l=document.querySelector('link[href$=\"assets/site.css\"]');"
     "if(!l)return;"
     'var u=new URL(l.href.replace("assets/site.css","sw.js"));'
-    'window.addEventListener("load",function(){'
-    'navigator.serviceWorker.register(u.href,{scope:new URL("./",u).href,updateViaCache:"none"}).catch(function(){})'
-    "})})()</script>"
+    'function reg(){navigator.serviceWorker.register(u.href,{scope:new URL("./",u).href,updateViaCache:"none"}).catch(function(){})}'
+    'if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){requestAnimationFrame(reg)},{once:true});'
+    "else requestAnimationFrame(reg)"
+    "})()</script>"
 )
 
 
@@ -396,6 +404,7 @@ def head(
         o.append('<script src="%sassets/boot.js" defer></script>' % at)
         o.append('<script src="%sassets/engine.js" defer></script>' % at)
     if sky:
+        o.append('<link rel="modulepreload" href="%sassets/sky-core.js">' % at)
         o.append('<script type="module" src="%sassets/sky-page.js"></script>' % at)
     o += ["</head>", "<body>"]
     return "\n".join(o)

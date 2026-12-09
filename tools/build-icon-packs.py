@@ -8,12 +8,44 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import json
 import sys
 from pathlib import Path
 
 import iconpacks
 import shell
+
+
+def _data_payload_version(site_root: Path) -> str:
+    paths: list[Path] = []
+    for rel in (
+        "weapons/index.json.gz",
+        "weapons/pool.json.gz",
+        "weapons/text.json.gz",
+        "builds/catalog.json.gz",
+        "builds/vocab.json.gz",
+        "builds/desc-live.json.gz",
+        "builds/desc-form.json.gz",
+        "calc/dr.json.gz",
+        "calc/wd.json.gz",
+    ):
+        p = site_root / rel
+        if p.is_file():
+            paths.append(p)
+    for d in (site_root / "builds" / "shards", site_root / "assets" / "rec"):
+        if d.is_dir():
+            paths.extend(sorted(d.glob("*.json.gz")))
+    if not paths:
+        return ""
+    h = hashlib.md5()
+    for p in sorted(set(paths), key=lambda x: x.relative_to(site_root).as_posix()):
+        rel = p.relative_to(site_root).as_posix()
+        h.update(rel.encode("utf-8"))
+        h.update(b":")
+        h.update(iconpacks.pack_version(p.read_bytes()).encode("ascii"))
+        h.update(b"|")
+    return h.hexdigest()[:8]
 
 
 def write_if_changed(path: Path, data: bytes) -> bool:
@@ -62,7 +94,11 @@ def build(site_dir: str | Path = shell.SITE) -> dict:
             removed += 1
 
     page_packs = iconpacks.page_cold_packs(packs, site_root)
-    manifest = iconpacks.build_manifest(packs, versions, dir_map, page_packs)
+    shell_assets = iconpacks.shell_asset_versions(site_root)
+    data_ver = _data_payload_version(site_root)
+    manifest = iconpacks.build_manifest(
+        packs, versions, dir_map, page_packs, shell_assets, data_ver
+    )
     manifest_raw = json.dumps(
         manifest, ensure_ascii=False, separators=(",", ":")
     ).encode("utf-8")

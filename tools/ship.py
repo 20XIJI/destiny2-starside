@@ -59,8 +59,7 @@ FORBIDDEN_UNTRACKED_RE = re.compile(
 )
 
 
-def stage_changes() -> tuple[int, str, str]:
-    """安全暂存：已追踪改动走 git add -u，未追踪文件须落在已知目录白名单内，拒绝误提交游离文件。"""
+def _git_status() -> tuple[int, list[str], list[str], str, str]:
     p = subprocess.run(
         ["git", "status", "--porcelain", "-uall", "-z"],
         cwd=ROOT,
@@ -68,11 +67,31 @@ def stage_changes() -> tuple[int, str, str]:
         text=True,
     )
     if p.returncode != 0:
-        return p.returncode, p.stdout, p.stderr
+        return p.returncode, [], [], p.stdout, p.stderr
+    tracked: list[str] = []
     untracked: list[str] = []
-    for entry in p.stdout.split("\0"):
+    entries = p.stdout.split("\0")
+    i = 0
+    while i < len(entries):
+        entry = entries[i]
+        i += 1
+        if not entry:
+            continue
         if entry.startswith("?? "):
             untracked.append(entry[3:])
+        else:
+            tracked.append(entry[3:])
+            if entry[0] in ("R", "C") or (len(entry) > 1 and entry[1] in ("R", "C")):
+                i += 1
+    return 0, tracked, untracked, "", ""
+
+
+def stage_changes(untracked: list[str] | None = None) -> tuple[int, str, str]:
+    """安全暂存：已追踪改动走 git add -u，未追踪文件须落在已知目录白名单内，拒绝误提交游离文件。"""
+    if untracked is None:
+        rc, _, untracked, out, err = _git_status()
+        if rc != 0:
+            return rc, out, err
     stray = [
         path
         for path in untracked
@@ -137,14 +156,17 @@ def main() -> int:
         print(out.rstrip(), flush=True)
 
     t0 = time.perf_counter()
-    if git_out("status", "--porcelain"):
+    st_rc, tracked, untracked, st_out, st_err = _git_status()
+    if st_rc != 0:
+        return fail("commit", time.perf_counter() - t0, "读取 git status 失败", st_out, st_err)
+    if tracked or untracked:
         if not msg:
             return fail(
                 "commit",
                 time.perf_counter() - t0,
                 '工作区有改动，需要提交信息：tools/ship.sh "…"',
             )
-        c1, o1, e1 = stage_changes()
+        c1, o1, e1 = stage_changes(untracked)
         if c1 != 0:
             return fail("commit", time.perf_counter() - t0, "安全暂存失败", o1, e1)
         c2, o2, e2, _ = run_cmd(["git", "commit", "-q", "-m", msg])

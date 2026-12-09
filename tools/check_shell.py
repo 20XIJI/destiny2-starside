@@ -210,8 +210,8 @@ def main() -> int:
         if rel == shell.HOME:
             home_src = src
 
+        at = "../" * rel.count("/")
         for frag in want:
-            at = "../" * rel.count("/")
             probe = frag.replace("../assets/", at + "assets/")
             if probe not in src:
                 bad.append("%s：与 shell.py 对不上 —— %s" % (rel, probe[:64]))
@@ -229,6 +229,15 @@ def main() -> int:
         if 'class="page-head"' in src and "assets/sky-page.js" not in src:
             bad.append(
                 "%s：带 .page-head 却没引 assets/sky-page.js（shell.head 的 sky 参数）"
+                % rel
+            )
+        if (
+            "assets/sky-page.js" in src
+            and ('<link rel="modulepreload" href="%sassets/sky-core.js">' % at)
+            not in src
+        ):
+            bad.append(
+                "%s：引了 assets/sky-page.js 却缺 sky-core.js 的 modulepreload"
                 % rel
             )
 

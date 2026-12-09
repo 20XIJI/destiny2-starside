@@ -25,7 +25,7 @@ import subprocess
 
 import markup
 import shell
-from resolve import EN, Facts, norm, text
+from resolve import EN, norm, shared, text
 
 ROOT = shell.ROOT
 TABLE = os.path.join(ROOT, 'tools', 'pinyin.json')
@@ -126,7 +126,7 @@ def item_catalog() -> tuple[list[str], list[str]]:
     global _CATALOG
     if _CATALOG is not None:
         return _CATALOG
-    facts = Facts()
+    facts = shared()[0]
     seen: set[str] = set()
     en_of: dict[str, str] = {}
 

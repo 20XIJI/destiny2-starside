@@ -15,6 +15,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -326,7 +327,7 @@ def dedentable(rel: str, text: str) -> bool:
     """行首空白是内容的文件不许去缩进。text 是剥完块注释的那一份。
 
     行首空白只在跨行的字面量里算内容，跨行只有两条路：JS 的模板字符串（反引号），
-    与行尾反斜杠续行的字符串（CSS 与 JS 都有）。前者按整个 .js 文件里有没有反引号判，
+    与行尾反斜杠续行的字符串。前者按整个 .js 文件里有没有反引号判，
     后者按去掉行尾空白后是不是以反斜杠结尾判：行尾是「反斜杠 + 空格」的，空格剥掉后
     反斜杠就转义了换行，同样不许。判得宽：// 注释与字符串里的反引号也算，这类文件
     只剥注释、照旧发。
@@ -334,6 +335,230 @@ def dedentable(rel: str, text: str) -> bool:
     if rel.endswith(".js") and "`" in text:
         return False
     return not any(line.rstrip(" \t").endswith("\\") for line in text.split("\n"))
+
+
+_CSS_WS = frozenset(" \t\r\n\f")
+_CSS_PROP_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
+_CSS_SPECIAL = frozenset(" \t\r\n\f/'\"{};,:()[]\\uU")
+
+
+def _is_css_word(ch: str) -> bool:
+    return ch.isalnum() or ch in ("-", "_") or ord(ch) >= 0x80
+
+
+def minify_css(text: str) -> str:
+    """零依赖确定性状态机 CSS 压缩器。
+
+    剥除注释与冗余 ASCII 空白，保留单/双引号字符串、url(...)、NBSP（\\u00a0）、
+    calc/min/max/clamp 内空白、选择器后代空格（如 `a :hover`）与自定义属性空值空白。
+    """
+    out: list[str] = []
+    n = len(text)
+    i = 0
+    pending_space = False
+    brace_depth = 0
+    paren_depth = 0
+    bracket_depth = 0
+    stmt_start = 0
+
+    def emit_space_if_needed() -> None:
+        nonlocal pending_space
+        if pending_space:
+            if out and out[-1] not in ("{", "}", ";"):
+                out.append(" ")
+            pending_space = False
+
+    def is_prop_colon() -> bool:
+        if brace_depth <= 0 or paren_depth > 0 or bracket_depth > 0 or pending_space:
+            return False
+        return bool(_CSS_PROP_RE.match("".join(out[stmt_start:])))
+
+    def skip_ws_and_comments(pos: int) -> int:
+        while pos < n:
+            if text[pos] in _CSS_WS:
+                pos += 1
+            elif text[pos] == "/" and pos + 1 < n and text[pos + 1] == "*":
+                end = text.find("*/", pos + 2)
+                if end < 0:
+                    return n
+                pos = end + 2
+            else:
+                break
+        return pos
+
+    def scan_quoted(pos: int) -> int:
+        quote = text[pos]
+        pos += 1
+        while pos < n:
+            sc = text[pos]
+            if sc == "\\":
+                step = 3 if pos + 2 < n and text[pos + 1] == "\r" and text[pos + 2] == "\n" else 2
+                pos = min(pos + step, n)
+                continue
+            if sc == quote:
+                return pos + 1
+            if sc == "\n":
+                return pos
+            pos += 1
+        return pos
+
+    while i < n:
+        ch = text[i]
+
+        if ch in _CSS_WS:
+            pending_space = True
+            i += 1
+            continue
+
+        if ch == "/" and i + 1 < n and text[i + 1] == "*":
+            while i + 1 < n and text[i] == "/" and text[i + 1] == "*":
+                end = text.find("*/", i + 2)
+                if end < 0:
+                    return "".join(out)
+                i = end + 2
+            if not pending_space and out and i < n:
+                prev, nxt = out[-1][-1], text[i]
+                if (_is_css_word(prev) and (_is_css_word(nxt) or nxt in ("(", "\\"))) or (
+                    prev.isdigit() and nxt == "." and i + 1 < n and text[i + 1].isdigit()
+                ):
+                    pending_space = True
+            continue
+
+        if ch in ("'", '"'):
+            emit_space_if_needed()
+            j = scan_quoted(i)
+            out.append(text[i:j])
+            i = j
+            continue
+
+        if (
+            ch in ("u", "U")
+            and i + 3 < n
+            and text[i : i + 4].lower() == "url("
+            and (not out or pending_space or not _is_css_word(out[-1][-1]))
+        ):
+            emit_space_if_needed()
+            j = i + 4
+            while j < n and text[j] in _CSS_WS:
+                j += 1
+            if j < n and text[j] in ("'", '"'):
+                j = scan_quoted(j)
+                while j < n and text[j] != ")":
+                    j += 1
+                if j < n:
+                    j += 1
+            else:
+                while j < n:
+                    sc = text[j]
+                    if sc == "\\":
+                        j = min(j + 2, n)
+                        continue
+                    if sc == ")":
+                        j += 1
+                        break
+                    j += 1
+            out.append(text[i:j])
+            i = j
+            continue
+
+        if ch == "{":
+            pending_space = False
+            out.append("{")
+            brace_depth += 1
+            stmt_start = len(out)
+            i += 1
+            continue
+
+        if ch == "}":
+            pending_space = False
+            if paren_depth == 0 and bracket_depth == 0:
+                while out and out[-1] == ";":
+                    out.pop()
+            out.append("}")
+            if brace_depth > 0:
+                brace_depth -= 1
+            stmt_start = len(out)
+            i += 1
+            continue
+
+        if ch == ";":
+            pending_space = False
+            out.append(";")
+            if paren_depth == 0 and bracket_depth == 0:
+                stmt_start = len(out)
+            i += 1
+            continue
+
+        if ch == ",":
+            pending_space = False
+            out.append(",")
+            nxt = skip_ws_and_comments(i + 1)
+            if nxt < n and text[nxt] == ")" and nxt > i + 1:
+                pending_space = True
+            i = nxt
+            continue
+
+        if ch == ":":
+            if is_prop_colon():
+                out.append(":")
+                nxt = skip_ws_and_comments(i + 1)
+                if nxt < n and text[nxt] in (";", "}") and nxt > i + 1:
+                    out.append(" ")
+                i = nxt
+                continue
+            emit_space_if_needed()
+            out.append(":")
+            i += 1
+            continue
+
+        if ch == "(":
+            emit_space_if_needed()
+            out.append("(")
+            paren_depth += 1
+            i += 1
+            continue
+
+        if ch == ")":
+            emit_space_if_needed()
+            out.append(")")
+            if paren_depth > 0:
+                paren_depth -= 1
+            i += 1
+            continue
+
+        if ch == "[":
+            emit_space_if_needed()
+            out.append("[")
+            bracket_depth += 1
+            i += 1
+            continue
+
+        if ch == "]":
+            emit_space_if_needed()
+            out.append("]")
+            if bracket_depth > 0:
+                bracket_depth -= 1
+            i += 1
+            continue
+
+        if ch == "\\":
+            emit_space_if_needed()
+            if i + 1 < n:
+                out.append(text[i : i + 2])
+                i += 2
+            else:
+                out.append(ch)
+                i += 1
+            continue
+
+        emit_space_if_needed()
+        j = i + 1
+        while j < n and text[j] not in _CSS_SPECIAL:
+            j += 1
+        out.append(text[i:j])
+        i = j
+
+    return "".join(out)
 
 
 def git(*args: str) -> str:
@@ -361,25 +586,91 @@ def tcb(*args: str, env: str, confirm: bool = False) -> None:
 
 
 def stage_one(rel: str, dst: pathlib.Path) -> bool:
-    """把一个文件放进暂存目录。CSS 与 JS 顺手剥掉块注释与缩进，别的原样复制。
+    """把一个文件放进暂存目录。CSS 走 minify_css，JS 走剥注释与去缩进回退路径，其余原样复制。
     返回该文件是否为被改写过、需要做语法校验的 .js。
     """
     if not rel.endswith((".css", ".js")):
         shutil.copy2(SITE / rel, dst)
         return False
     text = (SITE / rel).read_text(encoding="utf-8")
-    out = text
-    if "/*" in text:
-        out = uncomment(text)
-    if dedentable(rel, out):
-        out = dedent(out)
+    if rel.endswith(".css"):
+        out = minify_css(text)
     else:
-        print(f"  ! {rel} 有反引号或行尾反斜杠，只剥注释、不去缩进")
+        out = text
+        if "/*" in text:
+            out = uncomment(text)
+        if dedentable(rel, out):
+            out = dedent(out)
+        else:
+            print(f"  ! {rel} 有反引号或行尾反斜杠，只剥注释、不去缩进")
     if out == text:
         shutil.copy2(SITE / rel, dst)
         return False
     dst.write_text(out, encoding="utf-8")
     return rel.endswith(".js")
+
+
+def minify_js_batch(
+    js_files: Sequence[str],
+    stage: pathlib.Path,
+    bun: str,
+) -> list[tuple[str, pathlib.Path]]:
+    """使用 bun build --no-bundle --minify 一次批量压缩所有暂存 .js 文件。"""
+    site_root = SITE.resolve()
+    stage_root = stage.resolve()
+    entries = [str((site_root / rel).resolve()) for rel in js_files]
+    r = subprocess.run(
+        [
+            bun,
+            "build",
+            "--no-bundle",
+            "--minify",
+            "--target=browser",
+            "--outdir",
+            str(stage_root),
+            "--root",
+            str(site_root),
+            *entries,
+        ],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+    )
+    if r.returncode:
+        detail = (r.stderr or r.stdout or "").strip()
+        sys.exit(f"bun 压缩 JS 失败，未部署，refs/deploy 不变：\n{detail}")
+    staged: list[tuple[str, pathlib.Path]] = []
+    missing: list[str] = []
+    for rel in js_files:
+        dst = stage / rel
+        if not dst.is_file():
+            missing.append(rel)
+        else:
+            staged.append((rel, dst))
+    if missing:
+        sys.exit(f"bun 压缩后缺少输出文件，未部署，refs/deploy 不变：{', '.join(missing)}")
+    return staged
+
+
+def stage_files(
+    files: Sequence[str],
+    stage: pathlib.Path,
+) -> list[tuple[str, pathlib.Path]]:
+    """把待发文件放进暂存目录：.css 走状态机压缩，.js 有 bun 时批量压缩、否则回退 stage_one。"""
+    bun = shutil.which("bun")
+    js_files: list[str] = []
+    staged_js: list[tuple[str, pathlib.Path]] = []
+    for p in files:
+        if bun and p.endswith(".js"):
+            js_files.append(p)
+            continue
+        dst = stage / p
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if stage_one(p, dst):
+            staged_js.append((p, dst))
+    if bun and js_files:
+        return minify_js_batch(js_files, stage, bun)
+    return staged_js
 
 
 def check_staged_js(staged_js: list[tuple[str, pathlib.Path]]) -> None:
@@ -568,12 +859,7 @@ def main() -> None:
     if files:
         stage = pathlib.Path(tempfile.mkdtemp(prefix="starside-deploy-"))
         try:
-            staged_js: list[tuple[str, pathlib.Path]] = []
-            for p in files:
-                dst = stage / p
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                if stage_one(p, dst):
-                    staged_js.append((p, dst))
+            staged_js = stage_files(files, stage)
             check_staged_js(staged_js)
             if prune:
                 for rel in ROTATION_FILES:

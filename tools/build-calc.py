@@ -560,7 +560,19 @@ def render_html(
     wd_count: int,
 ) -> str:
     """生成 site/calc/index.html 薄壳。"""
-    head = shell.head(PAGE_TITLE, PAGE_DESC, sky=True, sheets=["style.css"])
+    pre_calc = shell.emit_sspre(
+        "starside-data-v1",
+        'new URL((dr?"dr.json.gz?v="+%s:"wd.json.gz?v="+%s),document.baseURI).href'
+        % (json.dumps(dr_ver), json.dumps(wd_ver)),
+        init_js='var dr=(new URLSearchParams(location.search)).get("m")==="dr";',
+    )
+    head = shell.head(
+        PAGE_TITLE,
+        PAGE_DESC,
+        sky=True,
+        sheets=["style.css"],
+        pre_head=pre_calc,
+    )
     scripts = "\n".join(
         [
             '<script src="../assets/boot.js" defer></script>',
@@ -646,7 +658,7 @@ def build(
     with open(wd_path, encoding="utf-8") as f:
         wd_raw: dict[str, Any] = json.load(f)
 
-    facts = resolve.Facts()
+    facts = resolve.shared()[0]
     s29_arts = set(load_s29_artifacts())
     s29_ver = load_s29_shard_ver()
     mod_variants = _load_mod_variants()

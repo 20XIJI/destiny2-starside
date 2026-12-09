@@ -6,10 +6,12 @@ var PACK_VER = self.SS_PACK_VER || '';
 var CACHE_PACKS = 'starside-packs-v1';
 var CACHE_IMMUTABLE = 'starside-ico-v1';
 var CACHE_META = 'starside-meta-v1';
+var CACHE_SHELL = 'starside-shell-v1';
 var KEEP_CACHES = {
   'starside-packs-v1': 1,
   'starside-ico-v1': 1,
   'starside-meta-v1': 1,
+  'starside-shell-v1': 1,
   'starside-wpn-v1': 1,
   'starside-builds-v1': 1,
   'starside-data-v1': 1
@@ -19,6 +21,12 @@ var SEMANTIC_SKIP = {
   'assets/icons/coin.webp': 1,
   'assets/icons/glimmer.webp': 1,
   'assets/icons/silver.webp': 1
+};
+var STRICT_HTML = {
+  'weapons/index.html': 1,
+  'builds/index.html': 1,
+  'builds/sets/index.html': 1,
+  'builds/view/index.html': 1
 };
 var HASHED_WEBP = /^(?:assets\/icons\/[A-Za-z0-9_-]{16,}\.webp|(?:[a-z0-9-]+\/)+icons\/[0-9a-f]{10}\.webp|assets\/[0-9a-f]{10}\.webp)$/;
 var FONT_WOFF2 = /^assets\/fonts\/[^/]+\.woff2$/;
@@ -36,6 +44,48 @@ function scopeUrl() {
 
 function scopePath() {
   return new URL('./', self.registration.scope).pathname;
+}
+
+function openCache(name) {
+  return caches.open(name).catch(function () { return null; });
+}
+
+function matchCache(cache, key) {
+  return cache ? cache.match(key).catch(function () { return null; }) : Promise.resolve(null);
+}
+
+function pruneCache(cacheOrName, dropFn) {
+  var p = typeof cacheOrName === 'string' ? openCache(cacheOrName) : Promise.resolve(cacheOrName);
+  return p.then(function (cache) {
+    if (!cache) { return; }
+    return cache.keys().then(function (keys) {
+      return Promise.all(keys.filter(function (k) {
+        return dropFn(k.url);
+      }).map(function (k) { return cache.delete(k); }));
+    });
+  }).catch(function () {});
+}
+
+function withBg(event, fn) {
+  var tasks = [];
+  function bg(p) {
+    tasks.push(Promise.resolve(p).catch(function () {}));
+  }
+  var out = Promise.resolve().then(function () { return fn(bg); });
+  if (event && typeof event.waitUntil === 'function') {
+    event.waitUntil(out.catch(function () {}).then(function () {
+      return Promise.all(tasks);
+    }));
+  }
+  return out;
+}
+
+function putIfBasic(cacheOrName, key, net) {
+  if (!net || !net.ok || net.type !== 'basic' || net.redirected) { return null; }
+  var copy = net.clone();
+  return typeof cacheOrName === 'string'
+    ? openCache(cacheOrName).then(function (c) { return c && c.put(key, copy); })
+    : cacheOrName.put(key, copy);
 }
 
 function decodeGz(buf) {
@@ -102,7 +152,12 @@ function expandManifest(raw) {
     }
     pagePacks[pk] = set;
   }
-  return { ver: raw.ver, packs: raw.packs || {}, dirs: dirs, files: files, pagePacks: pagePacks };
+  var shell = Object.create(null);
+  var rawShell = raw.s || {};
+  for (var sr in rawShell) {
+    shell[sr] = rawShell[sr];
+  }
+  return { ver: raw.ver, packs: raw.packs || {}, dirs: dirs, files: files, pagePacks: pagePacks, shell: shell };
 }
 
 function loadManifest() {
@@ -112,9 +167,9 @@ function loadManifest() {
   var url = scopeUrl() + 'assets/packs/index.json.gz?v=' + PACK_VER;
   var hit = false;
   var cacheRef = null;
-  manifestPromise = caches.open(CACHE_META).catch(function () { return null; }).then(function (cache) {
+  manifestPromise = openCache(CACHE_META).then(function (cache) {
     cacheRef = cache;
-    return (cache ? cache.match(url).catch(function () { return null; }) : Promise.resolve(null)).then(function (res) {
+    return matchCache(cache, url).then(function (res) {
       if (res) { hit = true; return res.arrayBuffer(); }
       return fetch(url).then(function (net) {
         if (!net.ok) { throw new Error('manifest ' + net.status); }
@@ -173,9 +228,9 @@ function loadPack(manifest, id) {
   var url = scopeUrl() + 'assets/packs/' + id + '.bin?v=' + ver;
   var hit = false;
   var cacheRef = null;
-  var p = caches.open(CACHE_PACKS).catch(function () { return null; }).then(function (cache) {
+  var p = openCache(CACHE_PACKS).then(function (cache) {
     cacheRef = cache;
-    return (cache ? cache.match(url).catch(function () { return null; }) : Promise.resolve(null)).then(function (res) {
+    return matchCache(cache, url).then(function (res) {
       if (res) { hit = true; return res.arrayBuffer(); }
       return fetch(url).then(function (net) {
         if (!net.ok) { throw new Error('pack ' + id + ' ' + net.status); }
@@ -185,13 +240,9 @@ function loadPack(manifest, id) {
       var parsed = parsePack(buf);
       rememberPack(id, parsed);
       if (cache && !hit) {
+        var needle = '/' + id + '.bin?v=';
         cache.put(url, new Response(buf)).then(function () {
-          return cache.keys();
-        }).then(function (keys) {
-          var needle = '/' + id + '.bin?v=';
-          return Promise.all(keys.filter(function (k) {
-            return k.url.indexOf(needle) !== -1 && k.url !== url;
-          }).map(function (k) { return cache.delete(k); }));
+          return pruneCache(cache, function (u) { return u.indexOf(needle) !== -1 && u !== url; });
         }).catch(function () {});
       }
       delete inflightPacks[id];
@@ -206,19 +257,94 @@ function loadPack(manifest, id) {
   return p;
 }
 
+function isBypassShell(rel) {
+  return rel === 'api' || rel.indexOf('api/') === 0 ||
+    rel === 'admin' || rel.indexOf('admin/') === 0 ||
+    rel === 'rotation' || rel.indexOf('rotation/') === 0;
+}
+
+function canonicalHtmlRel(rel) {
+  if (!rel) { return 'index.html'; }
+  if (rel.slice(-1) === '/') { return rel + 'index.html'; }
+  if (rel.slice(-5) !== '.html' && rel.lastIndexOf('.') <= rel.lastIndexOf('/')) {
+    return rel + '/index.html';
+  }
+  return rel;
+}
+
+function serveShellAsset(event, request, rel) {
+  return withBg(event, function (bg) {
+    return loadManifest().then(function (manifest) {
+      var ver = manifest && manifest.shell && manifest.shell[rel];
+      if (!ver) { return fetch(request); }
+      var prefix = scopeUrl() + rel + '?__ssv=';
+      var key = prefix + ver;
+      var fetchUrl = scopeUrl() + rel + '?v=' + ver;
+      return openCache(CACHE_SHELL).then(function (cache) {
+        if (!cache) { return fetch(fetchUrl, { cache: 'no-cache' }); }
+        return matchCache(cache, key).then(function (hit) {
+          if (hit) { return hit; }
+          return fetch(fetchUrl, { cache: 'no-cache' }).then(function (net) {
+            var put = putIfBasic(cache, key, net);
+            if (put) {
+              bg(put.then(function () {
+                return pruneCache(cache, function (u) { return u.indexOf(prefix) === 0 && u !== key; });
+              }));
+            }
+            return net;
+          });
+        });
+      });
+    });
+  });
+}
+
+function serveHtml(event, request, rel) {
+  if (!PACK_VER) { return fetch(request.url, { cache: 'no-cache' }); }
+  var canon = canonicalHtmlRel(rel);
+  var key = scopeUrl() + canon + '?__ssv=' + PACK_VER;
+  return withBg(event, function (bg) {
+    if (STRICT_HTML[canon]) {
+      return fetch(request.url, { cache: 'no-cache' }).then(function (net) {
+        var put = putIfBasic(CACHE_SHELL, key, net);
+        if (put) { bg(put); }
+        return net;
+      }, function (err) {
+        return openCache(CACHE_SHELL).then(function (c) { return matchCache(c, key); }).then(function (hit) {
+          if (hit) { return hit; }
+          throw err;
+        });
+      });
+    }
+    return openCache(CACHE_SHELL).then(function (cache) {
+      if (!cache) { return fetch(request.url, { cache: 'no-cache' }); }
+      return matchCache(cache, key).then(function (hit) {
+        var netP = fetch(request.url, { cache: 'no-cache' });
+        if (hit) {
+          bg(netP.then(function (net) { return putIfBasic(cache, key, net); }));
+          return hit;
+        }
+        return netP.then(function (net) {
+          var put = putIfBasic(cache, key, net);
+          if (put) { bg(put); }
+          return net;
+        });
+      });
+    });
+  });
+}
+
 function cacheFirst(cacheName, request) {
-  return caches.open(cacheName).then(function (cache) {
-    return cache.match(request).then(function (hit) {
+  return openCache(cacheName).then(function (cache) {
+    if (!cache) { return fetch(request); }
+    return matchCache(cache, request).then(function (hit) {
       if (hit) { return hit; }
       return fetch(request).then(function (net) {
-        if (net && net.ok && net.type === 'basic') {
-          cache.put(request, net.clone()).catch(function () {});
-        }
+        var put = putIfBasic(cache, request, net);
+        if (put) { put.catch(function () {}); }
         return net;
       });
     });
-  }).catch(function () {
-    return fetch(request);
   });
 }
 
@@ -261,8 +387,9 @@ function loadCachedPack(manifest, id) {
   var ver = manifest.packs[id];
   if (!ver) { return Promise.resolve(null); }
   var url = scopeUrl() + 'assets/packs/' + id + '.bin?v=' + ver;
-  return caches.open(CACHE_PACKS).then(function (cache) {
-    return cache.match(url).then(function (res) {
+  return openCache(CACHE_PACKS).then(function (cache) {
+    if (!cache) { return null; }
+    return matchCache(cache, url).then(function (res) {
       if (!res) { return null; }
       return res.arrayBuffer().then(function (buf) {
         var parsed = parsePack(buf);
@@ -273,7 +400,7 @@ function loadCachedPack(manifest, id) {
         return null;
       });
     });
-  }).catch(function () { return null; });
+  });
 }
 
 function packResponse(pack, request, rel) {
@@ -309,7 +436,10 @@ function serveIcon(request, rel) {
 
 self.addEventListener('install', function (event) {
   event.waitUntil(
-    loadManifest().then(function () { return self.skipWaiting(); })
+    loadManifest().then(function (m) {
+      if (!m) { throw new Error('manifest unavailable'); }
+      return self.skipWaiting();
+    })
   );
 });
 
@@ -322,24 +452,31 @@ self.addEventListener('activate', function (event) {
         }).map(function (n) { return caches.delete(n); }));
       }).then(function () {
         if (!manifest) { return; }
-        var base = scopeUrl() + 'assets/packs/';
+        var root = scopeUrl();
+        var base = root + 'assets/packs/';
         var validMeta = base + 'index.json.gz?v=' + manifest.ver;
         var validPacks = Object.create(null);
         for (var pid in manifest.packs) {
           validPacks[base + pid + '.bin?v=' + manifest.packs[pid]] = 1;
         }
+        var validShell = Object.create(null);
+        var shellMap = manifest.shell || {};
+        for (var srel in shellMap) {
+          validShell[root + srel + '?__ssv=' + shellMap[srel]] = 1;
+        }
+        var htmlSuffix = '?__ssv=' + manifest.ver;
         return Promise.all([
-          caches.open(CACHE_META).then(function (c) {
-            return c.keys().then(function (ks) {
-              return Promise.all(ks.filter(function (k) { return k.url !== validMeta; })
-                .map(function (k) { return c.delete(k); }));
-            });
-          }),
-          caches.open(CACHE_PACKS).then(function (c) {
-            return c.keys().then(function (ks) {
-              return Promise.all(ks.filter(function (k) { return !validPacks[k.url]; })
-                .map(function (k) { return c.delete(k); }));
-            });
+          pruneCache(CACHE_META, function (u) { return u !== validMeta; }),
+          pruneCache(CACHE_PACKS, function (u) { return !validPacks[u]; }),
+          pruneCache(CACHE_SHELL, function (u) {
+            if (validShell[u]) { return false; }
+            if (u.indexOf(root) === 0 && u.slice(-htmlSuffix.length) === htmlSuffix) {
+              var pathPart = u.slice(root.length, u.length - htmlSuffix.length);
+              if (pathPart.slice(-5) === '.html' || pathPart.lastIndexOf('.') <= pathPart.lastIndexOf('/')) {
+                return false;
+              }
+            }
+            return true;
           })
         ]);
       }).then(function () { return self.clients.claim(); });
@@ -356,7 +493,23 @@ self.addEventListener('fetch', function (event) {
   if (url.pathname.indexOf(base) !== 0) { return; }
   var rel;
   try { rel = decodeURIComponent(url.pathname.slice(base.length)); } catch { return; }
-  if (!rel || SEMANTIC_SKIP[rel]) { return; }
+  if (rel && SEMANTIC_SKIP[rel]) { return; }
+  if (rel === 'sw.js' || rel === 'assets/packs/sw-ver.js') { return; }
+
+  var bypassShell = isBypassShell(rel);
+  if (!bypassShell) {
+    var isJsOrCss = rel.slice(-3) === '.js' || rel.slice(-4) === '.css';
+    if (isJsOrCss) {
+      event.respondWith(serveShellAsset(event, req, rel));
+      return;
+    }
+    var isHtml = rel === '' || rel.slice(-5) === '.html' ||
+      (req.mode === 'navigate' && (rel.slice(-1) === '/' || rel.lastIndexOf('.') <= rel.lastIndexOf('/')));
+    if (isHtml) {
+      event.respondWith(serveHtml(event, req, rel));
+      return;
+    }
+  }
 
   if (FONT_WOFF2.test(rel)) {
     event.respondWith(cacheFirst(CACHE_IMMUTABLE, req));

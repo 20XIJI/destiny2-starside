@@ -1,5 +1,7 @@
 'use strict'
 const { execFileSync } = require('child_process')
+const os = require('node:os')
+const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads')
 const { assert, fs, path, zlib, root, site, test } = require('./harness.cjs')
 
 const dimImport = require(path.join(site, 'builds/new/form.js'))
@@ -55,6 +57,7 @@ function fieldOf(md, key) {
   return m ? m[1].trim() : ''
 }
 
+if (isMainThread) {
 test('builds-dim: dim.py::loadout -> dimToMd -> source.js round-trip', () => {
   const V = loadVocab()
   const { title, cls, branch, loadout } = realDimLoadoutFromPython()
@@ -176,15 +179,257 @@ test('builds-dim: malformed stat paste input is safely rejected via allowlist ma
   assert.equal(statCells['武器'].dataset.b, '200')
   assert.deepEqual(skip, ['六维：手雷"] 100+', '六维：__proto__ 200', '六维：手雷 abc'])
 })
+}
 
 
 function createMiniDom(html) {
-  function camel(s) { return s.replace(/-([a-z])/g, (_, c) => c.toUpperCase()) }
   function kebab(s) { return s.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) }
   function decodeEnt(s) {
+    if (!s || !s.includes('&')) return s
     return s.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
       .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
       .replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  }
+
+  const ATTR_INDEX = Object.assign(Object.create(null), {
+    id: new Map(),
+    'data-key': new Map(),
+    'data-mirror': new Map(),
+  })
+  const INDEXED_ATTRS = Object.keys(ATTR_INDEX)
+  function indexAdd(map, key, el) {
+    if (!key) return
+    let set = map.get(key)
+    if (!set) { set = new Set(); map.set(key, set) }
+    set.add(el)
+  }
+  function indexRemove(map, key, el) {
+    if (!key) return
+    const set = map.get(key)
+    if (!set) return
+    set.delete(el)
+    if (!set.size) map.delete(key)
+  }
+  function syncSubtree(el, connected) {
+    el._connected = connected
+    const op = connected ? indexAdd : indexRemove
+    for (let i = 0; i < INDEXED_ATTRS.length; i++) {
+      const k = INDEXED_ATTRS[i]
+      if (el.attrs[k]) op(ATTR_INDEX[k], el.attrs[k], el)
+    }
+    const ch = el.children
+    for (let i = 0; i < ch.length; i++) syncSubtree(ch[i], connected)
+  }
+  function setClassAttr(el, raw) {
+    el.attrs.class = raw
+    if (!raw) { el._classSet = null; return }
+    const s = new Set()
+    const parts = raw.trim().split(/\s+/)
+    for (let i = 0; i < parts.length; i++) if (parts[i]) s.add(parts[i])
+    el._classSet = s.size ? s : null
+  }
+  function isDescendantOf(node, ancestor) {
+    let cur = node.parentNode
+    while (cur) {
+      if (cur === ancestor) return true
+      cur = cur.parentNode
+    }
+    return false
+  }
+
+  const selCache = new Map()
+  function compileSimple(part) {
+    let s = part.trim()
+    let nots = null
+    while (s.includes(':not(')) {
+      const idx = s.indexOf(':not(')
+      let depth = 0
+      let end = -1
+      for (let i = idx + 4; i < s.length; i++) {
+        if (s[i] === '(') depth++
+        else if (s[i] === ')') { depth--; if (depth === 0) { end = i; break } }
+      }
+      if (end < 0) return { impossible: true }
+      const inner = compileSimple(s.slice(idx + 5, end))
+      if (!nots) nots = []
+      nots.push(inner)
+      s = s.slice(0, idx) + s.slice(end + 1)
+    }
+    const tokens = s.match(/#[-\w]+|\.[-\w]+|\[[^\]]+\]|^[a-zA-Z][\w-]*/g) || []
+    if (!tokens.length && s.trim()) return { impossible: true }
+    let tag = null
+    let ids = null
+    let classes = null
+    let attrs = null
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i]
+      const ch = tok[0]
+      if (ch === '#') {
+        if (!ids) ids = []
+        ids.push(tok.slice(1))
+      } else if (ch === '.') {
+        if (!classes) classes = []
+        classes.push(tok.slice(1))
+      } else if (ch === '[') {
+        const m = /^\[([\w-]+)(?:([$^]?=)"([^"]*)")?\]$/.exec(tok)
+        if (!m) return { impossible: true }
+        if (!attrs) attrs = []
+        attrs.push({ attr: m[1], op: m[2] || '', val: m[3] || '' })
+      } else {
+        tag = tok.toUpperCase()
+      }
+    }
+    return { impossible: false, tag, ids, classes, attrs, nots }
+  }
+
+  function splitTopLevel(str, sep) {
+    const out = []
+    let depthP = 0
+    let depthB = 0
+    let start = 0
+    for (let i = 0; i < str.length; i++) {
+      const c = str[i]
+      if (c === '(') depthP++
+      else if (c === ')') depthP--
+      else if (c === '[') depthB++
+      else if (c === ']') depthB--
+      else if (c === sep && depthP === 0 && depthB === 0) {
+        out.push(str.slice(start, i))
+        start = i + 1
+      }
+    }
+    out.push(str.slice(start))
+    return out
+  }
+
+  function compileCompound(sel) {
+    const trimmed = sel.trim()
+    const tokens = []
+    let depthP = 0
+    let depthB = 0
+    let cur = ''
+    for (let i = 0; i < trimmed.length; i++) {
+      const c = trimmed[i]
+      if (c === '(') { depthP++; cur += c }
+      else if (c === ')') { depthP--; cur += c }
+      else if (c === '[') { depthB++; cur += c }
+      else if (c === ']') { depthB--; cur += c }
+      else if (depthP === 0 && depthB === 0 && (c === '>' || c === ' ' || c === '\t' || c === '\n' || c === '\r')) {
+        if (cur) { tokens.push(cur); cur = '' }
+        if (c === '>') tokens.push('>')
+      } else {
+        cur += c
+      }
+    }
+    if (cur) tokens.push(cur)
+    const steps = []
+    for (let i = tokens.length - 1; i >= 0; i--) {
+      if (tokens[i] === '>') continue
+      const direct = i > 0 && tokens[i - 1] === '>'
+      steps.push({ simple: compileSimple(tokens[i]), direct })
+    }
+    const leftMost = steps[steps.length - 1]
+    const anchorId = leftMost && leftMost.simple.ids && leftMost.simple.ids.length === 1
+      ? leftMost.simple.ids[0] : null
+    let anchorAttr = null
+    if (!anchorId && steps.length === 1 && steps[0].simple.attrs) {
+      for (const a of steps[0].simple.attrs) {
+        if (a.op === '=' && (a.attr === 'data-key' || a.attr === 'data-mirror')) {
+          anchorAttr = a
+          break
+        }
+      }
+    }
+    return { steps, anchorId, anchorAttr }
+  }
+
+  function compileSelector(sel) {
+    let compiled = selCache.get(sel)
+    if (compiled) return compiled
+    const branches = splitTopLevel(sel, ',').map(compileCompound)
+    const singleBranch = branches.length === 1 ? branches[0] : null
+    compiled = { branches, singleBranch }
+    selCache.set(sel, compiled)
+    return compiled
+  }
+
+  function matchCompiledSimple(el, rule) {
+    if (rule.impossible) return false
+    if (rule.tag !== null && el.tagName !== rule.tag) return false
+    if (rule.ids !== null) {
+      const eid = el.attrs.id || ''
+      for (let i = 0; i < rule.ids.length; i++) if (eid !== rule.ids[i]) return false
+    }
+    if (rule.classes !== null) {
+      const cs = el._classSet
+      if (cs === null) return false
+      for (let i = 0; i < rule.classes.length; i++) if (!cs.has(rule.classes[i])) return false
+    }
+    if (rule.attrs !== null) {
+      const a = el.attrs
+      for (let i = 0; i < rule.attrs.length; i++) {
+        const { attr, op, val } = rule.attrs[i]
+        if (!Object.prototype.hasOwnProperty.call(a, attr)) return false
+        if (op) {
+          const actual = a[attr]
+          if (op === '=' && actual !== val) return false
+          if (op === '$=' && !actual.endsWith(val)) return false
+          if (op === '^=' && !actual.startsWith(val)) return false
+        }
+      }
+    }
+    if (rule.nots !== null) {
+      for (let i = 0; i < rule.nots.length; i++) {
+        if (matchCompiledSimple(el, rule.nots[i])) return false
+      }
+    }
+    return true
+  }
+
+  function matchCompiledCompound(el, branch) {
+    const steps = branch.steps
+    if (!steps.length || !matchCompiledSimple(el, steps[0].simple)) return false
+    let cur = el.parentNode
+    for (let i = 1; i < steps.length; i++) {
+      if (steps[i - 1].direct) {
+        if (!cur || !cur.tagName || !matchCompiledSimple(cur, steps[i].simple)) return false
+        cur = cur.parentNode
+      } else {
+        while (cur && cur.tagName && !matchCompiledSimple(cur, steps[i].simple)) cur = cur.parentNode
+        if (!cur || !cur.tagName) return false
+        cur = cur.parentNode
+      }
+    }
+    return true
+  }
+
+  function matchCompiled(el, compiled) {
+    const branches = compiled.branches
+    for (let i = 0; i < branches.length; i++) {
+      if (matchCompiledCompound(el, branches[i])) return true
+    }
+    return false
+  }
+
+  function resolveAnchor(compiled, root) {
+    const sb = compiled.singleBranch
+    if (!root._connected || !sb || (!sb.anchorId && !sb.anchorAttr)) return { walk: root }
+    const set = sb.anchorId
+      ? ATTR_INDEX.id.get(sb.anchorId)
+      : ATTR_INDEX[sb.anchorAttr.attr].get(sb.anchorAttr.val)
+    if (!set || !set.size) return { hit: null }
+    if (set.size === 1) {
+      const anchor = set.values().next().value
+      if (sb.steps.length === 1) {
+        return {
+          hit: isDescendantOf(anchor, root) && matchCompiledSimple(anchor, sb.steps[0].simple)
+            ? anchor : null,
+        }
+      }
+      if (anchor === root || isDescendantOf(anchor, root)) return { walk: anchor }
+      if (!isDescendantOf(root, anchor)) return { hit: null }
+    }
+    return { walk: root }
   }
 
   class MiniEl {
@@ -193,6 +438,8 @@ function createMiniDom(html) {
       this.attrs = Object.create(null)
       this.children = []
       this.parentNode = null
+      this._connected = false
+      this._classSet = null
       this._text = ''
       this.value = ''
       this.disabled = false
@@ -200,49 +447,82 @@ function createMiniDom(html) {
       this.scrollHeight = 0
       this.scrollTop = 0
       this.scrollLeft = 0
-      this._listeners = Object.create(null)
-      this._styleVars = Object.create(null)
-      this.style = new Proxy(this._styleVars, {
-        get: (t, k) => {
-          if (k === 'setProperty') return (p, v) => { t[p] = String(v) }
-          if (k === 'getPropertyValue') return (p) => t[p] || ''
-          return t[k] || ''
-        },
-        set: (t, k, v) => { t[k] = v; return true },
-      })
-      this.dataset = new Proxy(this, {
-        get: (el, k) => {
-          const ak = 'data-' + kebab(String(k))
-          return Object.prototype.hasOwnProperty.call(el.attrs, ak) ? el.attrs[ak] : undefined
-        },
-        set: (el, k, v) => { el.attrs['data-' + kebab(String(k))] = String(v); return true },
-        has: (el, k) => Object.prototype.hasOwnProperty.call(el.attrs, 'data-' + kebab(String(k))),
-        deleteProperty: (el, k) => { delete el.attrs['data-' + kebab(String(k))]; return true },
-      })
-      const self = this
-      this.classList = {
-        _list() { return String(self.attrs.class || '').trim().split(/\s+/).filter(Boolean) },
-        _save(arr) { self.attrs.class = arr.join(' ') },
-        contains(c) { return this._list().includes(c) },
-        add(...cs) {
-          const l = this._list()
-          for (const c of cs) if (c && !l.includes(c)) l.push(c)
-          this._save(l)
-        },
-        remove(...cs) { this._save(this._list().filter((x) => !cs.includes(x))) },
-        toggle(c, force) {
-          const has = this.contains(c)
-          const want = force === undefined ? !has : Boolean(force)
-          if (want) this.add(c)
-          else this.remove(c)
-          return want
-        },
+      this._listeners = null
+      this._styleVars = null
+      this._style = null
+      this._dataset = null
+      this._classList = null
+    }
+    get style() {
+      if (!this._style) {
+        this._styleVars = Object.create(null)
+        this._style = new Proxy(this._styleVars, {
+          get: (t, k) => {
+            if (k === 'setProperty') return (p, v) => { t[p] = String(v) }
+            if (k === 'getPropertyValue') return (p) => t[p] || ''
+            return t[k] || ''
+          },
+          set: (t, k, v) => { t[k] = v; return true },
+        })
       }
+      return this._style
+    }
+    get dataset() {
+      if (!this._dataset) {
+        this._dataset = new Proxy(this, {
+          get: (el, k) => {
+            const ak = 'data-' + kebab(String(k))
+            return Object.prototype.hasOwnProperty.call(el.attrs, ak) ? el.attrs[ak] : undefined
+          },
+          set: (el, k, v) => {
+            const ak = 'data-' + kebab(String(k))
+            el.setAttribute(ak, String(v))
+            return true
+          },
+          has: (el, k) => Object.prototype.hasOwnProperty.call(el.attrs, 'data-' + kebab(String(k))),
+          deleteProperty: (el, k) => { el.removeAttribute('data-' + kebab(String(k))); return true },
+        })
+      }
+      return this._dataset
+    }
+    get classList() {
+      if (!this._classList) {
+        const self = this
+        this._classList = {
+          contains(c) { return self._classSet !== null && self._classSet.has(c) },
+          add(...cs) {
+            let changed = false
+            for (const c of cs) {
+              if (!c) continue
+              if (!self._classSet) self._classSet = new Set()
+              if (!self._classSet.has(c)) { self._classSet.add(c); changed = true }
+            }
+            if (changed) self.attrs.class = Array.from(self._classSet).join(' ')
+          },
+          remove(...cs) {
+            if (!self._classSet) return
+            let changed = false
+            for (const c of cs) if (self._classSet.delete(c)) changed = true
+            if (changed) {
+              if (self._classSet.size) self.attrs.class = Array.from(self._classSet).join(' ')
+              else { self._classSet = null; self.attrs.class = '' }
+            }
+          },
+          toggle(c, force) {
+            const has = this.contains(c)
+            const want = force === undefined ? !has : Boolean(force)
+            if (want) this.add(c)
+            else this.remove(c)
+            return want
+          },
+        }
+      }
+      return this._classList
     }
     get id() { return this.attrs.id || '' }
-    set id(v) { this.attrs.id = String(v) }
+    set id(v) { this.setAttribute('id', v) }
     get className() { return this.attrs.class || '' }
-    set className(v) { this.attrs.class = String(v) }
+    set className(v) { setClassAttr(this, String(v)) }
     get type() { return this.attrs.type || (this.tagName === 'INPUT' ? 'text' : '') }
     set type(v) { this.attrs.type = String(v) }
     get hidden() { return Object.prototype.hasOwnProperty.call(this.attrs, 'hidden') }
@@ -256,23 +536,44 @@ function createMiniDom(html) {
       return this._text
     }
     set textContent(v) {
+      if (this._connected && this.children.length) {
+        for (let i = 0; i < this.children.length; i++) syncSubtree(this.children[i], false)
+      }
       this.children = []
       this._text = String(v ?? '')
     }
     get innerHTML() { return this.textContent }
     set innerHTML(markup) {
-      this.children = []
-      this._text = ''
+      this.textContent = ''
       parseInto(this, String(markup || ''))
     }
     getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null }
-    setAttribute(k, v) { this.attrs[k] = String(v) }
-    removeAttribute(k) { delete this.attrs[k] }
+    setAttribute(k, v) {
+      const s = String(v)
+      if (k === 'class') { setClassAttr(this, s); return }
+      const map = ATTR_INDEX[k]
+      if (this._connected && map) {
+        const prev = this.attrs[k] || ''
+        if (prev !== s) { indexRemove(map, prev, this); indexAdd(map, s, this) }
+      }
+      this.attrs[k] = s
+    }
+    removeAttribute(k) {
+      if (k === 'class') {
+        this._classSet = null
+        delete this.attrs.class
+        return
+      }
+      const map = ATTR_INDEX[k]
+      if (this._connected && map && this.attrs[k]) indexRemove(map, this.attrs[k], this)
+      delete this.attrs[k]
+    }
     hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) }
     appendChild(child) {
       if (child.parentNode) child.remove()
       child.parentNode = this
       this.children.push(child)
+      if (this._connected) syncSubtree(child, true)
       return child
     }
     insertBefore(child, ref) {
@@ -282,6 +583,7 @@ function createMiniDom(html) {
       child.parentNode = this
       if (idx < 0) this.children.push(child)
       else this.children.splice(idx, 0, child)
+      if (this._connected) syncSubtree(child, true)
       return child
     }
     remove() {
@@ -289,105 +591,69 @@ function createMiniDom(html) {
       const idx = this.parentNode.children.indexOf(this)
       if (idx >= 0) this.parentNode.children.splice(idx, 1)
       this.parentNode = null
+      if (this._connected) syncSubtree(this, false)
     }
     addEventListener(type, fn) {
-      (this._listeners[type] = this._listeners[type] || []).push(fn)
+      if (!this._listeners) this._listeners = Object.create(null)
+      ;(this._listeners[type] = this._listeners[type] || []).push(fn)
     }
     dispatchEvent(ev) {
       let cur = this
       while (cur) {
-        for (const fn of cur._listeners[ev.type] || []) fn(ev)
+        const list = cur._listeners && cur._listeners[ev.type]
+        if (list) for (let i = 0; i < list.length; i++) list[i](ev)
         cur = cur.parentNode
       }
     }
-    matches(sel) { return matchSelector(this, sel) }
+    matches(sel) { return matchCompiled(this, compileSelector(sel)) }
     closest(sel) {
+      const compiled = compileSelector(sel)
       let cur = this
       while (cur) {
-        if (cur.tagName && matchSelector(cur, sel)) return cur
+        if (cur.tagName && matchCompiled(cur, compiled)) return cur
         cur = cur.parentNode
       }
       return null
     }
     querySelectorAll(sel) {
+      const compiled = compileSelector(sel)
+      const res = resolveAnchor(compiled, this)
+      if (!res.walk) return res.hit ? [res.hit] : []
       const out = []
       const walk = (n) => {
-        for (const c of n.children) {
-          if (matchSelector(c, sel)) out.push(c)
-          walk(c)
+        const ch = n.children
+        for (let i = 0; i < ch.length; i++) {
+          const c = ch[i]
+          if (matchCompiled(c, compiled)) out.push(c)
+          if (c.children.length) walk(c)
         }
       }
-      walk(this)
+      walk(res.walk)
       return out
     }
-    querySelector(sel) { return this.querySelectorAll(sel)[0] || null }
-  }
-
-  function matchSimple(el, part) {
-    let s = part.trim()
-    while (s.includes(':not(')) {
-      const idx = s.indexOf(':not(')
-      let depth = 0
-      let end = -1
-      for (let i = idx + 4; i < s.length; i++) {
-        if (s[i] === '(') depth++
-        else if (s[i] === ')') { depth--; if (depth === 0) { end = i; break } }
+    querySelector(sel) {
+      const compiled = compileSelector(sel)
+      const res = resolveAnchor(compiled, this)
+      if (!res.walk) return res.hit
+      const walk = (n) => {
+        const ch = n.children
+        for (let i = 0; i < ch.length; i++) {
+          const c = ch[i]
+          if (matchCompiled(c, compiled)) return c
+          if (c.children.length) {
+            const hit = walk(c)
+            if (hit) return hit
+          }
+        }
+        return null
       }
-      const inner = s.slice(idx + 5, end)
-      if (matchSimple(el, inner)) return false
-      s = s.slice(0, idx) + s.slice(end + 1)
+      return walk(res.walk)
     }
-    const tokens = s.match(/#[-\w]+|\.[-\w]+|\[[^\]]+\]|^[a-zA-Z][\w-]*/g) || []
-    if (!tokens.length && s.trim()) return false
-    for (const tok of tokens) {
-      if (tok[0] === '#') {
-        if (el.id !== tok.slice(1)) return false
-      } else if (tok[0] === '.') {
-        if (!el.classList.contains(tok.slice(1))) return false
-      } else if (tok[0] === '[') {
-        const m = /^\[([\w-]+)(?:([$^]?=)"([^"]*)")?\]$/.exec(tok)
-        if (!m) return false
-        const [, attr, op, val] = m
-        if (!el.hasAttribute(attr)) return false
-        const actual = el.getAttribute(attr)
-        if (op === '=' && actual !== val) return false
-        if (op === '$=' && !actual.endsWith(val)) return false
-        if (op === '^=' && !actual.startsWith(val)) return false
-      } else {
-        if (el.tagName !== tok.toUpperCase()) return false
-      }
-    }
-    return true
-  }
-
-  function matchCompound(el, sel) {
-    const tokens = sel.trim().split(/\s*(>)\s*|\s+/).filter(Boolean)
-    let i = tokens.length - 1
-    if (!matchSimple(el, tokens[i])) return false
-    i--
-    let cur = el.parentNode
-    while (i >= 0) {
-      if (tokens[i] === '>') {
-        i--
-        if (!cur || !cur.tagName || !matchSimple(cur, tokens[i])) return false
-        cur = cur.parentNode
-        i--
-      } else {
-        while (cur && cur.tagName && !matchSimple(cur, tokens[i])) cur = cur.parentNode
-        if (!cur || !cur.tagName) return false
-        cur = cur.parentNode
-        i--
-      }
-    }
-    return true
-  }
-
-  function matchSelector(el, sel) {
-    return sel.split(',').some((part) => matchCompound(el, part))
   }
 
   const VOID = new Set(['meta', 'link', 'input', 'img', 'br', 'hr', 'path', 'use'])
   function parseInto(rootEl, markup) {
+    if (!markup) return
     const stack = [rootEl]
     const re = /<!--[\s\S]*?-->|<\/([a-zA-Z][\w-]*)\s*>|<([a-zA-Z][\w-]*)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>|([^<]+)/g
     let m
@@ -403,12 +669,15 @@ function createMiniDom(html) {
         const tag = m[2].toLowerCase()
         if (tag === 'script' || tag === 'style') continue
         const el = new MiniEl(tag)
-        const attrRe = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
-        let am
-        while ((am = attrRe.exec(m[3] || ''))) {
-          const val = decodeEnt(am[2] ?? am[3] ?? am[4] ?? '')
-          el.attrs[am[1]] = val
-          if (am[1] === 'value') el.value = val
+        if (m[3]) {
+          const attrRe = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g
+          let am
+          while ((am = attrRe.exec(m[3]))) {
+            const val = decodeEnt(am[2] ?? am[3] ?? am[4] ?? '')
+            if (am[1] === 'class') setClassAttr(el, val)
+            else el.attrs[am[1]] = val
+            if (am[1] === 'value') el.value = val
+          }
         }
         top.appendChild(el)
         if (!m[4] && !VOID.has(tag)) stack.push(el)
@@ -420,6 +689,7 @@ function createMiniDom(html) {
   }
 
   const docRoot = new MiniEl('document')
+  docRoot._connected = true
   const cleaned = html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/<svg[\s\S]*?<\/svg>/gi, '')
   parseInto(docRoot, cleaned)
   const doc = {
@@ -427,12 +697,17 @@ function createMiniDom(html) {
     head: docRoot.querySelector('head') || docRoot,
     currentScript: { dataset: {} },
     createElement: (tag) => new MiniEl(tag),
-    getElementById: (id) => docRoot.querySelector('#' + id),
+    getElementById: (id) => {
+      const set = ATTR_INDEX.id.get(String(id))
+      if (!set || !set.size) return null
+      if (set.size === 1) return set.values().next().value
+      return docRoot.querySelector('#' + id)
+    },
     querySelector: (sel) => docRoot.querySelector(sel),
     querySelectorAll: (sel) => docRoot.querySelectorAll(sel),
     addEventListener: () => {},
   }
-  return { doc, camel }
+  return { doc }
 }
 
 async function bootRealForm(isSet, V) {
@@ -465,6 +740,36 @@ async function bootRealForm(isSet, V) {
   return { form: win.starsideForm, doc }
 }
 
+async function runBuildBatch(builds, V, forms) {
+  const solo = forms ? forms.solo : await bootRealForm(false, V)
+  let setForm = forms ? forms.setForm : null
+  const gunOrKeySkips = []
+  const dateDrifts = []
+  for (const [rel, md] of builds) {
+    const isSet = source.isSet(md)
+    if (isSet && !setForm) setForm = await bootRealForm(true, V)
+    const { form } = isSet ? setForm : solo
+    const skip = form.load(md)
+    const bad = skip.filter((s) => /传说武器|Perk|异域武器|异域词条|推荐人/.test(s))
+    if (bad.length) gunOrKeySkips.push(`${rel}: ${bad.join('; ')}`)
+
+    const origDate = fieldOf(md, '更新')
+    const outMd = form.read()
+    const gotDate = fieldOf(outMd, '更新')
+    if (origDate && gotDate !== origDate) {
+      dateDrifts.push(`${rel}: ${origDate} -> ${gotDate}`)
+    }
+  }
+  return { gunOrKeySkips, dateDrifts }
+}
+
+if (!isMainThread && workerData && workerData.buildsDimWorker) {
+  runBuildBatch(workerData.builds, loadVocab(), null)
+    .then((res) => parentPort.postMessage(res))
+    .catch((err) => { throw err })
+}
+
+if (isMainThread) {
 test('I4: form.js loads all real s29 builds with 0 dropped guns/#key misses and preserves 更新 date', async () => {
   const V = loadVocab()
   const catalog = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, 'site/builds/catalog.json.gz'))).toString('utf8'))
@@ -482,23 +787,42 @@ sys.stdout.write(json.dumps(out, ensure_ascii=False))
   assert.ok(allBuilds.length >= 250, `expected >=250 real s29 builds, got ${allBuilds.length}`)
   assert.equal(allBuilds.length, wantS29, `s29 source count (${allBuilds.length}) != catalog.json.gz (${wantS29})`)
 
-  const solo = await bootRealForm(false, V)
-  const setForm = await bootRealForm(true, V)
+  const envWorkers = Number(process.env.STARSIDE_DIM_WORKERS || 0)
+  const capWorkers = envWorkers >= 1 ? Math.min(6, Math.floor(envWorkers)) : 4
+  const workers = Math.max(1, Math.min(capWorkers, os.cpus().length, Math.ceil(allBuilds.length / 50)))
   const gunOrKeySkips = []
   const dateDrifts = []
-
-  for (const [rel, md] of allBuilds) {
-    const isSet = source.isSet(md)
-    const { form } = isSet ? setForm : solo
-    const skip = form.load(md)
-    const bad = skip.filter((s) => /传说武器|Perk|异域武器|异域词条|推荐人/.test(s))
-    if (bad.length) gunOrKeySkips.push(`${rel}: ${bad.join('; ')}`)
-
-    const origDate = fieldOf(md, '更新')
-    const outMd = form.read()
-    const gotDate = fieldOf(outMd, '更新')
-    if (origDate && gotDate !== origDate) {
-      dateDrifts.push(`${rel}: ${origDate} -> ${gotDate}`)
+  let solo
+  if (workers === 1) {
+    solo = await bootRealForm(false, V)
+    const res = await runBuildBatch(allBuilds, V, { solo })
+    gunOrKeySkips.push(...res.gunOrKeySkips)
+    dateDrifts.push(...res.dateDrifts)
+  } else {
+    const chunks = Array.from({ length: workers }, () => [])
+    const loads = Array.from({ length: workers }, () => 0)
+    const bySize = allBuilds.slice().sort((a, b) => b[1].length - a[1].length)
+    for (const item of bySize) {
+      let best = 0
+      for (let k = 1; k < workers; k++) if (loads[k] < loads[best]) best = k
+      chunks[best].push(item)
+      loads[best] += item[1].length
+    }
+    const settled = await Promise.all([
+      bootRealForm(false, V),
+      ...chunks.map((chunk) => new Promise((resolve, reject) => {
+        const w = new Worker(__filename, { workerData: { buildsDimWorker: true, builds: chunk } })
+        w.once('message', resolve)
+        w.once('error', reject)
+        w.once('exit', (code) => {
+          if (code !== 0) reject(new Error(`builds-dim worker exited with code ${code}`))
+        })
+      })),
+    ])
+    solo = settled[0]
+    for (let i = 1; i < settled.length; i++) {
+      gunOrKeySkips.push(...settled[i].gunOrKeySkips)
+      dateDrifts.push(...settled[i].dateDrifts)
     }
   }
   assert.deepEqual(gunOrKeySkips, [], `3 枪或 #key 失配静默丢失：\n${gunOrKeySkips.slice(0, 10).join('\n')}`)
@@ -571,3 +895,4 @@ test('shared.js mountForm exposes skip warnings and lint checks T.mech when enab
   assert.deepEqual(Array.from(S.mountForm.lastSkip), ['传说武器：旧枪'])
   assert.deepEqual(Array.from(cbSkip), ['传说武器：旧枪'])
 })
+}

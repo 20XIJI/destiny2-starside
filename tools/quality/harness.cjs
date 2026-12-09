@@ -25,7 +25,17 @@ function harness(seed = {}, hooks = {}) {
   const store = Object.fromEntries(['counters', 'likes', 'subs', 'docs', 'recs', 'edits', 'editors']
     .map((name) => [name, new Map((seed[name] || []).map((r) => [r._id, copy(r)]))]))
   const calls = []
+  const delays = []
   let serial = 0
+  let boxSetTimeout = setTimeout
+  let boxClearTimeout = clearTimeout
+  if (hooks.fastTimers) {
+    boxSetTimeout = (fn, ms, ...args) => {
+      delays.push(ms)
+      return setImmediate(() => fn(...args))
+    }
+    boxClearTimeout = (id) => clearImmediate(id)
+  }
   function matches(row, query) {
     return Object.entries(query).every(([key, value]) => {
       if (value && typeof value === 'object') {
@@ -200,7 +210,7 @@ function harness(seed = {}, hooks = {}) {
     }
   }
   const sandbox = {
-    exports: {}, Buffer, console,
+    exports: {}, Buffer, console, setTimeout: boxSetTimeout, clearTimeout: boxClearTimeout,
     process: { env: { ADMIN_TOKEN: 'isolated-quality-token', BUNGIE_API_KEY: 'test-bungie-key', ...hooks.env } },
     fetch(...args) {
       if (hooks.fetch) return hooks.fetch(...args)
@@ -217,7 +227,7 @@ function harness(seed = {}, hooks = {}) {
         const modPath = path.join(root, 'functions/api', name.slice(2))
         const modCode = fs.readFileSync(modPath, 'utf8')
         const modBox = {
-          module: { exports: {} }, exports: {}, Buffer, setTimeout, clearTimeout,
+          module: { exports: {} }, exports: {}, Buffer, setTimeout: boxSetTimeout, clearTimeout: boxClearTimeout,
           require: (n) => sandbox.require(n),
           fetch: (...a) => sandbox.fetch(...a), process: sandbox.process, console, __dirname: path.join(root, 'functions/api')
         }
@@ -240,7 +250,7 @@ function harness(seed = {}, hooks = {}) {
   }
   vm.runInNewContext(source + '\nexports.quality = { fingerprint, wc, LEVEL, canon };', sandbox, { filename: 'functions/api/index.js' })
   return {
-    store, calls, published,
+    store, calls, published, delays,
     fingerprint: sandbox.exports.quality.fingerprint,
     canon: sandbox.exports.quality.canon,
     signIn: (token, lv, uid = 'u' + lv) => {

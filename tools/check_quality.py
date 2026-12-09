@@ -10,6 +10,7 @@ python3 tools/check_quality.py
 
 import base64
 import collections
+from concurrent.futures import ThreadPoolExecutor
 import copy
 from email.message import Message
 import gzip
@@ -19,10 +20,12 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import time
 from contextlib import ExitStack, redirect_stderr, redirect_stdout
 from types import SimpleNamespace
 import unittest
@@ -2266,6 +2269,18 @@ class WeaponPage(unittest.TestCase):
                 for v in values:
                     cases[(gh, sh, v)] = None
         self.assertGreater(len(cases), 20000, "覆盖的格子少得不对，抽样逻辑坏了")
+        curve_cache: dict[tuple[str, str], tuple[int, list[int]]] = {}
+        for gh, grp in F.groups.items():
+            for row in grp.get("scaledStats") or ():
+                sh = str(row["statHash"])
+                curve_cache[(gh, sh)] = (
+                    row["maximumValue"],
+                    [
+                        n
+                        for p in row["displayInterpolation"]
+                        for n in (p["value"], p["weight"])
+                    ],
+                )
         rows_ = []
         for gh, sh, v in cases:
             want = facts.shown(
@@ -2273,15 +2288,8 @@ class WeaponPage(unittest.TestCase):
                 F.groups[gh],
                 sh,
             )
-            row = next(
-                x for x in F.groups[gh]["scaledStats"] if str(x["statHash"]) == sh
-            )
-            curve = [
-                n
-                for p in row["displayInterpolation"]
-                for n in (p["value"], p["weight"])
-            ]
-            rows_.append([v, row["maximumValue"], curve, want])
+            max_val, curve = curve_cache[(gh, sh)]
+            rows_.append([v, max_val, curve, want])
         text = (TOOLS.parent / "site" / "weapons" / "app.js").read_text(
             encoding="utf-8"
         )
@@ -2475,6 +2483,7 @@ class Deployment(Isolated):
         self.sync_code = 0
         self.fail_tcb = ""
         self.node_error = ""
+        self.bun_handler = None
         self.calls = []
         self.uploaded = None
         self.staged = {}
@@ -2508,10 +2517,12 @@ class Deployment(Isolated):
             return SimpleNamespace(stdout=self.base, returncode=0 if self.base else 1)
         if args == [sys.executable, "tools/sync.py"]:
             return SimpleNamespace(returncode=self.sync_code)
-        if args[:2] == ["node", "--check"]:
+        if args[:2] == ["node", "--check"] or args[:2] == ["node", "-e"]:
             return SimpleNamespace(
                 returncode=int(bool(self.node_error)), stderr=self.node_error
             )
+        if self.bun_handler is not None and len(args) >= 3 and args[1:3] == ["build", "--no-bundle"]:
+            return self.bun_handler(args, kw)
         if args[:3] == ["tcb", "hosting", "deploy"]:
             self.assertEqual(args[-2:], ["-e", "offline-fixture"])
             self.assertEqual(kw.get("input"), "y\n" if "--prune" in args else None)
@@ -2621,9 +2632,8 @@ class Deployment(Isolated):
         ]
 
     def test_staging_strips_indentation_and_keeps_every_line(self):
-        # 行首缩进与行尾空白去掉，换行一个不少，devtools 报的行号仍落在源稿同一行。
-        # 行内空格不动：`a :hover` 与 calc() 里的空格有语义，字符串里的两个空格是内容。
-        # 块注释里的反引号随注释剥掉，不拦去缩进。
+        # 无 bun 时 JS 回退到去缩进（保留每行行号）；CSS 走 minify_css 状态机压缩。
+        self.replace(shutil, "which", lambda _: None)
         css = (
             "/* 版心\n   两行说明 */\n.a :hover {\n  width: calc(100% - 2px);  \n\t}\n"
         )
@@ -2637,14 +2647,13 @@ class Deployment(Isolated):
         deploy.main()
         self.assertEqual(
             self.staged["assets/a.css"],
-            "\n\n.a :hover {\nwidth: calc(100% - 2px);\n}\n",
+            ".a :hover{width:calc(100% - 2px)}",
         )
         self.assertEqual(
             self.staged["assets/a.js"],
             "\nfunction f(x) {\nif (x) {\nreturn 'a  b';\n}\n}\n",
         )
-        for rel, text in (("assets/a.css", css), ("assets/a.js", js)):
-            self.assertEqual(self.staged[rel].count("\n"), text.count("\n"), rel)
+        self.assertEqual(self.staged["assets/a.js"].count("\n"), js.count("\n"))
         self.assertEqual(self.staged["index.html"], "published contents")
         self.assertEqual(
             [Path(p).relative_to(self.root).parts[1:] for p in self.checked()],
@@ -2653,22 +2662,31 @@ class Deployment(Isolated):
         self.assertEqual(self.refs(), [("update-ref", deploy.REF, self.TARGET)])
 
     def test_template_literals_and_continued_strings_keep_their_indentation(self):
-        sources = {
+        self.replace(shutil, "which", lambda _: None)
+        js_sources = {
             "assets/tpl.js": "const s = `\n  <b>\n    x\n  </b>`;\n",
             "assets/cont.js": "var s = 'a\\\n    b';\n",
-            "assets/cont.css": '.a::after {\n  content: "x\\\n    y";\n}\n',
         }
-        for rel, text in sources.items():
+        css_rel = "assets/cont.css"
+        css_text = '.a::after {\n  content: "x\\\n    y";\n}\n'
+        for rel, text in js_sources.items():
             self.file("site/" + rel, text)
-        self.files = "site/index.html\0" + "".join("site/%s\0" % rel for rel in sources)
+        self.file("site/" + css_rel, css_text)
+        self.files = (
+            "site/index.html\0"
+            + "".join("site/%s\0" % rel for rel in js_sources)
+            + "site/%s\0" % css_rel
+        )
         deploy.main()
-        for rel, text in sources.items():
+        for rel, text in js_sources.items():
             self.assertEqual(self.staged[rel], text, rel)
             self.assertIn("%s 有反引号或行尾反斜杠" % rel, self.output.getvalue())
+        self.assertEqual(self.staged[css_rel], '.a::after{content:"x\\\n    y"}')
         self.assertEqual(self.checked(), [])
         self.assertEqual(self.refs(), [("update-ref", deploy.REF, self.TARGET)])
 
     def test_a_script_that_fails_node_check_after_staging_stops_every_send(self):
+        self.replace(shutil, "which", lambda _: None)
         self.file("site/assets/a.js", "if (x) {\n    y();\n}\n")
         self.files = "site/index.html\0site/assets/a.js\0"
         self.node_error = "SyntaxError: Unexpected token '}'"
@@ -2679,6 +2697,68 @@ class Deployment(Isolated):
         self.assertEqual(
             list(self.root.glob("starside-deploy-*")), [], "暂存目录没清掉"
         )
+
+    def test_minify_css_preserves_semantics_and_edge_cases(self):
+        self.assertEqual(
+            deploy.minify_css("/* c */\n.a :hover {\n  width: calc(100% - 2px);\n}\n"),
+            ".a :hover{width:calc(100% - 2px)}",
+        )
+        self.assertEqual(
+            deploy.minify_css(
+                '.x {\n  --empty:  ;\n  background: url("a  b.png");\n  content: "\u00a0hi";\n}\n'
+            ),
+            '.x{--empty: ;background:url("a  b.png");content:"\u00a0hi"}',
+        )
+        self.assertEqual(
+            deploy.minify_css(".a::after {\n  content: \"a  b\\\"c\";\n}\n"),
+            '.a::after{content:"a  b\\"c"}',
+        )
+        self.assertEqual(
+            deploy.minify_css("a/*c*/:hover{color:red}"),
+            "a:hover{color:red}",
+        )
+        self.assertEqual(
+            deploy.minify_css("div/*c*/.foo{color:red}"),
+            "div.foo{color:red}",
+        )
+        self.assertEqual(
+            deploy.minify_css("p{margin:10px/*c*/20px}"),
+            "p{margin:10px 20px}",
+        )
+
+    def test_bun_batch_minification_dispatches_once_and_runs_node_check(self):
+        self.replace(shutil, "which", lambda name: "/fake/bun" if name == "bun" else None)
+        self.file("site/assets/a.js", "function a() { return 1; }\n")
+        self.file("site/assets/b.js", "function b() { return 2; }\n")
+        self.file("site/assets/a.css", ".x {\n  color: red;\n}\n")
+        self.files = "site/index.html\0site/assets/a.js\0site/assets/b.js\0site/assets/a.css\0"
+        bun_calls = []
+
+        def fake_bun(args, _kw):
+            bun_calls.append(args)
+            outdir = Path(args[args.index("--outdir") + 1])
+            root_dir = Path(args[args.index("--root") + 1])
+            entries = args[args.index("--root") + 2 :]
+            for entry in entries:
+                rel = Path(entry).relative_to(root_dir)
+                dst = outdir / rel
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.write_text("/*min*/" + Path(entry).read_text(encoding="utf-8").strip(), encoding="utf-8")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+        self.bun_handler = fake_bun
+        deploy.main()
+        self.assertEqual(len(bun_calls), 1, "应一次性批量调用 bun build")
+        self.assertEqual(self.staged["assets/a.css"], ".x{color:red}")
+        self.assertEqual(self.staged["assets/a.js"], "/*min*/function a() { return 1; }")
+        self.assertEqual(self.staged["assets/b.js"], "/*min*/function b() { return 2; }")
+        node_batch = [
+            args for kind, args in self.calls if kind == "command" and args[:2] == ("node", "-e")
+        ]
+        self.assertEqual(len(node_batch), 1, "批量压缩后的 JS 应走 node 语法校验")
+        checked_rels = [pair[0] for pair in json.loads(node_batch[0][3])]
+        self.assertEqual(checked_rels, ["assets/a.js", "assets/b.js"])
+        self.assertEqual(self.refs(), [("update-ref", deploy.REF, self.TARGET)])
 
     def test_dry_run_has_no_sync_remote_or_ref(self):
         self.replace(sys, "argv", ["deploy.py", "--dry-run"])
@@ -4314,8 +4394,11 @@ class IncrementalBuild(Isolated):
             "site/builds/source.js",
             "site/builds/vocab.json.gz",
             "site/builds/catalog.json.gz",
+            "site/builds/desc-live.json.gz",
+            "site/builds/desc-form.json.gz",
             "site/weapons/index.json.gz",
             "site/weapons/pool.json.gz",
+            "site/weapons/text.json.gz",
             "site/weapons/perk-fx.json",
             "site/calc/index.html",
             "site/calc/dr.json.gz",
@@ -4373,6 +4456,12 @@ class IncrementalBuild(Isolated):
         self.replace(sys, "argv", ["build.py"])
 
         self.assertEqual(orch.main(), 0)
+        names = [c[0] for c in calls]
+        self.assertLess(
+            names.index("build-search.py"),
+            names.index("build-icon-packs.py"),
+            "build-search.py 必须在 build-icon-packs.py 之前运行，确保 pinyin-match.js 哈希入包",
+        )
         calls.clear()
 
         self.assertEqual(orch.main(), 0)
@@ -4402,8 +4491,16 @@ class IncrementalBuild(Isolated):
         self.assertEqual(orch.main(), 0)
         names = [c[0] for c in calls]
         self.assertNotIn("convert-doc.build", names)
+        self.assertIn("build-icon-packs.py", names)
         for gate in ("check_shell.py", "check_terms.py", "check_type.py"):
             self.assertIn(gate, names)
+        calls.clear()
+
+        self.file("site/sw.js", "// sw edited\n")
+        self.file("site/assets/packs/sw-ver.js", 'self.SS_PACK_VER = "0";\n')
+        self.assertEqual(orch.main(), 0)
+        names = [c[0] for c in calls]
+        self.assertNotIn("build-icon-packs.py", names, "sw.js 与 sw-ver.js 不得触发自循环重建图标包")
         calls.clear()
 
         for rel, expected_tool in (
@@ -4674,9 +4771,7 @@ class PerkProseGate(unittest.TestCase):
     def test_weapon_perks_prose_lint(self):
         root = TOOLS.parent
         md = (root / "references" / "keys" / "weapon-perks.md").read_text(encoding="utf-8")
-        items_data = json.loads(
-            (root / "data" / "inventory-items.json").read_text(encoding="utf-8")
-        )
+        items_data = rows.facts().items
         sec = None
         checked = 0
         bad: list[str] = []
@@ -4715,9 +4810,7 @@ class PerkProseGate(unittest.TestCase):
     def test_trailing_footnote_and_switch_highlight_parity(self):
         root = TOOLS.parent
         md = (root / "references" / "keys" / "weapon-perks.md").read_text(encoding="utf-8")
-        items_data = json.loads(
-            (root / "data" / "inventory-items.json").read_text(encoding="utf-8")
-        )
+        items_data = rows.facts().items
         sec = None
         all_ids: list[str] = []
         all_texts: list[str] = []
@@ -4948,42 +5041,49 @@ def _corpus_digests(root: Path) -> dict[str, str]:
     }
 
 
-def _run_cli() -> int:
-    argv = list(sys.argv[1:])
-    force = False
-    rest: list[str] = []
-    for arg in argv:
-        if arg in ("--all", "--force"):
-            force = True
-        else:
-            rest.append(arg)
+_JSON_PREFIX = "__STARSIDE_TEST_JSON__:"
+_SHARD_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("WeaponPage",),
+    ("DimExport", "Generated", "IconPacks", "PerkProseGate", "CellSplitting", "MarkerIndex"),
+)
+
+
+def _partition_classes(active: list[str], jobs: int) -> list[list[str]]:
+    if jobs <= 1 or len(active) <= 1:
+        return [active] if active else []
+    active_set = set(active)
+    shards: list[list[str]] = []
+    assigned: set[str] = set()
+    for group in _SHARD_GROUPS:
+        picked = [name for name in group if name in active_set]
+        if picked:
+            shards.append(picked)
+            assigned.update(picked)
+    rest = [name for name in active if name not in assigned]
     if rest:
-        unittest.main(argv=[sys.argv[0], *rest], verbosity=0)
-        return 0
+        if len(shards) < jobs:
+            shards.append(rest)
+        else:
+            shards[-1].extend(rest)
+    while len(shards) > jobs:
+        tail = shards.pop()
+        shards[-1].extend(tail)
+    return shards
 
-    root = TOOLS.parent
-    prev = {} if force else _load_test_stamp(root)
-    current = _corpus_digests(root)
-    skipped = {name for name, sig in current.items() if prev.get(name) == sig}
 
+def _run_classes_in_process(
+    mod, class_names: list[str], corpus_names: set[str]
+) -> tuple[int, set[str], bool]:
     loader = unittest.defaultTestLoader
-    mod = sys.modules[__name__]
     suite = unittest.TestSuite()
-    for name, obj in vars(mod).items():
+    for name in class_names:
+        obj = getattr(mod, name, None)
         if (
             isinstance(obj, type)
             and issubclass(obj, unittest.TestCase)
             and obj is not Isolated
-            and name not in skipped
         ):
             suite.addTests(loader.loadTestsFromTestCase(obj))
-
-    if skipped:
-        print(
-            "  skip  %d corpus suites (%s)"
-            % (len(skipped), ", ".join(sorted(skipped))),
-            file=sys.stderr,
-        )
     runner = unittest.TextTestRunner(verbosity=0)
     result = runner.run(suite)
     failed_classes: set[str] = set()
@@ -4992,11 +5092,131 @@ def _run_cli() -> int:
         if cls_name:
             failed_classes.add(cls_name)
         desc = str(test)
-        for name in current:
+        for name in corpus_names:
             if name in desc:
                 failed_classes.add(name)
+    return result.testsRun, failed_classes, result.wasSuccessful()
+
+
+def _run_cli() -> int:
+    argv = list(sys.argv[1:])
+    force = False
+    json_summary = False
+    only_classes: list[str] | None = None
+    jobs: int | None = None
+    rest: list[str] = []
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg in ("--all", "--force"):
+            force = True
+        elif arg == "--json-summary":
+            json_summary = True
+        elif arg == "--classes" and i + 1 < len(argv):
+            only_classes = [c.strip() for c in argv[i + 1].split(",") if c.strip()]
+            i += 1
+        elif arg == "--jobs" and i + 1 < len(argv):
+            jobs = max(1, int(argv[i + 1]))
+            i += 1
+        else:
+            rest.append(arg)
+        i += 1
+    if rest:
+        unittest.main(argv=[sys.argv[0], *rest], verbosity=0)
+        return 0
+
+    root = TOOLS.parent
+    mod = sys.modules[__name__]
+    all_classes = [
+        name
+        for name, obj in vars(mod).items()
+        if isinstance(obj, type)
+        and issubclass(obj, unittest.TestCase)
+        and obj is not Isolated
+    ]
+
+    if only_classes is not None:
+        unknown = [c for c in only_classes if c not in all_classes]
+        if unknown:
+            print("unknown test classes: %s" % ", ".join(unknown), file=sys.stderr)
+            return 2
+        ran, failed, ok = _run_classes_in_process(mod, only_classes, set(only_classes))
+        if json_summary:
+            print(
+                _JSON_PREFIX
+                + json.dumps(
+                    {"ran": ran, "failed": sorted(failed), "ok": ok},
+                    ensure_ascii=False,
+                ),
+                flush=True,
+            )
+        return 0 if ok else 1
+
+    prev: dict[str, str] = {} if force else _load_test_stamp(root)
+    current = _corpus_digests(root)
+    skipped = {name for name, sig in current.items() if prev.get(name) == sig}
+    active = [name for name in all_classes if name not in skipped]
+
+    if skipped:
+        print(
+            "  skip  %d corpus suites (%s)"
+            % (len(skipped), ", ".join(sorted(skipped))),
+            file=sys.stderr,
+        )
+
+    eff_jobs = jobs if jobs is not None else (3 if "WeaponPage" in active and len(active) > 1 else 1)
+    shards = _partition_classes(active, eff_jobs)
+
+    if len(shards) <= 1:
+        _, failed_classes, ok = _run_classes_in_process(mod, active, set(current))
+    else:
+        t0 = time.perf_counter()
+        script = str(Path(__file__).resolve())
+
+        def _run_shard(classes: list[str]) -> tuple[int, str, str]:
+            proc = subprocess.run(
+                [sys.executable, script, "--json-summary", "--classes", ",".join(classes)],
+                cwd=root,
+                capture_output=True,
+                text=True,
+            )
+            return proc.returncode, proc.stdout, proc.stderr
+
+        with ThreadPoolExecutor(max_workers=len(shards)) as pool:
+            shard_results = list(pool.map(_run_shard, shards))
+
+        total_ran = 0
+        failed_classes = set()
+        ok = True
+        for classes, (rc, out, err) in zip(shards, shard_results):
+            payload = None
+            for line in out.splitlines():
+                if line.startswith(_JSON_PREFIX):
+                    payload = json.loads(line[len(_JSON_PREFIX) :])
+            if payload is not None:
+                total_ran += int(payload["ran"])
+                failed_classes.update(payload["failed"])
+                if not payload["ok"]:
+                    ok = False
+            elif rc != 0:
+                ok = False
+                failed_classes.update(classes)
+            if rc != 0:
+                if out.strip():
+                    for line in out.splitlines():
+                        if not line.startswith(_JSON_PREFIX):
+                            print(line, file=sys.stderr)
+                if err.strip():
+                    print(err.rstrip(), file=sys.stderr)
+        dt = time.perf_counter() - t0
+        print(
+            "\nRan %d tests in %.3fs\n\n%s"
+            % (total_ran, dt, "OK" if ok else "FAILED"),
+            file=sys.stderr,
+        )
+
     _save_test_stamp(root, _merge_test_stamp(prev, current, failed_classes))
-    return 0 if result.wasSuccessful() else 1
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

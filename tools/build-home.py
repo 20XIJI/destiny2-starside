@@ -100,7 +100,7 @@ ROTA_ICONS = {
     "发射基地": "8cb59c6413",
 }
 
-N_EAGER = 26
+N_EAGER = 4
 
 MARK = re.compile(r"<!--pv-->.*?<!--/pv-->", re.S)
 ROTA_MARK = re.compile(r"<!--rota-->.*?<!--/rota-->", re.S)
@@ -188,7 +188,7 @@ class Imgs:
         w, h = size if isinstance(size, tuple) else (size, size)
         at = markup.loading_attr(self.n, N_EAGER)
         self.n += 1
-        return '<img src="%s" alt="%s"%s width="%d" height="%d" %s>' % (
+        return '<img src="%s" alt="%s"%s width="%d" height="%d" %s decoding="async">' % (
             path,
             esc(title) if title else "",
             ' title="%s"' % esc(title) if title else "",
@@ -664,7 +664,7 @@ def hero_rota():
     def unit(n, cls="", link=False):
         href = guides.get(n) if link else None
         inner = (
-            '<img class="ri" src="rotation/icons/%s.webp" alt="" width="21" height="21">'
+            '<img class="ri" src="rotation/icons/%s.webp" alt="" width="21" height="21" loading="lazy" decoding="async">'
             "<span>%s</span>" % (ROTA_ICONS[n], esc(n))
         )
         c = (" " + cls) if cls else ""
@@ -674,7 +674,7 @@ def hero_rota():
 
     def ev_unit(name, icon):
         return (
-            '<span class="hr-unit"><img class="ri ev-ri" src="%s" alt="" width="21" height="21">'
+            '<span class="hr-unit"><img class="ri ev-ri" src="%s" alt="" width="21" height="21" decoding="async">'
             "<span>%s</span></span>" % (esc(icon), esc(name))
         )
 
@@ -981,7 +981,7 @@ def eververse(_img):
     for name, icon in EVERVERSE_ITEMS:
         out.append(
             '<span class="pv-it"><span class="pv-ic">'
-            '<img src="%s" alt="" width="28" height="28" loading="lazy">'
+            '<img src="%s" alt="" width="28" height="28" loading="lazy" decoding="async">'
             '</span><span class="pv-tx"><span class="pv-nm">%s</span></span></span>'
             % (esc(icon), esc(name))
         )

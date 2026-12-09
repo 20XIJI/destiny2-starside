@@ -220,8 +220,23 @@
 
   var heroMark = document.querySelector('video.hero-mark');
   if (heroMark && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    var p = heroMark.play();
-    if (p && typeof p.catch === 'function') p.catch(function () {});
+    var playHeroMark = function () {
+      if (document.prerendering) {
+        document.addEventListener('prerenderingchange', playHeroMark, { once: true });
+        return;
+      }
+      var p = heroMark.play();
+      if (p && typeof p.catch === 'function') p.catch(function () {});
+    };
+    var scheduleHeroMark = function () {
+      if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(playHeroMark, { timeout: 1000 });
+      } else {
+        setTimeout(playHeroMark, 120);
+      }
+    };
+    if (document.readyState === 'complete') scheduleHeroMark();
+    else addEventListener('load', scheduleHeroMark, { once: true });
   }
 
   var hero = document.querySelector('.hero-search');

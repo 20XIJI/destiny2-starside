@@ -995,6 +995,7 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
 
   const swText = fs.readFileSync(path.join(site, 'sw.js'), 'utf8')
   assert.match(swText, /'starside-data-v1':\s*1/, 'sw.js KEEP_CACHES 必须登记 starside-data-v1')
+  assert.match(swText, /'starside-shell-v1':\s*1/, 'sw.js KEEP_CACHES 必须登记 starside-shell-v1')
 })
 
 test('generated search.json.gz and pinyin-dict.json.gz carry deterministic hashes and key lookups (I3)', () => {
@@ -1015,12 +1016,10 @@ test('generated search.json.gz and pinyin-dict.json.gz carry deterministic hashe
   assert.ok(py.match('重击', 'zhongji') && py.match('重击', 'chongji'), '多音字重应同时匹配 zhong/chong')
 })
 
-test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallback/cache errors, and skips non-icons', async () => {
+function createSwEnv(origin = 'https://starside.work') {
   const swSrc = fs.readFileSync(path.join(site, 'sw.js'), 'utf8')
-  const ORIGIN = 'https://starside.work'
   const store = new Map()
   let failCacheOpen = false
-  const netHits = []
 
   class FakeResponse {
     constructor(body, init = {}) {
@@ -1034,9 +1033,17 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
       this.status = init.status || 200
       this.ok = this.status >= 200 && this.status < 300
       this.type = init.type || 'basic'
+      this.redirected = !!init.redirected
       this.headers = init.headers || {}
     }
-    clone() { return new FakeResponse(Buffer.from(this._buf), { status: this.status, type: this.type, headers: this.headers }) }
+    clone() {
+      return new FakeResponse(Buffer.from(this._buf), {
+        status: this.status,
+        type: this.type,
+        redirected: this.redirected,
+        headers: this.headers,
+      })
+    }
     async arrayBuffer() { return this._buf.buffer.slice(this._buf.byteOffset, this._buf.byteOffset + this._buf.byteLength) }
     async text() { return this._buf.toString('utf8') }
   }
@@ -1059,7 +1066,7 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
         return bucket.delete(key)
       },
       async keys() {
-        return Array.from(bucket.keys()).map((u) => ({ url: u }))
+        return Array.from(bucket.keys(), (u) => ({ url: u }))
       },
     }
   }
@@ -1073,6 +1080,94 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
     async delete(name) { return store.delete(name) },
   }
 
+  function mount({ packVer, fetchImpl, exposeInternals = false }) {
+    const listeners = {}
+    const state = { claimed: false, skipWaitingCalls: 0 }
+    const ctx = {
+      self: null,
+      URL,
+      Uint8Array,
+      DataView,
+      TextDecoder,
+      JSON,
+      Promise,
+      Error,
+      Response: FakeResponse,
+      caches: fakeCaches,
+      fetch: fetchImpl,
+      location: { origin },
+      registration: { scope: origin + '/' },
+      clients: { async claim() { state.claimed = true } },
+      async skipWaiting() { state.skipWaitingCalls += 1 },
+      importScripts(p) {
+        if (packVer !== undefined) {
+          ctx.SS_PACK_VER = packVer
+        } else {
+          vm.runInContext(fs.readFileSync(path.join(site, p.replace(/^\.\//, '')), 'utf8'), ctx)
+        }
+      },
+      addEventListener(type, fn) { listeners[type] = fn },
+    }
+    ctx.self = ctx
+    vm.createContext(ctx)
+    const tail = exposeInternals
+      ? '\nthis._sw = { PACK_VER, SEMANTIC_SKIP, HASHED_WEBP, FONT_WOFF2, MAX_MEM_PACKS, parsePack, expandManifest, lookupPack, pageKeyFromReferrer, allowColdPack, rememberPack, memPacks, memOrder, inflightPacks };'
+      : ''
+    vm.runInContext(swSrc + tail, ctx, { filename: 'sw.js' })
+
+    function dispatchRaw(url, opts = {}) {
+      let responded = null
+      const bg = []
+      listeners.fetch({
+        request: {
+          method: opts.method || 'GET',
+          url,
+          referrer: opts.referrer || '',
+          mode: opts.mode || 'cors',
+        },
+        respondWith(p) { responded = p },
+        waitUntil(p) { bg.push(p) },
+      })
+      return { responded, bg }
+    }
+    async function fetchSw(relPath, opts = {}) {
+      const { responded, bg } = dispatchRaw(origin + '/' + relPath, opts)
+      assert.ok(responded, `${relPath} 应被 SW 拦截`)
+      const res = await Promise.resolve(responded)
+      return { res, waitBg: () => Promise.all(bg) }
+    }
+    async function runLifecycle(type) {
+      const waits = []
+      listeners[type]({ waitUntil(p) { waits.push(p) } })
+      await Promise.all(waits)
+    }
+    return {
+      ctx,
+      sw: ctx._sw,
+      listeners,
+      state,
+      dispatchRaw,
+      fetchSw,
+      runInstall: () => runLifecycle('install'),
+      runActivate: () => runLifecycle('activate'),
+    }
+  }
+
+  return {
+    origin,
+    store,
+    FakeResponse,
+    makeCache,
+    mount,
+    setFailCacheOpen(v) { failCacheOpen = v },
+  }
+}
+
+test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallback/cache errors, and skips non-icons', async () => {
+  const env = createSwEnv()
+  const { origin: ORIGIN, store, FakeResponse, makeCache } = env
+  const netHits = []
+
   async function fakeFetch(req) {
     const url = typeof req === 'string' ? req : req.url
     netHits.push(url)
@@ -1081,46 +1176,16 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
     const disk = path.join(site, rel)
     if (fs.existsSync(disk)) {
       const raw = fs.readFileSync(disk)
-      return new FakeResponse(raw.slice(0, 2).equals(Buffer.from([0x1f, 0x8b])) ? zlib.gunzipSync(raw) : raw, { status: 200, type: 'basic' })
+      return new FakeResponse(raw.slice(0, 2).equals(Buffer.from([0x1f, 0x8b])) ? zlib.gunzipSync(raw) : raw)
     }
     if (rel === 'rotation/icons/deadbeef00.webp') {
-      return new FakeResponse(Buffer.from('RIFFFAKEWEBP'), { status: 200, type: 'basic' })
+      return new FakeResponse(Buffer.from('RIFFFAKEWEBP'))
     }
-    return new FakeResponse('not found', { status: 404, type: 'basic' })
+    return new FakeResponse('not found', { status: 404 })
   }
 
-  const listeners = {}
-  let claimed = false
-  const ctx = {
-    self: null,
-    URL,
-    Uint8Array,
-    DataView,
-    TextDecoder,
-    JSON,
-    Promise,
-    Error,
-    Response: FakeResponse,
-    caches: fakeCaches,
-    fetch: fakeFetch,
-    location: { origin: ORIGIN },
-    registration: { scope: ORIGIN + '/' },
-    clients: { async claim() { claimed = true } },
-    async skipWaiting() {},
-    importScripts(p) {
-      const target = path.join(site, p.replace(/^\.\//, ''))
-      vm.runInContext(fs.readFileSync(target, 'utf8'), ctx)
-    },
-    addEventListener(type, fn) { listeners[type] = fn },
-  }
-  ctx.self = ctx
-  vm.createContext(ctx)
-  vm.runInContext(
-    swSrc + '\nthis._sw = { PACK_VER, SEMANTIC_SKIP, HASHED_WEBP, FONT_WOFF2, MAX_MEM_PACKS, parsePack, expandManifest, lookupPack, pageKeyFromReferrer, allowColdPack, rememberPack, memPacks, memOrder, inflightPacks };',
-    ctx,
-    { filename: 'sw.js' }
-  )
-  const sw = ctx._sw
+  const inst = env.mount({ fetchImpl: fakeFetch, exposeInternals: true })
+  const { sw, ctx, listeners, state } = inst
   assert.ok(sw.PACK_VER && sw.PACK_VER.length === 10, 'sw-ver.js 应当提供 10 位清单版本')
   assert.ok(listeners.install && listeners.activate && listeners.fetch, 'sw.js 应注册 install/activate/fetch')
 
@@ -1128,19 +1193,10 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   assert.equal(rawManifest.ver, sw.PACK_VER)
   const manifest = sw.expandManifest(rawManifest)
 
-  function dispatchFetch(relPath, method = 'GET', referrer = '') {
-    let responded = null
-    listeners.fetch({
-      request: { method, url: ORIGIN + '/' + relPath, referrer },
-      respondWith(p) { responded = p },
-    })
-    return responded
-  }
-  async function fetchHandled(relPath, method = 'GET', referrer = '') {
-    const p = dispatchFetch(relPath, method, referrer)
-    assert.ok(p, `${relPath} 应被 SW 拦截`)
-    return Promise.resolve(p)
-  }
+  const dispatchFetch = (relPath, method = 'GET', referrer = '') =>
+    inst.dispatchRaw(ORIGIN + '/' + relPath, { method, referrer }).responded
+  const fetchHandled = async (relPath, method = 'GET', referrer = '') =>
+    (await inst.fetchSw(relPath, { method, referrer })).res
 
   const wpnBootBin = fs.readFileSync(path.join(site, 'assets/packs/wpn-boot.bin'))
   const wpnBootParsed = sw.parsePack(wpnBootBin.buffer.slice(wpnBootBin.byteOffset, wpnBootBin.byteOffset + wpnBootBin.byteLength))
@@ -1207,24 +1263,41 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   assert.equal(miss2.status, 200)
   assert.equal(netHits.filter((u) => u.endsWith('deadbeef00.webp')).length, 0, '二次应命中 starside-ico-v1 不再回源')
 
-  for (const passthrough of ['assets/icons/dust.webp', 'assets/icons/coin.webp', 'weapons/index.html', 'rotation/eververse.json']) {
+  for (const passthrough of [
+    'assets/icons/dust.webp',
+    'assets/icons/coin.webp',
+    'rotation/eververse.json',
+    'rotation/index.html',
+    'rotation/style.css',
+    'admin/index.html',
+    'admin/edit.js',
+    'api',
+    'api/auth',
+    'sw.js',
+    'assets/packs/sw-ver.js',
+  ]) {
     assert.equal(dispatchFetch(passthrough), null, `${passthrough} 应透传不被 SW 拦截`)
   }
   assert.equal(dispatchFetch('assets/fonts/chakra-petch-600.woff2', 'POST'), null)
+  if (rawManifest.s) {
+    assert.match(manifest.shell['assets/app.js'] || '', /^[0-9a-f]{8}$/, '真实清单 shell 表应包含 assets/app.js 8 位哈希')
+    assert.equal(manifest.shell['sw.js'], undefined)
+    assert.equal(manifest.shell['assets/packs/sw-ver.js'], undefined)
+    assert.equal(manifest.shell['admin/edit.js'], undefined)
+    assert.equal(manifest.shell['rotation/style.css'], undefined)
+  }
 
-  failCacheOpen = true
+  env.setFailCacheOpen(true)
   const fontRes = await fetchHandled('assets/fonts/chakra-petch-600.woff2')
   assert.equal(fontRes.status, 200, 'caches.open 失败时字体请求应降级回源成功')
   assert.equal(Object.keys(sw.inflightPacks).length, 0, 'inflightPacks 不应残留失败句柄')
-  failCacheOpen = false
+  env.setFailCacheOpen(false)
 
   store.set('legacy-cache-v0', new Map([['x', new FakeResponse('old')]]))
   store.set('starside-wpn-v1', new Map([['keep', new FakeResponse('wpn')]]))
   await makeCache('starside-packs-v1').put(ORIGIN + '/assets/packs/wpn-boot.bin?v=00000000', new FakeResponse('stale'))
-  await new Promise((resolve) => {
-    listeners.activate({ waitUntil(p) { resolve(p) } })
-  })
-  assert.equal(claimed, true)
+  await inst.runActivate()
+  assert.equal(state.claimed, true)
   assert.equal(store.has('legacy-cache-v0'), false, '无关旧桶应被清理')
   assert.equal(store.has('starside-wpn-v1'), true, '装备库数据桶应保留')
   assert.equal(store.get('starside-packs-v1').has(ORIGIN + '/assets/packs/wpn-boot.bin?v=00000000'), false, '过期包版本应被驱逐')
@@ -1235,6 +1308,260 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   assert.equal(sw.memOrder.length, sw.MAX_MEM_PACKS)
   assert.equal(sw.memPacks.p0, undefined, '最早的包应当被 LRU 淘汰')
   assert.ok(sw.memPacks['p' + (sw.MAX_MEM_PACKS + 2)], '最新的包应当保留在内存中')
+})
+
+test('service worker v2 busts HTTP cache on shell assets, uses network-first for strict HTML shells, SWR for other HTML, rejects install on missing manifest, and evicts on version bump', async () => {
+  const env = createSwEnv()
+  const { origin: ORIGIN, store, FakeResponse, makeCache } = env
+
+  const VER1 = 'aaaa111100'
+  const VER2 = 'bbbb222200'
+  const manifest1 = {
+    ver: VER1,
+    packs: {},
+    dirs: {},
+    a: {},
+    m: {},
+    s: {
+      'assets/app.js': '1111aaaa',
+      'assets/site.css': '2222bbbb',
+      'assets/removed.js': '9999dddd',
+    },
+  }
+  const manifest2 = {
+    ver: VER2,
+    packs: {},
+    dirs: {},
+    a: {},
+    m: {},
+    s: {
+      'assets/app.js': '3333cccc',
+      'assets/site.css': '2222bbbb',
+    },
+  }
+
+  const originHtml = {
+    'index.html': '<html>home-v1</html>',
+    'exotic-weapon/index.html': '<html>doc-v1</html>',
+    'weapons/index.html': '<html>weapons-v1</html>',
+    'builds/index.html': '<html>builds-v1</html>',
+    'builds/sets/index.html': '<html>sets-v1</html>',
+    'builds/view/index.html': '<html>build-v1</html>',
+  }
+  let originAppJs = 'console.log("app-v1")'
+  let originSiteCss = 'body{color:#fff}'
+  let offlineStrict = false
+  let offlineDoc = false
+  let redirectOnWeaponsHtml = false
+  const netLog = []
+
+  async function fakeNet(req, init) {
+    const isStr = typeof req === 'string'
+    const url = isStr ? req : req.url
+    netLog.push({ url, init, isStr })
+    const u = new URL(url)
+    const rel = u.pathname.replace(/^\//, '')
+    if (rel === 'assets/packs/index.json.gz') {
+      const v = u.searchParams.get('v')
+      const body = v === VER1 ? manifest1 : v === VER2 ? manifest2 : null
+      if (!body) return new FakeResponse('missing', { status: 404 })
+      return new FakeResponse(JSON.stringify(body))
+    }
+    if (rel === 'assets/app.js') return new FakeResponse(originAppJs)
+    if (rel === 'assets/site.css') return new FakeResponse(originSiteCss)
+    if (rel === 'assets/unlisted.js') return new FakeResponse('unlisted')
+    if (rel === '' || rel === 'index.html') return new FakeResponse(originHtml['index.html'])
+    if (rel === 'exotic-weapon/index.html') {
+      if (offlineDoc) throw new Error('network offline')
+      return new FakeResponse(originHtml['exotic-weapon/index.html'])
+    }
+    if (rel === 'weapons/' || rel === 'weapons/index.html') {
+      if (offlineStrict) throw new Error('network offline')
+      return new FakeResponse(originHtml['weapons/index.html'], { redirected: redirectOnWeaponsHtml })
+    }
+    if (rel in originHtml) {
+      if (offlineStrict) throw new Error('network offline')
+      return new FakeResponse(originHtml[rel])
+    }
+    return new FakeResponse('not found', { status: 404 })
+  }
+
+  const brokenManifestSw = env.mount({ packVer: 'deadbeef99', fetchImpl: fakeNet })
+  await assert.rejects(
+    () => brokenManifestSw.runInstall(),
+    /manifest unavailable/,
+    '清单不可用时 install 必须 reject 以保留旧 SW'
+  )
+  assert.equal(brokenManifestSw.state.skipWaitingCalls, 0, 'install 失败时不得调用 skipWaiting')
+
+  const failOpenJs = await brokenManifestSw.fetchSw('assets/app.js')
+  assert.equal(await failOpenJs.res.text(), 'console.log("app-v1")', '清单加载失败时 fetch 仍应 fail-open 回源')
+  await failOpenJs.waitBg()
+
+  const sw1 = env.mount({ packVer: VER1, fetchImpl: fakeNet })
+  await sw1.runInstall()
+  assert.equal(sw1.state.skipWaitingCalls, 1, '清单可用时 install 应调用 skipWaiting')
+
+  await makeCache('starside-shell-v1').put(
+    ORIGIN + '/assets/app.js?__ssv=0000old0',
+    new FakeResponse('stale-app')
+  )
+  await makeCache('starside-shell-v1').put(
+    ORIGIN + '/assets/removed.js?__ssv=9999dddd',
+    new FakeResponse('removed-v1')
+  )
+
+  netLog.length = 0
+  const jsMiss = await sw1.fetchSw('assets/app.js')
+  assert.equal(await jsMiss.res.text(), 'console.log("app-v1")')
+  await jsMiss.waitBg()
+  const jsReq = netLog.find((x) => x.url === ORIGIN + '/assets/app.js?v=1111aaaa')
+  assert.ok(jsReq, 'serveShellAsset 未命中时应以 ?v=<ver> 穿透回源')
+  assert.equal(jsReq.init && jsReq.init.cache, 'no-cache', 'serveShellAsset 应携带 cache: no-cache')
+  const shellBucket = store.get('starside-shell-v1')
+  assert.ok(shellBucket.has(ORIGIN + '/assets/app.js?__ssv=1111aaaa'), '应写入带 ?__ssv= 的版本键')
+  assert.equal(shellBucket.has(ORIGIN + '/assets/app.js?__ssv=0000old0'), false, '写入新版本时应清理同路径旧 ?__ssv= 键')
+
+  netLog.length = 0
+  const jsHit = await sw1.fetchSw('assets/app.js')
+  assert.equal(await jsHit.res.text(), 'console.log("app-v1")')
+  await jsHit.waitBg()
+  assert.equal(netLog.length, 0, 'JS Cache-First 命中应零网络')
+
+  netLog.length = 0
+  const cssMiss = await sw1.fetchSw('assets/site.css')
+  assert.equal(await cssMiss.res.text(), 'body{color:#fff}')
+  await cssMiss.waitBg()
+  assert.ok(netLog.some((x) => x.url === ORIGIN + '/assets/site.css?v=2222bbbb' && x.init && x.init.cache === 'no-cache'))
+  assert.ok(shellBucket.has(ORIGIN + '/assets/site.css?__ssv=2222bbbb'))
+  netLog.length = 0
+  const cssHit = await sw1.fetchSw('assets/site.css')
+  assert.equal(await cssHit.res.text(), 'body{color:#fff}')
+  assert.equal(netLog.length, 0, 'CSS Cache-First 命中应零网络')
+
+  netLog.length = 0
+  const unlisted = await sw1.fetchSw('assets/unlisted.js')
+  assert.equal(await unlisted.res.text(), 'unlisted')
+  await unlisted.waitBg()
+  assert.equal(netLog.filter((x) => x.url.endsWith('/assets/unlisted.js')).length, 1, '清单外 JS 应 fail-open 回源')
+  assert.equal(Array.from(shellBucket.keys()).some((k) => k.includes('unlisted.js')), false, '清单外 JS 不应写入 starside-shell-v1')
+
+  for (const [reqRel, canonRel] of [
+    ['weapons/index.html?q=a', 'weapons/index.html'],
+    ['builds/index.html', 'builds/index.html'],
+    ['builds/sets/index.html', 'builds/sets/index.html'],
+    ['builds/view/index.html?id=s29/alpha', 'builds/view/index.html'],
+  ]) {
+    netLog.length = 0
+    const first = await sw1.fetchSw(reqRel, { mode: 'navigate' })
+    assert.equal(await first.res.text(), originHtml[canonRel])
+    await first.waitBg()
+    assert.equal(netLog.length, 1)
+    assert.equal(netLog[0].isStr, true, 'serveHtml 必须传 URL 字符串避免 navigate Request TypeError')
+    assert.equal(netLog[0].init && netLog[0].init.cache, 'no-cache', `${canonRel} Network-First 应携带 cache: no-cache`)
+    assert.ok(shellBucket.has(ORIGIN + '/' + canonRel + '?__ssv=' + VER1), `${canonRel} 应按规范键回写缓存`)
+
+    originHtml[canonRel] = `<html>${canonRel}-v2</html>`
+    netLog.length = 0
+    const fresh = await sw1.fetchSw(reqRel, { mode: 'navigate' })
+    assert.equal(await fresh.res.text(), `<html>${canonRel}-v2</html>`, `${canonRel} 在线时必须 Network-First 立即返回新 HTML`)
+    await fresh.waitBg()
+    assert.equal(netLog[0].init && netLog[0].init.cache, 'no-cache')
+
+    offlineStrict = true
+    const cached = await sw1.fetchSw(reqRel, { mode: 'navigate' })
+    assert.equal(await cached.res.text(), `<html>${canonRel}-v2</html>`, `${canonRel} 离线时应回退到缓存 HTML`)
+    await cached.waitBg()
+    offlineStrict = false
+  }
+
+  netLog.length = 0
+  const docMiss = await sw1.fetchSw('exotic-weapon/index.html?q=alpha', { mode: 'navigate' })
+  assert.equal(await docMiss.res.text(), '<html>doc-v1</html>')
+  await docMiss.waitBg()
+  assert.equal(netLog[0].isStr, true)
+  assert.equal(netLog[0].init && netLog[0].init.cache, 'no-cache', 'SWR HTML 未命中回源应携带 cache: no-cache')
+  const canonicalDocKey = ORIGIN + '/exotic-weapon/index.html?__ssv=' + VER1
+  assert.ok(shellBucket.has(canonicalDocKey), '普通资料页 HTML 应按规范路径 + PACK_VER 落桶')
+
+  originHtml['exotic-weapon/index.html'] = '<html>doc-v2</html>'
+  netLog.length = 0
+  const docSwr = await sw1.fetchSw('exotic-weapon/index.html?q=beta', { mode: 'navigate' })
+  assert.equal(await docSwr.res.text(), '<html>doc-v1</html>', '普通页面不同查询串应命中同一 SWR 缓存立即返回旧内容')
+  await docSwr.waitBg()
+  assert.equal(netLog.length, 1)
+  assert.equal(netLog[0].url, ORIGIN + '/exotic-weapon/index.html?q=beta')
+  assert.equal(netLog[0].init && netLog[0].init.cache, 'no-cache', 'SWR 后台刷新应携带 cache: no-cache')
+
+  const docRefreshed = await sw1.fetchSw('exotic-weapon/index.html?q=gamma', { mode: 'navigate' })
+  assert.equal(await docRefreshed.res.text(), '<html>doc-v2</html>', '后续访问应拿到后台刷新的 v2 HTML')
+  await docRefreshed.waitBg()
+
+  offlineDoc = true
+  const docOffline = await sw1.fetchSw('exotic-weapon/index.html?q=delta', { mode: 'navigate' })
+  assert.equal(await docOffline.res.text(), '<html>doc-v2</html>', '后台 SWR 失败不应破坏已命中的缓存响应')
+  await docOffline.waitBg()
+  offlineDoc = false
+
+  const rootMiss = await sw1.fetchSw('', { mode: 'navigate' })
+  assert.equal(await rootMiss.res.text(), '<html>home-v1</html>')
+  await rootMiss.waitBg()
+  assert.ok(shellBucket.has(ORIGIN + '/index.html?__ssv=' + VER1), '根路径 / 应规范化为 index.html')
+
+  originHtml['index.html'] = '<html>home-v2</html>'
+  const indexHit = await sw1.fetchSw('index.html', { mode: 'navigate' })
+  assert.equal(await indexHit.res.text(), '<html>home-v1</html>', '/ 与 /index.html 应共享同一规范 HTML 缓存键')
+  await indexHit.waitBg()
+
+  shellBucket.delete(ORIGIN + '/weapons/index.html?__ssv=' + VER1)
+  redirectOnWeaponsHtml = true
+  const redirRes = await sw1.fetchSw('weapons/', { mode: 'navigate' })
+  assert.equal(redirRes.res.redirected, true)
+  await redirRes.waitBg()
+  assert.equal(shellBucket.has(ORIGIN + '/weapons/index.html?__ssv=' + VER1), false, '重定向 HTML 响应不应写入缓存')
+  redirectOnWeaponsHtml = false
+
+  for (const bypass of [
+    'api',
+    'api/auth',
+    'admin',
+    'admin/',
+    'admin/index.html',
+    'admin/edit.js',
+    'admin/style.css',
+    'rotation/',
+    'rotation/eververse.json',
+    'rotation/index.html',
+    'rotation/style.css',
+    'sw.js',
+    'assets/packs/sw-ver.js',
+  ]) {
+    assert.equal(sw1.dispatchRaw(ORIGIN + '/' + bypass, { mode: 'navigate' }).responded, null, `${bypass} 必须严格透传`)
+  }
+  assert.equal(sw1.dispatchRaw(ORIGIN + '/assets/app.js', { method: 'POST' }).responded, null, '非 GET 请求必须透传')
+  assert.equal(sw1.dispatchRaw('https://other.example/assets/app.js').responded, null, '跨域请求必须透传')
+
+  env.setFailCacheOpen(true)
+  const quotaJs = await sw1.fetchSw('assets/app.js')
+  assert.equal(await quotaJs.res.text(), 'console.log("app-v1")', 'caches.open 失败时 JS 应降级直连')
+  const quotaHtml = await sw1.fetchSw('builds/view/index.html?id=s29/z', { mode: 'navigate' })
+  assert.equal(await quotaHtml.res.text(), '<html>builds/view/index.html-v2</html>', 'caches.open 失败时 HTML 应降级直连')
+  env.setFailCacheOpen(false)
+
+  await makeCache('starside-shell-v1').put(
+    ORIGIN + '/index.html?__ssv=' + VER2,
+    new FakeResponse('<html>home-new-ver</html>')
+  )
+  const sw2 = env.mount({ packVer: VER2, fetchImpl: fakeNet })
+  await sw2.runActivate()
+  assert.equal(store.has('starside-shell-v1'), true, 'activate 后应保留 starside-shell-v1 桶')
+  assert.equal(shellBucket.has(ORIGIN + '/assets/site.css?__ssv=2222bbbb'), true, '跨版本未变更的 CSS 应保留')
+  assert.equal(shellBucket.has(ORIGIN + '/assets/app.js?__ssv=1111aaaa'), false, '版本变更的旧 JS 应被 activate 驱逐')
+  assert.equal(shellBucket.has(ORIGIN + '/assets/removed.js?__ssv=9999dddd'), false, '清单中已删除的 JS 应被 activate 驱逐')
+  assert.equal(shellBucket.has(ORIGIN + '/index.html?__ssv=' + VER1), false, '旧 PACK_VER 的 HTML 应被 activate 驱逐')
+  assert.equal(shellBucket.has(canonicalDocKey), false, '旧 PACK_VER 的资料页 HTML 应被 activate 驱逐')
+  assert.equal(shellBucket.has(ORIGIN + '/builds/view/index.html?__ssv=' + VER1), false, '旧 PACK_VER 的详情页 HTML 应被 activate 驱逐')
+  assert.equal(shellBucket.has(ORIGIN + '/index.html?__ssv=' + VER2), true, '当前 PACK_VER 的 HTML 应保留')
 })
 
 test('weapons boot_script fails loud without DecompressionStream and avoids null-fetch', () => {

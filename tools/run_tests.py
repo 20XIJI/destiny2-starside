@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -18,12 +19,45 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 _PY_RAN = re.compile(r"Ran (\d+) tests?")
 _PY_SKIP = re.compile(r"skip\s+(\d+)\s+corpus")
-_NODE_PASS = re.compile(r"(\d+/\d+)\s+quality regressions passed")
+_NODE_PASS = re.compile(r"(\d+)/(\d+)\s+quality regressions passed")
+_NODE_MOD_RE = re.compile(r"['\"]([\w-]+\.cjs)['\"]")
+
+_NODE_SHARD_GROUPS: tuple[tuple[str, ...], ...] = (
+    ("edit-studio.cjs", "api.cjs", "rotation.cjs", "frontend.cjs"),
+    ("recpack-equiv.cjs", "weapons.cjs", "admin.cjs"),
+    ("builds-dim.cjs", "builds-equiv.cjs", "calc.cjs"),
+)
 
 
-def _run(label: str, cmd: list[str]) -> tuple[str, int, str, str, float]:
+def _node_shards() -> list[list[str]]:
+    src = (ROOT / "tools" / "check_quality.cjs").read_text(encoding="utf-8")
+    m = re.search(r"const\s+MODULES\s*=\s*\[(.*?)\]", src, re.S)
+    available = _NODE_MOD_RE.findall(m.group(1)) if m else []
+    if not available:
+        return [[]]
+    avail_set = set(available)
+    shards: list[list[str]] = []
+    assigned: set[str] = set()
+    for group in _NODE_SHARD_GROUPS:
+        picked = [mod for mod in group if mod in avail_set]
+        if picked:
+            shards.append(picked)
+            assigned.update(picked)
+    extra = [mod for mod in available if mod not in assigned]
+    if extra:
+        if shards:
+            shards[-1].extend(extra)
+        else:
+            shards.append(extra)
+    return shards
+
+
+def _run(
+    label: str, cmd: list[str], extra_env: dict[str, str] | None = None
+) -> tuple[str, int, str, str, float]:
     t0 = time.perf_counter()
-    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    env = {**os.environ, **extra_env} if extra_env else None
+    proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, env=env)
     return label, proc.returncode, proc.stdout, proc.stderr, time.perf_counter() - t0
 
 
@@ -39,11 +73,21 @@ def _py_summary(code: int, out: str, err: str) -> str:
     return "python %s/%s" % (n, n)
 
 
-def _node_summary(code: int, out: str, err: str) -> str:
-    if code != 0:
+def _node_summary(shard_results: list[tuple[str, int, str, str, float]]) -> str:
+    if any(r[1] != 0 for r in shard_results):
         return "node FAIL"
-    m = _NODE_PASS.search(out + "\n" + err)
-    return "node %s" % (m.group(1) if m else "OK")
+    passed = 0
+    total = 0
+    matched = 0
+    for _, _, out, err, _ in shard_results:
+        m = _NODE_PASS.search(out + "\n" + err)
+        if m:
+            passed += int(m.group(1))
+            total += int(m.group(2))
+            matched += 1
+    if matched == len(shard_results) and total > 0:
+        return "node %d/%d" % (passed, total)
+    return "node OK"
 
 
 def _tool_summary(label: str, code: int) -> str:
@@ -54,18 +98,26 @@ def main() -> int:
     t0 = time.perf_counter()
     py_args = [a for a in sys.argv[1:] if a != "--"]
     full = "--all" in py_args or "--force" in py_args
-    tasks: list[tuple[str, list[str]]] = [
-        ("python", [sys.executable, "tools/check_quality.py", *py_args]),
-        ("node", ["node", "tools/check_quality.cjs"]),
+    py_cmd = [sys.executable, "tools/check_quality.py", *py_args]
+    if full and "--jobs" not in py_args:
+        py_cmd.extend(["--jobs", "2"])
+    node_env = {"STARSIDE_DIM_WORKERS": "2"} if full else None
+    tasks: list[tuple[str, list[str], dict[str, str] | None]] = [
+        ("python", py_cmd, None),
     ]
+    node_labels: list[str] = []
+    for idx, mods in enumerate(_node_shards(), 1):
+        label = "node#%d" % idx if mods else "node"
+        node_labels.append(label)
+        tasks.append((label, ["node", "tools/check_quality.cjs", *mods], node_env))
     if full:
         py_files = sorted(
             p.relative_to(ROOT).as_posix() for p in (ROOT / "tools").glob("*.py")
         )
         tasks.extend(
             [
-                ("ruff", ["ruff", "check", *py_files]),
-                ("pyright", ["pyright", *py_files]),
+                ("ruff", ["ruff", "check", *py_files], None),
+                ("pyright", ["pyright", *py_files], None),
                 (
                     "oxlint",
                     [
@@ -77,6 +129,7 @@ def main() -> int:
                         "functions/",
                         "tools/",
                     ],
+                    None,
                 ),
             ]
         )
@@ -84,13 +137,13 @@ def main() -> int:
         results = dict((r[0], r) for r in pool.map(lambda item: _run(*item), tasks))
 
     _, py_code, py_out, py_err, _ = results["python"]
-    _, nd_code, nd_out, nd_err, _ = results["node"]
+    node_results = [results[label] for label in node_labels]
     dt = time.perf_counter() - t0
-    order = [label for label, _ in tasks]
+    order = [label for label, _, _ in tasks]
     ok = all(results[label][1] == 0 for label in order)
     parts = [
         _py_summary(py_code, py_out, py_err),
-        _node_summary(nd_code, nd_out, nd_err),
+        _node_summary(node_results),
     ]
     if full:
         for label in ("ruff", "pyright", "oxlint"):
