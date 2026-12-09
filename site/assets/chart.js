@@ -21,32 +21,70 @@ export default function init(deps) {
     var table = document.querySelector('.gen');
     if (!table) return;
 
-    var heads = [].slice.call(table.querySelectorAll('thead th')).map(function (th) {
-      return th.textContent.trim();
-    });
+    var heads = [];
     var xs = [];
-    var cols = heads.slice(1).map(function () { return []; });
-    [].slice.call(table.querySelectorAll('tbody tr')).forEach(function (tr) {
-      var cells = [].slice.call(tr.children).map(function (c) {
-        return c.textContent.trim();
-      });
-      xs.push(+cells[0]);
-      cols.forEach(function (col, i) {
-        col.push(cells[i + 1] === '' ? null : +cells[i + 1]);
-      });
-    });
-    if (xs.length < 2 || !cols.length) return;
-
-    var loAll = xs[0];
-    var hiAll = xs[xs.length - 1];
+    var cols = [];
+    var loAll = 0;
+    var hiAll = 0;
     var xToIdx = {};
-    xs.forEach(function (x, i) { xToIdx[x] = i; });
+    var topMult = 0;
+    var ymaxMult = 1.2;
+    var hasCliff = false;
+    var canZoom = false;
+
+    function cellText(el) {
+      if (el.querySelector && el.querySelector('.se-was, [data-se-ignore]')) {
+        var clone = el.cloneNode(true);
+        [].slice.call(clone.querySelectorAll('.se-was, [data-se-ignore]')).forEach(function (n) {
+          n.remove();
+        });
+        return clone.textContent.trim();
+      }
+      return el.textContent.trim();
+    }
+
+    function readData() {
+      var nextHeads = [].slice.call(table.querySelectorAll('thead th')).map(cellText);
+      var nextXs = [];
+      var nextCols = nextHeads.slice(1).map(function () { return []; });
+      [].slice.call(table.querySelectorAll('tbody tr')).forEach(function (tr) {
+        if (tr.hasAttribute && tr.hasAttribute('data-se-ignore')) return;
+        var cells = [].slice.call(tr.children).map(cellText);
+        var xv = Number(cells[0]);
+        if (cells[0] === '' || !Number.isFinite(xv)) return;
+        nextXs.push(xv);
+        nextCols.forEach(function (col, i) {
+          var raw = cells[i + 1];
+          if (raw === undefined || raw === '') { col.push(null); return; }
+          var nv = Number(raw);
+          col.push(Number.isFinite(nv) ? nv : null);
+        });
+      });
+      if (nextXs.length < 2 || !nextCols.length) return false;
+      heads = nextHeads;
+      xs = nextXs;
+      cols = nextCols;
+      loAll = xs[0];
+      hiAll = xs[xs.length - 1];
+      xToIdx = {};
+      xs.forEach(function (x, i) { xToIdx[x] = i; });
+      topMult = 0;
+      cols.forEach(function (col) {
+        col.forEach(function (v) { if (v !== null && v > topMult) topMult = v; });
+      });
+      ymaxMult = Math.ceil(topMult / 0.2) * 0.2 || 1.2;
+      hasCliff = valAt(0, -50) !== null && valAt(0, 0) !== null;
+      canZoom = loAll <= -50 && hiAll >= 20;
+      return true;
+    }
 
     function valAt(si, x) {
       var idx = xToIdx[x];
       if (idx === undefined) return null;
       return cols[si][idx];
     }
+
+    if (!readData()) return;
 
     function marginalAt(si, x) {
       var idx = xToIdx[x];
@@ -88,8 +126,6 @@ export default function init(deps) {
       return onList.length === 0 || onList.indexOf(heads[si + 1]) >= 0;
     });
 
-    var hasCliff = valAt(0, -50) !== null && valAt(0, 0) !== null;
-    var canZoom = loAll <= -50 && hiAll >= 20;
     var mode = 'mult';
     var zoomed = false;
     var showMarks = marks.length > 0;
@@ -273,10 +309,14 @@ export default function init(deps) {
     tuck(table);
     var tableBox = table.parentNode;
 
-    tblBtn.addEventListener('click', function () {
-      showTable = !showTable;
+    function setShowTable(on) {
+      showTable = Boolean(on);
       tblBtn.setAttribute('aria-pressed', showTable ? 'true' : 'false');
       tableBox.classList.toggle('off-screen', !showTable);
+    }
+
+    tblBtn.addEventListener('click', function () {
+      setShowTable(!showTable);
     });
 
     var elX = deck.querySelector('.cd-x');
@@ -352,12 +392,6 @@ export default function init(deps) {
       pins = [];
       render();
     });
-
-    var topMult = 0;
-    cols.forEach(function (col) {
-      col.forEach(function (v) { if (v !== null && v > topMult) topMult = v; });
-    });
-    var ymaxMult = Math.ceil(topMult / 0.2) * 0.2 || 1.2;
 
     function updateDeck(x) {
       var v0 = valAt(0, x);
@@ -747,6 +781,37 @@ export default function init(deps) {
       }
       render();
     });
+
+    function redraw() {
+      if (!readData()) return;
+      if (curX < loAll || curX > hiAll) curX = loAll;
+      render();
+    }
+
+    window.starsideChart = { showTable: setShowTable, redraw: redraw };
+    var root = document.documentElement;
+    if (root) {
+      var lastSeOn = root.classList.contains('se-on');
+      if (lastSeOn) setShowTable(true);
+      if (typeof MutationObserver === 'function') {
+        new MutationObserver(function () {
+          var seOn = root.classList.contains('se-on');
+          if (seOn !== lastSeOn) {
+            lastSeOn = seOn;
+            setShowTable(seOn);
+          }
+        }).observe(root, { attributes: true, attributeFilter: ['class'] });
+        var redrawQueued = false;
+        new MutationObserver(function () {
+          if (!root.classList.contains('se-on') || redrawQueued) return;
+          redrawQueued = true;
+          requestAnimationFrame(function () {
+            redrawQueued = false;
+            redraw();
+          });
+        }).observe(table, { subtree: true, characterData: true, childList: true });
+      }
+    }
 
     render();
   }

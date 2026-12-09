@@ -12,15 +12,39 @@
   function refresh () { return SH().refresh() }
   function call (a, body, retry) { return SH().call(a, body, retry) }
   function tokenExpired (t) { return SH().tokenExpired(t) }
-  function lint (text, at, g6, ok) { return SH().lint(text, at, g6, ok) }
+  function lint (text, at, g6, ok, checkMech) { return SH().lint(text, at, g6, ok, checkMech) }
   function slotOf (md) { return SH().slotOf(md) }
   function formSrc (kind) { return SH().formSrc(kind) }
   function readForm (w) { return SH().readForm(w) }
-  function mountForm (w, md, reviewer) { return SH().mountForm(w, md, reviewer) }
+  function mountForm (w, md, reviewer, onSkip) { return SH().mountForm(w, md, reviewer, onSkip) }
 
+  var EMARK_CHUNK = 20
   var $ = function (id) { return document.getElementById(id) }
   var LV = { 1: '编辑', 2: '审核员', 3: '管理员', 4: '超级管理员', 5: '本机' }
-  var S = { me: null, docs: [], edits: [], subs: [], more: false, histLoaded: false, histMore: false }
+  var S = { me: null, docs: [], edits: [], subs: [], more: false, subsCursor: null, subsMore: false, histLoaded: false, histMore: false, histCursor: null }
+
+  var termsPromise = null
+  function wantTerms () {
+    if (window.starsideTerms && Array.isArray(window.starsideTerms.terms)) {
+      return Promise.resolve(window.starsideTerms)
+    }
+    if (!window.starsideBoot || typeof window.starsideBoot.load !== 'function') {
+      return Promise.resolve(null)
+    }
+    if (!termsPromise) {
+      termsPromise = window.starsideBoot.load('../admin/terms.json.gz', window.starsideTermsVer || '')
+        .then(function (res) {
+          var data = (res && res.data && typeof res.data === 'object') ? res.data : res
+          if (!data || !Array.isArray(data.terms)) return null
+          window.starsideTerms = data
+          return data
+        }, function () {
+          termsPromise = null
+          return null
+        })
+    }
+    return termsPromise
+  }
 
   function D () { return window.starsideDialect }
 
@@ -117,6 +141,242 @@
       .replace(/\s+/g, ' ').trim()
   }
 
+  var TABLE_RULE = /^\|[-:| ]*-[-:| ]*\|$/
+  function isTableRule (line) { return TABLE_RULE.test(String(line || '').trim()) }
+  function opOf (e) { return e && e.op ? String(e.op) : 'replace' }
+  function parseCells (line) {
+    var s = String(line || '').trim()
+    if (!s || s.charAt(0) !== '|' || s.indexOf('\n') >= 0) return null
+    var sp = D().cellSpans(s)
+    return sp ? sp.map(function (p) { return s.slice(p[0], p[1]) }) : null
+  }
+  function isNumericCell (val) {
+    var s = String(val || '').replace(/\{[\w-]+\|([^}]*)\}/g, '$1').replace(/,/g, '').trim()
+    if (!s) return false
+    return /^[-+]?\d+(?:\.\d+)?(?:[%×xX秒s]|[~–—-][-+]?\d+(?:\.\d+)?%?)?$/.test(s)
+      || /^[—–-]+$/.test(s)
+  }
+  function anchorRowMatches (curLine, origLine, anchor) {
+    var cur = String(curLine || '')
+    var orig = String(origLine || '')
+    if (cur === orig) return true
+    if (cur.charAt(0) !== '|' || orig.charAt(0) !== '|') return false
+    if (isTableRule(cur) || isTableRule(orig)) return false
+    var curCells = parseCells(cur)
+    var origCells = parseCells(orig)
+    if (!curCells || !origCells || curCells.length !== origCells.length || curCells.length < 2) return false
+    var curTrim = curCells.map(function (x) { return x.trim() })
+    var origTrim = origCells.map(function (x) { return x.trim() })
+    var id = anchor && Array.isArray(anchor.rowId)
+      ? anchor.rowId.map(function (x) { return String(x || '').trim() })
+      : null
+
+    if (origTrim[0] === '') {
+      if (curTrim[0] !== '') return false
+      var want1 = id && id.length > 1 ? id[1] : origTrim[1]
+      return Boolean(want1 && !isNumericCell(want1) && curTrim[1] === want1)
+    }
+    var want0 = id && id[0] ? id[0] : origTrim[0]
+    if (!want0 || isNumericCell(want0) || curTrim[0] !== want0) return false
+    if (id) {
+      if (id.length > 1 && id[1] && !isNumericCell(id[1])) return curTrim[1] === id[1]
+      return true
+    }
+    if (origTrim[1] && !isNumericCell(origTrim[1])) return curTrim[1] === origTrim[1]
+    return true
+  }
+  function sectionNamesAt (lines, idx) {
+    var nearest = ''
+    var h2 = ''
+    for (var i = idx - 1; i >= 0; i--) {
+      var m = /^(#{2,6})\s+(.+?)\s*$/.exec(lines[i] || '')
+      if (!m) continue
+      if (!nearest) nearest = m[2]
+      if (m[1] === '##') { h2 = m[2]; break }
+    }
+    return [nearest, h2]
+  }
+  function pickDocHit (lines, hits, anchor, blk) {
+    if (!hits.length) return null
+    if (anchor && (anchor.sect || (Array.isArray(anchor.rowId) && anchor.rowId.length))) {
+      var cand = hits
+      if (Array.isArray(anchor.rowId) && anchor.rowId.length) {
+        cand = cand.filter(function (hit) {
+          var row = D().rowOf(lines, hit.line)
+          return Boolean(row && row.id.length === anchor.rowId.length
+            && row.id.every(function (v, idx) { return v === anchor.rowId[idx] }))
+        })
+      }
+      if (anchor.sect) {
+        cand = cand.filter(function (hit) {
+          var sects = sectionNamesAt(lines, hit.line)
+          return sects[0] === anchor.sect || sects[1] === anchor.sect
+        })
+      }
+      if (cand.length === 1) return cand[0]
+      return cand.find(function (hit) { return hit.line === Number(blk) }) || null
+    }
+    if (hits.length === 1) return hits[0]
+    return hits.find(function (hit) { return hit.line === Number(blk) }) || null
+  }
+  function locateDocEdit (md, e) {
+    if (!md || !e || e.kind === 'rec') return null
+    var lines = String(md).split('\n')
+    var cell = e.cell == null ? -1 : Number(e.cell)
+    var op = opOf(e)
+    var hits = []
+    var want = cell < 0 ? String(e.before || '').split('\n') : null
+    for (var i = 0; i < lines.length; i++) {
+      if (cell < 0) {
+        if (i + want.length <= lines.length
+            && lines.slice(i, i + want.length).join('\n') === e.before) {
+          hits.push({ line: i, span: null, len: want.length })
+        }
+        continue
+      }
+      var spans = D().cellSpans(lines[i])
+      if (!spans || !spans[cell]) continue
+      if (lines[i].slice(spans[cell][0], spans[cell][1]) === e.before) {
+        hits.push({ line: i, span: spans[cell] })
+      }
+    }
+    var exact = pickDocHit(lines, hits, e.anchor, e.blk)
+    if (exact) return exact
+    if (op === 'insert_after' && cell < 0 && want.length === 1) {
+      var origLine = want[0]
+      if (origLine.charAt(0) === '|' && !isTableRule(origLine)) {
+        var fuzzy = []
+        for (var j = 0; j < lines.length; j++) {
+          if (isTableRule(lines[j + 1] || '')) continue
+          if (anchorRowMatches(lines[j], origLine, e.anchor)) {
+            fuzzy.push({ line: j, span: null, len: 1 })
+          }
+        }
+        return pickDocHit(lines, fuzzy, e.anchor, e.blk)
+      }
+    }
+    return null
+  }
+  function isEditStale (e, md) {
+    if (!e || e.kind === 'rec' || !md) return Boolean(e && e.stale)
+    return !locateDocEdit(md, e)
+  }
+  function tableHeadOf (md, e, colCount) {
+    if (e && e.ctx && Array.isArray(e.ctx.head) && (!colCount || e.ctx.head.length === colCount)) {
+      return e.ctx.head
+    }
+    if (!md) return null
+    var lines = String(md).split('\n')
+    var hit = locateDocEdit(md, e)
+    var idx = hit ? hit.line : Number(e && e.blk)
+    if (!Number.isInteger(idx) || idx < 0 || idx >= lines.length) return null
+    var row = idx
+    while (row > 0 && lines[row].trim().charAt(0) === '|' && !isTableRule(lines[row])) row--
+    if (row < 1 || !isTableRule(lines[row])) return null
+    var head = parseCells(lines[row - 1])
+    if (!head || (colCount && head.length !== colCount)) return null
+    return head
+  }
+  function opBadge (e) {
+    var op = opOf(e)
+    if (op === 'insert_after') {
+      return h('span', { class: 'x-op add', text: parseCells(e.after || e.before) ? '新增行' : '新增块' })
+    }
+    if (op === 'delete') {
+      return h('span', { class: 'x-op del', text: parseCells(e.before) ? '删除行' : '删除块' })
+    }
+    if (op === 'reorder') {
+      return h('span', { class: 'x-op ro', text: '调整排序 / 条目' })
+    }
+    return null
+  }
+
+  function parseReorderItems (text) {
+    var lines = String(text || '').replace(/\r\n/g, '\n').split('\n').map(function (l) { return l.trim() }).filter(Boolean)
+    if (!lines.length) return []
+    if (lines.every(function (l) { return l.indexOf('卡片：') === 0 })) {
+      var cards = []
+      lines.forEach(function (l) {
+        l.slice(3).split('、').forEach(function (slug) {
+          slug = slug.trim()
+          if (!slug) return
+          var page = BY_ID['docs/' + slug] || BY_ID['keys/' + slug]
+          cards.push({ key: slug, label: page ? page.title : slug })
+        })
+      })
+      return cards
+    }
+    return lines.map(function (l) {
+      var m = /^(\S+(?: \S+)*?)  (.+)$/.exec(l)
+      return m ? { key: m[1], label: m[2].trim() } : { key: l, label: l }
+    })
+  }
+
+  function reorderDiff (before, after) {
+    var bList = parseReorderItems(before)
+    var aList = parseReorderItems(after)
+    var oldPos = {}
+    bList.forEach(function (it, idx) {
+      if (oldPos[it.key] === undefined) oldPos[it.key] = idx + 1
+    })
+    var seenNew = {}
+    var rows = []
+    var added = 0
+    var removed = 0
+    var moved = 0
+    aList.forEach(function (it, idx) {
+      var to = idx + 1
+      seenNew[it.key] = 1
+      if (oldPos[it.key] !== undefined) {
+        var from = oldPos[it.key]
+        var delta = from - to
+        if (delta !== 0) moved++
+        rows.push({ kind: delta > 0 ? 'up' : delta < 0 ? 'down' : 'same', key: it.key, label: it.label, from: from, to: to, delta: delta })
+      } else {
+        added++
+        rows.push({ kind: 'added', key: it.key, label: it.label, from: 0, to: to, delta: 0 })
+      }
+    })
+    bList.forEach(function (it, idx) {
+      if (!seenNew[it.key]) {
+        removed++
+        rows.push({ kind: 'removed', key: it.key, label: it.label, from: idx + 1, to: 0, delta: 0 })
+      }
+    })
+    return { rows: rows, totalBefore: bList.length, totalAfter: aList.length, added: added, removed: removed, moved: moved }
+  }
+
+  function reorderView (e) {
+    var diff = reorderDiff(e.before, e.after)
+    var compact = diff.rows.length > 16
+    var shown = compact ? diff.rows.filter(function (r) { return r.kind !== 'same' }) : diff.rows
+    var hiddenSame = diff.rows.length - shown.length
+    var bodyRows = shown.map(function (r) {
+      var tag = r.kind === 'added' ? h('span', { class: 'rk-tag add', text: '新增入榜' })
+        : r.kind === 'removed' ? h('span', { class: 'rk-tag del', text: '移出清单' })
+        : r.kind === 'up' ? h('span', { class: 'rk-tag up', text: '↑' + r.delta })
+        : r.kind === 'down' ? h('span', { class: 'rk-tag down', text: '↓' + (-r.delta) })
+        : h('span', { class: 'rk-tag same', text: '不变' })
+      var pos = r.kind === 'added' ? '— → #' + r.to
+        : r.kind === 'removed' ? '#' + r.from + ' → —'
+        : '#' + r.from + ' → #' + r.to
+      return h('tr', { class: 'rk-' + r.kind },
+        h('td', { class: 'rk-pos' }, pos),
+        h('td', { class: 'rk-chg' }, tag),
+        h('td', { class: 'rk-name' }, r.kind === 'removed' ? h('s', { text: r.label }) : r.label))
+    })
+    if (hiddenSame > 0) {
+      bodyRows.push(h('tr', { class: 'rk-same' },
+        h('td', { colspan: '3', class: 'x-dim', text: '另有 ' + hiddenSame + ' 项名次未变（共 ' + diff.totalBefore + ' → ' + diff.totalAfter + ' 项）' })))
+    }
+    return h('div', { class: 'x-row x-rank' }, h('table', null,
+      h('thead', null, h('tr', null,
+        h('th', { text: '名次' }),
+        h('th', { text: '变动' }),
+        h('th', { text: '条目' }))),
+      h('tbody', null, bodyRows)))
+  }
+
   function pair (e, tagA, tagB) {
     var was = h('span', { html: paintCell(e.before) })
     var now = h('span', { html: paintCell(e.after) })
@@ -127,7 +387,20 @@
     }
     return [h(tagA || 'div', { class: 'del' }, was), h(tagB || 'div', { class: 'add' }, now)]
   }
-  function oneView (e) { return h('div', { class: 'x-diff' }, pair(e)) }
+  function oneView (e) {
+    var op = opOf(e)
+    if (op === 'reorder') return reorderView(e)
+    if (op === 'insert_after') {
+      return h('div', { class: 'x-diff' },
+        e.before ? h('div', { class: 'ctx' }, h('span', { html: '锚点：' + paintCell(e.before) })) : null,
+        h('div', { class: 'add' }, h('span', { html: paintCell(e.after) })))
+    }
+    if (op === 'delete') {
+      return h('div', { class: 'x-diff' },
+        h('div', { class: 'del' }, h('s', { html: paintCell(e.before) })))
+    }
+    return h('div', { class: 'x-diff' }, pair(e))
+  }
 
   function spot (e) {
     if (e.kind === 'rec') return e.label || e.rec + ' · ' + e.path
@@ -143,12 +416,19 @@
     if (e.ctx && c >= 0 && e.ctx.head[c] !== undefined) {
       return { id: e.ctx.id.map(plain), col: plain(e.ctx.head[c]) }
     }
+    if (e.anchor && (e.anchor.sect || (e.anchor.rowId && e.anchor.rowId.length))) {
+      var aid = []
+      if (e.anchor.sect) aid.push(plain(e.anchor.sect))
+      if (e.anchor.rowId) e.anchor.rowId.forEach(function (x) { if (plain(x)) aid.push(plain(x)) })
+      if (aid.length) return { id: aid, col: opOf(e) !== 'replace' ? spot(e) : '' }
+    }
     return { id: [spot(e)], col: '' }
   }
   function whereView (e) {
     var w = whereOf(e)
     return h('div', { class: 'x-where' },
-      w.id.length > 1 ? h('span', { class: 'x-mute', text: w.id[0] }) : null,
+      opBadge(e),
+      w.id.length > 1 ? h('span', { class: 'x-mute', text: w.id.slice(0, -1).join(' › ') }) : null,
       h('b', { text: w.id[w.id.length - 1] }),
       w.col ? h('span', { class: 'col', text: w.col }) : null)
   }
@@ -160,7 +440,34 @@
     whereMemo.set(e, text)
     return text
   }
-  function rowView (e) {
+  function rowView (e, md) {
+    var op = opOf(e)
+    if (op === 'reorder') return reorderView(e)
+    if (op === 'insert_after') {
+      var aCells = parseCells(e.after)
+      if (!aCells) return oneView(e)
+      var bCells = parseCells(e.before)
+      var head = tableHeadOf(md, e, aCells.length)
+      return h('div', { class: 'x-row x-row-add' }, h('table', null,
+        head ? h('thead', null, h('tr', null, head.map(function (t) { return h('th', { text: plain(t) }) }))) : null,
+        h('tbody', null,
+          bCells && bCells.length === aCells.length
+            ? h('tr', { class: 'ctx-row' }, bCells.map(function (t) { return h('td', { class: 'x-mute', html: paintCell(t) }) }))
+            : null,
+          h('tr', { class: 'add-row' }, aCells.map(function (t, i) {
+            return h('td', { class: i === 0 ? 'id' : null, html: paintCell(t) })
+          })))))
+    }
+    if (op === 'delete') {
+      var dCells = parseCells(e.before)
+      if (!dCells) return oneView(e)
+      var dHead = tableHeadOf(md, e, dCells.length)
+      return h('div', { class: 'x-row x-row-del' }, h('table', null,
+        dHead ? h('thead', null, h('tr', null, dHead.map(function (t) { return h('th', { text: plain(t) }) }))) : null,
+        h('tbody', null, h('tr', { class: 'del-row' }, dCells.map(function (t, i) {
+          return h('td', { class: i === 0 ? 'id' : null }, t ? h('s', { html: paintCell(t) }) : null)
+        })))))
+    }
     var c = Number(e.cell)
     var ctx = e.ctx
     if (e.kind === 'rec' || !ctx || c < 0 || ctx.cells[c] === undefined) return oneView(e)
@@ -341,11 +648,60 @@
   var V = { view: 'queue', status: 'wait', kind: 'all', scene: '', cls: '', q: '', hideAegis: false, sel: null,
             hok: 0, hdoc: '', hwho: '', hq: '', hsel: null, add: false }
   var PEND = {}
+  var PEND_MD = {}
   var pendTip = ''
+
+  function allPendingEdits (extra) {
+    var byId = {}
+    var out = []
+    var putOne = function (e) {
+      if (!e || Number(e.ok) !== 0) return
+      if (e._id && byId[e._id] !== undefined) {
+        out[byId[e._id]] = e
+        return
+      }
+      if (e._id) byId[e._id] = out.length
+      out.push(e)
+    }
+    S.edits.forEach(putOne)
+    Object.keys(PEND).forEach(function (doc) {
+      ;(PEND[doc] || []).forEach(putOne)
+    })
+    ;(extra || []).forEach(putOne)
+    return out
+  }
+
+  function crossRecConflicts (edits) {
+    var src = edits || allPendingEdits()
+    var byKey = {}
+    src.forEach(function (e) {
+      if (!e || Number(e.ok) !== 0 || e.kind !== 'rec' || !e.rec || !e.path) return
+      var k = e.rec + '|' + e.path
+      if (!byKey[k]) byKey[k] = []
+      byKey[k].push(e)
+    })
+    var hits = {}
+    var byDoc = {}
+    Object.keys(byKey).forEach(function (k) {
+      var list = byKey[k]
+      var docs = {}
+      list.forEach(function (e) { if (e.doc) docs[e.doc] = 1 })
+      var docNames = Object.keys(docs)
+      if (docNames.length < 2) return
+      hits[k] = list
+      docNames.forEach(function (d) {
+        if (!byDoc[d]) byDoc[d] = { count: 0, keys: [] }
+        byDoc[d].count++
+        byDoc[d].keys.push(k)
+      })
+    })
+    return { byKey: hits, byDoc: byDoc }
+  }
 
   function pendPages () {
     var at = {}
     var out = []
+    var cross = crossRecConflicts()
     S.edits.forEach(function (e) {
       if (e.ok !== 0) return
       if (!at[e.doc]) { at[e.doc] = { doc: e.doc, page: pageOf(e.doc), list: [] }; out.push(at[e.doc]) }
@@ -354,6 +710,7 @@
     out.forEach(function (p) {
       var judged = PEND[p.doc]
       p.groups = groupsOf(judged || p.list)
+      p.cross = (cross.byDoc[p.doc] && cross.byDoc[p.doc].count) || 0
       p.bad = judged ? badOf(p.groups) : p.groups.filter(function (g) { return g.list.length > 1 }).length
       p.people = p.list.map(function (e) { return e.by || '?' }).filter(function (x, i, a) { return a.indexOf(x) === i })
       p.oldest = p.list.map(function (e) { return e.at || '' }).sort()[0]
@@ -363,8 +720,11 @@
   function groupsOf (pend) {
     var groups = []
     var at = {}
-    pend.forEach(function (e) {
-      var k = e.kind === 'rec' ? e.rec + '|' + e.path : e.blk + ':' + e.cell
+    pend.forEach(function (e, idx) {
+      var op = opOf(e)
+      var k = e.kind === 'rec' ? e.rec + '|' + e.path
+        : op === 'insert_after' ? (e._id ? String(e._id) : 'insert_after:' + idx)
+        : op + ':' + e.blk + ':' + e.cell
       if (!at[k]) { at[k] = { key: k, list: [] }; groups.push(at[k]) }
       at[k].list.push(e)
     })
@@ -372,8 +732,29 @@
       var x = a.list[0]
       var y = b.list[0]
       if ((x.kind === 'rec') !== (y.kind === 'rec')) return x.kind === 'rec' ? 1 : -1
-      return x.kind === 'rec' ? spot(x).localeCompare(spot(y)) : x.blk - y.blk
+      if (x.kind === 'rec') return spot(x).localeCompare(spot(y))
+      return (x.blk - y.blk) || String(x.at || '').localeCompare(String(y.at || ''))
     })
+  }
+  function dupKeyMap (list) {
+    var src = list || builds()
+    var byKey = {}
+    src.forEach(function (b) {
+      if (!b || b.state !== 'wait' || !b.sub || b.sub.drop || !b.sub.key) return
+      var k = String(b.sub.key)
+      if (!byKey[k]) byKey[k] = []
+      byKey[k].push(b)
+    })
+    var out = {}
+    Object.keys(byKey).forEach(function (k) {
+      if (byKey[k].length < 2) return
+      out[k] = byKey[k].slice().sort(function (a, b) {
+        var xa = String(a.at || '')
+        var xb = String(b.at || '')
+        return xa === xb ? String(idOf(a)).localeCompare(String(idOf(b))) : (xa < xb ? -1 : 1)
+      })
+    })
+    return out
   }
   function badOf (groups) {
     return groups.filter(function (g) {
@@ -552,9 +933,11 @@
     return h('nav', { class: 'flow', 'aria-label': '状态' }, out)
   }
 
-  function flagsOf (b) {
+  function flagsOf (b, dups) {
     var m = metaOf(b)
+    var dupList = dups && b.state === 'wait' && b.sub && !b.sub.drop && b.sub.key ? dups[b.sub.key] : null
     return [
+      dupList && dupList.length > 1 && h('span', { class: 'x-cross-pill', text: '同配置 ' + dupList.length + ' 份待审' }),
       b.sub && b.sub.drop && h('span', { class: 'x-flag warn', text: '移除申请' }),
       b.dirty && h('span', { class: 'x-flag', text: '线上已修改' }),
       m.set && h('span', { class: 'x-flag', text: '合集，' + m.set + ' 套' }),
@@ -568,6 +951,7 @@
     var box = $('views')
     box.textContent = ''
     var all = builds()
+    var dups = dupKeyMap(all)
     var pages = pendPages()
     var bs = V.kind === 'page' ? [] : buildsIn(V.status, all)
     var ps = V.kind === 'build' ? [] : pagesIn(V.status, pages)
@@ -599,7 +983,7 @@
       bar.appendChild(h('span', { class: 'end x-acts' }, cut(), wipe))
     }
     put(box, [flow(all, pages), bar])
-    if (S.more) box.appendChild(h('p', { class: 'more', text: '已达单次读取上限，部分记录未列出。' }))
+    if (S.more && !S.subsMore) box.appendChild(h('p', { class: 'more', text: '已达单次读取上限，部分记录未列出。' }))
 
     if (bs.length) {
       box.appendChild(h('div', { class: 'sect' }, h('h2', { text: '配装' }), num(bs.length)))
@@ -613,7 +997,7 @@
           var who = handOf(b)
           return h('button', { type: 'button', class: 'tr' + (slug ? ' br-' + slug : ''),
             title: who ? '最后由 ' + who + ' 修改' : null, onclick: function () { open('b:' + idOf(b)) } },
-          h('span', { class: 'name' }, h('b', { text: titleOf(b) }), flagsOf(b)),
+          h('span', { class: 'name' }, h('b', { text: titleOf(b) }), flagsOf(b, dups)),
           h('span', { text: m.cls || '未填写' }),
           h('span', { class: 'x-dim', text: m.branch }),
           h('span', { class: 'x-dim', text: m.scene || '未填写' }),
@@ -622,6 +1006,10 @@
           h('span', { class: 'at', text: V.status === 'wait' ? waited(b.at) : when(b.at).slice(5, 10) }),
           miss.length ? h('span', { class: 'sub', text: '缺少：' + miss.join('、') }) : null)
         })))
+      if (V.status !== 'wait' && S.subsMore && S.subsCursor) {
+        var moreSubBtn = btn('加载更多配装记录', '', { onclick: function () { void loadMoreSubs(moreSubBtn, box) } })
+        box.appendChild(h('div', { class: 'x-more-row' }, moreSubBtn))
+      }
     }
     if (ps.length) {
       box.appendChild(h('div', { class: 'sect' }, h('h2', { text: '资料页' }), num(ps.length)))
@@ -629,13 +1017,15 @@
         h('div', { class: 'th' }, ['页面', '分组', '待审', '提交人', '冲突', '等待时长']
           .map(function (t) { return h('span', { text: t }) })),
         ps.map(function (p) {
+          var badSum = p.bad + (p.cross || 0)
           return h('button', { type: 'button', class: 'tr', onclick: function () { open('p:' + p.doc) } },
-            h('span', { class: 'name' }, h('b', { text: p.page.title })),
+            h('span', { class: 'name' }, h('b', { text: p.page.title }),
+              p.cross ? h('span', { class: 'x-cross-pill', text: '跨页冲突 ' + p.cross + ' 处' }) : null),
             h('span', { class: 'x-dim', text: p.page.group }),
             h('span', null, num(p.list.length, true), h('span', { class: 'x-dim', text: ' 处' })),
             h('span', { class: 'x-dim', text: p.people.join('、') }),
             judgeErr[p.doc] ? h('span', { class: 'x-note', text: '读取失败', title: judgeErr[p.doc] })
-              : PEND[p.doc] || p.bad ? h('span', { class: p.bad ? 'x-note' : 'x-mute', text: p.bad ? p.bad + ' 处' : '无' })
+              : PEND[p.doc] || badSum ? h('span', { class: badSum ? 'x-note' : 'x-mute', text: badSum ? badSum + ' 处' : '无' })
                 : h('i', { class: 'sk', style: 'width:28px;height:9px', 'aria-label': '读取中' }),
             h('span', { class: 'at', text: waited(p.oldest) }))
         })))
@@ -646,8 +1036,8 @@
       var st = STAGES.filter(function (s) { return s[0] === V.status })[0]
       box.appendChild(h('div', { class: 'x-empty' },
         h('h3', { text: idle ? '暂无待审内容' : findQ() || V.scene || V.cls ? '没有符合条件的条目' : '「' + st[1] + '」暂无内容' }),
-        h('p', { text: idle ? '配装投稿与资料页改动提交后显示在此，按等待时长排序。'
-          + (stageCount('pass', all, pages) ? '已通过的 ' + stageCount('pass', all, pages) + ' 套将在下次站点更新时上线。' : '')
+        h('p', { text: idle ? '配装投稿与资料页改动提交后显示在此，按等待时长排序；已审核的资料页记录可在顶栏「记录」中查看。'
+          + (stageCount('pass', all, pages) ? '已通过的 ' + stageCount('pass', all, pages) + ' 套配装将在下次站点更新时上线。' : '')
           : findQ() || V.scene || V.cls ? '可调整筛选条件或清空搜索。' : '可在上方切换其他状态。' }),
         idle ? h('div', { class: 'x-acts' },
           stageCount('pass', all, pages) ? btn('查看已通过（' + stageCount('pass', all, pages) + '）', '', { onclick: function () { V.status = 'pass'; render() } }) : null,
@@ -680,7 +1070,7 @@
       return render()
     }
     if (it.b) buildDetail(it.b)
-    else pageDetail(it.p)
+    else void pageDetail(it.p)
     drawQueue()
   }
 
@@ -688,6 +1078,7 @@
     var q = $('queue')
     q.textContent = ''
     var all = builds()
+    var dups = dupKeyMap(all)
     var pages = pendPages()
     var bs = V.kind === 'page' ? [] : buildsIn(V.status, all)
     var ps = V.kind === 'build' ? [] : pagesIn(V.status, pages)
@@ -711,23 +1102,33 @@
         var slug = VOCAB.branch[m.branch]
         var sel = 'b:' + idOf(b)
         var miss = m.miss || []
+        var dupList = b.state === 'wait' && b.sub && !b.sub.drop && b.sub.key ? dups[b.sub.key] : null
         list.appendChild(h('button', { type: 'button', class: 'item' + (slug ? ' br-' + slug : '') + (V.sel === sel ? ' on' : ''),
           onclick: function () { open(sel) } },
         h('span', { class: 'l1' }, h('b', { text: titleOf(b) }),
           h('span', { text: V.status === 'wait' ? waited(b.at) : when(b.at).slice(5, 10) })),
         h('span', { class: 'l2' }, b.sub && b.sub.drop ? h('i', { text: '移除申请' }) : null,
           h('span', { text: m.cls }), h('span', { text: m.branch }), h('span', { text: byOf(b) || '推荐人未填写' })),
-        miss.length ? h('span', { class: 'l3', text: '缺少 ' + miss.length + ' 项' }) : null))
+        (dupList || miss.length) ? h('span', { class: 'l3' },
+          dupList ? h('span', { class: 'x-cross-pill', text: '同配置 ' + dupList.length + ' 份待审' }) : null,
+          miss.length ? h('span', { text: '缺少 ' + miss.length + ' 项' }) : null) : null))
       })
+      if (V.status !== 'wait' && S.subsMore && S.subsCursor) {
+        var qMore = btn('加载更多配装记录', 'sm', { onclick: function () { void loadMoreSubs(qMore, q) } })
+        list.appendChild(h('div', { class: 'q-more' }, qMore))
+      }
     }
     if (ps.length) {
       list.appendChild(h('p', { class: 'q-sec' }, h('span', { text: '资料页' }), h('span', { text: String(ps.length) })))
       ps.forEach(function (p) {
         var sel = 'p:' + p.doc
+        var warnParts = []
+        if (p.bad) warnParts.push(p.bad + ' 处冲突')
+        if (p.cross) warnParts.push('跨页冲突 ' + p.cross + ' 处')
         list.appendChild(h('button', { type: 'button', class: 'item' + (V.sel === sel ? ' on' : ''), onclick: function () { open(sel) } },
           h('span', { class: 'l1' }, h('b', { text: p.page.title }), num(p.list.length + ' 处', true), h('span', { text: waited(p.oldest) })),
           h('span', { class: 'l2' }, h('span', { text: p.page.group }), h('span', { text: p.people.join('、') })),
-          p.bad ? h('span', { class: 'l3', text: p.bad + ' 处冲突' }) : null))
+          warnParts.length ? h('span', { class: 'l3', text: warnParts.join(' · ') }) : null))
       })
       judgeAll(ps)
     }
@@ -746,6 +1147,144 @@
     return head.querySelector('.ops')
   }
 
+  function stageNotes () {
+    var st = $('stage')
+    var n = st.querySelector('#stage-notes')
+    if (!n) {
+      n = h('div', { id: 'stage-notes', class: 'd-col x-stage-notes' })
+      st.insertBefore(n, st.firstChild)
+    }
+    return n
+  }
+
+  function buildPageClasses (T) {
+    if (!T || !T.pageClasses) return []
+    var ks = Object.keys(T.pageClasses)
+    for (var i = 0; i < ks.length; i++) {
+      if (ks[i].indexOf('builds/') === 0) return T.pageClasses[ks[i]] || []
+    }
+    return []
+  }
+
+  function tokenName (tok, T) {
+    var tm = T && T.tokenMeta
+    if (tm && tm[tok]) {
+      var desc = Array.isArray(tm[tok]) ? tm[tok][1] : tm[tok]
+      if (desc) return String(desc).split(/[：:]/)[0]
+    }
+    return tok
+  }
+
+  function formatLintMsg (msg, T) {
+    var s = String(msg || '')
+    s = s.replace(/^(「[^」]+」该着 )([\w-]+)(，写成了 )([\w-]+)$/, function (_, a, t1, b, t2) {
+      return a + '「' + tokenName(t1, T) + '」' + b + '「' + tokenName(t2, T) + '」'
+    })
+    s = s.replace(/^(「[^」]+」该着 )([\w-]+)(（[^）]+）)$/, function (_, a, t1, b) {
+      return a + '「' + tokenName(t1, T) + '」' + b
+    })
+    s = s.replace(/^(着色标记「)([\w-]+)(」在当前页面未定义)$/, function (_, a, t1, b) {
+      var name = tokenName(t1, T)
+      return a + (name !== t1 ? name : t1) + b
+    })
+    return s
+  }
+
+  function mergeLint (a, b) {
+    var errs = []
+    var warns = []
+    var seenE = {}
+    var seenW = {}
+    ;[a, b].forEach(function (r) {
+      if (!r) return
+      ;(r.errs || []).forEach(function (x) { if (!seenE[x]) { seenE[x] = 1; errs.push(x) } })
+      ;(r.warns || []).forEach(function (x) { if (!seenW[x]) { seenW[x] = 1; warns.push(x) } })
+    })
+    return { errs: errs, warns: warns }
+  }
+
+  function lintBadgesNode (res, heading) {
+    if (!res || (!res.errs.length && !res.warns.length)) return null
+    var T = window.starsideTerms
+    var items = res.errs.map(function (t) { return h('span', { class: 'x-lint-pill err', text: formatLintMsg(t, T) }) })
+      .concat(res.warns.map(function (t) { return h('span', { class: 'x-lint-pill warn', text: formatLintMsg(t, T) }) }))
+    return h('div', { class: 'x-lint' },
+      heading ? h('span', { class: 'x-lint-head', text: heading }) : null,
+      items)
+  }
+
+  function docLintOf (e, md) {
+    var T = window.starsideTerms
+    if (!T || !Array.isArray(T.terms)) return null
+    var op = opOf(e)
+    if (op === 'delete' || op === 'reorder') return null
+    var text = String(e.after || '')
+    if (!text.trim()) return null
+    var slug = String(e.doc || '').replace(/^(docs|keys)\//, '')
+    var g6 = Array.isArray(T.g6) && T.g6.indexOf(slug) >= 0
+    var ok = (T.classes || []).concat((T.pageClasses && T.pageClasses[e.doc]) || [])
+    var cell = e.cell == null ? -1 : Number(e.cell)
+    var lines = md ? String(md).split('\n') : null
+    var hit = md ? locateDocEdit(md, e) : null
+    var isHead = Boolean(lines && hit && isTableRule(lines[hit.line + 1] || ''))
+    var rep
+    if (op === 'insert_after') {
+      var head = tableHeadOf(md, e)
+      var cols = head ? head.length : 0
+      rep = lint(text, { cols: cols, head: false }, g6, ok, false)
+    } else if (e.kind !== 'rec' && cell >= 0) {
+      var rowCells = (e.ctx && Array.isArray(e.ctx.cells)) ? e.ctx.cells
+        : (lines && hit ? parseCells(lines[hit.line]) : null)
+      var firstEmpty = Boolean(rowCells && String(rowCells[0] || '').trim() === '')
+      var titleCol = firstEmpty ? 1 : 0
+      if (!isHead && cell === titleCol) {
+        var brk = text.indexOf('\\\\')
+        if (brk < 0) {
+          rep = lint(text, { cols: 0, head: false }, false, ok, false)
+        } else {
+          rep = mergeLint(
+            lint(text, { cols: 0, head: false }, false, ok, false),
+            lint(text.slice(brk + 2), { cols: 0, head: false }, g6, ok, false)
+          )
+        }
+      } else {
+        rep = lint(text, { cols: 0, head: isHead }, g6, ok, false)
+      }
+    } else {
+      rep = lint(text, { cols: 0, head: isHead }, g6, ok, false)
+    }
+    return {
+      errs: rep.errs.map(function (m) { return formatLintMsg(m, T) }),
+      warns: rep.warns.map(function (m) { return formatLintMsg(m, T) })
+    }
+  }
+
+  function buildLintOf (md) {
+    var T = window.starsideTerms
+    if (!T || !Array.isArray(T.terms) || !md) return null
+    var ok = (T.classes || []).concat(buildPageClasses(T))
+    var parts = []
+    var descRe = /^描述：(.*)$/gm
+    var m
+    while ((m = descRe.exec(md))) { if (m[1].trim()) parts.push(m[1]) }
+    ;['## 注解', '## 合集介绍', '## 审核意见'].forEach(function (head) {
+      md.split('\n' + head).slice(1).forEach(function (sec) {
+        var body = sec.split(/\n#/)[0].trim()
+        if (body) parts.push(body)
+      })
+    })
+    var errs = []
+    var warns = []
+    var seenE = {}
+    var seenW = {}
+    parts.forEach(function (part) {
+      var r = lint(part, { cols: 0, head: false }, false, ok, true)
+      r.errs.forEach(function (x) { if (!seenE[x]) { seenE[x] = 1; errs.push(x) } })
+      r.warns.forEach(function (x) { if (!seenW[x]) { seenW[x] = 1; warns.push(x) } })
+    })
+    return { errs: errs, warns: warns }
+  }
+
   function buildDetail (b) {
     var ready = hasBody(b)
     var md = ready ? mdOf(b) : ''
@@ -755,6 +1294,50 @@
     $('pane').hidden = true
     $('pane').textContent = ''
     $('stage').hidden = false
+    var notes = stageNotes()
+    notes.textContent = ''
+    var dupSlot = h('div', { class: 'x-dup-slot' })
+    var skipSlot = h('div', { class: 'x-skip-slot' })
+    var lintSlot = h('div', { class: 'x-lint-slot' })
+    notes.appendChild(dupSlot)
+    notes.appendChild(skipSlot)
+    notes.appendChild(lintSlot)
+    var dups = dupKeyMap()
+    var sameKeyOthers = (b.state === 'wait' && b.sub && !b.sub.drop && b.sub.key && dups[b.sub.key])
+      ? dups[b.sub.key].filter(function (x) { return idOf(x) !== idOf(b) })
+      : []
+    if (sameKeyOthers.length) {
+      dupSlot.appendChild(h('div', { class: 'x-cross x-dup-banner', role: 'alert' },
+        h('p', { class: 'x-cross-head' },
+          h('span', { class: 'x-cross-pill', text: '同配置 ' + (sameKeyOthers.length + 1) + ' 份待审' }),
+          ' 队列中另有 ' + sameKeyOthers.length + ' 份相同核心配置的待审投稿，请核对后再通过，避免站上出现重复配装：'),
+        sameKeyOthers.map(function (o) {
+          var who = (o.sub && o.sub.by) || byOf(o) || '匿名投稿'
+          var waitText = waited(o.at)
+          var rejectOther = S.me && S.me.lv >= 2 ? btn('驳回对方', 'sm') : null
+          if (rejectOther) {
+            rejectOther.onclick = function () {
+              rejectOther.disabled = true
+              var reqBody = { id: o.sub._id, ok: -1 }
+              if (o.sub.hash) reqBody.baseHash = o.sub.hash
+              call('smark', reqBody).then(load).then(function () {
+                render()
+                tip(opsOf(), '已驳回重复投稿')
+              }, function (e) {
+                rejectOther.disabled = false
+                tip(opsOf(), '驳回失败：' + say(e), 1)
+              })
+            }
+          }
+          return h('div', { class: 'x-cross-row' },
+            h('div', { class: 'x-cross-info' },
+              h('b', { text: titleOf(o) }),
+              h('span', { class: 'x-dim', text: ' · ' + who + (waitText ? ' · 等待 ' + waitText : '') + (o.at ? '（' + when(o.at).slice(5) + '）' : '') })),
+            h('div', { class: 'x-acts' },
+              btn('查看', 'quiet sm', { onclick: function () { open('b:' + idOf(o)) } }),
+              rejectOther))
+        })))
+    }
     var st = bucket(b)
     var facts = [['职业', m.cls], ['分支', m.branch], ['场景', m.scene],
       ['标签', m.tag], ['强度', m.tier],
@@ -768,13 +1351,13 @@
       h('h2', { text: titleOf(b) }),
       h('p', { class: 'facts' }, facts.map(function (f) { return h('span', null, h('i', { text: f[0] }), f[1]) })),
       h('p', { class: 'meta' }, h('span', { text: [edBy ? edBy + ' 修改过' : '', okBy ? okBy + ' 审核' : '',
-        b.at ? '最后更新于 ' + when(b.at).slice(5) : ''].filter(Boolean).join('，') || '无经手记录' }), flagsOf(b)),
+        b.at ? '最后更新于 ' + when(b.at).slice(5) : ''].filter(Boolean).join('，') || '无经手记录' }), flagsOf(b, dups)),
       miss.length ? h('p', { class: 'x-note', style: 'margin-top:6px', text: '缺少：' + miss.join('、') }) : null
     ], buildActs(b, s, !ready))
     var foot = $('stage-foot')
     foot.textContent = ''
+    var reqSel = 'b:' + idOf(b)
     if (!ready) {
-      var reqSel = 'b:' + idOf(b)
       foot.appendChild(h('p', { class: 'x-dim', text: '正在载入配装正文…' }))
       loadBody(b).then(function () {
         if (V.sel === reqSel && V.view === 'queue') buildDetail(b)
@@ -787,7 +1370,24 @@
       })
       return
     }
-    feed(md, function (err) { tip(ops, '载入失败：' + err.message, 1) })
+    var showSkip = function (skip) {
+      if (V.sel !== reqSel || V.view !== 'queue') return
+      skipSlot.textContent = ''
+      if (!Array.isArray(skip) || !skip.length) return
+      skipSlot.appendChild(h('div', { class: 'x-alert x-skip-alert', role: 'alert' },
+        h('p', null,
+          h('b', { text: '未匹配词表提醒：' }),
+          '以下 ' + skip.length + ' 项未能匹配词表，直接保存会导致这些配置丢失，请先核对原文：',
+          h('code', { text: skip.join('、') }))))
+    }
+    feed(md, function (err) { tip(ops, '载入失败：' + err.message, 1) }, showSkip)
+    void wantTerms().then(function () {
+      if (V.sel !== reqSel || V.view !== 'queue') return
+      lintSlot.textContent = ''
+      var rep = buildLintOf(md)
+      var node = lintBadgesNode(rep, '文案检查')
+      if (node) lintSlot.appendChild(node)
+    })
     foot.appendChild(h('details', null, h('summary', { text: '原文' }), h('pre', { text: md })))
   }
 
@@ -800,13 +1400,39 @@
   function buildActs (b, s, loading) {
     var out = []
     var shot = shotBtn(function () { return kindOf(b) })
-    if (S.me.lv < 2) {
-      if (loading) shot.disabled = true
-      return [shot, h('span', { class: 'x-dim', style: 'font-size:12px', text: '只读：保存、通过与驳回需要审核员级别。' })]
+    var canReview = !!(S.me && S.me.lv >= 2)
+    var busy = function (on) {
+      out.forEach(function (x) {
+        if (x && (x.tagName === 'BUTTON' || x.tagName === 'INPUT')) x.disabled = on
+      })
     }
-    var busy = function (on) { out.forEach(function (x) { if (x.tagName === 'BUTTON') x.disabled = on }) }
     var fail = function (what) { return function (e) { busy(false); tip(opsOf(), what + '失败：' + say(e), 1) } }
+    if (!canReview) {
+      out.push(shot)
+      if (b.state === 'live' && !(b.sub && b.sub.drop)) {
+        out.push(cut(), btn('申请移除', '', { onclick: function () {
+          if (!window.confirm('申请移除《' + titleOf(b) + '》？审核通过后，下次站点更新时下线。')) return
+          busy(true)
+          call('bdrop', { id: b.id }).then(load).then(function () { toList('已提交移除申请') }, fail('提交'))
+        } }))
+      }
+      out.push(h('span', { class: 'x-dim', style: 'font-size:12px', text: '只读：保存、通过与驳回需要审核员级别。' }))
+      if (loading) busy(true)
+      return out
+    }
     if (b.sub && b.sub.drop) {
+      if (b.state === 'dropping') {
+        out.push(btn('撤销移除', '', { onclick: function () {
+          if (!window.confirm('撤销《' + titleOf(b) + '》的移除申请？该配装将保留在站上。')) return
+          busy(true)
+          call('smark', { id: s._id, ok: 0 }).then(load).then(function () {
+            render()
+            tip(opsOf(), '已撤销移除申请')
+          }, fail('撤销'))
+        } }))
+        if (loading) busy(true)
+        return out
+      }
       if (b.state !== 'wait') return out
       var dmark = function (ok) {
         busy(true)
@@ -860,13 +1486,39 @@
     }
     out.push(keep)
     if (b.state === 'wait') {
-      var mark = function (ok, retry) {
+      var slugInput = null
+      if (!(b.sub && b.sub.updates)) {
+        var initSlug = hasBody(b) ? defaultSlug(mdOf(b)) : ''
+        slugInput = h('input', {
+          class: 'x-in x-slug mono',
+          value: initSlug,
+          placeholder: '自动生成链接标识',
+          'aria-label': '配装链接标识',
+          title: '新配装的 URL 标识（仅限小写字母、数字与连字符）'
+        })
+        slugInput.dataset.auto = initSlug
+        out.push(slugInput)
+      }
+      var markBuild = function (ok, retry) {
         busy(true)
         var body = { id: s._id, ok: ok }
         if (ok === 1) {
           body.md = current(b)
           body.season = VOCAB.season
-          body.slug = defaultSlug(body.md)
+          if (!(b.sub && b.sub.updates)) {
+            var rawSlug = slugInput ? slugInput.value.trim().toLowerCase() : ''
+            var isCustom = !!(rawSlug && (!slugInput || rawSlug !== slugInput.dataset.auto))
+            if (rawSlug && !/^[a-z0-9][a-z0-9-]*$/.test(rawSlug)) {
+              busy(false)
+              tip(opsOf(), '标识格式不正确（仅限小写字母、数字与连字符，且须以字母或数字开头）', 1)
+              return
+            }
+            body.slug = (retry && !isCustom) || !rawSlug ? defaultSlug(body.md) : rawSlug
+            if (slugInput && !isCustom) {
+              slugInput.value = body.slug
+              slugInput.dataset.auto = body.slug
+            }
+          }
         }
         var order = queueIds()
         subHashOf().then(function (h) {
@@ -877,12 +1529,21 @@
           advance('b:' + idOf(b), order)
         }, function (e) {
           busy(false)
-          if (e.message === 'slug 重了' && !retry) return mark(ok, 1)
+          if (e.message === 'slug 重了' && !retry && (!slugInput || !slugInput.value.trim() || slugInput.value.trim().toLowerCase() === slugInput.dataset.auto)) {
+            return markBuild(ok, 1)
+          }
           tip(opsOf(), '操作失败：' + say(e), 1)
         })
       }
-      out.push(btn('驳回', '', { onclick: function () { mark(-1) } }),
-        btn('通过并继续', 'go', { title: '通过后打开队列中的下一条', onclick: function () { mark(1) } }))
+      out.push(btn('驳回', '', { onclick: function () { markBuild(-1) } }),
+        btn('通过并继续', 'go', { title: '通过后打开队列中的下一条', onclick: function () { markBuild(1) } }),
+        cut(),
+        btn('删除', 'quiet', { title: '永久删除此待审投稿', onclick: function () {
+          if (!window.confirm('删除这条待审投稿？删除后不可恢复。')) return
+          busy(true)
+          var order = queueIds()
+          call('sdrop', { id: s._id }).then(load).then(function () { advance('b:' + idOf(b), order) }, fail('删除'))
+        } }))
     }
     if (b.state === 'pass' || b.state === 'no') {
       out.push(btn(b.state === 'pass' ? '退回待审' : '撤回驳回', '', { onclick: function () {
@@ -891,6 +1552,18 @@
           render()
           tip(opsOf(), '已退回待审')
         }, fail('撤回'))
+      } }))
+    }
+    if (b.state === 'live' && b.dirty) {
+      out.push(cut(), btn('放弃未上线修改', '', { onclick: function () {
+        if (!window.confirm('放弃《' + titleOf(b) + '》线上未上线的修改，还原为已上线版本？')) return
+        busy(true)
+        call('bdiscard', { id: b.id }).then(load).then(function () {
+          formFed = null
+          formBase = null
+          render()
+          tip(opsOf(), '已放弃未上线修改')
+        }, fail('放弃修改'))
       } }))
     }
     if (b.state === 'live') {
@@ -911,7 +1584,10 @@
     if (loading) busy(true)
     return out
   }
-  function opsOf () { return $('stage-head').querySelector('.ops') || $('stage-head') }
+  function opsOf () {
+    var head = typeof document !== 'undefined' ? $('stage-head') : null
+    return head ? (head.querySelector('.ops') || head) : null
+  }
 
   function advance (sel, order) {
     var next = nextWait(order, sel, queueIds())
@@ -973,9 +1649,15 @@
       h('i', { class: 'sk', style: 'height:14px;width:280px' }), h('i', { class: 'sk', style: 'height:90px' }), h('i', { class: 'sk', style: 'height:90px' })))
     var turn = ++pageTurn
     judging[p.doc] = 1
-    return call('pend', { doc: p.doc, judge: 1 }).then(function (r) {
+    return Promise.all([call('pend', { doc: p.doc, judge: 1, md: 1 }), wantTerms()]).then(function (res) {
+      var r = res[0]
       delete judging[p.doc]
-      PEND[p.doc] = r.pend.map(function (e) { e.ok = Number(e.ok); return e })
+      PEND_MD[p.doc] = r.md || ''
+      PEND[p.doc] = r.pend.map(function (e) {
+        e.ok = Number(e.ok)
+        if (r.md && e.kind !== 'rec') e.stale = isEditStale(e, r.md)
+        return e
+      })
       if (turn !== pageTurn) return
       drawPend(p, PEND[p.doc], all, ops)
       drawQueue()
@@ -985,11 +1667,12 @@
       pane.textContent = ''
       pane.appendChild(h('div', { class: 'x-alert', role: 'alert' },
         h('p', null, h('b', { text: '读取待审改动失败：' }), say(err)),
-        btn('重试', '', { onclick: function () { pageDetail(p) } })))
+        btn('重试', '', { onclick: function () { void pageDetail(p) } })))
     })
   }
   function summaryOf (p) {
-    return [p.list.length + ' 处待审', p.bad ? '其中 ' + p.bad + ' 处冲突' : '', '提交人：' + p.people.join('、')]
+    return [p.list.length + ' 处待审', p.bad ? '其中 ' + p.bad + ' 处冲突' : '',
+      p.cross ? '跨页冲突 ' + p.cross + ' 处' : '', '提交人：' + p.people.join('、')]
       .filter(Boolean).join('，')
   }
 
@@ -1003,39 +1686,74 @@
     }
     var groups = groupsOf(pend)
     var bad = badOf(groups)
+    var cross = crossRecConflicts(allPendingEdits(pend))
+    var crossCount = (cross.byDoc[p.doc] && cross.byDoc[p.doc].count) || 0
     p.bad = bad
+    p.cross = crossCount
     ops.parentNode.querySelector('.meta').textContent = summaryOf(p)
-    var txDocs = new Set(), txRecs = new Set()
-    pend.forEach(function (e) {
-      if (e.kind === 'rec') txRecs.add(e.rec)
-      else txDocs.add(e.doc)
-    })
-    var tooMany = 2 * pend.length + 2 * (txDocs.size + txRecs.size) + 2 > 100
     all.textContent = '全部通过（' + pend.length + '）'
-    all.disabled = !!bad || tooMany
-    all.title = bad ? '存在 ' + bad + ' 处冲突，需逐处处理' : tooMany ? '本批事务操作超过 100 次，请逐处审核' : ''
-    all.onclick = function () { mark(p, pend.map(function (e) { return [e._id, 1] })) }
+    all.disabled = !!bad || !!crossCount
+    all.title = bad ? '存在 ' + bad + ' 处冲突，需逐处处理'
+      : crossCount ? '存在 ' + crossCount + ' 处跨页冲突，需逐处处理'
+        : pend.length > EMARK_CHUNK ? '超过 ' + EMARK_CHUNK + ' 处，将自动分批提交' : ''
+    all.onclick = function () { void mark(p, pend.map(function (e) { return [e._id, 1] })) }
     groups.forEach(function (g) {
       var many = g.list.length > 1
       var stale = g.list.some(function (e) { return e.stale })
+      var others = g.list[0].kind === 'rec'
+        ? (cross.byKey[g.key] || []).filter(function (x) { return x.doc !== p.doc })
+        : []
       pane.appendChild(h('section', { class: 'x-change' }, whereView(g.list[0]),
         many ? h('p', { class: 'x-note', style: 'margin-top:6px', text: '同一格有 ' + g.list.length + ' 份改动：采用其中一份，其余自动驳回。' }) : null,
+        others.length ? h('div', { class: 'x-cross' },
+          h('p', { class: 'x-cross-head' },
+            h('span', { class: 'x-cross-pill', text: '跨页冲突' }),
+            ' 同一条目字段在以下页面也有待审改动：'),
+          others.map(function (o) {
+            return h('div', { class: 'x-cross-row' },
+              h('div', { class: 'x-cross-info' },
+                h('b', { text: pageOf(o.doc).title }),
+                h('span', { class: 'x-dim', text: ' · ' + (o.by || '?') + ' · ' + when(o.at).slice(5) }),
+                h('div', { class: 'x-cross-val', html: paintCell(o.after) })),
+              h('div', { class: 'x-acts' },
+                btn('查看对方页面', 'quiet sm', { onclick: function () { open('p:' + o.doc) } }),
+                S.me && S.me.lv >= 2 ? btn('驳回对方', 'sm', { onclick: function () { void mark(p, [[o._id, -1]]) } }) : null))
+          })) : null,
         g.list.map(function (e) {
+          var docMd = PEND_MD[p.doc] || ''
+          var lintNode = lintBadgesNode(docLintOf(e, docMd))
           return h('div', { class: 'x-cand' },
             h('p', { class: 'by' }, h('b', { text: e.by || '?' }), when(e.at).slice(5)),
-            rowView(e),
+            h('div', { class: 'x-cand-main' }, rowView(e, docMd), lintNode),
             h('div', { class: 'x-acts' },
               btn(many ? '采用此版' : '通过', 'go sm', { disabled: e.stale, onclick: function () {
-                mark(p, [[e._id, 1]].concat(g.list.filter(function (x) { return x._id !== e._id })
+                void mark(p, [[e._id, 1]].concat(g.list.filter(function (x) { return x._id !== e._id })
                   .map(function (x) { return [x._id, -1] })))
               } }),
-              btn('驳回', 'sm', { onclick: function () { mark(p, [[e._id, -1]]) } })))
+              btn('驳回', 'sm', { onclick: function () { void mark(p, [[e._id, -1]]) } })))
         }),
         stale ? h('div', { class: 'x-stale' },
           h('span', { text: '原文已变更：提交之后，这一格已被其他改动修改，此改动不能通过。请在资料页按最新内容重新提交。' }),
           btn('保持现状', 'sm', { title: '驳回这一格的全部改动', onclick: function () {
-            mark(p, g.list.map(function (e) { return [e._id, -1] }))
+            void mark(p, g.list.map(function (e) { return [e._id, -1] }))
           } })) : null))
+    })
+  }
+
+  function invalidateRecPages (doc, touchedRecs) {
+    delete PEND[doc]
+    delete PEND_MD[doc]
+    if (!touchedRecs || !touchedRecs.size) return
+    Object.keys(PEND).forEach(function (otherDoc) {
+      var list = PEND[otherDoc]
+      if (Array.isArray(list) && list.some(function (e) { return e && e.kind === 'rec' && touchedRecs.has(e.rec) })) {
+        delete PEND[otherDoc]
+      }
+    })
+    S.edits.forEach(function (e) {
+      if (e && e.kind === 'rec' && touchedRecs.has(e.rec) && e.doc && PEND[e.doc]) {
+        delete PEND[e.doc]
+      }
     })
   }
 
@@ -1043,52 +1761,80 @@
     if (reviewBusy) return Promise.resolve()
     reviewBusy = true
     var region = $('detail')
-    var buttons = Array.prototype.map.call(region.querySelectorAll('button'), function (b) {
+    var buttons = region ? Array.prototype.map.call(region.querySelectorAll('button'), function (b) {
       var was = b.disabled
       b.disabled = true
       return [b, was]
+    }) : []
+    if (region && region.setAttribute) region.setAttribute('aria-busy', 'true')
+    var opsEl = opsOf()
+    var chunks = []
+    for (var ci = 0; ci < jobs.length; ci += EMARK_CHUNK) {
+      chunks.push(jobs.slice(ci, ci + EMARK_CHUNK))
+    }
+    var touchedRecs = new Set()
+    var jobSet = {}
+    jobs.forEach(function (j) { jobSet[j[0]] = 1 })
+    allPendingEdits().forEach(function (e) {
+      if (e && e.kind === 'rec' && jobSet[e._id] && e.rec) touchedRecs.add(e.rec)
     })
-    region.setAttribute('aria-busy', 'true')
-    tip(opsOf(), '正在提交本批审核…')
-    var order = queueIds()
+    if (opsEl) tip(opsEl, chunks.length > 1 ? '正在提交审核（共 ' + chunks.length + ' 批）…' : '正在提交本批审核…')
+    var order = typeof document !== 'undefined' && $('queue') ? queueIds() : []
     var sel = 'p:' + p.doc
     var after = function (msg, bad) {
-      delete PEND[p.doc]
+      invalidateRecPages(p.doc, touchedRecs)
+      if (typeof document === 'undefined' || !$('views')) return
       var it = lookup(sel)
       if (!it) return advance(sel, order)
       render()
       if (msg) tip(opsOf(), msg, bad)
     }
-    return call('emark', { jobs: jobs.map(function (j) { return { id: j[0], ok: j[1] } }) })
-      .then(function (r) {
-        if (!r || r.ok !== 1) throw new Error('unconfirmed')
-        var done = {}
-        jobs.forEach(function (j) { done[j[0]] = j[1] })
-        S.edits.forEach(function (e) {
-          if (done[e._id] === undefined) return
-          e.ok = done[e._id]
-          e.okBy = S.me && S.me.name
+    var committedChunks = 0
+    var run = Promise.resolve()
+    chunks.forEach(function (chunk, idx) {
+      run = run.then(function () {
+        if (chunks.length > 1 && opsEl) {
+          tip(opsEl, '正在提交审核（第 ' + (idx + 1) + '/' + chunks.length + ' 批）…')
+        }
+        return call('emark', { jobs: chunk.map(function (j) { return { id: j[0], ok: j[1] } }) }).then(function (r) {
+          if (!r || r.ok !== 1) throw new Error('unconfirmed')
+          committedChunks++
+          var nowIso = new Date().toISOString()
+          var done = {}
+          chunk.forEach(function (j) { done[j[0]] = j[1] })
+          S.edits.forEach(function (e) {
+            if (done[e._id] === undefined) return
+            e.ok = done[e._id]
+            e.okBy = S.me && S.me.name
+            e.at = nowIso
+          })
+          if (typeof document !== 'undefined' && $('n-wait')) badges()
         })
-        badges()
-        after('本批已生效')
-      }, function (e) {
-        var msg = e.message === 'conflict'
-          ? '本次操作未生效：有改动在本页打开后已被他人修改，这一批改动均未保存。请重新审核。'
-          : SH().MSG[e.message]
-            ? '本次操作未生效：' + SH().MSG[e.message]
-            : '结果未确认，正在刷新队列'
-        return load().then(function () { after(msg, 1) }, function (err) {
-          tip(opsOf(), msg + '；刷新失败：' + err.message, 1)
-        })
-      }).catch(function () {
-        return load().then(function () { after('结果未确认，队列已刷新，请核实本批状态', 1) }, function (err) {
-          tip(opsOf(), '结果未确认；刷新失败：' + err.message, 1)
-        })
-      }).finally(function () {
-        reviewBusy = false
-        region.removeAttribute('aria-busy')
-        buttons.forEach(function (b) { if (b[0].isConnected) b[0].disabled = b[1] })
       })
+    })
+    return run.then(function () {
+      after(chunks.length > 1 ? '已分 ' + chunks.length + ' 批全部生效' : '本批已生效')
+    }, function (e) {
+      var prefix = committedChunks > 0
+        ? '第 ' + (committedChunks + 1) + '/' + chunks.length + ' 批未生效（前 ' + committedChunks + ' 批已生效）：'
+        : '本次操作未生效：'
+      var msg = e && e.message === 'conflict'
+        ? prefix + '有改动在本页打开后已被他人修改，请重新审核。'
+        : e && SH().MSG[e.message]
+          ? prefix + SH().MSG[e.message]
+          : '结果未确认，正在刷新队列'
+      return load().then(function () { after(msg, 1) }, function (err) {
+        if (opsEl) tip(opsOf(), msg + '；刷新失败：' + err.message, 1)
+      })
+    }).catch(function () {
+      return load().then(function () { after('结果未确认，队列已刷新，请核实本批状态', 1) }, function (err) {
+        if (opsEl) tip(opsOf(), '结果未确认；刷新失败：' + err.message, 1)
+      })
+    }).finally(function () {
+      reviewBusy = false
+      if (region && region.removeAttribute) region.removeAttribute('aria-busy')
+      buttons.forEach(function (b) { if (b[0].isConnected) b[0].disabled = b[1] })
+    })
   }
 
   var FORM_MIN = { one: 1104, set: 1400 }
@@ -1142,15 +1888,21 @@
   }
 
   var feedToken = 0
-  function feed (md, onerr) {
+  function feed (md, onerr, onSkip) {
     var kind = slotOf(md)
-    if (md === formFed) { stageFrame(kind); return }
+    if (md === formFed) {
+      stageFrame(kind)
+      if (typeof onSkip === 'function') onSkip(SH().mountForm.lastSkip || [])
+      return
+    }
     var fr = stageFrame(kind)
     var myFeed = ++feedToken
     var go = async function () {
       if (myFeed !== feedToken) return
       try {
-        var base = await mountForm(fr.contentWindow, md, S.me.lv >= 2)
+        var base = await mountForm(fr.contentWindow, md, !!(S.me && S.me.lv >= 2), function (skip) {
+          if (myFeed === feedToken && typeof onSkip === 'function') onSkip(skip || [])
+        })
         if (myFeed !== feedToken) return
         formFed = md
         formBase = base
@@ -1196,17 +1948,22 @@
   function verdict (e) { return h('span', { class: 'x-st ' + (e.ok === 1 ? 'pass' : 'no'), text: e.ok === 1 ? '通过' : '驳回' }) }
 
   var histBusy = null
+  var subsMoreBusy = false
+  function appendEdits (list) {
+    var seen = {}
+    S.edits.forEach(function (e) { seen[e._id] = 1 })
+    ;(list || []).forEach(function (e) {
+      e.ok = Number(e.ok)
+      if (!seen[e._id]) { seen[e._id] = 1; S.edits.push(e) }
+    })
+  }
   function ensureHist () {
     if (S.histLoaded) return Promise.resolve()
     if (histBusy) return histBusy
     histBusy = call('edits', { closed: 1 }).then(function (r) {
-      var seen = {}
-      S.edits.forEach(function (e) { seen[e._id] = 1 })
-      ;(r.edits || []).forEach(function (e) {
-        e.ok = Number(e.ok)
-        if (!seen[e._id]) { seen[e._id] = 1; S.edits.push(e) }
-      })
+      appendEdits(r.edits)
       S.histMore = !!r.more
+      S.histCursor = r.nextCursor || null
       S.histLoaded = true
       histBusy = null
     }, function (e) {
@@ -1214,6 +1971,43 @@
       throw e
     })
     return histBusy
+  }
+  function loadMoreHist (button, host) {
+    if (!S.histMore || !S.histCursor || histBusy) return Promise.resolve()
+    if (button) { button.disabled = true; button.textContent = '加载中…' }
+    histBusy = call('edits', { closed: 1, cursor: S.histCursor }).then(function (r) {
+      appendEdits(r.edits)
+      S.histMore = !!r.more
+      S.histCursor = r.nextCursor || null
+      histBusy = null
+      if (V.view === 'hist') { if (inbox()) drawHistQueue(); else render() }
+    }, function (e) {
+      histBusy = null
+      if (button) { button.disabled = false; button.textContent = '加载更多' }
+      if (host) tip(host, '加载失败：' + say(e), 1)
+    })
+    return histBusy
+  }
+  function loadMoreSubs (button, host) {
+    if (!S.subsMore || !S.subsCursor || subsMoreBusy) return Promise.resolve()
+    subsMoreBusy = true
+    if (button) { button.disabled = true; button.textContent = '加载中…' }
+    return call('boot', { cursor: S.subsCursor }).then(function (r) {
+      var seen = {}
+      S.subs.forEach(function (s) { seen[s._id] = 1 })
+      ;(r.subs || []).forEach(function (s) {
+        if (!seen[s._id]) { seen[s._id] = 1; S.subs.push(s) }
+      })
+      S.subsMore = !!r.more
+      S.subsCursor = r.nextCursor || null
+      subsMoreBusy = false
+      badges()
+      if (V.view === 'queue') { if (inbox()) drawQueue(); else render() }
+    }, function (e) {
+      subsMoreBusy = false
+      if (button) { button.disabled = false; button.textContent = '加载更多配装记录' }
+      if (host) tip(host, '加载失败：' + say(e), 1)
+    })
   }
 
   function histView () {
@@ -1262,7 +2056,7 @@
       select('人员', V.hwho, [['', '全部人员']].concat(who.map(function (n) { return [n, n] })),
         function (v) { V.hwho = v; render() }),
       searchBox('hq', '搜索改动内容', render)))
-    if (S.more || S.histMore) box.appendChild(h('p', { class: 'more', text: '已达单次读取上限，部分记录未列出。' }))
+    if (S.histMore) box.appendChild(h('p', { class: 'more', text: S.histCursor ? '当前仅列出部分记录，可在下方点击「加载更多」。' : '已达单次读取上限，部分记录未列出。' }))
     if (!list.length) {
       box.appendChild(h('div', { class: 'x-empty' }, h('h3', { text: all.length ? '没有符合条件的记录' : '暂无记录' }),
         h('p', { text: all.length ? '可调整筛选条件或清空搜索。' : '资料页改动审核后记录在此。' })))
@@ -1272,11 +2066,15 @@
       box.appendChild(h('div', { class: 'grid hist' }, g.list.map(function (e) {
         return h('button', { type: 'button', class: 'tr', onclick: function () { openHist(e._id) } },
           verdict(e),
-          h('span', { class: 'name' }, h('b', { text: pageOf(e.doc).title }), h('span', { class: 'x-dim', text: whereText(e) })),
+          h('span', { class: 'name' }, opBadge(e), h('b', { text: pageOf(e.doc).title }), h('span', { class: 'x-dim', text: whereText(e) })),
           h('span', { class: 'x-dim', text: (e.by || '?') + ' 提交，' + (e.okBy || '?') + ' 审核' }),
           h('span', { class: 'at', text: when(e.at).slice(11) }))
       })))
     })
+    if (S.histMore && S.histCursor) {
+      var moreBtn = btn('加载更多', '', { onclick: function () { void loadMoreHist(moreBtn, box) } })
+      box.appendChild(h('div', { class: 'x-more-row' }, moreBtn))
+    }
     refocus(box)
   }
 
@@ -1293,7 +2091,7 @@
     $('stage-foot').textContent = ''
     detailHead([
       h('p', { class: 'crumb', text: trail(e0.doc) }),
-      h('h2', { text: whereText(e0) }),
+      h('h2', null, opBadge(e0), opBadge(e0) ? ' ' : null, whereText(e0)),
       h('p', { class: 'meta' }, verdict(e0), h('span', { text: (e0.by || '?') + ' 提交；' + (e0.okBy || '?') + ' 于 ' + when(e0.at).slice(5)
         + (e0.ok === 1 ? ' 通过' : ' 驳回') }))
     ], [pageOf(e0.doc).url ? h('a', { class: 'x-btn quiet', href: '../' + pageOf(e0.doc).url, target: '_blank', rel: 'noopener' }, '打开页面') : null])
@@ -1327,6 +2125,10 @@
             h('span', { text: when(e.at).slice(11) }))))
       })
     })
+    if (S.histMore && S.histCursor) {
+      var qHistMore = btn('加载更多', 'sm', { onclick: function () { void loadMoreHist(qHistMore, q) } })
+      list.appendChild(h('div', { class: 'q-more' }, qHistMore))
+    }
     if (!groups.length) list.appendChild(h('p', { class: 'q-none', text: '没有符合条件的记录。' }))
     q.appendChild(list)
     refocus(q)
@@ -1506,15 +2308,19 @@
     S.edits = (r.edits || []).map(function (e) { e.ok = Number(e.ok); return e })
     S.subs = r.subs || []
     S.more = !!r.more
+    S.subsCursor = r.nextCursor || null
+    S.subsMore = !!(r.nextCursor && r.more)
     S.histLoaded = false
     S.histMore = false
+    S.histCursor = null
     histBusy = null
-    PEND = {}
+    Object.keys(PEND).forEach(function (k) { delete PEND[k] })
+    Object.keys(PEND_MD).forEach(function (k) { delete PEND_MD[k] })
     judgeErr = {}
     BODY_CACHE = {}
     bodyInflight = {}
     if (seed && seed.key) BODY_CACHE[seed.key] = { md: seed.md, hash: seed.hash }
-    badges()
+    if (typeof document !== 'undefined' && $('n-wait')) badges()
   }
 
   function load (seed) {
@@ -1726,9 +2532,15 @@
     }
   }
 
-  var api = { lint: lint,
+  var api = { lint: lint, EMARK_CHUNK: EMARK_CHUNK,
               builds: builds, when: when, refresh: refresh, start: start,
-              nextWait: nextWait, changed: changed, tokenExpired: tokenExpired }
+              nextWait: nextWait, changed: changed, tokenExpired: tokenExpired,
+              groupsOf: groupsOf, dupKeyMap: dupKeyMap,
+              reorderDiff: reorderDiff, crossRecConflicts: crossRecConflicts,
+              anchorRowMatches: anchorRowMatches, isEditStale: isEditStale,
+              tableHeadOf: tableHeadOf, docLintOf: docLintOf, formatLintMsg: formatLintMsg,
+              rowView: rowView, buildActs: buildActs, mark: mark,
+              _state: S, _pend: PEND }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   if (typeof document !== 'undefined') {
     window.starsideAdmin = api

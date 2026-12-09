@@ -28,6 +28,7 @@ export default function init(heads) {
   var values = Array.from(new Set(rows.map(function (row) { return row.children[index].textContent.trim(); })));
   var drop = document.createElement('details');
   drop.className = 'class-filter';
+  drop.setAttribute('data-se-ignore', '1');
   var trigger = document.createElement('summary');
   trigger.setAttribute('aria-label', '筛选职业');
   trigger.title = '筛选职业：全部';

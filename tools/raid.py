@@ -365,15 +365,16 @@ def _render_boss_card(
     hp_bounds = scales.get("生命值")
     tier = tier_of(hp_raw, hp_bounds) if hp_bounds else None
     tier_attr = ' data-tier="%d"' % tier if tier is not None else ""
-    hp_html = grouped(hp_raw) if hp_raw.isdigit() else inline(hp_raw, rich=True)
+    hp_clean = hp_raw.replace(",", "")
+    hp_html = grouped(hp_clean) if hp_clean.isdigit() else inline(hp_raw, rich=True)
 
     def stat_val(raw: str, suffix: str = "") -> str:
         val = raw.strip()
         if not val:
-            return '<span class="na">—</span>'
+            return '<span class="na" data-se-ignore="1">—</span>'
         rendered = inline(val, rich=True)
         if suffix and re.fullmatch(r"\d+(?:\.\d+)?", val):
-            rendered += '<small class="rg-unit">%s</small>' % suffix
+            rendered += '<small class="rg-unit" data-se-ignore="1">%s</small>' % suffix
         return rendered
 
     note_raw = note_cell.strip()
@@ -389,7 +390,7 @@ def _render_boss_card(
                 note_raw, rich=True
             )
     else:
-        note_html = ""
+        note_html = '<div class="rg-boss-note rg-boss-note-empty" data-cell="6" hidden></div>'
 
     return (
         '<article class="rg-boss"%s>'
@@ -444,11 +445,16 @@ def _render_weapon_drop(
 
     exotic = bool(m_exo)
     el_attr = ""
+    sub_derived = False
     if m_exo:
         name = m_exo.group(1).strip()
         sub = (m_exo.group(2) or "").strip()
         title_html = inline("{exotic|%s}" % name, rich=True)
-        sub_html = inline(sub, rich=True) if sub else "异域武器"
+        if sub:
+            sub_html = inline(sub, rich=True)
+        else:
+            sub_html = "异域武器"
+            sub_derived = True
     elif m_leg:
         elem_tok = m_leg.group(1).strip()
         el_attr = ' data-el="%s"' % htmllib.escape(m_leg.group(2).strip())
@@ -468,17 +474,26 @@ def _render_weapon_drop(
     wh = winfo.get("hash")
     frame = winfo.get("frame") or ""
     if frame and not exotic:
-        sub_html = (
-            "%s · %s" % (sub_html, htmllib.escape(frame))
-            if sub_html
-            else htmllib.escape(frame)
+        if sub_html:
+            sub_tag = '<div class="rg-wpn-sub">%s<span data-se-ignore="1"> · %s</span></div>' % (
+                sub_html,
+                htmllib.escape(frame),
+            )
+        else:
+            sub_tag = '<div class="rg-wpn-sub" data-se-ignore="1">%s</div>' % htmllib.escape(frame)
+    elif sub_html:
+        sub_tag = '<div class="rg-wpn-sub"%s>%s</div>' % (
+            ' data-se-ignore="1"' if sub_derived else "",
+            sub_html,
         )
+    else:
+        sub_tag = ""
 
     cls = "rg-wpn is-exo" if exotic else "rg-wpn"
     body = '%s<div class="rg-wpn-meta"><div class="rg-wpn-name">%s</div>%s</div>' % (
         img_html,
         title_html,
-        '<div class="rg-wpn-sub">%s</div>' % sub_html if sub_html else "",
+        sub_tag,
     )
     if wh:
         return '<a class="%s"%s href="%sweapons/index.html?w=%s">%s</a>' % (
@@ -511,7 +526,7 @@ def _render_armor_drops(arm_frags: list[str], icons: Any, set_name: str) -> str:
     for _, slot_label, imgs in parsed:
         if len(imgs) == 5 and "任意" in slot_label:
             items = "".join(
-                '<figure class="rg-any-piece">%s<figcaption>%s</figcaption></figure>'
+                '<figure class="rg-any-piece">%s<figcaption data-se-ignore="1">%s</figcaption></figure>'
                 % (icons.html(src, cls="rg-any-img"), lbl)
                 for lbl, src in zip(ANY_SLOTS, imgs)
             )
@@ -527,7 +542,7 @@ def _render_armor_drops(arm_frags: list[str], icons: Any, set_name: str) -> str:
                 '<div class="rg-arm">%s'
                 '<div class="rg-arm-meta">'
                 '<div class="rg-arm-lbl">%s</div>'
-                '<div class="rg-arm-sub">%s</div>'
+                '<div class="rg-arm-sub" data-se-ignore="1">%s</div>'
                 "</div>"
                 "</div>"
                 % (
@@ -572,8 +587,8 @@ def _render_loot_row(
             row_attr,
             idx,
             enc_name,
-            "".join(wpn_items) or '<div class="rg-wild-txt">—</div>',
-            arm_html or '<div class="rg-wild-txt">—</div>',
+            "".join(wpn_items) or '<div class="rg-wild-txt" data-se-ignore="1">—</div>',
+            arm_html or '<div class="rg-wild-txt" data-se-ignore="1">—</div>',
         )
     )
 
@@ -868,7 +883,7 @@ def render(
                     '<div class="rg-guide-title">%s</div>'
                     "%s"
                     "</div>"
-                    '<span class="rg-guide-arrow" aria-hidden="true">→</span>'
+                    '<span class="rg-guide-arrow" aria-hidden="true" data-se-ignore="1">→</span>'
                     "</a>"
                     % (
                         htmllib.escape(g_url),
@@ -881,7 +896,7 @@ def render(
                 )
             o += [
                 '<section class="block" id="sec-%d">' % cur_sec,
-                '<h2 class="sect-label"%s>%s</h2>'
+                '<h2 class="sect-label"%s data-se-lock="1">%s</h2>'
                 % (bmark(g_at), inline(g_head, rich=True)),
                 '<div class="rg-guides" data-cols="%d">' % cols,
                 *guide_rows,
@@ -900,7 +915,7 @@ def render(
             )
             o += [
                 '<section class="block" id="sec-%d">' % cur_sec,
-                '<h2 class="sect-label"%s>%s</h2>'
+                '<h2 class="sect-label"%s data-se-lock="1">%s</h2>'
                 % (bmark(at), inline(head, rich=True)),
                 *([] if not boss_pre_html else [boss_pre_html]),
                 '<div class="rg-bosses">',
@@ -954,7 +969,7 @@ def render(
                 )
             o += [
                 '<section class="block" id="sec-%d">' % cur_sec,
-                '<h2 class="sect-label"%s>%s</h2>'
+                '<h2 class="sect-label"%s data-se-lock="1">%s</h2>'
                 % (bmark(at), inline(head, rich=True)),
                 *([] if not overview_html else [overview_html]),
             ]

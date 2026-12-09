@@ -8,6 +8,24 @@
 
 export default function init(table, deps) {
   var tuck = deps.tuck;
+  var tuckedBoxes = [];
+  var showingTables = false;
+
+  function tuckTracked(tbl) {
+    tuck(tbl);
+    var box = tbl.parentNode;
+    if (box && box.classList && box.classList.contains('off-screen')) {
+      tuckedBoxes.push(box);
+      if (showingTables) box.classList.remove('off-screen');
+    }
+  }
+
+  function showTables(on) {
+    showingTables = Boolean(on);
+    tuckedBoxes.forEach(function (box) {
+      box.classList.toggle('off-screen', !showingTables);
+    });
+  }
 
   /* 周常轮换轴（.gen 带 data-rota 的表）：**顺序只有表里那一份**，轮盘从表里现读，
      画完把表收起，与折线图同一条约定——无 JS 时表就是页面本体。
@@ -82,7 +100,7 @@ export default function init(table, deps) {
       + '</div></div>'
       + '<div class="rota-stage"></div>';
     table.parentNode.insertBefore(box, table);
-    tuck(table);
+    tuckTracked(table);
 
     var stage = box.querySelector('.rota-stage');
     var pool = {};
@@ -412,7 +430,7 @@ export default function init(table, deps) {
         + '<div class="cyc-subhead" hidden></div>'
         + '<div class="cyc-list"></div>';
       t.parentNode.insertBefore(board, t);
-      tuck(t);
+      tuckTracked(t);
 
       var baseCount = isLoot ? data.length : (data.length <= 3 ? 4 : (data.length === 4 ? 5 : data.length));
       var mode = isLoot ? 'loot'
@@ -706,4 +724,20 @@ export default function init(table, deps) {
   clocks();
   if (table) rota(table);
   cycles();
+
+  if (typeof window !== 'undefined') window.starsideRota = { showTables: showTables };
+  var root = document.documentElement;
+  if (root) {
+    var lastSeOn = root.classList.contains('se-on');
+    if (lastSeOn) showTables(true);
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(function () {
+        var seOn = root.classList.contains('se-on');
+        if (seOn !== lastSeOn) {
+          lastSeOn = seOn;
+          showTables(seOn);
+        }
+      }).observe(root, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
 }

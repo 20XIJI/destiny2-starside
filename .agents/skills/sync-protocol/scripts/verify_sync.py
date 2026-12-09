@@ -298,6 +298,75 @@ def replay_take_docs_mine_cas(sync_mod) -> list[str]:
     return failures
 
 
+def check_empty_local_rec_pull_and_put_site_text(sync_mod) -> list[str]:
+    """Verify I5: sync_recs() pulls a remote NEW_LEAF record when local row exists with empty site_text."""
+    import tempfile
+
+    failures: list[str] = []
+    rid = "inventory-items/1034055198"
+    table, key = rid.split("/", 1)
+    leaf_path = "i18n/zh-CN/site_authors/LGpig/explanation_1"
+    remote_flat = {leaf_path: "实战强力理由"}
+    remote_json = sync_mod.facts.canon(remote_flat)
+    remote_hash = sync_mod.sha1(remote_json)
+
+    with tempfile.TemporaryDirectory() as td:
+        table_path = pathlib.Path(td) / f"{table}.json"
+        initial_row = {"i18n": {"zh-CN": {"name": "坏疽"}}}
+        table_path.write_text(
+            json.dumps({key: initial_row}, ensure_ascii=False), encoding="utf-8"
+        )
+        base: dict[str, str] = {}
+        rlanded_calls: list[list[str]] = []
+
+        def fake_api(action, **kw):
+            if action == "rpull":
+                if kw.get("heads"):
+                    return {"recs": [{"_id": rid, "hash": remote_hash, "landed": ""}], "more": 0}
+                return {"recs": [{"_id": rid, "json": remote_json, "landed": ""}], "more": 0}
+            if action == "rlanded":
+                rlanded_calls.extend(kw["items"])
+                return {"ok": 1}
+            raise AssertionError(f"unexpected api call: {action} {kw}")
+
+        def fake_table_file(t):
+            return str(pathlib.Path(td) / f"{t}.json")
+
+        with (
+            mock.patch.object(sync_mod.facts, "table_file", side_effect=fake_table_file),
+            mock.patch.object(sync_mod, "recs_on_disk", return_value={}),
+            mock.patch.object(sync_mod, "api", side_effect=fake_api),
+            mock.patch.object(sync_mod, "baseline", side_effect=lambda save=None: base),
+        ):
+            stuck = sync_mod.sync_recs(base)
+
+        if stuck:
+            failures.append(f"sync_recs(empty local rec) got unexpected stuck={stuck}")
+        saved_rows = json.loads(table_path.read_text(encoding="utf-8"))
+        actual_flat = sync_mod.facts.site_text(table, saved_rows[key])
+        if actual_flat != remote_flat:
+            failures.append(f"put_site_text mismatch: {actual_flat!r} != {remote_flat!r}")
+        if base.get(rid) != remote_hash:
+            failures.append(f"baseline not updated: {base.get(rid)!r} != {remote_hash!r}")
+        if rlanded_calls != [[rid, remote_hash]]:
+            failures.append(f"rlanded mismatch: {rlanded_calls!r}")
+
+        # Verify recursive delete cleanup (D3)
+        sync_mod.facts.put_site_text(table, saved_rows[key], {})
+        if sync_mod.facts.site_text(table, saved_rows[key]) != {}:
+            failures.append("put_site_text recursive delete left non-empty site_text")
+        if "site_authors" in saved_rows[key]["i18n"]["zh-CN"]:
+            failures.append("put_site_text recursive delete left empty site_authors dict")
+        if saved_rows[key]["i18n"]["zh-CN"].get("name") != "坏疽":
+            failures.append("put_site_text recursive delete damaged manifest name")
+
+    if not failures:
+        print(
+            "  [LIVE PASS] sync_recs() pulls remote NEW_LEAF onto empty local rec and put_site_text round-trips cleanly"
+        )
+    return failures
+
+
 def main() -> int:
     sync_mod = load_sync_module()
     failures: list[str] = []
@@ -305,6 +374,7 @@ def main() -> int:
     failures.extend(check_live_plan_quotient(sync_mod))
     failures.extend(check_sync_recs_heads_basehash(sync_mod))
     failures.extend(replay_take_docs_mine_cas(sync_mod))
+    failures.extend(check_empty_local_rec_pull_and_put_site_text(sync_mod))
     if failures:
         print("\nFORMAL CHECK FAILURES / FINDINGS:", file=sys.stderr)
         for msg in failures:

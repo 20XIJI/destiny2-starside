@@ -114,11 +114,12 @@ test('ordinary submission cannot overwrite a pending deletion snapshot', async (
 test('normal query includes missing/zero drop and filters deletion before limit', async () => {
   for (const fields of [{}, { drop: 0 }]) {
     const h = harness()
-    const drop = submission(h, 'first', { drop: 1 })
-    const normal = submission(h, 'normal', fields)
+    h.signIn('author', 1, 'u-author')
+    const drop = submission(h, 'first', { drop: 1, uid: 'u-author' })
+    const normal = submission(h, 'normal', { ...fields, uid: 'u-author' })
     h.store.subs.set('first', copy(drop))
     h.store.subs.set('normal', copy(normal))
-    assert.equal((await h.request({ a: 'sub', md: md.replace('旧文', '新文') }, false)).dup, 1)
+    assert.equal((await h.as('author', { a: 'sub', md: md.replace('旧文', '新文') })).dup, 1)
     assert.equal(h.store.subs.size, 2)
     assert.deepEqual(h.store.subs.get('first'), drop)
     assert.equal(h.store.subs.get('normal').md, md.replace('旧文', '新文'))
@@ -142,8 +143,9 @@ test('submission compare-and-update rejects concurrent status/type/key changes',
     const h = harness({}, { query({ name, query, store }) {
       if (name === 'subs' && query.ok === 0) Object.assign(store.subs.get('normal'), change)
     } })
-    h.store.subs.set('normal', submission(h, 'normal'))
-    const result = await h.request({ a: 'sub', md: md.replace('旧文', '新文') }, false)
+    h.signIn('author', 1, 'u-author')
+    h.store.subs.set('normal', submission(h, 'normal', { uid: 'u-author' }))
+    const result = await h.as('author', { a: 'sub', md: md.replace('旧文', '新文') })
     assert.equal(result.error, 'conflict')
     assert.equal(h.store.subs.get('normal').md, md)
     assert.equal(h.store.subs.size, 1)
@@ -200,7 +202,12 @@ test('both verdicts withdraw back to pending, an approval only before it lands',
   assert.equal((await race.request({ a: 'smark', id: 'sub', ok: 0 })).error, '已有新的待审投稿')
   assert.deepEqual(race.snapshot(), queued)
 
-  for (const fields of [{ drop: 1, ok: 1 }, { drop: 1, ok: -1 }, { ok: 0 }]) {
+  const undoDrop = harness()
+  undoDrop.store.subs.set('sub', submission(undoDrop, 'sub', { drop: 1, ok: 1 }))
+  assert.equal((await undoDrop.request({ a: 'smark', id: 'sub', ok: 0 })).ok, 1)
+  assert.equal(undoDrop.store.subs.get('sub').ok, -1)
+
+  for (const fields of [{ drop: 1, ok: -1 }, { ok: 0 }]) {
     const g = harness()
     g.store.subs.set('sub', submission(g, 'sub', fields))
     const was = g.snapshot()
@@ -267,8 +274,9 @@ test('line breaks normalize across prose docs, record cells, and editor helpers'
     + '\nthis.toEdit=toEdit;this.fromEdit=fromEdit', ctx)
   assert.equal(ctx.toEdit('甲\\\\乙', true), '甲\n乙')
   assert.equal(ctx.toEdit('一段\\\\ \\\\二段\\\\三行', true), '一段\n\n二段\n三行')
-  assert.equal(ctx.fromEdit('甲\n乙\n\n丙', 'cell'), '甲\\\\乙\\\\丙')
+  assert.equal(ctx.fromEdit('甲\n乙\n\n丙', 'cell'), '甲\\\\乙\\\\ \\\\丙')
   assert.equal(ctx.fromEdit('一段\n\n二段\\\\三行', 'recPara'), '一段\n\n二段\n三行')
+  assert.equal(ctx.fromEdit('一段\n\n二段\n三行', 'recPara', '一段\\\\ \\\\二段\\\\三行'), '一段\\\\ \\\\二段\\\\三行')
   assert.equal(ctx.fromEdit('一段\n\\\\\n二段\\\\三行', 'prose'), '一段\n\n二段\n三行')
 })
 
@@ -463,12 +471,25 @@ test('a bare pipe is judged by the field, not by the page it was sent from', asy
     '表格格里不能写竖线，它是分隔符；要写就用全角｜')
 })
 
-test('the only field a change may create is the site description', async () => {
+test('only whitelisted NEW_LEAF fields may be created on records', async () => {
   const h = recHarness({ [TIER]: 'T1' })
   const add = { a: 'chg', doc: 'keys/legendary-heavy', rec: REC, before: '', after: '新写的说明' }
-  assert.equal((await h.request({ ...add, path: 'i18n/zh-CN/realgame_details' })).ok, 1)
-  for (const path of ['i18n/zh-CN/database_details', 'i18n/zh-CN/name', 'i18n/zh-CN/site_authors',
-                      'i18n/zh-CN/site_authors/LGpig/notes', 'enhanced/0/realgame_details']) {
+  for (const path of [
+    'i18n/zh-CN/realgame_details',
+    'i18n/zh-CN/site_authors/LGpig/notes',
+    'i18n/zh-CN/site_authors/Aegis/aegis_tier',
+    'authors/LGpig/评级',
+  ]) {
+    assert.equal((await h.request({ ...add, path })).ok, 1, path)
+  }
+  const setRec = 'equipable-item-sets/222121557'
+  assert.equal((await h.request({
+    ...add, doc: 'keys/armor-sets', rec: setRec, path: 'i18n/zh-CN/来源',
+  })).ok, 1, 'equipable-item-sets allows 来源')
+  for (const path of [
+    'i18n/zh-CN/database_details', 'i18n/zh-CN/name', 'i18n/zh-CN/site_authors',
+    'i18n/zh-CN/来源', 'enhanced/0/realgame_details', 'i18n/zh-CN/site_authors/Other/notes',
+  ]) {
     assert.equal((await h.request({ ...add, path })).error, 'stale', path)
   }
 })
@@ -868,19 +889,22 @@ test('chg, bsave, and ssave detect concurrent state or baseHash conflicts', asyn
   assert.equal(chgRes.error, 'conflict')
   assert.equal(h1.store.edits.get('e1').after, '甲1')
 
-  const bMd = '# 套一\n旧内容'
+  const validBuild = (title, body) => `# ${title}\n推荐人：甲\n职业：猎人\n分支：棱镜\n场景：突袭\n强度：强力\n核心：装备\n\n## 注解\n${body}`
+  const bMd = validBuild('套一', '旧内容')
+  const bMdNew = validBuild('套一', '新内容')
   const bId = 'builds/s29-test/b-1'
   const bHash = digest(bMd)
   const sMd = '# 投稿一\n旧内容'
   const h2 = harness({
-    docs: [{ _id: bId, md: bMd, hash: bHash }],
+    docs: [{ _id: bId, md: bMd, hash: bHash, landed: bHash }],
     subs: [submission({ canon: () => '', fingerprint: () => 'fp' }, 's1', { md: sMd, ok: 0 })],
   })
-  assert.equal((await h2.request({ a: 'bsave', id: bId, md: '# 套一\n新', baseHash: 'wrong' })).error, 'conflict')
+  assert.equal((await h2.request({ a: 'bsave', id: bId, md: '# 套一\n缺字段', baseHash: bHash })).error, 'bad md')
+  assert.equal((await h2.request({ a: 'bsave', id: bId, md: bMdNew, baseHash: 'wrong' })).error, 'conflict')
   assert.equal((await h2.request({ a: 'ssave', id: 's1', md: '# 投稿一\n新', baseHash: 'wrong' })).error, 'conflict')
-  const okB = await h2.request({ a: 'bsave', id: bId, md: '# 套一\n新', baseHash: bHash })
+  const okB = await h2.request({ a: 'bsave', id: bId, md: bMdNew, baseHash: bHash })
   assert.equal(okB.ok, 1)
-  assert.equal(okB.hash, digest('# 套一\n新'))
+  assert.equal(okB.hash, digest(bMdNew))
   const okS = await h2.request({ a: 'ssave', id: 's1', md: '# 投稿一\n新', baseHash: digest(sMd) })
   assert.equal(okS.ok, 1)
   assert.equal(okS.hash, digest('# 投稿一\n新'))
@@ -916,11 +940,13 @@ test('conditional push, drop, rpush, rdrop, smark, and live role lookup', async 
   const oldMd = '# 原文'
   const recJson1 = '{"i18n/zh-CN/name":"旧"}'
   const recJson2 = '{"i18n/zh-CN/name":"新"}'
+  const subOld = '# 标题\n推荐人：甲\n职业：猎人\n分支：棱镜\n场景：突袭\n强度：强力\n核心：装备\n旧'
+  const subNew = '# 标题\n推荐人：甲\n职业：猎人\n分支：棱镜\n场景：突袭\n强度：强力\n核心：装备\n改'
   const h = harness({
     docs: [{ _id: 'docs/x', md: oldMd, hash: digest(oldMd) }],
     recs: [{ _id: 'inventory-items/1', json: recJson1, hash: digest(recJson1) }],
     subs: [
-      { _id: 's-upd', md: '# 标题\n旧', ok: 0, drop: 0, updates: 1, season: 's29-test', slug: 'u-1' },
+      { _id: 's-upd', md: subOld, ok: 0, drop: 0, updates: 1, season: 's29-test', slug: 'u-1' },
       ...Array.from({ length: 55 }, (_, i) => ({
         _id: 'done-' + i, season: 's29-test', slug: 'many-1', ok: 1, md: '# Old',
       })),
@@ -941,13 +967,15 @@ test('conditional push, drop, rpush, rdrop, smark, and live role lookup', async 
   assert.equal(rdropConflict.error, 'conflict')
   assert.equal(h.store.recs.has('inventory-items/1'), true)
 
-  const smarkConflict = await h.as('rev-tok', { a: 'smark', id: 's-upd', ok: 1, md: '# 标题\n改', baseHash: 'wrong' })
+  const smarkBadMd = await h.as('rev-tok', { a: 'smark', id: 's-upd', ok: 1, md: '# 缺字段', baseHash: digest(subOld) })
+  assert.equal(smarkBadMd.error, 'bad md')
+  const smarkConflict = await h.as('rev-tok', { a: 'smark', id: 's-upd', ok: 1, md: subNew, baseHash: 'wrong' })
   assert.equal(smarkConflict.error, 'conflict')
   const smarkOk = await h.as('rev-tok', {
-    a: 'smark', id: 's-upd', ok: 1, md: '# 标题\n改', baseHash: digest('# 标题\n旧'),
+    a: 'smark', id: 's-upd', ok: 1, md: subNew, baseHash: digest(subOld),
   })
   assert.equal(smarkOk.ok, 1)
-  assert.equal(h.store.docs.get('builds/s29-test/u-1').md, '# 标题\n改')
+  assert.equal(h.store.docs.get('builds/s29-test/u-1').md, subNew)
   assert.equal(h.store.subs.get('s-upd').ok, 1)
 
   h.store.editors.delete('u-rev')
@@ -1142,4 +1170,671 @@ test('likes.js reads static rotation/likes.json passively, falls back on 404, an
   await flush()
   assert.equal(urls[0].url, 'https://starside.work/rotation/likes.json')
   assert.match(urls[1].url, /\?a=likes$/, '静态快照 404 时应自动回退到 ?a=likes')
+})
+
+
+const FULL_BUILD = (name, note = '说明') => [
+  `# ${name}`,
+  '推荐人：甲',
+  '职业：猎人',
+  '分支：棱镜',
+  '场景：突袭',
+  '强度：强力',
+  '核心：装备',
+  '',
+  '## 注解',
+  note,
+].join('\n')
+
+test('I1: smark(ok=1, updates=1) preserves docs.landed and bdiscard reverts dirty bsave', async () => {
+  const docId = 'builds/s29-test/landed-1'
+  const origMd = FULL_BUILD('原配装', '已落盘')
+  const origHash = digest(origMd)
+  const updMd = FULL_BUILD('原配装', '更新提交')
+  const h = harness({
+    docs: [{ _id: docId, md: origMd, hash: origHash, landed: origHash }],
+    subs: [
+      { _id: 's-orig', md: origMd, key: 'old', ok: 1, drop: 0, season: 's29-test', slug: 'landed-1' },
+      { _id: 's-upd', md: updMd, key: 'old', ok: 0, drop: 0, updates: 1, season: 's29-test', slug: 'landed-1' },
+    ],
+  })
+  h.signIn('rev', 2, 'u-rev')
+
+  const res = await h.as('rev', { a: 'smark', id: 's-upd', ok: 1 })
+  assert.equal(res.ok, 1)
+  const docAfter = h.store.docs.get(docId)
+  assert.equal(docAfter.md, updMd)
+  assert.equal(docAfter.landed, origHash, 'smark(updates=1) 必须保留原已落盘 landed')
+  assert.notEqual(docAfter.hash, docAfter.landed)
+  assert.equal(docAfter.prevMd, origMd)
+
+  const renamedMd = FULL_BUILD('改名配装', '二改')
+  const saved = await h.as('rev', { a: 'bsave', id: docId, md: renamedMd })
+  assert.equal(saved.ok, 1)
+  assert.equal(h.store.docs.get(docId).prevMd, origMd, '二次脏改不应覆盖首次记录的 prevMd')
+  assert.equal(h.store.subs.get('s-orig').key, h.fingerprint(renamedMd))
+
+  const disc = await h.as('rev', { a: 'bdiscard', id: docId })
+  assert.equal(disc.ok, 1)
+  assert.equal(disc.hash, origHash)
+  assert.equal(h.store.docs.get(docId).md, origMd)
+  assert.equal(h.store.docs.get(docId).hash, origHash)
+  assert.equal(h.store.docs.get(docId).landed, origHash)
+  assert.equal(h.store.docs.get(docId).prevMd, '')
+  assert.equal(h.store.subs.get('s-orig').key, h.fingerprint(origMd))
+
+  assert.equal((await h.as('rev', { a: 'bdiscard', id: docId })).error, 'conflict', '干净文档不可再丢弃')
+})
+
+test('I2: anonymous sub never overwrites pending ok=0; bsave rename and local-first docs match updates=1', async () => {
+  const b1 = FULL_BUILD('甲配装', '原稿')
+  const b1Tamper = FULL_BUILD('甲配装', '匿名篡改')
+  const h = harness()
+  h.store.subs.set('pend-1', {
+    _id: 'pend-1', md: b1, key: h.fingerprint(b1), ok: 0, drop: 0, at: '2026-12-01T00:00:00Z',
+  })
+
+  const anon = await h.request({ a: 'sub', md: b1Tamper }, false)
+  assert.equal(anon.ok, 1)
+  assert.equal(anon.dup, 0)
+  assert.equal(h.store.subs.size, 2, '匿名提交必须新建独立待审条目，不能覆盖已有 ok=0')
+  assert.equal(h.store.subs.get('pend-1').md, b1, '原待审稿内容必须完好')
+
+  h.signIn('ed1', 1, 'u-ed1')
+  h.signIn('ed2', 1, 'u-ed2')
+  const own1 = await h.as('ed1', { a: 'sub', md: FULL_BUILD('乙配装', '初版') })
+  assert.equal(own1.dup, 0)
+  const otherUser = await h.as('ed2', { a: 'sub', md: FULL_BUILD('乙配装', '别人版') })
+  assert.equal(otherUser.dup, 0, '不同协作者不能覆盖他人待审')
+  const own2 = await h.as('ed1', { a: 'sub', md: FULL_BUILD('乙配装', '本人二版') })
+  assert.equal(own2.dup, 1, '同一已登录作者可幂等更新本人待审')
+
+  const docId = 'builds/s29-test/local-first'
+  const localMd = FULL_BUILD('本地先入库', '旧注解')
+  h.store.docs.set(docId, { _id: docId, md: localMd, hash: digest(localMd), landed: digest(localMd) })
+  const localRes = await h.request({ a: 'sub', md: FULL_BUILD('本地先入库', '新注解') }, false)
+  assert.equal(localRes.updates, 1, 'docs 中本地先入库配装重投也应识别 updates=1')
+
+  h.signIn('rev', 2, 'u-rev')
+  const renamed = FULL_BUILD('已改名配装', '审核员改名')
+  assert.equal((await h.as('rev', { a: 'bsave', id: docId, md: renamed })).ok, 1)
+  const afterRename = await h.request({ a: 'sub', md: FULL_BUILD('已改名配装', '改名后重投') }, false)
+  assert.equal(afterRename.updates, 1, 'bsave 改名后重投必须识别 updates=1')
+
+  assert.equal((await h.request({ a: 'sub', md: FULL_BUILD('换名修订', 'baseId'), baseId: docId }, false)).error, 'forbidden')
+  const byBaseId = await h.as('ed1', { a: 'sub', md: FULL_BUILD('换名修订', 'baseId'), baseId: docId })
+  assert.equal(byBaseId.ok, 1)
+  assert.equal(byBaseId.updates, 1)
+
+  const pendingSub = [...h.store.subs.values()].find((s) => s.ok === 0)
+  assert.equal((await h.as('rev', { a: 'sdrop', id: pendingSub._id })).ok, 1, 'lv>=2 可删 ok=0 待审投稿')
+})
+
+test('I3: chg_batch, insert_after, delete, reorder, anchor, NEW_LEAF empty upsert, edrop, and cursor pagination', async () => {
+  const docMd = [
+    '# 测试文档',
+    '',
+    '## 一节',
+    '',
+    '| 副本 | 首领 | 血量 |',
+    '|---|---|---|',
+    '| 甲本 | 一号 | 100 |',
+    '|  | 二号 | 200 |',
+    '| 乙本 | 三号 | 300 |',
+    '',
+    '普通段',
+  ].join('\n')
+  const keysMd = [
+    '# 白弹紫枪',
+    '',
+    '## 自动步枪',
+    '',
+    '列：武器 | 评级',
+    '1801007332  毫不迟疑',
+    '1850748385  迪凯特 02',
+  ].join('\n')
+  const farmMd = [
+    '# 刷取指南',
+    '',
+    '卡片：exotic-weapons、exotic-armors、legendary-primary',
+  ].join('\n')
+  const newRecId = 'inventory-items/1034055198'
+  const newLeafPath = 'i18n/zh-CN/site_authors/LGpig/explanation_1'
+
+  const h = harness({
+    docs: [
+      { _id: 'docs/boss-hp', md: docMd, hash: digest(docMd) },
+      { _id: 'keys/legendary-primary', md: keysMd, hash: digest(keysMd) },
+      { _id: 'docs/pve-farming', md: farmMd, hash: digest(farmMd) },
+    ],
+    recs: [
+      {
+        _id: 'inventory-items/777',
+        json: '{"i18n/zh-CN/site_when":"条件"}',
+        hash: digest('{"i18n/zh-CN/site_when":"条件"}'),
+      },
+      {
+        _id: 'sandbox-perks/888',
+        json: '{"i18n/zh-CN/realgame_details":"套装效果"}',
+        hash: digest('{"i18n/zh-CN/realgame_details":"套装效果"}'),
+      },
+    ],
+  })
+  h.signIn('ed1', 1, 'u-ed1')
+  h.signIn('ed2', 1, 'u-ed2')
+  h.signIn('rev', 2, 'u-rev')
+
+  const batch = await h.as('ed1', {
+    a: 'chg_batch',
+    items: [
+      { a: 'chg', doc: 'docs/boss-hp', op: 'insert_after', blk: 8, cell: -1, before: '| 乙本 | 三号 | 300 |', after: '| 丙本 | 四号 | 400 |' },
+      { a: 'chg', doc: 'docs/boss-hp', op: 'insert_after', blk: 8, cell: -1, before: '| 乙本 | 三号 | 300 |', after: '| 列数错 | 只有两列 |' },
+      { a: 'chg', doc: 'docs/boss-hp', op: 'delete', blk: 6, cell: -1, before: '| 甲本 | 一号 | 100 |', after: '' },
+      { a: 'chg', doc: 'docs/boss-hp', op: 'delete', blk: 10, cell: -1, before: '普通段', after: '' },
+      { a: 'chg', doc: 'keys/legendary-primary', op: 'reorder', blk: 5, cell: -1, before: '1801007332  毫不迟疑\n1850748385  迪凯特 02', after: '1850748385  迪凯特 02\n1801007332  毫不迟疑\n1750388538  光鳃之调' },
+      { a: 'chg', doc: 'keys/legendary-primary', op: 'reorder', blk: 5, cell: -1, before: '1801007332  毫不迟疑\n1850748385  迪凯特 02', after: 'badhash  假枪' },
+      { a: 'chg', doc: 'docs/pve-farming', op: 'reorder', blk: 2, cell: -1, before: '卡片：exotic-weapons、exotic-armors、legendary-primary', after: '卡片：legendary-primary、exotic-weapons、exotic-armors' },
+      { a: 'chg', doc: 'keys/exotic-weapon', rec: newRecId, path: newLeafPath, before: '', after: '坏疽实战理由' },
+      { a: 'chg', doc: 'docs/boss-hp', op: 'replace', blk: 6, cell: 0, before: '甲本', after: '' },
+      { a: 'chg', doc: 'keys/exotic-weapon', rec: 'inventory-items/777', path: 'i18n/zh-CN/site_when', before: '条件', after: '   ' },
+      { a: 'chg', doc: 'keys/armor-sets', rec: 'sandbox-perks/888', path: 'i18n/zh-CN/realgame_details', before: '套装效果', after: '' },
+    ],
+  })
+  assert.equal(batch.ok, 1)
+  assert.equal(batch.results[0].ok, 1, '合法 insert_after 应入队')
+  assert.equal(batch.results[1].error, 'bad cols', '列数错的 insert_after 必拒')
+  assert.equal(batch.results[2].error, 'empty forbidden', '删 rowspan 首行必拒')
+  assert.equal(batch.results[3].ok, 1, '合法 delete 应入队')
+  assert.equal(batch.results[4].ok, 1, '合法 keys reorder + 加枪应入队')
+  assert.equal(batch.results[5].error, 'bad reorder', '非法 hash 加枪必拒')
+  assert.equal(batch.results[6].ok, 1, 'pve-farming 卡片调序应入队')
+  assert.equal(batch.results[7].ok, 1, '空记录 NEW_LEAF 建档应入队')
+  assert.equal(batch.results[8].error, 'empty forbidden', '清空合并首行首格必拒')
+  assert.equal(batch.results[9].error, 'empty forbidden', '清空 site_when 必拒')
+  assert.equal(batch.results[10].error, 'empty forbidden', '清空套装效果必拒')
+
+  const okIds = [0, 3, 4, 6, 7].map((i) => batch.results[i].id)
+  const pendCheck = await h.as('rev', { a: 'pend', doc: 'keys/exotic-weapon', judge: 1 })
+  assert.equal(pendCheck.pend.find((e) => e._id === okIds[4]).stale, false, '空记录 NEW_LEAF 在 pend(judge) 中不应标 stale')
+
+  assert.equal((await h.as('ed2', { a: 'edrop', id: okIds[0] })).error, 'conflict', '他人不可撤回')
+
+  const em = await h.as('rev', { a: 'emark', jobs: okIds.map((id) => ({ id, ok: 1 })) })
+  assert.equal(em.ok, 1)
+  const newBossMd = h.store.docs.get('docs/boss-hp').md
+  assert.ok(newBossMd.includes('| 丙本 | 四号 | 400 |'))
+  assert.equal(newBossMd.includes('普通段'), false)
+  assert.ok(h.store.docs.get('keys/legendary-primary').md.includes('1850748385  迪凯特 02\n1801007332  毫不迟疑\n1750388538  光鳃之调'))
+  assert.ok(h.store.docs.get('docs/pve-farming').md.includes('卡片：legendary-primary、exotic-weapons、exotic-armors'))
+  const createdRec = h.store.recs.get(newRecId)
+  assert.ok(createdRec, 'emark 必须为 NEW_LEAF 自动建档')
+  assert.equal(createdRec.landed, '')
+  assert.deepEqual(JSON.parse(createdRec.json), { [newLeafPath]: '坏疽实战理由' })
+
+  assert.equal((await h.as('ed1', { a: 'edrop', id: okIds[0] })).error, 'conflict', '已审记录不可撤回')
+
+  const tempEdit = await h.as('ed1', {
+    a: 'chg', doc: 'docs/boss-hp', blk: 7, cell: 2, before: '200', after: '220',
+    anchor: { sect: '一节', rowId: ['甲本', '二号'] },
+  })
+  assert.equal(tempEdit.ok, 1)
+  assert.equal((await h.as('ed1', { a: 'edrop', id: tempEdit.id })).ok, 1, '本人可撤回 ok=0 待审')
+  assert.equal(h.store.edits.has(tempEdit.id), false)
+})
+
+test('edits and boot support cursor pagination without losing older records', async () => {
+  const closedEdits = Array.from({ length: 205 }, (_, i) => ({
+    _id: `ed-${String(i).padStart(3, '0')}`,
+    doc: 'docs/x',
+    ok: 1,
+    at: `2026-12-01T00:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}.000Z`,
+    before: 'a',
+    after: 'b',
+  }))
+  const closedSubs = Array.from({ length: 205 }, (_, i) => ({
+    _id: `sub-${String(i).padStart(3, '0')}`,
+    md: FULL_BUILD(`套${i}`),
+    ok: -1,
+    at: `2026-12-01T00:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}.000Z`,
+  }))
+  const h = harness({ edits: closedEdits, subs: closedSubs })
+  h.signIn('rev', 2, 'u-rev')
+
+  const e1 = await h.as('rev', { a: 'edits' })
+  assert.equal(e1.edits.length, 200)
+  assert.equal(e1.more, 1)
+  assert.ok(e1.nextCursor)
+  const e2 = await h.as('rev', { a: 'edits', cursor: e1.nextCursor })
+  assert.equal(e2.edits.length, 5)
+  assert.equal(e2.more, 0)
+  assert.equal(e2.nextCursor, null)
+  assert.equal(new Set([...e1.edits, ...e2.edits].map((x) => x._id)).size, 205)
+
+  const b1 = await h.as('rev', { a: 'boot', lite: 1 })
+  assert.equal(b1.subs.length, 200)
+  assert.equal(b1.more, 1)
+  assert.ok(b1.nextCursor)
+  const b2 = await h.as('rev', { a: 'boot', cursor: b1.nextCursor })
+  assert.equal(b2.subs.length, 5)
+  assert.equal(b2.more, 0)
+  assert.equal(b2.nextCursor, null)
+  assert.equal(new Set([...b1.subs, ...b2.subs].map((x) => x._id)).size, 205)
+})
+
+test('NEW_LEAF whitelist in edits.js matches tools/facts.py::is_new_leaf across sample paths', () => {
+  const { execFileSync } = require('node:child_process')
+  const { isNewLeaf } = require(path.join(root, 'functions/api/routes/edits.js'))
+  const cases = [
+    ['inventory-items/1', 'i18n/zh-CN/realgame_details'],
+    ['inventory-items/1', 'i18n/zh-CN/site_authors/LGpig/explanation_1'],
+    ['inventory-items/1', 'i18n/zh-CN/site_authors/Aegis/aegis_tier'],
+    ['inventory-items/1', 'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation'],
+    ['inventory-items/1', 'i18n/zh-CN/site_authors/LGpig/explanation_4'],
+    ['inventory-items/1', 'i18n/zh-CN/site_authors/Other/notes'],
+    ['sandbox-perks/1', 'authors/LGpig/评级'],
+    ['sandbox-perks/1', 'authors/LGpig/应用场景'],
+    ['sandbox-perks/1', 'authors/LGpig/获取地点'],
+    ['sandbox-perks/1', 'authors/LGpig/notes'],
+    ['sandbox-perks/1', 'authors/Aegis/notes'],
+    ['equipable-item-sets/222121557', 'i18n/zh-CN/来源'],
+    ['equipable-item-sets/222121557', 'i18n/zh-CN/赛季'],
+    ['equipable-item-sets/222121557', 'i18n/zh-CN/更新'],
+    ['equipable-item-sets/222121557', 'i18n/zh-CN/类型'],
+    ['inventory-items/1', 'i18n/zh-CN/来源'],
+    ['inventory-items/1', 'i18n/zh-CN/database_details'],
+    ['inventory-items/1', 'enhanced/0/realgame_details'],
+  ]
+  const pyOut = JSON.parse(execFileSync('python3', ['-c', `
+import json, sys
+sys.path.insert(0, ${JSON.stringify(path.join(root, 'tools'))})
+import facts
+cases = json.loads(sys.argv[1])
+print(json.dumps([facts.is_new_leaf(r.split('/', 1)[0], p) for r, p in cases]))
+`, JSON.stringify(cases)], { encoding: 'utf8' }))
+  cases.forEach(([rec, p], i) => {
+    assert.equal(isNewLeaf(rec, p), pyOut[i], `NEW_LEAF mismatch on ${rec} ${p}`)
+  })
+})
+
+test('multiple insert_after at the same anchor persist distinctly and apply in order via emark', async () => {
+  const docMd = [
+    '# 表格',
+    '',
+    '| 副本 | 首领 | 血量 |',
+    '|---|---|---|',
+    '| 甲本 | 一号 | 100 |',
+    '| 乙本 | 二号 | 200 |',
+  ].join('\n')
+  const h = harness({
+    docs: [{ _id: 'docs/boss-hp', md: docMd, hash: digest(docMd) }],
+  })
+  h.signIn('ed1', 1, 'u-ed1')
+  h.signIn('rev', 2, 'u-rev')
+
+  const batch = await h.as('ed1', {
+    a: 'chg_batch',
+    items: [
+      { a: 'chg', doc: 'docs/boss-hp', op: 'insert_after', blk: 5, cell: -1, before: '| 乙本 | 二号 | 200 |', after: '| 丙本 | 三号 | 300 |' },
+      { a: 'chg', doc: 'docs/boss-hp', op: 'insert_after', blk: 5, cell: -1, before: '| 乙本 | 二号 | 200 |', after: '| 丁本 | 四号 | 400 |' },
+    ],
+  })
+  assert.equal(batch.ok, 1)
+  assert.equal(batch.results.length, 2)
+  assert.equal(batch.results[0].ok, 1)
+  assert.equal(batch.results[1].ok, 1)
+  assert.notEqual(batch.results[0].id, batch.results[1].id, '同一锚点多条 insert_after 必须生成独立待审记录')
+  assert.equal(h.store.edits.size, 2)
+
+  h.store.edits.get(batch.results[0].id).at = '2026-12-01T00:00:01.000Z'
+  h.store.edits.get(batch.results[1].id).at = '2026-12-01T00:00:02.000Z'
+
+  const editUpdate = await h.as('ed1', {
+    a: 'chg',
+    editId: batch.results[1].id,
+    doc: 'docs/boss-hp',
+    op: 'insert_after',
+    blk: 5,
+    cell: -1,
+    before: '| 乙本 | 二号 | 200 |',
+    after: '| 丁本 | 四号改 | 450 |',
+  })
+  assert.equal(editUpdate.ok, 1)
+  assert.equal(editUpdate.id, batch.results[1].id, '显式传 editId 时应更新对应 insert_after 记录')
+  assert.equal(h.store.edits.size, 2)
+  h.store.edits.get(batch.results[1].id).at = '2026-12-01T00:00:02.000Z'
+
+  const em = await h.as('rev', {
+    a: 'emark',
+    jobs: [
+      { id: batch.results[1].id, ok: 1 },
+      { id: batch.results[0].id, ok: 1 },
+    ],
+  })
+  assert.equal(em.ok, 1)
+  const lines = h.store.docs.get('docs/boss-hp').md.split('\n')
+  assert.deepEqual(lines.slice(4), [
+    '| 甲本 | 一号 | 100 |',
+    '| 乙本 | 二号 | 200 |',
+    '| 丙本 | 三号 | 300 |',
+    '| 丁本 | 四号改 | 450 |',
+  ], '同锚点多条 insert_after 须按提交时间顺序紧跟锚点依次插入')
+
+  const deleteInsertConflict = [
+    edit('ins1', 5, '| 乙本 | 二号 | 200 |', '| 戊本 | 五号 | 500 |', { op: 'insert_after' }),
+    edit('del1', 5, '| 乙本 | 二号 | 200 |', '', { op: 'delete' }),
+  ]
+  await rejectedBatch(reviewSeed(docMd, deleteInsertConflict), { jobs: jobs(deleteInsertConflict) })
+})
+
+test('same-row cell replace + insert_after succeed in one batch and sequentially via anchorRowMatches', async () => {
+  const docMd = [
+    '# 首领生命值',
+    '',
+    '## 突袭',
+    '',
+    '| 副本名称 | 首领名称 | 生命值 | 距离 |',
+    '|---|---|---|---|',
+    '| 最后一愿 | 被腐化的卡丽 | 299440 | 近 |',
+    '|  | 被腐化的秋露·知 | 253511 | 近至中 |',
+    '|  | 守塔人摩格斯 | 125126 | 近 |',
+    '|  | 千语魅痕 | 170255 | 近 |',
+    '| 众神殿 | 战争祭司 | 868185 | 中 |',
+    '|  | 守塔人摩格斯 | 794380 | 近至中 |',
+  ].join('\n')
+  const anchor = { sect: '突袭', rowId: ['最后一愿', '千语魅痕'] }
+
+  // 1) Same batch: cell replace + insert_after on row 9 (千语魅痕)
+  const hSame = harness({
+    docs: [{ _id: 'docs/boss-hp', md: docMd, hash: digest(docMd) }],
+  })
+  hSame.signIn('ed1', 1, 'u-ed1')
+  hSame.signIn('rev', 2, 'u-rev')
+  const b1 = await hSame.as('ed1', {
+    a: 'chg_batch',
+    items: [
+      { a: 'chg', doc: 'docs/boss-hp', op: 'replace', blk: 9, cell: 2, before: '170255', after: '172000', anchor },
+      { a: 'chg', doc: 'docs/boss-hp', op: 'insert_after', blk: 9, cell: -1, before: '|  | 千语魅痕 | 170255 | 近 |', after: '|  | 新增首领 | 180000 | 中 |', anchor },
+    ],
+  })
+  assert.equal(b1.ok, 1)
+  assert.equal(b1.results[0].ok, 1)
+  assert.equal(b1.results[1].ok, 1)
+  const emSame = await hSame.as('rev', {
+    a: 'emark',
+    jobs: b1.results.map((r) => ({ id: r.id, ok: 1 })),
+  })
+  assert.equal(emSame.ok, 1, '同批改格 + 下方插行不应自冲突')
+  const linesSame = hSame.store.docs.get('docs/boss-hp').md.split('\n')
+  assert.equal(linesSame[9], '|  | 千语魅痕 | 172000 | 近 |')
+  assert.equal(linesSame[10], '|  | 新增首领 | 180000 | 中 |')
+
+  // 2) Sequential: approve replace first, then pend(judge) & approve insert_after
+  const hSeq = harness({
+    docs: [{ _id: 'docs/boss-hp', md: docMd, hash: digest(docMd) }],
+  })
+  hSeq.signIn('ed1', 1, 'u-ed1')
+  hSeq.signIn('rev', 2, 'u-rev')
+  const b2 = await hSeq.as('ed1', {
+    a: 'chg_batch',
+    items: [
+      { a: 'chg', doc: 'docs/boss-hp', op: 'replace', blk: 9, cell: 2, before: '170255', after: '172000', anchor },
+      { a: 'chg', doc: 'docs/boss-hp', op: 'insert_after', blk: 9, cell: -1, before: '|  | 千语魅痕 | 170255 | 近 |', after: '|  | 新增首领 | 180000 | 中 |', anchor },
+    ],
+  })
+  assert.equal((await hSeq.as('rev', { a: 'emark', jobs: [{ id: b2.results[0].id, ok: 1 }] })).ok, 1)
+  const judged = await hSeq.as('rev', { a: 'pend', doc: 'docs/boss-hp', judge: 1 })
+  const insPend = judged.pend.find((e) => e._id === b2.results[1].id)
+  assert.equal(insPend.stale, false, '逐条先审改格后，同行 insert_after 不应被判 stale')
+  assert.equal((await hSeq.as('rev', { a: 'emark', jobs: [{ id: b2.results[1].id, ok: 1 }] })).ok, 1)
+  const linesSeq = hSeq.store.docs.get('docs/boss-hp').md.split('\n')
+  assert.equal(linesSeq[9], '|  | 千语魅痕 | 172000 | 近 |')
+  assert.equal(linesSeq[10], '|  | 新增首领 | 180000 | 中 |')
+
+  // 3) Duplicate boss name across groups disambiguated by anchor.rowId
+  const morgAnchor = { sect: '突袭', rowId: ['最后一愿', '守塔人摩格斯'] }
+  const b3 = await hSeq.as('ed1', {
+    a: 'chg_batch',
+    items: [
+      { a: 'chg', doc: 'docs/boss-hp', op: 'replace', blk: 8, cell: 2, before: '125126', after: '130000', anchor: morgAnchor },
+      { a: 'chg', doc: 'docs/boss-hp', op: 'insert_after', blk: 8, cell: -1, before: '|  | 守塔人摩格斯 | 125126 | 近 |', after: '|  | 摩格斯后 | 131000 | 近 |', anchor: morgAnchor },
+    ],
+  })
+  assert.equal((await hSeq.as('rev', { a: 'emark', jobs: [{ id: b3.results[0].id, ok: 1 }] })).ok, 1)
+  assert.equal((await hSeq.as('rev', { a: 'emark', jobs: [{ id: b3.results[1].id, ok: 1 }] })).ok, 1)
+  const linesMorg = hSeq.store.docs.get('docs/boss-hp').md.split('\n')
+  assert.equal(linesMorg[8], '|  | 守塔人摩格斯 | 130000 | 近 |')
+  assert.equal(linesMorg[9], '|  | 摩格斯后 | 131000 | 近 |')
+
+  // 4) Non-table insert_after still enforces strict before matching
+  const proseMd = '# 标题\n\n旧段文本\n'
+  const hProse = harness({ docs: [{ _id: 'docs/example', md: proseMd, hash: digest(proseMd) }] })
+  hProse.signIn('ed1', 1, 'u-ed1')
+  hProse.signIn('rev', 2, 'u-rev')
+  const pRep = await hProse.as('ed1', { a: 'chg', doc: 'docs/example', op: 'replace', blk: 2, cell: -1, before: '旧段文本', after: '改后文本' })
+  const pIns = await hProse.as('ed1', { a: 'chg', doc: 'docs/example', op: 'insert_after', blk: 2, cell: -1, before: '旧段文本', after: '新增段落' })
+  assert.equal((await hProse.as('rev', { a: 'emark', jobs: [{ id: pRep.id, ok: 1 }] })).ok, 1)
+  assert.equal((await hProse.as('rev', { a: 'emark', jobs: [{ id: pIns.id, ok: 1 }] })).error, 'conflict')
+})
+
+test('merged table forbids deleting group-first row but allows deleting middle and last child rows', async () => {
+  const docMd = [
+    '# 首领生命值',
+    '',
+    '| 副本名称 | 首领名称 | 生命值 |',
+    '|---|---|---|',
+    '| 最后一愿 | 被腐化的卡丽 | 299440 |',
+    '|  | 被腐化的秋露·知 | 253511 |',
+    '|  | 守塔人摩格斯 | 125126 |',
+    '|  | 千语魅痕 | 170255 |',
+    '| 救赎花园 | 崇圣首脑 | 153455 |',
+  ].join('\n')
+  const h = harness({ docs: [{ _id: 'docs/boss-hp', md: docMd, hash: digest(docMd) }] })
+  h.signIn('ed1', 1, 'u-ed1')
+  h.signIn('rev', 2, 'u-rev')
+
+  const delFirst = await h.as('ed1', {
+    a: 'chg', doc: 'docs/boss-hp', op: 'delete', blk: 4, cell: -1,
+    before: '| 最后一愿 | 被腐化的卡丽 | 299440 |', after: '',
+  })
+  assert.equal(delFirst.error, 'empty forbidden', '合并分组首行仍必须禁止直接删除')
+
+  const delMid = await h.as('ed1', {
+    a: 'chg', doc: 'docs/boss-hp', op: 'delete', blk: 5, cell: -1,
+    before: '|  | 被腐化的秋露·知 | 253511 |', after: '',
+  })
+  assert.equal(delMid.ok, 1, '首列为空的中间行应允许删除')
+
+  const delLast = await h.as('ed1', {
+    a: 'chg', doc: 'docs/boss-hp', op: 'delete', blk: 7, cell: -1,
+    before: '|  | 千语魅痕 | 170255 |', after: '',
+  })
+  assert.equal(delLast.ok, 1, '首列为空的末行应允许删除')
+
+  const em = await h.as('rev', {
+    a: 'emark',
+    jobs: [{ id: delMid.id, ok: 1 }, { id: delLast.id, ok: 1 }],
+  })
+  assert.equal(em.ok, 1)
+  assert.deepEqual(h.store.docs.get('docs/boss-hp').md.split('\n').slice(4), [
+    '| 最后一愿 | 被腐化的卡丽 | 299440 |',
+    '|  | 守塔人摩格斯 | 125126 |',
+    '| 救赎花园 | 崇圣首脑 | 153455 |',
+  ])
+})
+
+test('docs/pve-farming reorder rejects duplicate slugs on a card line and allows adding a new valid slug', async () => {
+  const farmMd = [
+    '# 刷取指南',
+    '',
+    '卡片：exotic-weapons、exotic-armors、legendary-primary',
+  ].join('\n')
+  const h = harness({ docs: [{ _id: 'docs/pve-farming', md: farmMd, hash: digest(farmMd) }] })
+  h.signIn('ed1', 1, 'u-ed1')
+  h.signIn('rev', 2, 'u-rev')
+
+  const dup = await h.as('ed1', {
+    a: 'chg', doc: 'docs/pve-farming', op: 'reorder', blk: 2, cell: -1,
+    before: '卡片：exotic-weapons、exotic-armors、legendary-primary',
+    after: '卡片：exotic-weapons、exotic-armors、exotic-weapons',
+  })
+  assert.equal(dup.error, 'bad reorder', '卡片行包含重复 slug 必须被拒')
+
+  const addValid = await h.as('ed1', {
+    a: 'chg', doc: 'docs/pve-farming', op: 'reorder', blk: 2, cell: -1,
+    before: '卡片：exotic-weapons、exotic-armors、legendary-primary',
+    after: '卡片：exotic-weapons、exotic-armors、legendary-primary、crafting',
+  })
+  assert.equal(addValid.ok, 1, '添加合法新 slug 应放行')
+  assert.equal((await h.as('rev', { a: 'emark', jobs: [{ id: addValid.id, ok: 1 }] })).ok, 1)
+  assert.ok(h.store.docs.get('docs/pve-farming').md.includes('卡片：exotic-weapons、exotic-armors、legendary-primary、crafting'))
+})
+
+test('composite cursor pagination preserves all 220 rows across identical-at emark boundaries', async () => {
+  const closedEdits = []
+  for (let i = 0; i < 195; i++) {
+    closedEdits.push({
+      _id: `new-${String(i).padStart(3, '0')}`,
+      doc: 'docs/x',
+      ok: 1,
+      at: `2026-12-02T${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00.000Z`,
+      before: 'a',
+      after: 'b',
+    })
+  }
+  const sameAt = '2026-12-01T12:00:00.000Z'
+  for (let i = 0; i < 20; i++) {
+    closedEdits.push({
+      _id: `same-${String(i).padStart(2, '0')}`,
+      doc: 'docs/x',
+      ok: 1,
+      at: sameAt,
+      before: 'a',
+      after: 'b',
+    })
+  }
+  for (let i = 0; i < 5; i++) {
+    closedEdits.push({
+      _id: `old-${String(i).padStart(2, '0')}`,
+      doc: 'docs/x',
+      ok: -1,
+      at: `2026-11-30T00:00:0${i}.000Z`,
+      before: 'a',
+      after: 'b',
+    })
+  }
+  const closedSubs = closedEdits.map((e, i) => ({
+    _id: `sub-${e._id}`,
+    md: FULL_BUILD(`套${i}`),
+    ok: -1,
+    at: e.at,
+  }))
+  const h = harness({ edits: closedEdits, subs: closedSubs })
+  h.signIn('rev', 2, 'u-rev')
+
+  const e1 = await h.as('rev', { a: 'edits' })
+  assert.equal(e1.edits.length, 200)
+  assert.equal(e1.more, 1)
+  assert.ok(e1.nextCursor.includes('|'), 'nextCursor 应为 <at>|<_id> 复合游标')
+  const e2 = await h.as('rev', { a: 'edits', cursor: e1.nextCursor })
+  assert.equal(e2.edits.length, 20)
+  assert.equal(e2.more, 0)
+  assert.equal(e2.nextCursor, null)
+  const allEditIds = new Set([...e1.edits, ...e2.edits].map((x) => x._id))
+  assert.equal(allEditIds.size, 220, '195 newer + 20 same-at + 5 older 必须返回全部 220 条不丢不重')
+
+  const legacyPage = await h.as('rev', { a: 'edits', cursor: sameAt })
+  assert.equal(legacyPage.edits.length, 5, '纯 <at> 旧游标应向后兼容仅返回严格早于 cursor 的记录')
+
+  const b1 = await h.as('rev', { a: 'boot', lite: 1 })
+  assert.equal(b1.subs.length, 200)
+  assert.equal(b1.more, 1)
+  assert.ok(b1.nextCursor.includes('|'))
+  const b2 = await h.as('rev', { a: 'boot', cursor: b1.nextCursor })
+  assert.equal(b2.subs.length, 20)
+  assert.equal(b2.more, 0)
+  assert.equal(b2.nextCursor, null)
+  assert.equal(new Set([...b1.subs, ...b2.subs].map((x) => x._id)).size, 220)
+
+  const { edits: editsFn } = require(path.join(root, 'functions/api/routes/edits.js'))
+  const { boot: bootFn } = require(path.join(root, 'functions/api/routes/builds.js'))
+  const makeLteCol = (items) => {
+    const queryOf = (filter = {}, orders = [], skipN = 0, limitN = Infinity) => ({
+      where: (f) => queryOf(f, orders, skipN, limitN),
+      orderBy: (field, dir) => queryOf(filter, [...orders, [field, dir]], skipN, limitN),
+      skip: (n) => queryOf(filter, orders, n, limitN),
+      limit: (n) => queryOf(filter, orders, skipN, n),
+      async get() {
+        let rows = items.filter((r) => Object.entries(filter).every(([k, v]) => {
+          if (v && typeof v === 'object' && '$ne' in v) return r[k] !== v.$ne
+          if (v && typeof v === 'object' && '$lte' in v) return String(r[k] || '') <= v.$lte
+          return r[k] === v
+        }))
+        if (orders.length) {
+          rows = rows.slice().sort((a, b) => {
+            for (const [k, dir] of orders) {
+              const xa = String(a[k] || '')
+              const xb = String(b[k] || '')
+              if (xa !== xb) return (xa < xb ? -1 : 1) * (dir === 'desc' ? -1 : 1)
+            }
+            return 0
+          })
+        }
+        return { data: rows.slice(skipN, skipN + limitN) }
+      },
+    })
+    return queryOf()
+  }
+  const lteCtx = {
+    _: { neq: (v) => ({ $ne: v }), lte: (v) => ({ $lte: v }) },
+    edits: makeLteCol(closedEdits),
+    subs: makeLteCol(closedSubs),
+    buildSummary: () => ({ name: 'x' }),
+    sha1: digest,
+  }
+  const le1 = await editsFn(lteCtx, {})
+  assert.equal(le1.edits.length, 200)
+  assert.equal(le1.more, 1)
+  const le2 = await editsFn(lteCtx, { cursor: le1.nextCursor })
+  assert.equal(le2.edits.length, 20)
+  assert.equal(le2.more, 0)
+  assert.equal(new Set([...le1.edits, ...le2.edits].map((x) => x._id)).size, 220, 'CloudBase lte 路径也必须返回全部 220 条')
+
+  const lb2 = await bootFn(lteCtx, { cursor: le1.nextCursor.replace('|', '|sub-') }, { uid: 'u', name: 'r', lv: 2 })
+  assert.equal(lb2.subs.length, 20)
+  assert.equal(lb2.more, 0)
+})
+
+test('boot and pull(heads) exclude prevMd, while landed and push clear prevMd', async () => {
+  const docId = 'builds/s29-test/prev-check'
+  const origMd = FULL_BUILD('旧配装', '原版')
+  const dirtyMd = FULL_BUILD('旧配装', '脏改版')
+  const pushedMd = FULL_BUILD('旧配装', '本机推版')
+  const h = harness({
+    docs: [{
+      _id: docId,
+      md: dirtyMd,
+      prevMd: origMd,
+      hash: digest(dirtyMd),
+      landed: digest(origMd),
+      at: '2026-12-01T00:00:00.000Z',
+    }],
+  })
+  h.signIn('rev', 2, 'u-rev')
+
+  const booted = await h.as('rev', { a: 'boot', lite: 1 })
+  const bootDoc = booted.docs.find((d) => d._id === docId)
+  assert.equal(Object.hasOwn(bootDoc, 'md'), false)
+  assert.equal(Object.hasOwn(bootDoc, 'prevMd'), false, 'boot() 投影必须排除 prevMd')
+
+  const pulled = await h.request({ a: 'pull', heads: 1, k: 'isolated-quality-token' })
+  const headDoc = pulled.docs.find((d) => d._id === docId)
+  assert.equal(Object.hasOwn(headDoc, 'md'), false)
+  assert.equal(Object.hasOwn(headDoc, 'prevMd'), false, 'pull({heads:1}) 投影必须排除 prevMd')
+
+  assert.equal((await h.request({ a: 'landed', id: docId, hash: digest(dirtyMd), k: 'isolated-quality-token' })).ok, 1)
+  assert.equal(h.store.docs.get(docId).prevMd, '', 'landed() 后必须清空 prevMd')
+
+  h.store.docs.get(docId).prevMd = origMd
+  assert.equal((await h.request({ a: 'push', id: docId, md: pushedMd, k: 'isolated-quality-token' })).ok, 1)
+  assert.equal(h.store.docs.get(docId).prevMd, '', 'push() 后必须清空 prevMd')
 })

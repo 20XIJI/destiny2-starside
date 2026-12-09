@@ -2,6 +2,7 @@
   'use strict'
 
   var API = 'https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api'
+  var AUTH_URL = 'https://dea-mods-d1g0j2rile2323f73.api.tcloudbasegateway.com/auth/v1/token'
   var main = document.querySelector('main[data-src]')
   if (!main) return
 
@@ -13,17 +14,48 @@
   var KIND = main.getAttribute('data-kind') || 'doc'
   var PAGE_HASH = main.getAttribute('data-src-hash') || ''
   var KEYS = DOC.indexOf('keys/') === 0
-  var HERE = document.querySelector('link[href$="assets/site.css"]')
-    .getAttribute('href').replace('assets/site.css', '')
+  var cssLink = document.querySelector('link[href$="assets/site.css"]')
+  var HERE = cssLink ? cssLink.getAttribute('href').replace('assets/site.css', '') : ''
 
-  var S = { me: null, md: null, hash: '', lines: [], pend: [], done: [], on: false, loading: false,
-            buildBase: null, buildHash: '', map: null, recNow: {} }
+  var S = {
+    me: null, md: null, hash: '', lines: [], pend: [], done: [],
+    on: false, loading: false, buildBase: null, buildHash: '',
+    map: null, recNow: {}, desk: null, chip: null
+  }
 
   var el = function (tag, cls, text) {
     var n = document.createElement(tag)
     if (cls) n.className = cls
     if (text != null) n.textContent = text
     return n
+  }
+
+  function tokenExpired (t) {
+    if (window.starsideShared && typeof window.starsideShared.tokenExpired === 'function') {
+      return window.starsideShared.tokenExpired(t)
+    }
+    if (!t || typeof t !== 'string') return false
+    var parts = t.split('.')
+    if (parts.length !== 3) return false
+    try {
+      var b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+      while (b64.length % 4) b64 += '='
+      var payload = JSON.parse(atob(b64))
+      return typeof payload.exp === 'number' && payload.exp * 1000 <= Date.now() + 60e3
+    } catch {
+      return false
+    }
+  }
+
+  function clearAuth () {
+    if (window.starsideShared && typeof window.starsideShared.tok === 'function') {
+      window.starsideShared.tok(null)
+      return
+    }
+    try {
+      localStorage.removeItem('sa_at')
+      localStorage.removeItem('sa_rt')
+    } catch {}
   }
 
   function parseJson (r) {
@@ -34,31 +66,15 @@
     })
   }
 
-  function call (a, body, retry) {
-    return fetch(API, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: 'Bearer ' + (localStorage.getItem('sa_at') || '')
-      },
-      body: JSON.stringify(Object.assign({ a: a }, body || {}))
-    }).then(parseJson).then(function (x) {
-      var j = x.j
-      if (j && j.error === 'forbidden' && !retry) {
-        return refresh().then(function () { return call(a, body, 1) })
-      }
-      if (j && j.error) throw new Error(j.error)
-      if (!x.ok || !j) throw new Error('HTTP ' + x.status)
-      return j
-    })
-  }
-
   var renewing = null
   function refresh () {
+    if (window.starsideShared && typeof window.starsideShared.refresh === 'function') {
+      return window.starsideShared.refresh()
+    }
     if (renewing) return renewing
     var rt = localStorage.getItem('sa_rt')
     if (!rt) return Promise.reject(new Error('forbidden'))
-    renewing = fetch('https://dea-mods-d1g0j2rile2323f73.api.tcloudbasegateway.com/auth/v1/token', {
+    renewing = fetch(AUTH_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: rt })
@@ -71,12 +87,36 @@
       }
       if (localStorage.getItem('sa_rt') !== rt) return
       if (x.ok) throw new Error('登录状态刷新失败')
-      var denied = window.starsideShared
-        ? window.starsideShared.authDenied(x.status)
-        : (x.status === 400 || x.status === 401 || x.status === 403)
+      var denied = x.status === 400 || x.status === 401 || x.status === 403
       throw new Error(denied ? 'forbidden' : 'auth unavailable')
     }, function (e) { renewing = null; throw e })
     return renewing
+  }
+
+  function call (a, body, retry) {
+    if (window.starsideShared && typeof window.starsideShared.call === 'function') {
+      return window.starsideShared.call(a, body, retry)
+    }
+    var at = localStorage.getItem('sa_at') || ''
+    if (!retry && tokenExpired(at) && localStorage.getItem('sa_rt')) {
+      return refresh().then(function () { return call(a, body, 1) })
+    }
+    return fetch(API, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer ' + at
+      },
+      body: JSON.stringify(Object.assign({ a: a }, body || {}))
+    }).then(parseJson).then(function (x) {
+      var j = x.j
+      if (j && j.error === 'forbidden' && !retry) {
+        return refresh().then(function () { return call(a, body, 1) })
+      }
+      if (j && j.error) throw new Error(j.error)
+      if (!x.ok || !j) throw new Error('HTTP ' + x.status)
+      return j
+    })
   }
 
   function script (src) {
@@ -97,9 +137,14 @@
     return need.length ? Promise.all(need) : Promise.resolve()
   }
 
-  var EMPTY = { terms: [], tokens: {}, classes: [], pageClasses: {}, guard: [], items: [], keep: [], g6: [] }
+  function needStudio () {
+    return window.starsideEditStudio ? Promise.resolve() : script('admin/edit-studio.js')
+  }
+
+  var EMPTY = { terms: [], tokens: {}, classes: [], pageClasses: {}, guard: [], items: [], keep: [], g6: [], mech: [] }
   function terms () { return window.starsideTerms || EMPTY }
   var termsAt = null
+
   function ensureTermsDeps () {
     var need = []
     if (!(window.starsideBoot && typeof window.starsideBoot.load === 'function')) {
@@ -110,8 +155,9 @@
     }
     return need.length ? Promise.all(need) : Promise.resolve()
   }
+
   function wantTerms () {
-    if (window.starsideTerms) return Promise.resolve()
+    if (window.starsideTerms) return Promise.resolve(window.starsideTerms)
     if (!termsAt) {
       termsAt = ensureTermsDeps().then(function () {
         return window.starsideBoot.load(
@@ -134,6 +180,7 @@
   function cellSpans (line) { return window.starsideDialect.cellSpans(line) }
 
   var LINES = new Map()
+  var ORIGIN = new Map()
 
   function decode () {
     LINES.clear()
@@ -159,12 +206,11 @@
     })
   }
 
-  var ORIGIN = new Map()
-
   function origins () {
     ORIGIN.clear()
     var top = -1
     document.querySelectorAll('main [data-e]').forEach(function (n) {
+      if (n.closest && n.closest('[data-se-ignore]')) return
       ORIGIN.set(n, n.getAttribute('data-e').split(',').map(function (x) {
         return x === '' ? ++top : Number(x)
       }))
@@ -192,12 +238,18 @@
     return Object.prototype.hasOwnProperty.call(now.flat, e[1]) ? now.flat[e[1]] : ''
   }
 
+  function recNowByKey (rec, path, fallback) {
+    var now = S.recNow[rec]
+    if (!now) return fallback || ''
+    return Object.prototype.hasOwnProperty.call(now.flat, path) ? now.flat[path] : ''
+  }
+
   function recState (i) {
     var e = S.map.e[i]
     var p = S.pend.filter(function (q) {
       return q.kind === 'rec' && q.rec === e[0] && q.path === e[1]
     })[0]
-    if (p) return { ok: 0, after: p.after, by: p.by }
+    if (p) return { ok: 0, after: p.after, by: p.by, uid: p.uid, _id: p._id }
     var now = recNow(i)
     if (now !== e[2]) return { ok: 1, after: now, by: (S.recNow[e[0]] || {}).by }
     return null
@@ -216,11 +268,13 @@
     }
     var td = node.closest('td, th')
     var tr = node.closest('tr')
-    if (td && tr && !tr.classList.contains('lane')) {
+    if (td && tr) {
       var span = lineOf(tr)
-      var shift = tr.parentElement.tagName === 'TBODY'
-        && tr.firstElementChild.tagName === 'TD' ? 1 : 0
-      return span ? { blk: span[0], end: span[0], cell: td.cellIndex + shift } : null
+      if (!span) return null
+      if (tr.classList && tr.classList.contains('lane')) return { blk: span[0], end: span[1], cell: -1 }
+      var shift = tr.parentElement && tr.parentElement.tagName === 'TBODY'
+        && tr.firstElementChild && tr.firstElementChild.tagName === 'TD' ? 1 : 0
+      return { blk: span[0], end: span[0], cell: td.cellIndex + shift }
     }
     var b = node.closest('[data-b]')
     if (!b) return null
@@ -250,11 +304,15 @@
 
   var RESOLVED = new Map()
   var SOURCES = new Map()
+  var TABLE_INDEX = null
+  var LINE_DELTAS = null
   var MATCHES = null
 
   function invalidate () {
     RESOLVED.clear()
     SOURCES.clear()
+    TABLE_INDEX = null
+    LINE_DELTAS = null
     MATCHES = null
   }
 
@@ -262,12 +320,12 @@
     if (ORIG.has(node)) {
       var copy = document.createElement('div')
       copy.innerHTML = ORIG.get(node)
-      copy.querySelectorAll('.rg-unit, .na').forEach(function (x) { x.remove() })
+      copy.querySelectorAll('[data-se-ignore], .rg-unit, .na').forEach(function (x) { x.remove() })
       return bare(copy.textContent)
     }
-    if (node.querySelector && node.querySelector('.rg-unit, .na')) {
+    if (node.querySelector && node.querySelector('[data-se-ignore], .rg-unit, .na')) {
       var clone = node.cloneNode(true)
-      clone.querySelectorAll('.rg-unit, .na').forEach(function (x) { x.remove() })
+      clone.querySelectorAll('[data-se-ignore], .rg-unit, .na').forEach(function (x) { x.remove() })
       return bare(clone.textContent)
     }
     return bare(node.textContent)
@@ -275,10 +333,8 @@
 
   function shape (node, at) {
     if (at.cell >= 0) return 'cell'
-    if (node.closest('tr.lane')) return 'lane'
-    if (DOC === 'keys/artifact-mods' && node.tagName === 'H4') return 'mod'
-    if (DOC === 'keys/artifact-mods' && node.tagName === 'H2') return 'artifact'
-    return /^(H[1-6]|P|LI|DT|DD)$/.test(node.tagName) ? node.tagName : ''
+    if (node.closest && node.closest('tr.lane')) return 'lane'
+    return /^(H[1-6]|P|LI|DT|DD|A)$/.test(node.tagName) ? node.tagName : ''
   }
 
   function content (kind, text) {
@@ -288,15 +344,22 @@
       var lane = /^\|\s*==\s*(.*?)\s*==\s*\|\s*$/.exec(text)
       return lane ? bare(lane[1]) : null
     }
-    if (kind === 'mod' || kind === 'artifact') {
-      var title = (kind === 'mod' ? /^### (?:一级|二级|三级) · (.+)$/ : /^## 神器：(.+)$/).exec(text)
-      return title ? bare(title[1]) : null
-    }
     if (/^H[1-6]$/.test(kind)) {
       var heading = /^(#{1,6})\s+(.+)$/.exec(text)
       return heading && heading[1].length === Number(kind.slice(1)) ? bare(heading[2]) : null
     }
     if (kind === 'LI') return /^- .+$/.test(text) ? bare(text.slice(2)) : null
+    if (kind === 'A') {
+      if (rows.length !== 1) return null
+      var gm = /^-?\s*\[([^\]]+)\]\(([^)]+)\)(.*)$/.exec(text.trim())
+      if (!gm) return null
+      var gTitle = gm[1].replace(/\s*→\s*$/, '').trim()
+      var gRest = gm[3].trim()
+      var gParts = gRest ? gRest.replace(/^\|/, '').split('|').map(function (s) { return s.trim() }).filter(Boolean) : []
+      var gKind = gParts[0] || ''
+      var gNote = gParts[1] || ''
+      return bare(gKind + gTitle + gNote)
+    }
     if (kind === 'DD') {
       if (!rows[0].startsWith(': ') || !rows[rows.length - 1].startsWith(': ')) return null
       if (rows.some(function (s) { return s.trim() && !s.startsWith(': ') })) return null
@@ -320,6 +383,247 @@
     return !prose(prev) && !prose(next) && !next.startsWith(': ')
   }
 
+  var RULE_RE = /^\|[-:| ]*-[-:| ]*\|$/
+  var LANE_RE = /^\|\s*==\s*(.*?)\s*==\s*\|\s*$/
+
+  function sectionNamesAt (lines, idx) {
+    var nearest = ''
+    var h2 = ''
+    for (var i = idx - 1; i >= 0; i--) {
+      var m = /^(#{2,6})\s+(.+?)\s*$/.exec(lines[i] || '')
+      if (!m) continue
+      if (!nearest) nearest = m[2]
+      if (m[1] === '##') { h2 = m[2]; break }
+    }
+    return [nearest, h2]
+  }
+
+  function anchorFromLines (blk, cell) {
+    var out = {}
+    var sects = sectionNamesAt(S.lines, blk)
+    if (sects[0]) out.sect = sects[0]
+    if (cell >= 0 && window.starsideDialect && typeof window.starsideDialect.rowOf === 'function') {
+      var row = window.starsideDialect.rowOf(S.lines, blk)
+      if (row && row.id && row.id.length) out.rowId = row.id.slice()
+    }
+    return (out.sect || out.rowId) ? out : null
+  }
+
+  function domSectOf (node) {
+    var blk = node.closest && node.closest('.block, section')
+    if (blk) {
+      var hs = blk.querySelectorAll('h2, h3, h4')
+      var best = ''
+      for (var i = 0; i < hs.length; i++) {
+        if (hs[i] === node) break
+        if (typeof node.compareDocumentPosition === 'function') {
+          var rel = hs[i].compareDocumentPosition(node)
+          if (rel & 4) best = original(hs[i])
+        } else {
+          best = original(hs[i])
+        }
+      }
+      if (best) return best
+    }
+    return ''
+  }
+
+  function domRowInfo (node) {
+    var dc = node.closest && node.closest('[data-cell]')
+    var rb = dc && dc.closest('[data-b]')
+    if (dc && rb) {
+      var c0 = rb.querySelector('[data-cell="0"]')
+      return {
+        inThead: false,
+        rowId: c0 ? [original(c0)] : null,
+        colCount: rb.querySelectorAll('[data-cell]').length,
+        siblings: null
+      }
+    }
+    var tr = node.closest && node.closest('tr')
+    if (!tr) return null
+    var inThead = !!(tr.parentElement && tr.parentElement.tagName === 'THEAD')
+    if (inThead) {
+      var headTexts = []
+      for (var hi = 0; hi < tr.children.length; hi++) headTexts.push(original(tr.children[hi]))
+      return { inThead: true, rowId: headTexts.length ? [headTexts[0]] : null, colCount: tr.children.length, siblings: headTexts }
+    }
+    var tbody = tr.parentElement
+    var isMerged = false
+    if (tbody) {
+      var rows = tbody.children
+      for (var ri = 0; ri < rows.length; ri++) {
+        var r = rows[ri]
+        if (r.classList && r.classList.contains('lane')) continue
+        if (r.firstElementChild && r.firstElementChild.tagName === 'TD') { isMerged = true; break }
+        if (r.firstElementChild && Number(r.firstElementChild.getAttribute('rowspan') || 1) > 1) { isMerged = true; break }
+      }
+    }
+    var cur = tr
+    while (cur && cur.firstElementChild && cur.firstElementChild.tagName === 'TD') {
+      cur = cur.previousElementSibling
+    }
+    var g0 = cur && cur.firstElementChild ? original(cur.firstElementChild) : ''
+    var shift = tr.firstElementChild && tr.firstElementChild.tagName === 'TD' ? 1 : 0
+    var rowId = [g0]
+    if (isMerged) {
+      var c1 = tr.children[1 - shift]
+      rowId.push(c1 ? original(c1) : '')
+    }
+    var sibs = []
+    for (var ci = 0; ci < tr.children.length; ci++) sibs.push(original(tr.children[ci]))
+    return { inThead: false, rowId: rowId, colCount: tr.children.length + shift, siblings: sibs, shift: shift }
+  }
+
+  function buildTableIndex () {
+    if (TABLE_INDEX) return TABLE_INDEX
+    TABLE_INDEX = []
+    for (var i = 0; i < S.lines.length; i++) {
+      var ln = S.lines[i] || ''
+      if (ln.charAt(0) !== '|' || RULE_RE.test(ln.trim()) || LANE_RE.test(ln.trim())) continue
+      var spans = cellSpans(ln)
+      if (!spans || !spans.length) continue
+      var isHead = RULE_RE.test((S.lines[i + 1] || '').trim())
+      var row = !isHead && window.starsideDialect && typeof window.starsideDialect.rowOf === 'function'
+        ? window.starsideDialect.rowOf(S.lines, i)
+        : null
+      var cells = spans.map(function (sp) { return ln.slice(sp[0], sp[1]) })
+      var bareCells = cells.map(bare)
+      var rawId = row && row.id ? row.id : [cells[0] || '']
+      var bareId = rawId.map(bare)
+      var sects = sectionNamesAt(S.lines, i)
+      TABLE_INDEX.push({
+        line: i,
+        spans: spans,
+        cells: cells,
+        bareCells: bareCells,
+        isHead: isHead,
+        rawId: rawId,
+        bareId: bareId,
+        sects: sects,
+        bareSects: sects.map(bare)
+      })
+    }
+    return TABLE_INDEX
+  }
+
+  function computeLineDeltas () {
+    if (LINE_DELTAS) return LINE_DELTAS
+    LINE_DELTAS = []
+    for (var i = 0; i < S.done.length; i++) {
+      var p = S.done[i]
+      if (!p || p.kind === 'rec') continue
+      var op = p.op || 'replace'
+      var delta = 0
+      if (op === 'insert_after') delta = String(p.after || '').split('\n').length
+      else if (op === 'delete') delta = -String(p.before || '').split('\n').length
+      else if (op === 'replace' && p.cell < 0) {
+        delta = String(p.after || '').split('\n').length - String(p.before || '').split('\n').length
+      }
+      if (delta !== 0 && Number.isInteger(Number(p.blk))) {
+        LINE_DELTAS.push({ blk: Number(p.blk), delta: delta })
+      }
+    }
+    return LINE_DELTAS
+  }
+
+  function shiftLine (blk) {
+    var ds = computeLineDeltas()
+    var off = 0
+    for (var i = 0; i < ds.length; i++) {
+      if (ds[i].blk < blk) off += ds[i].delta
+    }
+    return blk + off
+  }
+
+  function idMatches (a, b) {
+    if (!a || !b) return false
+    if (a.length === b.length) {
+      for (var i = 0; i < a.length; i++) { if (a[i] !== b[i]) return false }
+      return true
+    }
+    return a.length === 1 && b.length >= 1 && a[0] === b[0]
+  }
+
+  function sectMatches (row, domSect) {
+    if (!domSect) return true
+    return row.bareSects[0] === domSect || row.bareSects[1] === domSect
+  }
+
+  function resolveTableRow (node, at, domText) {
+    var rows = buildTableIndex()
+    var info = domRowInfo(node)
+    var domSect = domSectOf(node)
+    var wantHead = info ? info.inThead : false
+    var shifted = shiftLine(at.blk)
+    var cands = rows.filter(function (r) {
+      return r.isHead === wantHead && r.spans[at.cell] != null
+    })
+
+    if (wantHead) {
+      var hHits = cands.filter(function (r) {
+        return sectMatches(r, domSect) && r.bareCells[at.cell] === domText
+      })
+      if (hHits.length === 1) return hHits[0]
+      var hExact = cands.find(function (r) { return r.line === shifted && (!domSect || sectMatches(r, domSect)) })
+      if (hExact) return hExact
+      if (hHits.length > 1) {
+        hHits.sort(function (a, b) { return Math.abs(a.line - shifted) - Math.abs(b.line - shifted) })
+        return hHits[0]
+      }
+      return null
+    }
+
+    if (info && info.rowId && info.rowId.some(Boolean)) {
+      var byId = cands.filter(function (r) { return idMatches(info.rowId, r.bareId) })
+      if (byId.length > 1 && domSect) {
+        var inSect = byId.filter(function (r) { return sectMatches(r, domSect) })
+        if (inSect.length) byId = inSect
+      }
+      if (byId.length === 1) return byId[0]
+      if (byId.length > 1) {
+        var byTxt = domText ? byId.filter(function (r) { return r.bareCells[at.cell] === domText }) : []
+        var pool = byTxt.length ? byTxt : byId
+        pool.sort(function (a, b) { return Math.abs(a.line - shifted) - Math.abs(b.line - shifted) })
+        return pool[0]
+      }
+
+      // Row identity cell itself may have been renamed in an undeployed approved edit.
+      for (var di = 0; di < S.done.length; di++) {
+        var dp = S.done[di]
+        if (!dp || dp.kind === 'rec' || (dp.op && dp.op !== 'replace')) continue
+        if (dp.cell !== 0 && dp.cell !== 1) continue
+        var pb = bare(dp.before)
+        var pa = bare(dp.after)
+        if (!pb || pb === pa) continue
+        for (var k = 0; k < info.rowId.length; k++) {
+          if (info.rowId[k] !== pb) continue
+          var altId = info.rowId.slice()
+          altId[k] = pa
+          var altHits = cands.filter(function (r) { return idMatches(altId, r.bareId) && sectMatches(r, domSect) })
+          if (altHits.length === 1) return altHits[0]
+        }
+      }
+    }
+
+    // Fallback: shifted line check when sibling columns corroborate the row.
+    var atShift = cands.find(function (r) { return r.line === shifted })
+    if (atShift && info && info.siblings) {
+      var agrees = 0
+      var off = info.shift || 0
+      for (var si = 0; si < info.siblings.length; si++) {
+        if (info.siblings[si] && atShift.bareCells[si + off] === info.siblings[si]) agrees++
+      }
+      if (agrees >= 2 || (info.colCount <= 2 && agrees >= 1)) return atShift
+    }
+
+    if (domText) {
+      var uniq = cands.filter(function (r) { return r.bareCells[at.cell] === domText && sectMatches(r, domSect) })
+      if (uniq.length === 1) return uniq[0]
+    }
+    return null
+  }
+
   function resolve (node) {
     if (RESOLVED.has(node)) return RESOLVED.get(node)
     var at = where(node)
@@ -327,12 +631,47 @@
     if (at) {
       if (S.hash && S.hash === PAGE_HASH && !KEYS) {
         var before = textAt(at)
-        if (before != null) found = Object.assign({}, at, { before: before })
+        if (before != null) {
+          found = { blk: at.blk, end: at.end, cell: at.cell, before: before, anchor: anchorFromLines(at.blk, at.cell) }
+        }
+      } else if (at.cell >= 0) {
+        var domText = original(node)
+        var row = resolveTableRow(node, at, domText)
+        if (row) {
+          var cellText = row.cells[at.cell]
+          var anc = {}
+          if (row.sects[0]) anc.sect = row.sects[0]
+          if (row.rawId && row.rawId.length) anc.rowId = row.rawId.slice()
+          found = { blk: row.line, end: row.line, cell: at.cell, before: cellText, anchor: (anc.sect || anc.rowId) ? anc : null }
+        }
       } else {
         var kind = shape(node, at)
         var text = original(node)
-        if (kind && text) {
-          var size = at.end - at.blk + 1
+        var size = at.end - at.blk + 1
+        var shifted = shiftLine(at.blk)
+        if (kind && shifted >= 0 && shifted + size <= S.lines.length) {
+          var directCand = { blk: shifted, end: shifted + size - 1, cell: -1 }
+          var directSrc = textAt(directCand)
+          var directVal = directSrc == null ? null : content(kind, directSrc)
+          if (directVal != null && bounded(kind, shifted, directCand.end)) {
+            if (directVal === text) {
+              directCand.before = directSrc
+              directCand.anchor = anchorFromLines(shifted, -1)
+              found = directCand
+            } else {
+              var approvedHit = S.done.find(function (p) {
+                return p.kind !== 'rec' && Number(p.cell) === -1 && (!p.op || p.op === 'replace')
+                  && content(kind, p.before) === text && bare(p.after) === bare(directSrc)
+              })
+              if (approvedHit) {
+                directCand.before = directSrc
+                directCand.anchor = anchorFromLines(shifted, -1)
+                found = directCand
+              }
+            }
+          }
+        }
+        if (!found && kind && text) {
           var key = kind + ':' + at.cell + ':' + size
           var index = SOURCES.get(key)
           if (!index) {
@@ -343,11 +682,27 @@
               var value = src == null ? null : content(kind, src)
               if (!value || !bounded(kind, i, candidate.end)) continue
               candidate.before = src
+              candidate.anchor = anchorFromLines(i, at.cell)
               index.set(value, index.has(value) ? null : candidate)
             }
             SOURCES.set(key, index)
           }
           found = index.get(text) || null
+        }
+        if (!found && kind && text) {
+          for (var dj = 0; dj < S.done.length; dj++) {
+            var dp2 = S.done[dj]
+            if (!dp2 || dp2.kind === 'rec' || Number(dp2.cell) !== -1 || (dp2.op && dp2.op !== 'replace')) continue
+            if (content(kind, dp2.before) !== text) continue
+            var afterLines = String(dp2.after || '').split('\n')
+            for (var li = 0; li + afterLines.length <= S.lines.length; li++) {
+              if (S.lines.slice(li, li + afterLines.length).join('\n') === dp2.after) {
+                found = { blk: li, end: li + afterLines.length - 1, cell: -1, before: dp2.after, anchor: anchorFromLines(li, -1) }
+                break
+              }
+            }
+            if (found) break
+          }
         }
       }
     }
@@ -359,31 +714,94 @@
     if (!MATCHES) {
       MATCHES = new Map()
       var nodes = targets()
+      var byExact = new Map()
+      var byResolved = new Map()
+      var byRowCell = new Map()
       var groups = new Map()
+
       nodes.forEach(function (n) {
         var at = where(n)
         if (!at) return
+        byExact.set(at.blk + ':' + at.cell, n)
+        var res = resolve(n)
+        if (res) {
+          byResolved.set(res.blk + ':' + res.cell, n)
+          if (res.anchor && res.anchor.rowId) {
+            var rKey = res.anchor.rowId.map(bare).join('\0') + ':' + res.cell
+            byRowCell.set(rKey, byRowCell.has(rKey) ? null : n)
+            if (res.anchor.sect) {
+              var rsKey = bare(res.anchor.sect) + '\0' + rKey
+              byRowCell.set(rsKey, byRowCell.has(rsKey) ? null : n)
+            }
+          }
+        }
         var kind = shape(n, at)
-        var key = kind + ':' + at.cell + ':' + (at.end - at.blk + 1)
-        if (!groups.has(key)) groups.set(key, new Map())
-        var pool = groups.get(key)
-        var text = original(n)
-        if (text) pool.set(text, pool.has(text) ? null : n)
+        var gKey = kind + ':' + at.cell + ':' + (at.end - at.blk + 1)
+        if (!groups.has(gKey)) groups.set(gKey, new Map())
+        var pool = groups.get(gKey)
+        var txt = original(n)
+        if (txt) pool.set(txt, pool.has(txt) ? null : n)
       })
+
+      var exactHash = Boolean(S.hash && S.hash === PAGE_HASH && !KEYS)
       S.pend.concat(S.done).forEach(function (p) {
-        if (p.kind === 'rec') return
-        var hits = []
-        groups.forEach(function (pool, key) {
-          var bits = key.split(':')
-          if (Number(bits[1]) !== p.cell || Number(bits[2]) !== p.before.split('\n').length) return
-          var text = content(bits[0], p.before)
-          if (!text) return
-          if (pool.has(text)) hits.push(pool.get(text))
-        })
-        if (hits.length !== 1 || !hits[0]) return
-        var n = hits[0]
-        if (!MATCHES.has(n)) MATCHES.set(n, [])
-        MATCHES.get(n).push(p)
+        if (!p || p.kind === 'rec') return
+        var op = p.op || 'replace'
+        if (op !== 'replace') return
+        var pCell = p.cell == null ? -1 : Number(p.cell)
+        var hit = null
+
+        if (exactHash) {
+          hit = byExact.get(Number(p.blk) + ':' + pCell) || null
+        }
+
+        if (!hit) {
+          var rowId = (p.anchor && p.anchor.rowId) || (p.ctx && p.ctx.id) || null
+          if (rowId && pCell >= 0) {
+            var baseKey = rowId.map(bare).join('\0') + ':' + pCell
+            if (p.anchor && p.anchor.sect) {
+              hit = byRowCell.get(bare(p.anchor.sect) + '\0' + baseKey) || null
+            }
+            if (!hit) hit = byRowCell.get(baseKey) || null
+          }
+        }
+
+        if (!hit && p.ok === 0) {
+          var cand = byResolved.get(Number(p.blk) + ':' + pCell) || null
+          if (cand) {
+            var rCand = resolve(cand)
+            if (rCand && rCand.before === p.before) hit = cand
+          }
+        }
+
+        if (!hit && p.ok === 1) {
+          var candDone = byResolved.get(Number(p.blk) + ':' + pCell) || byExact.get(Number(p.blk) + ':' + pCell) || null
+          if (candDone) {
+            var rDone = resolve(candDone)
+            if (rDone && rDone.before === p.after && bare(p.before) === original(candDone)) hit = candDone
+          }
+        }
+
+        if (!hit) {
+          var hits = []
+          groups.forEach(function (pool, key) {
+            var bits = key.split(':')
+            if (Number(bits[1]) !== pCell || Number(bits[2]) !== String(p.before || '').split('\n').length) return
+            var txt = content(bits[0], String(p.before || ''))
+            if (!txt) return
+            if (pool.has(txt)) hits.push(pool.get(txt))
+          })
+          if (hits.length === 1 && hits[0]) hit = hits[0]
+        }
+
+        if (!hit) return
+        if (p.ok === 1) {
+          var rCheck = resolve(hit)
+          if (!rCheck || bare(rCheck.before) === original(hit)) return
+          if (rCheck.before !== p.after) return
+        }
+        if (!MATCHES.has(hit)) MATCHES.set(hit, [])
+        MATCHES.get(hit).push(p)
       })
     }
     return MATCHES.get(node) || []
@@ -393,6 +811,7 @@
     return String(s).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&gt;/g, '>')
       .replace(/&lt;/g, '<').replace(/&amp;/g, '&')
   }
+
   function safeUrl (raw) {
     var u = unesc(raw).trim()
     if (!u || /["'<>\\]/.test(u) || u.startsWith('//')) return ''
@@ -405,17 +824,25 @@
     if (head.indexOf(':') !== -1 && !/^https?:$/i.test(head)) return ''
     return u.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   }
+
   function show (t) {
+    var base = typeof HERE === 'string' ? HERE : ''
     return window.starsideDialect.paint(String(t))
       .replace(/\\\\|\r?\n/g, '<br>')
       .replace(/!\[\]\(([^)]+)\)/g, function (all, u) {
         var safe = safeUrl(u)
-        return safe ? '<img src="' + safe + '" alt="">' : all
+        if (!safe) return all
+        var src = safe
+        if (base && !/^(?:https?:|\/|\.\.?\/)/i.test(src)) {
+          if (/^(?:assets|elements|raid-guides|armor-sets|rotation)\//.test(src)) src = base + src
+        }
+        return '<img class="se-inline-ico" src="' + src + '" alt="">'
       })
       .replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (all, label, u) {
         var safe = safeUrl(u)
         return safe ? '<a href="' + safe + '">' + label + '</a>' : all
       })
+      .replace(/~~([^~]+)~~/g, '<s>$1</s>')
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
   }
 
@@ -426,20 +853,34 @@
       ? s.replace(/\\\\ ?\\\\/g, '\n\n').replace(/\\\\/g, '\n')
       : s
   }
-  function fromEdit (s, mode) {
+  function fromEdit (s, mode, orig) {
     s = String(s || '').replace(/\r\n/g, '\n')
-    if (mode === 'cell') return s.replace(/\n+/g, '\\\\')
-    if (mode === 'recPara') return s.replace(/\\\\ ?\\\\/g, '\n\n').replace(/\\\\/g, '\n')
+    if (mode === 'cell') return s.replace(/\n{2,}/g, '\\\\ \\\\').replace(/\n/g, '\\\\')
+    if (mode === 'recPara') {
+      var slashOrig = typeof orig === 'string' && orig.indexOf('\\\\') >= 0 && orig.indexOf('\n') < 0
+      if (slashOrig) return s.replace(/\n{2,}/g, '\\\\ \\\\').replace(/\n/g, '\\\\')
+      return s.replace(/\\\\ ?\\\\/g, '\n\n').replace(/\\\\/g, '\n')
+    }
     return s.replace(/^[ \t]*\\\\[ \t]*$/gm, '').replace(/\\\\/g, '\n')
   }
 
-  var TARGET = 'main [data-b]'
+  function isLocked (node) {
+    if (!node || !node.closest) return false
+    if (DOC === 'docs/palette' && node.closest('table')) return true
+    return !!(node.hasAttribute && node.hasAttribute('data-se-lock')) || !!node.closest('[data-se-lock]')
+  }
 
   function targets () {
     var out = []
-    document.querySelectorAll(TARGET).forEach(function (n) {
+    document.querySelectorAll('main [data-b]').forEach(function (n) {
+      if (n.closest && n.closest('[data-se-ignore]')) return
       if (n.tagName === 'TR') {
-        n.querySelectorAll('td, th').forEach(function (c) { out.push(c) })
+        if (n.classList && n.classList.contains('lane')) {
+          var lc = n.querySelector('td, th') || n
+          out.push(lc)
+        } else {
+          n.querySelectorAll('td, th').forEach(function (c) { out.push(c) })
+        }
       } else if (n.querySelector('[data-cell]')) {
         n.querySelectorAll('[data-cell]').forEach(function (c) { out.push(c) })
       } else {
@@ -447,13 +888,22 @@
       }
     })
     document.querySelectorAll('main table tr:not([data-b])').forEach(function (n) {
-      n.querySelectorAll('td, th').forEach(function (c) { out.push(c) })
+      if (n.closest && n.closest('[data-se-ignore]')) return
+      if (n.classList && n.classList.contains('lane')) {
+        var lc2 = n.querySelector('td, th') || n
+        out.push(lc2)
+      } else {
+        n.querySelectorAll('td, th').forEach(function (c) { out.push(c) })
+      }
     })
-    return out.filter(function (n) { return !n.closest('[data-e]') && !n.querySelector('[data-e]') })
+    return out.filter(function (n) {
+      return !n.closest('[data-e]') && !n.querySelector('[data-e]')
+        && !n.closest('[data-se-ignore]') && !isLocked(n)
+    })
   }
 
   function recTargets () {
-    return Array.from(ORIGIN.keys())
+    return Array.from(ORIGIN.keys()).filter(function (n) { return !isLocked(n) })
   }
 
   function editable () {
@@ -470,8 +920,8 @@
     ORIG.clear()
     HID.forEach(function (n) { n.hidden = false })
     HID = []
-    document.querySelectorAll('.se-hit').forEach(function (n) {
-      n.classList.remove('se-hit', 'se-wait', 'se-pass')
+    document.querySelectorAll('.se-hit, .se-draft').forEach(function (n) {
+      n.classList.remove('se-hit', 'se-wait', 'se-pass', 'se-draft')
     })
     invalidate()
   }
@@ -491,15 +941,21 @@
       old.innerHTML = ORIG.get(node)
       was.appendChild(old)
       was.appendChild(el('span', 'se-by',
-        (p.by || '?') + (p.ok === 1 ? ' · 待上线' : '')))
+        (p.by || '?') + (p.ok === 1 ? ' · 待上线' : ' · 待审')))
       node.innerHTML = show(p.after)
       node.appendChild(was)
     })
     if (S.map) recShade()
+    if (window.starsideEditStudio && typeof window.starsideEditStudio.paintDrafts === 'function') {
+      window.starsideEditStudio.paintDrafts()
+    }
+    if (window.starsideChart && typeof window.starsideChart.redraw === 'function') {
+      window.starsideChart.redraw()
+    }
   }
 
   function recShade () {
-    var first = {}
+    var lastNodeById = {}
     ORIGIN.forEach(function (ids, node) {
       var hits = ids.map(function (i) { return [i, recState(i)] }).filter(function (x) { return x[1] })
       if (!hits.length) return
@@ -507,33 +963,36 @@
       var wait = hits.some(function (x) { return x[1].ok === 0 })
       node.classList.add('se-hit', wait ? 'se-wait' : 'se-pass')
       if (ids.length === 1) {
+        var id0 = ids[0]
         var p = hits[0][1]
-        if (first[ids[0]]) {
+        var prev = lastNodeById[id0]
+        if (prev && node.tagName === 'P' && prev.tagName === 'P'
+            && node.previousElementSibling === prev && node.parentElement === prev.parentElement) {
           node.hidden = true
           HID.push(node)
           return
         }
-        first[ids[0]] = 1
+        lastNodeById[id0] = node
         if (node.tagName === 'UL') {
-          var tags = String(p.after || '').split(/\\\\|\r?\n/).map(function (s) { return s.trim() }).filter(Boolean)
+          var tags = String(p.after || '').split(/\\\\|[、，,\r\n]+/).map(function (s) { return s.trim() }).filter(Boolean)
           node.innerHTML = tags.map(function (s) { return '<li>' + show(s) + '</li>' }).join('')
           var li = el('li', 'se-was')
-          if (S.map.e[ids[0]][2]) {
+          if (S.map.e[id0][2]) {
             var oldUl = el('s')
-            oldUl.innerHTML = show(S.map.e[ids[0]][2])
+            oldUl.innerHTML = show(S.map.e[id0][2])
             li.appendChild(oldUl)
           }
-          li.appendChild(el('span', 'se-by', (p.by || '?') + (p.ok === 1 ? ' · 待上线' : '')))
+          li.appendChild(el('span', 'se-by', (p.by || '?') + (p.ok === 1 ? ' · 待上线' : ' · 待审')))
           node.appendChild(li)
           return
         }
         var was = el('span', 'se-was')
-        if (S.map.e[ids[0]][2]) {
+        if (S.map.e[id0][2]) {
           var old = el('s')
-          old.innerHTML = show(S.map.e[ids[0]][2])
+          old.innerHTML = show(S.map.e[id0][2])
           was.appendChild(old)
         }
-        was.appendChild(el('span', 'se-by', (p.by || '?') + (p.ok === 1 ? ' · 待上线' : '')))
+        was.appendChild(el('span', 'se-by', (p.by || '?') + (p.ok === 1 ? ' · 待上线' : ' · 待审')))
         node.innerHTML = show(p.after)
         node.appendChild(was)
         return
@@ -542,251 +1001,30 @@
         var add = el('span', 'se-was se-add')
         add.innerHTML = show(x[1].after)
         add.appendChild(el('span', 'se-by', S.map.e[x[0]][3] + ' · ' + (x[1].by || '?')
-          + (x[1].ok === 1 ? ' · 待上线' : '')))
+          + (x[1].ok === 1 ? ' · 待上线' : ' · 待审')))
         node.appendChild(add)
       })
     })
   }
 
+  var EMPTY_SLOTS = []
+
   function mark (on) {
     document.body.classList.toggle('se-on', on)
+    if (document.documentElement) document.documentElement.classList.toggle('se-on', on)
     if (!on) {
+      EMPTY_SLOTS.forEach(function (n) { n.hidden = true })
+      EMPTY_SLOTS = []
       document.querySelectorAll('.se-cell').forEach(function (n) { n.classList.remove('se-cell') })
       return
     }
+    document.querySelectorAll('.rg-boss-note-empty, .r-empty-slot, .set-meta-empty').forEach(function (n) {
+      if (n.hidden) {
+        n.hidden = false
+        EMPTY_SLOTS.push(n)
+      }
+    })
     editable().forEach(function (n) { n.classList.add('se-cell') })
-  }
-
-  var box = null
-
-  function shut () {
-    if (box) { box.remove(); box = null }
-  }
-
-  function open (node) {
-    if (ORIGIN.has(node)) return openRec(node)
-    shut()
-    var at = resolve(node)
-    if (!at) {
-      alert('这一处的原文已变更或无法唯一定位，请等页面更新后重新提交')
-      return
-    }
-    var before = at.before
-
-    var at_ = proposals(node).filter(function (p) { return p.before === before })
-    var mine = at_.filter(function (p) { return p.ok === 0 && p.uid === S.me.uid })[0]
-    var here = at_[0]
-
-    box = el('div', 'se-box')
-    box.appendChild(el('div', 'se-where', titleOf() + ' · 第 ' + (at.blk + 1) + ' 行'
-      + (at.cell < 0 ? '' : ' · 第 ' + (at.cell + 1) + ' 格')
-      + (mine ? ' · 你的待审'
-        : here ? ' · ' + here.by + (here.ok === 1 ? ' 已通过' : ' 待审') : '')))
-    var inTable = !!node.closest('table')
-    var mode = inTable ? 'cell' : 'prose'
-    var ta = el('textarea')
-    ta.value = toEdit(mine ? mine.after : before, inTable)
-    ta.rows = Math.min(12, ta.value.split('\n').length + Math.ceil(ta.value.length / 60))
-    box.appendChild(ta)
-
-    var prev = el('div', 'se-prev')
-    box.appendChild(prev)
-
-    var pal = el('div', 'se-pal')
-    box.appendChild(pal)
-    var palette = function () {
-      pal.textContent = ''
-      Object.keys(terms().tokens).sort().forEach(function (cls) {
-        var b = el('button', cls, cls)
-        b.type = 'button'
-        b.onmousedown = function (ev) { ev.preventDefault() }
-        b.onclick = function () { wrapSel(ta, cls) }
-        pal.appendChild(b)
-      })
-    }
-
-    var notes = el('ul', 'se-notes')
-    box.appendChild(notes)
-
-    var acts = el('div', 'se-acts')
-    var send = el('button', 'op', '提交')
-    var no = el('button', 'op', '取消')
-    send.type = no.type = 'button'
-    no.onclick = shut
-
-    var head = !!node.closest('thead')
-
-    var redraw = function () {
-      var T = terms()
-      var g6 = DOC.indexOf('docs/') === 0 && T.g6.indexOf(DOC.slice(5)) >= 0
-        && !head && at.cell !== 0
-      var raw = fromEdit(ta.value, mode)
-      prev.innerHTML = show(raw) || '（空）'
-      notes.textContent = ''
-      var ok = T.classes.concat(T.pageClasses[DOC] || [])
-      var r = window.starsideShared.lint(raw, { cols: 0, head: head }, g6, ok)
-      r.errs.forEach(function (x) { notes.appendChild(el('li', null, x)) })
-      r.warns.forEach(function (x) { notes.appendChild(el('li', 'warn', x)) })
-      send.textContent = raw === before ? '无改动'
-        : r.errs.length ? '仍要提交（' + r.errs.length + ' 处问题）'
-          : '提交'
-      send.disabled = raw === before
-    }
-    // **去抖 150 ms**：一轮 redraw 要重画预览再跑一遍闸门，而中文输入法逐字上屏时
-    // 每个候选字都触发一次 input。
-    var tick = 0
-    ta.oninput = function () { clearTimeout(tick); tick = setTimeout(redraw, 150) }
-    palette()
-    redraw()
-    wantTerms().then(function () { palette(); redraw() }, function () {})
-    send.onclick = function () {
-      var raw = fromEdit(ta.value, mode)
-      if (raw === before) { shut(); return }
-      send.disabled = true
-      call('chg', { doc: DOC, blk: at.blk, cell: at.cell, before: before, after: raw })
-        .then(function () { return reload() })
-        .then(function () { shut(); shade() }, function (e) {
-          send.disabled = false
-          notes.textContent = ''
-          notes.appendChild(el('li', null, e.message === 'stale'
-            ? '这一处的原文已变更或无法唯一定位，请等页面更新后重新提交'
-            : '提交失败：' + (window.starsideShared ? window.starsideShared.say(e) : e.message)))
-        })
-    }
-    acts.appendChild(send)
-    acts.appendChild(no)
-    box.appendChild(acts)
-
-    document.body.appendChild(box)
-    var r = node.getBoundingClientRect()
-    box.style.top = (window.scrollY + r.bottom + 6) + 'px'
-    box.style.left = Math.max(8, Math.min(window.innerWidth - box.offsetWidth - 8,
-      window.scrollX + r.left)) + 'px'
-    ta.focus()
-    ta.setSelectionRange(ta.value.length, ta.value.length)
-  }
-
-  function openRec (node) {
-    shut()
-    var ids = ORIGIN.get(node)
-    box = el('div', 'se-box')
-    var fields = ids.map(function (i) {
-      var e = S.map.e[i]
-      var before = recNow(i)
-      var mine = S.pend.filter(function (p) {
-        return p.kind === 'rec' && p.rec === e[0] && p.path === e[1] && p.uid === S.me.uid
-      })[0]
-      var other = S.pend.filter(function (p) {
-        return p.kind === 'rec' && p.rec === e[0] && p.path === e[1] && p.uid !== S.me.uid
-      })[0]
-      box.appendChild(el('div', 'se-where', e[3]
-        + (mine ? ' · 你的待审' : other ? ' · ' + other.by + ' 待审' : '')
-        + (S.recNow[e[0]] && before !== e[2] ? ' · 已有修改通过，页面尚未更新' : '')))
-      var mode = PROSE_REC.test(e[1]) ? 'recPara' : 'cell'
-      var ta = el('textarea')
-      ta.value = toEdit(mine ? mine.after : before, true)
-      if (!before) ta.placeholder = '本站尚未撰写这一格；填写后将替代页面上显示的官方描述'
-      ta.rows = Math.min(12, ta.value.split('\n').length + Math.ceil(ta.value.length / 60))
-      box.appendChild(ta)
-      var prev = el('div', 'se-prev')
-      box.appendChild(prev)
-      var notes = el('ul', 'se-notes')
-      box.appendChild(notes)
-      return { e: e, before: before, mode: mode, ta: ta, prev: prev, notes: notes }
-    })
-
-    var pal = el('div', 'se-pal')
-    box.appendChild(pal)
-    var last = fields[0].ta
-    fields.forEach(function (f) { f.ta.addEventListener('focus', function () { last = f.ta }) })
-    var palette = function () {
-      pal.textContent = ''
-      Object.keys(terms().tokens).sort().forEach(function (cls) {
-        var b = el('button', cls, cls)
-        b.type = 'button'
-        b.onmousedown = function (ev) { ev.preventDefault() }
-        b.onclick = function () { wrapSel(last, cls) }
-        pal.appendChild(b)
-      })
-    }
-
-    var acts = el('div', 'se-acts')
-    var send = el('button', 'op', '提交')
-    var no = el('button', 'op', '取消')
-    send.type = no.type = 'button'
-    no.onclick = shut
-
-    var redraw = function () {
-      var T = terms()
-      var errs = 0
-      var dirty = 0
-      fields.forEach(function (f) {
-        var raw = fromEdit(f.ta.value, f.mode)
-        f.prev.innerHTML = show(raw) || '（空）'
-        f.notes.textContent = ''
-        var r = window.starsideShared.lint(raw, { cols: 0, head: false }, false,
-          T.classes.concat(T.pageClasses[DOC] || []))
-        r.errs.forEach(function (x) { f.notes.appendChild(el('li', null, x)) })
-        errs += r.errs.length
-        if (raw !== f.before) dirty++
-      })
-      send.textContent = !dirty ? '无改动' : errs ? '仍要提交（' + errs + ' 处问题）' : '提交'
-      send.disabled = !dirty
-    }
-    var tick = 0
-    fields.forEach(function (f) {
-      f.ta.oninput = function () { clearTimeout(tick); tick = setTimeout(redraw, 150) }
-    })
-    palette()
-    redraw()
-    wantTerms().then(function () { palette(); redraw() }, function () {})
-    send.onclick = function () {
-      var todo = fields.filter(function (f) { return fromEdit(f.ta.value, f.mode) !== f.before })
-      if (!todo.length) { shut(); return }
-      send.disabled = true
-      var sent = 0
-      todo.reduce(function (chain, f) {
-        return chain.then(function () {
-          return call('chg', { doc: DOC, rec: f.e[0], path: f.e[1], label: f.e[3],
-                               before: f.before, after: fromEdit(f.ta.value, f.mode) })
-            .then(function () { sent++ })
-        })
-      }, Promise.resolve())
-        .then(function () { return reload() })
-        .then(function () { shut(); shade() }, function (e) {
-          send.disabled = false
-          var n = fields[0].notes
-          n.textContent = ''
-          n.appendChild(el('li', null, (sent ? '已提交 ' + sent + ' 格；' : '')
-            + (e.message === 'stale'
-              ? '这一格已被他人修改，请刷新页面后重新提交'
-              : '提交失败：' + (window.starsideShared ? window.starsideShared.say(e) : e.message))))
-        })
-    }
-    acts.appendChild(send)
-    acts.appendChild(no)
-    box.appendChild(acts)
-
-    document.body.appendChild(box)
-    var r = node.getBoundingClientRect()
-    box.style.top = (window.scrollY + r.bottom + 6) + 'px'
-    box.style.left = Math.max(8, Math.min(window.innerWidth - box.offsetWidth - 8,
-      window.scrollX + r.left)) + 'px'
-    fields[0].ta.focus()
-    fields[0].ta.setSelectionRange(fields[0].ta.value.length, fields[0].ta.value.length)
-  }
-
-  function wrapSel (ta, cls) {
-    var a = ta.selectionStart
-    var b = ta.selectionEnd
-    if (a === b) return
-    var sel = ta.value.slice(a, b)
-    var one = /^\{([\w-]+)\|([\s\S]*)\}$/.exec(sel)
-    var put = one ? one[2] : '{' + cls + '|' + sel + '}'
-    ta.value = ta.value.slice(0, a) + put + ta.value.slice(b)
-    ta.setSelectionRange(a, a + put.length)
-    ta.focus()
-    ta.dispatchEvent(new Event('input'))
   }
 
   function reload () {
@@ -796,7 +1034,7 @@
       S.md = r.md || ''
       S.hash = r.hash || ''
       S.lines = S.md.split('\n')
-      S.pend = r.pend.map(function (p) { p.ok = Number(p.ok); return p })
+      S.pend = (r.pend || []).map(function (p) { p.ok = Number(p.ok); return p })
       S.done = (r.done || []).map(function (p) { p.ok = Number(p.ok); return p })
       S.recNow = {}
       Object.keys(r.recs || {}).forEach(function (id) {
@@ -807,13 +1045,66 @@
     })
   }
 
+  function buildBridge () {
+    return {
+      DOC: DOC,
+      PAGE_HASH: PAGE_HASH,
+      KEYS: KEYS,
+      HERE: HERE,
+      S: S,
+      ORIG: ORIG,
+      ORIGIN: ORIGIN,
+      PROSE_REC: PROSE_REC,
+      titleOf: titleOf,
+      call: call,
+      terms: terms,
+      cellSpans: cellSpans,
+      where: where,
+      resolve: resolve,
+      proposals: proposals,
+      anchorFromLines: anchorFromLines,
+      targets: targets,
+      editable: editable,
+      recNow: recNow,
+      recNowByKey: recNowByKey,
+      bare: bare,
+      original: original,
+      toEdit: toEdit,
+      fromEdit: fromEdit,
+      isLocked: isLocked,
+      decode: decode,
+      shade: shade,
+      unshade: unshade,
+      reload: reload,
+      inTableOf: function (at) { return !!(at && at.cell >= 0) }
+    }
+  }
+
+  function showLockNotice (target) {
+    var msg = (target && target.getAttribute && target.getAttribute('data-se-lock')) || ''
+    var text = msg && msg !== '1' && msg !== 'true'
+      ? msg
+      : '此区域受页面结构或官方数据约束，为只读锁定状态，不可直接修改。'
+    if (window.starsideEditStudio && typeof window.starsideEditStudio.toast === 'function') {
+      window.starsideEditStudio.toast(text)
+    }
+  }
+
   function toggle (chip) {
     if (S.loading) return Promise.resolve()
     if (S.on) {
       S.on = false
-      shut()
+      if (window.starsideEditStudio && typeof window.starsideEditStudio.unmount === 'function') {
+        window.starsideEditStudio.unmount()
+      }
       mark(false)
       shade()
+      if (window.starsideRota && typeof window.starsideRota.showTables === 'function') {
+        window.starsideRota.showTables(false)
+      }
+      if (window.starsideChart && typeof window.starsideChart.showTable === 'function') {
+        window.starsideChart.showTable(false)
+      }
       chip.textContent = '编辑'
       chip.removeAttribute('aria-current')
       return Promise.resolve()
@@ -823,18 +1114,25 @@
     var rest = (window.starsideEngine && window.starsideEngine.active)
       ? window.starsideEngine.hydrateAll()
       : null
-    return Promise.all([needShared().then(reload), rest]).then(function () {
+    return Promise.all([needShared().then(reload), needStudio(), rest]).then(function () {
       S.loading = false
+      if (window.starsideRota && typeof window.starsideRota.showTables === 'function') {
+        window.starsideRota.showTables(true)
+      }
+      if (window.starsideChart && typeof window.starsideChart.showTable === 'function') {
+        window.starsideChart.showTable(true)
+      }
       decode()
       S.on = true
       mark(true)
       shade()
+      if (window.starsideEditStudio && typeof window.starsideEditStudio.mount === 'function') {
+        window.starsideEditStudio.mount(buildBridge())
+      }
       chip.textContent = '退出编辑'
       chip.setAttribute('aria-current', 'true')
-      // 两个分支分开调：合写成 (requestIdleCallback || setTimeout)(fn, 1) 时，
-      // 1 在 Chrome 里不是 IdleRequestOptions，当场抛 TypeError。
-      if (window.requestIdleCallback) requestIdleCallback(wantTerms)
-      else setTimeout(wantTerms, 1)
+      if (window.requestIdleCallback) requestIdleCallback(function () { void wantTerms().catch(function () {}) })
+      else setTimeout(function () { void wantTerms().catch(function () {}) }, 1)
     }, function (e) {
       S.loading = false
       chip.textContent = '编辑'
@@ -868,33 +1166,37 @@
     bar.appendChild(el('span', 'se-build-id',
       '编辑《' + ((h1 && h1.textContent.trim()) || DOC) + '》'))
     var msg = el('p', 'se-build-tip')
-    if (S.me.lv >= 2) {
-      var keep = el('button', 'op', '保存')
-      keep.type = 'button'
-      keep.onclick = function () {
-        var now = buildRead()
-        if (now === null) { msg.textContent = '配装工具尚未载入完成，请稍后再保存。'; return }
-        var savingPane = pane
-        keep.disabled = true
-        call('bsave', { id: DOC, md: now, baseHash: S.buildHash || undefined }).then(function (r) {
-          if (pane !== savingPane) return
-          keep.disabled = false
-          S.buildBase = now
-          if (r && r.hash) S.buildHash = r.hash
+    var keep = el('button', 'op is-primary', S.me.lv >= 2 ? '保存' : '提交审核')
+    keep.type = 'button'
+    keep.onclick = function () {
+      var now = buildRead()
+      if (now === null) { msg.textContent = '配装工具尚未载入完成，请稍后再提交。'; return }
+      if (S.me.lv < 2 && now === S.buildBase) { msg.textContent = '尚未做任何修改。'; return }
+      var savingPane = pane
+      keep.disabled = true
+      var req = S.me.lv >= 2
+        ? call('bsave', { id: DOC, md: now, baseHash: S.buildHash || undefined })
+        : call('sub', { md: now, baseId: DOC })
+      req.then(function (r) {
+        if (pane !== savingPane) return
+        keep.disabled = false
+        S.buildBase = now
+        if (r && r.hash) S.buildHash = r.hash
+        if (S.me.lv >= 2) {
           msg.textContent = buildRead() === now
             ? '已保存，下次站点更新时上线。'
             : '已保存提交时的内容；后续修改尚未保存。'
-        }, function (e) {
-          if (pane !== savingPane) return
-          keep.disabled = false
-          msg.textContent = '保存失败：' + window.starsideShared.say(e)
-        })
-      }
-      bar.appendChild(keep)
-    } else {
-      msg.textContent = '只读：保存需要审核员级别。'
+        } else {
+          msg.textContent = '已提交审核，通过后上线。'
+        }
+      }, function (e) {
+        if (pane !== savingPane) return
+        keep.disabled = false
+        msg.textContent = (S.me.lv >= 2 ? '保存失败：' : '提交失败：') + window.starsideShared.say(e)
+      })
     }
-    var off = el('button', 'toggle', '关闭')
+    bar.appendChild(keep)
+    var off = el('button', 'op is-quiet', '关闭')
     off.type = 'button'
     off.onclick = function () { buildShut(chip) }
     bar.appendChild(off)
@@ -906,8 +1208,26 @@
     fr.src = HERE + window.starsideShared.formSrc(kind)
     fr.onload = async function () {
       try {
-        var base = await window.starsideShared.mountForm(fr.contentWindow, md, S.me.lv >= 2)
-        if (pane === currentPane) S.buildBase = base
+        var fdoc = fr.contentDocument
+        if (fdoc && fdoc.head) {
+          var st = fdoc.createElement('style')
+          st.textContent = '.site-head,.site-foot{display:none!important} main{padding-top:16px!important}'
+          fdoc.head.appendChild(st)
+        }
+      } catch {}
+      try {
+        var skipped = []
+        var base = await window.starsideShared.mountForm(fr.contentWindow, md, S.me.lv >= 2, function (sk) {
+          if (Array.isArray(sk)) skipped = sk
+        })
+        if (pane === currentPane) {
+          S.buildBase = base
+          if (skipped.length) {
+            msg.className = 'se-build-tip se-build-warn'
+            msg.textContent = '注意：载入时有 ' + skipped.length + ' 项未能匹配词表（'
+              + skipped.slice(0, 6).join('、') + (skipped.length > 6 ? ' 等' : '') + '），提交前请核对。'
+          }
+        }
       } catch (err) {
         if (pane === currentPane) msg.textContent = '载入失败：' + err.message
       }
@@ -941,7 +1261,7 @@
   }
 
   function boot (me) {
-    if (!me.lv) return
+    if (!me || !me.lv) return
     S.me = me
 
     var css = document.createElement('link')
@@ -962,24 +1282,39 @@
       nav.appendChild(desk)
     }
     S.desk = desk
+    S.chip = chip
 
     document.addEventListener('click', function (ev) {
       if (!S.on) return
-      if (box && box.contains(ev.target)) return
-      var cell = ev.target.closest('.se-cell')
-      if (!cell) { shut(); return }
+      var target = ev.target
+      if (!target || !target.closest) return
+      if (target.closest('.se-studio-bar, .se-drawer, [data-se-ignore]')) return
+      var locked = target.closest('[data-se-lock]')
+      if (locked) {
+        ev.preventDefault()
+        showLockNotice(locked)
+        return
+      }
+      var cell = target.closest('.se-cell')
+      if (!cell) return
       ev.preventDefault()
-      open(cell)
+      if (window.starsideEditStudio && typeof window.starsideEditStudio.openNode === 'function') {
+        window.starsideEditStudio.openNode(cell)
+      }
     })
+
     document.addEventListener('keydown', function (ev) {
       if (ev.isComposing || ev.keyCode === 229) return
       if (ev.key !== 'Escape') return
-      // 配装页开着遮罩时 Escape 关它（脏了会先问一声），资料页关那个小框。
-      // 焦点落在 iframe 里时按键不冒泡到这一层，所以栏上另有一枚「关闭」。
-      if (pane) buildShut(chip)
-      else shut()
+      if (pane) {
+        buildShut(chip)
+      } else if (S.on && window.starsideEditStudio && typeof window.starsideEditStudio.onEscape === 'function') {
+        window.starsideEditStudio.onEscape(ev)
+      }
     })
   }
 
-  call('me').then(boot, function () { })
+  call('me').then(boot, function (e) {
+    if (e && e.message === 'forbidden') clearAuth()
+  })
 })()

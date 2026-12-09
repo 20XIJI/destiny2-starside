@@ -1,7 +1,7 @@
 const crypto = require('crypto')
 const tcb = require('@cloudbase/node-sdk')
-const { cellSpans, rowOf, cellSafe, barePipe } = require('./dialect.js')
-const { same, id: buildId, summary: buildSummary } = require('./source.js')
+const { cellSpans, cells, rowOf, cellSafe, barePipe } = require('./dialect.js')
+const { same, id: buildId, summary: buildSummary, lacking } = require('./source.js')
 const authRoutes = require('./routes/auth.js')
 const editsRoutes = require('./routes/edits.js')
 const buildsRoutes = require('./routes/builds.js')
@@ -183,8 +183,8 @@ async function who(event, need) {
 
 const LEVEL = {
   me: 0, boot: 0,
-  hist: 1, bdrop: 1, edits: 1, chg: 1, pend: 1, body: 1,
-  ssave: 2, bsave: 2, smark: 2, emark: 2, sdrop: 2, sync_rotation: 2, sync_xur: 2,
+  hist: 1, bdrop: 1, edits: 1, chg: 1, chg_batch: 1, edrop: 1, pend: 1, body: 1,
+  ssave: 2, bsave: 2, bdiscard: 2, smark: 2, emark: 2, sdrop: 2, sync_rotation: 2, sync_xur: 2,
   eds: 4,
   stats: null, hit: null, likes: null, like: null, sub: null,
   list: 'admin', mark: 'admin', pull: 'admin', push: 'admin', rekey: 'admin', drop: 'admin',
@@ -204,8 +204,8 @@ const ctx = {
   db, _, rot, xurDoc, likes, subs, docs, recs, edits, eds,
   ENV, BUNGIE_KEY, MAX_MD, wc, Buffer,
   eververseMod, xurMod,
-  cellSpans, rowOf, cellSafe, barePipe,
-  buildId, buildSummary, buildMeta,
+  cellSpans, cells, rowOf, cellSafe, barePipe,
+  buildId, buildSummary, buildMeta, lacking,
   sha1, fingerprint, canon,
   allDocs, allBuildBodies, checked, runTx, invalidateLikes, publishLikes,
   shopStale: () => rotationRoutes.shopStale(ctx),
@@ -233,18 +233,31 @@ async function route(a, body, event) {
   if (a === 'body') return buildsRoutes.body(ctx, body)
   if (a === 'ssave') return buildsRoutes.ssave(ctx, body, me)
   if (a === 'bsave') return buildsRoutes.bsave(ctx, body, me)
+  if (a === 'bdiscard') return buildsRoutes.bdiscard(ctx, body, me)
   if (a === 'sdrop') return buildsRoutes.sdrop(ctx, body, me)
   if (a === 'bdrop') return buildsRoutes.bdrop(ctx, body, me)
   if (a === 'smark') return buildsRoutes.smark(ctx, body, me)
   if (a === 'list') return buildsRoutes.list(ctx)
   if (a === 'mark') return buildsRoutes.mark(ctx, body)
   if (a === 'like') return buildsRoutes.like(ctx, body)
-  if (a === 'sub') return buildsRoutes.sub(ctx, body)
+  if (a === 'sub') {
+    let subMe = null
+    if (body.baseId !== undefined) {
+      subMe = (ADMIN && body && body.k === ADMIN) ? { uid: 'root', name: '本机', lv: 5 } : await who(event, 1)
+    } else if (ADMIN && body && body.k === ADMIN) {
+      subMe = { uid: 'root', name: '本机', lv: 5 }
+    } else if ((event.headers || {}).authorization) {
+      try { subMe = await who(event, 1) } catch { subMe = null }
+    }
+    return buildsRoutes.sub(ctx, body, subMe)
+  }
   if (a === 'rekey') return buildsRoutes.rekey(ctx)
   if (a === 'drop') return buildsRoutes.drop(ctx, body)
   if (a === 'hist') return editsRoutes.hist(ctx, body)
-  if (a === 'edits') return editsRoutes.edits(ctx)
+  if (a === 'edits') return editsRoutes.edits(ctx, body)
   if (a === 'chg') return editsRoutes.chg(ctx, body, me)
+  if (a === 'chg_batch') return editsRoutes.chgBatch(ctx, body, me)
+  if (a === 'edrop') return editsRoutes.edrop(ctx, body, me)
   if (a === 'pend') return editsRoutes.pend(ctx, body)
   if (a === 'emark') return editsRoutes.emark(ctx, body, me)
   if (a === 'pull') return editsRoutes.pull(ctx, body)

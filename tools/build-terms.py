@@ -43,6 +43,47 @@ def j(v):
     return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
 
 
+def _token_meta(used):
+    """从 references/docs/palette.md 解析中文分组色板元数据（零第二份词表）。"""
+    path = os.path.join(shell.DOC_DIR, "palette.md")
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        md = f.read()
+    var_group = {}
+    section = ""
+    group = ""
+    meta = {}
+    for raw in md.split("\n"):
+        line = raw.strip()
+        if line.startswith("## "):
+            section = line[3:].strip()
+            group = ""
+            continue
+        if not line.startswith("|"):
+            continue
+        spans = markup.cells(line)
+        if not spans:
+            continue
+        cells = [line[a:b].strip() for a, b in spans]
+        if not cells or all(re.fullmatch(r":?-{3,}:?", c or "") for c in cells):
+            continue
+        if len(cells) == 1:
+            m = re.match(r"^==\s*(.+?)\s*==$", cells[0])
+            if m:
+                group = m.group(1)
+            continue
+        if section == "渲染色" and len(cells) >= 2 and cells[0].startswith("--"):
+            var_group[cells[0]] = group or "其他"
+        elif section == "语义" and len(cells) >= 3:
+            m = re.match(r"^\{([\w-]+)\|", cells[0])
+            if m:
+                tok = m.group(1)
+                if tok in used:
+                    meta[tok] = [var_group.get(cells[1], "其他"), cells[2]]
+    return dict(sorted(meta.items()))
+
+
 def build_data():
     with open(os.path.join(shell.SITE, "assets", "site.css"), encoding="utf-8") as f:
         css = f.read()
@@ -57,6 +98,11 @@ def build_data():
         ((v, tk) for w, tk in table.items() for v in items.variants(w)),
         key=lambda kv: (-len(kv[0]), kv[0]),
     )
+    mech = [
+        [w, tok]
+        for w, tok in sorted(items.MECH.items(), key=lambda kv: (-len(kv[0]), kv[0]))
+        if w not in items.LOOSE and w not in items.STOP
+    ]
     extra = {}
     for rel, ok in pairs:
         more = sorted(ok - known)
@@ -65,12 +111,14 @@ def build_data():
     return {
         "terms": terms,
         "tokens": {c: v for c, (v, _sole) in sorted(tint.items()) if c in used},
+        "tokenMeta": _token_meta(used),
         "classes": sorted(known),
         "pageClasses": dict(sorted(extra.items())),
         "guard": items.GUARD,
         "keep": items.KEEP,
         "g6": sorted(os.path.basename(p)[:-3] for p in items.pages()),
         "items": [[w, tok, kind] for w, (tok, kind) in words],
+        "mech": mech,
     }
 
 

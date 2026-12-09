@@ -273,7 +273,21 @@
     return body;
   }
 
-  function renderAuthorRows(aus, pack, ctx) {
+  function renderEmptyAuSlots(auEmpty) {
+    if (!auEmpty || !auEmpty.length) return '';
+    var out = '';
+    for (var i = 0; i < auEmpty.length; i++) {
+      var entry = auEmpty[i];
+      var whoLabel = entry[0] || '';
+      var ids = entry[1];
+      if (!ids || !ids.length) continue;
+      var title = whoLabel ? '补充 ' + whoLabel + ' 评价' : '补充作者评价';
+      out += '<p class="r-empty-slot" title="' + escAttr(title) + '" aria-label="' + escAttr(title) + '"' + eAttr(ids) + ' hidden></p>';
+    }
+    return out;
+  }
+
+  function renderAuthorRows(aus, pack, ctx, tailHtml) {
     if (!aus || !aus.length) return '';
     var auHtml = '';
     for (var ai = 0; ai < aus.length; ai++) {
@@ -292,7 +306,8 @@
         }
         tg += '<div class="r-tags"' + eAttr(au.tg.e) + '>' + tgInner + '</div>';
       }
-      var body = renderAuthorFields(au.f, pack, ctx) + renderAuthorParas(au.p, pack, ctx);
+      var body = renderAuthorFields(au.f, pack, ctx) + renderAuthorParas(au.p, pack, ctx)
+        + (tailHtml && ai === aus.length - 1 ? tailHtml : '');
       auHtml += '<div class="r-cell r-mid x-au-who"><div class="x-au-name"><span class="w-' + au.w + '">'
         + escHtml(au.l) + '</span>' + badge + '</div>' + tg + '</div>'
         + '<div class="r-cell r-txt x-au-body">' + body + '</div>';
@@ -374,9 +389,12 @@
         for (var mi = 0; mi < mt.length; mi++) {
           mtxt += prose(mt[mi][0], mt[mi][1], pack, ctx);
         }
+        var bodyHtml = sub.md
+          ? prose(sub.md, sub.e, pack, ctx)
+          : (sub.e && sub.e.length ? '<p class="r-empty-slot"' + eAttr(sub.e) + ' hidden></p>' : '');
         out += '<div class="r-sub-row" data-name="' + escAttr(sub.dn) + '">'
           + '<div class="r-sub-h"><div' + eAttr(sub.we) + '>' + line(sub.wh, ctx.rich, pack, ctx) + '</div>' + mem + '</div>'
-          + prose(sub.md, sub.e, pack, ctx) + mtxt + '</div>';
+          + bodyHtml + mtxt + '</div>';
       }
     }
     return out;
@@ -473,7 +491,9 @@
           + escHtml(dd.t || '') + '</dd>';
       }
     }
-    var factsCell = '<div class="r-cell x-facts"><dl>' + dl + '</dl></div>';
+    var emptyAuHtml = renderEmptyAuSlots(item.au_e);
+    var hasAu = Boolean(item.au && item.au.length);
+    var factsCell = '<div class="r-cell x-facts"><dl>' + dl + '</dl>' + (hasAu ? '' : emptyAuHtml) + '</div>';
 
     var slotsHtml = '';
     var slots = item.slots || [];
@@ -510,7 +530,7 @@
 
     return '<article class="' + item.cls + '"' + facetAttrs(item.attrs) + '>'
       + '<div class="r-cell r-mid r-rank">' + rankHtml + '</div>'
-      + idCell + factsCell + slotsHtml + renderAuthorRows(item.au, pack, ctx)
+      + idCell + factsCell + slotsHtml + renderAuthorRows(item.au, pack, ctx, hasAu ? emptyAuHtml : '')
       + '</article>';
   }
 
@@ -730,7 +750,8 @@
     var chipHtml = sec.chip
       ? '<a class="chip" href="' + escAttr(sec.chip[1]) + '" target="_blank" rel="noopener">' + escHtml(sec.chip[0]) + '</a>'
       : '';
-    var h2 = '<h2 class="sect-label"' + deltaB(bState, sec.b) + chipAttr + '>' + line(sec.t || '', rich, pack, ctx) + chipHtml + '</h2>';
+    var lockAttr = sec.lock ? ' data-se-lock="1"' : '';
+    var h2 = '<h2 class="sect-label"' + deltaB(bState, sec.b) + chipAttr + lockAttr + '>' + line(sec.t || '', rich, pack, ctx) + chipHtml + '</h2>';
     var introHtml = sec.intro ? renderIntro(sec.intro, bState, rich, pack, ctx) : '';
     if (sec.guide) {
       var titlePlain = stripTags(line(sec.t || '', rich, pack, ctx));
@@ -1071,7 +1092,9 @@
     records: [],
     hydrateSection: function () {},
     hydrateAll: function () { return Promise.resolve(); },
-    applyFilter: function () { return { hits: 0, total: 0, sectionVisible: [] }; }
+    applyFilter: function () { return { hits: 0, total: 0, sectionVisible: [] }; },
+    getPack: function () { return null; },
+    sections: function () { return []; }
   };
 
   function bootBrowser() {
@@ -1098,6 +1121,7 @@
       tpl.innerHTML = renderItem(rec.item, pack, renderCtx);
       var node = tpl.content.firstElementChild;
       rec.el = node;
+      if (filterMode && rec.matched === false) node.hidden = true;
       var grp = secMeta[rec.secIdx].groups[rec.grpIdx];
       var before = grp.endAnchor;
       for (var k = rec.itemIdx + 1; k < grp.recs.length; k++) {
@@ -1258,6 +1282,7 @@
           for (var ii = 0; ii < grp.recs.length; ii++) {
             var rec = grp.recs[ii];
             var ok = !filterMode || !!matchFn(rec, rec.idx);
+            rec.matched = ok;
             if (ok) {
               grpHits++;
               secHits++;
@@ -1297,6 +1322,8 @@
       });
     };
     api.applyFilter = applyFilter;
+    api.getPack = function () { return pack; };
+    api.sections = function () { return (page && page.secs) || []; };
     api.editMap = function () {
       if (!pack) return null;
       if (!cachedEditMap) cachedEditMap = editMap(pack);
@@ -1358,6 +1385,7 @@
                 itemIdx: rmi,
                 item: mItem,
                 el: null,
+                matched: true,
                 name: itemName(mItem),
                 names: itemNames(mItem),
                 text: itemSearchText(mItem, pack),
@@ -1409,6 +1437,7 @@
               itemIdx: ii,
               item: item,
               el: null,
+              matched: true,
               name: itemName(item),
               names: itemNames(item),
               text: itemSearchText(item, pack),

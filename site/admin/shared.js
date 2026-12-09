@@ -1,7 +1,7 @@
 ;(function () {
   'use strict'
 
-  var FALLBACK = { terms: [], tokens: {}, classes: [], pageClasses: {}, guard: [], items: [], keep: [], g6: [] }
+  var FALLBACK = { terms: [], tokens: {}, classes: [], pageClasses: {}, guard: [], items: [], keep: [], g6: [], mech: [] }
   function terms () { return window.starsideTerms || FALLBACK }
 
   function tok (v) {
@@ -73,10 +73,11 @@
     return b
   }
 
-  function lint (text, at, g6, ok) {
+  function lint (text, at, g6, ok, checkMech) {
     var T = terms()
     at = at || { cols: 0, head: false }
     ok = ok || T.classes
+    var useMech = Boolean(checkMech || (at && at.mech))
     var okSet = new Set(ok)
     var errs = []
     var warns = []
@@ -130,7 +131,7 @@
         var c = D().cells(line)
         if (c !== at.cols) errs.push('这一行 ' + c + ' 格，表头是 ' + at.cols + ' 格')
       }
-      if (!g6 || isHead || !line || line.charAt(0) === '#' || KEY_LINE.test(line)) return
+      if ((!g6 && !useMech) || isHead || !line || line.charAt(0) === '#' || KEY_LINE.test(line)) return
       var end = D().titleEnd(line)
       var taken = ranges(line, [/\]\([^)]*\)/g])
       T.guard.forEach(function (g) {
@@ -138,28 +139,47 @@
         while ((at = line.indexOf(g, at)) >= 0) { taken.push([at, at + g.length]); at += g.length }
       })
       var span = D().marked(line)
-      var bk = buckets(T.items)
-      var seen = {}
-      var hit = []
-      for (var i = 0; i < line.length; i++) {
-        var bag = bk[line.charAt(i)]
-        if (!bag) continue
-        for (var j = 0; j < bag.length; j++) {
-          var k = bag[j][0]
-          if (seen[k] !== undefined || line.slice(i, i + bag[j][1][0].length) !== bag[j][1][0]) continue
-          seen[k] = i
-          hit.push(bag[j])
+      var matchedWords = {}
+      if (g6) {
+        var bk = buckets(T.items)
+        var seen = {}
+        var hit = []
+        for (var i = 0; i < line.length; i++) {
+          var bag = bk[line.charAt(i)]
+          if (!bag) continue
+          for (var j = 0; j < bag.length; j++) {
+            var k = bag[j][0]
+            if (seen[k] !== undefined || line.slice(i, i + bag[j][1][0].length) !== bag[j][1][0]) continue
+            seen[k] = i
+            hit.push(bag[j])
+          }
         }
+        hit.sort(function (a, b) { return a[0] - b[0] })
+        hit.forEach(function (e) {
+          var row = e[1]
+          var at = seen[e[0]]
+          if (at < end) return
+          var to = at + row[0].length
+          if (within(taken, at, to) || inside(span, at, to - 1)) return
+          matchedWords[row[0]] = 1
+          warns.push('「' + row[0] + '」该着 ' + row[1] + '（' + row[2] + '）')
+        })
       }
-      hit.sort(function (a, b) { return a[0] - b[0] })
-      hit.forEach(function (e) {
-        var row = e[1]
-        var at = seen[e[0]]
-        if (at < end) return
-        var to = at + row[0].length
-        if (within(taken, at, to) || inside(span, at, to - 1)) return
-        warns.push('「' + row[0] + '」该着 ' + row[1] + '（' + row[2] + '）')
-      })
+      if (useMech && Array.isArray(T.mech) && T.mech.length) {
+        T.mech.forEach(function (row) {
+          var word = row[0]
+          if (!word || matchedWords[word]) return
+          var pos = 0
+          while ((pos = line.indexOf(word, pos)) >= 0) {
+            if (pos >= end && !within(taken, pos, pos + word.length) && !inside(span, pos, pos + word.length - 1)) {
+              matchedWords[word] = 1
+              warns.push('「' + word + '」该着 ' + row[1] + '（' + (row[2] || '机制') + '）')
+              break
+            }
+            pos += word.length
+          }
+        })
+      }
     })
 
     return { errs: errs, warns: warns }
@@ -189,6 +209,10 @@
     'bad text': '改动文本超过长度限制',
     'bad blk': '行号不合法',
     'bad cell': '格号不合法',
+    'bad op': '不支持的编辑操作',
+    'bad cols': '表格列数或格式与表头不一致',
+    'bad reorder': '调序或加枪格式不合法',
+    'empty forbidden': '该字段为必填或受合并行约束，不能清空或直接删除',
     stale: '这一处的原文已变更或无法唯一定位，请刷新页面',
     'bad action': '请求动作不合法',
     'bad batch': '批次数量过多或为空',
@@ -224,15 +248,18 @@
     } catch { return null }
   }
 
-  async function mountForm (w, md, reviewer) {
+  async function mountForm (w, md, reviewer, onSkip) {
     if (w.starsideFormReady) await w.starsideFormReady
     if (!w.starsideForm) throw new Error('填表页未就绪')
     if (w.starsideForm.review) w.starsideForm.review(reviewer)
-    w.starsideForm.load(md)
+    var skip = w.starsideForm.load(md) || []
+    mountForm.lastSkip = skip
+    if (typeof onSkip === 'function') onSkip(skip)
     var send = w.document.getElementById('send')
     if (send) send.remove()
     return readForm(w)
   }
+  mountForm.lastSkip = []
 
   function authDenied (status) {
     return status === 400 || status === 401 || status === 403

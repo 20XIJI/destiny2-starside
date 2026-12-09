@@ -1037,21 +1037,51 @@ def canon(flat):
     return json.dumps(flat, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
 
 
-NEW_LEAF = re.compile(r'^i18n/zh-CN/realgame_details$')
+NEW_LEAF = re.compile(
+    r'^(?:'
+    r'i18n/zh-CN/realgame_details'
+    r'|i18n/zh-CN/site_authors/(?:LGpig|Aegis)/(?:role|lgpig_tier|lgpig_source|aegis_tier|aegis_source|dps|total_damage|barrel|magazine|perk1|perk2|origin|masterwork|notes|explanation_[1-3]|lgpig_tier_explanation)'
+    r'|authors/LGpig/(?:评级|应用场景|获取地点|notes)'
+    r')$'
+)
+NEW_LEAF_SET = re.compile(r'^i18n/zh-CN/(?:来源|赛季|更新|类型)$')
+
+
+def is_new_leaf(table, path):
+    return bool(
+        NEW_LEAF.match(path)
+        or (table == 'equipable-item-sets' and NEW_LEAF_SET.match(path))
+    )
+
+
+def _del_path(node, parts):
+    if not parts or not isinstance(node, dict):
+        return
+    head = parts[0]
+    if head not in node:
+        return
+    if len(parts) == 1:
+        del node[head]
+        return
+    child = node[head]
+    if isinstance(child, dict):
+        _del_path(child, parts[1:])
+        if not child:
+            del node[head]
 
 
 def put_site_text(table, row, flat):
     """把库里那一份站内文字写回记录。写完 site_text(row) 必须逐项等于 flat。
 
-    线上的编辑只改已有的叶子、或新添 NEW_LEAF 那一格，所以别的路径缺了父层即中止：
+    线上的编辑只改已有的叶子、或新添 is_new_leaf() 白名单里的格，所以别的路径缺了父层即中止：
     那说明库里那一份与盘上的记录结构对不上，写下去就是凭空造结构。
     """
     now = site_text(table, row)
     for path in now:
         if path not in flat:
-            if not NEW_LEAF.match(path):
+            if not is_new_leaf(table, path):
                 die('%s：库里那一份少了 %s，这一层线上删不掉' % (table, path))
-            del row['i18n']['zh-CN'][path.split('/')[2]]
+            _del_path(row, path.split('/'))
     for path, value in flat.items():
         if now.get(path) == value:
             continue
@@ -1062,7 +1092,7 @@ def put_site_text(table, row, flat):
                 node = node[int(part)]
                 continue
             if part not in node:
-                if not NEW_LEAF.match(path):
+                if not is_new_leaf(table, path):
                     die('%s：%s 在盘上的记录里没有 %s 这一层' % (table, path, '/'.join(parts[:i + 1])))
                 node[part] = {}
             node = node[part]

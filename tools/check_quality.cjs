@@ -3,6 +3,7 @@ const { main } = require('./quality/harness.cjs')
 
 require('./quality/api.cjs')
 require('./quality/admin.cjs')
+require('./quality/edit-studio.cjs')
 require('./quality/frontend.cjs')
 require('./quality/weapons.cjs')
 require('./quality/rotation.cjs')

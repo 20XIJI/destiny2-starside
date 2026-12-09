@@ -110,8 +110,8 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 
 | 先前那一份 | 怎么办 |
 |---|---|
-| 还在待审 | 顶掉旧的，只审新的（同一 key 的待审只留一条） |
-| 已经上站 | 这一次算**更新**：记下它的 `season`/`slug`，通过时沿用那两个覆盖过去 |
+| 还在待审 | 仅本人同 `uid` 重投时覆盖旧待审；匿名或他人重投新建独立待审条目，不覆写他人稿件 |
+| 已经上站 | 比对 `subs(ok: 1)` 与 `docs` 指纹，识别为**更新**：记下 `season`/`slug`，通过时沿用覆盖并保留原 `landed` |
 
 更新那一路不另开 slug：换一个 slug 等于站上多出一份重复的配装，点赞数也跟着
 甩掉（点赞的 `_id` 就是「赛季_slug」）。通过时除了标状态，还把正文直接写进
@@ -155,9 +155,9 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 首页不给卡片）。编辑与审核都在线上做，落盘、构建与部署仍在本机：闸门是 Python，
 搬不上云函数。
 
-八个文件手写，不进生成器：`admin/index.html`、`admin/shared.js`、`admin/admin.js`、`admin/sky.js`、`admin/style.css`、`admin/dialect.js`、`admin/edit.js`、`admin/edit.css`；
-另有生成物 `admin/terms.json.gz` 与 `admin/pages.js`。颜色、字体只引 `assets/site.css` 的
-token，按钮、列表、收件箱与登录页都写在 `admin/style.css`，不借资料页的 `.op` /
+九个文件手写，不进生成器：`admin/index.html`、`admin/shared.js`、`admin/admin.js`、`admin/sky.js`、`admin/style.css`、`admin/dialect.js`、`admin/edit.js`、`admin/edit-studio.js`、`admin/edit.css`；
+另有生成物 `admin/terms.json.gz`（含 `mech` 词表与 `tokenMeta` 中文分组色板）与 `admin/pages.js`。颜色、字体只引 `assets/site.css` 的
+token，按钮、列表、收件箱与登录页都写在 `admin/style.css`，页内工作台写在 `admin/edit.css`，不借资料页的 `.op` /
 `.toggle`（理由见 design.md 五之二）。
 
 #### 库是工作副本，git 是发布本
@@ -208,9 +208,7 @@ markdown → 记录 → markdown 走一趟，规范出来与库里不同时 `fet
 `npm test` 拿全部真记录两边比；`sync.py` 读到不是规范写法的一条即报错。收哪些字段：
 `i18n.zh-CN` 下 manifest 以外的键（`facts.MANIFEST_TEXT` 之外；minted 全收）与根上
 `enhanced`、`weaponTypes`、`authors`、`variants`，只收字符串叶子。根上 `site_` 前缀那批
-是数值、主键与文件名，只在本机改。拉下来由 `facts.put_site_text()` 写回记录、按
-`facts.dump()` 落盘。撞车的记录不写旁置文件，逐格把两边的文字打在终端里，
-`--mine` / `--theirs` 同样认记录的 `_id`。
+是数值、主键与文件名，只在本机改。拉下来由 `facts.put_site_text()` 写回记录、按 `facts.dump()` 落盘（按 `NEW_LEAF` 白名单自动创建缺失中间字典，删键递归清理空父字典）。当远端新建了本地尚未写过站内文字（`site_text == {}`）且存在于 `data/<table>.json` 的记录时，`sync_recs()` 以 `EMPTY = sha1('{}')` 传入 `plan(EMPTY, r, EMPTY)` 走 `pull` 首次落盘并写基线。撞车的记录不写旁置文件，逐格把两边的文字打在终端里，`--mine` / `--theirs` 同样认记录的 `_id`。
 
 日常一轮就是 `tools/ship.sh "提交信息"`（转发至 `tools/ship.py`），按序跑完并在末尾并行部署与推送，任一步失败即停：
 
@@ -251,7 +249,7 @@ refresh 换一遍再打，重试只放一次：换完还被拒就是真的过期
 只有登录真的失效才清令牌、回登录框，判据是 `refresh()` 报 `forbidden`：认证服务拒了
 刷新，或刷新之后云函数仍回 `forbidden`。断网与业务报错保留令牌、原样报出。同一页
 并发的刷新共用一次；拒之前 `sa_rt` 已被别的标签页换掉的，用那一页换回来的令牌。
-`admin.js` 与 `edit.js` 各有一份 `refresh()`，两份按同一套规则写，`npm test` 钉住前者。
+`refresh()` 统一定义在 `admin/shared.js`，`admin.js` 与 `edit.js` 共用同一份实现（`edit.js` 仅在 `shared.js` 尚未加载时保留最小回退），`npm test` 钉住行为。
 
 网关那个身份认证开关不能开：它按路径生效，一开，`/api` 上的访问计数、点赞、
 投稿全都要带凭证。校验放进函数自己做：拿到 `Authorization: Bearer` 就打一次
@@ -299,9 +297,9 @@ refresh 换一遍再打，重试只放一次：换完还被拒就是真的过期
 #### 四张表
 
 ```
-docs     { _id, md, meta, at, by, hash, landed }          一篇一条，源稿的工作副本（配装同步落盘 meta 摘要）
+docs     { _id, md, meta, at, by, hash, landed, prevMd? }  一篇一条，源稿的工作副本（配装同步落盘 meta 摘要；首次变脏时记 prevMd 供 bdiscard 回退）
 recs     { _id, json, at, by, hash, landed }              一条记录一条，站内文字的工作副本
-edits    { _id, doc, blk, cell, before, after, ctx, by, uid, at, ok, okBy }
+edits    { _id, doc, op?, blk, cell, before, after, anchor?, ctx, by, uid, at, ok, okBy }
          { _id, doc, rec, path, label, kind: 'rec', before, after, … }   记录上的一格
 editors  { _id: uid, name, lv, at }
 ```
@@ -318,11 +316,9 @@ editors  { _id: uid, name, lv, at }
 三枚按钮都按 `state` 分路——把 `live` 换成 `pass`，保存就写去 `subs`（改动落不了盘）、
 申请移除整个消失、撤回换成一枚后端必拒的死按钮。并档由 `bucket()` 一处做。
 
-`docs` 与 `subs` 在编辑台首屏由单发 `boot` 一并带回（同一次鉴权、同一云函数实例内并发查库，避免先 `me` 再三并发触发多次冷启动与重复 `/auth/v1/user/me`）；`push`/`bsave`/`smark` 写入配装文档时同步持久化 `docs.meta` 轻摘要，`boot` 优先直读 `docs.meta`（仅存量旧文档缺失 `meta` 时回退解析 `md`），列表阶段不下发整篇 `md`，点开某条进入收件箱时再走 `body` 按需取单条正文。改动历史（`edits` 中 `ok != 0`）不随首屏下发，切到「记录」或「编辑者」标签时再走 `edits { closed: 1 }` 按需补齐。前端在发请求前先解码 JWT `exp`，距过期不足 60 秒时先静默刷新，省去一次 `forbidden` 往返；云函数对 `@cloudbase/manager-node`、`eververse.js` 与 `xur.js` 按需 `require`，响应头带 `access-control-max-age: 86400`。旧动作中仅保留 `me`（`docs`/`subs` 已从路由移除）。
+`docs` 与 `subs` 在编辑台首屏由单发 `boot` 一并带回（`boot` 与 `pull({ heads: 1 })` 排除 `md`/`prevMd`；已结单 `subs` 支持 `<at>|<_id>` 复合 `cursor` 翻页，每页 200 条）；`push`/`bsave`/`smark` 写入配装文档时同步持久化 `docs.meta` 轻摘要（`push`/`landed` 同步清空 `prevMd`），`boot` 优先直读 `docs.meta`，列表阶段不下发整篇 `md`，点开进入收件箱再走 `body` 按需取正文。改动历史（`edits` 中 `ok != 0`）按需走 `edits { closed: 1, cursor? }` 复合游标 `<at>|<_id>` 分页拉取（每页 200 条，兼容纯 `<at>` 游标）。前端在发请求前先解码 JWT `exp`，距过期不足 60 秒时先静默刷新；云函数对 `@cloudbase/manager-node`、`eververse.js` 与 `xur.js` 按需 `require`，响应头带 `access-control-max-age: 86400`。
 
-一处改动一条记录，不是一份文稿。`blk` 是源稿行号、`cell` 是格号（`-1` 即整块，
-段落、列表项与表格整行都走它；用 `-1` 不用 `null` 是因为那一列要参与 `where` 查询），
-`before`/`after` 是那一处的原文与新文。同一个人在同一处只留一条待审，重改即改写。
+一处改动一条记录，不是一份文稿。`op` 支持 `replace`（缺省）、`insert_after`（纯 `docs/` 表行或块新增，表行严校验列数与 `cellSafe`）、`delete`（纯 `docs/` 删行或块，禁删合并表首行破坏 `rowspan`）与 `reorder`（`keys/*` 榜单页不含 `artifact-mods`/`armor-sets`，以及 `docs/pve-farming` 的 `卡片：` 行，允许调序、移出与受控新增 `^\d+  \S+` 武器行）。`blk` 是源稿行号、`cell` 是格号（`-1` 即整块），`anchor: { sect, rowId }` 用于跨版本重定位消歧。`chg_batch`（`lv >= 1`，上限 30 条）支持本地草稿篮批量提交并逐条回报结果；`edrop`（`lv >= 1`）允许本人撤回尚未审核的 `ok: 0` 待审记录。同一个人在同一 `(doc, op, blk, cell)`（`insert_after` 除外）或 `(rec, path)` 只留一条待审，重改即覆盖；`insert_after` 每次新增独立待审记录（仅显式传 `editId` 时更新对应记录），审核 `emark` 允许同一锚点行并存多条 `insert_after` 并按提交顺序依次插入。
 
 表格里的一格在提交时（`chg`）顺手记下 `ctx: { head, cells, id }`：表头各格、这一行
 各格与这一行叫什么（`dialect.js` 的 `rowOf()`，首格留空即向上合并，身份是合并到的首格
@@ -343,7 +339,7 @@ editors  { _id: uid, name, lv, at }
 与块列表编辑器一起删掉了。早先那批快照形状的已结案记录仍留在库里，`histOne()` 按
 记录有没有 `after` 分两支读。
 
-`edits` 的 `ok`：0 待审、1 通过、-1 驳回。没有草稿。要改就当场改完再提。
+`edits` 的 `ok` 仍只有 0 待审、1 通过、-1 驳回三档；未提交的编辑草稿暂存在浏览器本地草稿篮（`localStorage` 的 `sa_studio_drafts_v1`），可在停靠式工作台里集中复核后走 `chg_batch` 批量提交或单条提交。
 
 定位先按 `before` 原文匹配，`blk`/`cell` 只当同一文本出现多处时的消歧。
 提交时验一次、通过时再验一次：那一处的原文已经不是原样了，提交回 `stale`、
@@ -357,11 +353,9 @@ editors  { _id: uid, name, lv, at }
 少一半，`npm run build` 当场中止，卡住的是整次部署，编辑那一侧却一点异样都看不到。
 
 先信块号会静默改错格：读者看到的页面是上次部署的产物，库里通过的改动往前
-插了一个块之后，块号整体偏移，而原文不会。同一条规则管两处：页面上 DOM 反查源稿，
+插了一个块之后，块号整体偏移，而原文与行身份不会。同一套规则管两处：页面上 DOM 反查源稿，
 以及审核时在当前正文里定位。
-页面 hash 与库不同的时候，`edit.js` 只接受原 DOM 文本在当前源稿里的唯一匹配；
-表格限定同一列，多行块必须完整同跨度。重复文本、纯图标、内容已变或不支持的结构
-不按旧行号猜，提示等待新版页面后重新提交。涂色与本人待审续写也核对原 DOM，
+页面 hash 与库不同的时候，`edit.js` 对表格格按行身份 `rowId` + 分节 `sect` 定位（含已通过待上线 `done` 改名回溯、偏移行邻列交叉印证与分节内唯一原文兜底），直接取库里该格当前正文作 `before`，已修改过的格子仍可继续二次编辑；整块改动按偏移行（含 `done` 续改）或唯一原文匹配，无法唯一确认时拒绝盲猜并提示等待新版页面。涂色与本人待审续写也核对原 DOM，
 不会把涂色后的新旧拼接内容当底稿。
 
 通过即把那一处替换进 `docs` 的正文，只换那一格、不重拼整行。整行重拼会让改一个
@@ -388,10 +382,7 @@ editors  { _id: uid, name, lv, at }
 从哪一页提的每一页都涂上；通过、重建之后引用它的每一页一起变。
 
 提交走 `chg` 带 `rec`/`path`：定位就是路径，不做原文匹配；提交时与通过时各验一次
-那一格此刻的文字等于 `before`，不等即 `stale` / `conflict`。线上只能改已有的字段，新添
-只开 `i18n/zh-CN/realgame_details` 一格（页面上显示的是官方描述、站内还没写说明的那种，
-`facts.NEW_LEAF`，云函数同一条）：新添别的键会写进 manifest 字段，或把 `site_authors`
-这种对象换成字符串，`sync.py` 写回时当场中止，发版跟着卡住。
+那一格此刻的文字等于 `before`，不等即 `stale` / `conflict`。新建缺失叶子字段受双端同源 `NEW_LEAF` 白名单约束（`tools/facts.py` 与 `functions/api/routes/edits.js`，由 `npm test` 钉死等价）：覆盖 `i18n/zh-CN/realgame_details`、作者纯文字段 `i18n/zh-CN/site_authors/(LGpig|Aegis)/...`、`authors/LGpig/(评级|应用场景|获取地点|notes)`，以及 `equipable-item-sets/\d+` 下的 `i18n/zh-CN/(来源|赛季|更新|类型)`。命中白名单且 `before === ''` 时，即使 `recs` 库中尚无该记录文档也允许通过 `emark` 自动建档（`landed: ''`）。对必填字段（套装效果正文、`/site_when`、合并表首行首格）置空直接拒为 `empty forbidden`。
 
 竖线按那一格此刻的文字判，不按提交的那一页：同一格在几页上都有，`rows.expand()`
 展开成 markdown 表的那几页（护甲模组、刷取清单）里多一个分隔符那一行就多一格，
@@ -438,15 +429,7 @@ editors  { _id: uid, name, lv, at }
 
 开编辑态只等一发：
 
-1. 词表现读，不在模块顶层捕获。`shared.js` 在 `lint()` 里现读 `window.starsideTerms`：
-   `toggle()` 只注入 `dialect.js`、`source.js` 与 `shared.js`（不再拉完整审核台 `admin.js`），词表 `admin/terms.json.gz` 进编辑态之后经 `starsideBoot.load()` 空闲预取，
-   点开某一块时若还没到就等它一次，到了再把调色板与闸门提示补上。预览不等它。
-   `paint()` 只认花括号、不查词表，所以改完当场就看得见渲染的样子。
-   同一条也让 `/admin/` 那一屏不必引 `terms.json.gz`：`lint()` 全仓只有 `edit.js` 一个
-   调用点，编辑台自己不跑闸门。
-2. `doc` 与 `pend` 合成一发。`pend` 带 `md` 时把这一篇的正文与 hash 一并带回，
-   `stale` 由服务端比 `hash` 自己判。它本来就要读一次 `docs`（`judge` 那一路拿正文跑
-   `locate`），多带两个字段不多一次查询。
+开编辑态时 `edit.js` 按需注入 `dialect.js`、`source.js`、`shared.js` 与停靠式工作台 `admin/edit-studio.js`（负责所见即所得富文本、本地草稿篮 `sa_studio_drafts_v1`、表行/块模板增删与榜单调序），未登录读者 0 KB 编辑负载。`admin/terms.json.gz` 经 `starsideBoot.load()` 懒加载供页内工作台与 `/admin/` 审核台共用 `shared.lint()` 提示；`edit.js` 同步切换 `document.documentElement` 与 `document.body` 的 `.se-on` 类（联动 `rota.js` 展开源表、`chart.js` 重绘以及 `.rg-boss-note-empty`/`.r-empty-slot`/`.set-meta-empty` 空槽显隐）。`lv === 1` 在配装页点击「编辑」走 `sub`（带 `baseId`）提交修订进审核台。
 
 定位标记戳在块级元素上（`<tr>` `<p>` `<li>` `<dt>` `<dd>` `<h2>` `<h4>`），`data-b`
 的值是源稿行号，多行的段落写成区间。`<main data-src="docs/<slug>" data-src-hash="…">`：
@@ -517,17 +500,14 @@ JS 那一侧由 `shared.js`、`admin.js`、`edit.js`、填表页的 `form.js` �
 14 个页面的 `table-layout: fixed` 加写死的像素值钉住，左右并排会把两半各压成半列宽。
 
 旧值保留自己的着色、整体压暗，不刷成中性灰：改一个 token 的着色时两半都带色
-才比得出来。**不写「原为」二字**，划掉那一道已经说完了；谁改的与什么状态走格子的
-`title`：一页改十处时，十个名字排在正文里是噪声。
+才比得出来。**不写「原为」二字**，划掉那一道已经说完了；提交人与状态落在 `.se-was` 里的 `.se-by` 小标签（`<人名> · 待审` / `· 待上线`），并在 `chart.js` 读表时通过忽略 `.se-was` / `[data-se-ignore]` 避免干扰图表数值解析。
 
 涂色那两条必须 `!important`。格子的底色由 `.gen tbody tr[data-band="1"] > td`
 这类 (0,3,1) 的选择器给，单类的 `.se-hit` 只有 (0,1,0)，压不过；`boss-hp` 的 61 处
 合并行全带 `data-band`，不加就静默不显形。与 `site.css` 里 `[hidden]` 那条同一类
 问题：遮罩要盖住的是各页各样的规则，不加就得逐页重述一遍。
 
-小框里给实时预览：`{res|90% 减伤}` 少一个花括号、token 写错一个字母，在源稿里
-眼睛查不出来，渲染一遍当场就露。闸门有错时把提交按钮上的字换掉（「有 N 处问题，
-仍要提交」），提示不拦截，真闸门是本机那套 Python。
+页内停靠式工作台（`admin/edit-studio.js`）提供所见即所得实时预览、着色 token 色板、本地草稿篮（`sa_studio_drafts_v1`）、表行/块增删与榜单调序：`{res|90% 减伤}` 少一个花括号、token 写错一个字母，在实时预览与 `shared.lint()` 提示下当场就露。闸门提示不拦截，真闸门是本机那套 Python。
 
 #### 编辑台的版面：列表与收件箱
 
@@ -605,11 +585,7 @@ J / K 与「通过并继续」都按它走。等待时长一律按小时计，�
 提示「底稿已变，请回资料页重新提交」；页面还没部署新版时必须等待，刷新旧 HTML
 不能解决。审核台不再按旧行号读一格、生成替代提案。
 
-结案以整批为原子边界：单条也是一项 jobs，旧 `id/ok` 请求拒绝。云函数使用
-`db.runTransaction(callback, 0)`，冲突不自动重试。先按原始正文定位所有通过提案，
-拒绝重叠，再从后往前替换，每篇只写一次；正文与所有状态一起提交或回滚。
-N 条提案、D 篇通过文档须满足 `N <= 49` 且 `2*N + 2*D + 2 <= 100`，不拆批部分提交；
-审核台一页超过 48 条时禁用全部通过。云函数与审核台必须一起发布，旧缓存需刷新。
+结案以单次 `emark` 事务为原子边界：云函数使用 `db.runTransaction(callback, 0)`，冲突不自动重试。N 条提案、D 篇文档/记录须满足 `N <= 49` 且 `2*N + 2*D + 2 <= 100`。审核台 `mark()` 按 `EMARK_CHUNK = 20` 自动顺序拆批（单批最坏 20 条不同 `rec` 仅占 82 ops <= 100），每批生效后即时更新 `S.edits`（含 `at`）并联动失效所有命中同 `rec` 的跨页 `PEND` 缓存；同时在队列与详情页按 `(rec, path)` 聚合展示跨页冲突告警。审核台针对 `insert_after`/`delete`/`reorder` 展示语义徽章、渲染行或名次变动表，并懒加载 `terms.json.gz` 在资料页改动与配装审核中展示 `shared.lint()` 告警与 `mountForm()` 跳过项告警。
 
 #### 前端闸门是提示，不是拦截
 
@@ -653,12 +629,11 @@ N 条提案、D 篇通过文档须满足 `N <= 49` 且 `2*N + 2*D + 2 <= 100`，
 `pointer-events: none`，整页点不动，那就成了一张假表。那一页右下角自己带着这枚按钮，
 想看成品点它即可。但「投稿」按钮要摘掉（`#send`），它在审核页里按一下就是再投一份。
 
-赛季与 slug 不让人填：赛季就是当前这一季（`admin/pages.js` 的 `starsideBuilds.season`，
-`build-terms.py` 照 `shell.SEASON` 现找源稿目录名），slug 是「八位随机串-职业」（职业从
-源稿的 `职业：` 行现读），两者前端现算。审的人多数时候不想在这里停下来想名字，而
-这两样从源稿里推得出来。形状与查重照旧验在云函数：`^[a-z0-9][a-z0-9-]*$`、赛季
-形如 `s29-…`、已通过的投稿与库里已有的源稿都不许撞；撞了当场拒，前端换一个随机串
-再来。更新那一路跳过查重：「已经存在」正是它要覆盖的那一份。
+赛季自动取当前这一季（`admin/pages.js` 的 `starsideBuilds.season`，
+`build-terms.py` 照 `shell.SEASON` 现找源稿目录名）；新配装的 slug 默认预填「八位随机串-职业」（合集为「八位随机串-set」，职业从
+源稿的 `职业：` 行现读），同时在审核动作条里提供可编辑输入框支持自定义。形状与查重照旧验在云函数：`^[a-z0-9][a-z0-9-]*$`、赛季
+形如 `s29-…`、已通过的投稿与库里已有的源稿都不许撞；未改动的自动 slug 撞了由前端换一个随机串重试，自定义 slug 撞了直接报错。更新那一路不显示输入框并跳过查重：「已经存在」正是它要覆盖的那一份。
+待审队列里存在多份同 `key` 非移除投稿时，列表与队列显示琥珀徽标 `同指纹 N 份待审`，配装详情顶部展示同指纹待审横幅并提供「查看」与「驳回对方」。
 
 整批清空一次删完（`subs.where({ok:-1}).remove()`），不逐条 remove：33 条废稿逐条
 就是 33 次串行往返、33 次计费调用。
@@ -703,12 +678,7 @@ N 条提案、D 篇通过文档须满足 `N <= 49` 且 `2*N + 2*D + 2 <= 100`，
 「通过并继续」是一枚实底 `--c-strand` 按钮，与状态条上「通过」那一档同色。**不用
 `--accent`**：编辑台里它管选中与焦点，拿来标通过会读成这枚被选中了。
 
-审核一屏管所有配装，不只是待审投稿。已上站那些的在线入口只有这里：配装页没有
-`data-b`，资料页那套逐处编辑在它们身上无从落脚，改法本来就是填表页整篇替换。动作按
-这一套所在的档给：**保存**（存一版，状态不动；已上站的走 `bsave` 写回 `docs`，待审的走
-`ssave` 写回投稿记录）、**通过并继续**（发布存过的那一份，再打开队列里的下一条）、
-**驳回**、**退回待审**（通过档）与**撤回驳回**（驳回档），已上站的另有**申请移除**，
-驳回稿另有**删除**；移除申请只有**驳回申请**与**批准移除**。
+审核一屏管所有配装，不只是待审投稿。动作按权限与状态精确分路：`lv === 1` 在已上线配装页可见「申请移除」（`bdrop`）；`lv >= 2` 另可见**保存**（`bsave`/`ssave`，其中 `bsave` 与 `smark` 通过时强制校验 `source.lacking()`，`bsave` 变更指纹时同步更新 `subs.key`）、**通过并继续**（新配装支持校验后自定 `slug`）、**驳回**、**退回待审** / **撤回驳回**、**撤销移除**（`dropping` 态调 `smark(ok: 0)`）、**放弃未上线修改**（`live && dirty` 态调 `bdiscard` 还原 `prevMd`）、**申请移除**，以及**删除**（`sdrop` 支持 `ok === 0` 与 `ok === -1`，整批清空 `ok === -1` 需 `lv >= 4`）。`sync.py::land()` 遇 `as_source()` 失败记入 `failed` 并返回非零退出码。
 
 通过与驳回都退得回待审（`smark` 发 `ok: 0`），所以这两枚都不问一声。通过那一档只在
 落盘之前退得回：上了站之后盘上有源稿、站上有页面、点赞也挂上了 `_id`，只退库里的状态

@@ -358,14 +358,42 @@ def rdiff(rid, d, r):
             print('  %s  %s\n    盘上：%r\n    库里：%r' % (rid, path, a.get(path), b.get(path)))
 
 
+EMPTY_REC_HASH = sha1('{}')
+
+
+def _has_empty_local_rec(rid, table_cache):
+    if '/' not in rid:
+        return False
+    table, key = rid.split('/', 1)
+    if table not in facts.TABLES:
+        return False
+    if table not in table_cache:
+        path = facts.table_file(table)
+        if not os.path.exists(path):
+            table_cache[table] = {}
+        else:
+            with open(path, encoding='utf-8') as f:
+                table_cache[table] = json.load(f)
+    row = table_cache[table].get(key)
+    return row is not None and not facts.site_text(table, row)
+
+
+def _rec_plan(rid, d, r_hash, b, table_cache):
+    dh = sha1(d) if d is not None else None
+    bh = b
+    if dh is None and bh is None and r_hash is not None and _has_empty_local_rec(rid, table_cache):
+        dh = bh = EMPTY_REC_HASH
+    return plan(dh, r_hash, bh), dh
+
+
 def sync_recs(base):
     """记录那一路的三方比。回撞车的那几条 _id。"""
     disk = recs_on_disk()
     hashes, bodies, landed = recs_in_db(heads=True)
+    table_cache = {}
     need_bodies = False
     for rid in set(disk) | set(hashes):
-        dh = sha1(disk[rid]) if rid in disk else None
-        act = plan(dh, hashes.get(rid), base.get(rid))
+        act, _ = _rec_plan(rid, disk.get(rid), hashes.get(rid), base.get(rid), table_cache)
         if act in ('pull', 'stuck') and rid in hashes and rid not in bodies:
             need_bodies = True
             break
@@ -375,8 +403,7 @@ def sync_recs(base):
     push, pull, drop, stuck, done = [], [], [], [], {}
     for rid in sorted(set(disk) | set(hashes)):
         d = disk.get(rid)
-        dh = sha1(d) if d is not None else None
-        act = plan(dh, hashes.get(rid), base.get(rid))
+        act, dh = _rec_plan(rid, d, hashes.get(rid), base.get(rid), table_cache)
         if act == 'stuck':
             stuck.append(rid)
             continue
@@ -388,6 +415,8 @@ def sync_recs(base):
             dh = sha1(r)
         elif act == 'drop':
             drop.append(rid)
+        elif act == 'same' and d is None:
+            continue
         done[rid] = dh
     return _recs_commit(disk, hashes, bodies, landed, base, push, pull, drop, stuck, done)
 
@@ -432,7 +461,7 @@ def _recs_commit(disk, hashes, bodies, landed, base, push, pull, drop, stuck, do
     return stuck
 
 
-def land(subs, dropped=()):
+def land(subs, dropped=(), failed=None):
     """编辑台上通过的投稿 → references/builds/<season>/<slug>.json。
 
     只写盘上还没有的那些：重跑一次不该把已经改过的源稿按投稿原文盖回去。
@@ -467,6 +496,8 @@ def land(subs, dropped=()):
         except SystemExit as why:
             print('  ? 投稿 %s（builds/%s/%s）解析不了，跳过：%s'
                   % (sub['_id'], season, slug, why))
+            if failed is not None:
+                failed.append((sub['_id'], 'builds/%s/%s' % (season, slug), str(why)))
             continue
         put(p, body)
         wrote.append('builds/%s/%s' % (season, slug))
@@ -533,7 +564,8 @@ def sync():
     disk, base = on_disk(), baseline()
     hashes, bodies, landed = docs_in_db(raw)
     gone, conflicts = sweep(subs, disk, base, db_hashes=hashes)
-    wrote = land(subs, dropped=set(gone) | set(conflicts))
+    land_failed = []
+    wrote = land(subs, dropped=set(gone) | set(conflicts), failed=land_failed)
     for doc_id in gone:
         disk.pop(doc_id, None)
         hashes.pop(doc_id, None)
@@ -637,8 +669,13 @@ def sync():
         print('  python3 tools/sync.py --mine   ' + ' '.join(rec_stuck))
         print('  python3 tools/sync.py --theirs ' + ' '.join(rec_stuck))
 
+    if land_failed:
+        print('\n投稿落盘失败 %d 套：' % len(land_failed))
+        for sid, doc_id, reason in land_failed:
+            print('  %s（%s）：%s' % (sid, doc_id, reason))
+
     baseline(base)
-    return 1 if stuck or rec_stuck else 0
+    return 1 if stuck or rec_stuck or land_failed else 0
 
 
 def take(ids, mine):

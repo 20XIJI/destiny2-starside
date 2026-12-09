@@ -56,7 +56,8 @@ class Origins:
             self.flat[rid] = facts.site_text(table, row)
             self.recs[rid] = hashlib.sha1(facts.canon(self.flat[rid]).encode()).hexdigest()
         flat = self.flat[rid]
-        if path not in flat and not facts.NEW_LEAF.match(path):
+        table = rid.split('/', 1)[0]
+        if path not in flat and not facts.is_new_leaf(table, path):
             markup.die('%s 的 %s 不是站内写的文字，编辑台改不了它（%s）' % (rid, path, label))
         k = (rid, path)
         if k not in self.at:

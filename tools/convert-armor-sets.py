@@ -415,11 +415,21 @@ def render(cats: list[Category], md: str, digest: str = '',
             def spot(field, st=st):
                 return (origins.attr((st.key, 'i18n/zh-CN/' + field, '%s · %s' % (st.name, field)))
                         if origins is not None and st.key else '')
-            if st.meta:
-                rows = ''.join(
-                    '<div><dt>%s</dt><dd%s>%s</dd></div>'
-                    % (html.escape(k), spot(k), html.escape(v)) for k, v in st.meta)
-                parts.append('<dl class="set-meta">%s</dl>\n' % rows)
+            present = {k for k, _ in st.meta}
+            meta_rows = [
+                '<div><dt>%s</dt><dd%s>%s</dd></div>'
+                % (html.escape(k), spot(k), html.escape(v))
+                for k, v in st.meta
+            ]
+            if origins is not None and st.key:
+                for field in ('来源', '赛季', '更新', '类型'):
+                    if field not in present:
+                        meta_rows.append(
+                            '<div class="set-meta-empty" hidden><dt data-k="%s"></dt><dd%s></dd></div>'
+                            % (html.escape(field), spot(field))
+                        )
+            if meta_rows:
+                parts.append('<dl class="set-meta">%s</dl>\n' % ''.join(meta_rows))
             tags = ''.join('<li>%s</li>' % html.escape(t) for t in st.tags)
             parts.append('<ul class="set-tags"%s>%s</ul>\n' % (spot('标签'), tags))
             parts.append('</div>\n')

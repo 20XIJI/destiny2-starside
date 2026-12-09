@@ -458,13 +458,58 @@
   var ELEM = { 超能: 1, 手雷: 1, 近战: 1, 星相: 1, 碎片: 1 };
   var state = { 职业: '', 分支: '', 神器: '', 核心: '' };
   var MIXED = '多职业';
+  var LEG_MAX = 6;
   var sets = [''];
   var cur = 0;
   var coreOf = [];
+  var extraAuthors = [];
+  var origDate = '';
+  var dirty = false;
   var setWhy = document.getElementById('set-why');
   var vbox = document.getElementById('f-verdict');
   var vin = vbox && vbox.querySelector('[data-key="审核意见"]');
   var reviewing = false;
+
+  function stampDate() { return (!dirty && origDate) ? origDate : today(); }
+
+  function legRigs() {
+    return [].slice.call(pen.querySelectorAll('#sec-2 .rig:not(.ex-rig)'));
+  }
+
+  var addRigBtn = null;
+  function syncLegAddBtn() {
+    if (addRigBtn) addRigBtn.disabled = legRigs().length >= LEG_MAX;
+  }
+
+  function addLegRig() {
+    var row = pen.querySelector('#sec-2 .slot-row');
+    if (!row || legRigs().length >= LEG_MAX) return null;
+    var rig = document.createElement('div');
+    rig.className = 'rig';
+    rig.dataset.extraRig = '1';
+    rig.style.setProperty('--n', '35');
+    rig.style.setProperty('--c', '3');
+    rig.innerHTML = '<button type="button" class="item gun empty" data-slot="传说武器"><span class="nm">传说武器</span></button>'
+      + '<button type="button" class="item perk-cell empty" data-slot="Perk" data-kind="武器 PERK" data-col="1"><span class="nm">Perk 1</span></button>'
+      + '<button type="button" class="item perk-cell empty" data-slot="Perk" data-kind="武器 PERK" data-col="2"><span class="nm">Perk 2</span></button>'
+      + '<button type="button" class="item perk-cell empty" data-slot="Perk" data-kind="起源特性" data-col="3" data-addable="起源特性" hidden><span class="nm">起源特性</span></button>'
+      + '<button type="button" class="op slot-tool" data-add="起源特性" title="加一个起源特性" aria-label="加一个起源特性">＋</button>'
+      + '<button type="button" class="op slot-tool" data-drop-rig title="移除这把传说武器" aria-label="移除这把传说武器">×</button>';
+    [].forEach.call(rig.querySelectorAll('button.item.empty'), function (b) {
+      b.dataset.label = b.textContent.trim();
+      b.setAttribute('aria-expanded', 'false');
+    });
+    row.appendChild(rig);
+    syncLegAddBtn();
+    return rig;
+  }
+
+  function dropLegRig(rig) {
+    if (!rig || !rig.dataset.extraRig) return;
+    close();
+    rig.remove();
+    syncLegAddBtn();
+  }
 
   function vval() { return vin ? fieldText(vin).trim() : ''; }
 
@@ -1031,6 +1076,7 @@
   }
 
   function pickOne(btn, row) {
+    dirty = true;
     var slot = btn.dataset.slot;
     if (slot === '职业' || slot === '元素') {
       state[slot === '职业' ? '职业' : '分支'] =
@@ -1114,6 +1160,7 @@
   }
 
   function toggleTag(c) {
+    dirty = true;
     var set = c.parentNode, on = c.getAttribute('aria-pressed') !== 'true';
     if (on && set.hasAttribute('data-single')) {
       var co = (set.dataset.co || '').split('\t').filter(Boolean);
@@ -1213,6 +1260,7 @@
       c.dataset.mode = m[0];
       c.textContent = m[1];
       c.addEventListener('click', function () {
+        dirty = true;
         btn.dataset.mode = m[0];
         sync();
         if (!nums[0].hidden) nums[0].focus();
@@ -1229,10 +1277,12 @@
       n.value = btn.dataset[key] || '';
       n.setAttribute('aria-label', btn.dataset.stat + (i ? ' 上限' : ' 数值'));
       n.addEventListener('input', function () {
+        dirty = true;
         btn.dataset[key] = n.value;
         sync();
       });
       n.addEventListener('change', function () {
+        dirty = true;
         var c = clampStat(n.value);
         n.value = c;
         btn.dataset[key] = c;
@@ -1290,6 +1340,7 @@
   }
 
   function bump(btn) {
+    dirty = true;
     var panel = btn.closest('.slot');
     var now = [].filter.call(panel.querySelectorAll('.cells > li'), function (c) {
       return !c.hidden;
@@ -1369,6 +1420,10 @@
   }
 
   function resetAll() {
+    [].forEach.call(pen.querySelectorAll('#sec-2 .rig[data-extra-rig]'), function (rig) {
+      rig.remove();
+    });
+    syncLegAddBtn();
     [].forEach.call(pen.querySelectorAll('button.item'), function (c) {
       if (c.row) fill(c, null);
     });
@@ -1419,12 +1474,19 @@
       if (el) setField(el, v || '');
     }
     function rowOfName(slot, kind, name) {
-      var l = slot === '元素' ? branches() : options(slot, kind);
+      var l = slot === '元素' ? branches()
+        : slot === '异域词条' ? options('异域词条', '异域词条').concat(options('Perk', '武器 PERK'))
+        : options(slot, kind);
       var at = name.indexOf(MARK);
       if (at > -1) {
         var key = name.slice(at + 1), label = name.slice(0, at);
-        var all = slot === '元素' ? l : (V.lists[V.slots[slot]] || []);
+        var all = slot === '元素' ? l
+          : slot === '异域词条' ? (V.lists[V.slots['异域词条']] || []).concat(V.lists[V.slots['Perk']] || [])
+          : (V.lists[V.slots[slot]] || []);
         var hits = all.filter(function (r) { return r[7] === key; });
+        if (!hits.length) {
+          hits = all.filter(function (r) { return r[0] === label; });
+        }
         [function (r) { return kind && bare(r[1]) === kind; },
          function (r) { return r[0] === label; }].forEach(function (keep) {
           var got = hits.filter(keep);
@@ -1465,13 +1527,13 @@
     set('描述', one('描述'));
     set('推荐人', one('推荐人'));
     if (!SETS) {
+      extraAuthors = (got.head['推荐人'] || []).slice(1).map(function (x) { return x.trim(); }).filter(Boolean);
+      origDate = one('更新');
+      dirty = false;
       if (vin) setField(vin, got.verdict);
       showVerdict();
       grow();
     }
-    (got.head['推荐人'] || []).slice(1).forEach(function (x) {
-      skip.push('推荐人：' + x);
-    });
     set('注解', got.notes);
 
     var cls = one('职业').split(MARK)[0];
@@ -1501,8 +1563,10 @@
         .filter(Boolean).forEach(function (pk, k) { put('异域词条', '', pk, exPcs[k]); });
     }
 
-    var rigs = cells('#sec-2 .rig').slice(1);
-    (got.head['传说武器'] || []).forEach(function (line, i) {
+    var legLines = got.head['传说武器'] || [];
+    while (legRigs().length < legLines.length && legRigs().length < LEG_MAX) addLegRig();
+    var rigs = legRigs();
+    legLines.forEach(function (line, i) {
       var seg = line.split('|');
       var name = seg[0].trim();
       if (!rigs[i]) { skip.push('传说武器：' + name); return; }
@@ -1606,6 +1670,9 @@
     }
     put('合集名', got.name);
     put('推荐人', one('推荐人'));
+    extraAuthors = (got.head['推荐人'] || []).slice(1).map(function (x) { return x.trim(); }).filter(Boolean);
+    origDate = one('更新');
+    dirty = false;
     put('描述', one('描述'));
     if (vin) setField(vin, sectionOf(parts[0], '审核意见'));
     showVerdict();
@@ -1682,8 +1749,9 @@
   function soloHead() {
     var md = '# ' + (val('配装名') || '配装名称') + '\n\n';
     md += line('推荐人', val('推荐人'));
+    extraAuthors.forEach(function (a) { md += line('推荐人', a); });
     md += line('描述', val('描述'));
-    md += line('更新', today());
+    md += line('更新', stampDate());
     md += line('场景', val('场景'));
     md += line('标签', val('标签'));
     md += line('分支', state.分支);
@@ -1706,8 +1774,9 @@
     var md = '# ' + (val('合集名', hd) || '合集名称') + '\n\n';
     md += '合集：是\n';
     md += line('推荐人', val('推荐人', hd));
+    extraAuthors.forEach(function (a) { md += line('推荐人', a); });
     md += line('描述', val('描述', hd));
-    md += line('更新', today());
+    md += line('更新', stampDate());
     md += line('场景', val('场景', hd));
     md += line('强度', val('强度', hd));
     md += verdictBlock();
@@ -1890,6 +1959,7 @@
 
   function addSet(copy) {
     if (sets.length >= B.SET_MAX) return;
+    dirty = true;
     sets[cur] = oneMd();
     var md = copy ? copyTitle(sets[cur]) : '';
     sets.splice(cur + 1, 0, md);
@@ -1900,6 +1970,7 @@
 
   function moveSet(j, k) {
     if (j === k || j < 0 || k < 0 || j >= sets.length || k >= sets.length) return;
+    dirty = true;
     sets[cur] = oneMd();
     sets.splice(k, 0, sets.splice(j, 1)[0]);
     coreOf.splice(k, 0, coreOf.splice(j, 1)[0]);
@@ -1961,6 +2032,7 @@
 
   function dropSet(j) {
     if (sets.length <= 1) return;
+    dirty = true;
     sets[cur] = oneMd();
     sets.splice(j, 1);
     coreOf.splice(j, 1);
@@ -1980,8 +2052,12 @@
     if (drop) { dropSet(Number(drop.dataset.drop)); return; }
     var act = e.target.closest('[data-set-copy],[data-set-add]');
     if (act) { addSet('setCopy' in act.dataset); return; }
+    var addRig = e.target.closest('[data-add-rig]');
+    if (addRig) { addLegRig(); dirty = true; write(); return; }
+    var dropRig = e.target.closest('[data-drop-rig]');
+    if (dropRig) { dropLegRig(dropRig.closest('.rig')); dirty = true; write(); return; }
     var add = e.target.closest('[data-add]');
-    if (add) { toggleAdd(add); write(); return; }
+    if (add) { toggleAdd(add); dirty = true; write(); return; }
     var step = e.target.closest('[data-step]');
     if (step) { bump(step); return; }
     var tag = e.target.closest('.tagset > button');
@@ -1996,6 +2072,7 @@
   function fieldChanged(e) {
     var t = e.target;
     if (!t.matches('[data-key]')) return;
+    dirty = true;
     // 组字期间改 value 会打断输入法，等组完那一下 input 再收拾。
     if (e.type === 'input' && !e.isComposing
         && (t.tagName === 'TEXTAREA' || t.type === 'text')) {
@@ -2024,6 +2101,22 @@
     box.dataset.n = box.querySelector('b').textContent;
     limits(box, Number(box.dataset.n), cells.length);
   });
+
+  var sec2 = pen.querySelector('#sec-2');
+  if (sec2) {
+    addRigBtn = sec2.querySelector('[data-add-rig]');
+    if (!addRigBtn) {
+      addRigBtn = document.createElement('button');
+      addRigBtn.type = 'button';
+      addRigBtn.className = 'op slot-tool';
+      addRigBtn.dataset.addRig = '1';
+      addRigBtn.textContent = '＋ 加一把传说武器';
+      var sec2Head = sec2.querySelector('.sect-label');
+      if (sec2Head) sec2Head.appendChild(addRigBtn);
+      else sec2.appendChild(addRigBtn);
+    }
+    syncLegAddBtn();
+  }
 
   document.getElementById('copy').addEventListener('click', function () {
     var tip = document.getElementById('copy-tip');

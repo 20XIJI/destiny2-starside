@@ -482,7 +482,7 @@ test('edit preview show() neutralizes XSS attributes and dangerous URLs', () => 
   const src = ['unesc', 'safeUrl', 'show'].map((n) => funcSource('admin/edit.js', n)).join('\n')
   vm.runInNewContext(src + '\nthis.show = show;', box)
   const { show } = box
-  assert.equal(show('![](/a/b.webp)'), '<img src="/a/b.webp" alt="">')
+  assert.equal(show('![](/a/b.webp)'), '<img class="se-inline-ico" src="/a/b.webp" alt="">')
   assert.equal(show('[电弧](../arc/index.html)'), '<a href="../arc/index.html">电弧</a>')
   assert.doesNotMatch(show('![](x" onerror="alert(1))'), /<img/i)
   assert.doesNotMatch(show('[点我](javascript:alert(1))'), /<a\b|href=/i)
@@ -648,4 +648,363 @@ test('admin/pages.js exposes starsideTermsVer and boot.load hits starside-data-v
   const d2 = await makeBoot().load('../admin/terms.json.gz', ver)
   assert.equal(d2.v, ver)
   assert.equal(fetchCount, 1, '二次加载携带 starsideTermsVer 应命中 Cache API 且 0 次网络请求')
+})
+
+function makeFakeDom() {
+  function makeNode(tag) {
+    const attrs = {}
+    const node = {
+      tagName: String(tag).toUpperCase(),
+      className: '',
+      children: [],
+      dataset: {},
+      style: { cssText: '', setProperty() {}, removeProperty() {} },
+      disabled: false,
+      hidden: false,
+      isConnected: true,
+      _text: '',
+      _html: '',
+      get textContent() {
+        if (this._text) return this._text
+        return this.children.map((c) => (typeof c === 'string' ? c : c.textContent)).join('')
+      },
+      set textContent(v) { this._text = String(v == null ? '' : v); this.children = [] },
+      get innerHTML() { return this._html || this.textContent },
+      set innerHTML(v) { this._html = String(v == null ? '' : v) },
+      appendChild(c) { this.children.push(c); return c },
+      setAttribute(k, v) { attrs[k] = String(v) },
+      getAttribute(k) { return k in attrs ? attrs[k] : null },
+      removeAttribute(k) { delete attrs[k] },
+      querySelector() { return null },
+      querySelectorAll() { return [] },
+      classList: {
+        _set: new Set(),
+        toggle(c, on) { if (on) this._set.add(c); else this._set.delete(c) },
+        add(c) { this._set.add(c) },
+        remove(c) { this._set.delete(c) },
+      },
+    }
+    return node
+  }
+  const byId = {}
+  return {
+    createElement: makeNode,
+    createTextNode: (t) => String(t),
+    getElementById: (id) => byId[id] || null,
+    _setId: (id, node) => { byId[id] = node },
+  }
+}
+
+test('mark() auto-chunks 35 distinct rec jobs into 20 + 15 batches with zero batch too large and invalidates cross-page PEND (I11)', async () => {
+  const batches = []
+  const store = { sa_at: 'tok' }
+  const localStorage = {
+    getItem: (k) => (k in store ? store[k] : null),
+    setItem: (k, v) => { store[k] = String(v) },
+    removeItem: (k) => { delete store[k] },
+  }
+  const fetch = async (_url, init) => {
+    const body = JSON.parse(init.body)
+    assert.equal(body.a, 'emark')
+    const recs = new Set(body.jobs.map((j) => 'rec-' + j.id))
+    const txOps = 2 * body.jobs.length + 2 * recs.size + 2
+    assert.ok(txOps <= 100, `batch tx ops ${txOps} exceeded 100 limit`)
+    batches.push(body.jobs.length)
+    return { ok: true, status: 200, json: async () => ({ ok: 1 }) }
+  }
+  const doc = makeFakeDom()
+  const { api } = adminApi({ fetch, localStorage, document: doc })
+  assert.equal(api.EMARK_CHUNK, 20)
+  api._state.me = { uid: 'u1', name: '审校甲', lv: 2 }
+  const edits = []
+  const jobs = []
+  for (let i = 0; i < 35; i++) {
+    const e = {
+      _id: 'e' + i,
+      doc: 'keys/exotic-weapon',
+      kind: 'rec',
+      rec: 'inventory-items/' + (1000 + i),
+      path: 'i18n/zh-CN/realgame_details',
+      before: '旧' + i,
+      after: '新' + i,
+      ok: 0,
+      at: '2026-01-01T00:00:00.000Z',
+    }
+    edits.push(e)
+    jobs.push([e._id, 1])
+  }
+  const otherEdit = {
+    _id: 'e_other',
+    doc: 'keys/exotic-weapons',
+    kind: 'rec',
+    rec: 'inventory-items/1000',
+    path: 'i18n/zh-CN/realgame_details',
+    before: '旧0',
+    after: '另一版',
+    ok: 0,
+    at: '2026-01-01T00:01:00.000Z',
+  }
+  edits.push(otherEdit)
+  api._state.edits = edits
+  api._pend['keys/exotic-weapon'] = edits.slice(0, 35)
+  api._pend['keys/exotic-weapons'] = [otherEdit]
+
+  await api.mark({ doc: 'keys/exotic-weapon', list: edits.slice(0, 35) }, jobs)
+  assert.deepEqual(batches, [20, 15], '35 条不同 rec 应自动拆为 20 + 15 两批提交')
+  assert.ok(edits.slice(0, 35).every((e) => e.ok === 1 && e.okBy === '审校甲' && e.at > '2026-01-01T00:00:00.000Z'),
+    '已通过条目应乐观更新 ok、okBy 与 at')
+  assert.equal(api._pend['keys/exotic-weapon'], undefined, '本页 PEND 缓存应失效')
+  assert.equal(api._pend['keys/exotic-weapons'], undefined, '命中同一 rec 的跨页 PEND 缓存应同步失效')
+})
+
+test('reorderDiff and rowView render human-readable rank delta without raw hash blobs', () => {
+  const doc = makeFakeDom()
+  const { api } = adminApi({ document: doc })
+  const before = [
+    '347366834  黑桃A',
+    '1833195496  阿格尔的权杖',
+    '2350354266  阿莱索尼姆',
+  ].join('\n')
+  const after = [
+    '1833195496  阿格尔的权杖',
+    '347366834  黑桃A',
+    '999888777  新增神枪',
+  ].join('\n')
+  const diff = api.reorderDiff(before, after)
+  assert.equal(diff.added, 1)
+  assert.equal(diff.removed, 1)
+  assert.equal(diff.moved, 2)
+  assert.deepEqual(
+    Array.from(diff.rows, (r) => [r.kind, r.label, r.from, r.to, r.delta]),
+    [
+      ['up', '阿格尔的权杖', 2, 1, 1],
+      ['down', '黑桃A', 1, 2, -1],
+      ['added', '新增神枪', 0, 3, 0],
+      ['removed', '阿莱索尼姆', 3, 0, 0],
+    ]
+  )
+  const view = api.rowView({ op: 'reorder', blk: 10, cell: -1, before, after })
+  const rendered = view.textContent
+  assert.match(rendered, /#2 → #1/)
+  assert.match(rendered, /↑1/)
+  assert.match(rendered, /↓1/)
+  assert.match(rendered, /新增入榜/)
+  assert.match(rendered, /移出清单/)
+  assert.match(rendered, /新增神枪/)
+  assert.doesNotMatch(rendered, /347366834|1833195496|2350354266|999888777/, '名次变动表不应直接倾倒原始 hash')
+})
+
+test('crossRecConflicts aggregates pending rec edits sharing (rec, path) across different pages', () => {
+  const { api } = adminApi()
+  const edits = [
+    { _id: 'a1', doc: 'keys/exotic-weapon', kind: 'rec', rec: 'inventory-items/1034055198', path: 'i18n/zh-CN/realgame_details', ok: 0 },
+    { _id: 'b1', doc: 'keys/exotic-weapons', kind: 'rec', rec: 'inventory-items/1034055198', path: 'i18n/zh-CN/realgame_details', ok: 0 },
+    { _id: 'c1', doc: 'keys/exotic-weapon', kind: 'rec', rec: 'inventory-items/999', path: 'i18n/zh-CN/realgame_details', ok: 0 },
+  ]
+  const res = api.crossRecConflicts(edits)
+  const key = 'inventory-items/1034055198|i18n/zh-CN/realgame_details'
+  assert.equal(res.byKey[key].length, 2)
+  assert.equal(res.byDoc['keys/exotic-weapon'].count, 1)
+  assert.equal(res.byDoc['keys/exotic-weapons'].count, 1)
+  assert.equal(res.byKey['inventory-items/999|i18n/zh-CN/realgame_details'], undefined)
+})
+
+test('buildActs exposes bdrop for lv=1 on live builds, revoke for dropping, and bdiscard for dirty live builds (D10)', () => {
+  const doc = makeFakeDom()
+  const { api } = adminApi({ document: doc })
+  const labelsOf = (nodes) => Array.from(nodes).filter((n) => n && n.tagName === 'BUTTON').map((n) => n.textContent)
+
+  api._state.me = { uid: 'u1', name: '编辑甲', lv: 1 }
+  const liveBuild = { id: 'builds/s29/a-hunter', state: 'live', dirty: false, doc: { _id: 'builds/s29/a-hunter' }, meta: { name: '测试' } }
+  const lv1Btns = labelsOf(api.buildActs(liveBuild, { _id: 'builds/s29/a-hunter' }, false))
+  assert.ok(lv1Btns.includes('申请移除'), 'lv=1 在已上线配装详情页必须可见「申请移除」')
+  assert.ok(!lv1Btns.includes('保存'), 'lv=1 不可见「保存」')
+
+  api._state.me = { uid: 'u2', name: '审核乙', lv: 2 }
+  const droppingBuild = { id: 'builds/s29/a-hunter', state: 'dropping', sub: { _id: 's_drop', drop: 1, ok: 1 }, meta: { name: '测试' } }
+  assert.ok(labelsOf(api.buildActs(droppingBuild, droppingBuild.sub, false)).includes('撤销移除'),
+    'lv>=2 在 dropping 状态必须可见「撤销移除」')
+
+  const dirtyLive = { id: 'builds/s29/a-hunter', state: 'live', dirty: true, doc: { _id: 'builds/s29/a-hunter', hash: 'h2', landed: 'h1' }, meta: { name: '测试' } }
+  assert.ok(labelsOf(api.buildActs(dirtyLive, { _id: 'builds/s29/a-hunter' }, false)).includes('放弃未上线修改'),
+    'lv>=2 在未上线脏改配装必须可见「放弃未上线修改」')
+})
+
+test('groupsOf keeps multiple insert_after at the same anchor separate while grouping conflicting replaces', () => {
+  const { api } = adminApi()
+  const groups = api.groupsOf([
+    { _id: 'ins-2', doc: 'docs/boss-hp', op: 'insert_after', blk: 8, cell: -1, at: '2026-12-01T00:00:02.000Z' },
+    { _id: 'ins-1', doc: 'docs/boss-hp', op: 'insert_after', blk: 8, cell: -1, at: '2026-12-01T00:00:01.000Z' },
+    { _id: 'rep-1', doc: 'docs/boss-hp', op: 'replace', blk: 6, cell: 1, at: '2026-12-01T00:00:01.000Z' },
+    { _id: 'rep-2', doc: 'docs/boss-hp', op: 'replace', blk: 6, cell: 1, at: '2026-12-01T00:00:03.000Z' },
+  ])
+  assert.equal(groups.length, 3, '同锚点两条 insert_after 须各自独立成组，同格两条 replace 合并为一组')
+  assert.equal(groups[0].list.length, 2)
+  assert.deepEqual(Array.from(groups[0].list, (e) => e._id), ['rep-1', 'rep-2'])
+  assert.equal(groups[1].list.length, 1)
+  assert.equal(groups[1].list[0]._id, 'ins-1')
+  assert.equal(groups[2].list.length, 1)
+  assert.equal(groups[2].list[0]._id, 'ins-2')
+})
+
+test('dupKeyMap detects same-key pending builds while excluding drops and non-wait submissions', () => {
+  const { api } = adminApi()
+  const list = [
+    { state: 'wait', at: '2026-12-01T02:00:00.000Z', sub: { _id: 's2', key: 'fp-same', ok: 0, drop: 0 } },
+    { state: 'wait', at: '2026-12-01T01:00:00.000Z', sub: { _id: 's1', key: 'fp-same', ok: 0, drop: 0 } },
+    { state: 'wait', at: '2026-12-01T03:00:00.000Z', sub: { _id: 's-drop', key: 'fp-same', ok: 0, drop: 1 } },
+    { state: 'wait', at: '2026-12-01T01:00:00.000Z', sub: { _id: 's-solo', key: 'fp-solo', ok: 0, drop: 0 } },
+    { state: 'pass', at: '2026-12-01T01:00:00.000Z', sub: { _id: 's-pass', key: 'fp-solo', ok: 1, drop: 0 } },
+  ]
+  const dups = api.dupKeyMap(list)
+  assert.deepEqual(Object.keys(dups), ['fp-same'])
+  assert.deepEqual(Array.from(dups['fp-same'], (b) => b.sub._id), ['s1', 's2'])
+})
+
+test('chart.js cellText ignores .se-was and [data-se-ignore] overlays', () => {
+  const src = fs.readFileSync(path.join(site, 'assets/chart.js'), 'utf8')
+  const match = /function cellText\(el\) \{[\s\S]*?\n    \}/.exec(src)
+  assert.ok(match, 'chart.js 必须定义 cellText(el) 忽略编辑态叠加层')
+  const box = {}
+  vm.createContext(box)
+  vm.runInContext(match[0] + '\nthis.cellText = cellText;', box)
+  const makeCell = (newText, hasOverlay) => {
+    const removed = []
+    return {
+      textContent: hasOverlay ? newText + '0.80' : newText,
+      querySelector: (sel) => (hasOverlay && sel.includes('.se-was') ? {} : null),
+      cloneNode() {
+        const clone = {
+          textContent: newText + '0.80',
+          querySelectorAll: () => [{ remove() { removed.push(1); clone.textContent = newText } }],
+        }
+        return clone
+      },
+      _removed: removed,
+    }
+  }
+  assert.equal(box.cellText(makeCell('0.85', false)), '0.85')
+  assert.equal(box.cellText(makeCell('0.85', true)), '0.85')
+})
+
+test('rowView resolves table thead from md and preserves empty first cell alignment on insert_after and delete', () => {
+  const doc = makeFakeDom()
+  const { api } = adminApi({ document: doc })
+  const md = [
+    '# 首领生命值',
+    '',
+    '## 突袭',
+    '',
+    '| 副本名称 | 首领名称 | 生命值 | 距离 |',
+    '|---|---|---|---|',
+    '| 救赎花园 | 崇圣首脑·太阳系固有 | 153455 | 近至中 |',
+    '|  | 圣洁首脑·太阳系固有 | 196586 | 远 |',
+  ].join('\n')
+
+  const delEdit = {
+    doc: 'docs/boss-hp',
+    op: 'delete',
+    blk: 7,
+    cell: -1,
+    before: '|  | 圣洁首脑·太阳系固有 | 196586 | 远 |',
+    after: '',
+  }
+  const delView = api.rowView(delEdit, md)
+  const delTable = delView.children[0]
+  assert.equal(delTable.children[0].tagName, 'THEAD', '删除行卡片缺少表头 thead')
+  const delThs = delTable.children[0].children[0].children.map((th) => th.textContent)
+  assert.deepEqual(delThs, ['副本名称', '首领名称', '生命值', '距离'])
+  const delTds = delTable.children[1].children[0].children
+  assert.equal(delTds.length, 4)
+  assert.equal(delTds[0].children.length, 0, '首列空占位不可被吞掉')
+  assert.equal(delTds[0].innerHTML, '', '首列空占位不可被吞掉')
+  assert.equal(delTds[1].children[0].tagName, 'S')
+  assert.match(delTds[1].children[0].innerHTML, /圣洁首脑·太阳系固有/, '首领名必须对齐第二列，不可左移到第一列')
+
+  const insEdit = {
+    doc: 'docs/boss-hp',
+    op: 'insert_after',
+    blk: 7,
+    cell: -1,
+    before: '|  | 圣洁首脑·太阳系固有 | 196586 | 远 |',
+    after: '|  | 新增首领 | 200000 | 中 |',
+  }
+  const insView = api.rowView(insEdit, md)
+  const insTable = insView.children[0]
+  assert.equal(insTable.children[0].tagName, 'THEAD', '新增行卡片缺少表头 thead')
+  const insThs = insTable.children[0].children[0].children.map((th) => th.textContent)
+  assert.deepEqual(insThs, ['副本名称', '首领名称', '生命值', '距离'])
+  const addTds = insTable.children[1].children[1].children
+  assert.equal(addTds.length, 4)
+  assert.equal(addTds[0].innerHTML, '', '新增行首列空占位必须保留')
+  assert.equal(addTds[1].innerHTML, '新增首领')
+})
+
+test('isEditStale matches insert_after anchor row after same-row cell replace, and docLintOf aligns title col and token names', () => {
+  const { api } = adminApi()
+  const updatedMd = [
+    '# 首领生命值',
+    '',
+    '## 突袭',
+    '',
+    '| 副本名称 | 首领名称 | 生命值 | 距离 | 时间（秒） | 击杀 DPS | 一波 DPS | 注解 |',
+    '|---|---|---|---|---|---|---|---|',
+    '| 最后一愿 | 被腐化的卡丽 | 299440 | 近 | 72 | 116 | 347 |  |',
+    '|  | 千语魅痕 | 172000 | 近 | 14.95 | {na|—} | 1898 |  |',
+    '',
+    '已修改的普通段',
+  ].join('\n')
+
+  const insSameRow = {
+    doc: 'docs/boss-hp',
+    op: 'insert_after',
+    blk: 7,
+    cell: -1,
+    before: '|  | 千语魅痕 | 170255 | 近 | 14.95 | {na|—} | 1898 |  |',
+    after: '|  | 新增首领 | 180000 | 中 | 20 | 100 | 300 |  |',
+    anchor: { sect: '突袭', rowId: ['最后一愿', '千语魅痕'] },
+    stale: true,
+  }
+  assert.equal(api.isEditStale(insSameRow, updatedMd), false, '同行改格后，insert_after 不应被判原文已变更')
+
+  const insWrongRow = {
+    ...insSameRow,
+    before: '|  | 不存在的首领 | 170255 | 近 | 14.95 | {na|—} | 1898 |  |',
+    anchor: { sect: '突袭', rowId: ['最后一愿', '不存在的首领'] },
+  }
+  assert.equal(api.isEditStale(insWrongRow, updatedMd), true, '锚点实体不存在时仍应判为 stale')
+
+  const insProse = {
+    doc: 'docs/boss-hp',
+    op: 'insert_after',
+    blk: 9,
+    cell: -1,
+    before: '旧普通段',
+    after: '新增普通段',
+  }
+  assert.equal(api.isEditStale(insProse, updatedMd), true, '非表格块 insert_after 仍保持严格匹配')
+
+  const entityColLint = api.docLintOf({
+    doc: 'docs/boss-hp',
+    op: 'replace',
+    blk: 7,
+    cell: 1,
+    before: '千语魅痕',
+    after: '凯尔的祸根·暴动首领',
+    ctx: { head: ['副本名称', '首领名称', '生命值', '距离', '时间（秒）', '击杀 DPS', '一波 DPS', '注解'], cells: ['', '千语魅痕', '172000', '近', '14.95', '{na|—}', '1898', ''], id: ['最后一愿', '千语魅痕'] },
+  }, updatedMd)
+  assert.deepEqual(Array.from(entityColLint.warns), [], 'boss-hp 合并行首领名称列不应误报首领需着色')
+
+  const noteColLint = api.docLintOf({
+    doc: 'docs/boss-hp',
+    op: 'replace',
+    blk: 7,
+    cell: 7,
+    before: '',
+    after: '演出首领测试',
+    ctx: { head: ['副本名称', '首领名称', '生命值', '距离', '时间（秒）', '击杀 DPS', '一波 DPS', '注解'], cells: ['', '千语魅痕', '172000', '近', '14.95', '{na|—}', '1898', ''], id: ['最后一愿', '千语魅痕'] },
+  }, updatedMd)
+  assert.ok(noteColLint.warns.length > 0, '注解列裸写首领应提示着色')
+  assert.ok(noteColLint.warns.every((w) => !w.includes('bar-yellow') && w.includes('初级首领与首领')),
+    'lint 告警应使用可读中文名称而非裸 CSS 类名 bar-yellow')
 })

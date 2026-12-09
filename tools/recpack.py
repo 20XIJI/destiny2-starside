@@ -512,12 +512,8 @@ class PackBuilder:
                 p.spot(k, "i18n/zh-CN/site_when", "子行标题"), inline_text=wh
             )
             md = self.rewrite_md_imgs(str(z.get("realgame_details", "")))
-            e_ids = (
-                self.spots(
-                    p.spot(k, "i18n/zh-CN/realgame_details", "说明"), inline_text=md
-                )
-                if md
-                else None
+            e_ids = self.spots(
+                p.spot(k, "i18n/zh-CN/realgame_details", "说明"), inline_text=md
             )
             mtxt = self._compile_member_text(p, k)
             cb_obj: dict[str, Any] = {
@@ -575,6 +571,15 @@ class PackBuilder:
         if not src and not prog:
             return None
         return [src, prog]
+
+    def _weapon_au_spot(
+        self, p: layout.Page, key: str, who: str, field: str
+    ) -> tuple[str, str, str]:
+        return p.spot(
+            key,
+            "i18n/zh-CN/site_authors/%s/%s" % (who, field),
+            layout.au_label(who, field),
+        )
 
     def compile_weapon(
         self, p: layout.Page, key: str, rank: int, author: str
@@ -660,8 +665,10 @@ class PackBuilder:
                     by = "al" if n in la and n in ll else "a" if n in la else "l"
                     slot_items.append([p_idx, 1 if mark[n] else 0, by])
             slot_e = self.spots(
-                layout.au_spot(p, key, "Aegis", field) if field in A else None,
-                layout.au_spot(p, key, "LGpig", field) if field in L else None,
+                self._weapon_au_spot(p, key, "Aegis", field),
+                self._weapon_au_spot(p, key, "LGpig", field)
+                if (field in L or field in ("perk1", "perk2"))
+                else None,
             )
             slot_obj: dict[str, Any] = {"p": slot_items}
             if slot_e:
@@ -684,17 +691,28 @@ class PackBuilder:
                 mw_items.append([mw_ico, mw_name])
             else:
                 mw_items.append([None, mw])
-        mw_e = (
-            self.spots(layout.au_spot(p, key, "Aegis", "masterwork"))
-            if "masterwork" in A
-            else None
-        )
+        mw_e = self.spots(self._weapon_au_spot(p, key, "Aegis", "masterwork"))
         mw_obj: dict[str, Any] = {"mw": mw_items}
         if mw_e:
             mw_obj["e"] = mw_e
         slots.append(mw_obj)
 
         au_rows = self._author_rows(p, key, author)
+        au_empty: list[list[Any]] = []
+        for who, who_label, req_fields in (
+            ("Aegis", "Aegis", ("aegis_tier", "aegis_source", "explanation_1")),
+            ("LGpig", "小棒猪", ("lgpig_tier", "lgpig_source", "lgpig_tier_explanation")),
+        ):
+            blk = A if who == "Aegis" else L
+            missing = [
+                self._weapon_au_spot(p, key, who, fk)
+                for fk in req_fields
+                if not (blk.get(fk) and str(blk.get(fk)).strip())
+            ]
+            if missing:
+                e_ids = self.spots(*missing)
+                if e_ids:
+                    au_empty.append([who_label, e_ids])
         n_au = len(au_rows)
         au_cls = " has-au has-au2" if n_au >= 2 else (" has-au" if n_au == 1 else "")
 
@@ -726,7 +744,7 @@ class PackBuilder:
         if key.isdigit():
             id_obj["href"] = "../weapons/index.html?w=%s" % key
 
-        return {
+        res: dict[str, Any] = {
             "kind": "r-weapon",
             "key": key,
             "cls": "rec r-weapon" + au_cls,
@@ -737,6 +755,9 @@ class PackBuilder:
             "slots": slots,
             "au": au_rows,
         }
+        if au_empty:
+            res["au_e"] = au_empty
+        return res
 
     def compile_plain(
         self,

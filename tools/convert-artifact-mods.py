@@ -349,9 +349,8 @@ def render(page, digest="", dex=None, origins=None):
             '<header class="art-head">',
             s["icon"],
             s["emblems"][0],
-            "<h2%s%s>%s%s</h2>"
+            "<h2%s>%s%s</h2>"
             % (
-                bmark(s["at"]),
                 ' data-chip="药剂师背包"' if s["name"] == "杀手公爵药剂师背包" else "",
                 s["name"],
                 " <small>%s</small>" % s["paren"] if s["paren"] else "",
@@ -400,7 +399,7 @@ def render(page, digest="", dex=None, origins=None):
                 o += [
                     '<article class="mod" data-tier="%d">' % mod["tier"],
                     mod["icon"],
-                    "<h4%s>%s</h4>" % (bmark(mod["at"]), mod["name"]),
+                    "<h4>%s</h4>" % mod["name"],
                     '<div class="mod-desc"%s>' % where,
                 ]
                 for _, _, p in mod["desc"]:

@@ -613,12 +613,34 @@ def render_table(
                     % (i - 1),
                 )
             )
-    o = ['<table class="gen"%s>' % attr, "<thead>", "<tr%s>" % bmark(base)]
+    locked_cols: set[str] = set()
+    if groups:
+        locked_cols.update(colkey(c) for c in head)
+    if scales:
+        locked_cols.update(colkey(c) for c in scales)
+    if marks:
+        locked_cols.add(colkey(head[0]))
+        locked_cols.update(colkey(c) for c, _ in marks)
+    if curves:
+        locked_cols.add(colkey(head[0]))
+        locked_cols.update(colkey(c) for c in curves)
+    if rota or cycle:
+        locked_cols.update(colkey(c) for c in head)
+    if ctx is not None and ctx.slug == "dps-ranking":
+        locked_cols.update({"职业", "类别", "可续"})
+    is_palette = ctx is not None and ctx.slug == "palette"
+    if is_palette:
+        locked_cols.update(colkey(c) for c in head)
+    lock_attr = ' data-se-lock="1"' if is_palette else ""
+
+    o = ['<table class="gen"%s>' % attr, "<thead>", "<tr%s%s>" % (bmark(base), lock_attr)]
     o += [
         wrap(
             "th",
             broke(c),
-            ' scope="col"' + (' data-g="%s"' % groups[colkey(c)] if groups else ""),
+            ' scope="col"'
+            + (' data-g="%s"' % groups[colkey(c)] if groups else "")
+            + (' data-se-lock="1"' if colkey(c) in locked_cols else ""),
             ctx=ctx,
         )
         for c in head
@@ -649,13 +671,14 @@ def render_table(
             o += [
                 "</tbody>",
                 "<tbody>",
-                '<tr class="lane"%s>%s</tr>'
+                '<tr class="lane"%s%s>%s</tr>'
                 % (
-                    mark,
+                    bmark(at),
+                    lock_attr,
                     wrap(
                         "th",
                         broke(cells),
-                        ' colspan="%d" scope="colgroup"' % len(head),
+                        ' colspan="%d" scope="colgroup"%s' % (len(head), lock_attr),
                         ctx=ctx,
                     ),
                 ),
@@ -667,7 +690,7 @@ def render_table(
         stamp = []
         if n:
             band ^= 1
-            attrs = ' scope="row"' + (' rowspan="%d"' % n if n > 1 else "")
+            attrs = ' scope="row"' + (' rowspan="%d"' % n if n > 1 else "") + lock_attr
             row.append(wrap("th", broke(cells[0]), attrs, ctx=ctx))
             stamp = row_keys.get(at) or []
         for ci, c in enumerate(cells[1:], start=1):
@@ -675,15 +698,16 @@ def render_table(
                 tier = tier_of(c, tiers[ci])
                 if tier is None:
                     die("「色阶：」指的列里有非数值格：%r" % c[:40])
-                text = grouped(int(c)) if "." not in c else c
-                row.append('<td data-tier="%d">%s</td>' % (tier, text))
+                c_clean = c.replace(",", "")
+                text = grouped(int(c_clean)) if "." not in c_clean else c
+                row.append('<td data-tier="%d"%s>%s</td>' % (tier, lock_attr, text))
                 continue
             spot = (row_spots.get(at) or [None] * len(cells))[ci]
             row.append(
                 wrap(
                     "td",
                     broke(c),
-                    origins.attr(spot) if spot and origins else "",
+                    (origins.attr(spot) if spot and origins else "") + lock_attr,
                     ctx=ctx,
                 )
             )
@@ -696,7 +720,8 @@ def render_table(
         if dex is not None and ctx is not None and n:
             index_row(dex, row[0], stamp, indexed, lane, ctx, row_perks.get(at))
         o.append(
-            "<tr%s%s>%s</tr>" % (mark, ' data-band="%d"' % band if banded else "", body)
+            "<tr%s%s%s>%s</tr>"
+            % (mark, ' data-band="%d"' % band if banded else "", lock_attr, body)
         )
     o += ["</tbody>", "</table>"]
     return o
@@ -1353,7 +1378,15 @@ def render(
             chip_attr = " data-chip-skip"
         elif sec_title in CHIP_SHORT.get(ctx.slug, {}):
             chip_attr = ' data-chip="%s"' % escape(CHIP_SHORT[ctx.slug][sec_title], quote=True)
-        o.append('<h2 class="sect-label"%s%s>%s%s</h2>' % (bmark(at), chip_attr, head_html, chip))
+        head_locked = (
+            bool(brk and IMG.sub("", head.strip()).strip() == brk)
+            or ctx.slug == "armor-rng"
+            or (ctx.slug == "changelog" and bool(re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}", sec_title)))
+            or (ctx.slug == "palette" and sec_title in ("渲染色", "语义", "页面专属"))
+            or (ctx.slug == "rotation" and (rota is not None or bool(CYCLE_LINE.search(chunk))))
+        )
+        lock_h2 = ' data-se-lock="1"' if head_locked else ""
+        o.append('<h2 class="sect-label"%s%s%s>%s%s</h2>' % (bmark(at), chip_attr, lock_h2, head_html, chip))
         if si == 1 and flag_of(md, "推算器"):
             o.append('<div class="armor-calc" data-armor-calc></div>')
         ctx.section = ("sec-%d" % si, sec_title)
@@ -1719,6 +1752,8 @@ def compile_recpack_page(
             "b": at,
             "t": label_packed,
         }
+        if brk and IMG.sub("", head.strip()).strip() == brk:
+            sec_obj["lock"] = 1
         if chip:
             sec_obj["chip"] = chip
         if ctx.slug.startswith(("legendary-", "shopping-")) and sec_title in SKIP_CHIP_TITLES:
