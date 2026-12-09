@@ -343,8 +343,68 @@
     })
   }
 
+  function decodeGzText (buf) {
+    var head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength))
+    if (head.length < 2 || head[0] !== 0x1f || head[1] !== 0x8b) {
+      return Promise.resolve(new TextDecoder().decode(buf))
+    }
+    if (typeof DecompressionStream !== 'function') {
+      return Promise.reject(new Error('浏览器不支持 DecompressionStream'))
+    }
+    return new Response(
+      new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))
+    ).text()
+  }
+
+  function loadGzJson (url, ver) {
+    if (typeof window !== 'undefined' && window.starsideBoot) {
+      if (typeof window.starsideBoot.load === 'function') {
+        return window.starsideBoot.load(url, ver || '')
+      }
+      if (typeof window.starsideBoot.loadGz === 'function') {
+        var u = ver && String(url).indexOf('?') < 0 ? url + '?v=' + encodeURIComponent(String(ver)) : url
+        return window.starsideBoot.loadGz(u)
+      }
+    }
+    if (typeof fetch !== 'function') {
+      return Promise.reject(new Error('fetch unavailable'))
+    }
+    var req = ver && String(url).indexOf('?') < 0 ? url + '?v=' + encodeURIComponent(String(ver)) : url
+    return fetch(req).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status)
+      return r.arrayBuffer()
+    }).then(decodeGzText).then(function (txt) {
+      return JSON.parse(txt)
+    })
+  }
+
+  var termsPromise = null
+  function wantTerms (here) {
+    if (typeof window !== 'undefined' && window.starsideTerms && Array.isArray(window.starsideTerms.terms)) {
+      return Promise.resolve(window.starsideTerms)
+    }
+    if (!termsPromise) {
+      var url = (here || '') + 'admin/terms.json.gz'
+      var ver = (typeof window !== 'undefined' && window.starsideTermsVer) || ''
+      termsPromise = loadGzJson(url, ver).then(function (res) {
+        var data = (res && res.data && typeof res.data === 'object') ? res.data : res
+        if (!data || !Array.isArray(data.terms)) {
+          termsPromise = null
+          throw new Error('词表格式错误')
+        }
+        if (typeof window !== 'undefined') window.starsideTerms = data
+        return data
+      }, function (err) {
+        termsPromise = null
+        throw err
+      })
+    }
+    return termsPromise
+  }
+
   var api = { API: API, AUTH: AUTH, tok: tok, MSG: MSG, say: say, authDenied: authDenied,
               tokenExpired: tokenExpired, auth: auth, refresh: refresh, call: call,
+              loadGzJson: loadGzJson, wantTerms: wantTerms,
               lint: lint, slotOf: slotOf, formSrc: formSrc, readForm: readForm,
               mountForm: mountForm }
   if (typeof module !== 'undefined' && module.exports) module.exports = api

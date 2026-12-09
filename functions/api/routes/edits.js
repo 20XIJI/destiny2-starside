@@ -16,7 +16,6 @@ const NEW_LEAF_ANY = [
 const NEW_LEAF_SET = /^i18n\/zh-CN\/(来源|赛季|更新|类型)$/
 const PROSE_REC = /\/(realgame_details(#\d+)?|效果|说明)$/
 const OP_SET = new Set(['replace', 'insert_after', 'delete', 'reorder'])
-const TABLE_RULE = /^\|[-:| ]*-[-:| ]*\|$/
 const KEY_ROW_RE = /^(?:(?:perk|trait|stat|set):)?\d+(?: (?:(?:perk|trait|stat|set):)?\d+)* {2}\S/
 const NEW_WEAPON_ROW_RE = /^\d+ {2}\S+/
 const CARD_LINE_RE = /^卡片：[\w-]+(?:、[\w-]+)*$/
@@ -27,35 +26,10 @@ function isNewLeaf(rec, path) {
   return SET_REC_ID.test(String(rec || '')) && NEW_LEAF_SET.test(path)
 }
 
-function isTableRule(line) {
-  return TABLE_RULE.test(String(line || '').trim())
-}
-
-function firstCellEmpty(ctx, line) {
-  const s = String(line || '')
-  const sp = ctx.cellSpans(s)
-  return Boolean(sp && sp.length && s.slice(sp[0][0], sp[0][1]).trim() === '')
-}
-
 function isGroupFirstRow(ctx, lines, idx) {
   const line = lines[idx] || ''
-  if (!line.startsWith('|') || isTableRule(line)) return false
-  if (firstCellEmpty(ctx, line)) return false
-  const prev = lines[idx - 1] || ''
-  const next = lines[idx + 1] || ''
-  return isTableRule(prev) || (next.startsWith('|') && !isTableRule(next) && firstCellEmpty(ctx, next))
-}
-
-function sectionNamesAt(lines, idx) {
-  let nearest = ''
-  let h2 = ''
-  for (let i = idx - 1; i >= 0; i--) {
-    const m = /^(#{2,6})\s+(.+?)\s*$/.exec(lines[i])
-    if (!m) continue
-    if (!nearest) nearest = m[2]
-    if (m[1] === '##') { h2 = m[2]; break }
-  }
-  return [nearest, h2]
+  if (!line.startsWith('|') || ctx.isTableRule(line) || ctx.firstCellEmpty(line)) return false
+  return ctx.isTableRule(lines[idx - 1] || '') || ctx.isGroupHeaderRow(line, lines[idx + 1] || '')
 }
 
 function sanitizeAnchor(raw) {
@@ -69,122 +43,15 @@ function sanitizeAnchor(raw) {
   return (out.sect || out.rowId) ? out : null
 }
 
-function isNumericCell(val) {
-  const plain = String(val || '').replace(/\{[\w-]+\|([^}]*)\}/g, '$1').replace(/,/g, '').trim()
-  if (!plain) return false
-  return /^[-+]?\d+(?:\.\d+)?(?:[%×xX秒s]|[~–—-][-+]?\d+(?:\.\d+)?%?)?$/.test(plain)
-    || /^[—–-]+$/.test(plain)
-}
-
-function anchorRowMatches(ctx, curLine, origLine, anchor) {
-  const cur = String(curLine || '')
-  const orig = String(origLine || '')
-  if (cur === orig) return true
-  if (!cur.startsWith('|') || !orig.startsWith('|')) return false
-  if (isTableRule(cur) || isTableRule(orig)) return false
-  const curSpans = ctx.cellSpans(cur)
-  const origSpans = ctx.cellSpans(orig)
-  if (!curSpans || !origSpans || curSpans.length !== origSpans.length || curSpans.length < 2) {
-    return false
-  }
-  const curCells = curSpans.map(([a, b]) => cur.slice(a, b).trim())
-  const origCells = origSpans.map(([a, b]) => orig.slice(a, b).trim())
-  const id = anchor && Array.isArray(anchor.rowId)
-    ? anchor.rowId.map((x) => String(x || '').trim())
-    : null
-
-  if (origCells[0] === '') {
-    if (curCells[0] !== '') return false
-    const want1 = id && id.length > 1 ? id[1] : origCells[1]
-    return Boolean(want1 && !isNumericCell(want1) && curCells[1] === want1)
-  }
-
-  const want0 = id && id[0] ? id[0] : origCells[0]
-  if (!want0 || isNumericCell(want0) || curCells[0] !== want0) return false
-  if (id) {
-    if (id.length > 1 && id[1] && !isNumericCell(id[1])) {
-      return curCells[1] === id[1]
-    }
-    return true
-  }
-  if (origCells[1] && !isNumericCell(origCells[1])) {
-    return curCells[1] === origCells[1]
-  }
-  return true
-}
-
 function tableRowCtx(ctx, lines, idx) {
   const line = lines[idx] || ''
   if (!line.startsWith('|')) return null
-  if (!isTableRule(line)) return ctx.rowOf(lines, idx)
+  if (!ctx.isTableRule(line)) return ctx.rowOf(lines, idx)
   if (idx < 1) return null
   const headLine = lines[idx - 1] || ''
   const sp = ctx.cellSpans(headLine)
   if (!sp || !sp.length) return null
   return { head: sp.map(([a, b]) => headLine.slice(a, b)), cells: [], id: [] }
-}
-
-function pickHit(ctx, lines, hits, anchor, blk) {
-  if (!hits.length) return null
-  if (anchor) {
-    let cand = hits
-    if (anchor.rowId) {
-      cand = cand.filter((h) => {
-        const row = ctx.rowOf(lines, h.line)
-        return Boolean(row && row.id.length === anchor.rowId.length
-          && row.id.every((v, idx) => v === anchor.rowId[idx]))
-      })
-    }
-    if (anchor.sect) {
-      cand = cand.filter((h) => {
-        const [nearest, h2] = sectionNamesAt(lines, h.line)
-        return nearest === anchor.sect || h2 === anchor.sect
-      })
-    }
-    if (cand.length === 1) return cand[0]
-    return cand.find((h) => h.line === Number(blk)) || null
-  }
-  if (hits.length === 1) return hits[0]
-  return hits.find((h) => h.line === Number(blk)) || null
-}
-
-function locate(ctx, md, e) {
-  const lines = md.split('\n')
-  const cell = Number(e.cell)
-  const op = e.op == null ? 'replace' : String(e.op)
-  const hits = []
-  const want = cell < 0 ? String(e.before).split('\n') : null
-  for (let i = 0; i < lines.length; i++) {
-    if (cell < 0) {
-      if (i + want.length <= lines.length
-          && lines.slice(i, i + want.length).join('\n') === e.before) {
-        hits.push({ line: i, span: null, len: want.length })
-      }
-      continue
-    }
-    const spans = ctx.cellSpans(lines[i])
-    if (!spans || !spans[cell]) continue
-    if (lines[i].slice(spans[cell][0], spans[cell][1]) === e.before) {
-      hits.push({ line: i, span: spans[cell] })
-    }
-  }
-  const anchor = sanitizeAnchor(e.anchor)
-  const exact = pickHit(ctx, lines, hits, anchor, e.blk)
-  if (exact) return exact
-  if (op === 'insert_after' && cell < 0 && want.length === 1) {
-    const origLine = want[0]
-    if (origLine.startsWith('|') && !isTableRule(origLine)) {
-      const fuzzy = []
-      for (let i = 0; i < lines.length; i++) {
-        if (isTableRule(lines[i + 1] || '')) continue
-        if (anchorRowMatches(ctx, lines[i], origLine, anchor)) {
-          fuzzy.push({ line: i, span: null, len: 1 })
-        }
-      }
-      return pickHit(ctx, lines, fuzzy, anchor, e.blk)
-    }
-  }
-  return null
 }
 
 function patch(md, at, after, op = 'replace') {
@@ -236,7 +103,7 @@ function validateDocOp(ctx, doc, lines, op, at, cell, before, rawAfter, checkNoo
   if (op === 'insert_after') {
     if (!/^docs\/[\w-]+$/.test(doc) || cell !== -1) throw new Error('bad op')
     if (line0.startsWith('|')) {
-      if (isTableRule(lines[at.line + 1] || '')) throw new Error('bad op')
+      if (ctx.isTableRule(lines[at.line + 1] || '')) throw new Error('bad op')
       const text = String(rawAfter ?? '').replace(/\r\n/g, '\n')
       if (!text.trim()) throw new Error('empty forbidden')
       if (text.includes('\n') || !text.startsWith('|')) throw new Error('bad cols')
@@ -245,7 +112,7 @@ function validateDocOp(ctx, doc, lines, op, at, cell, before, rawAfter, checkNoo
       if (!wantCols || gotCols !== wantCols) throw new Error('bad cols')
       const spans = ctx.cellSpans(text)
       if (!spans || spans.length !== wantCols) throw new Error('bad cols')
-      if (isTableRule(line0) && firstCellEmpty(ctx, text)) throw new Error('empty forbidden')
+      if (ctx.isTableRule(line0) && ctx.firstCellEmpty(text)) throw new Error('empty forbidden')
       for (const [a, b] of spans) {
         const unsafe = ctx.cellSafe(text.slice(a, b), true)
         if (unsafe) throw new Error(unsafe)
@@ -262,9 +129,8 @@ function validateDocOp(ctx, doc, lines, op, at, cell, before, rawAfter, checkNoo
     if (!/^docs\/[\w-]+$/.test(doc) || cell !== -1) throw new Error('bad op')
     if (String(rawAfter ?? '') !== '') throw new Error('bad op')
     const nextLine = lines[at.line + (at.len || 1)] || ''
-    if (isTableRule(line0) || (line0.startsWith('|') && isTableRule(nextLine))) throw new Error('bad op')
-    if (line0.startsWith('|') && !firstCellEmpty(ctx, line0)
-        && nextLine.startsWith('|') && !isTableRule(nextLine) && firstCellEmpty(ctx, nextLine)) {
+    if (ctx.isTableRule(line0) || (line0.startsWith('|') && ctx.isTableRule(nextLine))) throw new Error('bad op')
+    if (ctx.isGroupHeaderRow(line0, nextLine)) {
       throw new Error('empty forbidden')
     }
     return ''
@@ -330,37 +196,18 @@ async function hist(ctx, body) {
   return { diff: d.diff || '' }
 }
 
-function cmpDesc(a, b) {
-  const xa = String(a.at || '')
-  const xb = String(b.at || '')
-  if (xa !== xb) return xa < xb ? 1 : -1
-  const ia = String(a._id || '')
-  const ib = String(b._id || '')
-  return ia === ib ? 0 : ia < ib ? 1 : -1
-}
-
 async function edits(ctx, body = {}) {
-  const rawCursor = body && body.cursor ? String(body.cursor) : ''
-  const sep = rawCursor.indexOf('|')
-  const cursorAt = sep >= 0 ? rawCursor.slice(0, sep) : rawCursor
-  const cursorId = sep >= 0 ? rawCursor.slice(sep + 1) : ''
-  const afterCursor = (row) => {
-    if (!rawCursor) return true
-    const rowAt = String(row.at || '')
-    if (rowAt < cursorAt) return true
-    if (rowAt > cursorAt) return false
-    return cursorId ? String(row._id || '') < cursorId : false
-  }
+  const cur = ctx.parseCursor(body && body.cursor)
   let rows
   if (typeof ctx._.lte === 'function') {
     rows = []
-    const filter = rawCursor ? { ok: ctx._.neq(0), at: ctx._.lte(cursorAt) } : { ok: ctx._.neq(0) }
+    const filter = cur.raw ? { ok: ctx._.neq(0), at: ctx._.lte(cur.at) } : { ok: ctx._.neq(0) }
     const baseQ = ctx.edits.where(filter).orderBy('at', 'desc').orderBy('_id', 'desc')
     let skip = 0
     while (rows.length <= EDITS_PAGE) {
       const r = await baseQ.skip(skip).limit(EDITS_PAGE + 1).get()
       for (const row of r.data) {
-        if (afterCursor(row)) {
+        if (ctx.afterCursor(row, cur)) {
           rows.push(row)
           if (rows.length > EDITS_PAGE) break
         }
@@ -370,12 +217,11 @@ async function edits(ctx, body = {}) {
     }
   } else {
     const r = await ctx.allDocs(ctx.edits.where({ ok: ctx._.neq(0) }), EDITS_PAGE)
-    rows = r.data.sort(cmpDesc).filter(afterCursor).slice(0, EDITS_PAGE + 1)
+    rows = r.data.sort(ctx.cmpDesc).filter((row) => ctx.afterCursor(row, cur)).slice(0, EDITS_PAGE + 1)
   }
   const more = rows.length > EDITS_PAGE ? 1 : 0
   const page = more ? rows.slice(0, EDITS_PAGE) : rows
-  const last = page[page.length - 1]
-  const nextCursor = more && last ? `${String(last.at || '')}|${String(last._id || '')}` : null
+  const nextCursor = more ? ctx.makeCursor(page[page.length - 1]) : null
   return { edits: page, more, nextCursor }
 }
 
@@ -431,10 +277,10 @@ async function chg(ctx, body, me) {
   if (!Number.isInteger(blk) || blk < 0) throw new Error('bad blk')
   if (!Number.isInteger(cell) || cell < -1) throw new Error('bad cell')
   const anchor = sanitizeAnchor(body.anchor)
-  const at0 = locate(ctx, cur.md, { blk, cell, op, before, anchor })
+  const lines = cur.md.split('\n')
+  const at0 = ctx.locateDocEdit(lines, { blk, cell, op, before, anchor })
   if (!at0) throw new Error('stale')
   const at = new Date().toISOString()
-  const lines = cur.md.split('\n')
   const text = validateDocOp(ctx, doc, lines, op, at0, cell, before, after, true)
   const set = {
     doc, blk, cell, before, after: text, ok: 0, at, by: me.name, uid: me.uid,
@@ -521,13 +367,13 @@ async function pend(ctx, body) {
   if (body.judge) {
     const ids = [...new Set(pending.filter((e) => e.kind === 'rec').map((e) => e.rec))]
     const now = ids.length ? await recsOf(ctx, ids) : {}
-    const lines = md.split('\n')
+    const lines = md ? md.split('\n') : []
     pending = pending.map((e) => {
       if (e.kind === 'rec') {
         const curVal = now[e.rec] ? leaf(flatOf(now[e.rec]), e.path, e.rec) : (isNewLeaf(e.rec, e.path) ? '' : null)
         return { ...e, stale: curVal !== e.before }
       }
-      const at = locate(ctx, md, e)
+      const at = ctx.locateDocEdit(lines, e)
       const rowCtx = at
         ? (at.span ? ctx.rowOf(lines, at.line) : tableRowCtx(ctx, lines, at.line)) || e.ctx
         : e.ctx
@@ -611,7 +457,7 @@ async function emark(ctx, body, me) {
       const hits = proposals.map((e, seq) => {
         const op = e.op == null ? 'replace' : String(e.op)
         if (!OP_SET.has(op)) throw new Error('bad op')
-        const hit = locate(ctx, cur.md, e)
+        const hit = ctx.locateDocEdit(lines, e)
         if (!hit) throw new Error('conflict')
         const last = hit.line + (hit.len || 1) - 1
         const lineEnd = offsets[last] + lines[last].length
@@ -776,4 +622,4 @@ async function landed(ctx, body) {
   return { ok: 1 }
 }
 
-module.exports = { hist, edits, chg, chgBatch, edrop, pend, emark, pull, push, rpull, rpush, rdrop, rlanded, landed, isNewLeaf, anchorRowMatches, MAX_BATCH }
+module.exports = { hist, edits, chg, chgBatch, edrop, pend, emark, pull, push, rpull, rpush, rdrop, rlanded, landed, isNewLeaf, MAX_BATCH }

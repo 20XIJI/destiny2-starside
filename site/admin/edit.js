@@ -113,16 +113,11 @@
     if (window.starsideTerms) return Promise.resolve(window.starsideTerms)
     if (!termsAt) {
       const deps = []
-      if (!window.starsideBoot?.load) deps.push(script('assets/boot.js'))
+      if (!window.starsideBoot?.load) deps.push(script('assets/boot.js').catch(() => {}))
       if (!window.starsideTermsVer) deps.push(script('admin/pages.js').catch(() => {}))
       termsAt = (deps.length ? Promise.all(deps) : Promise.resolve())
-        .then(() => window.starsideBoot.load(HERE + 'admin/terms.json.gz', window.starsideTermsVer || ''))
-        .then(res => {
-          const data = (res?.data && typeof res.data === 'object') ? res.data : res
-          if (!Array.isArray(data?.terms)) throw new Error('词表格式错误')
-          window.starsideTerms = data
-          return data
-        }, err => { termsAt = null; throw err })
+        .then(() => window.starsideShared.wantTerms(HERE))
+        .catch(err => { termsAt = null; throw err })
     }
     return termsAt
   }
@@ -260,9 +255,12 @@
   }
 
   const PROSE_NON = /^(?:#{1,6}\s|\s*\||- |: )/
-  const RULE_RE = /^\|[-:| ]*-[-:| ]*\|$/
   const LANE_RE = /^\|\s*==\s*(.*?)\s*==\s*\|\s*$/
-  const shape = (node, at) => (at.cell >= 0 ? 'cell' : node.closest?.('tr.lane') ? 'lane' : (/^(H[1-6]|P|LI|DT|DD|A)$/.test(node.tagName) ? node.tagName : ''))
+  const shape = (node, at) => (
+    at.cell >= 0 ? 'cell'
+      : node.closest?.('tr.lane') ? 'lane'
+      : (/^(H[1-6]|P|LI|DT|DD|A)$/.test(node.tagName) ? node.tagName : '')
+  )
 
   function content (kind, text) {
     const rows = text.split('\n')
@@ -296,21 +294,9 @@
     return !prose(prev) && !prose(next) && !next.startsWith(': ')
   }
 
-  function sectionNamesAt (lines, idx) {
-    let nearest = ''
-    let h2 = ''
-    for (let i = idx - 1; i >= 0; i--) {
-      const m = /^(#{2,6})\s+(.+?)\s*$/.exec(lines[i] || '')
-      if (!m) continue
-      if (!nearest) nearest = m[2]
-      if (m[1] === '##') { h2 = m[2]; break }
-    }
-    return [nearest, h2]
-  }
-
   function anchorFromLines (blk, cell) {
     const out = {}
-    const sects = sectionNamesAt(S.lines, blk)
+    const sects = window.starsideDialect.sectionNamesAt(S.lines, blk)
     if (sects[0]) out.sect = sects[0]
     if (cell >= 0 && window.starsideDialect?.rowOf) {
       const row = window.starsideDialect.rowOf(S.lines, blk)
@@ -375,14 +361,14 @@
     TABLE_INDEX = []
     for (let i = 0; i < S.lines.length; i++) {
       const ln = S.lines[i] || ''
-      if (ln.charAt(0) !== '|' || RULE_RE.test(ln.trim()) || LANE_RE.test(ln.trim())) continue
+      if (ln.charAt(0) !== '|' || window.starsideDialect.isTableRule(ln) || LANE_RE.test(ln.trim())) continue
       const spans = cellSpans(ln)
       if (!spans?.length) continue
-      const isHead = RULE_RE.test((S.lines[i + 1] || '').trim())
+      const isHead = window.starsideDialect.isTableRule(S.lines[i + 1] || '')
       const row = !isHead ? window.starsideDialect?.rowOf?.(S.lines, i) : null
       const cells = spans.map(sp => ln.slice(sp[0], sp[1]))
       const rawId = row?.id || [cells[0] || '']
-      const sects = sectionNamesAt(S.lines, i)
+      const sects = window.starsideDialect.sectionNamesAt(S.lines, i)
       TABLE_INDEX.push({
         line: i, spans, cells, bareCells: cells.map(bare), isHead,
         rawId, bareId: rawId.map(bare), sects, bareSects: sects.map(bare)
@@ -630,18 +616,12 @@
   }
 
   function safeUrl (raw) {
-    const u = unesc(raw).trim()
-    if (!u || /["'<>\\]/.test(u) || u.startsWith('//')) return ''
-    for (let i = 0; i < u.length; i++) {
-      const code = u.charCodeAt(i)
-      if (code <= 0x20 || code === 0x7f) return ''
-    }
-    const head = u.replace(/&[#a-z0-9]+;?/gi, '').split(/[/?#]/, 1)[0]
-    if (head.indexOf(':') !== -1 && !/^https?:$/i.test(head)) return ''
-    return u.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    const u = window.starsideDialect.safeUrl(unesc(raw))
+    return u ? window.starsideDialect.esc(u) : ''
   }
 
   function show (t) {
+    if (t == null || t === '') return ''
     const base = typeof HERE === 'string' ? HERE : ''
     return window.starsideDialect.paint(String(t))
       .replace(/\\\\|\r?\n/g, '<br>')
@@ -830,7 +810,7 @@
       DOC, PAGE_HASH, KEYS, HERE, S, ORIG, ORIGIN, PROSE_REC,
       titleOf, call, terms, cellSpans, where, resolve, proposals, anchorFromLines,
       domSectOf, domRowMeta, targets, editable, recNow, recNowByKey, bare, original,
-      toEdit, fromEdit, isLocked, decode, shade, unshade, reload,
+      show, toEdit, fromEdit, isLocked, decode, shade, unshade, reload,
       inTableOf: at => !!(at && at.cell >= 0)
     }
   }

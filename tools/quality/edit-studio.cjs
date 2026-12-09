@@ -9,7 +9,26 @@ const runTest = process.execArgv.includes('--test')
   : harnessTest
 
 const dialect = require(path.join(site, 'admin/dialect.js'))
-const studio = require(path.join(site, 'admin/edit-studio.js'))
+const dialectSrc = fs.readFileSync(path.join(site, 'admin/dialect.js'), 'utf8')
+const sharedSrc = fs.readFileSync(path.join(site, 'admin/shared.js'), 'utf8')
+const studioSrc = fs.readFileSync(path.join(site, 'admin/edit-studio.js'), 'utf8')
+
+function loadStudio(sandbox) {
+  vm.createContext(sandbox)
+  if (!sandbox.window.starsideDialect) {
+    vm.runInContext(dialectSrc, sandbox, { filename: 'site/admin/dialect.js' })
+  }
+  if (!sandbox.window.starsideShared) {
+    vm.runInContext(sharedSrc, sandbox, { filename: 'site/admin/shared.js' })
+  }
+  vm.runInContext(studioSrc, sandbox, { filename: 'site/admin/edit-studio.js' })
+  return sandbox.window.starsideEditStudio
+}
+
+const studio = loadStudio({
+  window: { starsideDialect: dialect },
+  console, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error, JSON,
+})
 const E = studio.engine
 
 function unescHtml(s) {
@@ -125,17 +144,23 @@ runTest('I8: WYSIWYG DOM <-> Starside Dialect lossless round-trip across 4 real 
   const perkSample = '{perk|医治}\\\\~~{perk|旧词条}~~\\\\{perk|燃烧野心}'
   assert.equal(E.serializePerkChips(E.parsePerkChips(perkSample), 'perk'), perkSample)
 
-  // Auto-fix G1 / G2 / G3 / bare pipe
+  // Auto-fix G1 / G2 / G3 / bare pipe (hits real window.starsideShared.lint)
   const T = readGz('admin/terms.json.gz').data
   const g1Sample = T.terms.find((row) => Array.isArray(row[2]) && row[2].length && row[1])
   assert.ok(g1Sample, 'terms.json.gz 应包含带禁用词与着色的词条')
-  const dirty = `使用 ${g1Sample[2][0]} | 测试 {el-void|${g1Sample[0]}}`
+  const wrongTok = g1Sample[1] === 'el-void' ? 'el-arc' : 'el-void'
+  const dirty = `使用 ${g1Sample[2][0]} | 测试 {${wrongTok}|${g1Sample[0]}}`
   const issues = E.lintDialect(dirty, { inCell: true, okClasses: T.classes }, T)
   assert.ok(issues.some((x) => x.msg.includes('半角竖线')))
   assert.ok(issues.some((x) => x.msg.includes(g1Sample[2][0])))
+  assert.ok(issues.some((x) => x.msg.includes(g1Sample[0]) && x.msg.includes(wrongTok)))
   const fixed = E.autoFixAll(dirty, { inCell: true, okClasses: T.classes }, T)
   assert.ok(!fixed.includes(' | '), '半角竖线应转为全角｜')
   assert.ok(fixed.includes(`{${g1Sample[1]}|${g1Sample[0]}}`), '禁用词应纠正并修正为正确着色')
+  const nestedIssues = E.lintDialect('前缀 {el-arc|外层{el-solar|内层}}', { okClasses: T.classes }, T)
+  assert.ok(nestedIssues.some((x) => x.msg.includes('嵌套')), 'shared.lint 应拦下非法嵌套着色')
+  const unclosedIssues = E.lintDialect('缺少右括号 {el-arc|电弧', { okClasses: T.classes }, T)
+  assert.ok(unclosedIssues.some((x) => x.msg.includes('闭合')), 'shared.lint 应拦下未闭合花括号')
 
   // Reorder block detection on keys/legendary-primary, docs/pve-farming, and exclusion of artifact-mods/armor-sets
   const legLines = fs.readFileSync(path.join(root, 'references/keys/legendary-primary.md'), 'utf8').split('\n')
@@ -144,8 +169,8 @@ runTest('I8: WYSIWYG DOM <-> Starside Dialect lossless round-trip across 4 real 
   const pveLines = fs.readFileSync(path.join(root, 'references/docs/pve-farming.md'), 'utf8').split('\n')
   const pveBlocks = E.findReorderBlocks(pveLines, 'docs/pve-farming')
   assert.ok(pveBlocks.length >= 2 && pveBlocks.every((b) => b.kind === 'cards'))
-  assert.deepEqual(E.findReorderBlocks(legLines, 'keys/artifact-mods'), [])
-  assert.deepEqual(E.findReorderBlocks(legLines, 'keys/armor-sets'), [])
+  assert.deepEqual(Array.from(E.findReorderBlocks(legLines, 'keys/artifact-mods')), [])
+  assert.deepEqual(Array.from(E.findReorderBlocks(legLines, 'keys/armor-sets')), [])
 })
 
 // Minimal DOM tree builder for real HTML pages (boss-hp, raid-guides, etc.)
@@ -843,7 +868,6 @@ function createRichDomEnv() {
     starsideDialect: dialect,
     getSelection: () => sel,
   }
-  const studioSrc = fs.readFileSync(path.join(site, 'admin/edit-studio.js'), 'utf8')
   const sandbox = {
     window: win,
     document,
@@ -864,8 +888,7 @@ function createRichDomEnv() {
     Date,
     Error,
   }
-  vm.createContext(sandbox)
-  vm.runInContext(studioSrc, sandbox, { filename: 'site/admin/edit-studio.js' })
+  loadStudio(sandbox)
   return {
     engine: win.starsideEditStudio.engine,
     makeRich(md) {
@@ -1005,7 +1028,6 @@ runTest('paintDrafts revert restores original DOM without .se-hit, and edit.js r
     documentElement: { style: { setProperty() {} } },
   }
   const win2 = { starsideDialect: dialect }
-  const studioSrc = fs.readFileSync(path.join(site, 'admin/edit-studio.js'), 'utf8')
   const sb = {
     window: win2,
     document: docObj,
@@ -1016,9 +1038,7 @@ runTest('paintDrafts revert restores original DOM without .se-hit, and edit.js r
     },
     console, setTimeout, clearTimeout, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error,
   }
-  vm.createContext(sb)
-  vm.runInContext(studioSrc, sb, { filename: 'site/admin/edit-studio.js' })
-  const stApi = win2.starsideEditStudio
+  const stApi = loadStudio(sb)
   const pNode = d2.querySelector('main p')
   const pRes = b2.resolve(pNode)
   store.sa_studio_drafts_v1 = JSON.stringify({
@@ -1089,7 +1109,7 @@ runTest('Studio P1 fixes: merged-group middle row delete, inline icon class, pal
     'el-solar', 'deb-solar', 'el-arc', 'deb-arc', 'el-void', 'deb-void',
     'el-stasis', 'deb-stasis', 'el-strand', 'deb-strand', 'el-kinetic', 'el-prismatic',
   ]
-  const filteredOrder = elOrder.filter((k) => expectedPairs.includes(k))
+  const filteredOrder = Array.from(elOrder.filter((k) => expectedPairs.includes(k)))
   assert.deepEqual(filteredOrder, expectedPairs, '元素色板应按烈日/灼烧、电弧/震颤、虚空/虚弱、冰影/冻结、缚丝/割裂、动能、棱镜成对排序')
 
   // 4. Add-weapon explain path, rarity filter, and perk normalization (no silent overwrite)
@@ -1121,7 +1141,7 @@ runTest('Studio P1 fixes: merged-group middle row delete, inline icon class, pal
   assert.equal(cardMap.crafting, '锻造武器来源')
 
   const cands = E.cardCandidates(['exotic-weapons', 'legendary-primary'], ['exotic-weapons'], pagesWin.starsidePages, cardMap)
-  assert.deepEqual(cands.removed, [{ slug: 'legendary-primary', title: '刷取清单 · 白弹紫枪' }])
+  assert.deepEqual(Array.from(cands.removed, (r) => ({ ...r })), [{ slug: 'legendary-primary', title: '刷取清单 · 白弹紫枪' }])
   assert.ok(cands.available.some((c) => c.slug === 'crafting' && c.title === '锻造武器来源'))
   assert.ok(!cands.available.some((c) => c.slug === 'pve-farming' || c.slug === 'exotic-weapons'))
 
@@ -1194,8 +1214,7 @@ runTest('Studio P1 fixes: merged-group middle row delete, inline icon class, pal
     },
     console, setTimeout, clearTimeout, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error,
   }
-  vm.createContext(sb3)
-  vm.runInContext(fs.readFileSync(path.join(site, 'admin/edit-studio.js'), 'utf8'), sb3, { filename: 'site/admin/edit-studio.js' })
+  loadStudio(sb3)
   win3.starsideEditStudio.mount(b3)
 
   const waitPill = d3.querySelector('#se-pill-wait')
@@ -1263,8 +1282,7 @@ runTest('Studio P1 fixes: merged-group middle row delete, inline icon class, pal
     },
     console, setTimeout, clearTimeout, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error,
   }
-  vm.createContext(sb4)
-  vm.runInContext(fs.readFileSync(path.join(site, 'admin/edit-studio.js'), 'utf8'), sb4, { filename: 'site/admin/edit-studio.js' })
+  loadStudio(sb4)
   win4.starsideEditStudio.mount(b4)
 
   const roBadge = d4.querySelector('.se-sect-ctl .se-tag-wait.se-wait')
@@ -1349,8 +1367,7 @@ runTest('Add-weapon live backfill preserves untouched server values, writes lgpi
     },
     console, setTimeout, clearTimeout, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error,
   }
-  vm.createContext(sb)
-  vm.runInContext(fs.readFileSync(path.join(site, 'admin/edit-studio.js'), 'utf8'), sb, { filename: 'site/admin/edit-studio.js' })
+  loadStudio(sb)
   winObj.starsideEditStudio.mount(b)
 
   d.querySelector('.se-sect-btn').onclick({ stopPropagation() {} })
@@ -1486,8 +1503,7 @@ runTest('Stale-hash approved structural batch on real boss-hp.html: delete 守�
     },
     console, setTimeout, clearTimeout, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error,
   }
-  vm.createContext(sb)
-  vm.runInContext(fs.readFileSync(path.join(site, 'admin/edit-studio.js'), 'utf8'), sb, { filename: 'site/admin/edit-studio.js' })
+  loadStudio(sb)
 
   bridge.shade()
   winObj.starsideEditStudio.mount(bridge)
@@ -1526,12 +1542,12 @@ runTest('Plan B: icon classification, lossless round-trip, gear icon search (wea
 
   // 1. classifyImgSrc distinguishes gear (assets/icons/<32hex>.webp) vs locked (page-private icons/<10hex>.webp etc.)
   const sampleWHash = '52e8bb636771f4731da3f73f06fcad04'
-  assert.deepEqual(E.classifyImgSrc(`assets/icons/${sampleWHash}.webp`), { kind: 'gear', hash: sampleWHash })
-  assert.deepEqual(E.classifyImgSrc(`../assets/icons/${sampleWHash.toUpperCase()}.webp`), { kind: 'gear', hash: sampleWHash })
-  assert.deepEqual(E.classifyImgSrc(`../../assets/icons/${sampleWHash}.webp`), { kind: 'gear', hash: sampleWHash })
-  assert.deepEqual(E.classifyImgSrc('icons/1a2b3c4d5e.webp'), { kind: 'locked', hash: '' })
-  assert.deepEqual(E.classifyImgSrc('../icons/1a2b3c4d5e.webp'), { kind: 'locked', hash: '' })
-  assert.deepEqual(E.classifyImgSrc('assets/icons/short123.webp'), { kind: 'locked', hash: '' })
+  assert.deepEqual({ ...E.classifyImgSrc(`assets/icons/${sampleWHash}.webp`) }, { kind: 'gear', hash: sampleWHash })
+  assert.deepEqual({ ...E.classifyImgSrc(`../assets/icons/${sampleWHash.toUpperCase()}.webp`) }, { kind: 'gear', hash: sampleWHash })
+  assert.deepEqual({ ...E.classifyImgSrc(`../../assets/icons/${sampleWHash}.webp`) }, { kind: 'gear', hash: sampleWHash })
+  assert.deepEqual({ ...E.classifyImgSrc('icons/1a2b3c4d5e.webp') }, { kind: 'locked', hash: '' })
+  assert.deepEqual({ ...E.classifyImgSrc('../icons/1a2b3c4d5e.webp') }, { kind: 'locked', hash: '' })
+  assert.deepEqual({ ...E.classifyImgSrc('assets/icons/short123.webp') }, { kind: 'locked', hash: '' })
 
   // 2. dialectToRichHtml emits .se-img-gear vs .se-img-locked and round-trips 100% losslessly via richElToDialect
   const mixedMd = `![](../../assets/icons/${sampleWHash}.webp) {el-arc|电弧} · ![](icons/1a2b3c4d5e.webp) 首领技能`

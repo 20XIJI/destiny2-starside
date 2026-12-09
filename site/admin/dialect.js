@@ -69,16 +69,92 @@
   }
 
   var RULE = /^\|[-:| ]*-[-:| ]*\|$/
+  function isTableRule (line) {
+    return RULE.test(String(line == null ? '' : line).trim())
+  }
+
+  function firstCellEmpty (line) {
+    var s = String(line == null ? '' : line)
+    var sp = cellSpans(s)
+    return Boolean(sp && sp.length && s.slice(sp[0][0], sp[0][1]).trim() === '')
+  }
+
+  function isGroupHeaderRow (line0, nextLine) {
+    var a = String(line0 == null ? '' : line0)
+    var b = String(nextLine == null ? '' : nextLine)
+    return a.charAt(0) === '|' && !isTableRule(a) && !firstCellEmpty(a)
+      && b.charAt(0) === '|' && !isTableRule(b) && firstCellEmpty(b)
+  }
+
+  function isNumericCell (s) {
+    var plain = String(s == null ? '' : s).replace(/\{[\w-]+\|([^}]*)\}/g, '$1').replace(/,/g, '').trim()
+    if (!plain) return false
+    return /^[-+]?\d+(?:\.\d+)?(?:[%×xX秒s]|[~–—-][-+]?\d+(?:\.\d+)?%?)?$/.test(plain)
+      || /^[—–-]+$/.test(plain)
+  }
+
+  function sectionNamesAt (lines, idx) {
+    var nearest = ''
+    var h2 = ''
+    if (!Array.isArray(lines)) return [nearest, h2]
+    var start = Math.min(idx - 1, lines.length - 1)
+    for (var i = start; i >= 0; i--) {
+      var m = /^(#{2,6})\s+(.+?)\s*$/.exec(lines[i] || '')
+      if (!m) continue
+      if (!nearest) nearest = m[2]
+      if (m[1] === '##') { h2 = m[2]; break }
+    }
+    return [nearest, h2]
+  }
+
+  function anchorRowMatches (curLine, origLine, anchor) {
+    var cur = String(curLine == null ? '' : curLine)
+    var orig = String(origLine == null ? '' : origLine)
+    if (cur === orig) return true
+    if (cur.charAt(0) !== '|' || orig.charAt(0) !== '|') return false
+    if (cur.indexOf('\n') >= 0 || orig.indexOf('\n') >= 0) return false
+    if (isTableRule(cur) || isTableRule(orig)) return false
+    var curSpans = cellSpans(cur)
+    var origSpans = cellSpans(orig)
+    if (!curSpans || !origSpans || curSpans.length !== origSpans.length || curSpans.length < 2) {
+      return false
+    }
+    var curCells = curSpans.map(function (sp) { return cur.slice(sp[0], sp[1]).trim() })
+    var origCells = origSpans.map(function (sp) { return orig.slice(sp[0], sp[1]).trim() })
+    var id = anchor && Array.isArray(anchor.rowId) && anchor.rowId.length
+      ? anchor.rowId.map(function (x) { return String(x == null ? '' : x).trim() })
+      : null
+
+    if (origCells[0] === '') {
+      if (curCells[0] !== '') return false
+      var want1 = id && id.length > 1 ? id[1] : origCells[1]
+      return Boolean(want1 && !isNumericCell(want1) && curCells[1] === want1)
+    }
+
+    var want0 = id && id[0] ? id[0] : origCells[0]
+    if (!want0 || isNumericCell(want0) || curCells[0] !== want0) return false
+    if (id) {
+      if (id.length > 1 && id[1] && !isNumericCell(id[1])) {
+        return curCells[1] === id[1]
+      }
+      return true
+    }
+    if (origCells[1] && !isNumericCell(origCells[1])) {
+      return curCells[1] === origCells[1]
+    }
+    return true
+  }
+
   function rowOf (lines, i) {
     var own = cellSpans(lines[i] || '')
-    if (!own || RULE.test(lines[i].trim())) return null
+    if (!own || isTableRule(lines[i])) return null
     var first = function (k) {
       var sp = cellSpans(lines[k])
       return sp && sp.length ? lines[k].slice(sp[0][0], sp[0][1]) : ''
     }
     var h = i
-    while (h > 0 && lines[h].charAt(0) === '|' && !RULE.test(lines[h].trim())) h--
-    if (h < 1 || !RULE.test(lines[h].trim())) return null
+    while (h > 0 && lines[h].charAt(0) === '|' && !isTableRule(lines[h])) h--
+    if (h < 1 || !isTableRule(lines[h])) return null
     var head = cellSpans(lines[h - 1])
     if (!head) return null
     var end = h + 1
@@ -93,9 +169,102 @@
     return { head: head.map(text(lines[h - 1])), cells: own.map(text(lines[i])), id: id }
   }
 
+  function normalizeAnchor (raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+    var out = {}
+    if (typeof raw.sect === 'string' && raw.sect.trim()) out.sect = raw.sect.trim().slice(0, 200)
+    if (Array.isArray(raw.rowId)) {
+      var rowId = raw.rowId.slice(0, 4).map(function (x) {
+        return String(x == null ? '' : x).slice(0, 200)
+      })
+      if (rowId.length) out.rowId = rowId
+    }
+    return (out.sect || out.rowId) ? out : null
+  }
+
+  function pickDocHit (lines, hits, anchor, blk) {
+    if (!hits.length) return null
+    if (anchor) {
+      var cand = hits
+      if (anchor.rowId) {
+        cand = cand.filter(function (h) {
+          var row = rowOf(lines, h.line)
+          return Boolean(row && row.id.length === anchor.rowId.length
+            && row.id.every(function (v, idx) { return v === anchor.rowId[idx] }))
+        })
+      }
+      if (anchor.sect) {
+        cand = cand.filter(function (h) {
+          var sects = sectionNamesAt(lines, h.line)
+          return sects[0] === anchor.sect || sects[1] === anchor.sect
+        })
+      }
+      if (cand.length === 1) return cand[0]
+      return cand.find(function (h) { return h.line === Number(blk) }) || null
+    }
+    if (hits.length === 1) return hits[0]
+    return hits.find(function (h) { return h.line === Number(blk) }) || null
+  }
+
+  function locateDocEdit (linesOrMd, e) {
+    if (!e || e.kind === 'rec') return null
+    var lines = Array.isArray(linesOrMd)
+      ? linesOrMd
+      : (typeof linesOrMd === 'string' && linesOrMd ? linesOrMd.split('\n') : null)
+    if (!lines || !lines.length) return null
+    var cell = e.cell == null ? -1 : Number(e.cell)
+    var op = e.op == null ? 'replace' : String(e.op)
+    var hits = []
+    var want = cell < 0 ? String(e.before == null ? '' : e.before).split('\n') : null
+    for (var i = 0; i < lines.length; i++) {
+      if (cell < 0) {
+        if (i + want.length <= lines.length
+            && lines.slice(i, i + want.length).join('\n') === e.before) {
+          hits.push({ line: i, span: null, len: want.length, exact: true })
+        }
+        continue
+      }
+      var spans = cellSpans(lines[i])
+      if (!spans || !spans[cell]) continue
+      if (lines[i].slice(spans[cell][0], spans[cell][1]) === e.before) {
+        hits.push({ line: i, span: spans[cell], len: 1, exact: true })
+      }
+    }
+    var anchor = normalizeAnchor(e.anchor)
+    var exact = pickDocHit(lines, hits, anchor, e.blk)
+    if (exact) return exact
+    if (op === 'insert_after' && cell < 0 && want.length === 1) {
+      var origLine = want[0]
+      if (origLine.charAt(0) === '|' && !isTableRule(origLine)) {
+        var fuzzy = []
+        for (var j = 0; j < lines.length; j++) {
+          if (isTableRule(lines[j + 1] || '')) continue
+          if (anchorRowMatches(lines[j], origLine, anchor)) {
+            fuzzy.push({ line: j, span: null, len: 1, exact: false })
+          }
+        }
+        return pickDocHit(lines, fuzzy, anchor, e.blk)
+      }
+    }
+    return null
+  }
+
   function esc (s) {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  }
+
+  function safeUrl (u) {
+    var s = String(u == null ? '' : u).trim()
+    if (!s || /["'<>\\]/.test(s) || s.slice(0, 2) === '//') return ''
+    for (var i = 0; i < s.length; i++) {
+      var code = s.charCodeAt(i)
+      if (code <= 0x20 || code === 0x7f) return ''
+    }
+    var head = s.replace(/&[#a-z0-9]+;?/gi, '').split(/[/?#]/, 1)[0]
+    if (head.indexOf(':') !== -1 && !/^https?:$/i.test(head) && !/^mailto:/i.test(head)) return ''
+    return s
   }
 
   function paint (text) {
@@ -161,6 +330,10 @@
   }
 
   return { scan: scan, cellSpans: cellSpans, cells: cells, titleEnd: titleEnd, rowOf: rowOf,
+           isTableRule: isTableRule, firstCellEmpty: firstCellEmpty,
+           isGroupHeaderRow: isGroupHeaderRow, isNumericCell: isNumericCell,
+           sectionNamesAt: sectionNamesAt, anchorRowMatches: anchorRowMatches,
+           locateDocEdit: locateDocEdit, esc: esc, safeUrl: safeUrl,
            paint: paint, marked: marked, whole: whole, unclosed: unclosed,
            cellSafe: cellSafe, barePipe: barePipe }
 })

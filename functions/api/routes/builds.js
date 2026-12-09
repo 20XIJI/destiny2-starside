@@ -9,37 +9,18 @@ function stripSubBody(ctx, s) {
   return { ...rest, meta: ctx.buildSummary(md || ''), hash: ctx.sha1(String(md || '')) }
 }
 
-function cmpDesc(a, b) {
-  const xa = String(a.at || '')
-  const xb = String(b.at || '')
-  if (xa !== xb) return xa < xb ? 1 : -1
-  const ia = String(a._id || '')
-  const ib = String(b._id || '')
-  return ia === ib ? 0 : ia < ib ? 1 : -1
-}
-
 async function closedSubsPage(ctx, cursor) {
-  const rawCursor = cursor ? String(cursor) : ''
-  const sep = rawCursor.indexOf('|')
-  const cursorAt = sep >= 0 ? rawCursor.slice(0, sep) : rawCursor
-  const cursorId = sep >= 0 ? rawCursor.slice(sep + 1) : ''
-  const afterCursor = (row) => {
-    if (!rawCursor) return true
-    const rowAt = String(row.at || '')
-    if (rowAt < cursorAt) return true
-    if (rowAt > cursorAt) return false
-    return cursorId ? String(row._id || '') < cursorId : false
-  }
+  const cur = ctx.parseCursor(cursor)
   let rows
   if (typeof ctx._.lte === 'function') {
     rows = []
-    const filter = rawCursor ? { ok: ctx._.neq(0), at: ctx._.lte(cursorAt) } : { ok: ctx._.neq(0) }
+    const filter = cur.raw ? { ok: ctx._.neq(0), at: ctx._.lte(cur.at) } : { ok: ctx._.neq(0) }
     const baseQ = ctx.subs.where(filter).orderBy('at', 'desc').orderBy('_id', 'desc')
     let skip = 0
     while (rows.length <= SUB_PAGE) {
       const r = await baseQ.skip(skip).limit(SUB_PAGE + 1).get()
       for (const row of r.data) {
-        if (afterCursor(row)) {
+        if (ctx.afterCursor(row, cur)) {
           rows.push(row)
           if (rows.length > SUB_PAGE) break
         }
@@ -49,12 +30,11 @@ async function closedSubsPage(ctx, cursor) {
     }
   } else {
     const r = await ctx.allDocs(ctx.subs.where({ ok: ctx._.neq(0) }), SUB_PAGE)
-    rows = r.data.sort(cmpDesc).filter(afterCursor).slice(0, SUB_PAGE + 1)
+    rows = r.data.sort(ctx.cmpDesc).filter((row) => ctx.afterCursor(row, cur)).slice(0, SUB_PAGE + 1)
   }
   const more = rows.length > SUB_PAGE ? 1 : 0
   const page = more ? rows.slice(0, SUB_PAGE) : rows
-  const last = page[page.length - 1]
-  const nextCursor = more && last ? `${String(last.at || '')}|${String(last._id || '')}` : null
+  const nextCursor = more ? ctx.makeCursor(page[page.length - 1]) : null
   return { rows: page, more, nextCursor }
 }
 

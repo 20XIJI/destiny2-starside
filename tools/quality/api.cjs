@@ -1784,10 +1784,19 @@ test('composite cursor pagination preserves all 220 rows across identical-at ema
     })
     return queryOf()
   }
+  const idxSrc = fs.readFileSync(path.join(root, 'functions/api/index.js'), 'utf8')
+  const cursorBox = {}
+  const cursorFns = ['cmpDesc', 'parseCursor', 'afterCursor', 'makeCursor'].map((name) => {
+    const m = new RegExp(`^function ${name}\\([\\s\\S]*?^\\}`, 'm').exec(idxSrc)
+    assert.ok(m, `functions/api/index.js missing ${name}`)
+    return m[0]
+  }).join('\n')
+  vm.runInNewContext(`${cursorFns}\nObject.assign(this, { cmpDesc, parseCursor, afterCursor, makeCursor });`, cursorBox)
   const lteCtx = {
     _: { neq: (v) => ({ $ne: v }), lte: (v) => ({ $lte: v }) },
     edits: makeLteCol(closedEdits),
     subs: makeLteCol(closedSubs),
+    ...cursorBox,
     buildSummary: () => ({ name: 'x' }),
     sha1: digest,
   }

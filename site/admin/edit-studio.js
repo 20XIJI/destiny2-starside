@@ -51,25 +51,19 @@
   DEFAULT_PALETTE_GROUPS.forEach(g => g.items.forEach(it => { TOKEN_LABEL[it[0]] = it[1]; TOKEN_ORDER[it[0]] = _tokSeq++ }))
   Object.keys(EXTRA_LABELS).forEach(k => { TOKEN_LABEL[k] = EXTRA_LABELS[k][0] })
 
-  const escHtml = s => String(s == null ? '' : s)
-    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
-  const escRx = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
   function getDialect () {
     if (typeof window !== 'undefined' && window.starsideDialect) return window.starsideDialect
     if (typeof require === 'function') { try { return require('./dialect.js') } catch {} }
     return null
   }
+
+  const getShared = () => (typeof window !== 'undefined' ? window.starsideShared || null : null)
+  const escHtml = s => getDialect()?.esc(s) ?? String(s == null ? '' : s)
+  const safeUrl = raw => getDialect()?.safeUrl(raw) || ''
+  const escRx = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const scanMarks = text => getDialect()?.scan(text) || []
   const cellSpansSafe = line => B?.cellSpans?.(line) ?? getDialect()?.cellSpans(line) ?? null
-
-  function safeUrl (raw) {
-    const u = String(raw || '').trim()
-    if (!u || /["'<>\\]/.test(u) || u.startsWith('//')) return ''
-    for (let i = 0; i < u.length; i++) if (u.charCodeAt(i) <= 0x20 || u.charCodeAt(i) === 0x7f) return ''
-    const head = u.replace(/&[#a-z0-9]+;?/gi, '').split(/[/?#]/, 1)[0]
-    return head.indexOf(':') !== -1 && !/^https?:$/i.test(head) ? '' : u
-  }
+  const showDisplay = md => (!md ? '' : (B?.show ? B.show(md) : (getDialect()?.paint(String(md)) || escHtml(md))))
 
   function classifyImgSrc (rawSrc) {
     const m = GEAR_ICON_RE.exec(String(rawSrc || '').trim())
@@ -101,7 +95,6 @@
 
   function parseInline (text, opts, insideTok, allowWholeNest) {
     const s = String(text == null ? '' : text)
-    const forEd = Boolean(opts?.forEditor)
     const here = opts?.here || ''
     let out = ''
     for (let i = 0; i < s.length;) {
@@ -111,10 +104,13 @@
         const closeAt = om ? findMatchingBrace(s, i + om[0].length) : -1
         if (om && closeAt >= 0) {
           const innerRaw = s.slice(i + om[0].length, closeAt)
-          const isWhole = !insideTok && allowWholeNest && i === 0 && closeAt === s.length - 1 && /\{[\w-]+\|/.test(innerRaw)
+          const isWhole = !insideTok && allowWholeNest
+            && i === 0 && closeAt === s.length - 1 && /\{[\w-]+\|/.test(innerRaw)
           const inner = parseInline(innerRaw, opts, !isWhole, false)
           const tok = escHtml(om[1])
-          out += insideTok ? inner : (forEd ? `<span class="se-tok ${tok}" data-tok="${tok}"${isWhole ? ' data-whole="1"' : ''}>${inner}</span>` : `<span class="${tok}">${inner}</span>`)
+          out += insideTok
+            ? inner
+            : `<span class="se-tok ${tok}" data-tok="${tok}"${isWhole ? ' data-whole="1"' : ''}>${inner}</span>`
           i = closeAt + 1; continue
         }
       }
@@ -123,12 +119,13 @@
         const rawSrc = imgEnd > i + 4 ? s.slice(i + 4, imgEnd) : ''
         const imgUrl = rawSrc && resolveImgUrl(rawSrc, here)
         if (imgUrl) {
-          if (forEd) {
-            const info = classifyImgSrc(rawSrc)
-            out += info.kind === 'gear'
-              ? `<span class="se-img-chip se-img-gear" contenteditable="false" data-src="${escHtml(rawSrc)}" data-ico-hash="${escHtml(info.hash)}" title="点击替换装备图标"><img src="${escHtml(imgUrl)}" alt=""></span>`
-              : `<span class="se-img-chip se-img-locked" contenteditable="false" data-src="${escHtml(rawSrc)}" data-img-lock="1" title="页面私有图标（已锁定防误删）"><img src="${escHtml(imgUrl)}" alt=""></span>`
-          } else out += `<img class="se-inline-ico" src="${escHtml(imgUrl)}" alt="">`
+          const info = classifyImgSrc(rawSrc)
+          const cls = info.kind === 'gear' ? 'se-img-gear' : 'se-img-locked'
+          const extra = info.kind === 'gear'
+            ? `data-ico-hash="${escHtml(info.hash)}" title="点击替换装备图标"`
+            : 'data-img-lock="1" title="页面私有图标（已锁定防误删）"'
+          out += `<span class="se-img-chip ${cls}" contenteditable="false" data-src="${escHtml(rawSrc)}"`
+            + ` ${extra}><img src="${escHtml(imgUrl)}" alt=""></span>`
           i = imgEnd + 1; continue
         }
       }
@@ -146,7 +143,9 @@
         const rawHref = lk ? s.slice(lk[1], lk[2] - 1) : ''
         const hrefSafe = rawHref && safeUrl(rawHref)
         if (lk && hrefSafe) {
-          out += `<a href="${escHtml(hrefSafe)}" data-href="${escHtml(rawHref)}" target="_blank" rel="noopener">${parseInline(s.slice(i + 1, lk[0]), opts, insideTok, false)}</a>`
+          const inner = parseInline(s.slice(i + 1, lk[0]), opts, insideTok, false)
+          out += `<a href="${escHtml(hrefSafe)}" data-href="${escHtml(rawHref)}"`
+            + ` target="_blank" rel="noopener">${inner}</a>`
           i = lk[2]; continue
         }
       }
@@ -158,16 +157,19 @@
           i = endAt + 2; continue
         }
       }
-      if (ch === '\\' && s.charAt(i + 1) === '\\') { out += forEd ? '<br data-raw="\\\\">' : '<br>'; i += 2; continue }
-      if (ch === '\n' || (ch === '\r' && s.charAt(i + 1) === '\n')) { out += forEd ? '<br data-raw="\n">' : '<br>'; i += ch === '\r' ? 2 : 1; continue }
+      if (ch === '\\' && s.charAt(i + 1) === '\\') { out += '<br data-raw="\\\\">'; i += 2; continue }
+      if (ch === '\n' || (ch === '\r' && s.charAt(i + 1) === '\n')) {
+        out += '<br data-raw="\n">'; i += ch === '\r' ? 2 : 1; continue
+      }
       out += escHtml(ch); i++
     }
     return out
   }
 
-  const dialectToRichHtml = (md, opts) => (md ? parseInline(md, Object.assign({ forEditor: true }, opts || {}), false, true) : '')
-  const dialectToDisplayHtml = (md, opts) => (md ? parseInline(md, Object.assign({ forEditor: false }, opts || {}), false, true) : '')
-  const isPlainBr = n => Boolean(n && n.nodeType === 1 && String(n.tagName || '').toUpperCase() === 'BR' && !n.getAttribute?.('data-raw'))
+  const dialectToRichHtml = (md, opts) => (md ? parseInline(md, opts || {}, false, true) : '')
+  const isPlainBr = n => Boolean(
+    n && n.nodeType === 1 && String(n.tagName || '').toUpperCase() === 'BR' && !n.getAttribute?.('data-raw')
+  )
 
   function serializeNode (node, lineBreak, insideTok) {
     if (!node) return ''
@@ -216,108 +218,117 @@
     return out
   }
 
-  function blockedSpans (text, extras, withImg) {
+  function blockedSpans (text, extras) {
     const out = []
-    for (const re of (withImg ? [/\]\(([^)]*)\)/g, /!\[\]\(([^)]*)\)/g] : [/\]\(([^)]*)\)/g])) {
+    for (const re of [/\]\(([^)]*)\)/g, /!\[\]\(([^)]*)\)/g]) {
       for (const m of text.matchAll(re)) out.push([m.index, m.index + m[0].length])
     }
-    for (const k of (extras || [])) for (let at = 0; (at = text.indexOf(k, at)) >= 0; at += k.length) out.push([at, at + k.length])
+    for (const k of (extras || [])) {
+      for (let at = 0; (at = text.indexOf(k, at)) >= 0; at += k.length) out.push([at, at + k.length])
+    }
     return out
   }
 
   const inAny = (spans, a, b) => spans.some(sp => a < sp[1] && b > sp[0])
 
   function replaceBarePipes (s) {
-    return scanMarks(s).filter(k => k.kind === 'pipe').reduceRight((acc, k) => acc.slice(0, k.at) + '｜' + acc.slice(k.end), s)
+    return scanMarks(s)
+      .filter(k => k.kind === 'pipe')
+      .reduceRight((acc, k) => acc.slice(0, k.at) + '｜' + acc.slice(k.end), s)
   }
 
   function markedSpans (text) {
     const [sp, st] = [[], []]
-    scanMarks(text).forEach(k => { if (k.kind === 'open') st.push(k.at); else if (k.kind === 'close' && st.length) sp.push([st.pop(), k.end]) })
+    scanMarks(text).forEach(k => {
+      if (k.kind === 'open') st.push(k.at)
+      else if (k.kind === 'close' && st.length) sp.push([st.pop(), k.end])
+    })
     return sp
   }
 
   function replaceGuarded (text, needle, replacement, extras, skipMarked) {
     if (!text.includes(needle)) return text
-    const blocked = blockedSpans(text, extras, true)
+    const blocked = blockedSpans(text, extras)
     const marked = skipMarked ? markedSpans(text) : null
     let out = ''
     for (let pos = 0; pos < text.length;) {
       const idx = text.indexOf(needle, pos)
       if (idx < 0) { out += text.slice(pos); break }
       const end = idx + needle.length
-      out += (inAny(blocked, idx, end) || (marked && inAny(marked, idx, end))) ? text.slice(pos, end) : (text.slice(pos, idx) + replacement)
+      out += (inAny(blocked, idx, end) || (marked && inAny(marked, idx, end)))
+        ? text.slice(pos, end)
+        : (text.slice(pos, idx) + replacement)
       pos = end
     }
     return out
   }
 
   function lintDialect (text, opts = {}, T = {}) {
+    const src = String(text == null ? '' : text)
     const okList = opts.okClasses || T.classes || []
     const okSet = new Set(okList)
     const issues = []
-    const trimmed = String(text || '').trim()
-    const wholeOm = /^\{([\w-]+)\|/.exec(trimmed)
-    const maxDepth = wholeOm && findMatchingBrace(trimmed, wholeOm[0].length) === trimmed.length - 1 ? 2 : 1
-
-    let depth = 0
-    for (const k of scanMarks(text)) {
-      if (k.kind === 'bare' || k.kind === 'stray') { issues.push({ level: 'err', msg: '花括号未配对（存在孤立的 { 或 }）' }); break }
-      if (k.kind === 'open') {
-        if (++depth > maxDepth) issues.push({ level: 'err', msg: '着色标记不能嵌套，请拆分为相邻两段' })
-        if (okSet.size && !okSet.has(k.token)) issues.push({ level: 'err', msg: `着色标记「${k.token}」在当前页面未定义` })
-      } else if (k.kind === 'close') depth--
-      else if (k.kind === 'pipe' && opts.inCell) issues.push({ level: 'err', msg: '表格格内不能写半角竖线 |，请改为全角｜', fix: replaceBarePipes })
+    const trimmed = src.trim()
+    const ks = scanMarks(src)
+    if (ks.some(k => k.kind === 'bare' || k.kind === 'stray')) issues.push({ level: 'err', msg: '花括号未配对（存在孤立的 { 或 }）' })
+    if (opts.inCell && ks.some(k => k.kind === 'pipe')) {
+      issues.push({ level: 'err', msg: '表格格内不能写半角竖线 |，请改为全角｜', fix: replaceBarePipes })
     }
-    if (depth > 0) issues.push({ level: 'err', msg: `着色标记缺少 ${depth} 个右括号 }` })
-    if (opts.numericOnly && trimmed && trimmed !== '—' && !/^-?\d+(?:\.\d+)?%?$/.test(text.replace(/\{[\w-]+\|([^}]*)\}/g, '$1').replace(/,/g, '').trim())) {
+    const plainNum = src.replace(/\{[\w-]+\|([^}]*)\}/g, '$1').replace(/,/g, '').trim()
+    if (opts.numericOnly && trimmed && trimmed !== '—' && !/^-?\d+(?:\.\d+)?%?$/.test(plainNum)) {
       issues.push({ level: 'warn', msg: '此列为色阶数值列，建议填写纯数字或「—」' })
     }
+    const shared = getShared()
+    if (!shared?.lint) return issues
 
-    const pushG1 = (bad, good) => issues.push({ level: 'err', msg: `禁用词「${bad}」→ 正名「${good}」`, fix: s => replaceGuarded(s, bad, good, T.keep, false) })
-    const pushG2 = (good, tok, wrong) => issues.push({
-      level: 'err', msg: `「${good}」应着色为 ${TOKEN_LABEL[tok] || tok}（${tok}），误写为 ${wrong}`,
-      fix: s => s.replace(new RegExp('\\{' + escRx(wrong) + '\\|' + escRx(good) + '\\}', 'g'), `{${tok}|${good}}`)
-    })
+    const normT = Array.isArray(T?.terms) && Array.isArray(T.keep) && Array.isArray(T.guard) && Array.isArray(T.items)
+      ? T
+      : Object.assign({
+        terms: [], tokens: {}, classes: [], pageClasses: {}, guard: [], items: [], keep: [], g6: [], mech: []
+      }, T || {})
+    const prevTerms = window.starsideTerms
+    let res
+    try {
+      if (prevTerms !== normT) window.starsideTerms = normT
+      res = shared.lint(src, { cols: 0, head: false, mech: true }, true, okList, true)
+    } finally {
+      if (prevTerms !== normT) {
+        if (prevTerms === undefined) delete window.starsideTerms
+        else window.starsideTerms = prevTerms
+      }
+    }
+
     const seen = new Set()
-    const pushG3 = (word, tok, kind) => {
-      if (seen.size >= 6 || !word || word.length < 2 || seen.has(word) || (okSet.size && !okSet.has(tok))) return
+    for (const e of res.errs) {
+      const g1 = /^用了「(.+)」，正名是「(.+)」$/.exec(e)
+      if (g1) {
+        issues.push({
+          level: 'err', msg: `禁用词「${g1[1]}」→ 正名「${g1[2]}」`,
+          fix: s => replaceGuarded(s, g1[1], g1[2], normT.keep, false)
+        })
+        continue
+      }
+      const g2 = /^「(.+)」该着 ([\w-]+)，写成了 ([\w-]+)$/.exec(e)
+      if (g2) {
+        const [, good, tok, wrong] = g2
+        issues.push({
+          level: 'err', msg: `「${good}」应着色为 ${TOKEN_LABEL[tok] || tok}（${tok}），误写为 ${wrong}`,
+          fix: s => s.replace(new RegExp('\\{' + escRx(wrong) + '\\|' + escRx(good) + '\\}', 'g'), `{${tok}|${good}}`)
+        })
+        continue
+      }
+      if (okSet.size || !e.endsWith('在当前页面未定义')) issues.push({ level: 'err', msg: e })
+    }
+    for (const w of res.warns) {
+      const g3 = /^「(.+)」该着 ([\w-]+)（(.+)）$/.exec(w)
+      if (!g3) continue
+      const [, word, tok, kind] = g3
+      if (seen.size >= 6 || word.length < 2 || seen.has(word) || (okSet.size && !okSet.has(tok))) continue
       seen.add(word)
-      issues.push({ level: 'warn', msg: `「${word}」建议着 ${TOKEN_LABEL[tok] || tok}（${kind}）`, fix: s => replaceGuarded(s, word, `{${tok}|${word}}`, T.guard, true) })
-    }
-
-    if (typeof window !== 'undefined' && window.starsideShared?.lint && window.starsideTerms === T) {
-      const res = window.starsideShared.lint(text, { cols: 0, head: false, mech: true }, true, okList, true)
-      for (const e of res.errs) {
-        const g1 = /^用了「(.+)」，正名是「(.+)」$/.exec(e)
-        if (g1) { pushG1(g1[1], g1[2]); continue }
-        const g2 = /^「(.+)」该着 ([\w-]+)，写成了 ([\w-]+)$/.exec(e)
-        if (g2) pushG2(g2[1], g2[2], g2[3])
-      }
-      for (const w of res.warns) {
-        const g3 = /^「(.+)」该着 ([\w-]+)（(.+)）$/.exec(w)
-        if (g3) pushG3(g3[1], g3[2], g3[3])
-      }
-      return issues
-    }
-
-    const keepSpans = blockedSpans(text, T.keep, false)
-    for (const [good, tok, bads] of (T.terms || [])) {
-      for (const bad of (bads || [])) {
-        for (let at = 0; (at = text.indexOf(bad, at)) >= 0; at += bad.length) {
-          if (!inAny(keepSpans, at, at + bad.length)) { pushG1(bad, good); break }
-        }
-      }
-      if (tok) for (const m of text.matchAll(new RegExp('\\{([\\w-]+)\\|' + escRx(good) + '\\}', 'g'))) if (m[1] !== tok) pushG2(good, tok, m[1])
-    }
-    const marked = markedSpans(text)
-    const guardSpans = blockedSpans(text, T.guard, true)
-    for (const [word, tok2, kind2] of (T.items || []).concat(T.mech || [])) {
-      if (seen.size >= 6) break
-      if (!word || word.length < 2 || seen.has(word) || (okSet.size && !okSet.has(tok2))) continue
-      for (let pos = 0; (pos = text.indexOf(word, pos)) >= 0; pos += word.length) {
-        if (!inAny(marked, pos, pos + word.length) && !inAny(guardSpans, pos, pos + word.length)) { pushG3(word, tok2, kind2 || '术语'); break }
-      }
+      issues.push({
+        level: 'warn', msg: `「${word}」建议着 ${TOKEN_LABEL[tok] || tok}（${kind}）`,
+        fix: s => replaceGuarded(s, word, `{${tok}|${word}}`, normT.guard, true)
+      })
     }
     return issues
   }
@@ -483,9 +494,9 @@
     return blocks
   }
 
-  function diffPairHtml (before, after, opts) {
-    const htmlA = dialectToDisplayHtml(String(before || ''), opts) || '<span class="na">（空）</span>'
-    const htmlB = dialectToDisplayHtml(String(after || ''), opts) || '<span class="na">（空）</span>'
+  function diffPairHtml (before, after) {
+    const htmlA = showDisplay(before) || '<span class="na">（空）</span>'
+    const htmlB = showDisplay(after) || '<span class="na">（空）</span>'
     if (typeof document === 'undefined') return { delHtml: htmlA, addHtml: htmlB }
     const [boxA, boxB] = [document.createElement('div'), document.createElement('div')]
     boxA.innerHTML = htmlA; boxB.innerHTML = htmlB
@@ -614,18 +625,19 @@
 
   function isGroupFirstRow (lines, blk, tr) {
     if (Array.isArray(lines) && Number.isInteger(blk) && blk >= 0 && blk < lines.length) {
-      const curSp = cellSpansSafe(lines[blk] || '')
-      const nextSp = cellSpansSafe(lines[blk + 1] || '')
-      return Boolean(curSp?.length && nextSp?.length && (lines[blk] || '').slice(curSp[0][0], curSp[0][1]).trim() && !(lines[blk + 1] || '').slice(nextSp[0][0], nextSp[0][1]).trim())
+      return Boolean(getDialect()?.isGroupHeaderRow(lines[blk], lines[blk + 1]))
     }
     const next = tr?.tagName === 'TR' && tr.firstElementChild?.tagName === 'TH' ? tr.nextElementSibling : null
-    return Boolean(next && next.tagName === 'TR' && !next.classList?.contains('lane') && next.firstElementChild?.tagName === 'TD')
+    return Boolean(
+      next && next.tagName === 'TR' && !next.classList?.contains('lane')
+      && next.firstElementChild?.tagName === 'TD'
+    )
   }
 
   const engine = {
     DEFAULT_PALETTE_GROUPS, TOKEN_LABEL, PERK_PATH_RE,
     escHtml, safeUrl, classifyImgSrc, buildGearIconSrc, resolveImgUrl,
-    dialectToRichHtml, dialectToDisplayHtml, richElToDialect,
+    dialectToRichHtml, richElToDialect,
     lintDialect, autoFixAll, parsePerkChips, serializePerkChips,
     buildPaletteGroups, formatWeaponMeta, findGearByIconHash, searchGearIcons,
     findReorderBlocks, diffPairHtml, applyTokenInRich, unwrapTokenInRich,
@@ -965,13 +977,16 @@
       const cells = spec.cells || []
       cells.forEach((val, idx) => {
         const td = document.createElement(idx === 0 ? 'th' : 'td')
-        td.innerHTML = dialectToDisplayHtml(val, { here: B.HERE }) || '<span class="se-empty-hint">（未填）</span>'
-        if (idx === 1 || (cells.length === 1 && idx === 0)) { td.classList.add('se-has-tag'); td.appendChild(mkEl('span', 'se-tag ' + spec.tagCls, spec.tagText)) }
+        td.innerHTML = showDisplay(val) || '<span class="se-empty-hint">（未填）</span>'
+        if (idx === 1 || (cells.length === 1 && idx === 0)) {
+          td.classList.add('se-has-tag')
+          td.appendChild(mkEl('span', 'se-tag ' + spec.tagCls, spec.tagText))
+        }
         el.appendChild(td)
       })
     } else {
       el = mkEl('div', 'se-blk-added' + suffix, null, { 'data-se-ignore': '1', 'data-se-preview': '1' })
-      el.innerHTML = `${dialectToDisplayHtml(spec.after, { here: B.HERE })} <span class="se-tag ${spec.tagCls}">${escHtml(spec.tagText)}</span>`
+      el.innerHTML = `${showDisplay(spec.after)} <span class="se-tag ${spec.tagCls}">${escHtml(spec.tagText)}</span>`
     }
     if (spec.onClick) el.onclick = spec.onClick
     host.parentNode.insertBefore(el, host.nextSibling)
@@ -1028,10 +1043,19 @@
       node.classList.add('se-hit', 'se-draft')
       const isUl = node.tagName === 'UL'
       node.innerHTML = isUl
-        ? String(after || '').split(/\\\\|[、，,\r\n]+/).map(s => s.trim()).filter(Boolean).map(s => `<li>${dialectToDisplayHtml(s, { here: B.HERE })}</li>`).join('')
-        : (dialectToDisplayHtml(after, { here: B.HERE }) || '<span class="na">（空）</span>')
+        ? String(after || '')
+          .split(/\\\\|[、，,\r\n]+/)
+          .map(s => s.trim())
+          .filter(Boolean)
+          .map(s => `<li>${showDisplay(s)}</li>`)
+          .join('')
+        : (showDisplay(after) || '<span class="na">（空）</span>')
       const was = mkEl(isUl ? 'li' : 'span', 'se-was')
-      if (before != null) { const old = mkEl('s'); old.innerHTML = dialectToDisplayHtml(before, { here: B.HERE }); was.appendChild(old) }
+      if (before != null) {
+        const old = mkEl('s')
+        old.innerHTML = showDisplay(before)
+        was.appendChild(old)
+      }
       was.appendChild(mkEl('span', 'se-by se-by-draft', label || '本地草稿'))
       node.appendChild(was)
     }
@@ -1045,14 +1069,16 @@
 
     if (B.S.map) {
       B.ORIGIN.forEach((ids, node) => {
-        const matched = ids.map(i => { const e = B.S.map.e[i]; return [i, byRecPath[`${e[0]}\0${e[1]}`]] }).filter(x => x[1])
+        const matched = ids
+          .map(i => { const e = B.S.map.e[i]; return [i, byRecPath[`${e[0]}\0${e[1]}`]] })
+          .filter(x => x[1])
         if (!matched.length) return
         if (ids.length === 1) { stampDraft(node, matched[0][1].after, null); return }
         if (!B.ORIG.has(node)) B.ORIG.set(node, node.innerHTML)
         node.classList.add('se-hit', 'se-draft')
         matched.forEach(([i, d]) => {
           const add = mkEl('span', 'se-was se-add', null, { 'data-se-preview': '1' })
-          add.innerHTML = dialectToDisplayHtml(d.after, { here: B.HERE }) || '<span class="na">（空）</span>'
+          add.innerHTML = showDisplay(d.after) || '<span class="na">（空）</span>'
           add.appendChild(mkEl('span', 'se-by se-by-draft', B.S.map.e[i][3] + ' · 本地草稿'))
           node.appendChild(add)
         })
@@ -1247,13 +1273,12 @@
   function loadWeaponsIndex () {
     if (UI.weaponsCache) return Promise.resolve(UI.weaponsCache)
     if (UI.weaponsLoading) return UI.weaponsLoading
-    const url = (B ? B.HERE : '') + 'weapons/index.json.gz'
-    const p = window.starsideBoot?.load ? window.starsideBoot.load(url, '')
-      : typeof fetch === 'function' ? fetch(url).then(r => {
-        if (!r.ok) throw new Error('HTTP ' + r.status)
-        return typeof DecompressionStream === 'function' ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json() : r.json()
-      }) : Promise.reject(new Error('fetch unavailable'))
-    return (UI.weaponsLoading = p.then(res => { UI.weaponsCache = res?.data?.w ? res.data : res; UI.weaponsLoading = null; return UI.weaponsCache }, err => { UI.weaponsLoading = null; throw err }))
+    const url = (B?.HERE || '') + 'weapons/index.json.gz'
+    return (UI.weaponsLoading = window.starsideShared.loadGzJson(url).then(res => {
+      UI.weaponsCache = res?.data?.w ? res.data : res
+      UI.weaponsLoading = null
+      return UI.weaponsCache
+    }, err => { UI.weaponsLoading = null; throw err }))
   }
 
   const splitReorderVal = (raw, isCards) => (isCards ? String(raw || '').trim().replace(/^卡片：/, '').split('、') : String(raw || '').trim().split('\n')).filter(Boolean)
@@ -1506,22 +1531,33 @@
     if (T.kind === 'server-struct') {
       const p = T.proposal
       const preview = p.op === 'reorder' ? formatReorderDiffHtml(p.before, p.after, { cardMap: getCardTitleMap() })
-        : p.op === 'delete' ? `<div class="se-diff-del">${dialectToDisplayHtml(p.before, { here: B.HERE })}</div>`
-        : `<div class="se-diff-add">${dialectToDisplayHtml(p.after, { here: B.HERE })}</div>`
-      body.innerHTML = `<div class="se-ctx"><div class="se-ctx-title">${escHtml(T.title)}</div><div class="se-ctx-sub">${escHtml(T.sub)}</div>`
-        + `<div class="se-ctx-alert${T.isWait ? '' : ' pass'}"><div>${escHtml(T.isWait ? '此结构性改动正在等待审核。' : '此结构性改动已审核通过，下次站点更新时上线。')}</div></div></div>`
-        + `<div class="se-diff-box"><div class="se-diff-title"><span>改动内容</span><span>${escHtml(p.op === 'insert_after' ? '新增' : p.op === 'delete' ? '删除' : '排序')}</span></div>${preview}</div>`
+        : p.op === 'delete' ? `<div class="se-diff-del">${showDisplay(p.before)}</div>`
+        : `<div class="se-diff-add">${showDisplay(p.after)}</div>`
+      const statusMsg = T.isWait
+        ? '此结构性改动正在等待审核。'
+        : '此结构性改动已审核通过，下次站点更新时上线。'
+      const opLbl = p.op === 'insert_after' ? '新增' : p.op === 'delete' ? '删除' : '排序'
+      body.innerHTML = `<div class="se-ctx"><div class="se-ctx-title">${escHtml(T.title)}</div>`
+        + `<div class="se-ctx-sub">${escHtml(T.sub)}</div>`
+        + `<div class="se-ctx-alert${T.isWait ? '' : ' pass'}"><div>${escHtml(statusMsg)}</div></div></div>`
+        + `<div class="se-diff-box"><div class="se-diff-title"><span>改动内容</span>`
+        + `<span>${escHtml(opLbl)}</span></div>${preview}</div>`
       foot.innerHTML = T.isMine && p._id ? '<button type="button" class="se-btn" id="se-srv-withdraw">撤回我的待审</button>' : ''
       const wb = foot.querySelector('#se-srv-withdraw')
       if (wb) wb.onclick = () => withdrawProposal(p._id, wb, () => { closeDrawer(); toast('已撤回你的待审提案') })
       return
     }
 
-    let html = `<div class="se-ctx"><div class="se-ctx-title">${escHtml(T.title)}</div><div class="se-ctx-sub"${T.subTitle ? ` title="${escHtml(T.subTitle)}"` : ''}>${escHtml(T.sub || '')}</div>`
+    let html = `<div class="se-ctx"><div class="se-ctx-title">${escHtml(T.title)}</div>`
+      + `<div class="se-ctx-sub"${T.subTitle ? ` title="${escHtml(T.subTitle)}"` : ''}>${escHtml(T.sub || '')}</div>`
     for (const al of (Array.isArray(T.alerts) ? T.alerts : (T.alert ? [T.alert] : []))) {
       html += `<div class="se-ctx-alert ${escHtml(al.cls || '')}"><div>${escHtml(al.text)}</div>`
-        + (al.otherAfter != null ? `<div class="se-other-preview">${dialectToDisplayHtml(al.otherAfter, { here: B.HERE })}</div>` : '')
-        + (al.withdrawId ? `<div class="se-ctx-act-row"><button type="button" class="se-btn" data-withdraw-id="${escHtml(al.withdrawId)}">撤回我的待审</button></div>` : '') + '</div>'
+        + (al.otherAfter != null ? `<div class="se-other-preview">${showDisplay(al.otherAfter)}</div>` : '')
+        + (al.withdrawId
+          ? `<div class="se-ctx-act-row"><button type="button" class="se-btn"`
+            + ` data-withdraw-id="${escHtml(al.withdrawId)}">撤回我的待审</button></div>`
+          : '')
+        + '</div>'
     }
     if (T.struct?.type === 'table-row') {
       html += '<div class="se-struct-bar"><button type="button" class="se-mini se-mini-add" data-sact="ins-row">+ 下方插入新行</button>'
@@ -1671,9 +1707,11 @@
         })
         const diffSlot = blk.querySelector('.se-diff-slot')
         if (f.value !== f.before) {
-          const pair = diffPairHtml(f.before, f.value, { here: B.HERE })
-          diffSlot.innerHTML = `<div class="se-diff-box"><div class="se-diff-title"><span>改动对比</span><span>${f.before ? '修改' : '新增'}</span></div>`
-            + (f.before ? `<div class="se-diff-del">${pair.delHtml}</div>` : '') + `<div class="se-diff-add">${pair.addHtml}</div></div>`
+          const pair = diffPairHtml(f.before, f.value)
+          diffSlot.innerHTML = `<div class="se-diff-box"><div class="se-diff-title">`
+            + `<span>改动对比</span><span>${f.before ? '修改' : '新增'}</span></div>`
+            + (f.before ? `<div class="se-diff-del">${pair.delHtml}</div>` : '')
+            + `<div class="se-diff-add">${pair.addHtml}</div></div>`
         } else diffSlot.textContent = ''
       }
 
@@ -1818,8 +1856,11 @@
           wrap.appendChild(r.extractContents()); r.insertNode(wrap); syncFromRich()
         } else if (cmd === 'link') {
           const url = window.prompt('输入链接地址（https:// 或相对路径）：', 'https://')
-          if (!url || !safeUrl(url)) return
-          const a = mkEl('a', null, r.toString() || '链接文字', { href: safeUrl(url), 'data-href': url, target: '_blank', rel: 'noopener' })
+          const safe = url && safeUrl(url)
+          if (!safe) return
+          const a = mkEl('a', null, r.toString() || '链接文字', {
+            href: safe, 'data-href': url, target: '_blank', rel: 'noopener'
+          })
           r.deleteContents(); r.insertNode(a); syncFromRich()
         }
       })
@@ -2236,7 +2277,7 @@
     body.innerHTML = items.map(it => {
       const [cls, txt] = opTag(it)
       const diffHtml = it.op === 'reorder' ? formatReorderDiffHtml(it.before, it.after, { cardMap }) : (() => {
-        const pair = diffPairHtml(it.before, it.after, { here: B.HERE })
+        const pair = diffPairHtml(it.before, it.after)
         return it.op === 'delete' ? `<div class="se-diff-del">${pair.delHtml}</div>`
           : it.op === 'insert_after' ? `<div class="se-diff-add">${pair.addHtml}</div>`
           : `${it.before ? `<div class="se-diff-del">${pair.delHtml}</div>` : ''}<div class="se-diff-add">${pair.addHtml}</div>`

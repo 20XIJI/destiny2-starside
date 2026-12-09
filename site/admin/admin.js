@@ -17,34 +17,12 @@
   function formSrc (kind) { return SH().formSrc(kind) }
   function readForm (w) { return SH().readForm(w) }
   function mountForm (w, md, reviewer, onSkip) { return SH().mountForm(w, md, reviewer, onSkip) }
+  function wantTerms () { return SH().wantTerms('../').catch(function () { return null }) }
 
   var EMARK_CHUNK = 20
   var $ = function (id) { return document.getElementById(id) }
   var LV = { 1: '编辑', 2: '审核员', 3: '管理员', 4: '超级管理员', 5: '本机' }
   var S = { me: null, docs: [], edits: [], subs: [], more: false, subsCursor: null, subsMore: false, histLoaded: false, histMore: false, histCursor: null }
-
-  var termsPromise = null
-  function wantTerms () {
-    if (window.starsideTerms && Array.isArray(window.starsideTerms.terms)) {
-      return Promise.resolve(window.starsideTerms)
-    }
-    if (!window.starsideBoot || typeof window.starsideBoot.load !== 'function') {
-      return Promise.resolve(null)
-    }
-    if (!termsPromise) {
-      termsPromise = window.starsideBoot.load('../admin/terms.json.gz', window.starsideTermsVer || '')
-        .then(function (res) {
-          var data = (res && res.data && typeof res.data === 'object') ? res.data : res
-          if (!data || !Array.isArray(data.terms)) return null
-          window.starsideTerms = data
-          return data
-        }, function () {
-          termsPromise = null
-          return null
-        })
-    }
-    return termsPromise
-  }
 
   function D () { return window.starsideDialect }
 
@@ -141,8 +119,6 @@
       .replace(/\s+/g, ' ').trim()
   }
 
-  var TABLE_RULE = /^\|[-:| ]*-[-:| ]*\|$/
-  function isTableRule (line) { return TABLE_RULE.test(String(line || '').trim()) }
   function opOf (e) { return e && e.op ? String(e.op) : 'replace' }
   function parseCells (line) {
     var s = String(line || '').trim()
@@ -150,116 +126,9 @@
     var sp = D().cellSpans(s)
     return sp ? sp.map(function (p) { return s.slice(p[0], p[1]) }) : null
   }
-  function isNumericCell (val) {
-    var s = String(val || '').replace(/\{[\w-]+\|([^}]*)\}/g, '$1').replace(/,/g, '').trim()
-    if (!s) return false
-    return /^[-+]?\d+(?:\.\d+)?(?:[%×xX秒s]|[~–—-][-+]?\d+(?:\.\d+)?%?)?$/.test(s)
-      || /^[—–-]+$/.test(s)
-  }
-  function anchorRowMatches (curLine, origLine, anchor) {
-    var cur = String(curLine || '')
-    var orig = String(origLine || '')
-    if (cur === orig) return true
-    if (cur.charAt(0) !== '|' || orig.charAt(0) !== '|') return false
-    if (isTableRule(cur) || isTableRule(orig)) return false
-    var curCells = parseCells(cur)
-    var origCells = parseCells(orig)
-    if (!curCells || !origCells || curCells.length !== origCells.length || curCells.length < 2) return false
-    var curTrim = curCells.map(function (x) { return x.trim() })
-    var origTrim = origCells.map(function (x) { return x.trim() })
-    var id = anchor && Array.isArray(anchor.rowId)
-      ? anchor.rowId.map(function (x) { return String(x || '').trim() })
-      : null
-
-    if (origTrim[0] === '') {
-      if (curTrim[0] !== '') return false
-      var want1 = id && id.length > 1 ? id[1] : origTrim[1]
-      return Boolean(want1 && !isNumericCell(want1) && curTrim[1] === want1)
-    }
-    var want0 = id && id[0] ? id[0] : origTrim[0]
-    if (!want0 || isNumericCell(want0) || curTrim[0] !== want0) return false
-    if (id) {
-      if (id.length > 1 && id[1] && !isNumericCell(id[1])) return curTrim[1] === id[1]
-      return true
-    }
-    if (origTrim[1] && !isNumericCell(origTrim[1])) return curTrim[1] === origTrim[1]
-    return true
-  }
-  function sectionNamesAt (lines, idx) {
-    var nearest = ''
-    var h2 = ''
-    for (var i = idx - 1; i >= 0; i--) {
-      var m = /^(#{2,6})\s+(.+?)\s*$/.exec(lines[i] || '')
-      if (!m) continue
-      if (!nearest) nearest = m[2]
-      if (m[1] === '##') { h2 = m[2]; break }
-    }
-    return [nearest, h2]
-  }
-  function pickDocHit (lines, hits, anchor, blk) {
-    if (!hits.length) return null
-    if (anchor && (anchor.sect || (Array.isArray(anchor.rowId) && anchor.rowId.length))) {
-      var cand = hits
-      if (Array.isArray(anchor.rowId) && anchor.rowId.length) {
-        cand = cand.filter(function (hit) {
-          var row = D().rowOf(lines, hit.line)
-          return Boolean(row && row.id.length === anchor.rowId.length
-            && row.id.every(function (v, idx) { return v === anchor.rowId[idx] }))
-        })
-      }
-      if (anchor.sect) {
-        cand = cand.filter(function (hit) {
-          var sects = sectionNamesAt(lines, hit.line)
-          return sects[0] === anchor.sect || sects[1] === anchor.sect
-        })
-      }
-      if (cand.length === 1) return cand[0]
-      return cand.find(function (hit) { return hit.line === Number(blk) }) || null
-    }
-    if (hits.length === 1) return hits[0]
-    return hits.find(function (hit) { return hit.line === Number(blk) }) || null
-  }
-  function locateDocEdit (md, e) {
-    if (!md || !e || e.kind === 'rec') return null
-    var lines = String(md).split('\n')
-    var cell = e.cell == null ? -1 : Number(e.cell)
-    var op = opOf(e)
-    var hits = []
-    var want = cell < 0 ? String(e.before || '').split('\n') : null
-    for (var i = 0; i < lines.length; i++) {
-      if (cell < 0) {
-        if (i + want.length <= lines.length
-            && lines.slice(i, i + want.length).join('\n') === e.before) {
-          hits.push({ line: i, span: null, len: want.length })
-        }
-        continue
-      }
-      var spans = D().cellSpans(lines[i])
-      if (!spans || !spans[cell]) continue
-      if (lines[i].slice(spans[cell][0], spans[cell][1]) === e.before) {
-        hits.push({ line: i, span: spans[cell] })
-      }
-    }
-    var exact = pickDocHit(lines, hits, e.anchor, e.blk)
-    if (exact) return exact
-    if (op === 'insert_after' && cell < 0 && want.length === 1) {
-      var origLine = want[0]
-      if (origLine.charAt(0) === '|' && !isTableRule(origLine)) {
-        var fuzzy = []
-        for (var j = 0; j < lines.length; j++) {
-          if (isTableRule(lines[j + 1] || '')) continue
-          if (anchorRowMatches(lines[j], origLine, e.anchor)) {
-            fuzzy.push({ line: j, span: null, len: 1 })
-          }
-        }
-        return pickDocHit(lines, fuzzy, e.anchor, e.blk)
-      }
-    }
-    return null
-  }
   function isEditStale (e, md) {
     if (!e || e.kind === 'rec' || !md) return Boolean(e && e.stale)
-    return !locateDocEdit(md, e)
+    return !D().locateDocEdit(md, e)
   }
   function tableHeadOf (md, e, colCount) {
     if (e && e.ctx && Array.isArray(e.ctx.head) && (!colCount || e.ctx.head.length === colCount)) {
@@ -267,12 +136,12 @@
     }
     if (!md) return null
     var lines = String(md).split('\n')
-    var hit = locateDocEdit(md, e)
+    var hit = D().locateDocEdit(lines, e)
     var idx = hit ? hit.line : Number(e && e.blk)
     if (!Number.isInteger(idx) || idx < 0 || idx >= lines.length) return null
     var row = idx
-    while (row > 0 && lines[row].trim().charAt(0) === '|' && !isTableRule(lines[row])) row--
-    if (row < 1 || !isTableRule(lines[row])) return null
+    while (row > 0 && lines[row].trim().charAt(0) === '|' && !D().isTableRule(lines[row])) row--
+    if (row < 1 || !D().isTableRule(lines[row])) return null
     var head = parseCells(lines[row - 1])
     if (!head || (colCount && head.length !== colCount)) return null
     return head
@@ -1225,8 +1094,8 @@
     var ok = (T.classes || []).concat((T.pageClasses && T.pageClasses[e.doc]) || [])
     var cell = e.cell == null ? -1 : Number(e.cell)
     var lines = md ? String(md).split('\n') : null
-    var hit = md ? locateDocEdit(md, e) : null
-    var isHead = Boolean(lines && hit && isTableRule(lines[hit.line + 1] || ''))
+    var hit = lines ? D().locateDocEdit(lines, e) : null
+    var isHead = Boolean(lines && hit && D().isTableRule(lines[hit.line + 1] || ''))
     var rep
     if (op === 'insert_after') {
       var head = tableHeadOf(md, e)
@@ -2537,7 +2406,8 @@
               nextWait: nextWait, changed: changed, tokenExpired: tokenExpired,
               groupsOf: groupsOf, dupKeyMap: dupKeyMap,
               reorderDiff: reorderDiff, crossRecConflicts: crossRecConflicts,
-              anchorRowMatches: anchorRowMatches, isEditStale: isEditStale,
+              anchorRowMatches: function (cur, orig, anchor) { return D().anchorRowMatches(cur, orig, anchor) },
+              isEditStale: isEditStale,
               tableHeadOf: tableHeadOf, docLintOf: docLintOf, formatLintMsg: formatLintMsg,
               rowView: rowView, buildActs: buildActs, mark: mark,
               _state: S, _pend: PEND }

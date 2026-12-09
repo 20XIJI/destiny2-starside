@@ -1,6 +1,10 @@
 const crypto = require('crypto')
 const tcb = require('@cloudbase/node-sdk')
-const { cellSpans, cells, rowOf, cellSafe, barePipe } = require('./dialect.js')
+const {
+  cellSpans, cells, rowOf, cellSafe, barePipe,
+  isTableRule, firstCellEmpty, isGroupHeaderRow, isNumericCell,
+  sectionNamesAt, anchorRowMatches, locateDocEdit,
+} = require('./dialect.js')
 const { same, id: buildId, summary: buildSummary, lacking } = require('./source.js')
 const authRoutes = require('./routes/auth.js')
 const editsRoutes = require('./routes/edits.js')
@@ -61,6 +65,36 @@ function buildMeta(id, md) {
   if (!m) return null
   const s = buildSummary(md || '')
   return { ...s, title: s.name, season: m[1], slug: m[2] }
+}
+
+function cmpDesc(a, b) {
+  const xa = String(a.at || '')
+  const xb = String(b.at || '')
+  if (xa !== xb) return xa < xb ? 1 : -1
+  const ia = String(a._id || '')
+  const ib = String(b._id || '')
+  return ia === ib ? 0 : ia < ib ? 1 : -1
+}
+
+function parseCursor(raw) {
+  const s = raw ? String(raw) : ''
+  if (!s) return { raw: '', at: '', id: '' }
+  const sep = s.indexOf('|')
+  return sep >= 0
+    ? { raw: s, at: s.slice(0, sep), id: s.slice(sep + 1) }
+    : { raw: s, at: s, id: '' }
+}
+
+function afterCursor(item, cur) {
+  if (!cur || !cur.raw) return true
+  const rowAt = String(item.at || '')
+  if (rowAt < cur.at) return true
+  if (rowAt > cur.at) return false
+  return cur.id ? String(item._id || '') < cur.id : false
+}
+
+function makeCursor(item) {
+  return item ? `${String(item.at || '')}|${String(item._id || '')}` : null
 }
 
 async function allDocs(q, pageSize = 500, maxPages = 40) {
@@ -205,6 +239,9 @@ const ctx = {
   ENV, BUNGIE_KEY, MAX_MD, wc, Buffer,
   eververseMod, xurMod,
   cellSpans, cells, rowOf, cellSafe, barePipe,
+  isTableRule, firstCellEmpty, isGroupHeaderRow, isNumericCell,
+  sectionNamesAt, anchorRowMatches, locateDocEdit,
+  parseCursor, cmpDesc, afterCursor, makeCursor,
   buildId, buildSummary, buildMeta, lacking,
   sha1, fingerprint, canon,
   allDocs, allBuildBodies, checked, runTx, invalidateLikes, publishLikes,
