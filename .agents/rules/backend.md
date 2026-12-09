@@ -24,8 +24,7 @@ paths:
 点赞、配装投稿。入口 `functions/api/index.js` 按域转发到 `functions/api/routes/{auth,edits,builds,rotation}.js`。前端一律用裸 `fetch` 打它，**不引 CloudBase 的 JS SDK**：那份
 runtime 比整站首屏还大。
 
-接口地址只有 `shell.API` 一处定义。资料页由 `shell.foot()` 带上，配装页与填表页
-由生成器写进产出（`convert-build.py` 的 `LIKE_JS` 与投稿按钮的 `data-api`）。
+接口地址只有 `shell.API` 一处定义。资料页由 `shell.foot()` 带上，配装子系统由 `convert-build.py` 写进 `builds/view/index.html` 的 `view.bundle.js` 脚本标签、`builds/index.html` / `builds/sets/index.html` 的 `likes.js` 脚本标签以及填表页投稿按钮 `#send` 的 `data-api`。
 手写的首页 `index.html` 要跟着改，`check_shell.py` 的不变片段表里有 `shell.HIT`。
 
 | 动作 | 请求 | 落在哪 |
@@ -35,7 +34,7 @@ runtime 比整站首屏还大。
 | 点赞 | `POST {a:"like",id,actor,seq,before,on}` / `GET ?a=likes` | `likes` 的聚合数；`counters` 的浏览器状态 |
 | 投稿 | `POST {a:"sub",md}` | `subs`，`ok` 三档：0 待审、1 通过、-1 驳回 |
 | 编辑台读写 | `POST {a:"boot"/"body"/"chg"/"pend"/"edits"/"emark"/"eds"…}` | 带 Bearer，见《在线编辑台》 |
-| 本机对账 | `POST {a:"pull"/"push"/"list"/"mark"/"landed",k}`，记录那一路 `rpull`/`rpush`/`rdrop`/`rlanded` | 要 `ADMIN_TOKEN` |
+| 本机对账 | `POST {a:"pull"/"push"/"list"/"mark"/"landed"/"drop"/"rekey",k}`，记录那一路 `rpull`/`rpush`/`rdrop`/`rlanded` | 要 `ADMIN_TOKEN` |
 
 本机那几个动作要 `k`，与云函数的 `ADMIN_TOKEN` 环境变量比对。
 没配 ADMIN_TOKEN 就一概拒，不给「没设就放行」那条路。那等于把待审队列与
@@ -50,7 +49,7 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 公开的，静态托管域名里就有它。
 
 访问计数全部装在 `counters/stat` 这一条 doc 里：计费按数据库调用次数算，不按
-记录条数，所以一次访问要写的那几个数（累计、当日、当日 UV）合在同一次 update 上，
+记录条数，所以一次访问要写的累计 `pv` 与当日 `d[today]` 合在同一次 update 上，
 `_.inc` 逐字段自增、原子且并发安全。页面级热度不自己存，看 CDN 控制台的 URL
 排行。那是静态托管本来就在记的，免费。点赞的聚合数存在 `likes`：一套一条，
 `_id` 即「赛季_slug」，字段是 `n`。每个浏览器与配装的状态另存 `counters`，
@@ -83,10 +82,10 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 旧页面在新云函数上不能点赞，刷新到新版后恢复。
 
 点赞与「复制配装」挂在标题那一行的右端（`.id-row` 里的 `.head-acts`）。它们是
-对整套配装的操作，与标题同级；挂在推荐者下面时读者会以为赞的是那个人。复制的是
-页面上那份 `<pre id="src" hidden>`：剥掉着色标记的源稿（`markup.uncolor()`），
-粘回配装工具能直接导入，标记留着只会让人以为要照着写。站内没有第二处存它，所以
-它落在页面上而不是另拉一个文件。
+对整套配装的操作，与标题同级；挂在推荐者下面时读者会以为赞的是那个人。赛季分片存各套的
+`descMd`/`notesMd`/`verdictMd` 与槽位结构，点击「复制配装」时由 `builds/render.js::toMarkdown()`
+现场拼回剥掉着色标记的标准源稿并写入剪贴板（无 Clipboard API 时降级展开 `pre.src-fallback` 选中），
+粘回配装工具可直接导入。
 
 配装源稿（markdown 那一形）的形状在 JS 这一侧只有 `builds/source.js` 一份：头部怎么读、
 合集怎么切、套数上限、缺了哪几项（`lacking()`）、指纹取哪五项（`same()`）、库里的 `_id`
@@ -135,8 +134,8 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 
 | 触发 | 写什么 |
 |---|---|
-| `eververse-daily-0103`、`eververse-wed-retry` | `counters/rotation`（供艾达源故障时同周期保底）+ `rotation/eververse.json` |
-| `xur-sat-0103`、`xur-sat-retry` | `rotation/xur.json` |
+| `eververse-daily-0103`（`0 3 1,2 * * * *`）、`eververse-daily-0110`（`0 10 1 * * * *`） | `counters/rotation`（供艾达源故障时同周期保底）+ `rotation/eververse.json` |
+| `xur-sat-0103`（`0 3 1 * * 6 *`）、`xur-sat-retry`（`0 3 2,3 * * 6 *`） | `counters/xur`（存上次抓取状态与 `stale` 标记）+ `rotation/xur.json` |
 | 编辑台「同步商店」（`sync_rotation`、`sync_xur`，`lv >= 2`） | 同上，手动补一次 |
 
 上传凭证取运行时注入的 `TENCENTCLOUD_SECRETID` / `SECRETKEY` / `SESSIONTOKEN`。函数的执行
@@ -208,7 +207,7 @@ markdown → 记录 → markdown 走一趟，规范出来与库里不同时 `fet
 `npm test` 拿全部真记录两边比；`sync.py` 读到不是规范写法的一条即报错。收哪些字段：
 `i18n.zh-CN` 下 manifest 以外的键（`facts.MANIFEST_TEXT` 之外；minted 全收）与根上
 `enhanced`、`weaponTypes`、`authors`、`variants`，只收字符串叶子。根上 `site_` 前缀那批
-是数值、主键与文件名，只在本机改。拉下来由 `facts.put_site_text()` 写回记录、按 `facts.dump()` 落盘（按 `NEW_LEAF` 白名单自动创建缺失中间字典，删键递归清理空父字典）。当远端新建了本地尚未写过站内文字（`site_text == {}`）且存在于 `data/<table>.json` 的记录时，`sync_recs()` 以 `EMPTY = sha1('{}')` 传入 `plan(EMPTY, r, EMPTY)` 走 `pull` 首次落盘并写基线。撞车的记录不写旁置文件，逐格把两边的文字打在终端里，`--mine` / `--theirs` 同样认记录的 `_id`。
+是数值、主键与文件名，只在本机改。拉下来由 `facts.put_site_text()` 写回记录、按 `facts.dump()` 落盘（按 `NEW_LEAF` 白名单自动创建缺失中间字典，删键递归清理空父字典）。当远端新建了本地尚未写过站内文字（`site_text == {}`）且存在于 `data/<table>.json` 的记录时，`sync_recs()` 以 `EMPTY_REC_HASH = sha1('{}')` 传入 `plan(EMPTY_REC_HASH, r, EMPTY_REC_HASH)` 走 `pull` 首次落盘并写基线。撞车的记录不写旁置文件，逐格把两边的文字打在终端里，`--mine` / `--theirs` 同样认记录的 `_id`。
 
 日常一轮就是 `tools/ship.sh "提交信息"`（转发至 `tools/ship.py`），按序跑完并在末尾并行部署与推送，任一步失败即停：
 
@@ -249,7 +248,7 @@ refresh 换一遍再打，重试只放一次：换完还被拒就是真的过期
 只有登录真的失效才清令牌、回登录框，判据是 `refresh()` 报 `forbidden`：认证服务拒了
 刷新，或刷新之后云函数仍回 `forbidden`。断网与业务报错保留令牌、原样报出。同一页
 并发的刷新共用一次；拒之前 `sa_rt` 已被别的标签页换掉的，用那一页换回来的令牌。
-`refresh()` 统一定义在 `admin/shared.js`，`admin.js` 与 `edit.js` 共用同一份实现（`edit.js` 仅在 `shared.js` 尚未加载时保留最小回退），`npm test` 钉住行为。
+`refresh()`、`call()`、`authDenied()`、`tokenExpired()`、`MSG`、`loadGzJson()` 与 `wantTerms()` 统一定义在 `admin/shared.js`，`admin.js`、`edit.js` 与 `edit-studio.js` 共用同一份实现，`npm test` 钉住行为。
 
 网关那个身份认证开关不能开：它按路径生效，一开，`/api` 上的访问计数、点赞、
 投稿全都要带凭证。校验放进函数自己做：拿到 `Authorization: Bearer` 就打一次
@@ -316,7 +315,7 @@ editors  { _id: uid, name, lv, at }
 三枚按钮都按 `state` 分路——把 `live` 换成 `pass`，保存就写去 `subs`（改动落不了盘）、
 申请移除整个消失、撤回换成一枚后端必拒的死按钮。并档由 `bucket()` 一处做。
 
-`docs` 与 `subs` 在编辑台首屏由单发 `boot` 一并带回（`boot` 与 `pull({ heads: 1 })` 排除 `md`/`prevMd`；已结单 `subs` 支持 `<at>|<_id>` 复合 `cursor` 翻页，每页 200 条）；`push`/`bsave`/`smark` 写入配装文档时同步持久化 `docs.meta` 轻摘要（`push`/`landed` 同步清空 `prevMd`），`boot` 优先直读 `docs.meta`，列表阶段不下发整篇 `md`，点开进入收件箱再走 `body` 按需取正文。改动历史（`edits` 中 `ok != 0`）按需走 `edits { closed: 1, cursor? }` 复合游标 `<at>|<_id>` 分页拉取（每页 200 条，兼容纯 `<at>` 游标）。前端在发请求前先解码 JWT `exp`，距过期不足 60 秒时先静默刷新；云函数对 `@cloudbase/manager-node`、`eververse.js` 与 `xur.js` 按需 `require`，响应头带 `access-control-max-age: 86400`。
+`docs` 与 `subs` 在编辑台首屏由单发 `boot` 一并带回（`boot` 与 `pull({ heads: 1 })` 排除 `md`/`prevMd`；已结单 `subs` 支持 `<at>|<_id>` 复合 `cursor` 翻页，每页 200 条）；`push`/`bsave`/`smark` 写入配装文档时同步持久化 `docs.meta` 轻摘要（`push`/`landed` 同步清空 `prevMd`），`boot` 优先直读 `docs.meta`，列表阶段不下发整篇 `md`，点开进入收件箱再走 `body` 按需取正文。改动历史（`edits` 中 `ok != 0`）按需走 `edits { closed: 1, cursor? }` 复合游标 `<at>|<_id>` 分页拉取（每页 200 条，兼容纯 `<at>` 游标）。`builds.js` 与 `edits.js` 的复合游标解析、降序比较与切片统一复用 `functions/api/index.js` 导出的 `parseCursor`、`cmpDesc`、`afterCursor`、`makeCursor`。前端在发请求前先解码 JWT `exp`，距过期不足 60 秒时先静默刷新；云函数对 `@cloudbase/manager-node`、`eververse.js` 与 `xur.js` 按需 `require`，响应头带 `access-control-max-age: 86400`。
 
 一处改动一条记录，不是一份文稿。`op` 支持 `replace`（缺省）、`insert_after`（纯 `docs/` 表行或块新增，表行严校验列数与 `cellSafe`）、`delete`（纯 `docs/` 删行或块，禁删合并表首行破坏 `rowspan`）与 `reorder`（`keys/*` 榜单页不含 `artifact-mods`/`armor-sets`，以及 `docs/pve-farming` 的 `卡片：` 行，允许调序、移出与受控新增 `^\d+  \S+` 武器行）。`blk` 是源稿行号、`cell` 是格号（`-1` 即整块），`anchor: { sect, rowId }` 用于跨版本重定位消歧。`chg_batch`（`lv >= 1`，上限 30 条）支持本地草稿篮批量提交并逐条回报结果；`edrop`（`lv >= 1`）允许本人撤回尚未审核的 `ok: 0` 待审记录。同一个人在同一 `(doc, op, blk, cell)`（`insert_after` 除外）或 `(rec, path)` 只留一条待审，重改即覆盖；`insert_after` 每次新增独立待审记录（仅显式传 `editId` 时更新对应记录），审核 `emark` 允许同一锚点行并存多条 `insert_after` 并按提交顺序依次插入。
 
@@ -336,7 +335,7 @@ editors  { _id: uid, name, lv, at }
 时「同一篇有两份待审」天然互斥，那时通过一份就得把别人那一处连内容一起抹掉。
 
 全站只有一种编辑方式：三个资料生成器都戴了 `data-b`，整篇快照那条路（`put`）
-与块列表编辑器一起删掉了。早先那批快照形状的已结案记录仍留在库里，`histOne()` 按
+与块列表编辑器一起删掉了。早先那批快照形状的已结案记录仍留在库里，`histBody(e)` 按
 记录有没有 `after` 分两支读。
 
 `edits` 的 `ok` 仍只有 0 待审、1 通过、-1 驳回三档；未提交的编辑草稿暂存在浏览器本地草稿篮（`localStorage` 的 `sa_studio_drafts_v1`），可在停靠式工作台里集中复核后走 `chg_batch` 批量提交或单条提交。
@@ -370,9 +369,12 @@ editors  { _id: uid, name, lv, at }
 
 主键页（`references/keys/` 那 23 页）的表格与记录那几段，文字在 `data/` 的记录上，
 源稿里只有主键。生成器渲染一段记录上的文字时经 `tools/editmap.py` 登记出处
-（记录 + 字段路径），给那个元素戴上 `data-e`，出处表落成同目录的 `edit.json`，只在
-编辑态才加载。`data-e` 按页面上出现的先后编号，新出处写成空串（「已出现的最大号 + 1」），
-指回前面某一处的才写号，全站 gzip 因此只涨 1% 上下；解码在 `edit.js` 的 `origins()`。
+（记录 + 字段路径），给那个元素戴上 `data-e`：3 个非 RecPack 静态主键页
+（`armor-mods`、`armor-sets`、`artifact-mods`）把出处表落成同目录的 `edit.json`，
+只在编辑态才加载；其余 20 个 `recpack.RECPACK_PAGES` 记录块页将出处表与 `recs` 校验
+内嵌进 `site/assets/rec/<slug>.json.gz`，编辑态由 `window.starsideEngine.editMap()` 读出。
+`data-e` 按页面上出现的先后编号，新出处写成空串（「已出现的最大号 + 1」），
+指回前面某一处的才写号，全站 gzip 因此只涨 1% 上下；解码在 `edit.js` 的 `decode()`。
 几段拼成的一处写几个号（异域说明由装备与宿主几条记录的正文拼成，两位作者同一栏的
 推荐），点开是一个字段一个框。
 
@@ -404,7 +406,7 @@ editors  { _id: uid, name, lv, at }
 引子在 `shell.EDIT`，有令牌、且这一页带 `main[data-src]` 才拉 `admin/edit.js`，
 没登录的读者只多下这一行。判据要连 `data-src` 一起看：只看令牌的话，填表页、
 索引页与首页也会各下一份 `edit.js`，而它们改不动任何源稿，`edit.js` 进去第一件事
-就是 return；编辑台把填表页当 iframe 载进来，那 20 KB 因此每换一条配装白下一次。
+就是 return；编辑台把填表页当 iframe 载进来，每换一条配装就会白下一次 `edit.js`。
 相对前缀从 `site.css` 那个 `<link>` 上现取：页面深浅不一，写死 `../` 会在
 `elements/arc/` 这种两层的页面上指错；所以按 `assets/site.css` `<link>` 推导相对根路径。
 它与 `HIT` 分成两段：那个 IIFE 里有 early return，接在后面会被跳过。
@@ -420,8 +422,8 @@ editors  { _id: uid, name, lv, at }
 `builds/source.js` 的 `isSet()`，不在 `edit.js` 里抄第二份：它与 `convert-build.py` 的
 `split_set()` 必须一致。
 
-底稿走 `pend` 带 `md` 那一路现拉，**不拿页面上那份 `<pre id="src">`**：它是
-`markup.uncolor()` 剥过着色标记的，存回去会把整套配装的着色洗掉。保存的回执要写明
+底稿走 `pend` 带 `md` 那一路现拉，**不拿 `builds/render.js::toMarkdown()` 的复制输出**：它是
+剥过着色标记的，存回去会把整套配装的着色洗掉。保存的回执要写明
 「这一页要等本机落盘、构建再部署才更新」——页面是构建产物，存完一个字都不会变。
 
 **索引页与填表页一律不戴 `data-src`**：填表页被编辑台当 iframe 载进来，戴上就是每换
@@ -463,10 +465,12 @@ gzip。省掉的那些由「没有 `data-b` 的 `<tr>` 就是上一行 +1」补�
 跨表接到上一张去；行组分界行（`|---|`）占一行却不出 `<tr>`，它后面那行也照旧带号。
 全站合计 +0.87% gzip。
 
-源稿方言（切格、着色标记的判读、一段文字能不能原样写进一格）只有两份实现：Python 的
-`markup.py`（`OPEN`、`cells()`、`inline()`），JS 的 `admin/dialect.js`（`scan()`，
-切格、`paint()`、配对与 `cellSafe()` 都从它算）。跨语言没法共用源码，两份是下限。
-JS 那一侧由 `shared.js`、`admin.js`、`edit.js`、填表页的 `form.js` 与云函数共用同一个文件；
+源稿方言、文档重定位与表格谓词只有两份实现：Python 的
+`markup.py`（`OPEN`、`cells()`、`inline()`），JS 的 `admin/dialect.js`（`scan()`、
+`cellSpans()`、`cells()`、`paint()`、`cellSafe()`，以及统一供 `edit.js`、`edit-studio.js` 与云函数复用的
+`locateDocEdit()`、`isTableRule()`、`firstCellEmpty()`、`isGroupHeaderRow()`、`isNumericCell()`、
+`sectionNamesAt()`、`anchorRowMatches()`、`esc()`、`safeUrl()`）。跨语言没法共用源码，两份是下限。
+JS 那一侧由 `shared.js`、`admin.js`、`edit.js`、`edit-studio.js`、填表页的 `form.js` 与云函数共用同一个文件；
 云函数只 `require` 得到自己目录下的东西，所以 `functions/api/dialect.js` 是构建复制
 过去的，**不手改**，两份逐字相同由 `npm test` 钉住。
 
@@ -479,12 +483,10 @@ JS 那一侧由 `shared.js`、`admin.js`、`edit.js`、填表页的 `form.js` �
 在深度 0 上，写进去那一行就多一格。
 
 `check_quality.py` 的 `CellSplitting` 拿全部真表格行断言「源稿还落在两份都认的形状
-里」；`check_quality.cjs` 管 JS 那一份自己的行为，以及「没有哪个消费方又抄了一份
+里」；`tools/quality/{api,admin,edit-studio}.cjs` 管 JS 那一份与云函数、审核台、页内工作台的行为，以及「没有哪个消费方又抄了一份
 回去」。
 
-产出里的裸标签正则会被标记打断。`vocab.py` 三处写着 `<tr>`、一处写着 `<h4>`，
-戴上 `data-b` 之后一条都匹配不上，带 `data-band` 的合并表其实早就匹配不上了。
-新加标记之后要扫一遍还有没有别处按裸标签认产出。
+产出里的裸标签正则会被标记打断。`vocab.py` 的 `ITEM` 匹配产出元素时统一容忍属性（`<tr(?![^>]*class="lane")[^>]*>`、`<article class="mod"[^>]*>`、`<article class="set"[^>]*>`、`<article class="[^"]*\brec\b[^"]*"[^>]*>`）。新加标记之后要扫一遍还有没有别处按裸标签认产出。
 
 涂色两档，17% alpha：待审琥珀 `#ffbb48`、已通过待上站青 `#4fd6e0`，写在
 `admin/edit.css` 的 `--se-*`。`edit.js` 的 `shade()` 只按 `ok` 分这两态，
@@ -507,7 +509,9 @@ JS 那一侧由 `shared.js`、`admin.js`、`edit.js`、填表页的 `form.js` �
 合并行全带 `data-band`，不加就静默不显形。与 `site.css` 里 `[hidden]` 那条同一类
 问题：遮罩要盖住的是各页各样的规则，不加就得逐页重述一遍。
 
-页内停靠式工作台（`admin/edit-studio.js`）提供所见即所得实时预览、着色 token 色板、本地草稿篮（`sa_studio_drafts_v1`）、表行/块增删与榜单调序：`{res|90% 减伤}` 少一个花括号、token 写错一个字母，在实时预览与 `shared.lint()` 提示下当场就露。闸门提示不拦截，真闸门是本机那套 Python。
+页内停靠式所见即所得工作台（`admin/edit-studio.js`）提供实时富文本编辑、着色 token 色板、本地草稿篮（`sa_studio_drafts_v1`，支持 `chg_batch` 批量提交）、表行/块增删与榜单调序：
+- **装备图标选择器与受保护图标**：编辑态下可按需加载 `weapons/index.json.gz` 检索并插入/替换装备图标（`.se-img-gear`），页面私有图标（技能、首领等）渲染为不可编辑的锁定芯片（`.se-img-locked`），由 `blockedSpans()` 保护序列化区段防止误删。
+- **实时提示**：`{res|90% 减伤}` 少一个花括号、token 写错一个字母，在实时预览与 `shared.lint()` 提示下当场就露；提示不拦截，真闸门是本机那套 Python。行为由 `tools/quality/edit-studio.cjs` 离线回归覆盖。
 
 #### 编辑台的版面：列表与收件箱
 
@@ -530,7 +534,7 @@ J / K 与「通过并继续」都按它走。等待时长一律按小时计，�
 填表页的 iframe 建一次就常驻在 `#stage` 里（单套与合集各一个），只有队列、页头、
 `#pane` 与页脚清空重建：iframe 一旦被 append 进重建过的容器就是重新挂载，浏览器照规范
 把整页再载一遍。填表页载进来之后收掉自己的站头与页脚，高度随内容走、不出第二条
-滚动条；版心照它自己的（单套 1060、合集 1296），右栏更宽时两侧留白居中，页头与它共用
+滚动条；版心照它自己的（`FORM_WRAP`：单套 1060、合集 1356；`FORM_MIN`：单套 1104、合集 1400），右栏更宽时两侧留白居中，页头与它共用
 同一根左缘；右栏窄过它的最小宽度时整格横向滚。页头吸顶，动作排在右上角，回执跟着
 按钮走。
 
@@ -592,10 +596,8 @@ J / K 与「通过并继续」都按它走。等待时长一律按小时计，�
 `admin/terms.json.gz` 由 `tools/build-terms.py` 从现有的唯一真相导出，不另立词表：
 `items.TERMS`（G1 正名、G2 token 唯一）、`check_terms.tint_classes`
 （G4 token 有定义，同时是芯片的调色板）、`items.forward_terms()`（G3 正查，与构建
-同一份；只参与反查的词不送）。改一处两边同时生效。芯片那一份再用 `used_tokens()` 返回的 `used` 收一道，与 G5 的色板页同一条
-判据：不收时 50 枚里有 18 枚是外壳与组件的类（`wordmark`、`site-foot`、`entry-stamp`、
-`tool-search`…），全站源稿里一次都没出现过，点一下只会生成一个不该有的标记。
-收完剩 33 枚。
+同一份；只参与反查的词不送）。改一处两边同时生效。芯片调色板取
+`check_terms.tint_classes(site.css)` 与 `used_tokens()` 的交集，滤掉未在源稿中出现过的外壳与组件类，与 G5 色板页同一判据，避免误生成非法标记。
 
 浏览器里另加两条本地闸门查不到的：花括号闭合，以及表格行的格数与表头一致。
 切格要记花括号深度，`{ico|…}` 内部也有竖线。
@@ -660,9 +662,7 @@ J / K 与「通过并继续」都按它走。等待时长一律按小时计，�
 普通投稿的查询排除 `drop:1`（兼容旧记录没有 drop 字段），新投稿写 `drop:0`；
 覆盖待审还要同时核对 id、key、ok 与类型，失败回 conflict。删除快照不能被保存或带 md 审核。
 
-全量配装生成成功后，按所有赛季源稿清掉无源稿的详情 `index.html`，不碰符号链接、
-目录与未知资产。单 slug、失败、空源稿不清理；旧赛季有源稿的页面保留。
-最后一份当前赛季合集移除时删旧合集索引，首页残卡由现有成对闸门报错，手工撤卡后重跑。
+全量配装生成成功后，当当前赛季已无合集时 `convert-build.py` 按安全检查（非符号链接）删掉旧合集索引 `builds/sets/index.html`（`old_sets`）；首页残卡由现有成对闸门报错，手工撤卡后重跑。单套与合集详情走 `builds/view/index.html` 单壳 + 赛季分片，不产出逐套静态目录。
 
 列表列到强度（meta／强力／创意）：它答的是「这套为什么被推荐」，与说「在队伍里
 干什么」的标签不是一回事。
@@ -715,12 +715,12 @@ season 与 slug、而盘上还没有的那些解析成记录，写成 `reference
 `dialect.js` 导出为 `window.starsideDialect`，`shared.js` 按 `module.exports` 与
 `window.starsideShared` 各导一份，`edit.js` 与 `admin.js` 直接用这两份，**不复制副本**。
 
-四条断言从仓库里那几份现取，写在 scratchpad：
+离线回归集中在 `tools/quality/api.cjs`、`tools/quality/admin.cjs` 与 `tools/quality/edit-studio.cjs`（以及 `check_quality.py`），通过 `npm test` 统一执行：
 
 1. `data-b` 指的行对得上：产出里每个带号的块，文本按保真那套归一化之后与源稿
    对应行逐字相等。这一条连「没有 `data-b` 的 `<tr>` 就是上一行 +1」一起验了。
 2. 切格：`markup.cells()` 与 `admin/dialect.js` 拿全部真表格行对。
-3. `locate()` / `patch()`：改一格只动那一行、邻格不动、两侧空格原样留着；
-   原文对不上即冲突；同一文本多处时按 `blk` 挑，块号也对不上就不猜。
-4. **多行块**：几行合成一段时定位得到，换成一行或三行后总行数对得上。
+3. `locateDocEdit()` / `patch()`：改一格只动那一行、邻格不动、两侧空格原样留着；
+   原文对不上即冲突；同一文本多处时按 `anchor`/`blk` 挑，块号也对不上就不猜。
+4. **多行块与工作台**：几行合成一段时定位得到，换成一行或三行后总行数对得上；`edit-studio.cjs` 覆盖富文本序列化、锁定图标保护、草稿篮与批量提交。
 

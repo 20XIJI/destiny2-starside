@@ -411,8 +411,24 @@ def inline(md, rich=False):
 BLANK_LINE = re.compile(r'\s*<br>\s*<br>\s*')
 LINE_BREAK = re.compile(r'<br>')
 COND_END = re.compile(r'[：:]$')
-NUMBER = re.compile(r'[+\-−×x]?\d+(?:\.\d+)?%?')
+NUMBER = re.compile(r'(?<![A-Za-z0-9_.])[+\-−×x]?\d+(?:\.\d+)?(?:[×x%])?(?![A-Za-z0-9_.])')
 HTML_TOKEN = re.compile(r'(<[^>]+>|&#?\w+;)')
+KV_MIN_ROWS = 5
+KV_MAX_CHARS = 28
+FN_MIN_CHARS = 20
+COL_HDR_PAREN = re.compile(r'^[^；。，]+｜[^；。，]+$')
+STANDALONE_STOW = re.compile(r'([；。])\s*(收枪后(?:保留|移除))(。?)$')
+SWITCH_PHRASE = re.compile(
+    r'(?:后台可触发(?:，(?:收枪后)?(?:仍|依然)?保留)?'
+    r'|(?:计数|计时)?收枪(?:后)?(?:仍|依然)?保留(?:计数)?'
+    r'|收枪(?:后)?(?:移除|失效|消失|重置|清除)'
+    r'|仅阵亡时移除'
+    r'|不限同一目标'
+    r'|(?:再次|重新|叠层时|到期前)?(?:击杀|命中|造成伤害|触发)?(?:可|无法|不可|不再)?刷新(?:持续时间|时间|计时)?'
+    r'|不提高爆炸(?:伤害类|类)(?:\s*Perk\s*的)?伤害'
+    r'|(?:内置|全局)冷却(?:\s*[\d.]+\s*秒)?)'
+)
+FN_TRAIL_CLS = {'：': 'fn-colon', ':': 'fn-colon', '。': 'fn-dot', '；': 'fn-semi'}
 
 
 def paragraphs(html):
@@ -420,16 +436,8 @@ def paragraphs(html):
     return [p for p in BLANK_LINE.split(html.strip()) if p]
 
 
-def typeset(html):
-    """一段说明 → 首行是触发条件就包进 .cond，素字数值包进 <b>。
-
-    触发条件的判据是首行（第一个 <br> 之前）以冒号收尾：「击破战斗人员护盾：」。
-    首行里的标签开闭配不上时不包——包了就把着色 span 从中间切开。"""
-    first = LINE_BREAK.split(html, 1)[0]
-    rest = html[len(first):]
-    if (COND_END.search(text_of(first)) and first.count('<span') == first.count('</span>')
-            and first.count('<a ') == first.count('</a>')):
-        html = '<span class="cond">%s</span>%s' % (first, rest)
+def bold_numbers(html):
+    """素字数值包进 <b>，跳过着色 span、链接及已有 <b> 内的文本（幂等）。"""
     out, stack = [], []
     for tok in HTML_TOKEN.split(html):
         if not tok:
@@ -448,8 +456,147 @@ def typeset(html):
     return ''.join(out)
 
 
+def typeset(html):
+    """一段说明 → 首行是触发条件就包进 .cond，素字数值包进 <b>。
+
+    触发条件的判据是首行（第一个 <br> 之前）以冒号收尾：「击破战斗人员护盾：」。
+    首行里的标签开闭配不上时不包——包了就把着色 span 从中间切开。"""
+    first = LINE_BREAK.split(html, 1)[0]
+    rest = html[len(first):]
+    if (COND_END.search(text_of(first)) and first.count('<span') == first.count('</span>')
+            and first.count('<a ') == first.count('</a>')):
+        html = '<span class="cond">%s</span>%s' % (first, rest)
+    return bold_numbers(html)
+
+
+def _split_kv(bullet):
+    """一条「・键：值」拆成 (键, 值)；冒号落在着色标记里或缺失时返回 None。"""
+    parts = top_split(bullet[1:], '：')
+    if len(parts) < 2:
+        return None
+    return parts[0], '：'.join(parts[1:])
+
+
+def _kv_pairs(run):
+    """连续的「・」短分点满足双列网格条件时返回 [(键, 值), ...]，否则 None。"""
+    if len(run) < KV_MIN_ROWS:
+        return None
+    pairs = []
+    for ln in run:
+        if len(uncolor(ln)) > KV_MAX_CHARS:
+            return None
+        pair = _split_kv(ln)
+        if pair is None:
+            return None
+        pairs.append(pair)
+    return pairs
+
+
+def highlight_switches(html):
+    """附注内高频开关机制词包进 <strong class="sw">，跳过已有标签与实体。"""
+    out, depth = [], 0
+    for tok in HTML_TOKEN.split(html):
+        if not tok:
+            continue
+        if tok.startswith('<'):
+            if tok.startswith('</'):
+                depth = max(0, depth - 1)
+            elif not tok.startswith('<br') and not tok.endswith('/>'):
+                depth += 1
+            out.append(tok)
+        elif tok.startswith('&') or depth > 0:
+            out.append(tok)
+        else:
+            out.append(SWITCH_PHRASE.sub(r'<strong class="sw">\g<0></strong>', tok))
+    return ''.join(out)
+
+
+def _split_trailing_fn(ln):
+    """行尾长括号（≥20 字或含高频机制开关词）或句尾独立收枪机制句 → (主干, 左括, 附注, 右括, 尾标点)。"""
+    if ln.startswith(('{enh|↑', '<span class="enh"')):
+        return None
+    n = len(ln)
+    bdepth = 0
+    tdepth = 0
+    last_paren = None
+    i = 0
+    while i < n:
+        ch = ln[i]
+        if ch == '{':
+            bdepth += 1
+            i += 1
+        elif ch == '}':
+            bdepth = max(0, bdepth - 1)
+            i += 1
+        elif ch == '<':
+            gt = ln.find('>', i + 1)
+            if gt == -1:
+                i += 1
+            else:
+                tag = ln[i:gt + 1]
+                if tag.startswith('</'):
+                    tdepth = max(0, tdepth - 1)
+                elif not tag.startswith('<br') and not tag.endswith('/>'):
+                    tdepth += 1
+                i = gt + 1
+        elif ch == '（' and bdepth == 0 and tdepth == 0:
+            pdepth, j, bd2, td2 = 1, i + 1, 0, 0
+            while j < n and pdepth > 0:
+                c2 = ln[j]
+                if c2 == '{':
+                    bd2 += 1
+                    j += 1
+                elif c2 == '}':
+                    bd2 = max(0, bd2 - 1)
+                    j += 1
+                elif c2 == '<':
+                    gt2 = ln.find('>', j + 1)
+                    if gt2 == -1:
+                        j += 1
+                    else:
+                        tag2 = ln[j:gt2 + 1]
+                        if tag2.startswith('</'):
+                            td2 = max(0, td2 - 1)
+                        elif not tag2.startswith('<br') and not tag2.endswith('/>'):
+                            td2 += 1
+                        j = gt2 + 1
+                else:
+                    if bd2 == 0 and td2 == 0:
+                        if c2 == '（':
+                            pdepth += 1
+                        elif c2 == '）':
+                            pdepth -= 1
+                    j += 1
+            if pdepth == 0 and bd2 == 0 and td2 == 0:
+                last_paren = (i, j)
+                i = j
+            else:
+                i += 1
+        else:
+            i += 1
+
+    if last_paren is not None:
+        ps, pe = last_paren
+        tail = ln[pe:]
+        if tail in ('', '。', '：', ':', '；'):
+            main_part = ln[:ps]
+            inner = ln[ps + 1:pe - 1]
+            inner_plain = text_of(uncolor(inner), collapse=True).strip()
+            is_col_hdr = bool(COL_HDR_PAREN.match(inner_plain) and len(inner_plain) < 16)
+            if (main_part.strip() and not is_col_hdr
+                    and (len(inner_plain) >= FN_MIN_CHARS or SWITCH_PHRASE.search(inner_plain))):
+                return main_part, '（', inner, '）', tail
+
+    m = STANDALONE_STOW.search(ln)
+    if m and ln[:m.start()].strip():
+        prefix = ln[:m.start()] + m.group(1)
+        if prefix.count('{') == prefix.count('}') and prefix.count('<span') == prefix.count('</span>'):
+            return prefix, '', m.group(2), '', m.group(3)
+    return None
+
+
 def format_prose_para(lines, line_fn, attr='', block=True):
-    """一段说明的多行源稿 → HTML：支持首行 .cond 与分点 .bul。"""
+    """一段说明的多行源稿 → HTML：支持 .cond、.bul、.fn、独立强化行、短键值双列网格与素字数值加粗。"""
     pieces, inlines = [], []
     has_block = False
 
@@ -458,18 +605,72 @@ def format_prose_para(lines, line_fn, attr='', block=True):
             pieces.append('<br>'.join(inlines))
             inlines.clear()
 
-    for idx, ln in enumerate(lines):
-        if ln.startswith(('・', '- ', '— ')):
+    idx, n = 0, len(lines)
+    while idx < n:
+        ln = lines[idx]
+        if ln.startswith('・'):
+            j = idx + 1
+            while j < n and lines[j].startswith('・'):
+                j += 1
+            run = lines[idx:j]
             flush_inlines()
             has_block = True
-            pieces.append('<div class="bul">%s</div>' % line_fn(ln))
+            pairs = _kv_pairs(run)
+            if pairs is not None:
+                items_html = []
+                for k, v in pairs:
+                    items_html.append(
+                        '<div class="kv-item">'
+                        '<div class="kv-k"><i class="off-screen">・</i>%s<i class="off-screen">：</i></div>'
+                        '<div class="kv-v">%s</div></div>'
+                        % (bold_numbers(line_fn(k)), bold_numbers(line_fn(v)))
+                    )
+                pieces.append('<div class="kv-grid">%s</div>' % ''.join(items_html))
+            else:
+                for b in run:
+                    pieces.append('<div class="bul">%s</div>' % bold_numbers(line_fn(b)))
+            idx = j
+            continue
+        if ln.startswith(('- ', '— ')):
+            flush_inlines()
+            has_block = True
+            pieces.append('<div class="bul">%s</div>' % bold_numbers(line_fn(ln)))
+            idx += 1
+            continue
+        fn_split = _split_trailing_fn(ln)
+        if fn_split is not None:
+            main_md, fn_open, fn_inner, fn_close, trail = fn_split
+            r_main = bold_numbers(line_fn(main_md))
+            is_cond = (idx == 0 and n > 1
+                       and (trail in ('：', ':') or bool(COND_END.search(text_of(r_main))))
+                       and r_main.count('<span') == r_main.count('</span>')
+                       and r_main.count('<a ') == r_main.count('</a>'))
+            pcls = FN_TRAIL_CLS.get(trail, '') if fn_open else ''
+            flush_inlines()
+            has_block = True
+            lead_cls = ('cond ' + pcls).strip() if is_cond else ('fn-lead ' + pcls).strip()
+            pieces.append('<div class="%s">%s</div>' % (lead_cls, r_main))
+            fn_body = bold_numbers(highlight_switches(line_fn(fn_inner)))
+            pre_off = '<i class="off-screen">%s</i>' % fn_open if fn_open else ''
+            post_off = '<i class="off-screen">%s%s</i>' % (fn_close, trail) if (fn_close or trail) else ''
+            pieces.append('<div class="fn">%s%s%s</div>' % (pre_off, fn_body, post_off))
+            idx += 1
+            continue
+        r = bold_numbers(line_fn(ln))
+        is_cond = (idx == 0 and n > 1 and COND_END.search(text_of(r))
+                   and r.count('<span') == r.count('</span>')
+                   and r.count('<a ') == r.count('</a>'))
+        if is_cond:
+            inlines.append('<span class="cond">%s</span>' % r)
+        elif ln.startswith('{enh|↑'):
+            if n == 1 and block:
+                return '<p class="enh"%s>%s</p>' % (attr, r)
+            flush_inlines()
+            has_block = True
+            pieces.append('<div class="enh-line">%s</div>' % r)
         else:
-            r = line_fn(ln)
-            if (idx == 0 and len(lines) > 1 and COND_END.search(text_of(r))
-                    and r.count('<span') == r.count('</span>')
-                    and r.count('<a ') == r.count('</a>')):
-                r = '<span class="cond">%s</span>' % r
             inlines.append(r)
+        idx += 1
     flush_inlines()
     inner = ''.join(pieces)
     if not block:

@@ -17,6 +17,7 @@
 .c-enemy,
 .c-term,
 .c-perk,
+.c-enh,
 .c-buff,
 .c-bar-red,
 .c-bar-orange,
@@ -47,6 +48,7 @@
 .c-enemy { color: var(--c-enemy); }
 .c-term { color: var(--c-term); }
 .c-perk { color: var(--c-perk); }
+.c-enh { color: var(--c-enh); }
 .c-buff { color: var(--c-buff); }
 .c-bar-red { color: var(--c-bar-red); }
 .c-bar-orange { color: var(--c-bar-orange); }

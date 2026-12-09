@@ -1,6 +1,6 @@
 # 配色总览
 
-描述：Starside 全站着色的色板——27 支渲染色（23 个色号）与 32 个语义标记，各带色号、色样与用途。
+描述：Starside 全站着色的色板——28 支渲染色（24 个色号）与 33 个语义标记，各带色号、色样与用途。
 更新：2026.8.24
 
 ## 渲染色
@@ -28,6 +28,7 @@
 | --c-enemy | #e45865 | {c-enemy|Aa 汉字 123} | 战斗人员、勇士与数值 |
 | --c-term | #d6c39a | {c-term|Aa 汉字 123} | 词表着色里不属于元素的游戏术语，兼图表曲线、强调色与轮换页的突袭标签 |
 | --c-perk | #f9e9cd | {c-perk|Aa 汉字 123} | 武器 Perk 名 |
+| --c-enh | #f5d048 | {c-enh|Aa 汉字 123} | 强化 Perk 数值与效果 |
 | --c-buff | #2f9fd6 | {c-buff|Aa 汉字 123} | 增益与引号里的 buff 名，首领生命值页的减伤列 |
 | --c-bar-red | #ff8e86 | {c-bar-red|Aa 汉字 123} | 战斗人员档位：红血 |
 | --c-bar-orange | #ffb35c | {c-bar-orange|Aa 汉字 123} | 战斗人员档位：橙血与守护者 |
@@ -56,6 +57,7 @@
 | {el-prismatic|el-prismatic} | --c-prism | 棱镜与超凡 |
 | {art-perk|art-perk} | --c-artifact | 神器模组名 |
 | {perk|perk} | --c-perk | 武器 Perk 名 |
+| {enh|enh} | --c-enh | 强化 Perk 数值与效果 |
 | {kind|kind} | --c-legend | 行标题后面那一截武器类别 |
 | {exotic|exotic} | --c-exotic | 异域装备 |
 | {orb|orb} | --c-orb | 能量球与超能能量 |

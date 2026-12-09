@@ -152,7 +152,7 @@ class Page:
             if all(x.startswith("- ") for x in lines):
                 out.append(
                     "<ul%s>%s</ul>"
-                    % (attr, "".join("<li>%s</li>" % self.line(x[2:]) for x in lines))
+                    % (attr, "".join("<li>%s</li>" % markup.bold_numbers(self.line(x[2:])) for x in lines))
                 )
             else:
                 out.append(markup.format_prose_para(lines, self.line, attr))

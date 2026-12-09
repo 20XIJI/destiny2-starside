@@ -13,20 +13,20 @@ paths:
 外圈的光圈。交互对齐 destiny.report。
 
 这一页**不写任何数据**。`tools/build-weapons.py` 只读实体层（`resolve.Facts()` 与 `rows.py` 的异域取法），产出
-`weapons/` 下的页壳 `index.html` 与三份数据载荷（`.json.gz` 供现代浏览器 `DecompressionStream` + `Cache API` 载入，`.js` 作旧浏览器降级与离线单测）；`weapons/app.js`、`weapons/pvp.js`（切换 PvP 属性模式时按需载入）与 `weapons/style.css` 是手写的。例外有五处，都是「那边已经有了，抄过来两处会各改各的」：
+`weapons/` 下的页壳 `index.html` 与三份预压缩数据载荷（`index.json.gz`、`pool.json.gz`、`text.json.gz`，由客户端 `DecompressionStream` + `Cache API` 载入）；`weapons/app.js`、`weapons/pvp.js`（切换 PvP 属性模式时按需载入）与 `weapons/style.css` 是手写的。例外有五处，都是「那边已经有了，抄过来两处会各改各的」：
 弹药块拾取量现读弹药生成机制页的表（见《框架数值》），护甲套装效果的图现读护甲套装页
 的索引，神器模组的名字、归属与说明现读神器模组页的索引（见《神器模组》），配装引用现读
 `data/index/builds-catalog.json` 并在运行时复用 `builds/card.{js,css}`（见《用过它的配装》），快速检索的枪型顺序现读武器框架页源稿。
 
 ## 产出
 
-| 文件 | 何时载 | 内容 | gzip |
-|---|---|---|---|
-| `index.json.gz`（兜底 `index.js`）→ `window.WPN` | 首屏内联 `boot_script` 与首包 SSIP 图标包（如 `assets/packs/wpn-boot.bin` → `window.WPN_PACKS`，缓存 `starside-packs-v1`）及 `preload app.js` 并行拉取，按 `ver` 持久化进 `Cache API`（`starside-wpn-v1`） | 词表 `v` + 武器行 `w` + 护甲行 `a` + 套装行 `t` | 139 KB |
-| `pool.json.gz`（兜底 `pool.js`）→ `window.WPN_POOL` | load 之后预取；详情或查询先用到就立刻高优先级取，按 `ver` 持久化进 `Cache API` | 属性表、属性组曲线、插件字典、词条栏、大师杰作、模组、神器模组 | 177 KB |
-| `pvp.js` → `window.WPN_PVP` | 切到 PvP 属性模式时按需载入（高优先级） | PvP 伤害表、TTK 模拟器、PvP 面板与动画 | — |
-| `text.json.gz`（兜底 `text.js`）→ `window.WPN_TEXT` | 不预取；仅打开详情或查询说明与描述时取，按 `ver` 持久化进 `Cache API` | 描述、Bungie 说明、站内实测、作者评语、异域站内详情、催化来源/解锁（`ci`）、神器模组说明、配装索引映射（`bd`/`bdv`） | 344 KB |
-| `index.html` | — | 外壳（`shell.head/nav/foot`）+ 页首 + 范围开关 + 查询条 + 首屏骨架 + 类型小图标 sprite + `boot_script` | — |
+| 文件 | 何时载 | 内容 |
+|---|---|---|
+| `index.json.gz` → `window.WPN` | 首屏内联 `boot_script` 与首包 SSIP 图标包（如 `assets/packs/wpn-boot.bin` → `window.WPN_PACKS`，缓存 `starside-packs-v1`）及 `preload app.js` 并行拉取，按 `ver` 持久化进 `Cache API`（`starside-wpn-v1`） | 词表 `v` + 武器行 `w` + 护甲行 `a` + 套装行 `t` |
+| `pool.json.gz` → `window.WPN_POOL` | load 之后预取；详情或查询先用到就立刻高优先级取，按 `ver` 持久化进 `Cache API` | 属性表、属性组曲线、插件字典、词条栏、大师杰作、模组、神器模组 |
+| `pvp.js` → `window.WPN_PVP` | 切到 PvP 属性模式时按需载入（高优先级） | PvP 伤害表、TTK 模拟器、PvP 面板与动画 |
+| `text.json.gz` → `window.WPN_TEXT` | 不预取；仅打开详情或查询说明与描述时取，按 `ver` 持久化进 `Cache API` | 描述、Bungie 说明、站内实测、作者评语、异域站内详情、催化来源/解锁（`ci`）、神器模组说明、配装索引映射（`bd`/`bdv`） |
+| `index.html` | — | 外壳（`shell.head/nav/foot`）+ 页首 + 范围开关 + 查询条 + 首屏骨架 + 类型小图标 sprite + `boot_script` |
 
 页首、范围开关、查询条与首屏骨架写在页壳里（`shell.page_head()`、`scope_row()`、`toolbar()`、
 `skeleton()`），首次绘制就是页面的真实结构：查询条按真实高度占住，快速检索与条件条各占一块
@@ -153,8 +153,8 @@ Aegis 写在枪管、弹匣、Perk 1、Perk 2、起源五栏，LGpig 写在 Perk
 
 页面上 LGpig 一律写「小棒猪」（`app.js` 的 `AUTHOR`），数据里的键仍是 `LGpig`。
 
-推荐画成图标外 3px 的一圈光圈：Aegis `--c-aegis`、小棒猪 `--c-lgpig`（头像小猪的
-耳朵粉），两位都推荐是 `--halo-both`，六个元素色绕一圈。选中态是图标自己的边框，
+推荐画成图标外 3px 的一圈光圈：Aegis `--au-aegis`、小棒猪 `--au-lgpig`（头像小猪的
+耳朵粉），两位都推荐是 `--halo-both`（六元素色圆锥渐变，均定义在 `assets/site.css`）。选中态是图标自己的边框，
 与光圈分两层。Aegis 推荐的大师杰作在详情里**自动装上**，插槽画方形光圈；没有推荐的
 插槽空着。Aegis 那一格可以写几枚（「填装\\操控性」说的是两枚都行），`pool.w[i][5]`
 因此是一份名单：缺省装上第一枚，名单里的每一枚都画光圈。作者评语一位一块，左缘用他那一支光圈色。
@@ -241,9 +241,9 @@ destiny.report 另给锻造武器加一份强化固有特性的 +2，实体层�
 槽位取物品自己的 `bucketTypeHash`。缺了算不出的条件（要 pool 的，以及要 text 的
 `perktext:`）在数据到之前显示虚线药丸与骨架卡片，到了自动重跑；每个条件要哪份数据由
 `app.js` 的 `wants()` 一处判定。补全按「去掉正在写的这一段之后的结果」计数。框架与来源的下拉只列多于
-10 把的值（护甲套装总共 56 套，全部列出），与 destiny.report 同一条。`frame:` 与 `source:` 的值不加引号是包含，加引号是整名相同（`named()`）；下拉写出的都是带引号的，
+10 把的值（护甲套装总共 56 套，全部列出），与 destiny.report 同一条。`frame:` 与 `source:` 的值不加引号是包含，加引号是整名相同（`matchesName()`）；下拉写出的都是带引号的，
 点下去的命中数因此等于下拉里写的数。来源名里有引号、括号与空格（“飞狼再临”任务、3v3 多人竞技），
-它们写不进 `source:` 的值，token 里去掉，比对时两侧都去掉（`srcFold()`）。来源取 Aegis 写的 > LGpig 写的 >
+它们写不进 `source:` 的值，token 里去掉，比对时两侧都去掉（`stripQueryDelimiters()`）。来源取 Aegis 写的 > LGpig 写的 >
 manifest 收藏条目那一句。
 
 ## 状态
@@ -275,7 +275,7 @@ localStorage（全部 try/catch）：`wpn.view` 卡片／列表、`wpn.rail` 结
 | 卡片墙／列表 | 见下《卡片》 |
 | 结果栏 + 详情 | 见下《详情》 |
 
-**全站不设除 `Esc` 以外的全局快捷键**（`Esc` 用于收起下拉、浮层、语法卡片或失焦/清空搜索框）。
+**装备库页不设除 `Esc` 以外的全局快捷键**（`Esc` 用于收起下拉、浮层、语法卡片或失焦/清空搜索框；全站仅 `/calc/` 绑定 `/` 聚焦搜索框、`/admin/` 绑定 `J`/`K` 切队）。
 
 ## 卡片
 
@@ -344,7 +344,7 @@ viewBox，不带的话外层 svg 按 300px 宽算。
 - `check_quality.py` 的 `WeaponPage`：盘上四个文件与现跑 `build()` 逐字相等；
   强化版都有基础版、作者名落空不超基线；`sameAs` 一跳且目标存在；浏览器属性算法与
   `facts.shown()` 逐值一致。
-- `check_quality.cjs`：属性纯函数的边界；查询解析的优先级、引号、全角、未知键、
+- `tools/quality/weapons.cjs`：属性纯函数的边界；查询解析的优先级、引号、全角、未知键、
   token 位置；同组点选是换而不是加，换完的查询仍然合法（`toggled()`、`cutQuery()`）；来源比对
-  不计引号、括号与空格（`srcFold()`）；`app.js` 与 `pvp.js` 各自内部都没有同名函数（后写的会整个盖掉前一个，内层函数也算）；
-  语法卡片里的每一条（`SYNTAX_OPS`、`SYNTAX_KEYS`）都解析成已知关键字；卡片评价的档位分级（`gradeStep()`、`gradeMarks()`）。
+  不计引号、括号与空格（`stripQueryDelimiters()`）；`app.js` 与 `pvp.js` 各自内部都没有同名函数（后写的会整个盖掉前一个，内层函数也算）；
+  语法卡片里的每一条（`SYNTAX_OPS`、`SYNTAX_KEYS`）都解析成已知关键字；卡片评价的档位分级（`gradeStep()`、`gradeMarks()`）；PvP 模拟与拼音检索回归。

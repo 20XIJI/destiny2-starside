@@ -5,6 +5,15 @@
   var SCROLL_BATCH = 16;
   var IMG_TOK_RE = /!\[i:(\d+)(?::([a-z-]+))?\]/g;
   var COND_END_RE = /[：:]$/;
+  var NUMBER_RE = /(?<![A-Za-z0-9_.])[+\-−×x]?\d+(?:\.\d+)?(?:[×x%])?(?![A-Za-z0-9_.])/g;
+  var HTML_TOK_RE = /(<[^>]+>|&#?\w+;)/g;
+  var KV_MIN_ROWS = 5;
+  var KV_MAX_CHARS = 28;
+  var FN_MIN_CHARS = 20;
+  var COL_HDR_PAREN_RE = /^[^；。，]+｜[^；。，]+$/;
+  var STANDALONE_STOW_RE = /([；。])\s*(收枪后(?:保留|移除))(。?)$/;
+  var SWITCH_PHRASE_RE = /(?:后台可触发(?:，(?:收枪后)?(?:仍|依然)?保留)?|(?:计数|计时)?收枪(?:后)?(?:仍|依然)?保留(?:计数)?|收枪(?:后)?(?:移除|失效|消失|重置|清除)|仅阵亡时移除|不限同一目标|(?:再次|重新|叠层时|到期前)?(?:击杀|命中|造成伤害|触发)?(?:可|无法|不可|不再)?刷新(?:持续时间|时间|计时)?|不提高爆炸(?:伤害类|类)(?:\s*Perk\s*的)?伤害|(?:内置|全局)冷却(?:\s*[\d.]+\s*秒)?)/g;
+  var FN_TRAIL_CLS = { '：': 'fn-colon', ':': 'fn-colon', '。': 'fn-dot', '；': 'fn-semi' };
 
   function escHtml(s) {
     return String(s)
@@ -159,6 +168,180 @@
     return n;
   }
 
+  function uncolor(md) {
+    var s = String(md);
+    var re = /\{([\w-]+)\|([^{}]*)\}/g;
+    while (true) {
+      var next = s.replace(re, '$2');
+      if (next === s) return s;
+      s = next;
+    }
+  }
+
+  function boldNumbers(html) {
+    var parts = String(html).split(HTML_TOK_RE);
+    var out = [];
+    var stack = [];
+    for (var i = 0; i < parts.length; i++) {
+      var tok = parts[i];
+      if (!tok) continue;
+      if (tok.charCodeAt(0) === 60) {
+        if (tok.charCodeAt(1) === 47) {
+          if (stack.length) stack.pop();
+        } else if (tok.slice(0, 3) !== '<br' && tok.slice(-2) !== '/>') {
+          stack.push(tok === '<span class="cond">' ? 'cond' : tok);
+        }
+        out.push(tok);
+      } else {
+        var blocked = tok.charCodeAt(0) === 38;
+        if (!blocked) {
+          for (var si = 0; si < stack.length; si++) {
+            if (stack[si] !== 'cond') { blocked = true; break; }
+          }
+        }
+        out.push(blocked ? tok : tok.replace(NUMBER_RE, '<b>$&</b>'));
+      }
+    }
+    return out.join('');
+  }
+
+  function kvPairs(run) {
+    if (run.length < KV_MIN_ROWS) return null;
+    var pairs = [];
+    for (var i = 0; i < run.length; i++) {
+      var ln = run[i];
+      if (uncolor(ln).length > KV_MAX_CHARS) return null;
+      var parts = topSplit(ln.slice(1), '：');
+      if (parts.length < 2) return null;
+      pairs.push([parts[0], parts.slice(1).join('：')]);
+    }
+    return pairs;
+  }
+
+  function highlightSwitches(html) {
+    var parts = String(html).split(HTML_TOK_RE);
+    var out = [];
+    var depth = 0;
+    for (var i = 0; i < parts.length; i++) {
+      var tok = parts[i];
+      if (!tok) continue;
+      if (tok.charCodeAt(0) === 60) {
+        if (tok.charCodeAt(1) === 47) {
+          if (depth > 0) depth--;
+        } else if (tok.slice(0, 3) !== '<br' && tok.slice(-2) !== '/>') {
+          depth++;
+        }
+        out.push(tok);
+      } else if (tok.charCodeAt(0) === 38 || depth > 0) {
+        out.push(tok);
+      } else {
+        out.push(tok.replace(SWITCH_PHRASE_RE, '<strong class="sw">$&</strong>'));
+      }
+    }
+    return out.join('');
+  }
+
+  function splitTrailingFn(ln) {
+    if (ln.slice(0, 6) === '{enh|↑' || ln.slice(0, 17) === '<span class="enh"') return null;
+    var n = ln.length;
+    var bdepth = 0;
+    var tdepth = 0;
+    var lastParen = null;
+    var i = 0;
+    while (i < n) {
+      var ch = ln.charAt(i);
+      if (ch === '{') {
+        bdepth++;
+        i++;
+      } else if (ch === '}') {
+        if (bdepth > 0) bdepth--;
+        i++;
+      } else if (ch === '<') {
+        var gt = ln.indexOf('>', i + 1);
+        if (gt === -1) {
+          i++;
+        } else {
+          var tag = ln.slice(i, gt + 1);
+          if (tag.slice(0, 2) === '</') {
+            if (tdepth > 0) tdepth--;
+          } else if (tag.slice(0, 3) !== '<br' && tag.slice(-2) !== '/>') {
+            tdepth++;
+          }
+          i = gt + 1;
+        }
+      } else if (ch === '（' && bdepth === 0 && tdepth === 0) {
+        var pdepth = 1;
+        var j = i + 1;
+        var bd2 = 0;
+        var td2 = 0;
+        while (j < n && pdepth > 0) {
+          var c2 = ln.charAt(j);
+          if (c2 === '{') {
+            bd2++;
+            j++;
+          } else if (c2 === '}') {
+            if (bd2 > 0) bd2--;
+            j++;
+          } else if (c2 === '<') {
+            var gt2 = ln.indexOf('>', j + 1);
+            if (gt2 === -1) {
+              j++;
+            } else {
+              var tag2 = ln.slice(j, gt2 + 1);
+              if (tag2.slice(0, 2) === '</') {
+                if (td2 > 0) td2--;
+              } else if (tag2.slice(0, 3) !== '<br' && tag2.slice(-2) !== '/>') {
+                td2++;
+              }
+              j = gt2 + 1;
+            }
+          } else {
+            if (bd2 === 0 && td2 === 0) {
+              if (c2 === '（') pdepth++;
+              else if (c2 === '）') pdepth--;
+            }
+            j++;
+          }
+        }
+        if (pdepth === 0 && bd2 === 0 && td2 === 0) {
+          lastParen = [i, j];
+          i = j;
+        } else {
+          i++;
+        }
+      } else {
+        i++;
+      }
+    }
+
+    if (lastParen) {
+      var ps = lastParen[0];
+      var pe = lastParen[1];
+      var tail = ln.slice(pe);
+      if (tail === '' || tail === '。' || tail === '：' || tail === ':' || tail === '；') {
+        var mainPart = ln.slice(0, ps);
+        var inner = ln.slice(ps + 1, pe - 1);
+        var innerPlain = stripTags(uncolor(inner)).trim();
+        var isColHdr = COL_HDR_PAREN_RE.test(innerPlain) && innerPlain.length < 16;
+        SWITCH_PHRASE_RE.lastIndex = 0;
+        var hasSw = SWITCH_PHRASE_RE.test(innerPlain);
+        SWITCH_PHRASE_RE.lastIndex = 0;
+        if (mainPart.trim() && !isColHdr && (innerPlain.length >= FN_MIN_CHARS || hasSw)) {
+          return [mainPart, '（', inner, '）', tail];
+        }
+      }
+    }
+
+    var m = STANDALONE_STOW_RE.exec(ln);
+    if (m && ln.slice(0, m.index).trim()) {
+      var prefix = ln.slice(0, m.index) + m[1];
+      if (countStr(prefix, '{') === countStr(prefix, '}') && countStr(prefix, '<span') === countStr(prefix, '</span>')) {
+        return [prefix, '', m[2], '', m[3]];
+      }
+    }
+    return null;
+  }
+
   function prose(text, eIds, pack, ctx) {
     if (!text) return '';
     var attr = eAttr(eIds);
@@ -180,7 +363,7 @@
       if (allBullet) {
         var lis = '';
         for (var ui = 0; ui < lines.length; ui++) {
-          lis += '<li>' + line(lines[ui].slice(2), rich, pack, ctx) + '</li>';
+          lis += '<li>' + boldNumbers(line(lines[ui].slice(2), rich, pack, ctx)) + '</li>';
         }
         out.push('<ul' + attr + '>' + lis + '</ul>');
         continue;
@@ -188,29 +371,94 @@
       var pieces = [];
       var inlines = [];
       var hasBlock = false;
-      for (var idx = 0; idx < lines.length; idx++) {
+      var emittedSingle = false;
+      var n = lines.length;
+      var idx = 0;
+      while (idx < n) {
         var ln = lines[idx];
         var ch0 = ln.charAt(0);
-        if (ch0 === '・' || ln.slice(0, 2) === '- ' || ln.slice(0, 2) === '— ') {
-          if (inlines.length) {
-            pieces.push(inlines.join('<br>'));
-            inlines = [];
-          }
+        if (ch0 === '・') {
+          var j = idx + 1;
+          while (j < n && lines[j].charAt(0) === '・') j++;
+          var run = lines.slice(idx, j);
+          if (inlines.length) { pieces.push(inlines.join('<br>')); inlines = []; }
           hasBlock = true;
-          pieces.push('<div class="bul">' + line(ln, rich, pack, ctx) + '</div>');
-        } else {
-          var r = line(ln, rich, pack, ctx);
-          if (
-            idx === 0 && lines.length > 1
-            && COND_END_RE.test(stripTags(r))
-            && countStr(r, '<span') === countStr(r, '</span>')
-            && countStr(r, '<a ') === countStr(r, '</a>')
-          ) {
-            r = '<span class="cond">' + r + '</span>';
+          var pairs = kvPairs(run);
+          if (pairs) {
+            var kvHtml = '';
+            for (var ki = 0; ki < pairs.length; ki++) {
+              kvHtml += '<div class="kv-item"><div class="kv-k"><i class="off-screen">・</i>'
+                + boldNumbers(line(pairs[ki][0], rich, pack, ctx))
+                + '<i class="off-screen">：</i></div><div class="kv-v">'
+                + boldNumbers(line(pairs[ki][1], rich, pack, ctx))
+                + '</div></div>';
+            }
+            pieces.push('<div class="kv-grid">' + kvHtml + '</div>');
+          } else {
+            for (var ri = 0; ri < run.length; ri++) {
+              pieces.push('<div class="bul">' + boldNumbers(line(run[ri], rich, pack, ctx)) + '</div>');
+            }
           }
+          idx = j;
+          continue;
+        }
+        if (ln.slice(0, 2) === '- ' || ln.slice(0, 2) === '— ') {
+          if (inlines.length) { pieces.push(inlines.join('<br>')); inlines = []; }
+          hasBlock = true;
+          pieces.push('<div class="bul">' + boldNumbers(line(ln, rich, pack, ctx)) + '</div>');
+          idx++;
+          continue;
+        }
+        var fnSplit = splitTrailingFn(ln);
+        if (fnSplit) {
+          var mainMd = fnSplit[0];
+          var fnOpen = fnSplit[1];
+          var fnInner = fnSplit[2];
+          var fnClose = fnSplit[3];
+          var trail = fnSplit[4];
+          var rMain = boldNumbers(line(mainMd, rich, pack, ctx));
+          var isFnCond = (
+            idx === 0 && n > 1
+            && (trail === '：' || trail === ':' || COND_END_RE.test(stripTags(rMain)))
+            && countStr(rMain, '<span') === countStr(rMain, '</span>')
+            && countStr(rMain, '<a ') === countStr(rMain, '</a>')
+          );
+          var pcls = fnOpen ? (FN_TRAIL_CLS[trail] || '') : '';
+          if (inlines.length) { pieces.push(inlines.join('<br>')); inlines = []; }
+          hasBlock = true;
+          var leadCls = (isFnCond ? 'cond' : 'fn-lead') + (pcls ? ' ' + pcls : '');
+          pieces.push('<div class="' + leadCls + '">' + rMain + '</div>');
+          var fnBody = boldNumbers(highlightSwitches(line(fnInner, rich, pack, ctx)));
+          var preOff = fnOpen ? '<i class="off-screen">' + fnOpen + '</i>' : '';
+          var postOff = (fnClose || trail) ? '<i class="off-screen">' + fnClose + trail + '</i>' : '';
+          pieces.push('<div class="fn">' + preOff + fnBody + postOff + '</div>');
+          idx++;
+          continue;
+        }
+        var r = boldNumbers(line(ln, rich, pack, ctx));
+        var isCond = (
+          idx === 0 && n > 1
+          && COND_END_RE.test(stripTags(r))
+          && countStr(r, '<span') === countStr(r, '</span>')
+          && countStr(r, '<a ') === countStr(r, '</a>')
+        );
+        if (isCond) {
+          inlines.push('<span class="cond">' + r + '</span>');
+        } else if (ln.slice(0, 6) === '{enh|↑') {
+          if (n === 1) {
+            out.push('<p class="enh"' + attr + '>' + r + '</p>');
+            emittedSingle = true;
+            break;
+          }
+          if (inlines.length) { pieces.push(inlines.join('<br>')); inlines = []; }
+          hasBlock = true;
+          pieces.push('<div class="enh-line">' + r + '</div>');
+        } else {
           inlines.push(r);
         }
+        idx++;
       }
+      if (emittedSingle) continue;
       if (inlines.length) pieces.push(inlines.join('<br>'));
       var inner = pieces.join('');
       out.push(hasBlock ? '<div class="p"' + attr + '>' + inner + '</div>' : '<p' + attr + '>' + inner + '</p>');
@@ -1082,6 +1330,7 @@
     INITIAL_BATCH: INITIAL_BATCH,
     inline: inline,
     line: line,
+    prose: prose,
     stripTags: stripTags,
     itemNames: itemNames,
     renderItem: renderItem,

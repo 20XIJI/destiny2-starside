@@ -1347,7 +1347,8 @@ class Generated(unittest.TestCase):
             self.assertNotIn("每分钟发射数 +", v)
             self.assertNotIn('<p class="v">碎片槽</p>', v)
         self.assertIn(
-            "每第 7 发弹药转化为跳弹", full["exotic-weapon\t赫沃斯托夫7G-0X\t动能武器"]
+            "每第 7 发弹药转化为跳弹",
+            markup.text_of(full["exotic-weapon\t赫沃斯托夫7G-0X\t动能武器"], collapse=True),
         )
         self.assertIn(
             "电弧导体",
@@ -4665,6 +4666,139 @@ class IconPacks(unittest.TestCase):
         sw_src = (site_root / "sw.js").read_text(encoding="utf-8")
         self.assertTrue(deploy.strippable(sw_src), "site/sw.js 字符串含 /* 或 */")
         self.assertTrue(deploy.dedentable("sw.js", deploy.uncomment(sw_src)), "site/sw.js 含反引号或续行反斜杠")
+
+
+class PerkProseGate(unittest.TestCase):
+    """武器 Perk 说明静态规范闸门与双端 .fn 附注渲染等价性。"""
+
+    def test_weapon_perks_prose_lint(self):
+        root = TOOLS.parent
+        md = (root / "references" / "keys" / "weapon-perks.md").read_text(encoding="utf-8")
+        items_data = json.loads(
+            (root / "data" / "inventory-items.json").read_text(encoding="utf-8")
+        )
+        sec = None
+        checked = 0
+        bad: list[str] = []
+        cjk_space = re.compile(r"[\u4e00-\u9fff]\s+[\u4e00-\u9fff]")
+        strip_unsure = re.compile(r"\{unsure\|[^{}]*\}")
+        for line in md.splitlines():
+            if line.startswith("## "):
+                sec = line[3:].strip()
+                continue
+            if not sec or not line.strip() or line.startswith(("列：", ">", "-", "#", "注：")):
+                continue
+            m = re.match(r"^((?:[a-z]+:)?\d+(?:\s+(?:[a-z]+:)?\d+)*)\s+(.+)$", line.strip())
+            if not m:
+                continue
+            head = m.group(1).split()[0]
+            rec = items_data.get(head)
+            if not rec:
+                continue
+            raw = ((rec.get("i18n") or {}).get("zh-CN") or {}).get("realgame_details") or ""
+            if not raw.strip():
+                continue
+            checked += 1
+            plain = markup.uncolor(raw)
+            if cjk_space.search(plain):
+                bad.append(
+                    f"{head} {m.group(2).strip()}: 汉字间多余空格（含跨着色标签空格，按 design.md 三节清理）"
+                )
+            no_unsure = markup.uncolor(strip_unsure.sub("", raw))
+            if "?" in no_unsure:
+                bad.append(
+                    f"{head} {m.group(2).strip()}: 存在未包 {{unsure|?}} 的裸问号（含 {{pvp|...}} 内问号）"
+                )
+        self.assertGreaterEqual(checked, 386)
+        self.assertFalse(bad, "\n".join(bad))
+
+    def test_trailing_footnote_and_switch_highlight_parity(self):
+        root = TOOLS.parent
+        md = (root / "references" / "keys" / "weapon-perks.md").read_text(encoding="utf-8")
+        items_data = json.loads(
+            (root / "data" / "inventory-items.json").read_text(encoding="utf-8")
+        )
+        sec = None
+        all_ids: list[str] = []
+        all_texts: list[str] = []
+        for line in md.splitlines():
+            if line.startswith("## "):
+                sec = line[3:].strip()
+                continue
+            if not sec or not line.strip() or line.startswith(("列：", ">", "-", "#", "注：")):
+                continue
+            m = re.match(r"^((?:[a-z]+:)?\d+(?:\s+(?:[a-z]+:)?\d+)*)\s+(.+)$", line.strip())
+            if not m:
+                continue
+            head = m.group(1).split()[0]
+            rec = items_data.get(head)
+            if not rec:
+                continue
+            raw = ((rec.get("i18n") or {}).get("zh-CN") or {}).get("realgame_details") or ""
+            if raw.strip():
+                all_ids.append(head)
+                all_texts.append(raw)
+        self.assertGreaterEqual(len(all_ids), 386)
+
+        def py_prose(text: str) -> str:
+            out = []
+            for para in markup.top_split(text.replace(rows.PARA, "\n\n"), "\n\n"):
+                lines = [
+                    x.strip()
+                    for x in markup.top_split(para.replace(markup.CELL_BREAK, "\n"), "\n")
+                    if x.strip()
+                ]
+                if not lines:
+                    continue
+                if all(x.startswith("- ") for x in lines):
+                    out.append(
+                        "<ul>%s</ul>"
+                        % "".join(
+                            "<li>%s</li>"
+                            % markup.bold_numbers(markup.inline(x[2:].strip(), rich=True))
+                            for x in lines
+                        )
+                    )
+                else:
+                    out.append(
+                        markup.format_prose_para(
+                            lines, lambda s: markup.inline(s.strip(), rich=True)
+                        )
+                    )
+            return "".join(out)
+
+        py_out = [py_prose(t) for t in all_texts]
+        by_id = dict(zip(all_ids, py_out))
+        for rid in ("4019266109", "3966416502", "2890807135", "31345821", "2120661319", "247725512", "657025441"):
+            self.assertIn('<div class="fn">', by_id[rid], f"{rid} 应剥离行尾附注 .fn")
+            self.assertIn('<strong class="sw">', by_id[rid], f"{rid} 应在 .fn 内提亮高频开关词")
+        self.assertIn('（常规 ｜ <span class="el-arc">增幅</span>）：', by_id["3966416502"])
+        self.assertIn('<strong class="sw">内置冷却 4 秒</strong>', py_prose("触发效果（内置冷却 4 秒，额外 +10% 伤害）。"))
+        self.assertIn("<b>+10%</b>", py_prose("触发效果（内置冷却 4 秒，额外 +10% 伤害）。"))
+        for token in ("翻新A499", "450RPM", "720RPM", "21K", "26K"):
+            self.assertEqual(markup.bold_numbers(token), token, f"不应切碎字母数字混合词 {token}")
+        self.assertEqual(markup.bold_numbers("2.5%–5% 0.95× ×2"), "<b>2.5%</b>–<b>5%</b> <b>0.95×</b> <b>×2</b>")
+
+        js_code = (
+            "const fs = require('fs');"
+            "const eng = require(%s);"
+            "const texts = JSON.parse(fs.readFileSync(0, 'utf8'));"
+            "process.stdout.write(JSON.stringify(texts.map(s => eng.prose(s, null, null, {rich: true}))));"
+            % json.dumps(str(root / "site" / "assets" / "engine.js"))
+        )
+        res = subprocess.run(
+            ["node", "-e", js_code],
+            cwd=str(root),
+            input=json.dumps(all_texts, ensure_ascii=False),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        js_out = json.loads(res.stdout)
+        diffs = [
+            rid for rid, p_html, j_html in zip(all_ids, py_out, js_out) if p_html != j_html
+        ]
+        self.assertEqual(diffs, [], f"Python markup.py 与 JS engine.js 在 {len(diffs)} 条 Perk 上渲染不一致: {diffs[:10]}")
 
 
 def _corpus_digests(root: Path) -> dict[str, str]:

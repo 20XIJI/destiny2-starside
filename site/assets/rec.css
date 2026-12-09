@@ -42,7 +42,11 @@
 .r-cell.r-id { align-items: center; text-align: center; gap: 6px; background: var(--surf-2); }
 .rec:not(.sp-row):nth-of-type(even) > .r-cell.r-id { background-color: color-mix(in srgb, #fff 4%, var(--surf-2)); }
 .r-cell.r-mid { align-items: center; text-align: center; }
-.r-cell p, .r-cell .p { margin: 0 0 8px; font-size: 14px; line-height: 1.72; }
+.r-cell p, .r-cell .p { margin: 0 0 12px; color: var(--text-prose); font-size: 14px; line-height: 1.75; }
+.r-cell > :is(p, .p) + :is(p, .p) { padding-top: 10px; border-top: 1px solid var(--bd-in); }
+:where(.r-cell) b:not([class]) { color: var(--bone); font-weight: 600; }
+.r-cell p.enh, .r-cell .enh-line { color: var(--enh); font-weight: 600; }
+.r-cell :is(.enh, .enh-line) b { color: inherit; }
 .r-cell :is(p, .p):last-child { margin-bottom: 0; }
 .r-id > img { border-radius: var(--r-md); }
 .r-id .r-nm { font: 600 14px/1.35 var(--font-cn); color: var(--bone); }
@@ -146,7 +150,7 @@
 .sp-row > .r-cell:nth-child(2), .sp-row > .r-cell:nth-child(4) { border-left: 1px solid var(--bd-in); }
 .sp-row .r-id > img { width: 40px; height: 40px; }
 .sp-row .r-id .r-nm { font-size: 14px; }
-.sp-row p { font-size: 13px; line-height: 1.7; }
+.sp-row p, .sp-row .p { font-size: 13px; line-height: 1.7; }
 
 .mx-head, .mx-row { display: grid; grid-template-columns: 9em repeat(5, minmax(0, 1fr)); }
 .mx-head { border: 1px solid var(--hair); border-bottom-color: var(--bd-in);
@@ -242,8 +246,8 @@
   background: var(--surf-3); border-color: color-mix(in srgb, var(--accent) 55%, var(--hair));
 }
 .pf-guide-body { padding: 14px 18px; border-top: 1px solid var(--bd-in); }
-.pf-guide-body > :last-child, .pf-verdict-body p:last-child,
-.pf-mech-body p:last-child, .pf-set-effect p:last-child { margin-bottom: 0; }
+.pf-guide-body > :last-child, .pf-verdict-body :is(p, .p):last-child,
+.pf-mech-body :is(p, .p):last-child, .pf-set-effect :is(p, .p):last-child { margin-bottom: 0; }
 
 .r-farm-exo, .r-farm-set { grid-template-columns: 12.5em minmax(0, 1fr); }
 .r-farm-exo > .r-id, .r-farm-set > .r-id { position: relative; }
@@ -264,14 +268,14 @@
 .pf-verdict-head .f-row, .pf-perk-strip .xp { margin: 0; gap: 6px 16px; }
 .pf-verdict-head .f-v, .pf-verdict-body .why > .why-t { color: var(--bone); font-size: 13px; }
 .pf-verdict-head .f-v { font-weight: 600; }
-.pf-verdict-body p { margin: 0 0 6px; color: var(--bone); font-size: 14px; line-height: 1.7; }
+.pf-verdict-body p, .pf-verdict-body .p { margin: 0 0 6px; color: var(--bone); font-size: 14px; line-height: 1.7; }
 .pf-perk-strip, .pf-set-effect { padding-top: 8px; border-top: 1px dashed var(--bd-in); }
 .pf-perk-strip .xp-1 > img { width: 22px; height: 22px; }
 .pf-perk-strip .xp-n { font-size: 13px; font-weight: 500; }
 .pf-mech-body, .pf-set-effect, .pf-mech-open { color: var(--bone); font-size: 13px; line-height: 1.75; }
 .pf-mech-body { margin-top: 10px; padding: 12px 14px; background: var(--surf-2);
                 border: 1px solid var(--bd-in); border-radius: var(--r-md); }
-.pf-mech-body p, .pf-set-effect p, .pf-mech-open p { margin: 0 0 6px; }
+.pf-mech-body :is(p, .p), .pf-set-effect :is(p, .p), .pf-mech-open :is(p, .p) { margin: 0 0 6px; }
 .pf-mech-open > :last-child { margin-bottom: 0; }
 .pf-exo-au { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px;
              background: var(--surf-2); border: 1px solid var(--bd-in);

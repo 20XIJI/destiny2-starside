@@ -1,6 +1,6 @@
 ---
 name: verify
-description: "Verify Destiny 2 Starside (destiny2-starside) end-to-end: run offline build and quality gates (`npm run build`, `npm test`), serve `site/` on an isolated ephemeral port, drive the web UI with `playwright-cli` in an isolated session, and capture screenshot/ARIA/eval evidence. Reach for this skill whenever verifying UI changes, generator output, search/pinyin indexing, the weapons armory, build recommendations/forge, Eververse/Xur rotation, admin console, site notices, or reference page toolbars."
+description: "Verify Destiny 2 Starside (destiny2-starside) end-to-end: run offline build and quality gates (`npm run build`, `npm test`), serve `site/` on an isolated ephemeral port, drive the web UI with `playwright-cli` in an isolated session, and capture screenshot/ARIA/eval evidence. Reach for this skill whenever verifying UI changes, generator output, search/pinyin indexing, the weapons armory, weapon damage & DR calculator, build recommendations/forge, Eververse/Xur rotation, admin console / in-page edit studio, site notices, or reference page toolbars."
 ---
 
 # Verify Starside (`destiny2-starside`)
@@ -66,9 +66,13 @@ Never drive a shared port (`3000`) or an existing browser session you did not st
 Drive the browser through `playwright-cli -s="$RUN_ID"` from inside `$SCRATCH`:
 
 - **Explicit paths only:** `serve.json` disables `cleanUrls`. Always navigate to full paths ending in `/index.html` (e.g., `http://127.0.0.1:$PORT/weapons/index.html`).
-- **Stub external CloudBase calls before navigation:** pages fire a visitor counter request to `https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api`, build pages query `?a=likes`, and `/admin/index.html` posts to `https://dea-mods-d1g0j2rile2323f73.api.tcloudbasegateway.com/auth/v1/*`. Intercept external API routes before navigating:
+- **Stub external CloudBase calls & static rotation counters before navigation:** `shell.py` `HIT` fetches same-origin `../rotation/stats.json` first (falling back to `GET /api?a=stats` on failure) and fires `POST /api` `{a:"hit",s:0}` with `1/11` probability; `builds/likes.js` fetches same-origin `../rotation/likes.json` first (falling back to `GET /api?a=likes` on 404), expecting a **flat** `{ "<season>_<slug>": <count> }` map (NOT nested under `"likes"` — returning `{"today":...,"likes":{...}}` pollutes `localStorage.lkm`); `/admin/index.html` posts to `https://dea-mods-d1g0j2rile2323f73.api.tcloudbasegateway.com/auth/v1/*`. Route `stats` and `likes` separately (or stub `**/rotation/stats.json` and `**/rotation/likes.json` alongside a catch-all for `POST /api`) before navigating:
   ```bash
-  playwright-cli -s="$RUN_ID" route "https://*.service.tcloudbase.com/api*" --body='{"today":12,"total":3456,"likes":{"s29_5xzv1dm6-hunter":9}}'
+  playwright-cli -s="$RUN_ID" route "https://*.service.tcloudbase.com/api*" --body='{"ok":1}'
+  playwright-cli -s="$RUN_ID" route "**/rotation/stats.json" --body='{"today":12,"total":3456}'
+  playwright-cli -s="$RUN_ID" route "**/rotation/likes.json" --body='{"s29_5xzv1dm6-hunter":9}'
+  playwright-cli -s="$RUN_ID" route "https://*.service.tcloudbase.com/api?a=stats*" --body='{"today":12,"total":3456}'
+  playwright-cli -s="$RUN_ID" route "https://*.service.tcloudbase.com/api?a=likes*" --body='{"s29_5xzv1dm6-hunter":9}'
   ```
 - **Dismiss or expect the first-visit site notice modal (`dialog.ss-notice`):** a fresh browser session with empty `localStorage`/`sessionStorage` opens `dialog.ss-notice` automatically on top of every non-`/notices/` page via `assets/notice.js`. Unless you are explicitly testing the notice modal (`notices-and-raids.md`), click `.ss-notice-ok` (`知道了`) once after first load so subsequent clicks are not intercepted by the modal backdrop.
 - **Prefer stable handles:**
@@ -77,10 +81,11 @@ Drive the browser through `playwright-cli -s="$RUN_ID"` from inside `$SCRATCH`:
   - Reference page toolbar & RecPack: `.toolbar .tool-search`, `.toolbar .tool-count`, `.toolbar .tool-chips a.chip`, `.toolbar .tool-chips button.toggle`, `main[data-rec-pack]` (`window.starsideEngine.ready`), `.chart-seg [data-mode]`, `.dps-filters button.toggle`, `details.class-filter`
   - Armor 3.0 calculator (`/armor-rng/index.html` & `#xur-armor-calc`): `[data-pick-mod]`, `[data-pick-pri]`, `[data-pick-arch]`, `[data-pick-tert]`, `[data-ac="status"]`, `[data-ruler-toggle="1"]`, `[data-prio-stat]`
   - Weapons armory (`/weapons/index.html`): `.wpn-scope [data-act="scope"]`, `.wpn-input`, `.wpn-count`, `.wpn-quick [data-act="preset"]`, `.wpn-conds [data-act="unpill"]`, `[data-act="open"]`, `[data-act="perk"]`, `[data-act="cat"]`, `[data-act="statsmode"]`, `.stats-box`
-  - Builds directory & single-shell view (`/builds/index.html`, `/builds/sets/index.html`, `/builds/view/index.html?id=s29/<slug>`): `[data-facet="职业"|"属性"|"场景"|"标签"|"强度"] button`, `button[data-hide-by="Aegis"]`, `button[data-facet-reset]`, `ul.entries li:not([hidden]) a.entry`, `button.op.shot[data-shot]`, `dialog.shot-dlg`, `.dpanel`, `[data-setview]`
+  - Weapon damage & DR calculator (`/calc/index.html`, `?m=wd|dr`, `?from=s29/<slug>`): `#calc-app`, `.calc-mode button.toggle[data-mode]`, `#calc-sources`, `#calc-search`, `[data-mode-btn]`, `[data-bucket]`, `[data-cat]`, `[data-cls]`, `[data-promote]`, `[data-pressure]`, `[data-threat]`, `[data-dr-opt="twisted"]`, `#calc-import`, `[data-imp-gun]`, `[data-side-act="shot"]`
+  - Builds directory & single-shell view (`/builds/index.html`, `/builds/sets/index.html`, `/builds/view/index.html?id=s29/<slug>`): `[data-facet="职业"|"属性"|"场景"|"标签"|"强度"] button`, `button[data-hide-by="Aegis"]`, `button[data-facet-reset]`, `ul.entries li:not([hidden]) a.entry`, `a.op.calc-go`, `button.op.shot[data-shot]`, `dialog.shot-dlg`, `.dpanel`, `[data-setview]`
   - Build forge (`/builds/new/index.html`, `/builds/new/set/index.html`): `[data-key="配装名"]`, `[data-key="推荐人"]`, `[data-slot]`, `.picker .picker-grid button.item`, `#open-import`, `#imp-dlg`, `#in`, `#do-import`, `#src`, `#out`, `#send`
   - Eververse / Xûr / Ada-1 (`/eververse/index.html`): `.ev-scope [data-tab]`, `#ev-cur-cycle`, `#ev-next-reset`, `#ev-last-fetch`, `#ev-pane-eververse`, `#ev-primary`, `#xur-armor-calc [data-ac="status"]`
-  - Admin gate (`/admin/index.html`): `#gate`, `#login`, `#f-pw`, `#gate-user`, `#gate-pw`, `#pw-toggle`, `#gate-tip`, `#stranger`, `#top`, `#tabs [data-view]`, `#sync-shop`
+  - Admin console & in-page WYSIWYG Edit Studio (`/admin/index.html`, `main[data-src]`): `#gate`, `#login`, `#f-pw`, `#gate-user`, `#gate-pw`, `#pw-toggle`, `#gate-tip`, `#stranger`, `#top`, `#tabs [data-view]`, `#views`, `#ib` (`#queue`, `#detail`, `#stage`, `#pane`), `#sync-shop`, `.se-chip`, `.se-desk`, `.se-studio-bar`, `.se-drawer`, `.se-wysiwyg`, `.se-img-gear[data-ico-hash]`, `.se-img-locked[data-img-lock="1"]`, `#se-ro-list`
   - Icon packs & Service Worker: `?sw=1` (opt-in SW on `127.0.0.1`), `?nosw=1` (unregister kill-switch), `window.WPN_PACKS`, `starside-packs-v1` / `starside-ico-v1` / `starside-meta-v1` / `starside-wpn-v1` / `starside-builds-v1` / `starside-data-v1`
 - **Scrolling and `content-visibility: auto`:** `site.css` sets `scroll-behavior: smooth` on `html`, and long pages (`artifact-mods/`, `armor-sets/`, `builds/sets/`) apply `content-visibility: auto` to off-screen rows. Always scroll with `behavior: 'instant'` before reading layout or taking a viewport screenshot:
   ```bash

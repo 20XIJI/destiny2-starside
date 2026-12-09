@@ -29,7 +29,7 @@ paths:
 源稿只写名字，图标、链接与着色由词表查出来。所以这个生成器排在三个资料生成器
 之后、`build-search.py` 之前。`tools/vocab.py` 读三个资料生成器写出的 `data/index/` 页面索引建表，槽位 → 允许的来源页写在
 `vocab.SLOTS`：「全知之眼」既是异域护甲又是一把传说狙，源稿写在哪个键上就只查哪几页。
-其中 `vocab.SLOTS["传说武器"]` 有意只收 `shopping-primary`、`shopping-special`、`shopping-heavy` 三页——大量旧赛季传说武器已过时或无法刷取，不纳入配装填表候选。
+其中 `vocab.SLOTS["传说武器"]` 收 `shopping-primary`、`shopping-special`、`shopping-heavy`、`shopping-other` 四页，与购物清单分栏一致。
 分支页的同名条目由源稿的「分支：」定优先：星相「地狱火」在烈日页与棱镜页各有一条。
 
 分支定不下来的同名，在名字后面写分节括注挑一条：Bungie 在不同弹药档上复用枪名，
@@ -99,27 +99,24 @@ paths:
 两行。没有图的格子（`.item.plain`，移动手段）补一个图标位的左内边距，名字才与邻格
 的名字对在同一条竖线上。
 
-分支色驱动整页的 UI 强调色。生成器按源稿的「分支：」给 `<main>` 落一个 `b-<slug>`
-类，`builds/style.css` 里六行把 `--accent` 覆盖成该元素色；区段那枚方块、焦点环、格子
+分支色驱动整页的 UI 强调色。`builds/render.js`（详情页）与 `builds/card.js`（索引卡）按分支落一个 `b-<slug>` 类，
+六行 `.b-*` 唯一定义在 `assets/site.css`（覆写 `--accent` 为对应元素色）；区段那枚方块、焦点环、格子
 悬停的左缘、索引页卡片的左缘都跟着走。`--accent` 是 `design.md` 写明「子页面覆盖这一个
 即可换色」的槽位，六个元素页就是这么做的，**不新增任何渲染色**。类名不加限定（写
 `.b-arc` 不写 `main.b-arc`）：配装页落在 `<main>` 上，索引页落在每张卡的 `<li>` 上，
 一处定义两处生效。
 
-### 页面体积按原始字节算
+### 矢量图标与链接编码
 
-站上的文件不压缩也不走 CDN 缓存，读者下载的就是配装页的原始字节。两处写法因此与
-资料页不同：
+两处写法与普通资料页不同：
 
-- 面板标题与六维前那枚线描图标写成 `<svg class="gl"><use href="#glN"/></svg>`，图形由
-  `finish()` 收进 `<main>` 开头那张不显示的 sprite，每种一个 `<symbol>`（`sprite()`）。
+- 面板标题与六维前那枚线描图标写成 `<svg class="gl"><use href="#glN"/></svg>`，由
+  `builds/render.js` 的 `spriteHtml()` 在 `<main>` 开头拼出单张不显示的 SVG sprite（每种一个 `<symbol>`）。
   合集页一页一百多枚图标只有十四种。描边五项写在 `builds/style.css` 的 `.gl` 上，从外层
-  穿过 `<use>` 继承下来，path 上只留形状：五项描边写在每条 path 上时，十四种图形各用
-  一次的单套页比逐枚内联还大 300 字节。截的那一块不一定含 sprite（合集截的是某一套 `.set-one`），
+  穿过 `<use>` 继承下来，path 上只留形状。截的那一块不一定含 sprite（合集截的是某一套 `.set-one`），
   `shot.js` 出图前把 symbol 的图形抄回每一枚 `<svg>`。
-- 格子链接 `?q=` 里的汉字原样写（`query()`），浏览器导航时按 UTF-8 自己转成百分号，目标页
-  `location.search` 读到的与百分号写法逐字相同，一个汉字 3 字节而不是 9 字节。ASCII 仍走
-  `quote()`：空格、`+`、`&`、`#` 原样写会被读成分隔符。
+- 格子链接 `?q=` 里的汉字原样写，浏览器导航时按 UTF-8 自己转成百分号，目标页
+  `location.search` 读到的与百分号写法逐字相同；ASCII 分隔符（空格、`+`、`&`、`#`）走百分号转义。
 
 ### 护甲模组的变体
 
@@ -128,10 +125,7 @@ paths:
 所以 `tools/mods.py --distill` 从官方物品表把变体名蒸馏进 `tools/mod-variants.json`，
 `vocab.py` 把它们并进词表。现有 16 个族、87 个变体。
 
-一行摆两条的表要连第二条一起扫。异域护甲页的异域职业物品那张表一行两条词条：
-行标题一条，中间一格再一条（源稿写 `{spirit|噬星者之灵}`，整格只有这一个标记，
-class 落在 `<td>` 上）。只认 `<th scope="row">` 会静默漏掉一半：36 条里只进来 18 条，
-页面上照常显示，填表页却选不到，从产出上看不出来。`vocab.py` 的 `SPIRIT` 补这一道。
+异域职业物品的 36 条之灵由 `exotic-armor` 记录页索引入 `data/index/` 并进入词表；`convert-build.py` 通过 `SPIRIT = "之灵"` 校验职业物品后的之灵槽位写法。
 
 跳转仍落在复合那一行：说明、数值与能耗都写在那里，跳过去才有东西读；格子上把
 行名写成副名（`电弧虹吸` 下面一行小字 `虹吸`），读者知道自己会落到哪一条上。
@@ -200,7 +194,7 @@ md5 命名，与护甲模组页自己的图标同放 `armor-mods/icons/`：同�
 
 一份源稿装 N 套可切换的配装，判据是头部的 `合集：是`，`# ` 分隔每一套；`split_set()`
 是全脚本唯一认这个分隔符的地方。成员块内部就是单套配装的源稿，一字不改。
-`blocks_of()` 与填表页的 `write()`／`importMd()` 都按块原样复用，所以加一个槽位只改一处。
+`validate_member()` / `_pack_member()` 与填表页的 `write()`／`importMd()` 都按块原样复用，所以加一个槽位只改一处。
 `合集：是` 与第二个 `# ` 互为断言，缺一即中止：只按标记判，写了标记忘了写第二套会出一个
 空合集；只按 `# ` 判，注解里手滑打出的一个 `# ` 会把半篇正文静默切成第二套。
 
@@ -212,11 +206,11 @@ md5 命名，与护甲模组页自己的图标同放 `armor-mods/icons/`：同�
 就成了一排全选；推荐人、更新、强度、场景写在合集头部。场景写在头部还有一层意思——
 标签的取值由它定，整份合集因此共用同一套标签词表（`tags_of()` 按 `SCENE_TAGS` 验值）。
 各套的标签并起来去重，落成索引卡上那排 chip。
-合集头部不写 `核心：`：那枚图由各套的核心拼成一张马赛克（`core_mosaic()`，最多
-四枚，`SET_TILES`）。再让人挑一个就是同一件事的第二个来源，而且它会随着某一套换装
+合集头部不写 `核心：`：那枚图由各套的核心拼成一张马赛克（`convert-build.py` 取最多
+四枚 `SET_TILES = 4` 写入分片与目录，页头由 `builds/render.js::coreMosaicHtml()`、索引卡由 `builds/card.js` 渲染）。再让人挑一个就是同一件事的第二个来源，而且它会随着某一套换装
 变陈旧，源稿上还看不出来。一枚时就是那一枚、不套壳：只有一套核心的合集没有理由
 长得与单套配装页不一样；两枚横排居中成一条带，三枚上二下一，四枚二乘二，全由
-`flex-wrap` 加两向居中出，不按数目各写一套规则。尺寸由生成器写在 `--sz`／`--tile` 上：
+`flex-wrap` 加两向居中出，不按数目各写一套规则。尺寸写在 `--sz`／`--tile` 上：
 页头 96、索引卡 64 两处共用同一段结构。那两条 CSS 要逐处指名（`.build-head .core
 .core-mosaic img`）：外层给单枚图定的尺寸是 (0,2,1)，单类压不过，不指名整块会被拉回
 96 而四枚图叠着溢出去。
@@ -243,7 +237,7 @@ hash，`#set-3` 直达对应成员。视图开关落在左栏的头上、不做�
 改了这一处要跑一次 `{a:"rekey",k:…}`。
 
 审核台按 md 判要哪一页：单套与合集各留一个 iframe、切换时收起另一个（`stageFrame(kind)`），
-改 `src` 就是整页重载，而那正是那个函数存在的理由。缺项逐套报（`missing()`），职业由成员
+改 `src` 就是整页重载，而那正是那个函数存在的理由。缺项逐套由 `builds/source.js::lacking()` 报，职业由成员
 现算（`clsOf()`）。
 
 ### 闸门与索引
@@ -320,10 +314,11 @@ hash，`#set-3` 直达对应成员。视图开关落在左栏的头上、不做�
 
 - `check_quality.py` 的 `test_index_facet_keys_match_the_cards` 钉**生成器与 `app.js`
   的契约**：声明里每一维的 data 键都要在卡片上出现，带 `:tuck` 的那几维要有座位。
-- `check_quality.cjs` 末尾那几条钉**运行时**：拿一个 DOM 壳（不引 jsdom）跑真的
+- `tools/quality/frontend.cjs` 钉**运行时**：拿一个 DOM 壳（不引 jsdom）跑真的
   `assets/app.js`，验五维控件建全且取值不随别的维变、并集与交集、`:single` 换而不叠、
   `[data-facet-reset]` 清空搜索与筛选（保留「隐藏 Aegis」状态）、以及搬进搬出之后总数与节内顺序都不变。
-- 那个壳**必须照抄真 DOM 的脾气**：`insertBefore` 在参照节点不是自己孩子时要抛，
+- `tools/quality/builds-equiv.cjs` 与 `tools/quality/builds-dim.cjs` 钉**详情渲染、DIM 导出/导入与全量 s29 源稿往返等价**。
+- 那个 DOM 壳**必须照抄真 DOM 的脾气**：`insertBefore` 在参照节点不是自己孩子时要抛，
   `matches` 要认得 `li:not([hidden])`。两处都曾因为壳太宽容而让测试一路绿、线上第一次
   点就崩或者断言全是空过。卡片表里要留**两张相邻的组合卡**，只有一张时锚点问题不复现。
 
@@ -351,8 +346,8 @@ hash，`#set-3` 直达对应成员。视图开关落在左栏的头上、不做�
 
 | 文件 | 内容 | 加载方 |
 |---|---|---|
-| `builds/desc-live.json.gz` | 全部已发布配装分片 `pool` 中实际用到的 `data-d` 键（~887 条、~119 KB gz） | `builds/view/index.html`（`data-live`）与填表页一阶按需拉取 |
-| `builds/desc-form.json.gz` | 仅填表候选独用的其余说明（~2827 条、~296 KB gz） | 填表页（`data-form`）在 `desc-live` 未命中时二阶按需拉取 |
+| `builds/desc-live.json.gz` | 全部已发布配装分片 `pool` 中实际用到的 `data-d` 键 | `builds/view/index.html`（`data-live`）与填表页一阶按需拉取 |
+| `builds/desc-form.json.gz` | 仅填表候选独用的其余说明 | 填表页（`data-form`）在 `desc-live` 未命中时二阶按需拉取 |
 
 `tip.js` 通过 `assets/boot.js`（`starsideBoot.loadGz`）按需加载并缓存到 `starside-builds-v1` 桶，不进首屏、不提前预取。任何 `data-d` 键不在 `desc_table()` 中即中止构建；`npm test` 的 `Generated` 校验 `desc-live` 与 `desc-form` 零重叠，且 `desc-live` 覆盖全部赛季分片 `data-d` 键。
 
@@ -455,9 +450,8 @@ Chrome 里就没来），来不了就每截一次多攒一个浮层，各攥着�
 核心那一格是 `<span>` 不是 `<button>`：合集的核心不给选择器，交互态因此自动没有，
 `a.item` / `button.item` 才有 hover 与焦点环。
 
-站内叫「配装工具」，名字只有 `FORM_NAME` 一处定义，首页卡片手写，要跟着改。
-它不挂在推荐配装下面：面包屑写成 `Starside / 配装工具`：首页「攻略与工具」直接
-进得来，读者不必先看过配装才来填一份。反向那条入口留着，在索引页标题右边。
+站内叫「配装工具」，名字只有 `FORM_NAME` 一处定义（`SITE_SECTION = "配装推荐"`），首页卡片手写，要跟着改。
+`builds/new/` 面包屑写成 `Starside / 配装推荐 / 配装工具`（指向 `../index.html`），合集工具 `builds/new/set/` 写成 `Starside / 配装工具 / 合集工具`；反向入口留在索引页标题右边。
 
 这一页就是详情页的空槽版面，由 `render_new()` 用同一套 `row()`／`group()`／`glyph()`
 出，类名与详情页完全一样；没填的槽位是一枚虚线空格，点开就地展开图标网格，选中即落成
@@ -628,7 +622,7 @@ Perk 那两格只列「武器 PERK」。一把枪的两列可选 Perk 就是这�
 选得出来**：按「特征栏、固有栏、催化剂、异域选项栏」的顺序取前两栏，故我在因此是
 「五种刀剑框架 | 八条异域固有」，英勇利刃是「四枚催化 | 三枚核心」。催化那一栏按催化剂
 的枚数判、不按名字条数：一枚催化剂给几条效果（条件终局那枚同时给治疗弹匣与霜华
-窃取者）不是「几选一」。146 把里 18 把有得选，其余那些的词条掉落时就钉死了，一格都
+窃取者）不是「几选一」。141 把里 18 把有得选，其余那些的词条掉落时就钉死了，一格都
 不出：没得选的格子点开是一张挑不出东西的网格。
 
 源稿写法与传说武器同一种（`名字 | 词条、词条`），没有词条时仍是一个裸名字，旧源稿
@@ -747,9 +741,8 @@ PVP 之后「输出」还按着的话，它会照旧汇进隐藏 `input`，写�
 
 ### 导入 DIM
 
-详情页与合集每一套的页头有一枚「导入 DIM」，链接由 `tools/dim.py` 在构建时算好：
-`https://app.destinyitemmanager.com/loadouts?loadout=<JSON>`，JSON 是 dim-api 的
-`Loadout`。不走 dim.gg 短链：那条要 DIM 发的生产 key 加读者的 Bungie 登录。
+详情页与合集每一套的页头有一枚「导入 DIM」：构建期由 `tools/dim.py::loadout()` 生成 dim-api 的 `Loadout` JSON 对象写入赛季分片（`builds/shards/<season>.json.gz`），前端渲染时由 `builds/render.js::dimUrl()` 拼装为
+`https://app.destinyitemmanager.com/loadouts?loadout=<JSON>`。不走 dim.gg 短链：那条要 DIM 发的生产 key 加读者的 Bungie 登录。
 
 站内只有 manifest 的 hash，没有读者那一件的实例 id，各部分落到 DIM 里是这样：
 

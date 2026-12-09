@@ -5,7 +5,7 @@ The Build Forge (`/builds/new/index.html` and `/builds/new/set/index.html`) load
 ## Sub-features
 
 - `forge-boot` loads `window.starsideBoot` + `vocab.json.gz` and exposes `window.starsideForm`.
-- `forge-pick` opens `.picker` for any `[data-slot]` (`职业`, `元素`, `超能`, `异域护甲`, `异域武器`, etc.), lazy-loads `assets/boot.js` + `assets/pinyin-match.js` + `assets/pinyin-dict.json.gz` on `.picker input.tool-search` focus or input, narrows candidates by class/slot/tier rules, and supports dynamic controls (`[data-add="移动"]`, `[data-count="碎片"] [data-step]`, `.ex-perks` / `.spirits`, 6-stat picker).
+- `forge-pick` opens `.picker` for any `[data-slot]` (`职业`, `元素`, `超能`, `异域护甲`, `异域武器`, etc.), lazy-loads `assets/pinyin-match.js` + `assets/pinyin-dict.json.gz` on `.picker input.tool-search` focus or input, narrows candidates by class/slot/tier rules, and supports dynamic controls (`[data-add="移动"]`, `[data-count="碎片"] [data-step]`, `.ex-perks` / `.spirits`, 6-stat picker).
 - `forge-facets` toggles scene (`适用环境`), tier (`强度`), and scene-scoped tags (`标签` only shown for `突袭`/`地牢` or `PVP`).
 - `forge-import` opens `<dialog id="imp-dlg">` via `#open-import`, accepts Starside markdown, `dim.gg/<id>` short links, or DIM export URLs (`?loadout=…`) in `#in`, imports on `#do-import`, closes `#imp-dlg`, and reports `导入完成` / `已从 DIM 导入` in `#copy-tip` and `.imp-toast-msg`.
 - `forge-submit-guard` blocks submission (`#send`) when any of the 7 required fields (`名字`, `推荐人`, `职业`, `属性`, `场景`, `强度`, `核心`) are missing on `/builds/new/index.html` (or on `/builds/new/set/index.html`, fewer than 2 complete builds / `SET_MAX = 12` / per-build `PER` fields), focuses the first missing control, and sends `POST {a:"sub",md}` when complete.

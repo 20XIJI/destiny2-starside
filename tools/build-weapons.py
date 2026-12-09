@@ -244,7 +244,8 @@ class Build:
                 out.append(
                     "<ul>%s</ul>"
                     % "".join(
-                        "<li>%s</li>" % markup.inline(x[2:], rich=True) for x in lines
+                        "<li>%s</li>" % markup.bold_numbers(markup.inline(x[2:], rich=True))
+                        for x in lines
                     )
                 )
             else:

@@ -8,13 +8,13 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 
 | 目录 / 文件 | 职责与改法 |
 |---|---|
-| `site/` | 唯一部署目录。仅 `index.html`、`404.html`、`sw.js`、`assets/`（含手写 `boot.js`、`engine.js`、`test-notice.js`；不含生成物 `search.json.gz`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.json.gz`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含构建拼接物 `builds/view.bundle.js`）、`weapons/{app,pvp}.js`、`weapons/perk-fx.json` 与 `calc/{engine,app}.js`、`calc/style.css`（不含生成物 `calc/index.html`、`calc/{dr,wd}.json.gz`）等脚本样式手写；其余 HTML、数据载荷与拼接脚本由生成器产出 |
+| `site/` | 唯一部署目录。手写文件仅包括：`index.html`、`404.html`、`sw.js`、全部 50 份页面 `*/style.css`（含共享样式全站共 55 份 `.css`）、`assets/`（含手写 `boot.js`、`engine.js`、`test-notice.js`；不含生成物 `search.json.gz`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.json.gz`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含构建拼接物 `builds/view.bundle.js`）、`weapons/{app,pvp}.js`、`weapons/perk-fx.json` 与 `calc/{engine,app}.js`（不含生成物 `calc/index.html`、`calc/{dr,wd}.json.gz`）；其余 HTML、`site/{armor-mods,armor-sets,artifact-mods}/edit.json`（由 `tools/editmap.py` 生成）、数据载荷与拼接脚本均由生成器产出 |
 | `references/docs/` | 散文与表资料页源稿（45 篇），改文案直接改 `.md` |
 | `references/keys/` | 主键骨架源稿（23 篇，含 `artifact-mods.md`、`armor-sets.md`），改行文案改 `data/` 记录 |
 | `references/builds/` | 按赛季存放配装源稿 JSON；`references/pages/` 存矩阵映射 |
 | `data/` | 构建输入层（不上线）：五张实体 JSON + `minted.json` + `lookup/` + `index/`（每次构建重写，不入库）+ `ddc/`。读取统一走 `resolve.Facts`、`resolve.text()`、`resolve.icon_path()` |
 | `tools/` | 生成器、数据工具、共享基础层 `tools/io_util.py`、离线测试与三道构建闸门；根目录 `pyproject.toml` 与 `.oxlintrc.json` 固化 `ruff`/`pyright`/`oxlint` 配置 |
-| `functions/api/` | CloudBase 云函数：`index.js` 聚合 `routes/{auth,edits,builds,rotation}.js`；`dialect.js`、`source.js`、`shop-common.js`、`eververse.js`、`xur.js`、`xur-recs.json` 由 `tools/build-terms.py` 从主源码复制，**不手改** |
+| `functions/api/` | CloudBase 云函数：`index.js` 聚合 `routes/{auth,edits,builds,rotation}.js`，与 `shop-common.js`、`eververse.js`、`xur.js` 均为手写主源码；`dialect.js`、`source.js` 由 `tools/build-terms.py` 从主源码复制，`xur-recs.json` 由同脚本按 `data/inventory-items.json` 生成，三者**不手改** |
 
 `.gitignore` 对 `references/` 采用「全忽略 + 白名单」，仅放行 `docs/`、`keys/`、`builds/` 与 `pages/`；新增源稿须落入对应子目录。
 
@@ -27,6 +27,7 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 | `.agents/rules/backend.md` | CloudBase 认证、`LEVEL` 权限、四张集合表、`sync.py` 三方对账、在线编辑与审核台 |
 | `.agents/rules/frontend.md` | `assets/app.js`、星空 `sky*.js`、按需模块（`chart`/`rota`/`spark`/`armor-rng`/`notice`/`filter`）、`sw.js` 与全站搜索 |
 | `.agents/rules/weapons.md` | `weapons/` 三份载荷、DIM 查询语法、属性与 T 级算法、框架数值与作者光圈 |
+| `.agents/rules/calc.md` | `site/calc/` 增伤与减伤计算器载荷、规则表、乘区引擎与配装导入 |
 | `.agents/rules/deploy.md` | CloudBase 实测部署拓扑、`tcbgw` 协议/压缩/缓存硬约束与全站性能优化路线 |
 
 ### 站点与数据约定
@@ -53,7 +54,7 @@ python3 tools/build-home.py                   # 首页预览与 rota.js 攻略�
 python3 tools/build-search.py                 # 全站搜索索引 search.json.gz 与裁切版 pinyin-dict.json.gz / pinyin-match.js
 python3 tools/build-terms.py                  # 编辑台词表 terms.json.gz、页面树与复制共享模块到 functions/api/
 python3 tools/build-notices.py                # 站点公告数据 assets/notice-data.js
-python3 tools/build-icon-packs.py             # 全站无重复二进制图标包 assets/packs/*.bin 与 index.json.gz
+python3 tools/build-icon-packs.py             # 全站无重复二进制图标包 assets/packs/*.bin、index.json.gz 与 sw-ver.js
 
 python3 tools/facts.py --link                 # 修改 data/*.json 站内字段后重算关联与图标
 python3 tools/migrate.py --check              # 配装源稿 markdown ⇄ JSON 往返一致性
@@ -66,19 +67,19 @@ python3 tools/deploy.py --dry-run             # 预演增量上传清单（--all
 tcb fn deploy api --force                     # 修改 functions/api/ 后单独部署云函数
 
 ruff check tools/*.py && pyright tools/*.py   # Python 静态检查
-oxlint --type-aware --type-check site/ functions/ tools/
+oxlint --type-aware --type-check --deny-warnings site/ functions/ tools/
 ```
 
 ## 构建闸门（`npm run build` 自动执行）
 
-1. **`check_terms.py`（G1–G5）**：以 `tools/items.py`、`tools/items.json`、`tools/perks.json` 为唯一术语真相。覆盖全部源稿（G1–G5）、`data/*.json` `facts.site_text`（G1/G2/G3 反查/G4）及 13 份手写页面/脚本（`index.html`、`eververse/{index.html,app.js}`、`assets/{armor-rng,app,home,chart,notice}.js`、`weapons/{app,pvp}.js`、`builds/new/form.js`、`dps-ranking/filter.js`、`calc/app.js` 的 G1）；任何禁用词、错色 token、未定义 class 或色板不一致直接中止。
+1. **`check_terms.py`（G1–G5）**：以 `tools/items.py`、`tools/items.json`、`tools/perks.json` 为唯一术语真相。覆盖全部源稿（G1–G5）、`data/*.json` `facts.site_text` 与 `assets/rec/*.json.gz`（G1/G2/G3 反查/G4）及 13 份手写页面/脚本（`index.html`、`eververse/{index.html,app.js}`、`assets/{armor-rng,app,home,chart,notice}.js`、`weapons/{app,pvp}.js`、`builds/new/form.js`、`dps-ranking/filter.js`、`calc/app.js` 的 G1）；任何禁用词、错色 token、未定义 class 或色板不一致直接中止。
 2. **`check_type.py`（T1–T6）**：禁止中文吃进宽字距（`>.2em`）、禁用非法 `background` 简写颜色层与嵌套 `:has()`、检查 HTML 开闭标签、禁止小数像素字号与越出五档字号表、禁止资料页正文块加窄 `max-width`、锁定 `--wrap` 两档白名单（`--wrap-std`/`--wrap-wide`）。
 3. **`check_shell.py`**：校验 `shell.py` 外壳（含 `shell.SW`、`shell.NOTICE`、`shell.ANNOUNCE`、`shell.HIT`、`shell.EDIT`）全站逐字一致、首页卡片时间戳/配色/配装数与磁盘产出一致、首屏关键外壳 gzip 体积不超过 `SHELL_BUDGET`（34 KB），以及所有资料页进入搜索索引。改共享外壳片段需同步手写页面。
 
 ## 前端性能与部署红线
 
 - **首屏与按需加载**：`markup.loading_attr()` 统一判定 `fetchpriority="high"` 与 `loading="lazy"`；`assets/site.css` 拆出首页 `assets/home.css` 与记录页 `assets/rec.css`，`<= 1.5 KB` 的页面 `style.css` 直接内联进 `<style>`；拼音匹配 `assets/pinyin-dict.json.gz` + `assets/pinyin-match.js` 全站按搜索框聚焦/输入或 `?q=` 懒加载，不在 HTML 首屏硬引；长页 `content-visibility: auto` 不可套在含 `sticky` 后代的容器上，且只写 `contain-intrinsic-height`（禁写含宽度的 `contain-intrinsic-size`）。
-- **静态资源与缓存**：`deploy.py` 上传时自动剥离非数据 JS/CSS 的块注释与缩进并做 `node --check`，并通过 `SKIP` 排除 `rotation/{eververse,xur,stats,likes}.json`。图标均按内容 md5 前 10 位命名 `.webp`，**严禁原地覆盖 `.webp`**。线上 `starside.work` 走 CloudBase 个人版 HTTP 网关（`tcbgw`，HTTP/1.1、无服务端 gzip、全类型默认 `max-age=300`；详规见 `.agents/rules/deploy.md`），大体积纯数据载荷统一走 `.json.gz` + 客户端 `DecompressionStream('gzip')` 与 `Cache API` 持久缓存（`starside-data-v1`/`starside-wpn-v1`/`starside-builds-v1`）；20 个 `NEW` 记录块页采用 `RecPack` 薄 HTML 壳 + `assets/rec/*.json.gz` + `assets/engine.js` 先过滤后视口窗口水合；全站引用图标通过 `tools/iconpacks.py` + `tools/build-icon-packs.py` 打包为无重复 SSIP 二进制包（`assets/packs/*.bin` + `index.json.gz`，共用 `starside-packs-v1`），并由 `site/sw.js`（`shell.SW` 注册）执行严格白名单缓存；不引入构建哈希文件名。
+- **静态资源与缓存**：`deploy.py` 上传时自动剥离非数据 JS/CSS 的块注释与缩进并做 `node --check`，并通过 `SKIP` 排除 `rotation/{eververse,xur,stats,likes}.json`。图标均按内容 md5 前 10 位命名 `.webp`，**严禁原地覆盖 `.webp`**。线上 `starside.work` 走 CloudBase 个人版 HTTP 网关（`tcbgw`，HTTP/1.1、无服务端 gzip、全类型默认 `max-age=300`；详规见 `.agents/rules/deploy.md`），大体积纯数据载荷统一走 `.json.gz` + 客户端 `DecompressionStream('gzip')` 与 `Cache API` 持久缓存；20 个 `recpack.RECPACK_PAGES` 记录块页采用 `RecPack` 薄 HTML 壳 + `assets/rec/*.json.gz` + `assets/engine.js` 先过滤后视口窗口水合；全站引用图标通过 `tools/iconpacks.py` + `tools/build-icon-packs.py` 打包为无重复 SSIP 二进制包（`assets/packs/*.bin`、`index.json.gz` 与 `sw-ver.js`），由 `site/sw.js`（`shell.SW` 注册）执行 6 槽白名单缓存（`starside-data-v1`、`starside-wpn-v1`、`starside-builds-v1`、`starside-packs-v1`、`starside-ico-v1`、`starside-meta-v1`）；不引入构建哈希文件名。
 - **发布纪律**：部署前工作区必须干净；`--prune` 禁止与增量部署混用；严禁使用 CloudBase 控制台「更新服务」（仅用于紧急回滚）。
 
 ## 验证与工作流

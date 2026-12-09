@@ -465,8 +465,10 @@ async function bootRealForm(isSet, V) {
   return { form: win.starsideForm, doc }
 }
 
-test('I4: form.js loads all 254 real s29 builds with 0 dropped guns/#key misses and preserves 更新 date', async () => {
+test('I4: form.js loads all real s29 builds with 0 dropped guns/#key misses and preserves 更新 date', async () => {
   const V = loadVocab()
+  const catalog = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, 'site/builds/catalog.json.gz'))).toString('utf8'))
+  const wantS29 = (catalog.builds || []).filter((b) => (b.season || catalog.season) === 's29').length
   const allBuilds = JSON.parse(execFileSync('python3', ['-c', `
 import glob, json, os, sys
 sys.path.insert(0, os.path.join(${JSON.stringify(root)}, 'tools'))
@@ -477,7 +479,8 @@ for p in sorted(glob.glob(os.path.join(${JSON.stringify(root)}, 'references/buil
 sys.stdout.write(json.dumps(out, ensure_ascii=False))
 `], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }))
 
-  assert.equal(allBuilds.length, 254, `expected 254 real s29 builds, got ${allBuilds.length}`)
+  assert.ok(allBuilds.length >= 250, `expected >=250 real s29 builds, got ${allBuilds.length}`)
+  assert.equal(allBuilds.length, wantS29, `s29 source count (${allBuilds.length}) != catalog.json.gz (${wantS29})`)
 
   const solo = await bootRealForm(false, V)
   const setForm = await bootRealForm(true, V)

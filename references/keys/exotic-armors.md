@@ -5,7 +5,6 @@
 上级路径：pve-farming
 更新：2026.9.10
 鸣谢：[小棒猪-LGpig](https://space.bilibili.com/169548478) 整理定位与评语
-首屏记录：6
 数据源：[刷取清单](https://docs.google.com/spreadsheets/d/1qsKGrRzCePGaIM5gNtAQNh949d3OsMJ6qV6Fqtpj22k/htmlview)
 导航：是
 首屏图标：3

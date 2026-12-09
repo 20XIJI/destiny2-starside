@@ -44,7 +44,7 @@ paths:
 （`shell.head(sky=True)`，用 `shell.page_head()` 的页面都要带）：没有工具条的页面不引 `app.js`，
 挂在 `app.js` 上这几页就没有星空。它自己建一张 `.starfield[data-page]` 画布，`site.css` 让它淡入。
 窗滚出去之后动画循环停掉，滚回来再起；系统要求减少动效时只画静态一帧，滚动时重画。
-星座的种子取 `main[data-src]`（没有就取 `<h1>` 文字），节点数是分节数 + 3。
+星座的种子取 `main[data-src]`（没有就取 `<h1>` 文字），节点数按 `clamp(SECTIONS + 3, 6, 11)` 钳在 6–11 之间。
 窗的下沿缺省是标题下的规线；页首上写了 `data-sky-end="<选择器>"` 的，取那个元素的下沿
 （装备库写 `.wpn-scope`，让搜索框留在窗的尾巴里）。那个元素**不能是 sticky 的**：滚过一段之后
 量到的不是它排版时的位置，窗的下沿会随滚动位置漂。
@@ -87,7 +87,7 @@ paths:
 | 条目 | `[名称, 全文]`，全文里第一个 `¶` 代写名称；全文末尾接英文名 |
 | 条目，全文与前一个同名条目相同 | `[名称]` |
 
-站上不压缩传输，索引的字节原样下到读者那里，所以页面与分节不在每个条目上重复，
+为压缩载荷与运行时内存占用，页面与分节不在每个条目上重复，
 名称不在全文里再写一遍，同名条目逐字相同的全文只写一次（异域武器、异域护甲的
 详解页与刷取清单页各有一百多条相同）。首页 `home.js` 的 `unpack()` 把它展开回
 每条带齐 `u` `a` `l` `n` `x` 的记录，匹配、排序与渲染只认展开后的形状。
@@ -98,11 +98,10 @@ paths:
 （详解、刷取、购物清单三页、武器 PERK／框架、传说刷取）时，在 DDC 条目名之后
 插一条跳到 `weapons/index.html?q=`；只命中了「异域武器」这类页标题时，插在
 DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命中数。
-`check_quality.cjs` 钉住标旗、枯萎囤积的顺序、以及搜「卡鲁斯大帝」不跳。
+`tools/quality/frontend.cjs` 钉住标旗、枯萎囤积的顺序、以及搜「卡鲁斯大帝」不跳。
 
-英文名接在全文末尾，从 `data/` 记录的 `i18n.en.name` 取——那一份是 manifest 蒸馏来的
-（当前索引 4697 条条目）。**只进全文那一格，不上页面**：站点是中文站，英文名在正文里
-出现一次都会破坏版式。索引空闲预取、不进首屏。`check_quality.cjs` 用
+英文名接在全文末尾，从 `data/` 记录的 `i18n.en.name` 取（manifest 蒸馏而来）。**只进全文那一格，不上页面**：站点是中文站，英文名在正文里
+出现一次都会破坏版式。`tools/quality/frontend.cjs` 用
 `home.js` 的 `unpack()` 展开索引后钉着这一条——掉了的症状是「搜中文照样能搜到」，
 没有人会发现。同一条测试也查展开结果：每个条目挂得上页面与分节，全文里不剩 `¶`。
 
@@ -135,7 +134,7 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 | 来源 | 谁补的 |
 |---|---|
 | 全站搜索的命中项 | `home.js`，过滤词就是读者输入的那个 |
-| 配装页的每一格 | `convert-build.py` 的 `item()`，过滤词取自词表 |
+| 配装页的每一格 | `builds/render.js`，过滤词取自词表与赛季分片 |
 | 资料页正文里的站内链接 | `convert-doc.py` 的 `land()`，文字在目标页是行标题时才补 |
 
 `land()` 从目标页的源稿现算锚点，不读产出：同一次构建里产出可能还是上一版，
@@ -161,7 +160,7 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 没有搜索框的页面（索引带 `ns:1` 标记）只滚到分节。先过滤再滚：defer 脚本在解析完成后、锚点定位前执行，
 顺序天然是对的。
 
-索引不进首屏，由 `home.js` 经 `starsideBoot.load()` 从 `assets/search.json.gz`（~512 KB，并持久缓存至 `starside-data-v1`）取回。取回仅在首次搜索交互（`pointerdown` / `focus` / `input`）时懒加载，不做空闲预取。取不到时在计数位（`.tool-count`）上报出来，不留一个搜不出东西的空框。
+索引不进首屏，由 `home.js` 经 `starsideBoot.load()` 从 `assets/search.json.gz` 取回并持久缓存至 `starside-data-v1`。取回仅在首次搜索交互（`pointerdown` / `focus` / `input`）时懒加载，不做空闲预取。取不到时在计数位（`.tool-count`）上报出来，不留一个搜不出东西的空框。
 
 ## assets/app.js
 
@@ -178,7 +177,7 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 | `data-noun` | 模组 | 套装 | 条目 |
 | `data-chip-label` | 神器 | 分类 | 分节 |
 
-20 个 `convert-doc.py::NEW` 记录块页采用 `RecPack` 薄壳 + `assets/engine.js`（`window.starsideEngine`）渲染：`<main>` 通过 `data-rec-pack` / `data-rec-ver` / `data-rec-page` 声明数据包，经 `assets/boot.js` 加载 `assets/rec/<slug>.json.gz` 并持久缓存至 `starside-data-v1`。`engine.js` 执行先过滤后水合：默认首屏同步挂载前 `INITIAL_BATCH = 12` 条，其余各未水合分节各自挂载 `.rec-sentinel` 由 `IntersectionObserver`（`rootMargin = '600px 0px'`）随上下滚动按节增量水合；带 `?q=` 或触发搜索/筛选时先对内存条目过滤、仅挂载命中项；点击 `#sec-N` 跳转或 `?q=...#sec-N` 落地时同步水合目标分节再滚动。`engine.hydrateAll()`、`engine.editMap()` 与 DOM `data-b` 供 `admin/edit.js` 进编辑态时全量水合并直接读取记录 SHA 与编辑坐标，不再依赖 `edit.json`。
+20 个 `recpack.RECPACK_PAGES` 记录块页采用 `RecPack` 薄壳 + `assets/engine.js`（`window.starsideEngine`）渲染：`<main>` 通过 `data-rec-pack` / `data-rec-ver` / `data-rec-page` 声明数据包，经 `assets/boot.js` 加载 `assets/rec/<slug>.json.gz` 并持久缓存至 `starside-data-v1`。`engine.js` 执行先过滤后水合：默认首屏同步挂载前 `INITIAL_BATCH = 12` 条，其余各未水合分节各自挂载 `.rec-sentinel` 由 `IntersectionObserver`（`rootMargin = '600px 0px'`）随上下滚动按节增量水合；带 `?q=` 或触发搜索/筛选时先对内存条目过滤、仅挂载命中项；点击 `#sec-N` 跳转或 `?q=...#sec-N` 落地时同步水合目标分节再滚动。`engine.hydrateAll()`、`engine.editMap()` 与 DOM `data-b` 供 `admin/edit.js` 进编辑态时全量水合并直接读取记录 SHA 与编辑坐标，不再依赖 `edit.json`。
 
 另有一个可选的 `data-chip-break`：值等于哪枚 chip 的文字，就在那枚之前插一个占满整行的空项，chip 从那里另起一行。源稿写「跳转分行：」，护甲模组页用它把五个部位与十一个副本分成两行。
 
@@ -202,4 +201,11 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 
 `.toolbar` 带 `data-chart` 时走压光观测仪模式（压光伤害页），同样不建搜索与分节 chip：从 `.gen` 表现读数据画 SVG，画完由 `tuck()` 收起源表（见《资料文档页》那一条），并通过面板头栏「数据表」按钮支持按需原地展开完整数值。面板提供三视图切换（`mult` 伤害倍率、`marginal` 每光收益、`ehp` 等效怪血量）、实战区缩放开关（`.zoom`，`-50~+20`）、预设标注开关（仅倍率视图显示）、曲线图例显隐开关与底部光等差滑杆（`.cd-slider`）及读数面板。SVG 坐标系固定 `960×320`，等比缩放；浮层读数框 `pointer-events: none` 以免抢占指针事件导致抖动。
 图表模块载入期间预留图表位置并隐藏源表；模块失败时显示错误并恢复源表。无 JavaScript 时源表照常可读。
+
+## 其余独立前端模块
+
+- **站点公告（`tools/build-notices.py` + `assets/notice.js`）**：`build-notices.py` 从 `references/docs/notices.md` 提取最新公告写出 `assets/notice-data.js`，并将站内相对链接改写为 `data-to` 供跨目录复算；`notice.js` 按 `sn` 键写入 `localStorage`/`sessionStorage` 记录已读状态并展示非阻塞公告弹窗。
+- **护甲 3.0 推算器（`assets/armor-rng.js`）**：UMD 模块暴露 `window.ArmorRng`，基于 Bungie 原型插槽池（`1315181101`）与第三属性池（`445741600`）的共享随机数权重矩阵推算机灵聚焦分配；源稿写 `推算器：是` 时自动 `mountAll()`，`eververse/` 按需调 `ArmorRng.mount(...)`。
+- **输出手法筛选与内联条形图（`dps-ranking/filter.js`、`assets/spark.js`）**：由 `app.js` 在命中对应表格结构时动态 `import()`；`filter.js` 提供职业、类别、可续与隐藏整活/Bug 四维筛选，`spark.js` 按数值列生成内联迷你条形图与千位分组排印。
+- **测试域名劝返与 Service Worker（`assets/test-notice.js`、`site/sw.js`）**：按需加载条件、白名单缓存桶与拦截规则统一见 `.agents/rules/deploy.md`。
 

@@ -3,14 +3,21 @@
 
 1. Z3 SMT proof over unbounded integer hashes proving the 3-way reconciliation
    specification (P1–P8) is total, deterministic, and satisfies every safety property.
-2. Exhaustive quotient check importing the real tools/sync.py:plan(d, r, b) across
+2. Exhaustive quotient check importing the real tools/sync.py::plan(d, r, b) across
    all 64 canonical equivalence classes ({None, 'h1', 'h2', 'h3'}^3), which is an exact
    complete quotient of ({None} U String)^3 under equality.
-3. Live-code contract check of tools/sync.py:sync_recs() verifying that baseHash sent
+3. Live-code contract check of tools/sync.py::sync_recs() verifying that baseHash sent
    to rpush/rdrop in the heads=True fast path equals the stored SHA-1 hash rather than
-   double-hashing sha1(hash).
-4. Live-code replay of the TLC NoSilentOverwrite counterexample against
-   tools/sync.py:take_docs([doc_id], mine=True), verifying whether push carries baseHash.
+   double-hashing sha1(hash) (matching functions/api/routes/edits.js::rpull/rpush/rdrop).
+4. Live-code replay of the TLC NoSilentOverwrite trace against
+   tools/sync.py::take_docs([doc_id], mine=True) with a local edit, mirroring
+   functions/api/routes/edits.js::pull(heads=1) and ::push CAS semantics.
+5. Live-code replay of tools/sync.py::take_docs([doc_id], mine=True) with a local delete,
+   mirroring functions/api/routes/edits.js::pull(heads=1) and
+   functions/api/routes/builds.js::drop CAS semantics (both conflict and commit).
+6. Live-code check of tools/sync.py::sync_recs() pulling a remote NEW_LEAF record onto
+   an existing local row with empty site_text, plus put_site_text round-trip and
+   recursive empty-dict cleanup.
 """
 
 from __future__ import annotations
@@ -21,6 +28,9 @@ import importlib.util
 import json
 import pathlib
 import sys
+import tempfile
+from types import ModuleType
+from typing import Any, NamedTuple
 from unittest import mock
 
 import z3
@@ -30,7 +40,17 @@ SYNC_PY = REPO_ROOT / "tools" / "sync.py"
 TOOLS_DIR = REPO_ROOT / "tools"
 
 
-def load_sync_module():
+class _TakeMineResult(NamedTuple):
+    cas_rejected: bool
+    pull_heads: list[bool]
+    calls: list[dict[str, Any]]
+    docs_store: dict[str, dict[str, str]]
+    base: dict[str, str]
+    vr1_hash: str
+    vr2: str
+
+
+def load_sync_module() -> ModuleType:
     if str(TOOLS_DIR) not in sys.path:
         sys.path.insert(0, str(TOOLS_DIR))
     spec = importlib.util.spec_from_file_location("starside_sync_under_test", SYNC_PY)
@@ -111,7 +131,7 @@ def prove_plan_with_z3() -> list[str]:
     return failures
 
 
-def check_live_plan_quotient(sync_mod) -> list[str]:
+def check_live_plan_quotient(sync_mod: Any) -> list[str]:
     """Check all 64 canonical tuples against Z3 spec (complete quotient under equality)."""
     code_to_name = {0: "same", 1: "push", 2: "pull", 3: "drop", 4: "stuck"}
     vals = [(0, None), (1, "h1"), (2, "h2"), (3, "h3")]
@@ -119,23 +139,18 @@ def check_live_plan_quotient(sync_mod) -> list[str]:
     for di, dv in vals:
         for ri, rv in vals:
             for bi, bv in vals:
-                expected_code = z3.simplify(
-                    spec_action_z3(z3.IntVal(di), z3.IntVal(ri), z3.IntVal(bi))
-                ).as_long()
-                expected = code_to_name[expected_code]
+                simplified = z3.simplify(spec_action_z3(z3.IntVal(di), z3.IntVal(ri), z3.IntVal(bi)))
+                assert isinstance(simplified, z3.IntNumRef)
+                expected = code_to_name[simplified.as_long()]
                 actual = sync_mod.plan(dv, rv, bv)
                 if actual != expected:
-                    failures.append(
-                        f"plan({dv!r}, {rv!r}, {bv!r}) returned {actual!r}, expected {expected!r}"
-                    )
+                    failures.append(f"plan({dv!r}, {rv!r}, {bv!r}) returned {actual!r}, expected {expected!r}")
     if not failures:
-        print(
-            "  [LIVE PASS] tools/sync.py:plan matches Z3 spec on all 64 canonical quotient classes"
-        )
+        print("  [LIVE PASS] tools/sync.py:plan matches Z3 spec on all 64 canonical quotient classes")
     return failures
 
 
-def check_sync_recs_heads_basehash(sync_mod) -> list[str]:
+def check_sync_recs_heads_basehash(sync_mod: Any) -> list[str]:
     """Verify sync_recs() in heads=True fast path sends raw stored hash (not sha1(hash)) as baseHash."""
     failures: list[str] = []
     rid = "traits/1001"
@@ -143,124 +158,136 @@ def check_sync_recs_heads_basehash(sync_mod) -> list[str]:
     new_json = '{"i18n/zh-CN/realgame_details":"new"}'
     old_hash = sync_mod.sha1(old_json)
 
-    sent_push: list[list[str]] = []
+    cases: list[tuple[str, str, dict[str, str], int]] = [
+        ("push", "rpush", {rid: new_json}, 2),
+        ("drop", "rdrop", {}, 1),
+    ]
+    for mode, expected_action, disk_recs, base_idx in cases:
+        sent: list[list[str]] = []
 
-    def fake_api_push(action, **kw):
-        if action == "rpull":
-            assert kw.get("heads") == 1, "expected heads=1 fast path"
-            return {
-                "recs": [{"_id": rid, "hash": old_hash, "landed": old_hash}],
-                "more": 0,
-            }
-        if action == "rpush":
-            rows = json.loads(gzip.decompress(base64.b64decode(kw["gz"])).decode())
-            sent_push.extend(rows)
-            return {"ok": 1, "n": len(rows)}
-        if action == "rlanded":
-            return {"ok": 1}
-        raise AssertionError(f"unexpected api call: {action} {kw}")
+        def fake_api(
+            action: str,
+            *,
+            _expected_action: str = expected_action,
+            _sent: list[list[str]] = sent,
+            **kw: Any,
+        ) -> dict[str, Any]:
+            if action == "rpull":
+                assert kw.get("heads") == 1, "expected heads=1 fast path"
+                return {
+                    "recs": [{"_id": rid, "hash": old_hash, "landed": old_hash}],
+                    "more": 0,
+                }
+            if action == _expected_action:
+                rows = (
+                    json.loads(gzip.decompress(base64.b64decode(kw["gz"])).decode())
+                    if action == "rpush"
+                    else kw["items"]
+                )
+                _sent.extend(rows)
+                return {"ok": 1, "n": len(rows)} if action == "rpush" else {"ok": 1}
+            if action == "rlanded":
+                return {"ok": 1}
+            raise AssertionError(f"unexpected api call: {action} {kw}")
 
-    with (
-        mock.patch.object(sync_mod, "recs_on_disk", return_value={rid: new_json}),
-        mock.patch.object(sync_mod, "api", side_effect=fake_api_push),
-        mock.patch.object(sync_mod, "baseline", return_value=None),
-    ):
-        sync_mod.sync_recs({rid: old_hash})
+        with (
+            mock.patch.object(sync_mod, "recs_on_disk", return_value=disk_recs),
+            mock.patch.object(sync_mod, "api", side_effect=fake_api),
+            mock.patch.object(sync_mod, "baseline", return_value=None),
+        ):
+            sync_mod.sync_recs({rid: old_hash})
 
-    if not sent_push:
-        failures.append("sync_recs(push, heads=True): did not emit rpush")
-    else:
-        got_base = sent_push[0][2] if len(sent_push[0]) > 2 else None
-        if got_base != old_hash:
-            failures.append(
-                f"FINDING sync_recs(push, heads=True): rpush sent baseHash={got_base!r} "
-                f"instead of stored hash {old_hash!r} (double-hashed sha1(old_hash)={sync_mod.sha1(old_hash)!r})"
-            )
+        if not sent:
+            failures.append(f"sync_recs({mode}, heads=True): did not emit {expected_action}")
         else:
-            print("  [LIVE PASS] sync_recs(push, heads=True) baseHash == stored hash")
-
-    sent_drop: list[list[str]] = []
-
-    def fake_api_drop(action, **kw):
-        if action == "rpull":
-            return {
-                "recs": [{"_id": rid, "hash": old_hash, "landed": old_hash}],
-                "more": 0,
-            }
-        if action == "rdrop":
-            sent_drop.extend(kw["items"])
-            return {"ok": 1}
-        if action == "rlanded":
-            return {"ok": 1}
-        raise AssertionError(f"unexpected api call: {action} {kw}")
-
-    with (
-        mock.patch.object(sync_mod, "recs_on_disk", return_value={}),
-        mock.patch.object(sync_mod, "api", side_effect=fake_api_drop),
-        mock.patch.object(sync_mod, "baseline", return_value=None),
-    ):
-        sync_mod.sync_recs({rid: old_hash})
-
-    if not sent_drop:
-        failures.append("sync_recs(drop, heads=True): did not emit rdrop")
-    else:
-        got_base = sent_drop[0][1]
-        if got_base != old_hash:
-            failures.append(
-                f"FINDING sync_recs(drop, heads=True): rdrop sent baseHash={got_base!r} "
-                f"instead of stored hash {old_hash!r} (double-hashed sha1(old_hash)={sync_mod.sha1(old_hash)!r})"
-            )
-        else:
-            print("  [LIVE PASS] sync_recs(drop, heads=True) baseHash == stored hash")
+            got_base = sent[0][base_idx] if len(sent[0]) > base_idx else None
+            if got_base != old_hash:
+                failures.append(
+                    f"FINDING sync_recs({mode}, heads=True): {expected_action} sent baseHash={got_base!r} "
+                    f"instead of stored hash {old_hash!r} (double-hashed sha1(old_hash)={sync_mod.sha1(old_hash)!r})"
+                )
+            else:
+                print(f"  [LIVE PASS] sync_recs({mode}, heads=True) baseHash == stored hash")
 
     return failures
 
 
-def replay_take_docs_mine_cas(sync_mod) -> list[str]:
-    """Replay TLC NoSilentOverwrite trace against tools/sync.py:take_docs([doc_id], mine=True).
+def _mock_pull_docs(docs_store: dict[str, dict[str, str]], heads: bool) -> dict[str, Any]:
+    """Mirror functions/api/routes/edits.js::pull(): strip md and prevMd when heads=1."""
+    rows: list[dict[str, str]] = []
+    for doc_id, state in docs_store.items():
+        row = {k: v for k, v in state.items() if k not in ("md", "prevMd")} if heads else dict(state)
+        rows.append({"_id": doc_id, **row})
+    return {"docs": rows, "more": 0}
 
-    When remote changes between take_docs's pull() (vr1) and push() (vr2), push must carry
-    baseHash=sha1(vr1) so CloudBase rejects the stale overwrite instead of clobbering vr2.
-    """
-    failures: list[str] = []
-    doc_id = "docs/sample"
+
+def _check_cas(cur: dict[str, str] | None, kw: dict[str, Any]) -> None:
+    """Mirror functions/api/routes/edits.js::push and routes/builds.js::drop runTx CAS check."""
+    if "baseHash" not in kw:
+        return
+    expected = str(kw["baseHash"])
+    if expected == "":
+        if cur is not None:
+            raise RuntimeError("conflict")
+    elif cur is None or cur["hash"] != expected:
+        raise RuntimeError("conflict")
+
+
+def _run_take_mine_case(
+    sync_mod: Any,
+    *,
+    doc_id: str,
+    disk: dict[str, str],
+    concurrent_vr2: bool,
+) -> _TakeMineResult:
     v1 = "# sample\nv1\n"
-    vl = "# sample\nlocal edit\n"
     vr1 = "# sample\nremote edit 1\n"
     vr2 = "# sample\nremote edit 2 (concurrent)\n"
+    vr1_hash = sync_mod.sha1(vr1)
 
-    remote_state = {"md": vr1, "hash": sync_mod.sha1(vr1), "landed": sync_mod.sha1(v1)}
-    push_calls: list[dict] = []
+    docs_store: dict[str, dict[str, str]] = {
+        doc_id: {
+            "md": vr1,
+            "prevMd": v1,
+            "hash": vr1_hash,
+            "landed": sync_mod.sha1(v1),
+        }
+    }
+    base = {doc_id: sync_mod.sha1(v1)}
+    calls: list[dict[str, Any]] = []
+    pull_heads: list[bool] = []
+    expect_push = doc_id in disk
 
-    def fake_api(action, **kw):
+    def fake_api(action: str, **kw: Any) -> dict[str, Any]:
         if action == "pull":
-            return {"docs": [{"_id": doc_id, **remote_state}]}
+            pull_heads.append(bool(kw.get("heads")))
+            return _mock_pull_docs(docs_store, heads=bool(kw.get("heads")))
         if action == "list":
-            # Concurrent online editor saves vr2 right after take_docs pulled vr1.
-            remote_state["md"] = vr2
-            remote_state["hash"] = sync_mod.sha1(vr2)
+            if concurrent_vr2:
+                docs_store[doc_id]["md"] = vr2
+                docs_store[doc_id]["hash"] = sync_mod.sha1(vr2)
             return {"subs": []}
-        if action == "push":
-            push_calls.append(kw)
-            # Mirror functions/api/index.js:1302-1318 exact CAS semantics.
-            if "baseHash" in kw:
-                if remote_state["hash"] != kw["baseHash"]:
-                    raise RuntimeError("conflict")
-            remote_state["md"] = gzip.decompress(base64.b64decode(kw["gz"])).decode()
-            remote_state["hash"] = sync_mod.sha1(remote_state["md"])
+        if action == "push" and expect_push:
+            calls.append(kw)
+            _check_cas(docs_store.get(kw["id"]), kw)
+            md = gzip.decompress(base64.b64decode(kw["gz"])).decode()
+            h = sync_mod.sha1(md)
+            docs_store[kw["id"]] = {"md": md, "prevMd": "", "hash": h, "landed": h}
+            return {"ok": 1}
+        if action == "drop" and not expect_push:
+            calls.append(kw)
+            _check_cas(docs_store.get(kw["id"]), kw)
+            docs_store.pop(kw["id"], None)
             return {"ok": 1}
         raise AssertionError(f"unexpected api call: {action} {kw}")
 
+    ext = "json" if doc_id.startswith("builds/") else "md"
     cas_rejected = False
     with (
         mock.patch.object(sync_mod, "api", side_effect=fake_api),
-        mock.patch.object(sync_mod, "on_disk", return_value={doc_id: vl}),
-        mock.patch.object(
-            sync_mod, "baseline", return_value={doc_id: sync_mod.sha1(v1)}
-        ),
-        mock.patch.object(
-            sync_mod, "path_of", return_value="/tmp/nonexistent-starside-sample.md"
-        ),
+        mock.patch.object(sync_mod, "on_disk", return_value=disk),
+        mock.patch.object(sync_mod, "baseline", side_effect=lambda save=None: base),
+        mock.patch.object(sync_mod, "path_of", return_value=f"/tmp/nonexistent-starside-sample.{ext}"),
     ):
         try:
             sync_mod.take_docs([doc_id], mine=True)
@@ -270,38 +297,96 @@ def replay_take_docs_mine_cas(sync_mod) -> list[str]:
             else:
                 raise
 
+    return _TakeMineResult(cas_rejected, pull_heads, calls, docs_store, base, vr1_hash, vr2)
+
+
+def replay_take_docs_mine_cas(sync_mod: Any) -> list[str]:
+    """Replay TLC NoSilentOverwrite trace against tools/sync.py::take_docs([doc_id], mine=True).
+
+    When remote changes between take_docs's pull(heads=1) (vr1) and push() (vr2), push must
+    carry baseHash=sha1(vr1) so CloudBase rejects the stale overwrite instead of clobbering vr2.
+    """
+    doc_id = "docs/sample"
+    vl = "# sample\nlocal edit\n"
+    res = _run_take_mine_case(sync_mod, doc_id=doc_id, disk={doc_id: vl}, concurrent_vr2=True)
+
     if (
-        cas_rejected
-        and len(push_calls) == 1
-        and push_calls[0].get("baseHash") == sync_mod.sha1(vr1)
-        and remote_state["md"] == vr2
+        res.cas_rejected
+        and res.pull_heads == [True]
+        and len(res.calls) == 1
+        and res.calls[0].get("baseHash") == res.vr1_hash
+        and res.docs_store[doc_id]["md"] == res.vr2
     ):
         print(
-            "  [LIVE PASS] take_docs(--mine) sent push with baseHash=sha1(vr1), "
-            "CAS rejected concurrent remote edit, and remote stayed vr2"
+            "  [LIVE PASS] take_docs(--mine, local edit) pulled heads=1 (md/prevMd stripped), "
+            "sent push baseHash=sha1(vr1), and CAS rejected concurrent vr2 overwrite"
         )
-        return failures
+        return []
 
-    if remote_state["md"] == vl:
-        failures.append(
+    if res.docs_store[doc_id]["md"] == vl:
+        return [
             "FINDING take_docs(--mine): replay confirmed TLC counterexample — "
-            f"push omitted baseHash (keys={sorted(push_calls[0].keys()) if push_calls else []}) "
+            f"push omitted baseHash (keys={sorted(res.calls[0].keys()) if res.calls else []}) "
             "and silently overwrote concurrent remote edit vr2 with local edit vl"
-        )
-    else:
+        ]
+    return [
+        "take_docs(--mine) replay did not exercise expected CAS rejection: "
+        f"cas_rejected={res.cas_rejected}, pull_heads={res.pull_heads}, push_calls={len(res.calls)}, "
+        f"baseHash={res.calls[0].get('baseHash') if res.calls else None}, "
+        f"remote_is_vr2={res.docs_store[doc_id]['md'] == res.vr2}"
+    ]
+
+
+def replay_take_docs_mine_drop_cas(sync_mod: Any) -> list[str]:
+    """Replay tools/sync.py::take_docs([doc_id], mine=True) when local file was deleted (disk absent).
+
+    Verifies tools/sync.py::take_docs sends drop with baseHash from pull(heads=1), matching
+    functions/api/routes/builds.js::drop runTx CAS semantics on both conflict and commit.
+    """
+    failures: list[str] = []
+    doc_id = "builds/s29/sample"
+
+    res_a = _run_take_mine_case(sync_mod, doc_id=doc_id, disk={}, concurrent_vr2=True)
+    if not (
+        res_a.cas_rejected
+        and res_a.pull_heads == [True]
+        and len(res_a.calls) == 1
+        and res_a.calls[0].get("baseHash") == res_a.vr1_hash
+        and doc_id in res_a.docs_store
+        and res_a.docs_store[doc_id]["md"] == res_a.vr2
+        and doc_id in res_a.base
+    ):
         failures.append(
-            "take_docs(--mine) replay did not exercise expected CAS rejection: "
-            f"cas_rejected={cas_rejected}, push_calls={len(push_calls)}, "
-            f"baseHash={push_calls[0].get('baseHash') if push_calls else None}, "
-            f"remote_is_vr2={remote_state['md'] == vr2}"
+            "take_docs(--mine, local delete) CAS conflict check failed: "
+            f"cas_rejected={res_a.cas_rejected}, drop_calls={res_a.calls}, "
+            f"remote_present={doc_id in res_a.docs_store}, base_kept={doc_id in res_a.base}"
+        )
+
+    res_b = _run_take_mine_case(sync_mod, doc_id=doc_id, disk={}, concurrent_vr2=False)
+    if not (
+        not res_b.cas_rejected
+        and res_b.pull_heads == [True]
+        and len(res_b.calls) == 1
+        and res_b.calls[0].get("baseHash") == res_b.vr1_hash
+        and doc_id not in res_b.docs_store
+        and doc_id not in res_b.base
+    ):
+        failures.append(
+            "take_docs(--mine, local delete) CAS commit check failed: "
+            f"drop_calls={res_b.calls}, remote_gone={doc_id not in res_b.docs_store}, "
+            f"base_popped={doc_id not in res_b.base}"
+        )
+
+    if not failures:
+        print(
+            "  [LIVE PASS] take_docs(--mine, local delete) sends drop baseHash=sha1(vr1) "
+            "(rejects concurrent vr2; commits and clears baseline when matching)"
         )
     return failures
 
 
-def check_empty_local_rec_pull_and_put_site_text(sync_mod) -> list[str]:
-    """Verify I5: sync_recs() pulls a remote NEW_LEAF record when local row exists with empty site_text."""
-    import tempfile
-
+def check_empty_local_rec_pull_and_put_site_text(sync_mod: Any) -> list[str]:
+    """Verify sync_recs() pulls a remote NEW_LEAF record when local row exists with empty site_text."""
     failures: list[str] = []
     rid = "inventory-items/1034055198"
     table, key = rid.split("/", 1)
@@ -313,23 +398,27 @@ def check_empty_local_rec_pull_and_put_site_text(sync_mod) -> list[str]:
     with tempfile.TemporaryDirectory() as td:
         table_path = pathlib.Path(td) / f"{table}.json"
         initial_row = {"i18n": {"zh-CN": {"name": "坏疽"}}}
-        table_path.write_text(
-            json.dumps({key: initial_row}, ensure_ascii=False), encoding="utf-8"
-        )
+        table_path.write_text(json.dumps({key: initial_row}, ensure_ascii=False), encoding="utf-8")
         base: dict[str, str] = {}
         rlanded_calls: list[list[str]] = []
 
-        def fake_api(action, **kw):
+        def fake_api(action: str, **kw: Any) -> dict[str, Any]:
             if action == "rpull":
                 if kw.get("heads"):
-                    return {"recs": [{"_id": rid, "hash": remote_hash, "landed": ""}], "more": 0}
-                return {"recs": [{"_id": rid, "json": remote_json, "landed": ""}], "more": 0}
+                    return {
+                        "recs": [{"_id": rid, "hash": remote_hash, "landed": ""}],
+                        "more": 0,
+                    }
+                return {
+                    "recs": [{"_id": rid, "json": remote_json, "landed": ""}],
+                    "more": 0,
+                }
             if action == "rlanded":
                 rlanded_calls.extend(kw["items"])
                 return {"ok": 1}
             raise AssertionError(f"unexpected api call: {action} {kw}")
 
-        def fake_table_file(t):
+        def fake_table_file(t: str) -> str:
             return str(pathlib.Path(td) / f"{t}.json")
 
         with (
@@ -351,7 +440,6 @@ def check_empty_local_rec_pull_and_put_site_text(sync_mod) -> list[str]:
         if rlanded_calls != [[rid, remote_hash]]:
             failures.append(f"rlanded mismatch: {rlanded_calls!r}")
 
-        # Verify recursive delete cleanup (D3)
         sync_mod.facts.put_site_text(table, saved_rows[key], {})
         if sync_mod.facts.site_text(table, saved_rows[key]) != {}:
             failures.append("put_site_text recursive delete left non-empty site_text")
@@ -374,6 +462,7 @@ def main() -> int:
     failures.extend(check_live_plan_quotient(sync_mod))
     failures.extend(check_sync_recs_heads_basehash(sync_mod))
     failures.extend(replay_take_docs_mine_cas(sync_mod))
+    failures.extend(replay_take_docs_mine_drop_cas(sync_mod))
     failures.extend(check_empty_local_rec_pull_and_put_site_text(sync_mod))
     if failures:
         print("\nFORMAL CHECK FAILURES / FINDINGS:", file=sys.stderr)

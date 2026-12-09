@@ -3,6 +3,8 @@ paths:
   - "tools/convert-doc.py"
   - "tools/rows.py"
   - "tools/render.py"
+  - "tools/recpack.py"
+  - "tools/raid.py"
   - "tools/convert-artifact-mods.py"
   - "tools/convert-armor-sets.py"
   - "tools/markup.py"
@@ -16,7 +18,7 @@ paths:
 
 管三个资料生成器与它们吃的源稿：通用资料文档、神器模组页、护甲套装页，
 以及页脚归属、更新日志的写法、从 Google 表格做一页资料那条流水线。
-改 `tools/convert-doc.py`、`rows.py`、`render.py`、`convert-artifact-mods.py`、`convert-armor-sets.py`、
+改 `tools/convert-doc.py`、`rows.py`、`render.py`、`recpack.py`、`raid.py`、`convert-artifact-mods.py`、`convert-armor-sets.py`、
 `markup.py`、`shell.py`，或写 `references/` 下的源稿之前读这一份。源稿分两处：
 主键骨架在 `references/keys/`，散文与表在 `references/docs/`（见 `AGENTS.md`）。
 
@@ -45,7 +47,7 @@ paths:
 | `路径：` | 可选，把页面挂到子目录里（`elements/arc`）。缺省是 slug 本身、挂在站点根下；层数决定资源前缀、面包屑与父目录样式表 |
 | `上级：` | 可选，导航条上多一级面包屑，默认指向 `../index.html`。用 `、` 分隔可写多层，只有第一层是链接，它对应上一级目录里那个真实页面。再往下的层次是分组名（如创作者），站内没有单独页面，落成纯文本的 `.step` |
 | `上级路径：` | 可选，覆写首层面包屑的链接目标（不走默认 `../index.html` 时用） |
-| `版式：` | 可选，覆写正文外层版式（如记录页/特定容器布局标识） |
+| `版式：` | 可选，覆写正文外层版式；写 `版式：副本` 时由 `tools/convert-doc.py` 委托 `tools/raid.py` 渲染突袭/地牢详情页 |
 | `待测标记：` | 可选，为页内标记待测项声明样式/图例语义 |
 | `导航：是` | 可选，顶部工具条：搜索框 + 每个分节一枚跳转 chip |
 | `跳转分行：` | 可选，chip 从这一节起另起一行，值写分节标题（图标不算），要配合 `导航：是` |
@@ -125,7 +127,7 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 
 ### 主键骨架
 
-只写主键的源稿（`references/keys/` 下除 `artifact-mods.md`、`armor-sets.md` 外的 21 页），行的内容在 `data/` 的记录上：改这些页的文案改记录，不改源稿。`convert-doc.py` 见到「列：」行时按 `SLUG in NEW` 分两路：
+只写主键的源稿（`references/keys/` 下除 `artifact-mods.md`、`armor-sets.md` 外的 21 页），行的内容在 `data/` 的记录上：改这些页的文案改记录，不改源稿。`convert-doc.py` 见到「列：」行时按 `slug in recpack.RECPACK_PAGES` 分两路：
 - **记录块页（`render.py` + `recpack.py`，20 页）**：异域详表两页（`exotic-weapon`/`exotic-armor`）、异域刷取两页（`exotic-weapons`/`exotic-armors`）、六个元素页、职业技能与位移、武器 PERK、购物清单四页、传奇武器三页、刷取套装页（`farming-sets`）。`convert-doc.py` 与 `tools/recpack.py` 输出薄 HTML 壳（`<main data-src data-src-hash data-rec-pack data-rec-ver data-rec-page>`）及对应 `site/assets/rec/<slug>.json.gz`（内含预编译语义单元、`icons[]`/`plugs[]`/`paths[]`、`recs` SHA 与编辑坐标），前端由 `site/assets/engine.js` 先过滤后视口窗口水合；不生成 `edit.json` 与 `rest.*`，逐字保真与结构等价由 `tools/quality/recpack-equiv.cjs` 校验。
 - **宽表页（`rows.py`，1 页）**：`references/keys/` 下现仅剩 `armor-mods` 走 `tools/rows.py` 的 `expand()` 展开成 `| 表头 |` 表，其后照常走 `render_table()` 与 `check()`（`weapon-frames`、`pve-farming` 等普通宽表源稿在 `references/docs/`）。
 
@@ -133,22 +135,22 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 
 | 格 | 取自 |
 |---|---|
-| 行标题 | 源稿。组合行可由 `rows.title_of()` 补全成员名 |
+| 行标题 | 源稿 |
 | 图标 | 记录的 `icon_local`；带 `icon_from` 时取那一枚的；组合没有自己的图时取第一个成员的 |
 | 正文列 | 「数据源：是」那几页取记录本体的 `i18n.zh-CN`，购物清单与刷取清单取 `authors.<作者>`，归属只在 `rows.BODY`／`rows.AUTHORED` 定义。字段名按 `rows.fields_of()`：「说明」是 `realgame_details`，其余即列名，同一张表里重名的第二列加 `#2` |
 | 同一主键在一页里第 k 次出现 | 依次排「本页标了 `page` 的变体、本体、其余变体」，取第 k 段 |
-| 属性、框架、框架\\射速、赛季、勇士、弹药生成、充能效率、伤害、费用 | 从主键现算，见 `rows.DERIVED`；组合行通常看第一个成员，费用遍历本行全部主键及各模组族成员，去重后升序列出各档（含 0）。作者块或本体写了同名字段时取写的 |
+| 费用（`rows.DERIVED`）与其他派生字段 | `rows.DERIVED` 仅定义 `{"费用": _cost}`（服务 `armor-mods` 宽表页，遍历本行全部主键及模组族成员去重升序列出各档，含 0）；属性、框架、射速、赛季、勇士、弹药生成、充能效率、伤害等其余派生信息在 `recpack.py` 与 `render.py`（如 `stats_of()`）里直接按记录字段拼出。作者块或本体写了同名字段时取写的 |
 | 条件属性 | 非空 `i18n.zh-CN.属性变化` 替代逐项 `investmentStats` 属性并标出处；费用、碎片槽、基础冷却、回复倍率与超能档位照常显示 |
 | 异域两页的「异域 PERK」 | 固有与特征栏插着的插件名，接 `↑` 与催化剂给的效果名。与武器同名的固有框架不列；没有这两栏的物品列它自己的 `perks` |
 | 异域两页的「说明」 | 完整基础正文、普通宿主说明、本体催化正文、催化宿主说明依次拼接；本体以段首 `↑` 分出催化正文，催化宿主按 `derived.catalyst` 及其挂载效果归类，每块保留记录出处。宿主只收只被这一行够得着、且说明不在别页某一行上的那几枚，判据见 `rows.own_hosts()` |
-| 棱镜页的共享技能矩阵 | `references/pages/prismatic.json` 的 `matrix`，按分节名与行首主键找，由 `render.matrix()` 渲染为 `.mx` 五列矩阵 |
+| 棱镜页的共享技能矩阵 | `references/pages/prismatic.json` 的 `matrix`，按分节名与行首主键找，由 `recpack.PackBuilder.compile_matrix()` 编译进记录包并由 `site/assets/engine.js` 渲染为 `.mx` 五列矩阵 |
 
 两种子行紧跟在本行之后画，源稿里不写：技能记录的 `enhanced` 一条一行，第一列是关联星相名，多个 `by` 表示任选其一，实际激活与触发条件写在正文；框架记录的 `weaponTypes` 一条一行，第一列是「框架名（枪型、枪型）」。框架记录根上没有说明时只画子行。
 
 记录上取不出来的格子留空、记进 `rows.PROBLEMS`，全部页面写完后 `convert-doc.py` 一次报出并中止。缺什么补什么数据，不把这一格改成静默跳过。
 
 记录上的文字画到页面上时要标出处：生成器经 `editmap.Origins` 登记「主键 + 字段路径」，
-那个元素戴上 `data-e`。20 个 `NEW` 记录块页将出处表与 `recs` SHA 直接打进 `assets/rec/<slug>.json.gz`（由 `engine.editMap()` 暴露给 `edit.js`，源稿行号仍读 DOM `data-b`）；非 `NEW` 主键页（`armor-mods`、`armor-sets`、`artifact-mods`）仍写成 `<页目录>/edit.json`
+那个元素戴上 `data-e`。20 个 `recpack.RECPACK_PAGES` 记录块页将出处表与 `recs` SHA 直接打进 `assets/rec/<slug>.json.gz`（由 `engine.editMap()` 暴露给 `edit.js`，源稿行号仍读 DOM `data-b`）；非 `RECPACK_PAGES` 主键页（`armor-mods`、`armor-sets`、`artifact-mods`）仍写成 `<页目录>/edit.json`
 （见 `.agents/rules/backend.md`《主键页：改记录上的一格》）。四处在标：`rows.expand()`
 交出每格的出处、`convert-doc` 戴在 `<td>` 上；`render.py` / `recpack.py`；神器模组页的
 `.mod-desc`；护甲套装页的来源、标签与 `.bonus-body`。只标站内写的字段，标到 manifest
@@ -156,8 +158,16 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 产出里读这些元素的正则要容得下属性（`<b class="r-tag"[^>]*>`），写成裸标签会被
 `data-e` 打断。
 
-源稿行里写的主键直接交给页面索引（`ROW_KEYS`），「异域 PERK」格里每个名字的主键同样由 `rows.py` 交出（`ROW_PERKS`），两者都不按名字反查：催化剂给的效果不在武器自己的插件池里，按名字查不到。索引里的图标路径一律相对站根，由 `pagedex.site_path()` 从 `<img src>` 换算。
+`rows.expand()` 返回 `(正文, keys_at, perks_at, spots_at)` 挂入 `convert-doc.py` 的 `BuildContext` 供页面索引消费：源稿行里写的主键走 `keys_at`，「异域 PERK」格里每个名字的主键走 `perks_at`，两者都不按名字反查（催化剂给的效果不在武器自己的插件池里，按名字查不到）。索引里的图标路径一律相对站根，由 `pagedex.site_path()` 从 `<img src>` 换算。
 增强条目的索引 `desc` 取它自己的 `enhanced/<序号>/realgame_details`，不是父技能正文；主键、星相名、图标与父技能筛选关联保留。网页上的编辑出处仍指向该增强字段。
+
+### 副本详情页（`tools/raid.py`）
+
+`references/docs/` 下 23 篇突袭与地牢详情源稿（`raid-*.md`、`dungeon-*.md`，不含总览索引 `raid-guides.md`）在头部声明 `版式：副本`，由 `convert-doc.py` 调起 `tools/raid.py` 的 `render()` 与 `check()` 生成并校验：
+
+- **HERO 横幅（`.rg-hero`）**：展示副本封面图（`.rg-hero-art`）与信息板（`.rg-hero-panes`），自动挂载对应护甲套装卡（回链 `armor-sets/`）与副本异域武器卡（回链 `weapons/index.html?w=<hash>`），无套装/异域时落成副本概览板。
+- **双列首领数值卡（`## 首领数值`）**：由 `_render_boss_card()` 按双列卡片输出首领图、血量、弱点、机制与备注，保留空槽 `.rg-boss-note-empty` 供就地编辑补写。
+- **对称关卡掉落表（`## 关卡掉落`）**：由 `_render_loot_row()` 按遭遇战拆成武器掉落（`_render_weapon_drop()`，回链装备库与武器框架信息）与护甲部位掉落（`_render_armor_drops()`，按 `SLOT_ORDER` 排序）两栏，并自动剥离攻略外链归组渲染。
 
 
 ### 列组开关
@@ -184,7 +194,7 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 
 `## ` 起分节，`### ` 起模组，其余是正文。空行分段，段内换行落成 `<br>`。
 
-「键：值」行携带结构信息，键名固定在 `META_KEYS`：`副标题`、`小标题`、`标题`、`本体图`、`徽章`、`括注`、`图标`、`标签`、`标签（站点补充）`。骨架展开时 `本体图` 取神器本体记录的 `icon_local`（`icons.py` 按「带 `derived.tiers`」认出神器、拉它的官方图），落在分节标题栏最左、徽章之前。每段说明走 `markup.typeset()`，与护甲模组页的 `说明排印：是` 同一份。这些行按整行剥离，剩下的即正文，所以正文里出现同名的键会被吃掉。`keys_in()` 逐块核对键行条数，数目不符即中止，不让内容悄悄消失。键行里的值必须占一行，其中的换行写成字面 `<br>`。
+「键：值」行携带结构信息，键名固定在 `META_KEYS`（共 16 项）：`副标题`、`描述`、`更新`、`页脚`、`待测标记`、`数据源`、`鸣谢`、`小标题`、`标题`、`本体图`、`徽章`、`括注`、`图标`、`主键`、`标签（站点补充）`、`标签`。骨架展开时 `本体图` 取神器本体记录的 `icon_local`（`icons.py` 按「带 `derived.tiers`」认出神器、拉它的官方图），落在分节标题栏最左、徽章之前。每段说明走 `markup.typeset()`，与护甲模组页的 `说明排印：是` 同一份。这些行按整行剥离，剩下的即正文，所以正文里出现同名的键会被吃掉。`keys_in()` 逐块核对键行条数，数目不符即中止，不让内容悄悄消失。键行里的值必须占一行，其中的换行写成字面 `<br>`。
 
 模组标题写成 `### 一级 · 名称`，档位取自 `TIERS`。同一分节内按源稿顺序三个一组切行，`rows_of()` 断言每组恰好是一/二/三级。
 
@@ -219,7 +229,7 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 `check()` 的闸门：
 
 1. 正文逐条保真：产出剥掉标签后与源稿逐字相等。两侧同样归一化：去空格，去 `*`、反引号、`“”`（这些标记在页面上由字重与颜色承担，不落成字符）。
-2. **计数断言**：分类 7、套装 56、效果 112、图标引用 112、每个套装恰好一条 2 件加一条 4 件。英文原表只给得出 110 枚（`N_TABLE_ICONS`），另 2 枚按 manifest 的效果图标补。
+2. **计数断言**：分类 7（`N_CATEGORIES`）、套装 56（`N_SETS`）、效果 112（`N_BONUSES`）、图标引用 112（`N_ICONS`）、每个套装恰好一条 2 件加一条 4 件。
 3. **词表体检**：只检查 `PAGE_TERMS`；一次都没命中的页内补充词报错。全站词表无需在每页全部命中。
 4. 着色 span 不得嵌套：嵌套说明 `INLINE` 的分支顺序被改坏了。
 
@@ -229,7 +239,7 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 
 用 `items.pattern()` 容纳中英排版空格，用全站 `GUARD_RX` 保护更长的专名。将词表无法区分的语义写成记录上的显式标记。
 
-引号里的名字按 `_QUOTED_TOKEN` 查全站归属；未知增益名用 `term`。套装的「真相」增益写 `{term|真相}`，烈日恢复增益写 `{el-solar|恢复}`。只对 `PAGE_TERMS` 做未命中检查。
+引号里的名字按 `_InlineState.quoted_token` 查全站归属；未知增益名用 `term`。套装的「真相」增益写 `{term|真相}`，烈日恢复增益写 `{el-solar|恢复}`。只对 `PAGE_TERMS` 做未命中检查。
 
 `check()` 对效果正文的裸文本按词表检查漏色，并排除已登记的保护专名。
 只查 `.bonus-body`：套装名、来源、标签与效果名不走 `inline()`，那几处本来就素色。
@@ -245,21 +255,15 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 
 否定前缀 `非` 与后面的术语构成一个复合术语（非首领战斗人员＝一类战斗人员，非超能＝一种状态），一并着色：留在着色外面会让扫读的人读到反义。这条只对类别名成立，专名不适用：`非{exotic|战狮}击杀`、`非{exotic|北极星}的电弧伤害`里被否定的是一件具体装备，`非战狮` 不是一类东西，整段染成异域色会读成一个物品名。类别（档位、元素、状态）取前一种写法，专名取后一种。`除非`、`而非` 里的 `非` 不构词，由后顾断言 `(?<![除而])` 排除。谓语性的否定（`尚无灼烧层数`）不算构词，术语照常单独着色。
 
-### 重抽图标
+### 图标查找与补齐
 
-图标已压好在 `armor-sets/icons/001.png … 112.png`，按 markdown 文档顺序编号，生成器按序号引用，不建映射表。只有换了英文原表才需要重抽：
+图标存在 `armor-sets/icons/`。生成器经 `_icon_for_bonus()` 按顺序查找每条效果的图标：有 `perk:<hash>` 主键时优先匹配 `<perk_hash>.png` 与 `<perk_hash>.webp`，未命中则回退 `_LEGACY_ICON` 表映射的历史编号图（`001.png … 112.png`）；无主键时按序号匹配 `%03d.png`。新增套装或有缺失图标时跑：
 
 ```bash
-python3 tools/convert-armor-sets.py --icons <英文原表导出.html>   # 从英文原表抽 110 枚
-python3 tools/convert-armor-sets.py --fill-icons                # 缺的按 manifest 补
+python3 tools/convert-armor-sets.py --fill-icons   # 按 manifest 效果图标补齐缺失项
 ```
 
-英文原表有 2 处是空白占位（054、056），`--fill-icons` 从 `data/equipable-item-sets.json`
-与 `data/sandbox-perks.json` 取那条效果的 `sandboxPerk` 图标补上。库里那批是 96×96 白剪影，与英文原表那批同构，
-所以走同一套处理，补出来的与旁边那些逐像素同规格。缺图不会静默留空：`N_ICONS` 是
-112，少一枚就中止。
-
-原图 70×70、纯白剪影 + alpha，三个色通道恒为白，丢掉彩色通道是无损的；再降到 56px、alpha 量化到 16 档，112 枚合计 238 KB → 114 KB，3× 放大与原图并排看不出差别。中英两侧的套装靠效果名对应（52 个直接对上），余下 4 个英文侧效果名没被机翻覆盖，写在 `MANUAL_PAIRS` 里按来源认领。
+`--fill-icons` 从 `data/equipable-item-sets.json` 与 `data/sandbox-perks.json` 取该条效果的 `setPerks` 官方白剪影图，统一缩至 56×56、丢弃彩色通道保留 LA 并把 alpha 量化到 16 档（`ALPHA_BITS = 4`），按 `<perk_hash>.png` 落盘。缺图不会静默留空：`N_ICONS` 为 112，少一枚即中止。
 
 ## 更新日志的写法
 

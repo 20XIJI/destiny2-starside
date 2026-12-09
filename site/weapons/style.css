@@ -2,10 +2,6 @@
   --wrap: var(--wrap-wide);
   --min: 1104px;
   --accent: var(--bone);
-  /* 强化词条的金，取站内能量球／层数那一支：游戏里的强化金 #eade8b 与它
-     ΔE 10.9，按 design.md 一节读作同一个颜色，不另造一支。依据是 Bungie 给强化
-     物品专发的那张金色叠加图（enhanced-item-overlay.png）。只上词条圆圈。 */
-  --c-enh: var(--c-stack);
   --rail: 240px;
   --el-1: var(--el-kinetic);
   --el-2: var(--el-arc);
@@ -3198,7 +3194,20 @@
   border-top: 1px solid var(--hair);
 }
 .tip h5 + .lab { margin-top: 4px; padding-top: 0; border-top: 0; }
-.tip p { margin: 0; color: var(--bone); }
+.tip p, .tip .p { margin: 0; color: var(--text-prose); }
+.tip :is(p, .p):not(.lab, .tip-sub-h) + :is(p, .p):not(.lab, .tip-sub-h) { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--bd-in); }
+.tip .cond { margin-bottom: 3px; padding-left: 12px; font-size: 12px; }
+.tip .cond::before { width: 4px; height: 4px; }
+.tip .bul { margin-top: 3px; }
+.tip .bul + .bul { margin-top: 3px; }
+.tip .fn { margin: 4px 0 6px; padding-left: 8px; font-size: 12px; line-height: 1.56; }
+.tip .fn:last-child { margin-bottom: 0; }
+:where(.tip) b:not([class]) { color: var(--bone); font-weight: 600; }
+.tip p.enh, .tip .enh-line { color: var(--enh); font-weight: 600; }
+.tip :is(.enh, .enh-line) b { color: inherit; }
+.tip .kv-grid { grid-template-columns: 1fr; margin-top: 5px; padding: 6px 9px; gap: 2px; }
+.tip .kv-item { font-size: 12px; line-height: 1.6; }
+.tip .kv-item:nth-last-child(2) { border-bottom: 1px dashed rgba(255, 255, 255, 0.045); }
 .tip .db { color: var(--bone-dim); }
 
 .tip table {
@@ -3366,13 +3375,14 @@
 .cat-meta dt { margin: 0; color: var(--bone-ghost); font-weight: 600; white-space: nowrap; }
 .cat-meta dd { margin: 0; color: var(--bone-dim); }
 
-.enh { color: var(--bone); font-weight: 600; }
-
 .xps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 6px; }
 .xps:last-of-type { margin-bottom: 10px; }
 .wpn-xp { display: inline-flex; align-items: center; gap: 8px; color: var(--bone); font: 600 14px/1.6 var(--font-cn); }
 .wpn-xp img { width: 28px; height: 28px; border-radius: 50%; }
-.prose { font: 400 14px/1.9 var(--font-cn); color: var(--bone); }
+.prose { font: 400 14px/1.9 var(--font-cn); color: var(--text-prose); }
+:where(.prose) b:not([class]) { color: var(--bone); font-weight: 600; }
+.prose p.enh, .prose .enh-line { color: var(--enh); font-weight: 600; }
+.prose :is(.enh, .enh-line) b { color: inherit; }
 .prose p, .prose .p { margin: 0 0 10px; }
 .one-side .src { font-size: 12px; }
 

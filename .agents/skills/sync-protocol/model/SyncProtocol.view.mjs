@@ -3,6 +3,9 @@ export const title = "Starside Sync and Build Lifecycle Protocol";
 export const state = (v) => {
   if (v.silentOverwrite) return "Unseen remote edit overwritten";
   if (v.sweptClean && v.disk !== "NONE") return "Deleted build resurrected on disk";
+  if (v.prevMd !== "NONE" && (v.doc === "NONE" || v.landed !== v.prevMd)) {
+    return "Stale prevMd snapshot";
+  }
   if (v.syncPc === "idle") {
     if (v.disk === "NONE" && v.doc === "NONE") return "Deleted cleanly";
     if (v.disk === v.doc && v.doc === v.base) {
@@ -27,6 +30,7 @@ export const state = (v) => {
 export const step = (action) => {
   switch (action) {
     case "EditorBsave": return "editor saves remote build";
+    case "EditorBdiscard": return "editor discards unlanded remote edits";
     case "EditorBdrop": return "editor requests build deletion";
     case "EditorApproveDrop": return "reviewer approves deletion";
     case "LocalEdit": return "author edits local file";
@@ -46,12 +50,19 @@ export const step = (action) => {
     case "PullCommitLanded": return "pull records landed and baseline";
     case "TakeMineLoad": return "operator starts --mine";
     case "TakeMineSend": return "operator pushes --mine (CAS)";
+    case "TakeMineDrop": return "operator drops --mine (CAS)";
     default: return action;
   }
 };
 
 export const group = (v) => {
-  if (v.silentOverwrite || (v.sweptClean && v.disk !== "NONE")) return "broken";
+  if (
+    v.silentOverwrite ||
+    (v.sweptClean && v.disk !== "NONE") ||
+    (v.prevMd !== "NONE" && (v.doc === "NONE" || v.landed !== v.prevMd))
+  ) {
+    return "broken";
+  }
   if (v.syncPc !== "idle") return "inflight";
   if (v.disk === "NONE" && v.doc === "NONE") return "deleted";
   if (v.disk === v.doc && v.doc === v.base) return "steady";

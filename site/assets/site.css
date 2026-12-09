@@ -20,6 +20,7 @@
   --surf-3: #1e2638;
   --tint: #ffffff08;
   --bone: #ebe7dc;
+  --text-prose: #cdd2dc;
   --bone-dim: #9ea6b5;
   --bone-ghost: #5b6472;
   --hair: #2a3040;
@@ -66,6 +67,7 @@
   --c-enemy: #e45865;
   --c-term: #d6c39a;
   --c-perk: #f9e9cd;
+  --c-enh: #f5d048;
   --c-buff: #2f9fd6;
   --c-bar-red: #ff8e86;
   --c-bar-orange: #ffb35c;
@@ -95,6 +97,7 @@
   --buff: var(--c-buff);
   --orb: var(--c-orb);
   --stack: var(--c-stack);
+  --enh: var(--c-enh);
   --armor-charge: var(--c-charge);
   --exotic: var(--c-exotic);
   --health: var(--c-health);
@@ -808,15 +811,20 @@ main {
 
 .rhombi i.on { background: currentcolor; }
 
-:is(.mod-desc, .gen td, .bonus-body, .r-cell, .prose) .cond {
+:where(.mod-desc, .gen td, .bonus-body, .r-cell, .prose, .tip) .cond {
   position: relative;
-  display: inline-block;
+  display: block;
+  margin-bottom: 4px;
   padding-left: 14px;
   color: var(--bone-dim);
   font-size: 13px;
 }
 
-:is(.mod-desc, .gen td, .bonus-body, .r-cell, .prose) .cond::before {
+:where(.mod-desc, .gen td, .bonus-body, .r-cell, .prose, .tip) .cond + br {
+  display: none;
+}
+
+:where(.mod-desc, .gen td, .bonus-body, .r-cell, .prose, .tip) .cond::before {
   content: "";
   position: absolute;
   left: 1px;
@@ -827,15 +835,68 @@ main {
   transform: rotate(45deg);
 }
 
-.enh { color: var(--bone); font-weight: 600; }
+.enh { color: var(--enh); font-weight: 600; }
+
+.enh-line {
+  color: var(--enh);
+  font-weight: 600;
+  margin-top: 7px;
+}
+
+:is(.enh, .enh-line) b { color: inherit; }
+
+.kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 18px;
+  margin-top: 7px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--bd-in);
+  border-radius: var(--r-sm);
+}
+
+.kv-grid + :not(.kv-grid) { margin-top: 6px; }
+
+.kv-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 1px 0;
+  font-size: 13px;
+  line-height: 1.68;
+  border-bottom: 1px dashed rgba(255, 255, 255, 0.045);
+}
+
+.kv-item:nth-last-child(-n+2) { border-bottom: 0; }
+.kv-item > .kv-k { color: var(--bone-dim); }
+.kv-item > .kv-v { flex: none; text-align: right; }
 
 .bul {
   padding-left: 1.05em;
   text-indent: -1.05em;
-  margin-top: 3px;
+  margin-top: 4px;
 }
 
-.bul + .bul { margin-top: 4px; }
+.bul + .bul { margin-top: 5px; }
+
+.fn-colon::after { content: "："; }
+.fn-dot::after { content: "。"; }
+.fn-semi::after { content: "；"; }
+
+.fn {
+  margin: 5px 0 7px;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid var(--hair-lit);
+  color: var(--bone-dim);
+  font-size: 12px;
+  line-height: 1.64;
+}
+
+.fn:last-child { margin-bottom: 0; }
+:is(.r-cell, .tip, .prose, .mod-desc) .fn b, .fn b { color: var(--text-prose); font-weight: 500; }
+.fn strong.sw { color: var(--bone); font-weight: 600; }
 
 :is(.r-cell, .mod-desc, .prose) strong {
   color: var(--bone);
