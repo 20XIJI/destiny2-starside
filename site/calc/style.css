@@ -835,7 +835,7 @@
 .calc-group.is-collapsed .calc-group-body { display: none; }
 
 .calc-subbar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 2px; margin: 0 -10px; border-bottom: 1px solid var(--bd-in); }
-.calc-subbar .toggle { padding: 5px 10px 8px; }
+.calc-subbar .toggle { padding: 7px 10px; }
 
 /* Borderless editorial subgroup eyebrow */
 .calc-subhead {

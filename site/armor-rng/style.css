@@ -796,7 +796,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 11px 20px 9px;
+  padding: 10px 20px;
   font-size: 12px;
   color: var(--bone-dim);
 }
@@ -868,6 +868,8 @@
   font-size: 12px;
   font-weight: 700;
 }
+
+.ac-th-rank:empty { display: none; }
 
 .ac-tbl tbody tr {
   border-bottom: 1px solid var(--bd-in);

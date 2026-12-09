@@ -16,7 +16,7 @@
   grid-template-columns: 70px minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  padding: 11px 14px 12px;
+  padding: 12px 14px;
   min-width: 0;
   text-align: left;
   background:
@@ -317,10 +317,11 @@
 }
 
 .entries .entry .say {
+  flex: 1;
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
   min-height: 20px;
   margin: 0 0 4px;
   min-width: 0;
@@ -341,13 +342,15 @@
   min-width: 0;
   overflow: hidden;
   margin: 0;
-  padding: 1px 8px 1px 7px;
+  padding: 2px 8px 1px 7px;
   background: linear-gradient(90deg, rgba(232, 160, 176, .08) 0%, transparent 85%);
   border: 0;
   border-left: 2px solid var(--c-note);
+  border-radius: 0;
+  box-shadow: none;
   color: var(--c-note);
   font-size: 12px;
-  line-height: 18px;
+  line-height: 17px;
   white-space: nowrap;
   text-overflow: ellipsis;
 }

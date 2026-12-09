@@ -541,7 +541,7 @@
   align-items: center;
   justify-content: center;
   min-height: 46px;
-  padding: 6px 0 4px;
+  padding: 5px 0;
   overflow: hidden;
 }
 
@@ -1538,7 +1538,7 @@
 
 .matrix .col h4 {
   margin: 0 0 10px;
-  padding-bottom: 8px;
+  padding: 0 0 8px .1em;
   color: var(--bone-dim);
   font: 600 12px/1.6 var(--font-cn);
   letter-spacing: .1em;

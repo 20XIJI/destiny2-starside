@@ -443,7 +443,7 @@ input[type="search"]::-webkit-search-cancel-button {
 .chip {
   position: relative;
   z-index: 1;
-  padding: 6px 10px 11px;
+  padding: 8px 10px;
   color: var(--bone-dim);
   font-family: var(--font-cn);
   font-size: 12px;
@@ -457,7 +457,7 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .toolbar.is-tworow .chip,
 .toolbar.is-tworow .tool-chips .toggle {
-  padding: 5px 10px 8px;
+  padding: 6px 10px;
 }
 
 .toggle,
@@ -588,7 +588,7 @@ input[type="search"]::-webkit-search-cancel-button {
 :is(.tool-chips, .facet-bar, .tuck-row) .toggle {
   z-index: 1;
   height: auto;
-  padding: 6px 10px 11px;
+  padding: 8px 10px;
   color: var(--bone-dim);
   font-family: var(--font-cn);
   font-size: 12px;
@@ -607,15 +607,11 @@ input[type="search"]::-webkit-search-cancel-button {
   box-shadow: none;
 }
 
-:is(.facet-bar, .tuck-row) .toggle {
-  padding: 7px 10px 9px;
-}
-
 .chip::after,
 .tool-chips .toggle::after {
   content: "";
   position: absolute;
-  inset: 2px 2px 6px;
+  inset: 3px 2px;
   z-index: -1;
   border-radius: var(--r-sm);
   background: transparent;
