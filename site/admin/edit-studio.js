@@ -1,892 +1,481 @@
 ;(function () {
   'use strict'
 
-  var STORAGE_KEY = 'sa_studio_drafts_v1'
-  var MAX_BATCH = 30
-  var PERK_PATH_RE = /\/(barrel|magazine|perk1|perk2|origin|masterwork)$/
-  var KEY_ROW_RE = /^(?:(?:perk|trait|stat|set):)?\d+(?: (?:(?:perk|trait|stat|set):)?\d+)* {2}\S/
-  var CARD_LINE_RE = /^卡片：[\w-]+(?:、[\w-]+)*$/
+  const STORAGE_KEY = 'sa_studio_drafts_v1'
+  const MAX_BATCH = 30
+  const PERK_PATH_RE = /\/(barrel|magazine|perk1|perk2|origin|masterwork)$/
+  const KEY_ROW_RE = /^(?:(?:perk|trait|stat|set):)?\d+(?: (?:(?:perk|trait|stat|set):)?\d+)* {2}\S/
+  const CARD_LINE_RE = /^卡片：[\w-]+(?:、[\w-]+)*$/
+  const GEAR_ICON_RE = /(?:^|\/)assets\/icons\/([0-9a-f]{32})\.webp$/i
+  const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '')
+  const GRIP_SVG = '<svg class="se-ro-grip" width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">'
+    + '<circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/><circle cx="3" cy="7" r="1.2"/>'
+    + '<circle cx="7" cy="7" r="1.2"/><circle cx="3" cy="11" r="1.2"/><circle cx="7" cy="11" r="1.2"/></svg>'
 
-  var DEFAULT_PALETTE_GROUPS = [
-    {
-      id: 'el',
-      label: '元素与减益',
-      items: [
-        ['el-solar', '烈日', '元素'],
-        ['deb-solar', '灼烧/点燃', '烈日减益'],
-        ['el-arc', '电弧', '元素'],
-        ['deb-arc', '震颤/致盲', '电弧减益'],
-        ['el-void', '虚空', '元素'],
-        ['deb-void', '虚弱/压制', '虚空减益'],
-        ['el-stasis', '冰影', '元素'],
-        ['deb-stasis', '冻结/减速', '冰影减益'],
-        ['el-strand', '缚丝', '元素'],
-        ['deb-strand', '割裂/瓦解', '缚丝减益'],
-        ['el-kinetic', '动能', '元素'],
-        ['el-prismatic', '棱镜/超凡', '元素']
-      ]
-    },
-    {
-      id: 'gear',
-      label: '装备与词条',
-      items: [
-        ['exotic', '异域装备', '金装/专属'],
-        ['perk', '武器 Perk', '特性名'],
-        ['art-perk', '神器模组', '赛季神器'],
-        ['enh', '强化数值', '强化效果'],
-        ['kind', '武器类别', '传说/类别'],
-        ['ammo-special', '特殊弹药', '绿弹'],
-        ['ammo-heavy', '威能弹药', '紫弹']
-      ]
-    },
-    {
-      id: 'mech',
-      label: '机制与增益',
-      items: [
-        ['buff', '增益 Buff', '正面状态'],
-        ['debuff', '减益', '负面限定'],
-        ['orb', '能量球/超能', '超能资源'],
-        ['stack', '精准/层数', '叠层与精准'],
-        ['armor-charge', '护甲充能', '充能消耗'],
-        ['pickup', '元素拾取物', '拾取物'],
-        ['health', '生命/治疗', '血量回复'],
-        ['enemy', '战斗人员', '敌方/勇士']
-      ]
-    },
-    {
-      id: 'page',
-      label: '血条与本页专属',
-      items: [
-        ['bar-red', '红血', '普通怪'],
-        ['bar-orange', '橙血', '精英/守护者'],
-        ['bar-yellow', '黄血首领', '首领/初级首领'],
-        ['pvp', 'PvP 数值', '熔炉数值'],
-        ['unsure', '待测数值', '[?]'],
-        ['note', '注解说明', '限制/备注'],
-        ['na', '无数值', '— / 未测']
-      ]
-    }
-  ]
+  const DEFAULT_PALETTE_GROUPS = [
+    ['el', '元素与减益', [
+      ['el-solar', '烈日', '元素'], ['deb-solar', '灼烧/点燃', '烈日减益'],
+      ['el-arc', '电弧', '元素'], ['deb-arc', '震颤/致盲', '电弧减益'],
+      ['el-void', '虚空', '元素'], ['deb-void', '虚弱/压制', '虚空减益'],
+      ['el-stasis', '冰影', '元素'], ['deb-stasis', '冻结/减速', '冰影减益'],
+      ['el-strand', '缚丝', '元素'], ['deb-strand', '割裂/瓦解', '缚丝减益'],
+      ['el-kinetic', '动能', '元素'], ['el-prismatic', '棱镜/超凡', '元素']
+    ]],
+    ['gear', '装备与词条', [
+      ['exotic', '异域装备', '金装/专属'], ['perk', '武器 Perk', '特性名'],
+      ['art-perk', '神器模组', '赛季神器'], ['enh', '强化数值', '强化效果'],
+      ['kind', '武器类别', '传说/类别'], ['ammo-special', '特殊弹药', '绿弹'], ['ammo-heavy', '威能弹药', '紫弹']
+    ]],
+    ['mech', '机制与增益', [
+      ['buff', '增益 Buff', '正面状态'], ['debuff', '减益', '负面限定'],
+      ['orb', '能量球/超能', '超能资源'], ['stack', '精准/层数', '叠层与精准'],
+      ['armor-charge', '护甲充能', '充能消耗'], ['pickup', '元素拾取物', '拾取物'],
+      ['health', '生命/治疗', '血量回复'], ['enemy', '战斗人员', '敌方/勇士']
+    ]],
+    ['page', '血条与本页专属', [
+      ['bar-red', '红血', '普通怪'], ['bar-orange', '橙血', '精英/守护者'],
+      ['bar-yellow', '黄血首领', '首领/初级首领'], ['pvp', 'PvP 数值', '熔炉数值'],
+      ['unsure', '待测数值', '[?]'], ['note', '注解说明', '限制/备注'], ['na', '无数值', '— / 未测']
+    ]]
+  ].map(([id, label, items]) => ({ id, label, items }))
 
-  var EXTRA_LABELS = {
-    amp: ['易伤', '首领易伤'],
-    res: ['减伤', '首领减伤'],
-    act: ['日志类型', '新增/改动/订正'],
-    term: ['术语', '专有名词']
+  const EXTRA_LABELS = { amp: ['易伤', '首领易伤'], res: ['减伤', '首领减伤'], act: ['日志类型', '新增/改动/订正'], term: ['术语', '专有名词'] }
+  const PALETTE_GROUP_MAP = {
+    七个元素: { id: 'el', label: '元素与减益', order: 0 },
+    游戏内的其他编码: { id: 'game', label: '装备与机制', order: 1 },
+    站点自己的话: { id: 'site', label: '标注与本页', order: 2 }
   }
+  const TOKEN_LABEL = {}
+  const TOKEN_ORDER = {}
+  let _tokSeq = 0
+  DEFAULT_PALETTE_GROUPS.forEach(g => g.items.forEach(it => { TOKEN_LABEL[it[0]] = it[1]; TOKEN_ORDER[it[0]] = _tokSeq++ }))
+  Object.keys(EXTRA_LABELS).forEach(k => { TOKEN_LABEL[k] = EXTRA_LABELS[k][0] })
 
-  var TOKEN_LABEL = {}
-  var TOKEN_ORDER = {}
-  var _tokSeq = 0
-  DEFAULT_PALETTE_GROUPS.forEach(function (g) {
-    g.items.forEach(function (it) {
-      TOKEN_LABEL[it[0]] = it[1]
-      TOKEN_ORDER[it[0]] = _tokSeq++
-    })
-  })
-  Object.keys(EXTRA_LABELS).forEach(function (k) { TOKEN_LABEL[k] = EXTRA_LABELS[k][0] })
+  const escHtml = s => String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+  const escRx = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-  var IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '')
-  var GRIP_SVG = '<svg class="se-ro-grip" width="10" height="14" viewBox="0 0 10 14" fill="currentColor" aria-hidden="true">'
-    + '<circle cx="3" cy="3" r="1.2"/><circle cx="7" cy="3" r="1.2"/>'
-    + '<circle cx="3" cy="7" r="1.2"/><circle cx="7" cy="7" r="1.2"/>'
-    + '<circle cx="3" cy="11" r="1.2"/><circle cx="7" cy="11" r="1.2"/></svg>'
-
-  function escHtml (s) {
-    return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;')
+  function getDialect () {
+    if (typeof window !== 'undefined' && window.starsideDialect) return window.starsideDialect
+    if (typeof require === 'function') { try { return require('./dialect.js') } catch {} }
+    return null
   }
-
-  function escRx (s) {
-    return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  }
+  const scanMarks = text => getDialect()?.scan(text) || []
+  const cellSpansSafe = line => B?.cellSpans?.(line) ?? getDialect()?.cellSpans(line) ?? null
 
   function safeUrl (raw) {
-    var u = String(raw || '').trim()
+    const u = String(raw || '').trim()
     if (!u || /["'<>\\]/.test(u) || u.startsWith('//')) return ''
-    for (var i = 0; i < u.length; i++) {
-      var code = u.charCodeAt(i)
-      if (code <= 0x20 || code === 0x7f) return ''
-    }
-    var noEnt = u.replace(/&[#a-z0-9]+;?/gi, '')
-    var head = noEnt.split(/[/?#]/, 1)[0]
-    if (head.indexOf(':') !== -1 && !/^https?:$/i.test(head)) return ''
-    return u
+    for (let i = 0; i < u.length; i++) if (u.charCodeAt(i) <= 0x20 || u.charCodeAt(i) === 0x7f) return ''
+    const head = u.replace(/&[#a-z0-9]+;?/gi, '').split(/[/?#]/, 1)[0]
+    return head.indexOf(':') !== -1 && !/^https?:$/i.test(head) ? '' : u
   }
 
-  var GEAR_ICON_RE = /(?:^|\/)assets\/icons\/([0-9a-f]{32})\.webp$/i
-
   function classifyImgSrc (rawSrc) {
-    var s = String(rawSrc || '').trim()
-    var m = GEAR_ICON_RE.exec(s)
-    if (m) return { kind: 'gear', hash: m[1].toLowerCase() }
-    return { kind: 'locked', hash: '' }
+    const m = GEAR_ICON_RE.exec(String(rawSrc || '').trim())
+    return m ? { kind: 'gear', hash: m[1].toLowerCase() } : { kind: 'locked', hash: '' }
   }
 
   function buildGearIconSrc (iconHash, here) {
-    var h = String(iconHash || '').trim().toLowerCase()
-    if (!/^[0-9a-f]{32}$/.test(h)) return ''
-    return (here || '') + 'assets/icons/' + h + '.webp'
+    const h = String(iconHash || '').trim().toLowerCase()
+    return /^[0-9a-f]{32}$/.test(h) ? `${here || ''}assets/icons/${h}.webp` : ''
   }
 
   function resolveImgUrl (raw, here) {
-    var safe = safeUrl(raw)
+    const safe = safeUrl(raw)
     if (!safe) return ''
-    if (here && !/^(?:https?:|\/|\.\.?\/)/i.test(safe)) {
-      if (/^(?:assets|elements|raid-guides|armor-sets|rotation)\//.test(safe)) return here + safe
-    }
-    return safe
-  }
-
-  function scanMarks (text) {
-    if (typeof window !== 'undefined' && window.starsideDialect && typeof window.starsideDialect.scan === 'function') {
-      return window.starsideDialect.scan(text)
-    }
-    var out = []
-    var re = /\{([\w-]+)\||[{}|]/g
-    var depth = 0
-    var m
-    while ((m = re.exec(text))) {
-      var kind
-      if (m[1] !== undefined) { kind = 'open'; depth++ }
-      else if (m[0] === '{') kind = 'bare'
-      else if (m[0] === '}') { if (depth) { kind = 'close'; depth-- } else kind = 'stray' }
-      else if (depth) continue
-      else kind = 'pipe'
-      out.push({ at: m.index, end: re.lastIndex, kind: kind, token: m[1] })
-    }
-    return out
+    return here && !/^(?:https?:|\/|\.\.?\/)/i.test(safe) && /^(?:assets|elements|raid-guides|armor-sets|rotation)\//.test(safe)
+      ? here + safe : safe
   }
 
   function findMatchingBrace (text, openEnd) {
-    var depth = 1
-    var i = openEnd
-    while (i < text.length) {
+    let depth = 1
+    for (let i = openEnd; i < text.length; i++) {
       if (text.charCodeAt(i) === 123) {
-        var om = /^\{([\w-]+)\|/.exec(text.slice(i))
-        if (om) {
-          depth++
-          i += om[0].length
-          continue
-        }
-      } else if (text.charCodeAt(i) === 125) {
-        depth--
-        if (depth === 0) return i
-      }
-      i++
+        const om = /^\{([\w-]+)\|/.exec(text.slice(i))
+        if (om) { depth++; i += om[0].length - 1 }
+      } else if (text.charCodeAt(i) === 125 && --depth === 0) return i
     }
     return -1
   }
 
-  function findLinkClose (text, start) {
-    var depth = 1
-    var i = start + 1
-    while (i < text.length) {
-      var ch = text.charAt(i)
-      if (ch === '[') depth++
-      else if (ch === ']') {
-        depth--
-        if (depth === 0) {
-          if (text.charAt(i + 1) !== '(') return null
-          var closeParen = text.indexOf(')', i + 2)
-          if (closeParen < 0) return null
-          return { labelEnd: i, urlStart: i + 2, end: closeParen + 1 }
-        }
-      } else if (ch === '\n') {
-        return null
-      }
-      i++
-    }
-    return null
-  }
-
   function parseInline (text, opts, insideTok, allowWholeNest) {
-    var s = String(text == null ? '' : text)
-    var forEditor = Boolean(opts && opts.forEditor)
-    var here = (opts && opts.here) || ''
-    var out = ''
-    var i = 0
-    while (i < s.length) {
-      var ch = s.charAt(i)
+    const s = String(text == null ? '' : text)
+    const forEd = Boolean(opts?.forEditor)
+    const here = opts?.here || ''
+    let out = ''
+    for (let i = 0; i < s.length;) {
+      const ch = s.charAt(i)
       if (ch === '{') {
-        var om = /^\{([\w-]+)\|/.exec(s.slice(i))
-        if (om) {
-          var closeAt = findMatchingBrace(s, i + om[0].length)
-          if (closeAt >= 0) {
-            var tok = om[1]
-            var innerRaw = s.slice(i + om[0].length, closeAt)
-            var isWhole = !insideTok && allowWholeNest && i === 0 && closeAt === s.length - 1 && /\{[\w-]+\|/.test(innerRaw)
-            var inner = parseInline(innerRaw, opts, !isWhole, false)
-            if (insideTok) {
-              out += inner
-            } else {
-              out += forEditor
-                ? '<span class="se-tok ' + escHtml(tok) + '" data-tok="' + escHtml(tok) + '"'
-                  + (isWhole ? ' data-whole="1"' : '') + '>' + inner + '</span>'
-                : '<span class="' + escHtml(tok) + '">' + inner + '</span>'
-            }
-            i = closeAt + 1
-            continue
-          }
+        const om = /^\{([\w-]+)\|/.exec(s.slice(i))
+        const closeAt = om ? findMatchingBrace(s, i + om[0].length) : -1
+        if (om && closeAt >= 0) {
+          const innerRaw = s.slice(i + om[0].length, closeAt)
+          const isWhole = !insideTok && allowWholeNest && i === 0 && closeAt === s.length - 1 && /\{[\w-]+\|/.test(innerRaw)
+          const inner = parseInline(innerRaw, opts, !isWhole, false)
+          const tok = escHtml(om[1])
+          out += insideTok ? inner : (forEd ? `<span class="se-tok ${tok}" data-tok="${tok}"${isWhole ? ' data-whole="1"' : ''}>${inner}</span>` : `<span class="${tok}">${inner}</span>`)
+          i = closeAt + 1; continue
         }
       }
       if (ch === '!' && s.slice(i, i + 4) === '![](') {
-        var imgEnd = s.indexOf(')', i + 4)
-        if (imgEnd > i + 4) {
-          var rawSrc = s.slice(i + 4, imgEnd)
-          var imgUrl = resolveImgUrl(rawSrc, here)
-          if (imgUrl) {
-            if (forEditor) {
-              var imgInfo = classifyImgSrc(rawSrc)
-              if (imgInfo.kind === 'gear') {
-                out += '<span class="se-img-chip se-img-gear" contenteditable="false" data-src="' + escHtml(rawSrc)
-                  + '" data-ico-hash="' + escHtml(imgInfo.hash)
-                  + '" title="点击替换装备图标"><img src="' + escHtml(imgUrl) + '" alt=""></span>'
-              } else {
-                out += '<span class="se-img-chip se-img-locked" contenteditable="false" data-src="' + escHtml(rawSrc)
-                  + '" data-img-lock="1" title="页面私有图标（已锁定防误删）"><img src="' + escHtml(imgUrl) + '" alt=""></span>'
-              }
-            } else {
-              out += '<img class="se-inline-ico" src="' + escHtml(imgUrl) + '" alt="">'
-            }
-            i = imgEnd + 1
-            continue
-          }
+        const imgEnd = s.indexOf(')', i + 4)
+        const rawSrc = imgEnd > i + 4 ? s.slice(i + 4, imgEnd) : ''
+        const imgUrl = rawSrc && resolveImgUrl(rawSrc, here)
+        if (imgUrl) {
+          if (forEd) {
+            const info = classifyImgSrc(rawSrc)
+            out += info.kind === 'gear'
+              ? `<span class="se-img-chip se-img-gear" contenteditable="false" data-src="${escHtml(rawSrc)}" data-ico-hash="${escHtml(info.hash)}" title="点击替换装备图标"><img src="${escHtml(imgUrl)}" alt=""></span>`
+              : `<span class="se-img-chip se-img-locked" contenteditable="false" data-src="${escHtml(rawSrc)}" data-img-lock="1" title="页面私有图标（已锁定防误删）"><img src="${escHtml(imgUrl)}" alt=""></span>`
+          } else out += `<img class="se-inline-ico" src="${escHtml(imgUrl)}" alt="">`
+          i = imgEnd + 1; continue
         }
       }
       if (ch === '[') {
-        var lk = findLinkClose(s, i)
-        if (lk) {
-          var rawHref = s.slice(lk.urlStart, lk.end - 1)
-          var hrefSafe = safeUrl(rawHref)
-          if (hrefSafe) {
-            var labelHtml = parseInline(s.slice(i + 1, lk.labelEnd), opts, insideTok, false)
-            out += '<a href="' + escHtml(hrefSafe) + '" data-href="' + escHtml(rawHref)
-              + '" target="_blank" rel="noopener">' + labelHtml + '</a>'
-            i = lk.end
-            continue
+        let depth = 1
+        let lk = null
+        for (let j = i + 1; j < s.length && s.charAt(j) !== '\n'; j++) {
+          if (s.charAt(j) === '[') depth++
+          else if (s.charAt(j) === ']' && --depth === 0) {
+            const cp = s.charAt(j + 1) === '(' ? s.indexOf(')', j + 2) : -1
+            if (cp >= 0) lk = [j, j + 2, cp + 1]
+            break
           }
         }
-      }
-      if (ch === '*' && s.charAt(i + 1) === '*') {
-        var bEnd = s.indexOf('**', i + 2)
-        if (bEnd > i + 2 && s.slice(i + 2, bEnd).indexOf('\n') < 0) {
-          out += '<strong>' + parseInline(s.slice(i + 2, bEnd), opts, insideTok, false) + '</strong>'
-          i = bEnd + 2
-          continue
+        const rawHref = lk ? s.slice(lk[1], lk[2] - 1) : ''
+        const hrefSafe = rawHref && safeUrl(rawHref)
+        if (lk && hrefSafe) {
+          out += `<a href="${escHtml(hrefSafe)}" data-href="${escHtml(rawHref)}" target="_blank" rel="noopener">${parseInline(s.slice(i + 1, lk[0]), opts, insideTok, false)}</a>`
+          i = lk[2]; continue
         }
       }
-      if (ch === '~' && s.charAt(i + 1) === '~') {
-        var sEnd = s.indexOf('~~', i + 2)
-        if (sEnd > i + 2 && s.slice(i + 2, sEnd).indexOf('\n') < 0) {
-          out += '<s>' + parseInline(s.slice(i + 2, sEnd), opts, insideTok, false) + '</s>'
-          i = sEnd + 2
-          continue
+      if ((ch === '*' || ch === '~') && s.charAt(i + 1) === ch) {
+        const endAt = s.indexOf(ch + ch, i + 2)
+        if (endAt > i + 2 && !s.slice(i + 2, endAt).includes('\n')) {
+          const tag = ch === '*' ? 'strong' : 's'
+          out += `<${tag}>${parseInline(s.slice(i + 2, endAt), opts, insideTok, false)}</${tag}>`
+          i = endAt + 2; continue
         }
       }
-      if (ch === '\\' && s.charAt(i + 1) === '\\') {
-        out += forEditor ? '<br data-raw="\\\\">' : '<br>'
-        i += 2
-        continue
-      }
-      if (ch === '\r' && s.charAt(i + 1) === '\n') {
-        out += forEditor ? '<br data-raw="\n">' : '<br>'
-        i += 2
-        continue
-      }
-      if (ch === '\n') {
-        out += forEditor ? '<br data-raw="\n">' : '<br>'
-        i += 1
-        continue
-      }
-      out += escHtml(ch)
-      i += 1
+      if (ch === '\\' && s.charAt(i + 1) === '\\') { out += forEd ? '<br data-raw="\\\\">' : '<br>'; i += 2; continue }
+      if (ch === '\n' || (ch === '\r' && s.charAt(i + 1) === '\n')) { out += forEd ? '<br data-raw="\n">' : '<br>'; i += ch === '\r' ? 2 : 1; continue }
+      out += escHtml(ch); i++
     }
     return out
   }
 
-  function dialectToRichHtml (md, opts) {
-    if (!md) return ''
-    return parseInline(md, Object.assign({ forEditor: true }, opts || {}), false, true)
-  }
-
-  function dialectToDisplayHtml (md, opts) {
-    if (!md) return ''
-    return parseInline(md, Object.assign({ forEditor: false }, opts || {}), false, true)
-  }
+  const dialectToRichHtml = (md, opts) => (md ? parseInline(md, Object.assign({ forEditor: true }, opts || {}), false, true) : '')
+  const dialectToDisplayHtml = (md, opts) => (md ? parseInline(md, Object.assign({ forEditor: false }, opts || {}), false, true) : '')
+  const isPlainBr = n => Boolean(n && n.nodeType === 1 && String(n.tagName || '').toUpperCase() === 'BR' && !n.getAttribute?.('data-raw'))
 
   function serializeNode (node, lineBreak, insideTok) {
     if (!node) return ''
-    if (node.nodeType === 3) {
-      return String(node.nodeValue || '').replace(/\u200B/g, '')
-    }
+    if (node.nodeType === 3) return String(node.nodeValue || '').replace(/\u200B/g, '')
     if (node.nodeType !== 1) return ''
-    var tag = String(node.tagName || '').toUpperCase()
-    if (tag === 'BR') {
-      var raw = node.getAttribute && node.getAttribute('data-raw')
-      return raw != null && raw !== '' ? raw : lineBreak
+    const tag = String(node.tagName || '').toUpperCase()
+    if (tag === 'BR') { const raw = node.getAttribute?.('data-raw'); return raw != null && raw !== '' ? raw : lineBreak }
+    if (node.classList?.contains('se-img-chip') || /\bse-img-chip\b/.test(node.getAttribute?.('class') || '')) {
+      const src = node.getAttribute('data-src') || ''
+      return src ? `![](${src})` : ''
     }
-    var cls = (node.getAttribute && node.getAttribute('class')) || ''
-    if ((node.classList && node.classList.contains('se-img-chip')) || /\bse-img-chip\b/.test(cls)) {
-      var src = node.getAttribute('data-src') || ''
-      return src ? '![](' + src + ')' : ''
-    }
-    var walkKids = function (nested) {
-      var res = ''
-      var kids = node.childNodes || []
-      for (var k = 0; k < kids.length; k++) res += serializeNode(kids[k], lineBreak, nested)
-      return res
-    }
-    var tok = node.getAttribute && node.getAttribute('data-tok')
+    const walk = nested => Array.from(node.childNodes || []).map(c => serializeNode(c, lineBreak, nested)).join('')
+    const tok = node.getAttribute?.('data-tok')
     if (tok) {
-      var isWhole = !insideTok && node.getAttribute('data-whole') === '1'
-      var innerTok = walkKids(!isWhole)
-      if (!innerTok) return ''
-      return insideTok ? innerTok : '{' + tok + '|' + innerTok + '}'
+      const inner = walk(!(!insideTok && node.getAttribute('data-whole') === '1'))
+      return !inner ? '' : (insideTok ? inner : `{${tok}|${inner}}`)
     }
-    if (tag === 'STRONG' || tag === 'B') {
-      var innerB = walkKids(insideTok)
-      return innerB ? '**' + innerB + '**' : ''
-    }
-    if (tag === 'S' || tag === 'DEL' || tag === 'STRIKE') {
-      var innerS = walkKids(insideTok)
-      return innerS ? '~~' + innerS + '~~' : ''
-    }
+    if (tag === 'STRONG' || tag === 'B') { const s = walk(insideTok); return s ? `**${s}**` : '' }
+    if (tag === 'S' || tag === 'DEL' || tag === 'STRIKE') { const s = walk(insideTok); return s ? `~~${s}~~` : '' }
     if (tag === 'A') {
-      var href = (node.getAttribute('data-href') || node.getAttribute('href') || '').trim()
-      var innerA = walkKids(insideTok)
-      return href && innerA ? '[' + innerA + '](' + href + ')' : innerA
+      const href = (node.getAttribute('data-href') || node.getAttribute('href') || '').trim()
+      const s = walk(insideTok)
+      return href && s ? `[${s}](${href})` : s
     }
     if (tag === 'DIV' || tag === 'P') {
-      var kids2 = node.childNodes || []
-      if (kids2.length === 1 && kids2[0].nodeType === 1 && String(kids2[0].tagName || '').toUpperCase() === 'BR'
-          && !(kids2[0].getAttribute && kids2[0].getAttribute('data-raw'))) {
-        return lineBreak
-      }
-      return lineBreak + walkKids(insideTok)
+      const kids = node.childNodes || []
+      return kids.length === 1 && isPlainBr(kids[0]) ? lineBreak : lineBreak + walk(insideTok)
     }
-    return walkKids(insideTok)
+    return walk(insideTok)
   }
 
   function richElToDialect (root, opts) {
-    var lineBreak = typeof opts === 'boolean'
-      ? (opts ? '\\\\' : '\n')
-      : (opts && opts.lineBreak) || (opts && opts.inCell ? '\\\\' : '\n')
-    var kids = (root && root.childNodes) || []
-    var len = kids.length
-    if (len > 0) {
-      var last = kids[len - 1]
-      if (last && last.nodeType === 1 && String(last.tagName || '').toUpperCase() === 'BR'
-          && !(last.getAttribute && last.getAttribute('data-raw'))) {
-        len--
-      }
-    }
-    var out = ''
-    var first = true
-    for (var i = 0; i < len; i++) {
-      var c = kids[i]
+    const lineBreak = typeof opts === 'boolean' ? (opts ? '\\\\' : '\n') : (opts?.lineBreak || (opts?.inCell ? '\\\\' : '\n'))
+    const kids = root?.childNodes || []
+    let len = kids.length
+    if (len > 0 && isPlainBr(kids[len - 1])) len--
+    let out = ''
+    for (let i = 0; i < len; i++) {
+      const c = kids[i]
       if (c && c.nodeType === 1 && /^(DIV|P)$/i.test(c.tagName || '')) {
-        var sub = c.childNodes || []
-        var onlyBr = sub.length === 1 && sub[0].nodeType === 1
-          && String(sub[0].tagName || '').toUpperCase() === 'BR'
-          && !(sub[0].getAttribute && sub[0].getAttribute('data-raw'))
-        if (!first) out += lineBreak
-        if (!onlyBr) {
-          for (var j = 0; j < sub.length; j++) out += serializeNode(sub[j], lineBreak, false)
-        }
-        first = false
-      } else {
-        out += serializeNode(c, lineBreak, false)
-        first = false
-      }
+        const sub = c.childNodes || []
+        if (i > 0) out += lineBreak
+        if (!(sub.length === 1 && isPlainBr(sub[0]))) sub.forEach(s => { out += serializeNode(s, lineBreak, false) })
+      } else out += serializeNode(c, lineBreak, false)
     }
     return out
+  }
+
+  function blockedSpans (text, extras, withImg) {
+    const out = []
+    for (const re of (withImg ? [/\]\(([^)]*)\)/g, /!\[\]\(([^)]*)\)/g] : [/\]\(([^)]*)\)/g])) {
+      for (const m of text.matchAll(re)) out.push([m.index, m.index + m[0].length])
+    }
+    for (const k of (extras || [])) for (let at = 0; (at = text.indexOf(k, at)) >= 0; at += k.length) out.push([at, at + k.length])
+    return out
+  }
+
+  const inAny = (spans, a, b) => spans.some(sp => a < sp[1] && b > sp[0])
+
+  function replaceBarePipes (s) {
+    return scanMarks(s).filter(k => k.kind === 'pipe').reduceRight((acc, k) => acc.slice(0, k.at) + '｜' + acc.slice(k.end), s)
   }
 
   function markedSpans (text) {
-    var spans = []
-    var st = []
-    scanMarks(text).forEach(function (k) {
-      if (k.kind === 'open') st.push(k.at)
-      else if (k.kind === 'close' && st.length) spans.push([st.pop(), k.end])
-    })
-    return spans
+    const [sp, st] = [[], []]
+    scanMarks(text).forEach(k => { if (k.kind === 'open') st.push(k.at); else if (k.kind === 'close' && st.length) sp.push([st.pop(), k.end]) })
+    return sp
   }
 
-  function findRanges (text, res) {
-    var out = []
-    res.forEach(function (re) {
-      re.lastIndex = 0
-      var m
-      while ((m = re.exec(text))) {
-        out.push([m.index, m.index + m[0].length])
-        if (!m[0].length) re.lastIndex++
-      }
-    })
-    return out
-  }
-
-  function inAny (spans, a, b) {
-    return spans.some(function (sp) { return a < sp[1] && b > sp[0] })
-  }
-
-  function replaceBarePipes (s) {
-    var ks = scanMarks(s).filter(function (k) { return k.kind === 'pipe' })
-    if (!ks.length) return s
-    var out = s
-    for (var i = ks.length - 1; i >= 0; i--) {
-      out = out.slice(0, ks[i].at) + '｜' + out.slice(ks[i].end)
-    }
-    return out
-  }
-
-  function replaceOutside (text, bad, good, keep) {
-    if (text.indexOf(bad) < 0) return text
-    var blocked = findRanges(text, [/\]\(([^)]*)\)/g, /!\[\]\(([^)]*)\)/g])
-    ;(keep || []).forEach(function (k) {
-      var at = 0
-      while ((at = text.indexOf(k, at)) >= 0) { blocked.push([at, at + k.length]); at += k.length }
-    })
-    var out = ''
-    var pos = 0
-    while (pos < text.length) {
-      var idx = text.indexOf(bad, pos)
+  function replaceGuarded (text, needle, replacement, extras, skipMarked) {
+    if (!text.includes(needle)) return text
+    const blocked = blockedSpans(text, extras, true)
+    const marked = skipMarked ? markedSpans(text) : null
+    let out = ''
+    for (let pos = 0; pos < text.length;) {
+      const idx = text.indexOf(needle, pos)
       if (idx < 0) { out += text.slice(pos); break }
-      if (inAny(blocked, idx, idx + bad.length)) {
-        out += text.slice(pos, idx + bad.length)
-      } else {
-        out += text.slice(pos, idx) + good
-      }
-      pos = idx + bad.length
+      const end = idx + needle.length
+      out += (inAny(blocked, idx, end) || (marked && inAny(marked, idx, end))) ? text.slice(pos, end) : (text.slice(pos, idx) + replacement)
+      pos = end
     }
     return out
   }
 
-  function colorOneWord (text, word, tok, guard) {
-    var marked = markedSpans(text)
-    var blocked = findRanges(text, [/\]\(([^)]*)\)/g, /!\[\]\(([^)]*)\)/g])
-    ;(guard || []).forEach(function (g) {
-      var at = 0
-      while ((at = text.indexOf(g, at)) >= 0) { blocked.push([at, at + g.length]); at += g.length }
-    })
-    var out = ''
-    var pos = 0
-    while (pos < text.length) {
-      var idx = text.indexOf(word, pos)
-      if (idx < 0) { out += text.slice(pos); break }
-      if (inAny(marked, idx, idx + word.length) || inAny(blocked, idx, idx + word.length)) {
-        out += text.slice(pos, idx + word.length)
-      } else {
-        out += text.slice(pos, idx) + '{' + tok + '|' + word + '}'
-      }
-      pos = idx + word.length
-    }
-    return out
-  }
+  function lintDialect (text, opts = {}, T = {}) {
+    const okList = opts.okClasses || T.classes || []
+    const okSet = new Set(okList)
+    const issues = []
+    const trimmed = String(text || '').trim()
+    const wholeOm = /^\{([\w-]+)\|/.exec(trimmed)
+    const maxDepth = wholeOm && findMatchingBrace(trimmed, wholeOm[0].length) === trimmed.length - 1 ? 2 : 1
 
-  function lintDialect (text, opts, T) {
-    opts = opts || {}
-    T = T || {}
-    var inCell = Boolean(opts.inCell)
-    var okSet = new Set((opts.okClasses || T.classes || []))
-    var issues = []
-    var trimmed = String(text || '').trim()
-    var wholeOm = /^\{([\w-]+)\|/.exec(trimmed)
-    var hasWholeWrap = Boolean(wholeOm && findMatchingBrace(trimmed, wholeOm[0].length) === trimmed.length - 1)
-    var maxDepth = hasWholeWrap ? 2 : 1
-    var ks = scanMarks(text)
-    var depth = 0
-    for (var ki = 0; ki < ks.length; ki++) {
-      var k = ks[ki]
-      if (k.kind === 'bare' || k.kind === 'stray') {
-        issues.push({ level: 'err', msg: '花括号未配对（存在孤立的 { 或 }）' })
-        break
-      }
+    let depth = 0
+    for (const k of scanMarks(text)) {
+      if (k.kind === 'bare' || k.kind === 'stray') { issues.push({ level: 'err', msg: '花括号未配对（存在孤立的 { 或 }）' }); break }
       if (k.kind === 'open') {
-        depth++
-        if (depth > maxDepth) issues.push({ level: 'err', msg: '着色标记不能嵌套，请拆分为相邻两段' })
-        if (okSet.size && !okSet.has(k.token)) {
-          issues.push({ level: 'err', msg: '着色标记「' + k.token + '」在当前页面未定义' })
-        }
-      } else if (k.kind === 'close') {
-        depth--
-      } else if (k.kind === 'pipe' && inCell) {
-        issues.push({
-          level: 'err',
-          msg: '表格格内不能写半角竖线 |，请改为全角｜',
-          fix: function (s) { return replaceBarePipes(s) }
-        })
-      }
+        if (++depth > maxDepth) issues.push({ level: 'err', msg: '着色标记不能嵌套，请拆分为相邻两段' })
+        if (okSet.size && !okSet.has(k.token)) issues.push({ level: 'err', msg: `着色标记「${k.token}」在当前页面未定义` })
+      } else if (k.kind === 'close') depth--
+      else if (k.kind === 'pipe' && opts.inCell) issues.push({ level: 'err', msg: '表格格内不能写半角竖线 |，请改为全角｜', fix: replaceBarePipes })
     }
-    if (depth > 0) issues.push({ level: 'err', msg: '着色标记缺少 ' + depth + ' 个右括号 }' })
-
-    if (opts.numericOnly && text.trim() && text.trim() !== '—') {
-      var stripped = text.replace(/\{[\w-]+\|([^}]*)\}/g, '$1').replace(/,/g, '').trim()
-      if (!/^-?\d+(?:\.\d+)?%?$/.test(stripped)) {
-        issues.push({ level: 'warn', msg: '此列为色阶数值列，建议填写纯数字或「—」' })
-      }
+    if (depth > 0) issues.push({ level: 'err', msg: `着色标记缺少 ${depth} 个右括号 }` })
+    if (opts.numericOnly && trimmed && trimmed !== '—' && !/^-?\d+(?:\.\d+)?%?$/.test(text.replace(/\{[\w-]+\|([^}]*)\}/g, '$1').replace(/,/g, '').trim())) {
+      issues.push({ level: 'warn', msg: '此列为色阶数值列，建议填写纯数字或「—」' })
     }
 
-    var keepSpans = findRanges(text, [/\]\(([^)]*)\)/g])
-    ;(T.keep || []).forEach(function (kp) {
-      var at = 0
-      while ((at = text.indexOf(kp, at)) >= 0) { keepSpans.push([at, at + kp.length]); at += kp.length }
+    const pushG1 = (bad, good) => issues.push({ level: 'err', msg: `禁用词「${bad}」→ 正名「${good}」`, fix: s => replaceGuarded(s, bad, good, T.keep, false) })
+    const pushG2 = (good, tok, wrong) => issues.push({
+      level: 'err', msg: `「${good}」应着色为 ${TOKEN_LABEL[tok] || tok}（${tok}），误写为 ${wrong}`,
+      fix: s => s.replace(new RegExp('\\{' + escRx(wrong) + '\\|' + escRx(good) + '\\}', 'g'), `{${tok}|${good}}`)
     })
-    ;(T.terms || []).forEach(function (row) {
-      var good = row[0]
-      ;(row[2] || []).forEach(function (bad) {
-        var at = 0
-        while ((at = text.indexOf(bad, at)) >= 0) {
-          if (!inAny(keepSpans, at, at + bad.length)) {
-            issues.push({
-              level: 'err',
-              msg: '禁用词「' + bad + '」→ 正名「' + good + '」',
-              fix: function (s) { return replaceOutside(s, bad, good, T.keep || []) }
-            })
-            break
-          }
-          at += bad.length
-        }
-      })
-    })
+    const seen = new Set()
+    const pushG3 = (word, tok, kind) => {
+      if (seen.size >= 6 || !word || word.length < 2 || seen.has(word) || (okSet.size && !okSet.has(tok))) return
+      seen.add(word)
+      issues.push({ level: 'warn', msg: `「${word}」建议着 ${TOKEN_LABEL[tok] || tok}（${kind}）`, fix: s => replaceGuarded(s, word, `{${tok}|${word}}`, T.guard, true) })
+    }
 
-    ;(T.terms || []).forEach(function (row) {
-      var good = row[0]
-      var tok = row[1]
-      if (!tok) return
-      var re = new RegExp('\\{([\\w-]+)\\|' + escRx(good) + '\\}', 'g')
-      var m
-      while ((m = re.exec(text))) {
-        if (m[1] !== tok) {
-          var wrong = m[1]
-          issues.push({
-            level: 'err',
-            msg: '「' + good + '」应着色为 ' + (TOKEN_LABEL[tok] || tok) + '（' + tok + '），误写为 ' + wrong,
-            fix: (function (w, g, t) {
-              return function (s) { return s.replace(new RegExp('\\{' + escRx(w) + '\\|' + escRx(g) + '\\}', 'g'), '{' + t + '|' + g + '}') }
-            })(wrong, good, tok)
-          })
+    if (typeof window !== 'undefined' && window.starsideShared?.lint && window.starsideTerms === T) {
+      const res = window.starsideShared.lint(text, { cols: 0, head: false, mech: true }, true, okList, true)
+      for (const e of res.errs) {
+        const g1 = /^用了「(.+)」，正名是「(.+)」$/.exec(e)
+        if (g1) { pushG1(g1[1], g1[2]); continue }
+        const g2 = /^「(.+)」该着 ([\w-]+)，写成了 ([\w-]+)$/.exec(e)
+        if (g2) pushG2(g2[1], g2[2], g2[3])
+      }
+      for (const w of res.warns) {
+        const g3 = /^「(.+)」该着 ([\w-]+)（(.+)）$/.exec(w)
+        if (g3) pushG3(g3[1], g3[2], g3[3])
+      }
+      return issues
+    }
+
+    const keepSpans = blockedSpans(text, T.keep, false)
+    for (const [good, tok, bads] of (T.terms || [])) {
+      for (const bad of (bads || [])) {
+        for (let at = 0; (at = text.indexOf(bad, at)) >= 0; at += bad.length) {
+          if (!inAny(keepSpans, at, at + bad.length)) { pushG1(bad, good); break }
         }
       }
-    })
-
-    var marked = markedSpans(text)
-    var guardSpans = findRanges(text, [/\]\(([^)]*)\)/g, /!\[\]\(([^)]*)\)/g])
-    ;(T.guard || []).forEach(function (g) {
-      var at = 0
-      while ((at = text.indexOf(g, at)) >= 0) { guardSpans.push([at, at + g.length]); at += g.length }
-    })
-    var warnCount = 0
-    var seenWarn = new Set()
-    var pool = (T.items || []).concat(T.mech || [])
-    for (var pi = 0; pi < pool.length && warnCount < 6; pi++) {
-      var entry = pool[pi]
-      var word = entry[0]
-      var tok2 = entry[1]
-      var kind2 = entry[2] || '术语'
-      if (!word || word.length < 2 || seenWarn.has(word)) continue
-      if (okSet.size && !okSet.has(tok2)) continue
-      var pos = 0
-      while ((pos = text.indexOf(word, pos)) >= 0) {
-        if (!inAny(marked, pos, pos + word.length) && !inAny(guardSpans, pos, pos + word.length)) {
-          seenWarn.add(word)
-          warnCount++
-          issues.push({
-            level: 'warn',
-            msg: '「' + word + '」建议着 ' + (TOKEN_LABEL[tok2] || tok2) + '（' + kind2 + '）',
-            fix: (function (w, t) {
-              return function (s) { return colorOneWord(s, w, t, T.guard || []) }
-            })(word, tok2)
-          })
-          break
-        }
-        pos += word.length
+      if (tok) for (const m of text.matchAll(new RegExp('\\{([\\w-]+)\\|' + escRx(good) + '\\}', 'g'))) if (m[1] !== tok) pushG2(good, tok, m[1])
+    }
+    const marked = markedSpans(text)
+    const guardSpans = blockedSpans(text, T.guard, true)
+    for (const [word, tok2, kind2] of (T.items || []).concat(T.mech || [])) {
+      if (seen.size >= 6) break
+      if (!word || word.length < 2 || seen.has(word) || (okSet.size && !okSet.has(tok2))) continue
+      for (let pos = 0; (pos = text.indexOf(word, pos)) >= 0; pos += word.length) {
+        if (!inAny(marked, pos, pos + word.length) && !inAny(guardSpans, pos, pos + word.length)) { pushG3(word, tok2, kind2 || '术语'); break }
       }
     }
     return issues
   }
 
-  function autoFixAll (text, opts, T) {
-    opts = opts || {}
-    T = T || {}
-    var okSet = new Set(opts.okClasses || T.classes || [])
-    var s = String(text)
-    if (opts.inCell) s = replaceBarePipes(s)
-    ;(T.terms || []).forEach(function (row) {
-      var good = row[0]
-      ;(row[2] || []).forEach(function (bad) { s = replaceOutside(s, bad, good, T.keep || []) })
-    })
-    ;(T.terms || []).forEach(function (row) {
-      var good = row[0]
-      var tok = row[1]
-      if (!tok) return
-      if (okSet.size && !okSet.has(tok)) return
-      s = s.replace(new RegExp('\\{([\\w-]+)\\|' + escRx(good) + '\\}', 'g'), '{' + tok + '|' + good + '}')
-    })
-    var pool = (T.items || []).concat(T.mech || []).slice().sort(function (a, b) {
-      return String(b[0] || '').length - String(a[0] || '').length
-    })
-    for (var i = 0; i < pool.length; i++) {
-      var word = pool[i][0]
-      var tok2 = pool[i][1]
-      if (!word || word.length < 2) continue
-      if (okSet.size && !okSet.has(tok2)) continue
-      if (s.indexOf(word) < 0) continue
-      s = colorOneWord(s, word, tok2, T.guard || [])
-    }
+  function autoFixAll (text, opts = {}, T = {}) {
+    const okSet = new Set(opts.okClasses || T.classes || [])
+    let s = opts.inCell ? replaceBarePipes(String(text)) : String(text)
+    for (const [good, , bads] of (T.terms || [])) for (const bad of (bads || [])) s = replaceGuarded(s, bad, good, T.keep, false)
+    for (const [good, tok] of (T.terms || [])) if (tok && (!okSet.size || okSet.has(tok))) s = s.replace(new RegExp('\\{([\\w-]+)\\|' + escRx(good) + '\\}', 'g'), `{${tok}|${good}}`)
+    const pool = (T.items || []).concat(T.mech || []).slice().sort((a, b) => String(b[0] || '').length - String(a[0] || '').length)
+    for (const [word, tok2] of pool) if (word?.length >= 2 && (!okSet.size || okSet.has(tok2)) && s.includes(word)) s = replaceGuarded(s, word, `{${tok2}|${word}}`, T.guard, true)
     return s
   }
 
   function parsePerkChips (md) {
-    var raw = String(md || '').trim()
+    const raw = String(md || '').trim()
     if (!raw) return []
-    return raw.split(/\\\\|\r?\n/).map(function (part) {
-      var s = part.trim()
+    return raw.split(/\\\\|\r?\n/).map(part => {
+      let s = part.trim()
       if (!s) return null
-      var strike = false
-      var sm = /^~~([\s\S]+)~~$/.exec(s)
+      let strike = false
+      const sm = /^~~([\s\S]+)~~$/.exec(s)
       if (sm) { strike = true; s = sm[1].trim() }
-      var tm = /^\{([\w-]+)\|([^}]+)\}$/.exec(s)
-      if (tm) return { name: tm[2], tok: tm[1], strike: strike }
-      return { name: s, tok: '', strike: strike }
+      const tm = /^\{([\w-]+)\|([^}]+)\}$/.exec(s)
+      return tm ? { name: tm[2], tok: tm[1], strike } : { name: s, tok: '', strike }
     }).filter(Boolean)
   }
 
   function serializePerkChips (chips, defaultTok) {
-    return (chips || []).map(function (c) {
-      var name = String(c.name || '').trim()
+    return (chips || []).map(c => {
+      const name = String(c.name || '').trim()
       if (!name) return ''
-      var tok = c.tok !== undefined ? c.tok : (defaultTok || '')
-      var body = tok ? '{' + tok + '|' + name + '}' : name
-      return c.strike ? '~~' + body + '~~' : body
+      const tok = c.tok !== undefined ? c.tok : (defaultTok || '')
+      const body = tok ? `{${tok}|${name}}` : name
+      return c.strike ? `~~${body}~~` : body
     }).filter(Boolean).join('\\\\')
-  }
-
-  var PALETTE_GROUP_MAP = {
-    七个元素: { id: 'el', label: '元素与减益', order: 0 },
-    游戏内的其他编码: { id: 'game', label: '装备与机制', order: 1 },
-    站点自己的话: { id: 'site', label: '标注与本页', order: 2 }
   }
 
   function buildPaletteGroups (T, doc) {
     T = T || {}
-    var groups
-    var tm = T.tokenMeta
+    const tm = T.tokenMeta
+    let groups
     if (tm && typeof tm === 'object' && !Array.isArray(tm) && Object.keys(tm).length) {
-      var byRaw = {}
-      var list = []
-      var extraIdx = 0
-      Object.keys(tm).forEach(function (tok) {
-        var pair = tm[tok]
-        var rawGrp = (Array.isArray(pair) && pair[0]) || '站点自己的话'
-        var usage = (Array.isArray(pair) && pair[1]) || ''
+      const byRaw = {}
+      const list = []
+      let extraIdx = 0
+      Object.keys(tm).forEach(tok => {
+        const [rawGrp = '站点自己的话', usage = ''] = Array.isArray(tm[tok]) ? tm[tok] : []
         if (!byRaw[rawGrp]) {
-          var mapped = PALETTE_GROUP_MAP[rawGrp]
-          var g = {
-            id: mapped ? mapped.id : 'grp-' + (++extraIdx),
-            label: mapped ? mapped.label : rawGrp,
-            order: mapped ? mapped.order : 100 + extraIdx,
-            items: []
-          }
-          byRaw[rawGrp] = g
-          list.push(g)
+          const mp = PALETTE_GROUP_MAP[rawGrp]
+          byRaw[rawGrp] = { id: mp ? mp.id : 'grp-' + (++extraIdx), label: mp ? mp.label : rawGrp, order: mp ? mp.order : 100 + extraIdx, items: [] }
+          list.push(byRaw[rawGrp])
         }
-        var shortLabel = TOKEN_LABEL[tok] || (usage ? usage.split(/[：、，,]/)[0] : tok)
-        byRaw[rawGrp].items.push([tok, shortLabel, usage])
+        byRaw[rawGrp].items.push([tok, TOKEN_LABEL[tok] || (usage ? usage.split(/[：、，,]/)[0] : tok), usage])
       })
-      list.sort(function (a, b) { return a.order - b.order })
-      list.forEach(function (g) {
-        g.items = g.items.map(function (it, idx) {
-          var ord = Object.prototype.hasOwnProperty.call(TOKEN_ORDER, it[0]) ? TOKEN_ORDER[it[0]] : 10000 + idx
-          return { it: it, ord: ord, idx: idx }
-        }).sort(function (a, b) {
-          return a.ord !== b.ord ? a.ord - b.ord : a.idx - b.idx
-        }).map(function (x) { return x.it })
-      })
-      groups = list.map(function (g) { return { id: g.id, label: g.label, items: g.items } })
-    } else {
-      groups = DEFAULT_PALETTE_GROUPS.map(function (g) {
-        return { id: g.id, label: g.label, items: g.items.slice() }
-      })
+      list.sort((a, b) => a.order - b.order)
+      groups = list.map(g => ({
+        id: g.id, label: g.label,
+        items: g.items
+          .map((it, idx) => ({ it, ord: Object.prototype.hasOwnProperty.call(TOKEN_ORDER, it[0]) ? TOKEN_ORDER[it[0]] : 10000 + idx, idx }))
+          .sort((a, b) => (a.ord !== b.ord ? a.ord - b.ord : a.idx - b.idx))
+          .map(x => x.it)
+      }))
+    } else groups = DEFAULT_PALETTE_GROUPS.map(g => ({ id: g.id, label: g.label, items: g.items.slice() }))
+
+    const seen = new Set(groups.flatMap(g => g.items.map(it => it[0])))
+    const pageGrp = groups[groups.length - 1]
+    if (Array.isArray(T.classes) && T.classes.includes('na') && !seen.has('na')) {
+      pageGrp.items.push(['na', TOKEN_LABEL.na || '无数值', '— / 未测']); seen.add('na')
     }
-    var seen = new Set()
-    groups.forEach(function (g) { g.items.forEach(function (it) { seen.add(it[0]) }) })
-    var pageGrp = groups[groups.length - 1]
-    if (Array.isArray(T.classes) && T.classes.indexOf('na') >= 0 && !seen.has('na')) {
-      pageGrp.items.push(['na', TOKEN_LABEL.na || '无数值', '— / 未测'])
-      seen.add('na')
-    }
-    var pageExtras = (doc && T.pageClasses && T.pageClasses[doc]) || []
-    pageExtras.forEach(function (cls) {
-      if (seen.has(cls)) return
-      var meta = EXTRA_LABELS[cls]
+    for (const cls of (doc && T.pageClasses?.[doc]) || []) {
+      if (seen.has(cls)) continue
+      const meta = EXTRA_LABELS[cls]
       pageGrp.items.push([cls, meta ? meta[0] : cls, meta ? meta[1] : '本页专属'])
       seen.add(cls)
-    })
+    }
     return groups
   }
 
-  function formatWeaponMeta (row, v) {
-    v = v || {}
-    var rar = (v.rar && v.rar[row[8]]) || ''
-    var slot = (v.slot && v.slot[row[5]]) || ''
-    var elName = (v.el && v.el[row[3]] && v.el[row[3]][0]) || ''
-    var tyName = (v.ty && v.ty[row[2]] && v.ty[row[2]][0]) || ''
-    return [rar, slot, elName, tyName].filter(Boolean).join(' · ')
-  }
+  const formatWeaponMeta = (row, v = {}) => [v.rar?.[row[8]], v.slot?.[row[5]], v.el?.[row[3]]?.[0], v.ty?.[row[2]]?.[0]].filter(Boolean).join(' · ')
+  const formatGearMeta = (kind, row, v = {}) => (kind === 'weapon'
+    ? [v.rar?.[row[8]], v.ty?.[row[2]]?.[0], v.el?.[row[3]]?.[0]]
+    : ['异域护甲', v.cls?.[row[3]], v.part?.[row[2]]]).filter(Boolean).join(' · ')
 
-  function formatGearWeaponMeta (row, v) {
-    v = v || {}
-    var rar = (v.rar && v.rar[row[8]]) || ''
-    var tyName = (v.ty && v.ty[row[2]] && v.ty[row[2]][0]) || ''
-    var elName = (v.el && v.el[row[3]] && v.el[row[3]][0]) || ''
-    return [rar, tyName, elName].filter(Boolean).join(' · ')
-  }
-
-  function formatGearArmorMeta (row, v) {
-    v = v || {}
-    var clsName = (v.cls && v.cls[row[3]]) || ''
-    var partName = (v.part && v.part[row[2]]) || ''
-    return ['异域护甲', clsName, partName].filter(Boolean).join(' · ')
+  function filterWeaponsByDoc (rows, doc, showAll) {
+    const list = Array.isArray(rows) ? rows : []
+    if (showAll) return list
+    if (/^keys\/(legendary-|shopping-)/.test(doc || '')) return list.filter(r => String(r[8]) === '5')
+    if (String(doc || '').startsWith('keys/exotic-weapon')) return list.filter(r => String(r[8]) === '6')
+    return list
   }
 
   function findGearByIconHash (index, iconHash) {
     if (!index || !iconHash) return null
-    var h = String(iconHash).trim().toLowerCase()
-    var v = index.v || {}
-    var ws = Array.isArray(index.w) ? index.w : []
-    for (var i = 0; i < ws.length; i++) {
-      var w = ws[i]
-      if (w && String(w[10] || '').toLowerCase() === h) {
-        return { kind: 'weapon', hash: String(w[0] || ''), name: String(w[1] || ''), iconHash: h, meta: formatGearWeaponMeta(w, v) }
-      }
-    }
-    var as = Array.isArray(index.a) ? index.a : []
-    for (var j = 0; j < as.length; j++) {
-      var a = as[j]
-      if (a && String(a[5] || '').toLowerCase() === h) {
-        return { kind: 'armor', hash: String(a[0] || ''), name: String(a[1] || ''), iconHash: h, meta: formatGearArmorMeta(a, v) }
-      }
-    }
-    return null
+    const h = String(iconHash).trim().toLowerCase()
+    const v = index.v || {}
+    const w = (Array.isArray(index.w) ? index.w : []).find(r => r && String(r[10] || '').toLowerCase() === h)
+    if (w) return { kind: 'weapon', hash: String(w[0] || ''), name: String(w[1] || ''), iconHash: h, meta: formatGearMeta('weapon', w, v) }
+    const a = (Array.isArray(index.a) ? index.a : []).find(r => r && String(r[5] || '').toLowerCase() === h)
+    return a ? { kind: 'armor', hash: String(a[0] || ''), name: String(a[1] || ''), iconHash: h, meta: formatGearMeta('armor', a, v) } : null
   }
 
   function searchGearIcons (index, query, filter, opts) {
     if (!index) return []
-    var q = String(query || '').trim().toLowerCase()
-    var mode = filter === 'weapon' || filter === 'armor' ? filter : 'all'
-    var here = (opts && typeof opts.here === 'string') ? opts.here : ((B && B.HERE) || '')
-    var limit = (opts && typeof opts.limit === 'number' && opts.limit > 0) ? opts.limit : 30
-    var v = index.v || {}
-    var exact = []
-    var prefix = []
-    var sub = []
-    var seen = new Set()
+    const q = String(query || '').trim().toLowerCase()
+    const mode = filter === 'weapon' || filter === 'armor' ? filter : 'all'
+    const here = typeof opts?.here === 'string' ? opts.here : (B?.HERE || '')
+    const limit = typeof opts?.limit === 'number' && opts.limit > 0 ? opts.limit : 30
+    const requireIcon = opts?.requireIcon !== false
+    const v = index.v || {}
+    const buckets = [[], [], []]
+    const seen = new Set()
 
-    var pushRow = function (kind, hash, name, iconHash, meta) {
-      var ih = String(iconHash || '').trim().toLowerCase()
-      if (!/^[0-9a-f]{32}$/.test(ih)) return
-      var nm = String(name || '')
-      var nmLo = nm.toLowerCase()
-      var idStr = String(hash || '')
-      var rank = 2
-      if (q) {
-        if (nmLo === q || idStr === q || ih === q) rank = 0
-        else if (nmLo.indexOf(q) === 0 || idStr.indexOf(q) === 0 || ih.indexOf(q) === 0) rank = 1
-        else if (nmLo.indexOf(q) >= 0 || idStr.indexOf(q) >= 0 || ih.indexOf(q) >= 0) rank = 2
-        else return
-      }
-      var dedupKey = kind + ':' + nm + ':' + ih
-      if (seen.has(dedupKey)) return
-      seen.add(dedupKey)
-      var item = {
-        kind: kind,
-        hash: idStr,
-        name: nm,
-        iconHash: ih,
-        src: buildGearIconSrc(ih, here),
-        meta: meta
-      }
-      if (!q) {
-        if (sub.length < limit) sub.push(item)
-      } else if (rank === 0) {
-        exact.push(item)
-      } else if (rank === 1) {
-        prefix.push(item)
-      } else {
-        sub.push(item)
+    const scan = (kind, rows, iconCol, metaFn) => {
+      for (const r of rows) {
+        if (!r) continue
+        const ih = String(r[iconCol] || '').trim().toLowerCase()
+        if (requireIcon && !/^[0-9a-f]{32}$/.test(ih)) continue
+        const nm = String(r[1] || '')
+        const nmLo = nm.toLowerCase()
+        const idStr = String(r[0] || '')
+        let rank = 2
+        if (q) {
+          if (nmLo === q || idStr === q || (ih && ih === q)) rank = 0
+          else if (nmLo.startsWith(q) || idStr.startsWith(q) || (ih && ih.startsWith(q))) rank = 1
+          else if (!nmLo.includes(q) && !idStr.includes(q) && !(ih && ih.includes(q))) continue
+        }
+        const key = requireIcon ? `${kind}:${nm}:${ih}` : `${kind}:${idStr}`
+        if (seen.has(key)) continue
+        seen.add(key)
+        buckets[q ? rank : 2].push({ kind, hash: idStr, name: nm, iconHash: ih, src: buildGearIconSrc(ih, here), meta: metaFn(r) })
+        if (!q && buckets[2].length >= limit) break
       }
     }
-
-    if (mode === 'all' || mode === 'weapon') {
-      var ws = Array.isArray(index.w) ? index.w : []
-      for (var i = 0; i < ws.length; i++) {
-        var w = ws[i]
-        if (!w) continue
-        pushRow('weapon', w[0], w[1], w[10], formatGearWeaponMeta(w, v))
-        if (!q && sub.length >= limit) break
-      }
-    }
-    if (mode === 'all' || mode === 'armor') {
-      var as = Array.isArray(index.a) ? index.a : []
-      for (var j = 0; j < as.length; j++) {
-        var a = as[j]
-        if (!a) continue
-        pushRow('armor', a[0], a[1], a[5], formatGearArmorMeta(a, v))
-        if (!q && sub.length >= limit) break
-      }
-    }
-    if (!q) return sub.slice(0, limit)
-    return exact.concat(prefix, sub).slice(0, limit)
+    if (mode !== 'armor') scan('weapon', opts?.doc ? filterWeaponsByDoc(index.w, opts.doc, opts.showAll) : (Array.isArray(index.w) ? index.w : []), 10, w => (opts?.fullMeta ? formatWeaponMeta(w, v) : formatGearMeta('weapon', w, v)))
+    if (mode !== 'weapon') scan('armor', Array.isArray(index.a) ? index.a : [], 5, a => formatGearMeta('armor', a, v))
+    return (!q ? buckets[2] : buckets[0].concat(buckets[1], buckets[2])).slice(0, limit)
   }
 
-  function shortGroupLabel (group) {
-    if (!group) return ''
-    var head = String(group).split('：')[0].trim()
-    return head || String(group).trim()
-  }
+  const shortGroupLabel = g => (g ? (String(g).split('：')[0].trim() || String(g).trim()) : '')
 
   function findReorderBlocks (lines, doc) {
-    var isKeys = /^keys\/[\w-]+$/.test(doc) && doc !== 'keys/artifact-mods' && doc !== 'keys/armor-sets'
-    var isPve = doc === 'docs/pve-farming'
+    const isKeys = /^keys\/[\w-]+$/.test(doc) && doc !== 'keys/artifact-mods' && doc !== 'keys/armor-sets'
+    const isPve = doc === 'docs/pve-farming'
     if (!isKeys && !isPve) return []
-    var blocks = []
-    var curSect = ''
-    var curGroup = ''
-    var i = 0
-    while (i < lines.length) {
-      var hm = /^##\s+(.+?)\s*$/.exec(lines[i] || '')
+    const blocks = []
+    let curSect = ''
+    let curGroup = ''
+    const match = ln => (isKeys ? KEY_ROW_RE.test(ln || '') : CARD_LINE_RE.test((ln || '').trim()))
+    for (let i = 0; i < lines.length;) {
+      const hm = /^##\s+(.+?)\s*$/.exec(lines[i] || '')
       if (hm) { curSect = hm[1]; curGroup = ''; i++; continue }
-      var gm = /^==\s*(.+?)\s*==\s*$/.exec(lines[i] || '')
+      const gm = /^==\s*(.+?)\s*==\s*$/.exec(lines[i] || '')
       if (gm) { curGroup = gm[1]; i++; continue }
-      if (isKeys && KEY_ROW_RE.test(lines[i] || '')) {
-        var start = i
-        while (i < lines.length && KEY_ROW_RE.test(lines[i] || '')) i++
-        blocks.push({
-          sect: curSect,
-          group: curGroup,
-          start: start,
-          end: i - 1,
-          kind: 'keys',
-          lines: lines.slice(start, i)
-        })
-        continue
-      }
-      if (isPve && CARD_LINE_RE.test((lines[i] || '').trim())) {
-        var cStart = i
-        while (i < lines.length && CARD_LINE_RE.test((lines[i] || '').trim())) i++
-        blocks.push({
-          sect: curSect,
-          group: curGroup,
-          start: cStart,
-          end: i - 1,
-          kind: 'cards',
-          lines: lines.slice(cStart, i)
-        })
+      if (match(lines[i])) {
+        const start = i
+        while (i < lines.length && match(lines[i])) i++
+        blocks.push({ sect: curSect, group: curGroup, start, end: i - 1, kind: isKeys ? 'keys' : 'cards', lines: lines.slice(start, i) })
         continue
       }
       i++
@@ -894,77 +483,54 @@
     return blocks
   }
 
-  function highlightRange (root, a, b) {
-    if (a >= b || typeof document === 'undefined' || typeof NodeFilter === 'undefined') return
-    var walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-    var nodes = []
-    var n
-    while ((n = walk.nextNode())) nodes.push(n)
-    var pos = 0
-    for (var i = 0; i < nodes.length; i++) {
-      var node = nodes[i]
-      var len = node.nodeValue.length
-      var lo = Math.max(a, pos) - pos
-      var hi = Math.min(b, pos + len) - pos
-      pos += len
-      if (lo >= hi) continue
-      var mid = node.splitText(lo)
-      mid.splitText(hi - lo)
-      var mk = document.createElement('mark')
-      mid.parentNode.insertBefore(mk, mid)
-      mk.appendChild(mid)
-    }
-  }
-
   function diffPairHtml (before, after, opts) {
-    var a = String(before || '')
-    var b = String(after || '')
-    if (typeof document === 'undefined') {
-      return {
-        delHtml: dialectToDisplayHtml(a, opts) || '<span class="na">（空）</span>',
-        addHtml: dialectToDisplayHtml(b, opts) || '<span class="na">（空）</span>'
+    const htmlA = dialectToDisplayHtml(String(before || ''), opts) || '<span class="na">（空）</span>'
+    const htmlB = dialectToDisplayHtml(String(after || ''), opts) || '<span class="na">（空）</span>'
+    if (typeof document === 'undefined') return { delHtml: htmlA, addHtml: htmlB }
+    const [boxA, boxB] = [document.createElement('div'), document.createElement('div')]
+    boxA.innerHTML = htmlA; boxB.innerHTML = htmlB
+    const [tA, tB] = [boxA.textContent || '', boxB.textContent || '']
+    const lim = Math.min(tA.length, tB.length)
+    let pre = 0
+    while (pre < lim && tA.charAt(pre) === tB.charAt(pre)) pre++
+    let suf = 0
+    while (suf < lim - pre && tA.charAt(tA.length - 1 - suf) === tB.charAt(tB.length - 1 - suf)) suf++
+    const mark = (root, s, e) => {
+      if (s >= e || typeof NodeFilter === 'undefined') return
+      const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      const nodes = []
+      for (let n; (n = walk.nextNode());) nodes.push(n)
+      let pos = 0
+      for (const node of nodes) {
+        const len = node.nodeValue.length
+        const [lo, hi] = [Math.max(s, pos) - pos, Math.min(e, pos + len) - pos]
+        pos += len
+        if (lo >= hi) continue
+        const mid = node.splitText(lo)
+        mid.splitText(hi - lo)
+        const mk = document.createElement('mark')
+        mid.parentNode.insertBefore(mk, mid); mk.appendChild(mid)
       }
     }
-    var boxA = document.createElement('div')
-    var boxB = document.createElement('div')
-    boxA.innerHTML = dialectToDisplayHtml(a, opts) || '<span class="na">（空）</span>'
-    boxB.innerHTML = dialectToDisplayHtml(b, opts) || '<span class="na">（空）</span>'
-    var tA = boxA.textContent || ''
-    var tB = boxB.textContent || ''
-    var pre = 0
-    var lim = Math.min(tA.length, tB.length)
-    while (pre < lim && tA.charAt(pre) === tB.charAt(pre)) pre++
-    var suf = 0
-    while (suf < lim - pre && tA.charAt(tA.length - 1 - suf) === tB.charAt(tB.length - 1 - suf)) suf++
-    highlightRange(boxA, pre, tA.length - suf)
-    highlightRange(boxB, pre, tB.length - suf)
+    mark(boxA, pre, tA.length - suf); mark(boxB, pre, tB.length - suf)
     return { delHtml: boxA.innerHTML, addHtml: boxB.innerHTML }
   }
 
   function resolveLgpigExplainPath (doc, map) {
-    var hasTierExp = false
-    var hasExp1 = false
-    var list = (map && Array.isArray(map.e)) ? map.e : []
-    for (var i = 0; i < list.length; i++) {
-      var p = list[i] && list[i][1]
-      if (p === 'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation') { hasTierExp = true; break }
-      if (p === 'i18n/zh-CN/site_authors/LGpig/explanation_1') hasExp1 = true
-    }
-    if (hasTierExp) return 'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation'
-    if (hasExp1) return 'i18n/zh-CN/site_authors/LGpig/explanation_1'
-    if (/^keys\/(legendary-|shopping-)/.test(doc || '')) {
-      return 'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation'
-    }
-    return 'i18n/zh-CN/site_authors/LGpig/explanation_1'
+    const list = Array.isArray(map?.e) ? map.e : []
+    const TIER_EXP = 'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation'
+    const EXP1 = 'i18n/zh-CN/site_authors/LGpig/explanation_1'
+    if (list.some(r => r && r[1] === TIER_EXP)) return TIER_EXP
+    if (list.some(r => r && r[1] === EXP1)) return EXP1
+    return /^keys\/(legendary-|shopping-)/.test(doc || '') ? TIER_EXP : EXP1
   }
 
   function formatPerkForSimpleInput (raw) {
-    var s = String(raw || '').trim()
+    const s = String(raw || '').trim()
     if (!s) return ''
-    var parts = s.split('\\\\')
-    var names = []
-    for (var i = 0; i < parts.length; i++) {
-      var m = /^\{perk\|([^{}]+)\}$/.exec(parts[i].trim())
+    const names = []
+    for (const part of s.split('\\\\')) {
+      const m = /^\{perk\|([^{}]+)\}$/.exec(part.trim())
       if (!m) return s
       names.push(m[1])
     }
@@ -972,513 +538,275 @@
   }
 
   function normalizePerkSimpleInput (raw) {
-    var s = String(raw || '').trim()
-    if (!s) return ''
-    if (s.indexOf('{') >= 0 || s.indexOf('~~') >= 0) return s
-    var parts = s.split(/\\\\|[、，,/\r\n]+/).map(function (x) { return x.trim() }).filter(Boolean)
-    return parts.map(function (p) { return '{perk|' + p + '}' }).join('\\\\')
-  }
-
-  function filterWeaponsByDoc (rows, doc, showAll) {
-    var list = Array.isArray(rows) ? rows : []
-    if (showAll) return list
-    if (/^keys\/(legendary-|shopping-)/.test(doc || '')) {
-      return list.filter(function (row) { return String(row[8]) === '5' })
-    }
-    if (String(doc || '').startsWith('keys/exotic-weapon')) {
-      return list.filter(function (row) { return String(row[8]) === '6' })
-    }
-    return list
+    const s = String(raw || '').trim()
+    if (!s || s.includes('{') || s.includes('~~')) return s
+    return s.split(/\\\\|[、，,/\r\n]+/).map(x => x.trim()).filter(Boolean).map(p => `{perk|${p}}`).join('\\\\')
   }
 
   function buildCardTitleMap (docRoot, pagesArr) {
-    var map = {}
-    if (docRoot && typeof docRoot.querySelectorAll === 'function') {
-      docRoot.querySelectorAll('a.pf-card[href], .entries a[href]').forEach(function (a) {
-        var href = a.getAttribute('href') || ''
-        var m = /(?:^|\/)([\w-]+)\/index\.html(?:[#?].*)?$/.exec(href)
-        if (!m) return
-        var h3 = a.querySelector && a.querySelector('h3')
-        var txt = (h3 ? h3.textContent : a.textContent || '').trim()
-        if (txt) map[m[1]] = txt
-      })
-    }
-    ;(Array.isArray(pagesArr) ? pagesArr : []).forEach(function (row) {
-      if (!Array.isArray(row) || !row[0] || !row[1]) return
-      var slugUrl = String(row[2] || '').replace(/\/index\.html$/, '')
-      if (slugUrl && slugUrl.indexOf('/') < 0) map[slugUrl] = row[1]
-      var slugDoc = String(row[0]).replace(/^(?:docs|keys)\//, '')
-      if (slugDoc && !map[slugDoc]) map[slugDoc] = row[1]
+    const map = {}
+    docRoot?.querySelectorAll?.('a.pf-card[href], .entries a[href]').forEach(a => {
+      const m = /(?:^|\/)([\w-]+)\/index\.html(?:[#?].*)?$/.exec(a.getAttribute('href') || '')
+      const txt = m && (a.querySelector?.('h3')?.textContent || a.textContent || '').trim()
+      if (txt) map[m[1]] = txt
     })
+    for (const row of (Array.isArray(pagesArr) ? pagesArr : [])) {
+      if (!Array.isArray(row) || !row[0] || !row[1]) continue
+      const slugUrl = String(row[2] || '').replace(/\/index\.html$/, '')
+      if (slugUrl && !slugUrl.includes('/')) map[slugUrl] = row[1]
+      const slugDoc = String(row[0]).replace(/^(?:docs|keys)\//, '')
+      if (slugDoc && !map[slugDoc]) map[slugDoc] = row[1]
+    }
     return map
   }
 
   function cardCandidates (origItems, curItems, pagesArr, cardMap) {
-    var curSet = new Set(curItems || [])
-    var remSet = new Set()
-    var removed = []
-    ;(origItems || []).forEach(function (slug) {
-      if (!curSet.has(slug) && !remSet.has(slug)) {
-        remSet.add(slug)
-        removed.push({ slug: slug, title: (cardMap && cardMap[slug]) || slug })
-      }
-    })
-    var available = []
-    var seen = new Set()
-    ;(Array.isArray(pagesArr) ? pagesArr : []).forEach(function (row) {
-      if (!Array.isArray(row) || !row[1] || !row[2]) return
-      var slug = String(row[2]).replace(/\/index\.html$/, '')
-      if (!slug || slug.indexOf('/') >= 0 || slug === 'pve-farming') return
-      if (curSet.has(slug) || remSet.has(slug) || seen.has(slug)) return
-      seen.add(slug)
-      available.push({ slug: slug, title: row[1], cat: row[3] || '' })
-    })
-    return { removed: removed, available: available }
-  }
-
-  function parseReorderEntries (text, cardMap) {
-    var raw = String(text || '').trim()
-    if (!raw) return []
-    if (CARD_LINE_RE.test(raw)) {
-      return raw.replace(/^卡片：/, '').split('、').filter(Boolean).map(function (slug) {
-        return { id: slug, name: (cardMap && cardMap[slug]) || slug }
-      })
+    const curSet = new Set(curItems || [])
+    const remSet = new Set()
+    const removed = []
+    for (const slug of (origItems || [])) {
+      if (!curSet.has(slug) && !remSet.has(slug)) { remSet.add(slug); removed.push({ slug, title: cardMap?.[slug] || slug }) }
     }
-    return raw.split('\n').filter(Boolean).map(function (line) {
-      var parts = line.split('  ')
-      if (parts.length > 1) return { id: parts[0].trim(), name: parts.slice(1).join('  ').trim() }
-      return { id: line.trim(), name: (cardMap && cardMap[line.trim()]) || line.trim() }
-    })
+    const available = []
+    const seen = new Set()
+    for (const row of (Array.isArray(pagesArr) ? pagesArr : [])) {
+      if (!Array.isArray(row) || !row[1] || !row[2]) continue
+      const slug = String(row[2]).replace(/\/index\.html$/, '')
+      if (!slug || slug.includes('/') || slug === 'pve-farming' || curSet.has(slug) || remSet.has(slug) || seen.has(slug)) continue
+      seen.add(slug)
+      available.push({ slug, title: row[1], cat: row[3] || '' })
+    }
+    return { removed, available }
   }
 
   function formatReorderDiffHtml (before, after, opts) {
-    var cardMap = (opts && opts.cardMap) || {}
-    var oldList = parseReorderEntries(before, cardMap)
-    var newList = parseReorderEntries(after, cardMap)
-    var oldPos = {}
-    var newPos = {}
-    oldList.forEach(function (it, i) { oldPos[it.id] = i + 1 })
-    newList.forEach(function (it, i) { newPos[it.id] = i + 1 })
-    var rows = []
-    var sameCnt = 0
-    newList.forEach(function (it, i) {
-      var n = i + 1
-      var o = oldPos[it.id]
-      if (!o) {
-        rows.push('<div class="se-ro-diff-row is-add"><span class="se-ro-diff-pos">#' + n + '</span>'
-          + '<span class="se-ro-diff-name">' + escHtml(it.name) + '</span>'
-          + '<span class="se-tag se-tag-add">新增</span></div>')
-      } else if (o !== n) {
-        var dir = n < o ? '上移' : '下移'
-        rows.push('<div class="se-ro-diff-row"><span class="se-ro-diff-pos">#' + o + ' → #' + n + '</span>'
-          + '<span class="se-ro-diff-name">' + escHtml(it.name) + '</span>'
-          + '<span class="se-tag se-tag-draft">' + dir + '</span></div>')
-      } else {
-        sameCnt++
-      }
+    const cardMap = opts?.cardMap || {}
+    const parse = text => {
+      const raw = String(text || '').trim()
+      if (!raw) return []
+      if (CARD_LINE_RE.test(raw)) return raw.replace(/^卡片：/, '').split('、').filter(Boolean).map(slug => ({ id: slug, name: cardMap[slug] || slug }))
+      return raw.split('\n').filter(Boolean).map(line => {
+        const parts = line.split('  ')
+        return parts.length > 1
+          ? { id: parts[0].trim(), name: parts.slice(1).join('  ').trim() }
+          : { id: line.trim(), name: cardMap[line.trim()] || line.trim() }
+      })
+    }
+    const oldList = parse(before)
+    const newList = parse(after)
+    const oldPos = Object.fromEntries(oldList.map((it, i) => [it.id, i + 1]))
+    const newPos = Object.fromEntries(newList.map((it, i) => [it.id, i + 1]))
+    const rows = []
+    let sameCnt = 0
+    newList.forEach((it, i) => {
+      const n = i + 1
+      const o = oldPos[it.id]
+      if (!o) rows.push(`<div class="se-ro-diff-row is-add"><span class="se-ro-diff-pos">#${n}</span><span class="se-ro-diff-name">${escHtml(it.name)}</span><span class="se-tag se-tag-add">新增</span></div>`)
+      else if (o !== n) rows.push(`<div class="se-ro-diff-row"><span class="se-ro-diff-pos">#${o} → #${n}</span><span class="se-ro-diff-name">${escHtml(it.name)}</span><span class="se-tag se-tag-draft">${n < o ? '上移' : '下移'}</span></div>`)
+      else sameCnt++
     })
-    oldList.forEach(function (it, i) {
-      if (!newPos[it.id]) {
-        rows.push('<div class="se-ro-diff-row is-del"><span class="se-ro-diff-pos">原 #' + (i + 1) + '</span>'
-          + '<span class="se-ro-diff-name"><s>' + escHtml(it.name) + '</s></span>'
-          + '<span class="se-tag se-tag-del">移出</span></div>')
-      }
+    oldList.forEach((it, i) => {
+      if (!newPos[it.id]) rows.push(`<div class="se-ro-diff-row is-del"><span class="se-ro-diff-pos">原 #${i + 1}</span><span class="se-ro-diff-name"><s>${escHtml(it.name)}</s></span><span class="se-tag se-tag-del">移出</span></div>`)
     })
-    if (sameCnt > 0) {
-      rows.push('<div class="se-ro-diff-same">其余 ' + sameCnt + ' 项顺序未变</div>')
-    }
-    return '<div class="se-ro-diff">' + (rows.length ? rows.join('') : '<div class="se-ro-diff-same">顺序无变化</div>') + '</div>'
-  }
-
-  function cellSpansSafe (line) {
-    if (B && typeof B.cellSpans === 'function') return B.cellSpans(line)
-    if (typeof window !== 'undefined' && window.starsideDialect && typeof window.starsideDialect.cellSpans === 'function') {
-      return window.starsideDialect.cellSpans(line)
-    }
-    if (typeof require === 'function') {
-      try { return require('./dialect.js').cellSpans(line) } catch {}
-    }
-    return null
+    if (sameCnt > 0) rows.push(`<div class="se-ro-diff-same">其余 ${sameCnt} 项顺序未变</div>`)
+    return `<div class="se-ro-diff">${rows.length ? rows.join('') : '<div class="se-ro-diff-same">顺序无变化</div>'}</div>`
   }
 
   function isGroupFirstRow (lines, blk, tr) {
     if (Array.isArray(lines) && Number.isInteger(blk) && blk >= 0 && blk < lines.length) {
-      var curLine = lines[blk] || ''
-      var nextLine = lines[blk + 1] || ''
-      var curSp = cellSpansSafe(curLine)
-      var nextSp = cellSpansSafe(nextLine)
-      if (curSp && curSp.length && nextSp && nextSp.length) {
-        var curFirst = curLine.slice(curSp[0][0], curSp[0][1]).trim()
-        var nextFirst = nextLine.slice(nextSp[0][0], nextSp[0][1]).trim()
-        return Boolean(curFirst && !nextFirst)
-      }
-      return false
+      const curSp = cellSpansSafe(lines[blk] || '')
+      const nextSp = cellSpansSafe(lines[blk + 1] || '')
+      return Boolean(curSp?.length && nextSp?.length && (lines[blk] || '').slice(curSp[0][0], curSp[0][1]).trim() && !(lines[blk + 1] || '').slice(nextSp[0][0], nextSp[0][1]).trim())
     }
-    if (!tr || tr.tagName !== 'TR') return false
-    if (!tr.firstElementChild || tr.firstElementChild.tagName !== 'TH') return false
-    var next = tr.nextElementSibling
-    if (!next || next.tagName !== 'TR') return false
-    if (next.classList && next.classList.contains('lane')) return false
-    return !!(next.firstElementChild && next.firstElementChild.tagName === 'TD')
+    const next = tr?.tagName === 'TR' && tr.firstElementChild?.tagName === 'TH' ? tr.nextElementSibling : null
+    return Boolean(next && next.tagName === 'TR' && !next.classList?.contains('lane') && next.firstElementChild?.tagName === 'TD')
   }
 
-  var engine = {
-    DEFAULT_PALETTE_GROUPS: DEFAULT_PALETTE_GROUPS,
-    TOKEN_LABEL: TOKEN_LABEL,
-    PERK_PATH_RE: PERK_PATH_RE,
-    escHtml: escHtml,
-    safeUrl: safeUrl,
-    classifyImgSrc: classifyImgSrc,
-    buildGearIconSrc: buildGearIconSrc,
-    resolveImgUrl: resolveImgUrl,
-    dialectToRichHtml: dialectToRichHtml,
-    dialectToDisplayHtml: dialectToDisplayHtml,
-    richElToDialect: richElToDialect,
-    lintDialect: lintDialect,
-    autoFixAll: autoFixAll,
-    parsePerkChips: parsePerkChips,
-    serializePerkChips: serializePerkChips,
-    buildPaletteGroups: buildPaletteGroups,
-    formatWeaponMeta: formatWeaponMeta,
-    findGearByIconHash: findGearByIconHash,
-    searchGearIcons: searchGearIcons,
-    findReorderBlocks: findReorderBlocks,
-    diffPairHtml: diffPairHtml,
-    applyTokenInRich: applyTokenInRich,
-    unwrapTokenInRich: unwrapTokenInRich,
-    applyAcHitAt: applyAcHitAt,
-    adjacentLockedChip: adjacentLockedChip,
-    rangeContainsLocked: rangeContainsLocked,
-    isGroupFirstRow: isGroupFirstRow,
-    resolveLgpigExplainPath: resolveLgpigExplainPath,
-    formatPerkForSimpleInput: formatPerkForSimpleInput,
-    normalizePerkSimpleInput: normalizePerkSimpleInput,
-    filterWeaponsByDoc: filterWeaponsByDoc,
-    buildCardTitleMap: buildCardTitleMap,
-    cardCandidates: cardCandidates,
-    formatReorderDiffHtml: formatReorderDiffHtml
+  const engine = {
+    DEFAULT_PALETTE_GROUPS, TOKEN_LABEL, PERK_PATH_RE,
+    escHtml, safeUrl, classifyImgSrc, buildGearIconSrc, resolveImgUrl,
+    dialectToRichHtml, dialectToDisplayHtml, richElToDialect,
+    lintDialect, autoFixAll, parsePerkChips, serializePerkChips,
+    buildPaletteGroups, formatWeaponMeta, findGearByIconHash, searchGearIcons,
+    findReorderBlocks, diffPairHtml, applyTokenInRich, unwrapTokenInRich,
+    applyAcHitAt, adjacentLockedChip, rangeContainsLocked, isGroupFirstRow,
+    resolveLgpigExplainPath, formatPerkForSimpleInput, normalizePerkSimpleInput,
+    filterWeaponsByDoc, buildCardTitleMap, cardCandidates, formatReorderDiffHtml
   }
 
-  var B = null
-  var UI = {
-    bar: null,
-    drawer: null,
-    toastEl: null,
-    toastTimer: 0,
-    drawerOpen: false,
-    drawerTab: 'edit',
-    palGroup: 'el',
-    xray: true,
-    activeTarget: null,
-    activeNode: null,
-    drafts: {},
-    acState: null,
-    icoState: null,
-    injected: [],
-    reorderBtns: [],
-    weaponsCache: null,
-    weaponsLoading: null,
-    pagesLoading: null,
-    chromeRO: null,
-    onWinResize: null,
-    jumpIdx: {}
+  let B = null
+  const UI = {
+    bar: null, drawer: null, toastEl: null, toastTimer: 0,
+    drawerOpen: false, drawerTab: 'edit', palGroup: 'el', xray: true,
+    activeTarget: null, activeNode: null, drafts: {},
+    acState: null, icoState: null, injected: [], reorderBtns: [],
+    weaponsCache: null, weaponsLoading: null, pagesLoading: null,
+    chromeRO: null, onWinResize: null, jumpIdx: {}
   }
 
-  function loadAllDrafts () {
-    try {
-      var raw = localStorage.getItem(STORAGE_KEY)
-      var parsed = raw ? JSON.parse(raw) : {}
-      return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {}
-    } catch {
-      return {}
-    }
-  }
+  const sayErr = e => (window.starsideShared ? window.starsideShared.say(e) : e.message)
+  const docDrafts = () => (!B ? [] : Object.values(UI.drafts).filter(d => d && d.doc === B.DOC))
+  const saveAllDrafts = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(UI.drafts)) } catch {} }
+  const okClasses = () => { const T = B ? B.terms() : {}; return (T.classes || []).concat(B && T.pageClasses?.[B.DOC] || []) }
+  const tableHeadersOf = tbl => Array.from(tbl?.querySelector('thead tr:last-child')?.children || [], c => c.textContent.trim())
+  const pagesList = () => (typeof window !== 'undefined' && Array.isArray(window.starsidePages) ? window.starsidePages : [])
+  const getCardTitleMap = () => buildCardTitleMap(typeof document !== 'undefined' ? document : null, pagesList())
+  const lineBreakForField = f => (f.inCell ? '\\\\'
+    : f.kind !== 'rec' ? '\n'
+    : (B?.PROSE_REC.test(f.path || '') && !(String(f.before || '').includes('\\\\') && !String(f.before || '').includes('\n')) ? '\n' : '\\\\'))
 
-  function saveAllDrafts () {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(UI.drafts)) } catch {}
+  function mkEl (tag, cls, text, attrs) {
+    const n = document.createElement(tag)
+    if (cls) n.className = cls
+    if (text != null) n.textContent = text
+    if (attrs) Object.keys(attrs).forEach(k => n.setAttribute(k, attrs[k]))
+    return n
   }
-
-  function docDrafts () {
-    if (!B) return []
-    return Object.keys(UI.drafts).map(function (k) { return UI.drafts[k] }).filter(function (d) {
-      return d && d.doc === B.DOC
-    })
-  }
+  const bindClick = (root, sel, fn) => root?.querySelectorAll(sel).forEach(el => { el.onclick = ev => fn(el, ev) })
 
   function toast (msg) {
     if (typeof document === 'undefined') return
     if (!UI.toastEl) {
-      var wrap = document.createElement('div')
-      wrap.className = 'se-toast-wrap'
-      wrap.setAttribute('role', 'status')
-      wrap.setAttribute('aria-live', 'polite')
-      wrap.setAttribute('data-se-ignore', '1')
-      var box = document.createElement('div')
-      box.className = 'se-toast'
-      wrap.appendChild(box)
+      const wrap = mkEl('div', 'se-toast-wrap', null, { role: 'status', 'aria-live': 'polite', 'data-se-ignore': '1' })
+      UI.toastEl = mkEl('div', 'se-toast')
+      wrap.appendChild(UI.toastEl)
       document.body.appendChild(wrap)
-      UI.toastEl = box
     }
     UI.toastEl.textContent = msg
     UI.toastEl.classList.add('show')
     clearTimeout(UI.toastTimer)
-    UI.toastTimer = setTimeout(function () {
-      if (UI.toastEl) UI.toastEl.classList.remove('show')
-    }, 2600)
-  }
-
-  function paletteGroups () {
-    return buildPaletteGroups(B ? B.terms() : {}, B ? B.DOC : '')
-  }
-
-  function okClasses () {
-    var T = B ? B.terms() : {}
-    return (T.classes || []).concat((B && T.pageClasses && T.pageClasses[B.DOC]) || [])
-  }
-
-  function lineBreakForField (f) {
-    if (f.inCell) return '\\\\'
-    if (f.kind === 'rec') {
-      if (B && B.PROSE_REC.test(f.path || '')) {
-        var orig = String(f.before || '')
-        if (orig.indexOf('\\\\') >= 0 && orig.indexOf('\n') < 0) return '\\\\'
-        return '\n'
-      }
-      return '\\\\'
-    }
-    return '\n'
+    UI.toastTimer = setTimeout(() => UI.toastEl?.classList.remove('show'), 2600)
   }
 
   function syncChromeMetrics () {
-    if (typeof document === 'undefined' || !document.documentElement || !document.documentElement.style) return
-    var head = document.querySelector('.site-head')
-    var headH = 45
-    if (head && typeof head.getBoundingClientRect === 'function') {
-      var h = Math.round(head.getBoundingClientRect().height)
-      if (h > 0) headH = h
-    }
-    var barH = 44
-    if (UI.bar && typeof UI.bar.getBoundingClientRect === 'function') {
-      var bh = Math.round(UI.bar.getBoundingClientRect().height)
-      if (bh > 0) barH = bh
-    }
-    var st = document.documentElement.style
+    const st = typeof document !== 'undefined' && document.documentElement?.style
+    if (!st) return
+    const headH = Math.round(document.querySelector('.site-head')?.getBoundingClientRect?.().height || 0) || 45
+    const barH = Math.round(UI.bar?.getBoundingClientRect?.().height || 0) || 44
     st.setProperty('--se-bar-top', headH + 'px')
     st.setProperty('--se-drawer-top', (headH + barH) + 'px')
-    var vw = document.documentElement.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0)
+    const vw = document.documentElement.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0)
     if (vw > 0) st.setProperty('--se-vw', vw + 'px')
   }
 
   function ensurePagesList () {
-    if (typeof window !== 'undefined' && Array.isArray(window.starsidePages)) {
-      return Promise.resolve(window.starsidePages)
-    }
+    if (typeof window !== 'undefined' && Array.isArray(window.starsidePages)) return Promise.resolve(window.starsidePages)
     if (typeof document === 'undefined' || !document.head) return Promise.resolve([])
-    if (UI.pagesLoading) return UI.pagesLoading
-    UI.pagesLoading = new Promise(function (resolve) {
-      var s = document.createElement('script')
-      s.src = (B ? B.HERE : '') + 'admin/pages.js'
-      s.onload = function () {
-        UI.pagesLoading = null
-        resolve(Array.isArray(window.starsidePages) ? window.starsidePages : [])
-      }
-      s.onerror = function () {
-        UI.pagesLoading = null
-        resolve([])
-      }
-      document.head.appendChild(s)
-    })
+    if (!UI.pagesLoading) {
+      UI.pagesLoading = new Promise(resolve => {
+        const s = document.createElement('script')
+        s.src = (B ? B.HERE : '') + 'admin/pages.js'
+        s.onload = () => { UI.pagesLoading = null; resolve(Array.isArray(window.starsidePages) ? window.starsidePages : []) }
+        s.onerror = () => { UI.pagesLoading = null; resolve([]) }
+        document.head.appendChild(s)
+      })
+    }
     return UI.pagesLoading
   }
 
-  function getCardTitleMap () {
-    var pages = (typeof window !== 'undefined' && Array.isArray(window.starsidePages)) ? window.starsidePages : []
-    var root = typeof document !== 'undefined' ? document : null
-    return buildCardTitleMap(root, pages)
-  }
-
-  function labelForRaidCell (node) {
-    if (!node || !node.classList) return ''
-    if (node.classList.contains('rg-boss-name')) return '首领名称'
-    if (node.classList.contains('rg-hp')) return '生命值'
-    if (node.classList.contains('rg-boss-note')) return '首领注解'
-    if (node.classList.contains('rg-enc-name')) return '关卡'
-    if (node.classList.contains('rg-cell-wpns')) return '武器掉落'
-    if (node.classList.contains('rg-cell-arms')) return '护甲部位'
-    if (node.tagName === 'DD' && node.parentElement) {
-      var dt = node.parentElement.querySelector && node.parentElement.querySelector('dt')
-      if (dt && dt.textContent.trim()) return dt.textContent.trim()
-    }
-    return ''
-  }
-
-  function tableHeadersOf (table) {
-    var heads = []
-    if (!table) return heads
-    var tr = table.querySelector('thead tr:last-child')
-    if (!tr) return heads
-    Array.prototype.forEach.call(tr.children, function (c) {
-      heads.push(c.textContent.trim())
-    })
-    return heads
-  }
-
   function tierColsOf (table) {
-    var set = {}
-    if (!table) return set
-    var rows = table.querySelectorAll('tbody tr')
-    for (var i = 0; i < rows.length; i++) {
-      var tr = rows[i]
-      if (tr.classList && tr.classList.contains('lane')) continue
-      var shift = tr.firstElementChild && tr.firstElementChild.tagName === 'TD' ? 1 : 0
-      for (var c = 0; c < tr.children.length; c++) {
-        if (tr.children[c].hasAttribute('data-tier')) set[c + shift] = true
-      }
+    const set = {}
+    for (const tr of (table?.querySelectorAll('tbody tr') || [])) {
+      if (tr.classList?.contains('lane')) continue
+      const shift = tr.firstElementChild?.tagName === 'TD' ? 1 : 0
+      for (let c = 0; c < tr.children.length; c++) if (tr.children[c].hasAttribute('data-tier')) set[c + shift] = true
     }
     return set
   }
 
+  function withdrawProposal (id, btns, onOk) {
+    if (!id) return
+    const list = (Array.isArray(btns) ? btns : [btns]).filter(Boolean)
+    list.forEach(b => { b.disabled = true })
+    B.call('edrop', { id }).then(() => B.reload()).then(() => { B.shade(); onOk() }, e => {
+      list.forEach(b => { b.disabled = false })
+      toast('撤回失败：' + sayErr(e))
+    })
+  }
+
   function buildChrome () {
+    const jump = sel => {
+      const nodes = Array.from(document.querySelectorAll('main ' + sel))
+      if (!nodes.length) { toast('本页没有此类标记'); return }
+      const idx = (UI.jumpIdx[sel] || 0) % nodes.length
+      UI.jumpIdx[sel] = idx + 1
+      const target = nodes[idx]
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      target.classList.remove('se-flash'); void target.offsetWidth; target.classList.add('se-flash')
+    }
     if (!UI.bar) {
-      var bar = document.createElement('div')
-      bar.className = 'se-studio-bar'
-      bar.setAttribute('data-se-ignore', '1')
-      bar.innerHTML = ''
-        + '<div class="se-bar-inner">'
-        + '  <span class="se-bar-badge"><span class="se-bar-dot"></span>编辑工作台</span>'
-        + '  <div class="se-bar-pills">'
-        + '    <button type="button" class="se-pill se-pill-draft" id="se-pill-draft"><span class="dot"></span>草稿篮 <b>0</b></button>'
-        + '    <button type="button" class="se-pill se-pill-wait" id="se-pill-wait" hidden><span class="dot"></span>本页待审 <b>0</b></button>'
-        + '    <button type="button" class="se-pill se-pill-pass" id="se-pill-pass" hidden><span class="dot"></span>待上线 <b>0</b></button>'
-        + '  </div>'
-        + '  <div class="se-bar-acts">'
-        + '    <button type="button" class="se-btn" id="se-btn-xray" aria-pressed="true">可编辑边界</button>'
-        + '    <button type="button" class="se-btn se-btn-primary" id="se-btn-submit" disabled>提交审核</button>'
-        + '  </div>'
-        + '</div>'
-      var head = document.querySelector('.site-head')
-      if (head && head.parentNode) head.parentNode.insertBefore(bar, head.nextSibling)
+      const bar = mkEl('div', 'se-studio-bar', null, { 'data-se-ignore': '1' })
+      bar.innerHTML = '<div class="se-bar-inner"><span class="se-bar-badge"><span class="se-bar-dot"></span>编辑工作台</span>'
+        + '<div class="se-bar-pills"><button type="button" class="se-pill se-pill-draft" id="se-pill-draft"><span class="dot"></span>草稿篮 <b>0</b></button>'
+        + '<button type="button" class="se-pill se-pill-wait" id="se-pill-wait" hidden><span class="dot"></span>本页待审 <b>0</b></button>'
+        + '<button type="button" class="se-pill se-pill-pass" id="se-pill-pass" hidden><span class="dot"></span>待上线 <b>0</b></button>'
+        + '</div><div class="se-bar-acts"><button type="button" class="se-btn" id="se-btn-xray" aria-pressed="true">可编辑边界</button>'
+        + '<button type="button" class="se-btn se-btn-primary" id="se-btn-submit" disabled>提交审核</button></div></div>'
+      const head = document.querySelector('.site-head')
+      if (head?.parentNode) head.parentNode.insertBefore(bar, head.nextSibling)
       else document.body.insertBefore(bar, document.body.firstChild)
       UI.bar = bar
-
-      bar.querySelector('#se-pill-draft').onclick = function () {
-        openDrawerTab('basket')
-      }
-      bar.querySelector('#se-pill-wait').onclick = function () { jumpToSelector('.se-wait') }
-      bar.querySelector('#se-pill-pass').onclick = function () { jumpToSelector('.se-pass') }
-      bar.querySelector('#se-btn-xray').onclick = function () {
-        UI.xray = !UI.xray
-        this.setAttribute('aria-pressed', String(UI.xray))
-        document.body.classList.toggle('se-xray', UI.xray)
-      }
-      bar.querySelector('#se-btn-submit').onclick = function () { void submitBasket() }
-
-      if (typeof ResizeObserver === 'function' && !UI.chromeRO) {
-        UI.chromeRO = new ResizeObserver(syncChromeMetrics)
-        if (head) UI.chromeRO.observe(head)
-        UI.chromeRO.observe(bar)
-      }
-      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function' && !UI.onWinResize) {
-        UI.onWinResize = syncChromeMetrics
-        window.addEventListener('resize', UI.onWinResize)
-      }
+      bar.querySelector('#se-pill-draft').onclick = () => openDrawer(null, false, 'basket')
+      bar.querySelector('#se-pill-wait').onclick = () => jump('.se-wait')
+      bar.querySelector('#se-pill-pass').onclick = () => jump('.se-pass')
+      bar.querySelector('#se-btn-xray').onclick = function () { UI.xray = !UI.xray; this.setAttribute('aria-pressed', String(UI.xray)); document.body.classList.toggle('se-xray', UI.xray) }
+      bar.querySelector('#se-btn-submit').onclick = () => { void submitBasket() }
+      if (typeof ResizeObserver === 'function' && !UI.chromeRO) { UI.chromeRO = new ResizeObserver(syncChromeMetrics); if (head) UI.chromeRO.observe(head); UI.chromeRO.observe(bar) }
+      if (typeof window !== 'undefined' && window.addEventListener && !UI.onWinResize) { UI.onWinResize = syncChromeMetrics; window.addEventListener('resize', UI.onWinResize) }
       syncChromeMetrics()
     }
-
     if (!UI.drawer) {
-      var dr = document.createElement('aside')
-      dr.className = 'se-drawer'
-      dr.setAttribute('aria-label', '页内编辑工作台')
-      dr.setAttribute('data-se-ignore', '1')
-      dr.innerHTML = ''
-        + '<div class="se-resizer" title="拖拽调整宽度"></div>'
-        + '<div class="se-drawer-head">'
-        + '  <div class="se-drawer-tabs" role="tablist">'
-        + '    <button type="button" class="se-dtab" role="tab" data-dtab="edit" aria-selected="true">当前编辑</button>'
-        + '    <button type="button" class="se-dtab" role="tab" data-dtab="basket" aria-selected="false">草稿篮 (<span id="se-tab-cnt">0</span>)</button>'
-        + '  </div>'
-        + '  <button type="button" class="se-btn se-btn-ghost se-close-btn" id="se-close-drawer" aria-label="收起工作台">✕</button>'
-        + '</div>'
-        + '<div class="se-drawer-body" id="se-drawer-body"></div>'
-        + '<div class="se-drawer-foot" id="se-drawer-foot"></div>'
+      const dr = mkEl('aside', 'se-drawer', null, { 'aria-label': '页内编辑工作台', 'data-se-ignore': '1' })
+      dr.innerHTML = '<div class="se-resizer" title="拖拽调整宽度"></div><div class="se-drawer-head"><div class="se-drawer-tabs" role="tablist">'
+        + '<button type="button" class="se-dtab" role="tab" data-dtab="edit" aria-selected="true">当前编辑</button>'
+        + '<button type="button" class="se-dtab" role="tab" data-dtab="basket" aria-selected="false">草稿篮 (<span id="se-tab-cnt">0</span>)</button>'
+        + '</div><button type="button" class="se-btn se-btn-ghost se-close-btn" id="se-close-drawer" aria-label="收起工作台">✕</button></div>'
+        + '<div class="se-drawer-body" id="se-drawer-body"></div><div class="se-drawer-foot" id="se-drawer-foot"></div>'
       document.body.appendChild(dr)
       UI.drawer = dr
-
-      dr.querySelectorAll('.se-dtab').forEach(function (btn) {
-        btn.onclick = function () {
-          commitActiveDraftSilent()
-          UI.drawerTab = btn.getAttribute('data-dtab')
-          renderDrawer()
-        }
-      })
+      dr.querySelectorAll('.se-dtab').forEach(btn => { btn.onclick = () => { commitActiveDraftSilent(); UI.drawerTab = btn.getAttribute('data-dtab'); renderDrawer() } })
       dr.querySelector('#se-close-drawer').onclick = closeDrawer
-
-      var resizer = dr.querySelector('.se-resizer')
-      resizer.onmousedown = function (ev) {
-        ev.preventDefault()
-        document.body.classList.add('se-resizing')
-        var onMove = function (e) {
-          var w = Math.max(380, Math.min(740, window.innerWidth - e.clientX))
-          document.documentElement.style.setProperty('--se-drawer-w', w + 'px')
-        }
-        var onUp = function () {
-          document.body.classList.remove('se-resizing')
-          window.removeEventListener('mousemove', onMove)
-          window.removeEventListener('mouseup', onUp)
-        }
-        window.addEventListener('mousemove', onMove)
-        window.addEventListener('mouseup', onUp)
+      dr.querySelector('.se-resizer').onmousedown = ev => {
+        ev.preventDefault(); document.body.classList.add('se-resizing')
+        const onMove = e => document.documentElement.style.setProperty('--se-drawer-w', Math.max(380, Math.min(740, window.innerWidth - e.clientX)) + 'px')
+        const onUp = () => { document.body.classList.remove('se-resizing'); window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp) }
+        window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp)
       }
     }
   }
 
   function updateBar () {
     if (!UI.bar || !B) return
-    var drafts = docDrafts()
-    var waitCount = (B.S.pend || []).length
-    var domPass = document.querySelectorAll('main .se-pass').length
-    var passCount = Math.max((B.S.done || []).length, domPass)
-    var dPill = UI.bar.querySelector('#se-pill-draft')
-    dPill.classList.toggle('has', drafts.length > 0)
-    dPill.querySelector('b').textContent = String(drafts.length)
-
-    var wPill = UI.bar.querySelector('#se-pill-wait')
-    wPill.hidden = !waitCount
-    wPill.querySelector('b').textContent = String(waitCount)
-
-    var pPill = UI.bar.querySelector('#se-pill-pass')
-    pPill.hidden = !passCount
-    pPill.querySelector('b').textContent = String(passCount)
-
-    var subBtn = UI.bar.querySelector('#se-btn-submit')
-    subBtn.disabled = drafts.length === 0
-    subBtn.textContent = drafts.length ? '提交审核 (' + drafts.length + ')' : '提交审核'
-
-    if (UI.drawer) {
-      var cnt = UI.drawer.querySelector('#se-tab-cnt')
-      if (cnt) cnt.textContent = String(drafts.length)
+    const nDraft = docDrafts().length
+    const nWait = (B.S.pend || []).length
+    const nPass = Math.max((B.S.done || []).length, document.querySelectorAll('main .se-pass').length)
+    const setPill = (id, n, toggleHas) => {
+      const p = UI.bar.querySelector(id)
+      if (toggleHas) p.classList.toggle('has', n > 0)
+      else p.hidden = !n
+      p.querySelector('b').textContent = String(n)
     }
+    setPill('#se-pill-draft', nDraft, true)
+    setPill('#se-pill-wait', nWait, false)
+    setPill('#se-pill-pass', nPass, false)
+    const subBtn = UI.bar.querySelector('#se-btn-submit')
+    subBtn.disabled = nDraft === 0
+    subBtn.textContent = nDraft ? `提交审核 (${nDraft})` : '提交审核'
+    const cnt = UI.drawer?.querySelector('#se-tab-cnt')
+    if (cnt) cnt.textContent = String(nDraft)
     syncChromeMetrics()
   }
 
-  function jumpToSelector (sel) {
-    var nodes = Array.prototype.slice.call(document.querySelectorAll('main ' + sel))
-    if (!nodes.length) { toast('本页没有此类标记'); return }
-    var idx = (UI.jumpIdx[sel] || 0) % nodes.length
-    UI.jumpIdx[sel] = idx + 1
-    var target = nodes[idx]
-    target.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    target.classList.remove('se-flash')
-    void target.offsetWidth
-    target.classList.add('se-flash')
-  }
-
-  function openDrawerTab (tab) {
-    commitActiveDraftSilent()
+  function openDrawer (target, focus, tab) {
+    if (tab) { commitActiveDraftSilent(); UI.drawerTab = tab }
+    else { UI.activeTarget = target; UI.drawerTab = 'edit' }
     UI.drawerOpen = true
-    UI.drawerTab = tab
     document.body.classList.add('se-drawer-open')
     renderDrawer()
+    if (focus) {
+      const first = UI.drawer?.querySelector('.se-wysiwyg:not([hidden]), .se-perk-in, .se-src-ta:not([hidden])')
+      if (first) { first.focus(); if (first.classList.contains('se-wysiwyg')) setCollapsedCaret(first, 0, 'end') }
+    }
   }
 
   function closeDrawer () {
@@ -1486,427 +814,176 @@
     commitActiveDraftSilent()
     UI.drawerOpen = false
     UI.activeTarget = null
-    if (UI.activeNode) {
-      UI.activeNode.classList.remove('se-active')
-      UI.activeNode = null
-    }
+    UI.activeNode?.classList.remove('se-active')
+    UI.activeNode = null
     document.body.classList.remove('se-drawer-open')
     updateBar()
   }
 
-  function clearInjected () {
-    UI.injected.forEach(function (n) { if (n && n.parentNode) n.parentNode.removeChild(n) })
-    UI.injected = []
-    UI.reorderBtns = []
-    document.querySelectorAll('.se-row-deleted, .se-blk-deleted, .se-active, .se-has-tag').forEach(function (n) {
-      n.classList.remove('se-row-deleted', 'se-blk-deleted', 'se-active', 'se-has-tag')
-    })
-  }
-
   function injectHelpers () {
-    clearInjected()
+    UI.injected.forEach(n => n?.parentNode?.removeChild(n))
+    UI.injected = []; UI.reorderBtns = []
+    document.querySelectorAll('.se-row-deleted, .se-blk-deleted, .se-active, .se-has-tag').forEach(n => n.classList.remove('se-row-deleted', 'se-blk-deleted', 'se-active', 'se-has-tag'))
     if (!B) return
 
-    var blocks = findReorderBlocks(B.S.lines, B.DOC)
+    const blocks = findReorderBlocks(B.S.lines, B.DOC)
     if (blocks.length) {
-      var sections = Array.prototype.slice.call(document.querySelectorAll('main section.block'))
-      blocks.forEach(function (blk) {
-        var wantBare = B.bare(blk.sect)
-        var sec = sections.find(function (s) {
-          var h2 = s.querySelector('h2.sect-label, h2')
-          return h2 && B.original(h2) === wantBare
-        })
-        if (!sec) return
-        var h2 = sec.querySelector('h2.sect-label, h2')
+      const sections = Array.from(document.querySelectorAll('main section.block'))
+      blocks.forEach(blk => {
+        const sec = sections.find(s => { const h2 = s.querySelector('h2.sect-label, h2'); return h2 && B.original(h2) === B.bare(blk.sect) })
+        const h2 = sec?.querySelector('h2.sect-label, h2')
         if (!h2) return
-        var host = h2
-        var label = '调整排序 / 管理条目'
-        if (blk.group) {
-          var wantGrp = B.bare(blk.group)
-          var grps = Array.prototype.slice.call(sec.querySelectorAll('.r-grp'))
-          var grpEl = grps.find(function (g) { return B.original(g) === wantGrp })
-          if (grpEl) {
-            host = grpEl
-          } else {
-            label = '调整排序 · ' + shortGroupLabel(blk.group)
-          }
-        }
-        var ctl = document.createElement('span')
-        ctl.className = 'se-sect-ctl'
-        ctl.setAttribute('data-se-ignore', '1')
-        var badge = document.createElement('span')
-        badge.className = 'se-tag'
+        const grpEl = blk.group ? Array.from(sec.querySelectorAll('.r-grp')).find(g => B.original(g) === B.bare(blk.group)) : null
+        const ctl = mkEl('span', 'se-sect-ctl', null, { 'data-se-ignore': '1' })
+        const badge = mkEl('span', 'se-tag')
         badge.hidden = true
-        var btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = 'se-btn se-sect-btn'
-        btn.setAttribute('data-se-ignore', '1')
-        btn.textContent = label
-        btn.onclick = function (ev) {
-          ev.stopPropagation()
-          openReorderTarget(blk)
-        }
-        ctl.appendChild(badge)
-        ctl.appendChild(btn)
-        host.appendChild(ctl)
-        UI.injected.push(ctl)
-        UI.reorderBtns.push({ blk: blk, ctl: ctl, badge: badge, btn: btn })
+        const btn = mkEl('button', 'se-btn se-sect-btn', blk.group && !grpEl ? '调整排序 · ' + shortGroupLabel(blk.group) : '调整排序 / 管理条目', { type: 'button', 'data-se-ignore': '1' })
+        btn.onclick = ev => { ev.stopPropagation(); openReorderTarget(blk) }
+        ctl.appendChild(badge); ctl.appendChild(btn); (grpEl || h2).appendChild(ctl)
+        UI.injected.push(ctl); UI.reorderBtns.push({ blk, ctl, badge, btn })
       })
     }
 
-    if (B.DOC.indexOf('docs/') === 0 && B.DOC !== 'docs/palette') {
-      document.querySelectorAll('main table').forEach(function (tbl) {
+    if (B.DOC.startsWith('docs/') && B.DOC !== 'docs/palette') {
+      document.querySelectorAll('main table').forEach(tbl => {
         if (B.isLocked(tbl)) return
-        var rows = Array.prototype.slice.call(tbl.querySelectorAll('tbody tr')).filter(function (r) {
-          return !r.classList.contains('lane') && !r.hasAttribute('data-se-ignore')
-        })
-        if (!rows.length) return
-        var lastTr = rows[rows.length - 1]
-        var atLast = B.resolve(lastTr.firstElementChild || lastTr)
-        if (!atLast) return
-        var wrap = document.createElement('div')
-        wrap.className = 'se-tbl-foot'
-        wrap.setAttribute('data-se-ignore', '1')
-        var addBtn = document.createElement('button')
-        addBtn.type = 'button'
-        addBtn.className = 'se-add-slot'
-        addBtn.textContent = '+ 在表尾新增一行'
-        addBtn.onclick = function () { startInsertTableRow(tbl, lastTr, false) }
+        const rows = Array.from(tbl.querySelectorAll('tbody tr')).filter(r => !r.classList.contains('lane') && !r.hasAttribute('data-se-ignore'))
+        const lastTr = rows[rows.length - 1]
+        if (!lastTr || !B.resolve(lastTr.firstElementChild || lastTr)) return
+        const wrap = mkEl('div', 'se-tbl-foot', null, { 'data-se-ignore': '1' })
+        const addBtn = mkEl('button', 'se-add-slot', '+ 在表尾新增一行', { type: 'button' })
+        addBtn.onclick = () => startInsert('row', { tbl, tr: lastTr, duplicate: false })
         wrap.appendChild(addBtn)
-        var host = tbl.closest('.tbl-wrap') || tbl
-        if (host.parentNode) host.parentNode.insertBefore(wrap, host.nextSibling)
+        const host = tbl.closest('.tbl-wrap') || tbl
+        host.parentNode?.insertBefore(wrap, host.nextSibling)
         UI.injected.push(wrap)
       })
     }
 
-    if (B.KEYS && window.starsideEngine && window.starsideEngine.active && Array.isArray(window.starsideEngine.records)) {
-      var allowNewAu = /^keys\/(exotic-weapon|exotic-armor|exotic-weapons|exotic-armors|shopping-|legendary-)/.test(B.DOC)
-      if (allowNewAu) {
-        window.starsideEngine.records.forEach(function (rec) {
-          if (!rec || !rec.el || !rec.item || !rec.item.key) return
-          if (!/^\d+$/.test(String(rec.item.key))) return
-          var k = rec.item.kind
-          var missingAu = (k === 'r-exotic' || k === 'r-farm-exo' || k === 'r-farm-plain') && !rec.item.au_box
-          if (!missingAu) return
-          var host = rec.el.querySelector('.r-farm-main') || rec.el
-          var slot = document.createElement('button')
-          slot.type = 'button'
-          slot.className = 'se-add-slot se-au-slot'
-          slot.setAttribute('data-se-ignore', '1')
-          slot.textContent = '+ 补充作者评价'
-          slot.onclick = function (ev) {
-            ev.stopPropagation()
-            openNewAuthorTarget(rec)
-          }
-          host.appendChild(slot)
-          UI.injected.push(slot)
-        })
-      }
+    if (B.KEYS && window.starsideEngine?.active && Array.isArray(window.starsideEngine.records)
+        && /^keys\/(exotic-weapon|exotic-armor|exotic-weapons|exotic-armors|shopping-|legendary-)/.test(B.DOC)) {
+      window.starsideEngine.records.forEach(rec => {
+        if (!rec?.el || !/^\d+$/.test(String(rec.item?.key || '')) || !/^(?:r-exotic|r-farm-exo|r-farm-plain)$/.test(rec.item.kind) || rec.item.au_box) return
+        const slot = mkEl('button', 'se-add-slot se-au-slot', '+ 补充作者评价', { type: 'button', 'data-se-ignore': '1' })
+        slot.onclick = ev => { ev.stopPropagation(); openNewAuthorTarget(rec) }
+        ;(rec.el.querySelector('.r-farm-main') || rec.el).appendChild(slot)
+        UI.injected.push(slot)
+      })
     }
   }
 
   function findServerReorderForBlock (blk, list) {
     if (!blk || !Array.isArray(list)) return null
-    var wantSect = B.bare(blk.sect || '')
-    var blkSet = new Set(blk.lines || [])
-    for (var i = 0; i < list.length; i++) {
-      var p = list[i]
-      if (!p || p.kind === 'rec' || p.op !== 'reorder') continue
-      if (Number(p.blk) === blk.start) return p
-      if (p.anchor && p.anchor.sect && B.bare(p.anchor.sect) === wantSect) {
-        if (!blk.group) return p
-        var pLines = String(p.before || '').split('\n').concat(String(p.after || '').split('\n'))
-        if (pLines.some(function (l) { return l && blkSet.has(l) })) return p
-      }
-    }
-    return null
-  }
-
-  function domSectTitle (node) {
-    var blk = node && node.closest && node.closest('.block, section')
-    if (!blk) return ''
-    var hs = blk.querySelectorAll('h2, h3, h4')
-    var best = ''
-    for (var i = 0; i < hs.length; i++) {
-      if (hs[i] === node) break
-      if (typeof node.compareDocumentPosition === 'function') {
-        if (hs[i].compareDocumentPosition(node) & 4) best = B.original(hs[i])
-      } else {
-        best = B.original(hs[i])
-      }
-    }
-    return best
-  }
-
-  function domRowMeta (tr) {
-    var first = tr.firstElementChild
-    var shift = first && first.tagName === 'TD' ? 1 : 0
-    var groupTitle = ''
-    if (shift === 0 && first) {
-      groupTitle = B.original(first)
-    } else {
-      var cur = tr.previousElementSibling
-      while (cur) {
-        if ((!cur.classList || !cur.classList.contains('lane'))
-            && cur.firstElementChild && cur.firstElementChild.tagName === 'TH') {
-          groupTitle = B.original(cur.firstElementChild)
-          break
-        }
-        cur = cur.previousElementSibling
-      }
-    }
-    var cells = []
-    for (var i = 0; i < tr.children.length; i++) {
-      cells.push(B.original(tr.children[i]))
-    }
-    var w = first ? B.where(first) : null
-    return {
-      tr: tr,
-      shift: shift,
-      groupTitle: groupTitle,
-      sect: domSectTitle(tr),
-      cells: cells,
-      staticBlk: w ? w.blk : -1
-    }
-  }
-
-  function rowMetaCellAt (meta, colIdx) {
-    if (colIdx === 0 && meta.shift === 1) return ''
-    var idx = colIdx - meta.shift
-    return idx >= 0 && idx < meta.cells.length ? meta.cells[idx] : ''
+    const wantSect = B.bare(blk.sect || '')
+    const blkSet = new Set(blk.lines || [])
+    return list.find(p => {
+      if (!p || p.kind === 'rec' || p.op !== 'reorder') return false
+      if (Number(p.blk) === blk.start) return true
+      if (!p.anchor?.sect || B.bare(p.anchor.sect) !== wantSect) return false
+      return !blk.group || String(p.before || '').split('\n').concat(String(p.after || '').split('\n')).some(l => l && blkSet.has(l))
+    }) || null
   }
 
   function findServerRowOrBlock (p) {
     if (!B || !p) return null
-    var isTable = String(p.before || '').trim().charAt(0) === '|' || String(p.after || '').trim().charAt(0) === '|'
-    var blkNum = Number(p.blk)
-    var exactHash = Boolean(B.S.hash && B.S.hash === B.PAGE_HASH)
-    var anchorSect = (p.anchor && p.anchor.sect) ? B.bare(p.anchor.sect) : ''
-    if (isTable) {
-      var rows = Array.prototype.slice.call(document.querySelectorAll('main table tbody tr')).filter(function (tr) {
-        return !tr.classList.contains('lane') && !tr.hasAttribute('data-se-ignore')
-      })
-      var metas = rows.map(domRowMeta)
-      var beforeLine = String(p.before || '')
-      var bSpans = cellSpansSafe(beforeLine)
-      var bCells = bSpans && bSpans.length
-        ? bSpans.map(function (sp) { return B.bare(beforeLine.slice(sp[0], sp[1])) })
-        : []
-      var anchorRowId = (p.anchor && Array.isArray(p.anchor.rowId)) ? p.anchor.rowId.map(B.bare).filter(Boolean) : []
-      var wantGroup = anchorRowId.length >= 2 ? anchorRowId[0] : (bCells[0] || '')
+    const isTable = String(p.before || '').trim().startsWith('|') || String(p.after || '').trim().startsWith('|')
+    const blkNum = Number(p.blk)
+    const exactHash = Boolean(B.S.hash && B.S.hash === B.PAGE_HASH)
+    const anchorSect = p.anchor?.sect ? B.bare(p.anchor.sect) : ''
 
-      var agreeCount = function (meta) {
-        var n = 0
-        for (var ci = 0; ci < bCells.length; ci++) {
-          if (bCells[ci] && rowMetaCellAt(meta, ci) === bCells[ci]) n++
-        }
-        return n
-      }
-      var pickBest = function (cands) {
+    if (isTable) {
+      const metas = Array.from(document.querySelectorAll('main table tbody tr'))
+        .filter(tr => !tr.classList.contains('lane') && !tr.hasAttribute('data-se-ignore'))
+        .map(tr => B.domRowMeta(tr))
+      const cellAt = (m, c) => (c === 0 && m.shift === 1 ? '' : (m.cells[c - m.shift] || ''))
+      const beforeLine = String(p.before || '')
+      const bCells = (cellSpansSafe(beforeLine) || []).map(sp => B.bare(beforeLine.slice(sp[0], sp[1])))
+      const anchorRowId = Array.isArray(p.anchor?.rowId) ? p.anchor.rowId.map(B.bare).filter(Boolean) : []
+      const wantGroup = anchorRowId.length >= 2 ? anchorRowId[0] : (bCells[0] || '')
+      const narrow = (pool, fn) => { const h = pool.filter(fn); return h.length ? h : pool }
+      const pick = cands => {
         if (!cands.length) return null
-        var pool = cands
-        if (pool.length > 1 && anchorSect) {
-          var sHits = pool.filter(function (m) { return m.sect === anchorSect })
-          if (sHits.length) pool = sHits
+        let pool = cands
+        if (pool.length > 1 && anchorSect) pool = narrow(pool, m => m.sect === anchorSect)
+        if (pool.length > 1 && wantGroup) pool = narrow(pool, m => m.groupTitle === wantGroup)
+        if (pool.length > 1) {
+          const agree = m => bCells.filter((v, ci) => v && cellAt(m, ci) === v).length
+          pool = pool.slice().sort((a, b) => (agree(b) - agree(a)) || (exactHash && a.staticBlk >= 0 && b.staticBlk >= 0 ? Math.abs(a.staticBlk - blkNum) - Math.abs(b.staticBlk - blkNum) : 0))
         }
-        if (pool.length > 1 && wantGroup) {
-          var gHits = pool.filter(function (m) { return m.groupTitle === wantGroup })
-          if (gHits.length) pool = gHits
-        }
-        if (pool.length === 1) return { type: 'tr', node: pool[0].tr }
-        pool = pool.slice().sort(function (a, b) {
-          var diff = agreeCount(b) - agreeCount(a)
-          if (diff !== 0) return diff
-          if (exactHash && a.staticBlk >= 0 && b.staticBlk >= 0) {
-            return Math.abs(a.staticBlk - blkNum) - Math.abs(b.staticBlk - blkNum)
-          }
-          return 0
-        })
         return { type: 'tr', node: pool[0].tr }
       }
-
-      var ownKeyCol = -1
-      var ownKeyVal = ''
-      for (var ki = 0; ki < bCells.length; ki++) {
-        if (bCells[ki]) { ownKeyCol = ki; ownKeyVal = bCells[ki]; break }
+      const ownCol = bCells.findIndex(Boolean)
+      if (ownCol >= 0) {
+        let cands = metas.filter(m => cellAt(m, ownCol) === bCells[ownCol])
+        if (ownCol === 0 && bCells[1] && cands.length > 1) cands = narrow(cands, m => cellAt(m, 1) === bCells[1])
+        if (wantGroup && cands.length) cands = narrow(cands, m => m.groupTitle === wantGroup)
+        if (anchorSect && cands.length) cands = narrow(cands, m => m.sect === anchorSect)
+        const hit = pick(cands)
+        if (hit) return hit
       }
-      if (ownKeyCol >= 0) {
-        var keyCands = metas.filter(function (m) { return rowMetaCellAt(m, ownKeyCol) === ownKeyVal })
-        if (ownKeyCol === 0 && bCells[1] && keyCands.length > 1) {
-          var col1Hits = keyCands.filter(function (m) { return rowMetaCellAt(m, 1) === bCells[1] })
-          if (col1Hits.length) keyCands = col1Hits
-        }
-        if (wantGroup && keyCands.length) {
-          var grpFiltered = keyCands.filter(function (m) { return m.groupTitle === wantGroup })
-          if (grpFiltered.length) keyCands = grpFiltered
-        }
-        if (anchorSect && keyCands.length) {
-          var sectFiltered = keyCands.filter(function (m) { return m.sect === anchorSect })
-          if (sectFiltered.length) keyCands = sectFiltered
-        }
-        var hitA = pickBest(keyCands)
-        if (hitA) return hitA
-      }
-
       if (anchorRowId.length) {
-        var idCands = metas.filter(function (m) {
-          if (anchorRowId.length >= 2) {
-            return m.groupTitle === anchorRowId[0] && rowMetaCellAt(m, 1) === anchorRowId[1]
-          }
-          return m.groupTitle === anchorRowId[0] || m.cells[0] === anchorRowId[0]
-        })
-        var hitB = pickBest(idCands)
-        if (hitB) return hitB
+        const hit = pick(metas.filter(m => (anchorRowId.length >= 2 ? m.groupTitle === anchorRowId[0] && cellAt(m, 1) === anchorRowId[1] : m.groupTitle === anchorRowId[0] || m.cells[0] === anchorRowId[0])))
+        if (hit) return hit
       }
-
-      if (exactHash) {
-        var byStatic = metas.find(function (m) { return m.staticBlk === blkNum })
-        if (byStatic) return { type: 'tr', node: byStatic.tr }
-      }
-      return null
+      const hit = exactHash && metas.find(m => m.staticBlk === blkNum)
+      return hit ? { type: 'tr', node: hit.tr } : null
     }
-    var tgs = B.targets()
-    var bareB = B.bare(p.before || '')
+
+    const tgs = B.targets()
+    const bareB = B.bare(p.before || '')
     if (bareB) {
-      var blkCands = tgs.filter(function (n) { return B.original(n) === bareB })
-      if (blkCands.length > 1 && anchorSect) {
-        var inSectBlk = blkCands.filter(function (n) { return domSectTitle(n) === anchorSect })
-        if (inSectBlk.length) blkCands = inSectBlk
-      }
-      if (blkCands.length === 1) return { type: 'blk', node: blkCands[0] }
+      let cands = tgs.filter(n => B.original(n) === bareB)
+      if (cands.length > 1 && anchorSect) { const s = cands.filter(n => B.domSectOf?.(n) === anchorSect); if (s.length) cands = s }
+      if (cands.length === 1) return { type: 'blk', node: cands[0] }
     }
-    if (exactHash) {
-      for (var ti = 0; ti < tgs.length; ti++) {
-        var w2 = B.where(tgs[ti])
-        if (w2 && w2.blk === blkNum && w2.cell === -1) return { type: 'blk', node: tgs[ti] }
-      }
-    }
-    return null
+    const hit = exactHash && tgs.find(n => { const w = B.where(n); return w && w.blk === blkNum && w.cell === -1 })
+    return hit ? { type: 'blk', node: hit } : null
   }
 
-  function openServerStructuralTarget (p) {
-    if (!B || !p) return
-    commitActiveDraftSilent()
-    setActiveNode(null)
-    var isWait = p.ok === 0
-    var isMine = isWait && B.S.me && p.uid === B.S.me.uid
-    var opName = p.op === 'insert_after' ? '新增内容' : (p.op === 'delete' ? '删除内容' : '调整排序')
-    UI.activeTarget = {
-      key: 'srv::' + (p._id || (p.op + ':' + p.blk)),
-      kind: 'server-struct',
-      proposal: p,
-      title: B.titleOf() + ' · ' + opName + (isWait ? '（待审）' : '（待上线）'),
-      sub: (p.by || '?') + ' 提交 · 第 ' + (Number(p.blk) + 1) + ' 行',
-      isMine: isMine,
-      isWait: isWait
+  function renderStructOverlay (anchor, spec) {
+    const host = anchor?.node
+    if (!host) return
+    if (spec.op === 'delete') {
+      host.classList.add(anchor.type === 'tr' ? 'se-row-deleted' : 'se-blk-deleted')
+      if (spec.statusCls) host.classList.add(spec.statusCls)
+      if (!spec.tagText) return
+      const badgeHost = anchor.type === 'tr'
+        ? (host.firstElementChild?.tagName === 'TD' ? host.firstElementChild : (host.children[1] || host.firstElementChild))
+        : host
+      if (!badgeHost) return
+      if (anchor.type === 'tr') badgeHost.classList.add('se-has-tag')
+      const tag = mkEl('span', 'se-tag ' + spec.tagCls, spec.tagText, { 'data-se-ignore': '1', 'data-se-preview': '1' })
+      if (spec.onClick) tag.onclick = ev => { ev.stopPropagation(); spec.onClick() }
+      badgeHost.appendChild(tag)
+      return
     }
-    UI.drawerOpen = true
-    UI.drawerTab = 'edit'
-    document.body.classList.add('se-drawer-open')
-    renderDrawer()
-  }
-
-  function paintServerStructural () {
-    if (!B) return
-    var all = (B.S.pend || []).concat(B.S.done || [])
-    all.forEach(function (p) {
-      if (!p || p.kind === 'rec') return
-      if (p.op !== 'insert_after' && p.op !== 'delete') return
-      var statusCls = p.ok === 1 ? 'se-pass' : 'se-wait'
-      var tagCls = p.ok === 1 ? 'se-tag-pass' : 'se-tag-wait'
-      var who = (p.by || '?') + (p.ok === 1 ? ' · 待上线' : ' · 待审')
-      var anchor = findServerRowOrBlock(p)
-      if (!anchor || !anchor.node) return
-
-      if (p.op === 'delete') {
-        var host = anchor.node
-        host.classList.add(anchor.type === 'tr' ? 'se-row-deleted' : 'se-blk-deleted', statusCls)
-        var isSubRow = anchor.type === 'tr' && host.firstElementChild && host.firstElementChild.tagName === 'TD'
-        var badgeHost = anchor.type === 'tr'
-          ? (isSubRow ? host.firstElementChild : (host.children[1] || host.firstElementChild))
-          : host
-        if (badgeHost) {
-          if (anchor.type === 'tr') badgeHost.classList.add('se-has-tag')
-          var dTag = document.createElement('span')
-          dTag.className = 'se-tag ' + tagCls
-          dTag.setAttribute('data-se-ignore', '1')
-          dTag.setAttribute('data-se-preview', '1')
-          dTag.textContent = who + '删除'
-          dTag.onclick = function (ev) {
-            ev.stopPropagation()
-            openServerStructuralTarget(p)
-          }
-          badgeHost.appendChild(dTag)
-        }
-      } else if (p.op === 'insert_after' && anchor.type === 'tr' && anchor.node.parentNode) {
-        var line = String(p.after || '')
-        var spans = cellSpansSafe(line)
-        var cells = spans && spans.length ? spans.map(function (sp) { return line.slice(sp[0], sp[1]) }) : [line]
-        var tr = document.createElement('tr')
-        tr.className = 'se-row-added ' + statusCls
-        tr.setAttribute('data-se-ignore', '1')
-        tr.setAttribute('data-se-preview', '1')
-        cells.forEach(function (val, idx) {
-          var td = document.createElement(idx === 0 ? 'th' : 'td')
-          td.innerHTML = dialectToDisplayHtml(val, { here: B.HERE }) || '<span class="se-empty-hint">（未填）</span>'
-          if (idx === 1 || (cells.length === 1 && idx === 0)) {
-            td.classList.add('se-has-tag')
-            var b = document.createElement('span')
-            b.className = 'se-tag ' + tagCls
-            b.textContent = who + '新增行'
-            td.appendChild(b)
-          }
-          tr.appendChild(td)
-        })
-        tr.onclick = function () { openServerStructuralTarget(p) }
-        anchor.node.parentNode.insertBefore(tr, anchor.node.nextSibling)
-      } else if (p.op === 'insert_after' && anchor.type === 'blk' && anchor.node.parentNode) {
-        var div = document.createElement('div')
-        div.className = 'se-blk-added ' + statusCls
-        div.setAttribute('data-se-ignore', '1')
-        div.setAttribute('data-se-preview', '1')
-        div.innerHTML = dialectToDisplayHtml(p.after, { here: B.HERE })
-          + ' <span class="se-tag ' + tagCls + '">' + escHtml(who + '新增') + '</span>'
-        div.onclick = function () { openServerStructuralTarget(p) }
-        anchor.node.parentNode.insertBefore(div, anchor.node.nextSibling)
-      }
-    })
-
-    UI.reorderBtns.forEach(function (entry) {
-      var pendRo = findServerReorderForBlock(entry.blk, B.S.pend)
-      var doneRo = !pendRo ? findServerReorderForBlock(entry.blk, B.S.done) : null
-      var draftRo = UI.drafts[B.DOC + '::reorder:' + entry.blk.start]
-      var b = entry.badge
-      b.className = 'se-tag'
-      if (pendRo) {
-        b.hidden = false
-        b.classList.add('se-tag-wait', 'se-wait')
-        b.textContent = '待审'
-      } else if (doneRo) {
-        b.hidden = false
-        b.classList.add('se-tag-pass', 'se-pass')
-        b.textContent = '待上线'
-      } else if (draftRo) {
-        b.hidden = false
-        b.classList.add('se-tag-draft')
-        b.textContent = '草稿'
-      } else {
-        b.hidden = true
-        b.textContent = ''
-      }
-    })
+    if (!host.parentNode) return
+    const suffix = spec.statusCls ? ' ' + spec.statusCls : ''
+    let el
+    if (anchor.type === 'tr') {
+      el = mkEl('tr', 'se-row-added' + suffix, null, { 'data-se-ignore': '1', 'data-se-preview': '1' })
+      const cells = spec.cells || []
+      cells.forEach((val, idx) => {
+        const td = document.createElement(idx === 0 ? 'th' : 'td')
+        td.innerHTML = dialectToDisplayHtml(val, { here: B.HERE }) || '<span class="se-empty-hint">（未填）</span>'
+        if (idx === 1 || (cells.length === 1 && idx === 0)) { td.classList.add('se-has-tag'); td.appendChild(mkEl('span', 'se-tag ' + spec.tagCls, spec.tagText)) }
+        el.appendChild(td)
+      })
+    } else {
+      el = mkEl('div', 'se-blk-added' + suffix, null, { 'data-se-ignore': '1', 'data-se-preview': '1' })
+      el.innerHTML = `${dialectToDisplayHtml(spec.after, { here: B.HERE })} <span class="se-tag ${spec.tagCls}">${escHtml(spec.tagText)}</span>`
+    }
+    if (spec.onClick) el.onclick = spec.onClick
+    host.parentNode.insertBefore(el, host.nextSibling)
   }
 
   function paintDrafts () {
     if (!B) return
-    document.querySelectorAll('[data-se-preview="1"]').forEach(function (n) { n.remove() })
-    document.querySelectorAll('.se-has-tag').forEach(function (n) { n.classList.remove('se-has-tag') })
-    document.querySelectorAll('.se-row-deleted, .se-blk-deleted, .se-draft').forEach(function (n) {
+    document.querySelectorAll('[data-se-preview="1"]').forEach(n => n.remove())
+    document.querySelectorAll('.se-has-tag').forEach(n => n.classList.remove('se-has-tag'))
+    document.querySelectorAll('.se-row-deleted, .se-blk-deleted, .se-draft').forEach(n => {
       if (n.classList.contains('se-draft') && !n.classList.contains('se-wait') && !n.classList.contains('se-pass')) {
-        if (B.ORIG.has(n)) {
-          n.innerHTML = B.ORIG.get(n)
-          B.ORIG.delete(n)
-        }
+        if (B.ORIG.has(n)) { n.innerHTML = B.ORIG.get(n); B.ORIG.delete(n) }
         n.classList.remove('se-hit')
       }
       if ((n.classList.contains('se-row-deleted') || n.classList.contains('se-blk-deleted')) && !n.classList.contains('se-hit')) {
@@ -1915,2788 +992,1309 @@
       n.classList.remove('se-row-deleted', 'se-blk-deleted', 'se-draft')
     })
 
-    paintServerStructural()
-
-    var drafts = docDrafts()
-    var byDocPos = {}
-    var byRecPath = {}
-    drafts.forEach(function (d) {
-      if (d.kind === 'rec') byRecPath[d.rec + '\0' + d.path] = d
-      else if (d.op === 'replace') byDocPos[d.blk + ':' + d.cell] = d
-    })
-
-    B.targets().forEach(function (node) {
-      var res = B.resolve(node)
-      if (!res) return
-      var d = byDocPos[res.blk + ':' + res.cell]
-      if (!d) return
-      if (!B.ORIG.has(node)) B.ORIG.set(node, node.innerHTML)
-      node.classList.add('se-hit', 'se-draft')
-      var was = document.createElement('span')
-      was.className = 'se-was'
-      var old = document.createElement('s')
-      old.innerHTML = dialectToDisplayHtml(d.before, { here: B.HERE })
-      was.appendChild(old)
-      var tag = document.createElement('span')
-      tag.className = 'se-by se-by-draft'
-      tag.textContent = '本地草稿'
-      was.appendChild(tag)
-      node.innerHTML = dialectToDisplayHtml(d.after, { here: B.HERE }) || '<span class="na">（空）</span>'
-      node.appendChild(was)
-    })
-
-    if (B.S.map) {
-      B.ORIGIN.forEach(function (ids, node) {
-        var matched = []
-        ids.forEach(function (i) {
-          var e = B.S.map.e[i]
-          var d = byRecPath[e[0] + '\0' + e[1]]
-          if (d) matched.push([i, d])
-        })
-        if (!matched.length) return
-        if (!B.ORIG.has(node)) B.ORIG.set(node, node.innerHTML)
-        node.classList.add('se-hit', 'se-draft')
-        if (ids.length === 1) {
-          var d0 = matched[0][1]
-          if (node.tagName === 'UL') {
-            var parts = String(d0.after || '').split(/\\\\|[、，,\r\n]+/).map(function (s) { return s.trim() }).filter(Boolean)
-            node.innerHTML = parts.map(function (s) { return '<li>' + dialectToDisplayHtml(s, { here: B.HERE }) + '</li>' }).join('')
-          } else {
-            node.innerHTML = dialectToDisplayHtml(d0.after, { here: B.HERE }) || '<span class="na">（空）</span>'
-          }
-          var was2 = document.createElement(node.tagName === 'UL' ? 'li' : 'span')
-          was2.className = 'se-was'
-          var tag2 = document.createElement('span')
-          tag2.className = 'se-by se-by-draft'
-          tag2.textContent = '本地草稿'
-          was2.appendChild(tag2)
-          node.appendChild(was2)
-        } else {
-          matched.forEach(function (pair) {
-            var e = B.S.map.e[pair[0]]
-            var d = pair[1]
-            var add = document.createElement('span')
-            add.className = 'se-was se-add'
-            add.setAttribute('data-se-preview', '1')
-            add.innerHTML = dialectToDisplayHtml(d.after, { here: B.HERE }) || '<span class="na">（空）</span>'
-            var tag = document.createElement('span')
-            tag.className = 'se-by se-by-draft'
-            tag.textContent = e[3] + ' · 本地草稿'
-            add.appendChild(tag)
-            node.appendChild(add)
-          })
-        }
+    for (const p of (B.S.pend || []).concat(B.S.done || [])) {
+      if (!p || p.kind === 'rec' || (p.op !== 'insert_after' && p.op !== 'delete')) continue
+      const anchor = findServerRowOrBlock(p)
+      if (!anchor) continue
+      const isPass = p.ok === 1
+      const who = (p.by || '?') + (isPass ? ' · 待上线' : ' · 待审')
+      const line = String(p.after || '')
+      const spans = anchor.type === 'tr' && p.op === 'insert_after' ? cellSpansSafe(line) : null
+      renderStructOverlay(anchor, {
+        op: p.op, statusCls: isPass ? 'se-pass' : 'se-wait', tagCls: isPass ? 'se-tag-pass' : 'se-tag-wait',
+        tagText: p.op === 'delete' ? who + '删除' : (anchor.type === 'tr' ? who + '新增行' : who + '新增'),
+        cells: spans?.length ? spans.map(sp => line.slice(sp[0], sp[1])) : [line],
+        after: p.after, onClick: () => openServerStructuralTarget(p)
       })
     }
 
-    drafts.forEach(function (d) {
-      if (d.op === 'delete') {
-        B.targets().forEach(function (node) {
-          var res = B.resolve(node)
-          if (!res || res.blk !== d.blk) return
-          var host = node.closest('tr') || node
-          host.classList.add(host.tagName === 'TR' ? 'se-row-deleted' : 'se-blk-deleted')
-        })
-      } else if (d.op === 'insert_after' && d.meta && d.meta.isTable) {
-        var anchorTr = null
-        document.querySelectorAll('main table tbody tr').forEach(function (tr) {
-          if (anchorTr || tr.hasAttribute('data-se-ignore')) return
-          var cell = tr.firstElementChild
-          var res = cell ? B.resolve(cell) : null
-          if (res && res.blk === d.blk) anchorTr = tr
-        })
-        if (anchorTr && anchorTr.parentNode) {
-          var previewTr = document.createElement('tr')
-          previewTr.className = 'se-row-added'
-          previewTr.setAttribute('data-se-ignore', '1')
-          previewTr.setAttribute('data-se-preview', '1')
-          var cells = d.meta.cells || []
-          cells.forEach(function (val, idx) {
-            var td = document.createElement(idx === 0 ? 'th' : 'td')
-            td.innerHTML = dialectToDisplayHtml(val, { here: B.HERE }) || '<span class="se-empty-hint">（未填）</span>'
-            if (idx === 1 || (cells.length === 1 && idx === 0)) {
-              td.classList.add('se-has-tag')
-              var badge = document.createElement('span')
-              badge.className = 'se-tag se-tag-add'
-              badge.textContent = '本地新增行'
-              td.appendChild(badge)
-            }
-            previewTr.appendChild(td)
-          })
-          previewTr.onclick = function () { openInsertRowDraft(d) }
-          anchorTr.parentNode.insertBefore(previewTr, anchorTr.nextSibling)
-        }
-      } else if (d.op === 'insert_after' && (!d.meta || !d.meta.isTable)) {
-        var anchorNode = null
-        B.targets().forEach(function (n) {
-          if (anchorNode) return
-          var r = B.resolve(n)
-          if (r && r.blk === d.blk && r.cell === -1) anchorNode = n
-        })
-        if (anchorNode && anchorNode.parentNode) {
-          var div = document.createElement('div')
-          div.className = 'se-blk-added'
-          div.setAttribute('data-se-ignore', '1')
-          div.setAttribute('data-se-preview', '1')
-          div.innerHTML = dialectToDisplayHtml(d.after, { here: B.HERE })
-            + ' <span class="se-tag se-tag-add">本地新增块</span>'
-          div.onclick = function () { openInsertBlkDraft(d) }
-          anchorNode.parentNode.insertBefore(div, anchorNode.nextSibling)
-        }
-      }
+    UI.reorderBtns.forEach(entry => {
+      const pendRo = findServerReorderForBlock(entry.blk, B.S.pend)
+      const doneRo = !pendRo && findServerReorderForBlock(entry.blk, B.S.done)
+      const spec = pendRo ? ['se-tag se-tag-wait se-wait', '待审'] : doneRo ? ['se-tag se-tag-pass se-pass', '待上线']
+        : UI.drafts[`${B.DOC}::reorder:${entry.blk.start}`] ? ['se-tag se-tag-draft', '草稿'] : null
+      entry.badge.className = spec ? spec[0] : 'se-tag'
+      entry.badge.hidden = !spec
+      entry.badge.textContent = spec ? spec[1] : ''
     })
 
+    const drafts = docDrafts()
+    const byDocPos = {}
+    const byRecPath = {}
+    drafts.forEach(d => { if (d.kind === 'rec') byRecPath[`${d.rec}\0${d.path}`] = d; else if (d.op === 'replace') byDocPos[`${d.blk}:${d.cell}`] = d })
+
+    const stampDraft = (node, after, before, label) => {
+      if (!B.ORIG.has(node)) B.ORIG.set(node, node.innerHTML)
+      node.classList.add('se-hit', 'se-draft')
+      const isUl = node.tagName === 'UL'
+      node.innerHTML = isUl
+        ? String(after || '').split(/\\\\|[、，,\r\n]+/).map(s => s.trim()).filter(Boolean).map(s => `<li>${dialectToDisplayHtml(s, { here: B.HERE })}</li>`).join('')
+        : (dialectToDisplayHtml(after, { here: B.HERE }) || '<span class="na">（空）</span>')
+      const was = mkEl(isUl ? 'li' : 'span', 'se-was')
+      if (before != null) { const old = mkEl('s'); old.innerHTML = dialectToDisplayHtml(before, { here: B.HERE }); was.appendChild(old) }
+      was.appendChild(mkEl('span', 'se-by se-by-draft', label || '本地草稿'))
+      node.appendChild(was)
+    }
+
+    const tgs = B.targets()
+    tgs.forEach(node => {
+      const res = B.resolve(node)
+      const d = res && byDocPos[`${res.blk}:${res.cell}`]
+      if (d) stampDraft(node, d.after, d.before)
+    })
+
+    if (B.S.map) {
+      B.ORIGIN.forEach((ids, node) => {
+        const matched = ids.map(i => { const e = B.S.map.e[i]; return [i, byRecPath[`${e[0]}\0${e[1]}`]] }).filter(x => x[1])
+        if (!matched.length) return
+        if (ids.length === 1) { stampDraft(node, matched[0][1].after, null); return }
+        if (!B.ORIG.has(node)) B.ORIG.set(node, node.innerHTML)
+        node.classList.add('se-hit', 'se-draft')
+        matched.forEach(([i, d]) => {
+          const add = mkEl('span', 'se-was se-add', null, { 'data-se-preview': '1' })
+          add.innerHTML = dialectToDisplayHtml(d.after, { here: B.HERE }) || '<span class="na">（空）</span>'
+          add.appendChild(mkEl('span', 'se-by se-by-draft', B.S.map.e[i][3] + ' · 本地草稿'))
+          node.appendChild(add)
+        })
+      })
+    }
+
+    const tbodyRows = Array.from(document.querySelectorAll('main table tbody tr')).filter(tr => !tr.hasAttribute('data-se-ignore'))
+    drafts.forEach(d => {
+      if (d.op === 'delete') {
+        tgs.forEach(node => {
+          if (B.resolve(node)?.blk !== d.blk) return
+          const host = node.closest('tr') || node
+          renderStructOverlay({ type: host.tagName === 'TR' ? 'tr' : 'blk', node: host }, { op: 'delete' })
+        })
+      } else if (d.op === 'insert_after' && d.meta?.isTable) {
+        const anchorTr = tbodyRows.find(tr => tr.firstElementChild && B.resolve(tr.firstElementChild)?.blk === d.blk)
+        if (anchorTr) renderStructOverlay({ type: 'tr', node: anchorTr }, { op: 'insert_after', tagCls: 'se-tag-add', tagText: '本地新增行', cells: d.meta.cells || [], onClick: () => openInsertDraft(d) })
+      } else if (d.op === 'insert_after') {
+        const anchorNode = tgs.find(n => { const r = B.resolve(n); return r && r.blk === d.blk && r.cell === -1 })
+        if (anchorNode) renderStructOverlay({ type: 'blk', node: anchorNode }, { op: 'insert_after', tagCls: 'se-tag-add', tagText: '本地新增块', after: d.after, onClick: () => openInsertDraft(d) })
+      }
+    })
     updateBar()
   }
 
-  function setActiveNode (node) {
-    if (UI.activeNode) UI.activeNode.classList.remove('se-active')
-    UI.activeNode = node || null
-    if (UI.activeNode) UI.activeNode.classList.add('se-active')
+  const setActiveNode = node => { UI.activeNode?.classList.remove('se-active'); UI.activeNode = node || null; UI.activeNode?.classList.add('se-active') }
+  const pushProposalAlert = (alerts, mine, other, approved, prefix, rec) => {
+    if (mine) alerts.push({ cls: 'wait', text: prefix + (rec ? '你已有待审提案；修改将覆盖你的待审，或点击下方撤回。' : '你此前已提交待审修改；继续修改将覆盖你的待审，或可一键撤回。'), withdrawId: mine._id })
+    else if (other) alerts.push({ cls: 'wait', text: `${prefix}${other.by || '他人'} 已有待审提案：`, otherAfter: other.after })
+    else if (approved) alerts.push({ cls: 'pass', text: prefix + (rec ? '此记录已有已通过修改（待上线），当前展示最新已审内容，可直接继续编辑。' : `此格已由 ${approved.by || '?'} 修改通过（待上线）。当前可直接基于已审新版二次编辑。`) })
+  }
+
+  function openServerStructuralTarget (p) {
+    if (!B || !p) return
+    commitActiveDraftSilent(); setActiveNode(null)
+    const isWait = p.ok === 0
+    openDrawer({
+      key: 'srv::' + (p._id || `${p.op}:${p.blk}`), kind: 'server-struct', proposal: p,
+      title: `${B.titleOf()} · ${p.op === 'insert_after' ? '新增内容' : p.op === 'delete' ? '删除内容' : '调整排序'}${isWait ? '（待审）' : '（待上线）'}`,
+      sub: `${p.by || '?'} 提交 · 第 ${Number(p.blk) + 1} 行`, isMine: Boolean(isWait && B.S.me && p.uid === B.S.me.uid), isWait
+    }, false)
   }
 
   function openNode (node) {
     if (!B || !node) return
     commitActiveDraftSilent()
     if (B.ORIGIN.has(node)) {
-      openRecNode(node)
+      setActiveNode(node)
+      const ids = B.ORIGIN.get(node) || []
+      if (!ids.length || !B.S.map) return
+      const fields = ids.map(i => {
+        const e = B.S.map.e[i]
+        const before = B.recNow(i)
+        const dk = `rec::${e[0]}::${e[1]}`
+        const mine = B.S.pend.find(p => p.kind === 'rec' && p.rec === e[0] && p.path === e[1] && p.uid === B.S.me.uid)
+        const isPerk = PERK_PATH_RE.test(e[1])
+        return {
+          draftKey: dk, kind: 'rec', rec: e[0], path: e[1], label: e[3], inCell: !B.PROSE_REC.test(e[1]),
+          isPerk, isMw: e[1].endsWith('/masterwork'), before, value: UI.drafts[dk] ? UI.drafts[dk].after : (mine ? mine.after : before),
+          mode: isPerk ? 'perk' : 'rich', mine: mine || null,
+          other: B.S.pend.find(p => p.kind === 'rec' && p.rec === e[0] && p.path === e[1] && p.uid !== B.S.me.uid) || null,
+          approved: Boolean(B.S.recNow[e[0]] && before !== e[2])
+        }
+      })
+      const alerts = []
+      fields.forEach(f => pushProposalAlert(alerts, f.mine, f.other, f.approved, fields.length > 1 ? `【${f.label}】` : '', true))
+      const f0 = fields[0]
+      openDrawer({
+        key: f0.draftKey, kind: 'rec', title: fields.length > 1 ? `${f0.label.split(' · ')[0]}（${fields.length} 个字段）` : f0.label,
+        sub: `${B.titleOf()} · 共享条目字段`, subTitle: `${f0.rec} → ${f0.path}`, alerts, fields
+      }, true)
       return
     }
-    var hostRowOrNode = (node.closest && node.closest('tr')) || node
-    var matchServerDel = function (list) {
-      return (list || []).filter(function (p) {
-        if (!p || p.kind === 'rec' || p.op !== 'delete') return false
-        var hit = findServerRowOrBlock(p)
-        return Boolean(hit && hit.node === hostRowOrNode)
-      })[0] || null
-    }
-    var delPend = matchServerDel(B.S.pend)
-    var delDone = !delPend ? matchServerDel(B.S.done) : null
-    var res = B.resolve(node)
+    const hostRow = node.closest?.('tr') || node
+    const matchDel = list => (list || []).find(p => p && p.kind !== 'rec' && p.op === 'delete' && findServerRowOrBlock(p)?.node === hostRow) || null
+    const delPend = matchDel(B.S.pend)
+    const delDone = !delPend ? matchDel(B.S.done) : null
+    const res = B.resolve(node)
     if (!res) {
-      if (delPend || delDone) {
-        openServerStructuralTarget(delPend || delDone)
-        return
-      }
-      toast('这一处的原文已变更或无法唯一定位，请刷新页面后重试')
+      if (delPend || delDone) openServerStructuralTarget(delPend || delDone)
+      else toast('这一处的原文已变更或无法唯一定位，请刷新页面后重试')
       return
     }
     setActiveNode(node)
-    var before = res.before
-    var inTable = B.inTableOf(res)
-    var draftKey = B.DOC + '::blk:' + res.blk + ':cell:' + res.cell
-    var existingDraft = UI.drafts[draftKey]
-
-    var props = B.proposals(node)
-    var mine = props.filter(function (p) { return p.ok === 0 && p.uid === B.S.me.uid })[0]
-    var other = props.filter(function (p) { return p.ok === 0 && p.uid !== B.S.me.uid })[0]
-    var approved = props.filter(function (p) { return p.ok === 1 && B.bare(p.before) !== B.bare(p.after) })[0]
-
-    var curVal = existingDraft ? existingDraft.after : (mine ? mine.after : before)
-    var alerts = []
-    if (mine) {
-      alerts.push({ cls: 'wait', text: '你此前已提交待审修改；继续修改将覆盖你的待审，或可一键撤回。', withdrawId: mine._id })
-    } else if (other) {
-      alerts.push({ cls: 'wait', text: (other.by || '他人') + ' 已有待审提案：', otherAfter: other.after })
-    } else if (approved) {
-      alerts.push({ cls: 'pass', text: '此格已由 ' + (approved.by || '?') + ' 修改通过（待上线）。当前可直接基于已审新版二次编辑。' })
-    }
-
+    const inTable = B.inTableOf(res)
+    const draftKey = `${B.DOC}::blk:${res.blk}:cell:${res.cell}`
+    const props = B.proposals(node)
+    const mine = props.find(p => p.ok === 0 && p.uid === B.S.me.uid)
+    const alerts = []
+    pushProposalAlert(alerts, mine, props.find(p => p.ok === 0 && p.uid !== B.S.me.uid), props.find(p => p.ok === 1 && B.bare(p.before) !== B.bare(p.after)), '', false)
     if (delPend) {
-      var delMine = Boolean(B.S.me && delPend.uid === B.S.me.uid)
-      alerts.push({
-        cls: 'wait',
-        text: (delMine ? '你已提交删除此行/块（待审）。' : (delPend.by || '他人') + ' 已提交删除此行/块（待审）。'),
-        withdrawId: delMine ? delPend._id : ''
-      })
-    } else if (delDone) {
-      alerts.push({
-        cls: 'pass',
-        text: '此行/块已由 ' + (delDone.by || '?') + ' 审核通过删除（待上线）。'
-      })
-    }
+      const delMine = Boolean(B.S.me && delPend.uid === B.S.me.uid)
+      alerts.push({ cls: 'wait', text: delMine ? '你已提交删除此行/块（待审）。' : `${delPend.by || '他人'} 已提交删除此行/块（待审）。`, withdrawId: delMine ? delPend._id : '' })
+    } else if (delDone) alerts.push({ cls: 'pass', text: `此行/块已由 ${delDone.by || '?'} 审核通过删除（待上线）。` })
 
-    var tr = node.closest && node.closest('tr')
-    var tbl = tr && tr.closest('table')
-    var isDocTableRow = Boolean(B.DOC.indexOf('docs/') === 0 && B.DOC !== 'docs/palette'
-      && tr && tr.parentElement && tr.parentElement.tagName === 'TBODY' && !tr.classList.contains('lane') && tbl)
-    var isDocProse = Boolean(B.DOC.indexOf('docs/') === 0 && B.DOC !== 'docs/palette' && !inTable
-      && /^(P|LI|DT|DD)$/.test(node.tagName))
-    var tierCols = tbl ? tierColsOf(tbl) : {}
-    var head = Boolean(node.closest && node.closest('thead'))
-    var T = B.terms()
-    var g6 = B.DOC.indexOf('docs/') === 0 && (T.g6 || []).indexOf(B.DOC.slice(5)) >= 0 && !head && res.cell !== 0
-
-    var colLabel = '正文'
-    var fallbackCellLabel = false
-    if (tbl && inTable) {
-      var hs = tableHeadersOf(tbl)
-      if (hs[res.cell]) colLabel = hs[res.cell]
-    } else if (inTable) {
-      var raidLbl = labelForRaidCell(node)
+    const tr = node.closest?.('tr')
+    const tbl = tr?.closest('table')
+    const canStruct = B.DOC.startsWith('docs/') && B.DOC !== 'docs/palette'
+    const isDocRow = Boolean(canStruct && tr?.parentElement?.tagName === 'TBODY' && !tr.classList.contains('lane') && tbl)
+    const isDocProse = Boolean(canStruct && !inTable && /^(P|LI|DT|DD)$/.test(node.tagName))
+    const tierCols = tbl ? tierColsOf(tbl) : {}
+    const head = Boolean(node.closest?.('thead'))
+    const raidLabels = { 'rg-boss-name': '首领名称', 'rg-hp': '生命值', 'rg-boss-note': '首领注解', 'rg-enc-name': '关卡', 'rg-cell-wpns': '武器掉落', 'rg-cell-arms': '护甲部位' }
+    let colLabel = '正文'
+    let fallbackCellLabel = false
+    if (tbl && inTable) colLabel = tableHeadersOf(tbl)[res.cell] || colLabel
+    else if (inTable) {
+      const rk = node.classList && Object.keys(raidLabels).find(k => node.classList.contains(k))
+      const raidLbl = rk ? raidLabels[rk] : (node.tagName === 'DD' ? node.parentElement?.querySelector?.('dt')?.textContent.trim() : '')
       if (raidLbl) colLabel = raidLbl
-      else { colLabel = '第 ' + (res.cell + 1) + ' 格'; fallbackCellLabel = true }
+      else { colLabel = `第 ${res.cell + 1} 格`; fallbackCellLabel = true }
     }
-
-    var rowTitle = (res.anchor && res.anchor.rowId && res.anchor.rowId.length)
-      ? res.anchor.rowId.map(B.bare).filter(Boolean).join(' · ')
-      : B.titleOf()
-
-    var subText = B.titleOf() + ' · 第 ' + (res.blk + 1) + ' 行'
-      + (res.cell >= 0 && !fallbackCellLabel ? ' · 第 ' + (res.cell + 1) + ' 格' : '')
-
-    UI.activeTarget = {
-      key: draftKey,
-      kind: 'doc',
-      op: 'replace',
-      blk: res.blk,
-      end: res.end,
-      cell: res.cell,
-      anchor: res.anchor,
-      title: rowTitle + ' · ' + colLabel,
-      sub: subText,
-      alerts: alerts,
-      struct: isDocTableRow
-        ? { type: 'table-row', table: tbl, tr: tr, blk: res.blk, groupFirst: isGroupFirstRow(B.S.lines, res.blk, tr) }
-        : (isDocProse ? { type: 'prose-blk', node: node, blk: res.blk, end: res.end, tag: node.tagName } : null),
+    const rowTitle = res.anchor?.rowId?.length ? res.anchor.rowId.map(B.bare).filter(Boolean).join(' · ') : B.titleOf()
+    openDrawer({
+      key: draftKey, kind: 'doc', op: 'replace', blk: res.blk, end: res.end, cell: res.cell, anchor: res.anchor,
+      title: `${rowTitle} · ${colLabel}`,
+      sub: `${B.titleOf()} · 第 ${res.blk + 1} 行${res.cell >= 0 && !fallbackCellLabel ? ` · 第 ${res.cell + 1} 格` : ''}`, alerts,
+      struct: isDocRow ? { type: 'table-row', table: tbl, tr, blk: res.blk, groupFirst: isGroupFirstRow(B.S.lines, res.blk, tr) }
+        : (isDocProse ? { type: 'prose-blk', node, blk: res.blk, end: res.end, tag: node.tagName } : null),
       fields: [{
-        draftKey: draftKey,
-        kind: 'doc',
-        label: colLabel,
-        inCell: inTable,
-        numericOnly: Boolean(inTable && tierCols[res.cell]),
-        g6: g6,
-        head: head,
-        blk: res.blk,
-        cell: res.cell,
-        anchor: res.anchor,
-        before: before,
-        value: curVal,
-        mode: 'rich'
+        draftKey, kind: 'doc', label: colLabel, inCell: inTable, numericOnly: Boolean(inTable && tierCols[res.cell]),
+        g6: B.DOC.startsWith('docs/') && (B.terms().g6 || []).includes(B.DOC.slice(5)) && !head && res.cell !== 0,
+        head, blk: res.blk, cell: res.cell, anchor: res.anchor,
+        before: res.before, value: UI.drafts[draftKey] ? UI.drafts[draftKey].after : (mine ? mine.after : res.before), mode: 'rich'
       }]
-    }
-    UI.drawerOpen = true
-    UI.drawerTab = 'edit'
-    document.body.classList.add('se-drawer-open')
-    renderDrawer()
-    focusFirstEditor()
-  }
-
-  function openRecNode (node) {
-    setActiveNode(node)
-    var ids = B.ORIGIN.get(node) || []
-    if (!ids.length || !B.S.map) return
-    var fields = ids.map(function (i) {
-      var e = B.S.map.e[i]
-      var before = B.recNow(i)
-      var dk = 'rec::' + e[0] + '::' + e[1]
-      var existing = UI.drafts[dk]
-      var mine = B.S.pend.filter(function (p) {
-        return p.kind === 'rec' && p.rec === e[0] && p.path === e[1] && p.uid === B.S.me.uid
-      })[0]
-      var other = B.S.pend.filter(function (p) {
-        return p.kind === 'rec' && p.rec === e[0] && p.path === e[1] && p.uid !== B.S.me.uid
-      })[0]
-      var isPerk = PERK_PATH_RE.test(e[1])
-      var isMw = e[1].endsWith('/masterwork')
-      var curVal = existing ? existing.after : (mine ? mine.after : before)
-      return {
-        draftKey: dk,
-        kind: 'rec',
-        rec: e[0],
-        path: e[1],
-        label: e[3],
-        inCell: !B.PROSE_REC.test(e[1]),
-        isPerk: isPerk,
-        isMw: isMw,
-        before: before,
-        value: curVal,
-        mode: isPerk ? 'perk' : 'rich',
-        mine: mine || null,
-        other: other || null,
-        approved: Boolean(B.S.recNow[e[0]] && before !== e[2])
-      }
-    })
-
-    var f0 = fields[0]
-    var alerts = []
-    fields.forEach(function (f) {
-      var prefix = fields.length > 1 ? '【' + f.label + '】' : ''
-      if (f.mine) {
-        alerts.push({ cls: 'wait', text: prefix + '你已有待审提案；修改将覆盖你的待审，或点击下方撤回。', withdrawId: f.mine._id })
-      } else if (f.other) {
-        alerts.push({ cls: 'wait', text: prefix + (f.other.by || '他人') + ' 已有待审提案：', otherAfter: f.other.after })
-      } else if (f.approved) {
-        alerts.push({ cls: 'pass', text: prefix + '此记录已有已通过修改（待上线），当前展示最新已审内容，可直接继续编辑。' })
-      }
-    })
-
-    UI.activeTarget = {
-      key: f0.draftKey,
-      kind: 'rec',
-      title: fields.length > 1 ? f0.label.split(' · ')[0] + '（' + fields.length + ' 个字段）' : f0.label,
-      sub: B.titleOf() + ' · 共享条目字段',
-      subTitle: f0.rec + ' → ' + f0.path,
-      alerts: alerts,
-      fields: fields
-    }
-    UI.drawerOpen = true
-    UI.drawerTab = 'edit'
-    document.body.classList.add('se-drawer-open')
-    renderDrawer()
-    focusFirstEditor()
+    }, true)
   }
 
   function openNewAuthorTarget (rec) {
-    commitActiveDraftSilent()
-    setActiveNode(rec.el)
-    var recId = 'inventory-items/' + rec.item.key
-    var name = rec.name || rec.item.key
-    var explainPath = resolveLgpigExplainPath(B.DOC, B.S.map)
-    var defs = [
-      ['i18n/zh-CN/site_authors/LGpig/lgpig_tier', name + ' · 小棒猪评级', false],
-      [explainPath, name + ' · 小棒猪简评', false],
-      ['i18n/zh-CN/site_authors/LGpig/notes', name + ' · 补充备注', false]
-    ]
-    var fields = defs.map(function (def) {
-      var dk = 'rec::' + recId + '::' + def[0]
-      var before = B.recNowByKey(recId, def[0], '')
-      var existing = UI.drafts[dk]
-      return {
-        draftKey: dk,
-        kind: 'rec',
-        rec: recId,
-        path: def[0],
-        label: def[1],
-        inCell: true,
-        isPerk: false,
-        before: before,
-        value: existing ? existing.after : before,
-        mode: 'rich'
-      }
+    commitActiveDraftSilent(); setActiveNode(rec.el)
+    const recId = 'inventory-items/' + rec.item.key
+    const name = rec.name || rec.item.key
+    const fields = [
+      ['i18n/zh-CN/site_authors/LGpig/lgpig_tier', `${name} · 小棒猪评级`],
+      [resolveLgpigExplainPath(B.DOC, B.S.map), `${name} · 小棒猪简评`],
+      ['i18n/zh-CN/site_authors/LGpig/notes', `${name} · 补充备注`]
+    ].map(([path, label]) => {
+      const dk = `rec::${recId}::${path}`
+      const before = B.recNowByKey(recId, path, '')
+      return { draftKey: dk, kind: 'rec', rec: recId, path, label, inCell: true, isPerk: false, before, value: UI.drafts[dk] ? UI.drafts[dk].after : before, mode: 'rich' }
     })
-    UI.activeTarget = {
-      key: fields[0].draftKey,
-      kind: 'rec',
-      title: name + ' · 补充作者评价',
-      sub: '尚未录入作者评价，填写后将随改动一并提交审核',
-      subTitle: recId,
-      alert: { cls: 'pass', text: '填写任意一项后将自动加入草稿篮，审核通过后立即生效。' },
-      fields: fields
-    }
-    UI.drawerOpen = true
-    UI.drawerTab = 'edit'
-    document.body.classList.add('se-drawer-open')
-    renderDrawer()
-    focusFirstEditor()
+    openDrawer({
+      key: fields[0].draftKey, kind: 'rec', title: `${name} · 补充作者评价`, sub: '尚未录入作者评价，填写后将随改动一并提交审核',
+      subTitle: recId, alert: { cls: 'pass', text: '填写任意一项后将自动加入草稿篮，审核通过后立即生效。' }, fields
+    }, true)
   }
 
-  function startInsertTableRow (tbl, tr, duplicate) {
+  function startInsert (kind, cfg) {
     commitActiveDraftSilent()
-    var firstCell = tr.firstElementChild
-    var res = firstCell ? B.resolve(firstCell) : null
-    if (!res) { toast('无法定位锚点行，请刷新后重试'); return }
-    var rowLine = B.S.lines[res.blk] || ''
-    var spans = B.cellSpans(rowLine)
-    if (!spans || !spans.length) { toast('无法读取该行格数'); return }
-    var headers = tableHeadersOf(tbl)
-    while (headers.length < spans.length) headers.push('第 ' + (headers.length + 1) + ' 列')
-    var cells = duplicate
-      ? spans.map(function (sp) { return rowLine.slice(sp[0], sp[1]) })
-      : spans.map(function () { return '' })
-    var tierCols = tierColsOf(tbl)
-    var key = B.DOC + '::ins:' + res.blk + ':' + Date.now()
-    var draft = {
-      key: key,
-      doc: B.DOC,
-      kind: 'doc',
-      op: 'insert_after',
-      blk: res.blk,
-      cell: -1,
-      before: rowLine,
-      after: '| ' + cells.join(' | ') + ' |',
-      anchor: B.anchorFromLines(res.blk, 0),
-      label: B.titleOf() + ' · 在第 ' + (res.blk + 1) + ' 行后' + (duplicate ? '复制插入行' : '插入新行'),
-      meta: { isTable: true, headers: headers, cells: cells, tierCols: tierCols }
-    }
-    UI.drafts[key] = draft
-    saveAllDrafts()
-    paintDrafts()
-    openInsertRowDraft(draft)
-  }
-
-  function openInsertRowDraft (draft) {
-    var headers = (draft.meta && draft.meta.headers) || []
-    var cells = (draft.meta && draft.meta.cells) || []
-    var tierCols = (draft.meta && draft.meta.tierCols) || {}
-    UI.activeTarget = {
-      key: draft.key,
-      kind: 'row-add',
-      op: 'insert_after',
-      focusedColIdx: 0,
-      title: draft.label,
-      sub: '逐列填写，共 ' + headers.length + ' 列；聚焦到某一列时展开工具栏',
-      fields: headers.map(function (h, i) {
-        return {
-          draftKey: draft.key,
-          colIdx: i,
-          kind: 'row-add',
-          label: h,
-          inCell: true,
-          numericOnly: Boolean(tierCols[i]),
-          before: '',
-          value: cells[i] || '',
-          mode: 'rich'
-        }
-      })
-    }
-    UI.drawerOpen = true
-    UI.drawerTab = 'edit'
-    document.body.classList.add('se-drawer-open')
-    renderDrawer()
-    focusFirstEditor()
-  }
-
-  function startInsertBlk (blkInfo) {
-    commitActiveDraftSilent()
-    var origText = B.S.lines.slice(blkInfo.blk, blkInfo.end + 1).join('\n')
-    var isChangelog = B.DOC === 'docs/changelog'
-    var isList = blkInfo.tag === 'LI' || isChangelog
-    var initAfter = isChangelog ? '- {act|新增}' : (isList ? '- ' : '')
-    var key = B.DOC + '::ins:' + blkInfo.blk + ':' + Date.now()
-    var draft = {
-      key: key,
-      doc: B.DOC,
-      kind: 'doc',
-      op: 'insert_after',
-      blk: blkInfo.blk,
-      cell: -1,
-      before: origText,
-      after: initAfter,
-      anchor: B.anchorFromLines(blkInfo.blk, -1),
-      label: B.titleOf() + ' · 在第 ' + (blkInfo.blk + 1) + ' 行后新增' + (isList ? '条目' : '段落'),
-      meta: { isTable: false, isChangelog: isChangelog, isList: isList }
-    }
-    UI.drafts[key] = draft
-    saveAllDrafts()
-    paintDrafts()
-    openInsertBlkDraft(draft)
-  }
-
-  function openInsertBlkDraft (draft) {
-    var isChangelog = Boolean(draft.meta && draft.meta.isChangelog)
-    UI.activeTarget = {
-      key: draft.key,
-      kind: 'blk-add',
-      op: 'insert_after',
-      isChangelog: isChangelog,
-      title: draft.label,
-      sub: '填写完成后自动暂存进草稿篮',
-      fields: [{
-        draftKey: draft.key,
-        kind: 'blk-add',
-        label: isChangelog ? '更新日志条目（类型自动同步）' : '新增正文内容',
-        inCell: false,
-        before: '',
-        value: draft.after || '',
-        mode: 'rich'
-      }]
-    }
-    UI.drawerOpen = true
-    UI.drawerTab = 'edit'
-    document.body.classList.add('se-drawer-open')
-    renderDrawer()
-    focusFirstEditor()
-  }
-
-  function stageDeleteTarget (struct) {
-    commitActiveDraftSilent()
-    if (struct.type === 'table-row') {
-      if (struct.groupFirst) {
-        toast('此行为合并分组首行，不能直接删除，避免破坏合并单元格结构')
-        return
+    let draft
+    if (kind === 'row') {
+      const res = cfg.tr.firstElementChild && B.resolve(cfg.tr.firstElementChild)
+      if (!res) { toast('无法定位锚点行，请刷新后重试'); return }
+      const rowLine = B.S.lines[res.blk] || ''
+      const spans = B.cellSpans(rowLine)
+      if (!spans?.length) { toast('无法读取该行格数'); return }
+      const headers = tableHeadersOf(cfg.tbl)
+      while (headers.length < spans.length) headers.push(`第 ${headers.length + 1} 列`)
+      const cells = cfg.duplicate ? spans.map(sp => rowLine.slice(sp[0], sp[1])) : spans.map(() => '')
+      draft = {
+        key: `${B.DOC}::ins:${res.blk}:${Date.now()}`, doc: B.DOC, kind: 'doc', op: 'insert_after', blk: res.blk, cell: -1,
+        before: rowLine, after: '| ' + cells.join(' | ') + ' |', anchor: B.anchorFromLines(res.blk, 0),
+        label: `${B.titleOf()} · 在第 ${res.blk + 1} 行后${cfg.duplicate ? '复制插入行' : '插入新行'}`,
+        meta: { isTable: true, headers, cells, tierCols: tierColsOf(cfg.tbl) }
       }
-      var rowLine = B.S.lines[struct.blk] || ''
-      var key = B.DOC + '::del:' + struct.blk
-      UI.drafts[key] = {
-        key: key,
-        doc: B.DOC,
-        kind: 'doc',
-        op: 'delete',
-        blk: struct.blk,
-        cell: -1,
-        before: rowLine,
-        after: '',
-        anchor: B.anchorFromLines(struct.blk, 0),
-        label: B.titleOf() + ' · 删除第 ' + (struct.blk + 1) + ' 行'
+    } else {
+      const isChangelog = B.DOC === 'docs/changelog'
+      const isList = cfg.tag === 'LI' || isChangelog
+      draft = {
+        key: `${B.DOC}::ins:${cfg.blk}:${Date.now()}`, doc: B.DOC, kind: 'doc', op: 'insert_after', blk: cfg.blk, cell: -1,
+        before: B.S.lines.slice(cfg.blk, cfg.end + 1).join('\n'), after: isChangelog ? '- {act|新增}' : (isList ? '- ' : ''),
+        anchor: B.anchorFromLines(cfg.blk, -1), label: `${B.titleOf()} · 在第 ${cfg.blk + 1} 行后新增${isList ? '条目' : '段落'}`,
+        meta: { isTable: false, isChangelog, isList }
       }
-      saveAllDrafts()
-      paintDrafts()
-      toast('已标记删除此行（提交前可在草稿篮随时撤销）')
-      return
     }
-    if (struct.type === 'prose-blk') {
-      var orig = B.S.lines.slice(struct.blk, struct.end + 1).join('\n')
-      var key2 = B.DOC + '::del:' + struct.blk
-      UI.drafts[key2] = {
-        key: key2,
-        doc: B.DOC,
-        kind: 'doc',
-        op: 'delete',
-        blk: struct.blk,
-        cell: -1,
-        before: orig,
-        after: '',
-        anchor: B.anchorFromLines(struct.blk, -1),
-        label: B.titleOf() + ' · 删除第 ' + (struct.blk + 1) + ' 行块'
-      }
-      saveAllDrafts()
-      paintDrafts()
-      toast('已标记删除此块（提交前可在草稿篮随时撤销）')
-    }
+    UI.drafts[draft.key] = draft; saveAllDrafts(); paintDrafts(); openInsertDraft(draft)
+  }
+
+  function openInsertDraft (draft) {
+    const isTbl = Boolean(draft.meta?.isTable)
+    const { headers = [], cells = [], tierCols = {}, isChangelog = false } = draft.meta || {}
+    openDrawer({
+      key: draft.key, kind: isTbl ? 'row-add' : 'blk-add', op: 'insert_after',
+      focusedColIdx: 0, isChangelog: Boolean(isChangelog), title: draft.label,
+      sub: isTbl ? `逐列填写，共 ${headers.length} 列；聚焦到某一列时展开工具栏` : '填写完成后自动暂存进草稿篮',
+      fields: isTbl
+        ? headers.map((h, i) => ({ draftKey: draft.key, colIdx: i, kind: 'row-add', label: h, inCell: true, numericOnly: Boolean(tierCols[i]), before: '', value: cells[i] || '', mode: 'rich' }))
+        : [{ draftKey: draft.key, kind: 'blk-add', label: isChangelog ? '更新日志条目（类型自动同步）' : '新增正文内容', inCell: false, before: '', value: draft.after || '', mode: 'rich' }]
+    }, true)
   }
 
   function loadWeaponsIndex () {
     if (UI.weaponsCache) return Promise.resolve(UI.weaponsCache)
     if (UI.weaponsLoading) return UI.weaponsLoading
-    var url = (B ? B.HERE : '') + 'weapons/index.json.gz'
-    var p
-    if (window.starsideBoot && typeof window.starsideBoot.load === 'function') {
-      p = window.starsideBoot.load(url, '')
-    } else if (typeof fetch === 'function') {
-      p = fetch(url).then(function (r) {
+    const url = (B ? B.HERE : '') + 'weapons/index.json.gz'
+    const p = window.starsideBoot?.load ? window.starsideBoot.load(url, '')
+      : typeof fetch === 'function' ? fetch(url).then(r => {
         if (!r.ok) throw new Error('HTTP ' + r.status)
-        if (typeof DecompressionStream === 'function') {
-          return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json()
-        }
-        return r.json()
-      })
-    } else {
-      return Promise.reject(new Error('fetch unavailable'))
-    }
-    UI.weaponsLoading = p.then(function (res) {
-      var data = (res && res.data && res.data.w) ? res.data : res
-      UI.weaponsCache = data
-      UI.weaponsLoading = null
-      return data
-    }, function (err) {
-      UI.weaponsLoading = null
-      throw err
-    })
-    return UI.weaponsLoading
+        return typeof DecompressionStream === 'function' ? new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json() : r.json()
+      }) : Promise.reject(new Error('fetch unavailable'))
+    return (UI.weaponsLoading = p.then(res => { UI.weaponsCache = res?.data?.w ? res.data : res; UI.weaponsLoading = null; return UI.weaponsCache }, err => { UI.weaponsLoading = null; throw err }))
   }
 
-  function openReorderTarget (blk) {
-    commitActiveDraftSilent()
-    setActiveNode(null)
-    var key = B.DOC + '::reorder:' + blk.start
-    var origText = blk.lines.join('\n')
-    var existing = UI.drafts[key]
-    var curLines = existing ? String(existing.after || '').split('\n').filter(Boolean) : blk.lines.slice()
-    var items = blk.kind === 'cards'
-      ? String(curLines[0] || '').replace(/^卡片：/, '').split('、').filter(Boolean)
-      : curLines.slice()
-    var origItems = blk.kind === 'cards'
-      ? String(blk.lines[0] || '').replace(/^卡片：/, '').split('、').filter(Boolean)
-      : blk.lines.slice()
-    var grpShort = shortGroupLabel(blk.group)
+  const splitReorderVal = (raw, isCards) => (isCards ? String(raw || '').trim().replace(/^卡片：/, '').split('、') : String(raw || '').trim().split('\n')).filter(Boolean)
 
-    UI.activeTarget = {
-      key: key,
-      kind: 'reorder',
-      op: 'reorder',
-      blk: blk.start,
-      blockRef: blk,
-      sect: blk.sect,
-      group: blk.group || '',
-      rKind: blk.kind,
-      origText: origText,
-      origItems: origItems,
-      items: items,
-      addedWeapon: null,
-      showAllRarity: false,
-      previewPend: false,
-      title: (blk.sect || B.titleOf()) + (grpShort ? ' · ' + grpShort : '') + ' · 调整排序与管理条目',
-      sub: blk.kind === 'cards' ? '拖拽或使用上下箭头调整卡片顺序，底部可添加站内卡片' : '拖拽调整名次、移出条目，或从武器库加入新武器'
-    }
-    UI.drawerOpen = true
-    UI.drawerTab = 'edit'
-    document.body.classList.add('se-drawer-open')
-    renderDrawer()
-    if (blk.kind === 'cards' && !(typeof window !== 'undefined' && Array.isArray(window.starsidePages))) {
-      void ensurePagesList().then(function () {
-        if (UI.activeTarget && UI.activeTarget.key === key) renderDrawer()
-      })
-    }
+  function openReorderTarget (blk) {
+    commitActiveDraftSilent(); setActiveNode(null)
+    const key = `${B.DOC}::reorder:${blk.start}`
+    const origText = blk.lines.join('\n')
+    const isCards = blk.kind === 'cards'
+    const grpShort = shortGroupLabel(blk.group)
+    openDrawer({
+      key, kind: 'reorder', op: 'reorder', blk: blk.start, blockRef: blk, sect: blk.sect, group: blk.group || '', rKind: blk.kind, origText,
+      origItems: splitReorderVal(isCards ? blk.lines[0] : origText, isCards),
+      items: splitReorderVal(UI.drafts[key] ? UI.drafts[key].after : (isCards ? blk.lines[0] : origText), isCards),
+      addedWeapon: null, showAllRarity: false, previewPend: false,
+      title: `${blk.sect || B.titleOf()}${grpShort ? ' · ' + grpShort : ''} · 调整排序与管理条目`,
+      sub: isCards ? '拖拽或使用上下箭头调整卡片顺序，底部可添加站内卡片' : '拖拽调整名次、移出条目，或从武器库加入新武器'
+    }, false)
+    if (isCards && !pagesList().length) void ensurePagesList().then(() => { if (UI.activeTarget?.key === key) renderDrawer() })
     if (blk.kind === 'keys' && /^keys\/(legendary-|shopping-|exotic-weapon)/.test(B.DOC) && !UI.weaponsCache) {
-      void loadWeaponsIndex().then(function () {
-        if (UI.activeTarget && UI.activeTarget.key === key) {
-          var lbl = UI.drawer && UI.drawer.querySelector('#se-wpn-lbl')
-          if (lbl && UI.weaponsCache && UI.weaponsCache.w) {
-            lbl.textContent = '+ 从武器库加入武器（共 ' + UI.weaponsCache.w.length + ' 把已入库）'
-          }
-        }
-      }, function () {})
+      void loadWeaponsIndex().then(() => {
+        const lbl = UI.activeTarget?.key === key && UI.drawer?.querySelector('#se-wpn-lbl')
+        if (lbl && UI.weaponsCache?.w) lbl.textContent = `+ 从武器库加入武器（共 ${UI.weaponsCache.w.length} 把已入库）`
+      }, () => {})
     }
   }
 
   function stageReorderDraft (T) {
-    var nextText = T.rKind === 'cards' ? '卡片：' + T.items.join('、') : T.items.join('\n')
-    var grpShort = shortGroupLabel(T.group)
-    if (nextText === T.origText || !T.items.length) {
-      delete UI.drafts[T.key]
-    } else {
-      UI.drafts[T.key] = {
-        key: T.key,
-        doc: B.DOC,
-        kind: 'doc',
-        op: 'reorder',
-        blk: T.blk,
-        cell: -1,
-        before: T.origText,
-        after: nextText,
-        anchor: T.sect ? { sect: T.sect } : null,
-        label: (T.sect || B.titleOf()) + (grpShort ? ' · ' + grpShort : '') + ' · 榜单排序与条目管理'
-      }
+    const nextText = T.rKind === 'cards' ? '卡片：' + T.items.join('、') : T.items.join('\n')
+    const grpShort = shortGroupLabel(T.group)
+    if (nextText === T.origText || !T.items.length) delete UI.drafts[T.key]
+    else UI.drafts[T.key] = {
+      key: T.key, doc: B.DOC, kind: 'doc', op: 'reorder', blk: T.blk, cell: -1,
+      before: T.origText, after: nextText, anchor: T.sect ? { sect: T.sect } : null,
+      label: `${T.sect || B.titleOf()}${grpShort ? ' · ' + grpShort : ''} · 榜单排序与条目管理`
     }
-    saveAllDrafts()
-    paintDrafts()
-    updateBar()
-  }
-
-  function prefetchAddedWeaponRec (T, aw) {
-    if (!B || !aw) return
-    var recId = 'inventory-items/' + aw.hash
-    aw.loading = true
-    aw.error = ''
-    var reqRecs = {}
-    reqRecs[recId] = ''
-    B.call('pend', { doc: B.DOC, recs: reqRecs }).then(function (r) {
-      var entry = r && r.recs && r.recs[recId]
-      var flat = entry && entry.json ? JSON.parse(entry.json) : {}
-      B.S.recNow[recId] = { flat: flat, by: (entry && entry.by) || '' }
-      aw.loading = false
-      aw.error = ''
-      if (UI.activeTarget === T && T.addedWeapon === aw) renderDrawer()
-    }, function (e) {
-      aw.loading = false
-      aw.error = '读取该武器当前站内字段失败：' + (window.starsideShared ? window.starsideShared.say(e) : e.message)
-      if (UI.activeTarget === T && T.addedWeapon === aw) renderDrawer()
-    })
+    saveAllDrafts(); paintDrafts(); updateBar()
   }
 
   function renderReorderView (body, foot, T) {
-    var cardMap = T.rKind === 'cards' ? getCardTitleMap() : {}
-    var pendRo = findServerReorderForBlock(T.blockRef, B.S.pend)
-    var doneRo = !pendRo ? findServerReorderForBlock(T.blockRef, B.S.done) : null
-    var pendMine = Boolean(pendRo && B.S.me && pendRo.uid === B.S.me.uid)
+    const isCards = T.rKind === 'cards'
+    const cardMap = isCards ? getCardTitleMap() : {}
+    const pendRo = findServerReorderForBlock(T.blockRef, B.S.pend)
+    const doneRo = !pendRo ? findServerReorderForBlock(T.blockRef, B.S.done) : null
+    const pendMine = Boolean(pendRo && B.S.me && pendRo.uid === B.S.me.uid)
+    const nwDefs = [
+      ['i18n/zh-CN/site_authors/LGpig/lgpig_tier', '小棒猪评级', '如：清怪 T1', false],
+      ['i18n/zh-CN/site_authors/LGpig/perk1', '推荐第 3 栏', '如：医治、混沌重塑', true],
+      ['i18n/zh-CN/site_authors/LGpig/perk2', '推荐第 4 栏', '如：燃烧野心、狂暴', true],
+      [resolveLgpigExplainPath(B.DOC, B.S.map), '小棒猪简评', '一句话说明获取理由与适用场景', false]
+    ]
+    const prefetchRec = aw => {
+      const recId = 'inventory-items/' + aw.hash
+      aw.loading = true; aw.error = ''
+      B.call('pend', { doc: B.DOC, recs: { [recId]: '' } }).then(r => {
+        const entry = r?.recs?.[recId]
+        B.S.recNow[recId] = { flat: entry?.json ? JSON.parse(entry.json) : {}, by: entry?.by || '' }
+        aw.loading = false
+      }, e => { aw.loading = false; aw.error = '读取该武器当前站内字段失败：' + sayErr(e) })
+        .finally(() => { if (UI.activeTarget === T && T.addedWeapon === aw) renderDrawer() })
+    }
 
-    var html = '<div class="se-ctx">'
-      + '<div class="se-ctx-title">' + escHtml(T.title) + '</div>'
-      + '<div class="se-ctx-sub">' + escHtml(T.sub) + '</div>'
-
+    let html = `<div class="se-ctx"><div class="se-ctx-title">${escHtml(T.title)}</div><div class="se-ctx-sub">${escHtml(T.sub)}</div>`
     if (pendRo) {
-      html += '<div class="se-ctx-alert">'
-        + '<div>' + escHtml((pendMine ? '你' : (pendRo.by || '他人')) + '已提交本分节的排序调整（待审）。') + '</div>'
-        + '<div class="se-ctx-act-row">'
-        + '<button type="button" class="se-mini" id="se-ro-toggle-pend">' + (T.previewPend ? '返回编辑列表' : '查看待审新序') + '</button>'
-      if (pendMine) {
-        html += '<button type="button" class="se-btn" id="se-ro-withdraw">撤回我的待审</button>'
-          + '<button type="button" class="se-btn" id="se-ro-withdraw-keep">撤回并留回草稿</button>'
-      }
-      html += '</div></div>'
+      html += `<div class="se-ctx-alert"><div>${escHtml((pendMine ? '你' : (pendRo.by || '他人')) + '已提交本分节的排序调整（待审）。')}</div>`
+        + `<div class="se-ctx-act-row"><button type="button" class="se-mini" id="se-ro-toggle-pend">${T.previewPend ? '返回编辑列表' : '查看待审新序'}</button>`
+        + (pendMine ? '<button type="button" class="se-btn" id="se-ro-withdraw">撤回我的待审</button><button type="button" class="se-btn" id="se-ro-withdraw-keep">撤回并留回草稿</button>' : '')
+        + '</div></div>'
     } else if (doneRo) {
-      html += '<div class="se-ctx-alert pass">'
-        + '<div>' + escHtml('本分节排序调整已由 ' + (doneRo.by || '?') + ' 审核通过（待上线）。') + '</div>'
-        + '</div>'
+      html += `<div class="se-ctx-alert pass"><div>${escHtml(`本分节排序调整已由 ${doneRo.by || '?'} 审核通过（待上线）。`)}</div></div>`
     }
     html += '</div>'
 
-    var isWeaponList = T.rKind === 'keys' && /^keys\/(legendary-|shopping-|exotic-weapon)/.test(B.DOC)
-    if (isWeaponList && !T.previewPend) {
-      var wCount = UI.weaponsCache && Array.isArray(UI.weaponsCache.w) ? UI.weaponsCache.w.length : 0
-      var rarScoped = /^keys\/(legendary-|shopping-|exotic-weapon)/.test(B.DOC)
-      html += '<div class="se-add-wpn-box">'
-        + '<div class="se-add-wpn-head">'
-        + '<label class="se-field-label" id="se-wpn-lbl" for="se-wpn-q">+ 从武器库加入武器' + (wCount ? '（共 ' + wCount + ' 把已入库）' : '') + '</label>'
-        + (rarScoped
-          ? '<label class="se-chk"><input type="checkbox" id="se-wpn-all-rar"' + (T.showAllRarity ? ' checked' : '') + '> 显示全部稀有度</label>'
-          : '')
-        + '</div>'
-        + '<input type="search" id="se-wpn-q" class="se-input" placeholder="搜索武器名称或编号">'
-        + '<div class="se-wpn-hits" id="se-wpn-hits" hidden></div>'
-        + '</div>'
+    if (T.rKind === 'keys' && /^keys\/(legendary-|shopping-|exotic-weapon)/.test(B.DOC) && !T.previewPend) {
+      const wCount = Array.isArray(UI.weaponsCache?.w) ? UI.weaponsCache.w.length : 0
+      html += `<div class="se-add-wpn-box"><div class="se-add-wpn-head"><label class="se-field-label" id="se-wpn-lbl" for="se-wpn-q">+ 从武器库加入武器${wCount ? `（共 ${wCount} 把已入库）` : ''}</label>`
+        + `<label class="se-chk"><input type="checkbox" id="se-wpn-all-rar"${T.showAllRarity ? ' checked' : ''}> 显示全部稀有度</label></div>`
+        + '<input type="search" id="se-wpn-q" class="se-input" placeholder="搜索武器名称或编号"><div class="se-wpn-hits" id="se-wpn-hits" hidden></div></div>'
     }
-
-    var explainPath = resolveLgpigExplainPath(B.DOC, B.S.map)
-    var nwDefs = [
-      { path: 'i18n/zh-CN/site_authors/LGpig/lgpig_tier', label: '小棒猪评级', ph: '如：清怪 T1', isPerk: false },
-      { path: 'i18n/zh-CN/site_authors/LGpig/perk1', label: '推荐第 3 栏', ph: '如：医治、混沌重塑', isPerk: true },
-      { path: 'i18n/zh-CN/site_authors/LGpig/perk2', label: '推荐第 4 栏', ph: '如：燃烧野心、狂暴', isPerk: true },
-      { path: explainPath, label: '小棒猪简评', ph: '一句话说明获取理由与适用场景', isPerk: false }
-    ]
 
     if (T.addedWeapon && !T.previewPend) {
-      var aw = T.addedWeapon
-      var recId = 'inventory-items/' + aw.hash
-      html += '<div class="se-new-wpn-card">'
-        + '<div class="se-ctx-title">已加入「' + escHtml(aw.name) + '」· 可选补录站内评价</div>'
-      if (aw.loading) {
-        html += '<div class="se-ctx-sub">正在读取该武器当前站内字段…</div>'
-      } else if (aw.error) {
-        html += '<div class="se-basket-err">' + escHtml(aw.error) + '</div>'
-          + '<button type="button" class="se-mini" id="se-nw-retry">重试读取</button>'
-      }
-      html += '<div class="se-new-wpn-grid">'
-      nwDefs.forEach(function (def, di) {
-        var p = def.path
-        var dk = 'rec::' + recId + '::' + p
-        var beforeVal = B.recNowByKey(recId, p, '')
-        var rawVal = UI.drafts[dk] ? UI.drafts[dk].after : beforeVal
-        var dispVal = def.isPerk ? formatPerkForSimpleInput(rawVal) : rawVal
-        var inpId = 'se-nw-' + di
-        html += '<div class="se-nw-row">'
-          + '<div class="se-nw-lbl"><label for="' + inpId + '">' + escHtml(def.label) + '</label>'
-          + (beforeVal && !aw.loading && !aw.error ? '<span class="se-nw-hint">已有数据，未改则保留原值</span>' : '')
-          + '</div>'
-          + '<input type="text" id="' + inpId + '" class="se-input" data-nw-idx="' + di + '" data-nw-path="' + escHtml(p) + '" placeholder="' + escHtml(def.ph)
-          + '" value="' + escHtml(dispVal) + '"' + (aw.loading || aw.error ? ' disabled' : '') + '>'
-          + '</div>'
-      })
-      html += '</div></div>'
+      const aw = T.addedWeapon
+      const recId = 'inventory-items/' + aw.hash
+      html += `<div class="se-new-wpn-card"><div class="se-ctx-title">已加入「${escHtml(aw.name)}」· 可选补录站内评价</div>`
+        + (aw.loading ? '<div class="se-ctx-sub">正在读取该武器当前站内字段…</div>'
+          : aw.error ? `<div class="se-basket-err">${escHtml(aw.error)}</div><button type="button" class="se-mini" id="se-nw-retry">重试读取</button>` : '')
+        + '<div class="se-new-wpn-grid">' + nwDefs.map(([p, lbl, ph, isPerk], di) => {
+          const beforeVal = B.recNowByKey(recId, p, '')
+          const rawVal = UI.drafts[`rec::${recId}::${p}`] ? UI.drafts[`rec::${recId}::${p}`].after : beforeVal
+          return `<div class="se-nw-row"><div class="se-nw-lbl"><label for="se-nw-${di}">${escHtml(lbl)}</label>`
+            + (beforeVal && !aw.loading && !aw.error ? '<span class="se-nw-hint">已有数据，未改则保留原值</span>' : '')
+            + `</div><input type="text" id="se-nw-${di}" class="se-input" data-nw-idx="${di}" data-nw-path="${escHtml(p)}" placeholder="${escHtml(ph)}" value="${escHtml(isPerk ? formatPerkForSimpleInput(rawVal) : rawVal)}"${aw.loading || aw.error ? ' disabled' : ''}></div>`
+        }).join('') + '</div></div>'
     }
 
-    var displayItems = T.items
-    if (T.previewPend && pendRo) {
-      var pRaw = String(pendRo.after || '').trim()
-      displayItems = T.rKind === 'cards'
-        ? pRaw.replace(/^卡片：/, '').split('、').filter(Boolean)
-        : pRaw.split('\n').filter(Boolean)
-      html += '<div class="se-ctx-sub se-ro-pend-note">以下为待审提案的新顺序预览（只读）：</div>'
+    const displayItems = T.previewPend && pendRo ? splitReorderVal(pendRo.after, isCards) : T.items
+    if (T.previewPend && pendRo) html += '<div class="se-ctx-sub se-ro-pend-note">以下为待审提案的新顺序预览（只读）：</div>'
+
+    html += '<ul class="se-ro-list" id="se-ro-list">' + displayItems.map((line, idx) => {
+      const parts = line.split('  ')
+      const name = isCards ? (cardMap[line] || line) : (parts.length > 1 ? parts.slice(1).join('  ') : line)
+      const isNew = !T.origItems.includes(line)
+      const ops = T.previewPend ? '' : '<span class="se-ro-ops">'
+        + [['top', '置顶', '顶', idx === 0], ['up', '上移', '↑', idx === 0], ['down', '下移', '↓', idx === displayItems.length - 1], ['del', '移出本清单', '移出', displayItems.length <= 1]]
+          .map(([a, t, l, dis]) => `<button type="button" class="se-mini" data-ro-act="${a}" data-ro-i="${idx}" title="${t}"${dis ? ' disabled' : ''}>${l}</button>`).join('') + '</span>'
+      return `<li class="se-ro-item${isNew ? ' is-new' : ''}"${T.previewPend ? '' : ' draggable="true"'} data-ro-idx="${idx}">`
+        + `<span class="se-ro-drag" aria-hidden="true">${GRIP_SVG}</span><span class="se-ro-num">#${idx + 1}</span>`
+        + `<span class="se-ro-name" title="${escHtml(line)}">${escHtml(name)}${isNew ? ' <span class="se-tag se-tag-add">新增</span>' : ''}</span>${ops}</li>`
+    }).join('') + '</ul>'
+
+    if (isCards && !T.previewPend) {
+      const cands = cardCandidates(T.origItems, T.items, pagesList(), cardMap)
+      html += '<div class="se-add-card-box"><label class="se-field-label" for="se-card-q">+ 添加卡片</label>'
+        + (cands.removed.length ? '<div class="se-card-restore">' + cands.removed.map(rc => `<button type="button" class="se-mini se-mini-add" data-add-card="${escHtml(rc.slug)}">+ 恢复：${escHtml(rc.title)}</button>`).join('') + '</div>' : '')
+        + '<input type="search" id="se-card-q" class="se-input" placeholder="搜索站内资料页添加卡片…"><div class="se-wpn-hits" id="se-card-hits" hidden></div></div>'
     }
-
-    html += '<ul class="se-ro-list" id="se-ro-list">'
-    displayItems.forEach(function (line, idx) {
-      var name
-      if (T.rKind === 'cards') {
-        name = cardMap[line] || line
-      } else {
-        var parts = line.split('  ')
-        name = parts.length > 1 ? parts.slice(1).join('  ') : line
-      }
-      var isNew = T.origItems.indexOf(line) < 0
-      html += '<li class="se-ro-item' + (isNew ? ' is-new' : '') + '"' + (T.previewPend ? '' : ' draggable="true"') + ' data-ro-idx="' + idx + '">'
-        + '<span class="se-ro-drag" aria-hidden="true">' + GRIP_SVG + '</span>'
-        + '<span class="se-ro-num">#' + (idx + 1) + '</span>'
-        + '<span class="se-ro-name" title="' + escHtml(line) + '">' + escHtml(name) + (isNew ? ' <span class="se-tag se-tag-add">新增</span>' : '') + '</span>'
-      if (!T.previewPend) {
-        html += '<span class="se-ro-ops">'
-          + '  <button type="button" class="se-mini" data-ro-act="top" data-ro-i="' + idx + '" title="置顶"' + (idx === 0 ? ' disabled' : '') + '>顶</button>'
-          + '  <button type="button" class="se-mini" data-ro-act="up" data-ro-i="' + idx + '" title="上移"' + (idx === 0 ? ' disabled' : '') + '>↑</button>'
-          + '  <button type="button" class="se-mini" data-ro-act="down" data-ro-i="' + idx + '" title="下移"' + (idx === displayItems.length - 1 ? ' disabled' : '') + '>↓</button>'
-          + '  <button type="button" class="se-mini" data-ro-act="del" data-ro-i="' + idx + '" title="移出本清单"' + (displayItems.length <= 1 ? ' disabled' : '') + '>移出</button>'
-          + '</span>'
-      }
-      html += '</li>'
-    })
-    html += '</ul>'
-
-    if (T.rKind === 'cards' && !T.previewPend) {
-      var pagesArr = (typeof window !== 'undefined' && Array.isArray(window.starsidePages)) ? window.starsidePages : []
-      var cands = cardCandidates(T.origItems, T.items, pagesArr, cardMap)
-      html += '<div class="se-add-card-box">'
-        + '<label class="se-field-label" for="se-card-q">+ 添加卡片</label>'
-      if (cands.removed.length) {
-        html += '<div class="se-card-restore">'
-        cands.removed.forEach(function (rc) {
-          html += '<button type="button" class="se-mini se-mini-add" data-add-card="' + escHtml(rc.slug) + '">+ 恢复：' + escHtml(rc.title) + '</button>'
-        })
-        html += '</div>'
-      }
-      html += '<input type="search" id="se-card-q" class="se-input" placeholder="搜索站内资料页添加卡片…">'
-        + '<div class="se-wpn-hits" id="se-card-hits" hidden></div>'
-        + '</div>'
-    }
-
     body.innerHTML = html
 
-    var tPend = body.querySelector('#se-ro-toggle-pend')
-    if (tPend) {
-      tPend.onclick = function () {
-        T.previewPend = !T.previewPend
-        renderDrawer()
+    const tPend = body.querySelector('#se-ro-toggle-pend')
+    if (tPend) tPend.onclick = () => { T.previewPend = !T.previewPend; renderDrawer() }
+    const roBtns = ['#se-ro-withdraw', '#se-ro-withdraw-keep'].map(s => body.querySelector(s))
+    roBtns.forEach((btn, idx) => {
+      if (btn) btn.onclick = () => {
+        const afterKeep = pendRo?.after
+        withdrawProposal(pendRo?._id, roBtns, () => {
+          T.previewPend = false
+          if (idx === 1 && afterKeep) { T.items = splitReorderVal(afterKeep, isCards); stageReorderDraft(T) }
+          renderDrawer(); toast(idx === 1 ? '已撤回待审并保留至草稿篮' : '已撤回你的待审排序')
+        })
       }
-    }
-    var doWithdrawReorder = function (keepInDraft) {
-      if (!pendRo || !pendRo._id) return
-      var afterKeep = pendRo.after
-      var wBtn = body.querySelector('#se-ro-withdraw')
-      var kBtn = body.querySelector('#se-ro-withdraw-keep')
-      if (wBtn) wBtn.disabled = true
-      if (kBtn) kBtn.disabled = true
-      B.call('edrop', { id: pendRo._id }).then(function () {
-        return B.reload()
-      }).then(function () {
-        if (keepInDraft && afterKeep) {
-          var keptItems = T.rKind === 'cards'
-            ? String(afterKeep).replace(/^卡片：/, '').split('、').filter(Boolean)
-            : String(afterKeep).split('\n').filter(Boolean)
-          T.items = keptItems
-          T.previewPend = false
-          stageReorderDraft(T)
-        } else {
-          T.previewPend = false
-        }
-        B.shade()
-        renderDrawer()
-        toast(keepInDraft ? '已撤回待审并保留至草稿篮' : '已撤回你的待审排序')
-      }, function (e) {
-        if (wBtn) wBtn.disabled = false
-        if (kBtn) kBtn.disabled = false
-        toast('撤回失败：' + (window.starsideShared ? window.starsideShared.say(e) : e.message))
-      })
-    }
-    var roWd = body.querySelector('#se-ro-withdraw')
-    if (roWd) roWd.onclick = function () { doWithdrawReorder(false) }
-    var roWdKeep = body.querySelector('#se-ro-withdraw-keep')
-    if (roWdKeep) roWdKeep.onclick = function () { doWithdrawReorder(true) }
+    })
 
     if (!T.previewPend) {
-      var dragFrom = -1
-      var list = body.querySelector('#se-ro-list')
-      list.querySelectorAll('.se-ro-item').forEach(function (li) {
-        li.ondragstart = function () {
-          dragFrom = Number(li.getAttribute('data-ro-idx'))
-          li.classList.add('is-dragging')
-        }
-        li.ondragend = function () { li.classList.remove('is-dragging') }
-        li.ondragover = function (ev) { ev.preventDefault(); li.classList.add('is-over') }
-        li.ondragleave = function () { li.classList.remove('is-over') }
-        li.ondrop = function (ev) {
-          ev.preventDefault()
-          li.classList.remove('is-over')
-          var to = Number(li.getAttribute('data-ro-idx'))
-          if (dragFrom >= 0 && to >= 0 && dragFrom !== to) {
-            var moved = T.items.splice(dragFrom, 1)[0]
-            T.items.splice(to, 0, moved)
-            stageReorderDraft(T)
-            renderDrawer()
-          }
+      let dragFrom = -1
+      const list = body.querySelector('#se-ro-list')
+      list.querySelectorAll('.se-ro-item').forEach(li => {
+        li.ondragstart = () => { dragFrom = Number(li.getAttribute('data-ro-idx')); li.classList.add('is-dragging') }
+        li.ondragend = () => li.classList.remove('is-dragging')
+        li.ondragover = ev => { ev.preventDefault(); li.classList.add('is-over') }
+        li.ondragleave = () => li.classList.remove('is-over')
+        li.ondrop = ev => {
+          ev.preventDefault(); li.classList.remove('is-over')
+          const to = Number(li.getAttribute('data-ro-idx'))
+          if (dragFrom >= 0 && to >= 0 && dragFrom !== to) { T.items.splice(to, 0, T.items.splice(dragFrom, 1)[0]); stageReorderDraft(T); renderDrawer() }
         }
       })
-
-      list.querySelectorAll('[data-ro-act]').forEach(function (btn) {
-        btn.onclick = function () {
-          var act = btn.getAttribute('data-ro-act')
-          var i = Number(btn.getAttribute('data-ro-i'))
-          if (act === 'top' && i > 0) {
-            T.items.unshift(T.items.splice(i, 1)[0])
-          } else if (act === 'up' && i > 0) {
-            var a = T.items[i]; T.items[i] = T.items[i - 1]; T.items[i - 1] = a
-          } else if (act === 'down' && i < T.items.length - 1) {
-            var b = T.items[i]; T.items[i] = T.items[i + 1]; T.items[i + 1] = b
-          } else if (act === 'del' && T.items.length > 1) {
-            T.items.splice(i, 1)
-          }
-          stageReorderDraft(T)
-          renderDrawer()
-        }
+      bindClick(list, '[data-ro-act]', btn => {
+        const act = btn.getAttribute('data-ro-act')
+        const i = Number(btn.getAttribute('data-ro-i'))
+        if (act === 'top' && i > 0) T.items.unshift(T.items.splice(i, 1)[0])
+        else if (act === 'up' && i > 0) [T.items[i - 1], T.items[i]] = [T.items[i], T.items[i - 1]]
+        else if (act === 'down' && i < T.items.length - 1) [T.items[i], T.items[i + 1]] = [T.items[i + 1], T.items[i]]
+        else if (act === 'del' && T.items.length > 1) T.items.splice(i, 1)
+        stageReorderDraft(T); renderDrawer()
       })
     }
 
     if (T.addedWeapon && !T.previewPend) {
-      var awRec = 'inventory-items/' + T.addedWeapon.hash
-      var awName = T.addedWeapon.name
-      var retryBtn = body.querySelector('#se-nw-retry')
-      if (retryBtn) {
-        retryBtn.onclick = function () {
-          prefetchAddedWeaponRec(T, T.addedWeapon)
-          renderDrawer()
-        }
-      }
-      body.querySelectorAll('[data-nw-path]').forEach(function (inp) {
-        inp.oninput = function () {
-          var di = Number(inp.getAttribute('data-nw-idx'))
-          var def = nwDefs[di]
-          var p = inp.getAttribute('data-nw-path')
-          var dk = 'rec::' + awRec + '::' + p
-          var before = B.recNowByKey(awRec, p, '')
-          var v = def && def.isPerk ? normalizePerkSimpleInput(inp.value) : inp.value.trim()
+      const awRec = 'inventory-items/' + T.addedWeapon.hash
+      bindClick(body, '#se-nw-retry', () => { prefetchRec(T.addedWeapon); renderDrawer() })
+      body.querySelectorAll('[data-nw-path]').forEach(inp => {
+        inp.oninput = () => {
+          const def = nwDefs[Number(inp.getAttribute('data-nw-idx'))]
+          const p = inp.getAttribute('data-nw-path')
+          const dk = `rec::${awRec}::${p}`
+          const before = B.recNowByKey(awRec, p, '')
+          const v = def?.[3] ? normalizePerkSimpleInput(inp.value) : inp.value.trim()
           if (v === before) delete UI.drafts[dk]
-          else {
-            UI.drafts[dk] = {
-              key: dk, doc: B.DOC, kind: 'rec', op: 'replace',
-              rec: awRec, path: p, label: awName + ' · ' + (def ? def.label : p.split('/').pop()),
-              before: before, after: v
-            }
-          }
-          saveAllDrafts()
-          updateBar()
+          else UI.drafts[dk] = { key: dk, doc: B.DOC, kind: 'rec', op: 'replace', rec: awRec, path: p, label: `${T.addedWeapon.name} · ${def ? def[1] : p.split('/').pop()}`, before, after: v }
+          saveAllDrafts(); updateBar()
         }
       })
     }
 
-    var wq = body.querySelector('#se-wpn-q')
-    var wh = body.querySelector('#se-wpn-hits')
-    var allRar = body.querySelector('#se-wpn-all-rar')
+    const renderAcHits = (box, hits, emptyMsg, rowHtml, attr, onPick) => {
+      box.hidden = false
+      if (!hits.length) { box.textContent = emptyMsg; return }
+      box.innerHTML = hits.map(rowHtml).join('')
+      bindClick(box, `[${attr}]`, onPick)
+    }
+
+    const [wq, wh, allRar] = ['#se-wpn-q', '#se-wpn-hits', '#se-wpn-all-rar'].map(s => body.querySelector(s))
     if (wq && wh) {
-      var runSearch = function () {
-        var q = wq.value.trim().toLowerCase()
+      const runWpn = () => {
+        const q = wq.value.trim()
         if (!q) { wh.hidden = true; return }
-        wh.hidden = false
-        if (!UI.weaponsCache) {
-          wh.textContent = '正在载入武器库索引…'
-          void loadWeaponsIndex().then(runSearch, function (e) {
-            wh.textContent = '载入武器库失败：' + e.message
+        if (!UI.weaponsCache) { wh.hidden = false; wh.textContent = '正在载入武器库索引…'; void loadWeaponsIndex().then(runWpn, e => { wh.textContent = '载入武器库失败：' + e.message }); return }
+        const lbl = body.querySelector('#se-wpn-lbl')
+        if (lbl && UI.weaponsCache.w) lbl.textContent = `+ 从武器库加入武器（共 ${UI.weaponsCache.w.length} 把已入库）`
+        const hits = searchGearIcons(UI.weaponsCache, q, 'weapon', { doc: B.DOC, showAll: T.showAllRarity, fullMeta: true, requireIcon: false, limit: 10 })
+        renderAcHits(wh, hits, T.showAllRarity ? '未找到匹配武器' : '未找到匹配的当前稀有度武器（可勾选「显示全部稀有度」）',
+          it => `<button type="button" class="se-ac-item" data-whash="${escHtml(it.hash)}" data-wname="${escHtml(it.name)}"><span>${escHtml(it.name)}</span><span class="se-ac-kind">${escHtml(it.meta)}</span></button>`,
+          'data-whash', btn => {
+            const [hash, name] = [btn.getAttribute('data-whash'), btn.getAttribute('data-wname')]
+            if (T.items.some(l => l.startsWith(hash + ' '))) { toast(`「${name}」已在本清单中`); return }
+            T.items.push(`${hash}  ${name}`); T.addedWeapon = { hash, name, loading: true, error: '' }
+            stageReorderDraft(T); renderDrawer(); toast(`已加入「${name}」到清单末尾`); prefetchRec(T.addedWeapon)
           })
-          return
-        }
-        var lbl = body.querySelector('#se-wpn-lbl')
-        if (lbl && UI.weaponsCache.w) {
-          lbl.textContent = '+ 从武器库加入武器（共 ' + UI.weaponsCache.w.length + ' 把已入库）'
-        }
-        var v = UI.weaponsCache.v || {}
-        var pool = filterWeaponsByDoc(UI.weaponsCache.w || [], B.DOC, T.showAllRarity)
-        var hits = pool.filter(function (row) {
-          return String(row[1] || '').toLowerCase().indexOf(q) >= 0 || String(row[0] || '').indexOf(q) >= 0
-        }).slice(0, 10)
-        if (!hits.length) {
-          wh.textContent = T.showAllRarity ? '未找到匹配武器' : '未找到匹配的当前稀有度武器（可勾选「显示全部稀有度」）'
-          return
-        }
-        wh.innerHTML = hits.map(function (row) {
-          return '<button type="button" class="se-ac-item" data-whash="' + escHtml(row[0]) + '" data-wname="' + escHtml(row[1]) + '">'
-            + '<span>' + escHtml(row[1]) + '</span>'
-            + '<span class="se-ac-kind">' + escHtml(formatWeaponMeta(row, v)) + '</span>'
-            + '</button>'
-        }).join('')
-        wh.querySelectorAll('[data-whash]').forEach(function (btn) {
-          btn.onclick = function () {
-            var hash = btn.getAttribute('data-whash')
-            var name = btn.getAttribute('data-wname')
-            var entryLine = hash + '  ' + name
-            if (T.items.some(function (l) { return l.indexOf(hash + ' ') === 0 })) {
-              toast('「' + name + '」已在本清单中')
-              return
-            }
-            T.items.push(entryLine)
-            T.addedWeapon = { hash: hash, name: name, loading: true, error: '' }
-            stageReorderDraft(T)
-            renderDrawer()
-            toast('已加入「' + name + '」到清单末尾')
-            prefetchAddedWeaponRec(T, T.addedWeapon)
-          }
-        })
       }
-      wq.onfocus = function () { if (!UI.weaponsCache) void loadWeaponsIndex().catch(function () {}) }
-      wq.oninput = runSearch
-      if (allRar) {
-        allRar.onchange = function () {
-          T.showAllRarity = Boolean(allRar.checked)
-          runSearch()
-        }
-      }
+      wq.onfocus = () => { if (!UI.weaponsCache) void loadWeaponsIndex().catch(() => {}) }
+      wq.oninput = runWpn
+      if (allRar) allRar.onchange = () => { T.showAllRarity = Boolean(allRar.checked); runWpn() }
     }
 
-    if (T.rKind === 'cards' && !T.previewPend) {
-      var addCardSlug = function (slug) {
-        if (!slug || T.items.indexOf(slug) >= 0) {
-          toast('该卡片已在本组中')
-          return
-        }
-        T.items.push(slug)
-        stageReorderDraft(T)
-        renderDrawer()
-        toast('已添加卡片「' + (cardMap[slug] || slug) + '」')
+    if (isCards && !T.previewPend) {
+      const addCard = slug => {
+        if (!slug || T.items.includes(slug)) { toast('该卡片已在本组中'); return }
+        T.items.push(slug); stageReorderDraft(T); renderDrawer(); toast(`已添加卡片「${cardMap[slug] || slug}」`)
       }
-      body.querySelectorAll('[data-add-card]').forEach(function (btn) {
-        btn.onclick = function () { addCardSlug(btn.getAttribute('data-add-card')) }
-      })
-      var cq = body.querySelector('#se-card-q')
-      var ch = body.querySelector('#se-card-hits')
+      body.querySelectorAll('[data-add-card]').forEach(btn => { btn.onclick = () => addCard(btn.getAttribute('data-add-card')) })
+      const [cq, ch] = ['#se-card-q', '#se-card-hits'].map(s => body.querySelector(s))
       if (cq && ch) {
-        var renderCardHits = function () {
-          var q = cq.value.trim().toLowerCase()
-          var pagesArr2 = (typeof window !== 'undefined' && Array.isArray(window.starsidePages)) ? window.starsidePages : []
-          if (!pagesArr2.length) {
-            ch.hidden = false
-            ch.textContent = '正在载入站内页面清单…'
-            void ensurePagesList().then(renderCardHits)
-            return
-          }
-          var cands2 = cardCandidates(T.origItems, T.items, pagesArr2, getCardTitleMap())
-          var pool2 = cands2.removed.map(function (r) { return { slug: r.slug, title: r.title, cat: '刚移出' } })
-            .concat(cands2.available)
-          var hits2 = pool2.filter(function (c) {
-            return !q || c.title.toLowerCase().indexOf(q) >= 0 || c.slug.toLowerCase().indexOf(q) >= 0 || c.cat.toLowerCase().indexOf(q) >= 0
-          }).slice(0, 12)
-          ch.hidden = false
-          if (!hits2.length) { ch.textContent = '没有可添加的匹配页面'; return }
-          ch.innerHTML = hits2.map(function (c) {
-            return '<button type="button" class="se-ac-item" data-pick-card="' + escHtml(c.slug) + '">'
-              + '<span>' + escHtml(c.title) + '</span>'
-              + '<span class="se-ac-kind">' + escHtml(c.cat || c.slug) + '</span>'
-              + '</button>'
-          }).join('')
-          ch.querySelectorAll('[data-pick-card]').forEach(function (b) {
-            b.onclick = function () { addCardSlug(b.getAttribute('data-pick-card')) }
-          })
+        const runCards = () => {
+          const pagesArr = pagesList()
+          if (!pagesArr.length) { ch.hidden = false; ch.textContent = '正在载入站内页面清单…'; void ensurePagesList().then(runCards); return }
+          const q = cq.value.trim().toLowerCase()
+          const cands2 = cardCandidates(T.origItems, T.items, pagesArr, getCardTitleMap())
+          const hits = cands2.removed.map(r => ({ slug: r.slug, title: r.title, cat: '刚移出' })).concat(cands2.available)
+            .filter(c => !q || c.title.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q) || c.cat.toLowerCase().includes(q)).slice(0, 12)
+          renderAcHits(ch, hits, '没有可添加的匹配页面',
+            c => `<button type="button" class="se-ac-item" data-pick-card="${escHtml(c.slug)}"><span>${escHtml(c.title)}</span><span class="se-ac-kind">${escHtml(c.cat || c.slug)}</span></button>`,
+            'data-pick-card', b => addCard(b.getAttribute('data-pick-card')))
         }
-        cq.onfocus = renderCardHits
-        cq.oninput = renderCardHits
+        cq.onfocus = runCards; cq.oninput = runCards
       }
     }
 
-    foot.innerHTML = ''
-      + '<button type="button" class="se-btn se-btn-primary" id="se-ro-done">完成并查看草稿篮</button>'
-      + '<button type="button" class="se-btn" id="se-ro-reset">还原原排序</button>'
-    foot.querySelector('#se-ro-done').onclick = function () {
-      stageReorderDraft(T)
-      openDrawerTab('basket')
-    }
-    foot.querySelector('#se-ro-reset').onclick = function () {
-      T.items = T.origItems.slice()
-      T.addedWeapon = null
-      T.previewPend = false
-      stageReorderDraft(T)
-      renderDrawer()
-      toast('已还原原始排序')
-    }
+    foot.innerHTML = '<button type="button" class="se-btn se-btn-primary" id="se-ro-done">完成并查看草稿篮</button><button type="button" class="se-btn" id="se-ro-reset">还原原排序</button>'
+    foot.querySelector('#se-ro-done').onclick = () => { stageReorderDraft(T); openDrawer(null, false, 'basket') }
+    foot.querySelector('#se-ro-reset').onclick = () => { T.items = T.origItems.slice(); T.addedWeapon = null; T.previewPend = false; stageReorderDraft(T); renderDrawer(); toast('已还原原始排序') }
   }
 
-  function renderServerStructView (body, foot, T) {
-    var p = T.proposal
-    var previewHtml = p.op === 'reorder'
-      ? formatReorderDiffHtml(p.before, p.after, { cardMap: getCardTitleMap() })
-      : (p.op === 'delete'
-        ? '<div class="se-diff-del">' + dialectToDisplayHtml(p.before, { here: B.HERE }) + '</div>'
-        : '<div class="se-diff-add">' + dialectToDisplayHtml(p.after, { here: B.HERE }) + '</div>')
-    body.innerHTML = '<div class="se-ctx">'
-      + '<div class="se-ctx-title">' + escHtml(T.title) + '</div>'
-      + '<div class="se-ctx-sub">' + escHtml(T.sub) + '</div>'
-      + '<div class="se-ctx-alert' + (T.isWait ? '' : ' pass') + '">'
-      + '<div>' + escHtml(T.isWait ? '此结构性改动正在等待审核。' : '此结构性改动已审核通过，下次站点更新时上线。') + '</div>'
-      + '</div></div>'
-      + '<div class="se-diff-box">'
-      + '<div class="se-diff-title"><span>改动内容</span><span>' + escHtml(p.op === 'insert_after' ? '新增' : (p.op === 'delete' ? '删除' : '排序')) + '</span></div>'
-      + previewHtml
-      + '</div>'
-    if (T.isMine && p._id) {
-      foot.innerHTML = '<button type="button" class="se-btn" id="se-srv-withdraw">撤回我的待审</button>'
-      var wb = foot.querySelector('#se-srv-withdraw')
-      wb.onclick = function () {
-        wb.disabled = true
-        B.call('edrop', { id: p._id }).then(function () {
-          return B.reload()
-        }).then(function () {
-          B.shade()
-          closeDrawer()
-          toast('已撤回你的待审提案')
-        }, function (e) {
-          wb.disabled = false
-          toast('撤回失败：' + (window.starsideShared ? window.starsideShared.say(e) : e.message))
-        })
-      }
-    } else {
-      foot.innerHTML = ''
-    }
-  }
+  const perkChipsHtml = chips => chips.map((c, ci) => `<span class="se-pchip${c.strike ? ' is-strike' : ''}"><span class="${escHtml(c.tok || 'perk')}">${escHtml(c.name)}</span><button type="button" class="se-pchip-x" data-pdel="${ci}" aria-label="移除 ${escHtml(c.name)}">×</button></span>`).join('')
 
   function renderDrawer () {
     if (!UI.drawer || !B) return
     closeIconPicker(false)
-    var body = UI.drawer.querySelector('#se-drawer-body')
-    var foot = UI.drawer.querySelector('#se-drawer-foot')
-    UI.drawer.querySelectorAll('.se-dtab').forEach(function (btn) {
-      btn.setAttribute('aria-selected', String(btn.getAttribute('data-dtab') === UI.drawerTab))
-    })
+    const body = UI.drawer.querySelector('#se-drawer-body')
+    const foot = UI.drawer.querySelector('#se-drawer-foot')
+    UI.drawer.querySelectorAll('.se-dtab').forEach(btn => btn.setAttribute('aria-selected', String(btn.getAttribute('data-dtab') === UI.drawerTab)))
 
-    if (UI.drawerTab === 'basket') {
-      renderBasket(body, foot)
-      return
-    }
-    var T = UI.activeTarget
+    if (UI.drawerTab === 'basket') { renderBasket(body, foot); return }
+    const T = UI.activeTarget
     if (!T) {
-      body.innerHTML = '<div class="se-ctx"><div class="se-ctx-title">点击左侧页面任意可编辑区域</div>'
-        + '<div class="se-ctx-sub">所有修改自动暂存至「草稿篮」，切换位置或收起面板均不会丢稿。</div></div>'
+      body.innerHTML = '<div class="se-ctx"><div class="se-ctx-title">点击左侧页面任意可编辑区域</div><div class="se-ctx-sub">所有修改自动暂存至「草稿篮」，切换位置或收起面板均不会丢稿。</div></div>'
       foot.innerHTML = ''
       return
     }
-    if (T.kind === 'reorder') {
-      renderReorderView(body, foot, T)
-      return
-    }
+    if (T.kind === 'reorder') { renderReorderView(body, foot, T); return }
     if (T.kind === 'server-struct') {
-      renderServerStructView(body, foot, T)
+      const p = T.proposal
+      const preview = p.op === 'reorder' ? formatReorderDiffHtml(p.before, p.after, { cardMap: getCardTitleMap() })
+        : p.op === 'delete' ? `<div class="se-diff-del">${dialectToDisplayHtml(p.before, { here: B.HERE })}</div>`
+        : `<div class="se-diff-add">${dialectToDisplayHtml(p.after, { here: B.HERE })}</div>`
+      body.innerHTML = `<div class="se-ctx"><div class="se-ctx-title">${escHtml(T.title)}</div><div class="se-ctx-sub">${escHtml(T.sub)}</div>`
+        + `<div class="se-ctx-alert${T.isWait ? '' : ' pass'}"><div>${escHtml(T.isWait ? '此结构性改动正在等待审核。' : '此结构性改动已审核通过，下次站点更新时上线。')}</div></div></div>`
+        + `<div class="se-diff-box"><div class="se-diff-title"><span>改动内容</span><span>${escHtml(p.op === 'insert_after' ? '新增' : p.op === 'delete' ? '删除' : '排序')}</span></div>${preview}</div>`
+      foot.innerHTML = T.isMine && p._id ? '<button type="button" class="se-btn" id="se-srv-withdraw">撤回我的待审</button>' : ''
+      const wb = foot.querySelector('#se-srv-withdraw')
+      if (wb) wb.onclick = () => withdrawProposal(p._id, wb, () => { closeDrawer(); toast('已撤回你的待审提案') })
       return
     }
 
-    var html = '<div class="se-ctx">'
-      + '<div class="se-ctx-title">' + escHtml(T.title) + '</div>'
-      + '<div class="se-ctx-sub"' + (T.subTitle ? ' title="' + escHtml(T.subTitle) + '"' : '') + '>' + escHtml(T.sub || '') + '</div>'
-
-    var alertList = Array.isArray(T.alerts) ? T.alerts : (T.alert ? [T.alert] : [])
-    alertList.forEach(function (al) {
-      html += '<div class="se-ctx-alert ' + escHtml(al.cls || '') + '">'
-        + '<div>' + escHtml(al.text) + '</div>'
-      if (al.otherAfter != null) {
-        html += '<div class="se-other-preview">' + dialectToDisplayHtml(al.otherAfter, { here: B.HERE }) + '</div>'
-      }
-      if (al.withdrawId) {
-        html += '<div class="se-ctx-act-row"><button type="button" class="se-btn" data-withdraw-id="' + escHtml(al.withdrawId) + '">撤回我的待审</button></div>'
-      }
-      html += '</div>'
-    })
-
-    if (T.struct && T.struct.type === 'table-row') {
-      html += '<div class="se-struct-bar">'
-        + '<button type="button" class="se-mini se-mini-add" data-sact="ins-row">+ 下方插入新行</button>'
-        + '<button type="button" class="se-mini" data-sact="dup-row">复制此行</button>'
-        + '<span class="op-sep" aria-hidden="true"></span>'
-        + '<button type="button" class="se-mini" data-sact="del-row"'
-        + (T.struct.groupFirst ? ' disabled title="此行为合并分组首行，不能直接删除"' : '') + '>删除此行</button>'
-        + '</div>'
-    } else if (T.struct && T.struct.type === 'prose-blk') {
-      html += '<div class="se-struct-bar">'
-        + '<button type="button" class="se-mini se-mini-add" data-sact="ins-blk">+ 下方新增段落/条目</button>'
-        + '<span class="op-sep" aria-hidden="true"></span>'
-        + '<button type="button" class="se-mini" data-sact="del-blk">删除此块</button>'
-        + '</div>'
+    let html = `<div class="se-ctx"><div class="se-ctx-title">${escHtml(T.title)}</div><div class="se-ctx-sub"${T.subTitle ? ` title="${escHtml(T.subTitle)}"` : ''}>${escHtml(T.sub || '')}</div>`
+    for (const al of (Array.isArray(T.alerts) ? T.alerts : (T.alert ? [T.alert] : []))) {
+      html += `<div class="se-ctx-alert ${escHtml(al.cls || '')}"><div>${escHtml(al.text)}</div>`
+        + (al.otherAfter != null ? `<div class="se-other-preview">${dialectToDisplayHtml(al.otherAfter, { here: B.HERE })}</div>` : '')
+        + (al.withdrawId ? `<div class="se-ctx-act-row"><button type="button" class="se-btn" data-withdraw-id="${escHtml(al.withdrawId)}">撤回我的待审</button></div>` : '') + '</div>'
     }
-
+    if (T.struct?.type === 'table-row') {
+      html += '<div class="se-struct-bar"><button type="button" class="se-mini se-mini-add" data-sact="ins-row">+ 下方插入新行</button>'
+        + '<button type="button" class="se-mini" data-sact="dup-row">复制此行</button><span class="op-sep" aria-hidden="true"></span>'
+        + `<button type="button" class="se-mini" data-sact="del-row"${T.struct.groupFirst ? ' disabled title="此行为合并分组首行，不能直接删除"' : ''}>删除此行</button></div>`
+    } else if (T.struct?.type === 'prose-blk') {
+      html += '<div class="se-struct-bar"><button type="button" class="se-mini se-mini-add" data-sact="ins-blk">+ 下方新增段落/条目</button>'
+        + '<span class="op-sep" aria-hidden="true"></span><button type="button" class="se-mini" data-sact="del-blk">删除此块</button></div>'
+    }
     if (T.kind === 'blk-add' && T.isChangelog) {
-      html += '<div class="se-struct-bar">'
-        + '<span class="se-field-label">日志类型：</span>'
-        + '<select id="se-chlog-act" class="se-select">'
-        + '<option value="新增">新增</option><option value="改动">改动</option><option value="订正">订正</option>'
-        + '</select></div>'
+      html += '<div class="se-struct-bar"><span class="se-field-label">日志类型：</span><select id="se-chlog-act" class="se-select">'
+        + '<option value="新增">新增</option><option value="改动">改动</option><option value="订正">订正</option></select></div>'
     }
     html += '</div>'
 
-    var groups = paletteGroups()
-    var activeGrp = groups.find(function (g) { return g.id === UI.palGroup }) || groups[0]
-    var focusedIdx = T.kind === 'row-add' ? (Number.isInteger(T.focusedColIdx) ? T.focusedColIdx : 0) : -1
-    T.fields.forEach(function (f, idx) {
-      html += renderFieldHtml(f, idx, groups, activeGrp, T.kind === 'row-add', idx === focusedIdx)
+    const groups = buildPaletteGroups(B.terms(), B.DOC)
+    const activeGrp = groups.find(g => g.id === UI.palGroup) || groups[0]
+    const focusedIdx = T.kind === 'row-add' ? (Number.isInteger(T.focusedColIdx) ? T.focusedColIdx : 0) : -1
+    const palTabsHtml = groups.map(g => `<button type="button" class="se-pal-tab" role="tab" data-pg="${escHtml(g.id)}" aria-selected="${g.id === activeGrp.id}">${escHtml(g.label)}</button>`).join('')
+    const palGridHtml = activeGrp.items.map(it => `<button type="button" class="se-tok-chip ${escHtml(it[0])}" data-tok-btn="${escHtml(it[0])}" title="{${escHtml(it[0])}|…} · ${escHtml(it[2] || '')}"><span class="se-tok-dot"></span>${escHtml(it[1])}</button>`).join('')
+
+    const FMT_BTNS = [
+      ['bold', '加粗', '<b>B</b>'], ['strike', '删除线', '<s>S</s>'], ['link', '插入链接', '链接'],
+      ['icon', '从武器库或异域护甲库插入装备图标', '装备图'], ['uncolor', '清除着色', '清色']
+    ].map(([c, t, l]) => `<button type="button" class="se-fmt-btn" data-cmd="${c}" title="${t}">${l}</button>`).join('')
+      + '<span class="se-fmt-sep" role="separator" aria-orientation="vertical"></span>'
+      + '<button type="button" class="se-fmt-btn se-fmt-auto" data-cmd="autofix" title="自动替换禁用词并补齐术语着色">规范并着色</button>'
+
+    T.fields.forEach((f, idx) => {
+      const modeBtns = (f.isPerk ? `<button type="button" class="se-mode-btn" data-mode="perk" aria-pressed="${f.mode === 'perk'}">Perk 胶囊</button>` : '')
+        + `<button type="button" class="se-mode-btn" data-mode="rich" aria-pressed="${f.mode === 'rich'}">可视化</button>`
+        + `<button type="button" class="se-mode-btn" data-mode="src" aria-pressed="${f.mode === 'src'}">源码</button>`
+      const perkHtml = !f.isPerk ? '' : `<div class="se-perk-box"${f.mode !== 'perk' ? ' hidden' : ''}><div class="se-perk-chips">${perkChipsHtml(parsePerkChips(f.value))}</div>`
+        + `<div class="se-perk-add-row"><input type="text" class="se-input se-perk-in" placeholder="${f.isMw ? '输入大师属性（如 射程）按回车加入…' : '检索或输入 Perk 名按回车加入…'}"><div class="se-ac-menu se-perk-ac" hidden></div></div></div>`
+      html += `<div class="se-field${T.kind === 'row-add' ? ' se-field-compact' + (idx === focusedIdx ? ' is-focused' : '') : ''}" data-fidx="${idx}">`
+        + `<div class="se-field-head"><span class="se-field-label">${escHtml(f.label)}</span><div class="se-mode-sw" role="group" aria-label="编辑模式">${modeBtns}</div></div>${perkHtml}`
+        + `<div class="se-rich-area"${f.mode === 'perk' ? ' hidden' : ''}><div class="se-fmt-bar" role="toolbar" aria-label="格式工具栏">${FMT_BTNS}</div>`
+        + `<div class="se-pal-tabs" role="tablist">${palTabsHtml}</div><div class="se-pal-grid">${palGridHtml}</div><div class="se-wysiwyg-wrap">`
+        + `<div class="se-wysiwyg" contenteditable="true"${f.mode !== 'rich' ? ' hidden' : ''} data-placeholder="输入内容，输入 / 或 @ 联想术语…">${dialectToRichHtml(f.value, { here: B.HERE })}</div>`
+        + `<textarea class="se-src-ta" spellcheck="false"${f.mode !== 'src' ? ' hidden' : ''}>${escHtml(f.value)}</textarea>`
+        + '<div class="se-ac-menu" hidden></div><div class="se-ico-pop" hidden></div></div></div>'
+        + '<div class="se-lint-bar"><span class="se-lint-sum"></span></div><ul class="se-lint-list"></ul><div class="se-diff-slot"></div></div>'
     })
 
     body.innerHTML = html
-    wireDrawerContext(body, T)
+    bindClick(body, '[data-withdraw-id]', wd => withdrawProposal(wd.getAttribute('data-withdraw-id'), wd, () => {
+      toast('已撤回你的待审提案'); if (UI.activeNode) openNode(UI.activeNode); else closeDrawer()
+    }))
+    bindClick(body, '[data-sact]', btn => {
+      const act = btn.getAttribute('data-sact')
+      const s = T.struct
+      if (act === 'ins-row' || act === 'dup-row') startInsert('row', { tbl: s.table, tr: s.tr, duplicate: act === 'dup-row' })
+      else if (act === 'ins-blk') startInsert('blk', s)
+      else if (act === 'del-row' || act === 'del-blk') {
+        commitActiveDraftSilent()
+        const isRow = s.type === 'table-row'
+        if (isRow && s.groupFirst) { toast('此行为合并分组首行，不能直接删除，避免破坏合并单元格结构'); return }
+        UI.drafts[`${B.DOC}::del:${s.blk}`] = {
+          key: `${B.DOC}::del:${s.blk}`, doc: B.DOC, kind: 'doc', op: 'delete', blk: s.blk, cell: -1,
+          before: isRow ? (B.S.lines[s.blk] || '') : B.S.lines.slice(s.blk, s.end + 1).join('\n'),
+          after: '', anchor: B.anchorFromLines(s.blk, isRow ? 0 : -1), label: `${B.titleOf()} · 删除第 ${s.blk + 1} 行${isRow ? '' : '块'}`
+        }
+        saveAllDrafts(); paintDrafts(); toast(`已标记删除此${isRow ? '行' : '块'}（提交前可在草稿篮随时撤销）`)
+      }
+    })
+    const chSel = body.querySelector('#se-chlog-act')
+    if (chSel && T.fields[0]) {
+      chSel.onchange = () => {
+        const f = T.fields[0]
+        let next = String(f.value || '').replace(/^- \{act\|[^}]*\}/, `- {act|${chSel.value}}`)
+        if (next === f.value && !next.includes('{act|')) next = `- {act|${chSel.value}}${next.replace(/^- /, '')}`
+        f.value = next; stageFieldDraft(T, f); renderDrawer()
+      }
+    }
     wireFieldWidgets(body, T)
 
-    var enterKey = IS_MAC ? '⌘↵' : 'Ctrl+↵'
-    foot.innerHTML = ''
-      + '<button type="button" class="se-btn se-btn-primary" id="se-stage-next">暂存并下一格</button>'
+    foot.innerHTML = '<button type="button" class="se-btn se-btn-primary" id="se-stage-next">暂存并下一格</button>'
       + '<button type="button" class="se-btn" id="se-revert-cur">还原当前改动</button>'
-      + '<span class="se-kbd-hint"><kbd>' + enterKey + '</kbd> 下格 · <kbd>Tab</kbd> 切换 · <kbd>Esc</kbd> 收起</span>'
-
-    foot.querySelector('#se-stage-next').onclick = function () {
-      commitActiveDraftSilent()
-      paintDrafts()
-      toast('已暂存至草稿篮')
-      moveToNextEditable(1)
-    }
-    foot.querySelector('#se-revert-cur').onclick = function () {
-      if (T.kind === 'row-add' || T.kind === 'blk-add') {
-        delete UI.drafts[T.key]
-        saveAllDrafts()
-        closeDrawer()
-        B.shade()
-        toast('已移除新增草稿')
-        return
-      }
-      T.fields.forEach(function (f) {
-        delete UI.drafts[f.draftKey]
-        f.value = f.before
-      })
-      saveAllDrafts()
-      B.shade()
-      renderDrawer()
-      toast('已还原为原文')
+      + `<span class="se-kbd-hint"><kbd>${IS_MAC ? '⌘↵' : 'Ctrl+↵'}</kbd> 下格 · <kbd>Tab</kbd> 切换 · <kbd>Esc</kbd> 收起</span>`
+    foot.querySelector('#se-stage-next').onclick = () => stepEditable(1, true)
+    foot.querySelector('#se-revert-cur').onclick = () => {
+      if (T.kind === 'row-add' || T.kind === 'blk-add') { delete UI.drafts[T.key]; saveAllDrafts(); closeDrawer(); B.shade(); toast('已移除新增草稿'); return }
+      T.fields.forEach(f => { delete UI.drafts[f.draftKey]; f.value = f.before })
+      saveAllDrafts(); B.shade(); renderDrawer(); toast('已还原为原文')
     }
   }
 
-  function wireDrawerContext (body, T) {
-    body.querySelectorAll('[data-withdraw-id]').forEach(function (wd) {
-      var wid = wd.getAttribute('data-withdraw-id')
-      if (!wid) return
-      wd.onclick = function () {
-        wd.disabled = true
-        B.call('edrop', { id: wid }).then(function () {
-          return B.reload()
-        }).then(function () {
-          B.shade()
-          toast('已撤回你的待审提案')
-          if (UI.activeNode) openNode(UI.activeNode)
-          else closeDrawer()
-        }, function (e) {
-          wd.disabled = false
-          toast('撤回失败：' + (window.starsideShared ? window.starsideShared.say(e) : e.message))
-        })
-      }
-    })
-    body.querySelectorAll('[data-sact]').forEach(function (btn) {
-      btn.onclick = function () {
-        var act = btn.getAttribute('data-sact')
-        if (act === 'ins-row') startInsertTableRow(T.struct.table, T.struct.tr, false)
-        else if (act === 'dup-row') startInsertTableRow(T.struct.table, T.struct.tr, true)
-        else if (act === 'del-row' || act === 'del-blk') stageDeleteTarget(T.struct)
-        else if (act === 'ins-blk') startInsertBlk(T.struct)
-      }
-    })
-    var chSel = body.querySelector('#se-chlog-act')
-    if (chSel && T.fields[0]) {
-      chSel.onchange = function () {
-        var f = T.fields[0]
-        var next = String(f.value || '').replace(/^- \{act\|[^}]*\}/, '- {act|' + chSel.value + '}')
-        if (next === f.value && next.indexOf('{act|') < 0) next = '- {act|' + chSel.value + '}' + next.replace(/^- /, '')
-        f.value = next
-        stageFieldDraft(T, f)
-        renderDrawer()
-      }
-    }
-  }
-
-  function renderFieldHtml (f, idx, groups, activeGrp, isCompact, isFocused) {
-    var modeBtns = (f.isPerk
-      ? '<button type="button" class="se-mode-btn" data-mode="perk" aria-pressed="' + (f.mode === 'perk') + '">Perk 胶囊</button>'
-      : '')
-      + '<button type="button" class="se-mode-btn" data-mode="rich" aria-pressed="' + (f.mode === 'rich') + '">可视化</button>'
-      + '<button type="button" class="se-mode-btn" data-mode="src" aria-pressed="' + (f.mode === 'src') + '">源码</button>'
-
-    var perkHtml = ''
-    if (f.isPerk) {
-      var chips = parsePerkChips(f.value)
-      perkHtml = '<div class="se-perk-box"' + (f.mode !== 'perk' ? ' hidden' : '') + '>'
-        + '<div class="se-perk-chips">'
-        + chips.map(function (c, ci) {
-          return '<span class="se-pchip' + (c.strike ? ' is-strike' : '') + '">'
-            + '<span class="' + escHtml(c.tok || 'perk') + '">' + escHtml(c.name) + '</span>'
-            + '<button type="button" class="se-pchip-x" data-pdel="' + ci + '" aria-label="移除 ' + escHtml(c.name) + '">×</button>'
-            + '</span>'
-        }).join('')
-        + '</div>'
-        + '<div class="se-perk-add-row">'
-        + '<input type="text" class="se-input se-perk-in" placeholder="' + (f.isMw ? '输入大师属性（如 射程）按回车加入…' : '检索或输入 Perk 名按回车加入…') + '">'
-        + '<div class="se-ac-menu se-perk-ac" hidden></div>'
-        + '</div></div>'
-    }
-
-    var fieldCls = 'se-field' + (isCompact ? ' se-field-compact' + (isFocused ? ' is-focused' : '') : '')
-    return '<div class="' + fieldCls + '" data-fidx="' + idx + '">'
-      + '<div class="se-field-head">'
-      + '  <span class="se-field-label">' + escHtml(f.label) + '</span>'
-      + '  <div class="se-mode-sw" role="group" aria-label="编辑模式">' + modeBtns + '</div>'
-      + '</div>'
-      + perkHtml
-      + '<div class="se-rich-area"' + (f.mode === 'perk' ? ' hidden' : '') + '>'
-      + '  <div class="se-fmt-bar" role="toolbar" aria-label="格式工具栏">'
-      + '    <button type="button" class="se-fmt-btn" data-cmd="bold" title="加粗"><b>B</b></button>'
-      + '    <button type="button" class="se-fmt-btn" data-cmd="strike" title="删除线"><s>S</s></button>'
-      + '    <button type="button" class="se-fmt-btn" data-cmd="link" title="插入链接">链接</button>'
-      + '    <button type="button" class="se-fmt-btn" data-cmd="icon" title="从武器库或异域护甲库插入装备图标">装备图</button>'
-      + '    <button type="button" class="se-fmt-btn" data-cmd="uncolor" title="清除着色">清色</button>'
-      + '    <span class="se-fmt-sep" role="separator" aria-orientation="vertical"></span>'
-      + '    <button type="button" class="se-fmt-btn se-fmt-auto" data-cmd="autofix" title="自动替换禁用词并补齐术语着色">规范并着色</button>'
-      + '  </div>'
-      + '  <div class="se-pal-tabs" role="tablist">'
-      + groups.map(function (g) {
-        return '<button type="button" class="se-pal-tab" role="tab" data-pg="' + escHtml(g.id) + '" aria-selected="' + (g.id === activeGrp.id) + '">' + escHtml(g.label) + '</button>'
-      }).join('')
-      + '  </div>'
-      + '  <div class="se-pal-grid">'
-      + activeGrp.items.map(function (it) {
-        return '<button type="button" class="se-tok-chip ' + escHtml(it[0]) + '" data-tok-btn="' + escHtml(it[0])
-          + '" title="{' + escHtml(it[0]) + '|…} · ' + escHtml(it[2] || '') + '"><span class="se-tok-dot"></span>' + escHtml(it[1]) + '</button>'
-      }).join('')
-      + '  </div>'
-      + '  <div class="se-wysiwyg-wrap">'
-      + '    <div class="se-wysiwyg" contenteditable="true"' + (f.mode !== 'rich' ? ' hidden' : '')
-      + ' data-placeholder="输入内容，输入 / 或 @ 联想术语…">' + dialectToRichHtml(f.value, { here: B.HERE }) + '</div>'
-      + '    <textarea class="se-src-ta" spellcheck="false"' + (f.mode !== 'src' ? ' hidden' : '') + '>' + escHtml(f.value) + '</textarea>'
-      + '    <div class="se-ac-menu" hidden></div>'
-      + '    <div class="se-ico-pop" hidden></div>'
-      + '  </div>'
-      + '</div>'
-      + '<div class="se-lint-bar"><span class="se-lint-sum"></span></div>'
-      + '<ul class="se-lint-list"></ul>'
-      + '<div class="se-diff-slot"></div>'
-      + '</div>'
+  function stepEditable (delta, notify) {
+    commitActiveDraftSilent(); paintDrafts()
+    if (notify) toast('已暂存至草稿篮')
+    const list = B?.editable() || []
+    const next = list.length && list[((UI.activeNode ? list.indexOf(UI.activeNode) : -1) + delta + list.length) % list.length]
+    if (next) { next.scrollIntoView({ behavior: 'smooth', block: 'center' }); openNode(next) }
   }
 
   function wireFieldWidgets (container, T) {
-    container.querySelectorAll('.se-field').forEach(function (blk) {
-      var idx = Number(blk.getAttribute('data-fidx'))
-      var f = T.fields[idx]
-      var rich = blk.querySelector('.se-wysiwyg')
-      var ta = blk.querySelector('.se-src-ta')
-      var acMenu = blk.querySelector('.se-wysiwyg-wrap .se-ac-menu')
-      var icoPop = blk.querySelector('.se-wysiwyg-wrap .se-ico-pop')
-      var richArea = blk.querySelector('.se-rich-area')
-      var perkBox = blk.querySelector('.se-perk-box')
-      var lb = lineBreakForField(f)
-      var composing = false
+    const guardLocked = (rich, ev) => {
+      const sel = window.getSelection()
+      if (!sel?.rangeCount || sel.isCollapsed || !rich.contains(sel.anchorNode) || !rangeContainsLocked(rich, sel.getRangeAt(0))) return false
+      ev?.preventDefault(); toast('选区包含受保护的页面私有图标，请避开图标编辑周边文字')
+      return true
+    }
+
+    container.querySelectorAll('.se-field').forEach(blk => {
+      const idx = Number(blk.getAttribute('data-fidx'))
+      const f = T.fields[idx]
+      const rich = blk.querySelector('.se-wysiwyg')
+      const ta = blk.querySelector('.se-src-ta')
+      const acMenu = blk.querySelector('.se-wysiwyg-wrap .se-ac-menu')
+      const icoPop = blk.querySelector('.se-wysiwyg-wrap .se-ico-pop')
+      const richArea = blk.querySelector('.se-rich-area')
+      const perkBox = blk.querySelector('.se-perk-box')
+      const lb = lineBreakForField(f)
+      let composing = false
 
       if (T.kind === 'row-add') {
-        var setColFocus = function () {
-          T.focusedColIdx = idx
-          container.querySelectorAll('.se-field.se-field-compact').forEach(function (el) {
-            el.classList.toggle('is-focused', el === blk)
-          })
+        const setFocus = () => { T.focusedColIdx = idx; container.querySelectorAll('.se-field.se-field-compact').forEach(el => el.classList.toggle('is-focused', el === blk)) }
+        ;['focusin', 'mousedown'].forEach(ev => blk.addEventListener(ev, setFocus))
+      }
+
+      const renderPerks = () => {
+        if (!f.isPerk || !perkBox) return
+        const wrap = perkBox.querySelector('.se-perk-chips')
+        wrap.innerHTML = perkChipsHtml(parsePerkChips(f.value))
+        wrap.querySelectorAll('[data-pdel]').forEach(btn => {
+          btn.onclick = () => {
+            const list = parsePerkChips(f.value)
+            list.splice(Number(btn.getAttribute('data-pdel')), 1)
+            syncToDom(serializePerkChips(list, f.isMw ? '' : 'perk'))
+          }
+        })
+      }
+
+      const refreshLint = () => {
+        const issues = lintDialect(f.value, { inCell: f.inCell, numericOnly: f.numericOnly, okClasses: okClasses() }, B.terms())
+        const sum = blk.querySelector('.se-lint-sum')
+        const list = blk.querySelector('.se-lint-list')
+        const errs = issues.filter(x => x.level === 'err').length
+        sum.className = issues.length ? 'se-lint-sum' : 'se-lint-sum ok'
+        sum.textContent = issues.length ? `发现 ${errs} 处错误 · ${issues.length - errs} 处建议着色` : '✓ 术语与着色检查通过'
+        list.textContent = ''
+        issues.forEach(it => {
+          const li = mkEl('li', 'se-lint-row ' + it.level)
+          li.appendChild(mkEl('span', null, it.msg))
+          if (it.fix) { const b = mkEl('button', 'se-mini', '一键修复', { type: 'button' }); b.onclick = () => { syncToDom(it.fix(f.value)); toast('已修复该项') }; li.appendChild(b) }
+          list.appendChild(li)
+        })
+        const diffSlot = blk.querySelector('.se-diff-slot')
+        if (f.value !== f.before) {
+          const pair = diffPairHtml(f.before, f.value, { here: B.HERE })
+          diffSlot.innerHTML = `<div class="se-diff-box"><div class="se-diff-title"><span>改动对比</span><span>${f.before ? '修改' : '新增'}</span></div>`
+            + (f.before ? `<div class="se-diff-del">${pair.delHtml}</div>` : '') + `<div class="se-diff-add">${pair.addHtml}</div></div>`
+        } else diffSlot.textContent = ''
+      }
+
+      const onChanged = () => { const deleted = stageFieldDraft(T, f); refreshLint(); updateBar(); if (!deleted) paintDrafts() }
+      const syncFromRich = () => { f.value = richElToDialect(rich, { lineBreak: lb }); ta.value = f.value; onChanged() }
+      const syncFromSrc = () => { f.value = ta.value; rich.innerHTML = dialectToRichHtml(f.value, { here: B.HERE }); onChanged() }
+      const syncToDom = v => { f.value = v; ta.value = v; rich.innerHTML = dialectToRichHtml(v, { here: B.HERE }); renderPerks(); onChanged() }
+      const syncActiveChips = () => {
+        const sel = window.getSelection()
+        const tok = sel?.rangeCount && rich.contains(sel.anchorNode) ? (closestTok(sel.anchorNode, rich)?.getAttribute('data-tok') || '') : ''
+        blk.querySelectorAll('[data-tok-btn]').forEach(b => b.setAttribute('aria-pressed', String(b.getAttribute('data-tok-btn') === tok)))
+      }
+
+      if (f.isPerk && perkBox) {
+        renderPerks()
+        const inp = perkBox.querySelector('.se-perk-in')
+        const ac = perkBox.querySelector('.se-perk-ac')
+        const addOne = (name, tok) => {
+          const clean = String(name || '').trim()
+          if (!clean) return
+          const list = parsePerkChips(f.value)
+          list.push({ name: clean, tok: tok !== undefined ? tok : (f.isMw ? '' : 'perk'), strike: false })
+          inp.value = ''; ac.hidden = true
+          syncToDom(serializePerkChips(list, f.isMw ? '' : 'perk'))
         }
-        blk.addEventListener('focusin', setColFocus)
-        blk.addEventListener('mousedown', setColFocus)
+        inp.oninput = () => {
+          const q = inp.value.trim().toLowerCase()
+          const items = q && !f.isMw ? (B.terms().items || []).filter(r => r[1] === 'perk' && r[0].toLowerCase().includes(q)).slice(0, 8) : []
+          if (!items.length) { ac.hidden = true; return }
+          ac.hidden = false
+          ac.innerHTML = items.map(r => `<button type="button" class="se-ac-item" data-pname="${escHtml(r[0])}"><span class="perk">${escHtml(r[0])}</span><span class="se-ac-kind">武器 Perk</span></button>`).join('')
+          positionPop(ac, 160, null)
+          ac.querySelectorAll('[data-pname]').forEach(b => { b.onmousedown = ev => { ev.preventDefault(); addOne(b.getAttribute('data-pname'), 'perk') } })
+        }
+        inp.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); addOne(inp.value, f.isMw ? '' : 'perk') } }
       }
 
-      var onValueChanged = function () {
-        var deleted = stageFieldDraft(T, f)
-        refreshLintAndDiff(blk, f, syncToDom)
-        updateBar()
-        if (!deleted) paintDrafts()
-      }
-      var syncFromRich = function () {
-        f.value = richElToDialect(rich, { lineBreak: lb })
-        ta.value = f.value
-        onValueChanged()
-      }
-      var syncFromSrc = function () {
-        f.value = ta.value
-        rich.innerHTML = dialectToRichHtml(f.value, { here: B.HERE })
-        onValueChanged()
-      }
-      var syncToDom = function (newVal) {
-        f.value = newVal
-        ta.value = newVal
-        rich.innerHTML = dialectToRichHtml(newVal, { here: B.HERE })
-        if (f.isPerk && perkBox) renderPerkChipsInBox(perkBox, f, syncToDom)
-        onValueChanged()
-      }
-
-      if (f.isPerk && perkBox) wirePerkBox(perkBox, f, syncToDom)
-
-      rich.addEventListener('compositionstart', function () { composing = true })
-      rich.addEventListener('compositionend', function () {
-        composing = false
-        syncFromRich()
-        checkAutocomplete(rich, acMenu, syncFromRich)
-      })
-      rich.addEventListener('input', function () {
-        if (composing) return
-        syncFromRich()
-        checkAutocomplete(rich, acMenu, syncFromRich)
-      })
-      rich.addEventListener('paste', function (ev) {
+      rich.addEventListener('compositionstart', () => { composing = true })
+      rich.addEventListener('compositionend', () => { composing = false; syncFromRich(); checkAutocomplete(rich, acMenu, syncFromRich) })
+      rich.addEventListener('input', () => { if (!composing) { syncFromRich(); checkAutocomplete(rich, acMenu, syncFromRich) } })
+      ;['cut', 'beforeinput'].forEach(ev => rich.addEventListener(ev, e => guardLocked(rich, e)))
+      ;['keyup', 'mouseup'].forEach(ev => rich.addEventListener(ev, syncActiveChips))
+      rich.addEventListener('paste', ev => {
         ev.preventDefault()
-        var sel = window.getSelection()
-        if (sel && sel.rangeCount && !sel.isCollapsed && rangeContainsLocked(rich, sel.getRangeAt(0))) {
-          toast('选区包含受保护的页面私有图标，请避开图标编辑周边文字')
-          return
-        }
-        var txt = (ev.clipboardData || window.clipboardData).getData('text/plain')
-        insertPlainTextAtCaret(txt)
+        if (guardLocked(rich, null)) return
+        const sel = window.getSelection()
+        if (!sel?.rangeCount) return
+        const r = sel.getRangeAt(0)
+        r.deleteContents()
+        const frag = document.createDocumentFragment()
+        let last = null
+        String((ev.clipboardData || window.clipboardData).getData('text/plain')).replace(/\r\n/g, '\n').split('\n').forEach((ln, i) => {
+          if (i > 0) { last = document.createElement('br'); frag.appendChild(last) }
+          if (ln) { last = document.createTextNode(ln); frag.appendChild(last) }
+        })
+        r.insertNode(frag)
+        if (last) setCollapsedCaret(last, 0, 'after')
         syncFromRich()
       })
-      rich.addEventListener('cut', function (ev) {
-        var sel = window.getSelection()
-        if (sel && sel.rangeCount && !sel.isCollapsed && rangeContainsLocked(rich, sel.getRangeAt(0))) {
-          ev.preventDefault()
-          toast('选区包含受保护的页面私有图标，请避开图标编辑周边文字')
-        }
-      })
-      rich.addEventListener('beforeinput', function (ev) {
-        var sel = window.getSelection()
-        if (sel && sel.rangeCount && !sel.isCollapsed && rich.contains(sel.anchorNode)
-            && rangeContainsLocked(rich, sel.getRangeAt(0))) {
-          ev.preventDefault()
-          toast('选区包含受保护的页面私有图标，请避开图标编辑周边文字')
-        }
-      })
-      rich.addEventListener('click', function (ev) {
-        var chip = ev.target && ev.target.closest ? ev.target.closest('.se-img-chip') : null
+      rich.addEventListener('click', ev => {
+        const chip = ev.target?.closest?.('.se-img-chip')
         if (!chip || !rich.contains(chip)) return
-        if (chip.classList.contains('se-img-locked')) {
-          ev.preventDefault()
-          toast('此为页面私有图标（技能/首领等），已锁定防误删，请编辑周边文字')
-          return
-        }
+        if (chip.classList.contains('se-img-locked')) { ev.preventDefault(); toast('此为页面私有图标（技能/首领等），已锁定防误删，请编辑周边文字'); return }
         if (chip.classList.contains('se-img-gear') && icoPop) {
-          ev.preventDefault()
-          ev.stopPropagation()
-          if (UI.icoState && UI.icoState.chip === chip) {
-            closeIconPicker(true)
-            return
-          }
-          openIconPicker({
-            pop: icoPop,
-            mode: 'replace',
-            fieldMode: 'rich',
-            rich: rich,
-            ta: ta,
-            chip: chip,
-            syncFromRich: syncFromRich,
-            syncFromSrc: syncFromSrc
-          })
+          ev.preventDefault(); ev.stopPropagation()
+          if (UI.icoState?.chip === chip) closeIconPicker(true)
+          else openIconPicker({ pop: icoPop, mode: 'replace', fieldMode: 'rich', rich, ta, chip, syncFromRich, syncFromSrc })
         }
       })
-      rich.addEventListener('keydown', function (ev) {
-        if (handleAcKeydown(ev, acMenu)) return
+      rich.addEventListener('keydown', ev => {
+        const ac = UI.acState
+        if (ac && !acMenu.hidden) {
+          if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); ac.idx = (ac.idx + (ev.key === 'ArrowDown' ? 1 : ac.hits.length - 1)) % ac.hits.length; renderAcMenu(); return }
+          if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); applyAcHitAt(ac, ac.idx); ac.acMenu.hidden = true; UI.acState = null; ac.onDone(); return }
+          if (ev.key === 'Escape') { ev.preventDefault(); acMenu.hidden = true; UI.acState = null; return }
+        }
         if ((ev.key === 'Backspace' || ev.key === 'Delete') && !ev.isComposing) {
-          var sel = window.getSelection()
-          if (sel && sel.rangeCount && rich.contains(sel.anchorNode)) {
-            var r = sel.getRangeAt(0)
-            var dir = ev.key === 'Backspace' ? -1 : 1
-            if (!r.collapsed) {
-              if (rangeContainsLocked(rich, r)) {
-                ev.preventDefault()
-                toast('选区包含受保护的页面私有图标，请避开图标编辑周边文字')
-                return
-              }
-            } else {
-              var adj = adjacentLockedChip(rich, r, dir)
-              if (adj) {
-                ev.preventDefault()
-                var skip = document.createRange()
-                if (dir < 0) skip.setStartBefore(adj)
-                else skip.setStartAfter(adj)
-                skip.collapse(true)
-                sel.removeAllRanges()
-                sel.addRange(skip)
-                toast('页面私有图标已锁定防误删，请直接编辑周边文字')
-                return
-              }
-              if ((ev.metaKey || ev.ctrlKey || ev.altKey) && lineHasLockedInDir(rich, r, dir)) {
-                ev.preventDefault()
-                toast('页面私有图标已锁定防误删，请直接编辑周边文字')
-                return
-              }
+          const sel = window.getSelection()
+          if (sel?.rangeCount && rich.contains(sel.anchorNode)) {
+            const r = sel.getRangeAt(0)
+            const dir = ev.key === 'Backspace' ? -1 : 1
+            if (!r.collapsed) { if (guardLocked(rich, ev)) return }
+            else {
+              const adj = adjacentLockedChip(rich, r, dir)
+              if (adj) { ev.preventDefault(); setCollapsedCaret(adj, 0, dir < 0 ? 'before' : 'after'); toast('页面私有图标已锁定防误删，请直接编辑周边文字'); return }
+              if ((ev.metaKey || ev.ctrlKey || ev.altKey) && walkLockedDir(rich, r, dir, false)) { ev.preventDefault(); toast('页面私有图标已锁定防误删，请直接编辑周边文字'); return }
             }
           }
         }
-        if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
-          ev.preventDefault()
-          commitActiveDraftSilent()
-          paintDrafts()
-          toast('已暂存至草稿篮')
-          moveToNextEditable(1)
+        if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); stepEditable(1, true); return }
+        if (ev.key === 'Tab' && !ev.isComposing) { ev.preventDefault(); stepEditable(ev.shiftKey ? -1 : 1, false) }
+      })
+      ta.addEventListener('input', syncFromSrc)
+      ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); stepEditable(1, true) } })
+
+      bindClick(blk, '.se-mode-btn', btn => {
+        const m = btn.getAttribute('data-mode')
+        if (f.mode === m) return
+        closeIconPicker(false)
+        if (f.mode === 'rich') f.value = richElToDialect(rich, { lineBreak: lb })
+        else if (f.mode === 'src') f.value = ta.value
+        f.mode = m
+        blk.querySelectorAll('.se-mode-btn').forEach(x => x.setAttribute('aria-pressed', String(x === btn)))
+        if (perkBox) perkBox.hidden = m !== 'perk'
+        richArea.hidden = m === 'perk'; rich.hidden = m !== 'rich'; ta.hidden = m !== 'src'
+        if (m === 'src') { ta.value = f.value; ta.focus() }
+        else if (m === 'rich') { rich.innerHTML = dialectToRichHtml(f.value, { here: B.HERE }); rich.focus() }
+        else renderPerks()
+      })
+      bindClick(blk, '.se-pal-tab', tab => { UI.palGroup = tab.getAttribute('data-pg'); commitActiveDraftSilent(); renderDrawer() })
+      blk.querySelectorAll('[data-tok-btn], [data-cmd]').forEach(btn => { btn.onmousedown = ev => ev.preventDefault() })
+      bindClick(blk, '[data-tok-btn]', btn => {
+        const tok = btn.getAttribute('data-tok-btn')
+        if (f.mode === 'src') {
+          const [a, b] = [ta.selectionStart, ta.selectionEnd]
+          const put = `{${tok}|${ta.value.slice(a, b)}}`
+          ta.value = ta.value.slice(0, a) + put + ta.value.slice(b)
+          const pos = b > a ? a + put.length : a + tok.length + 2
+          ta.setSelectionRange(pos, pos); ta.focus(); syncFromSrc()
+        } else { applyTokenInRich(rich, tok); syncFromRich(); syncActiveChips() }
+      })
+      bindClick(blk, '[data-cmd]', btn => {
+        const cmd = btn.getAttribute('data-cmd')
+        if (cmd === 'autofix') {
+          const cur = f.mode === 'rich' ? richElToDialect(rich, { lineBreak: lb }) : ta.value
+          const fixed = autoFixAll(cur, { inCell: f.inCell, okClasses: okClasses() }, B.terms())
+          if (fixed === cur) { toast('已符合全站术语与着色规范，无需修改'); return }
+          syncToDom(fixed); toast('已完成规范纠错与术语着色'); return
+        }
+        if (cmd === 'uncolor' && f.mode === 'rich') { unwrapTokenInRich(rich); syncFromRich(); syncActiveChips(); return }
+        if (cmd === 'icon' && icoPop) {
+          if (UI.icoState?.pop === icoPop && UI.icoState.mode === 'insert') closeIconPicker(true)
+          else openIconPicker({ pop: icoPop, mode: 'insert', fieldMode: f.mode, rich, ta, chip: null, syncFromRich, syncFromSrc })
           return
         }
-        if (ev.key === 'Tab' && !ev.isComposing) {
-          ev.preventDefault()
-          commitActiveDraftSilent()
-          paintDrafts()
-          moveToNextEditable(ev.shiftKey ? -1 : 1)
+        if (f.mode !== 'rich') return
+        const sel = window.getSelection()
+        if (!sel?.rangeCount || !rich.contains(sel.anchorNode)) return
+        const r = sel.getRangeAt(0)
+        if ((cmd === 'bold' || cmd === 'strike') && !r.collapsed) {
+          const wrap = document.createElement(cmd === 'bold' ? 'strong' : 's')
+          wrap.appendChild(r.extractContents()); r.insertNode(wrap); syncFromRich()
+        } else if (cmd === 'link') {
+          const url = window.prompt('输入链接地址（https:// 或相对路径）：', 'https://')
+          if (!url || !safeUrl(url)) return
+          const a = mkEl('a', null, r.toString() || '链接文字', { href: safeUrl(url), 'data-href': url, target: '_blank', rel: 'noopener' })
+          r.deleteContents(); r.insertNode(a); syncFromRich()
         }
       })
-      rich.addEventListener('keyup', function () { updateActiveTokenChips(blk, rich) })
-      rich.addEventListener('mouseup', function () { updateActiveTokenChips(blk, rich) })
-
-      ta.addEventListener('input', syncFromSrc)
-      ta.addEventListener('keydown', function (ev) {
-        if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
-          ev.preventDefault()
-          commitActiveDraftSilent()
-          paintDrafts()
-          toast('已暂存至草稿篮')
-          moveToNextEditable(1)
-        }
-      })
-
-      blk.querySelectorAll('.se-mode-btn').forEach(function (btn) {
-        btn.onclick = function () {
-          var m = btn.getAttribute('data-mode')
-          if (f.mode === m) return
-          closeIconPicker(false)
-          if (f.mode === 'rich') f.value = richElToDialect(rich, { lineBreak: lb })
-          else if (f.mode === 'src') f.value = ta.value
-          f.mode = m
-          blk.querySelectorAll('.se-mode-btn').forEach(function (x) {
-            x.setAttribute('aria-pressed', String(x === btn))
-          })
-          if (perkBox) perkBox.hidden = m !== 'perk'
-          richArea.hidden = m === 'perk'
-          rich.hidden = m !== 'rich'
-          ta.hidden = m !== 'src'
-          if (m === 'src') { ta.value = f.value; ta.focus() }
-          else if (m === 'rich') { rich.innerHTML = dialectToRichHtml(f.value, { here: B.HERE }); rich.focus() }
-          else if (perkBox) { renderPerkChipsInBox(perkBox, f, syncToDom) }
-        }
-      })
-
-      blk.querySelectorAll('.se-pal-tab').forEach(function (tab) {
-        tab.onclick = function () {
-          UI.palGroup = tab.getAttribute('data-pg')
-          commitActiveDraftSilent()
-          renderDrawer()
-        }
-      })
-
-      blk.querySelectorAll('[data-tok-btn]').forEach(function (btn) {
-        btn.onmousedown = function (ev) { ev.preventDefault() }
-        btn.onclick = function () {
-          var tok = btn.getAttribute('data-tok-btn')
-          if (f.mode === 'src') {
-            wrapTextareaToken(ta, tok)
-            syncFromSrc()
-          } else {
-            applyTokenInRich(rich, tok)
-            syncFromRich()
-            updateActiveTokenChips(blk, rich)
-          }
-        }
-      })
-
-      blk.querySelectorAll('[data-cmd]').forEach(function (btn) {
-        btn.onmousedown = function (ev) { ev.preventDefault() }
-        btn.onclick = function () {
-          var cmd = btn.getAttribute('data-cmd')
-          if (cmd === 'autofix') {
-            var cur = f.mode === 'rich' ? richElToDialect(rich, { lineBreak: lb }) : ta.value
-            var fixed = autoFixAll(cur, { inCell: f.inCell, okClasses: okClasses() }, B.terms())
-            if (fixed === cur) { toast('已符合全站术语与着色规范，无需修改'); return }
-            syncToDom(fixed)
-            toast('已完成规范纠错与术语着色')
-            return
-          }
-          if (cmd === 'uncolor' && f.mode === 'rich') {
-            unwrapTokenInRich(rich); syncFromRich(); updateActiveTokenChips(blk, rich); return
-          }
-          if (cmd === 'bold' && f.mode === 'rich') {
-            wrapInlineTagInRich(rich, 'strong'); syncFromRich(); return
-          }
-          if (cmd === 'strike' && f.mode === 'rich') {
-            wrapInlineTagInRich(rich, 's'); syncFromRich(); return
-          }
-          if (cmd === 'icon' && icoPop) {
-            if (UI.icoState && UI.icoState.pop === icoPop && UI.icoState.mode === 'insert') {
-              closeIconPicker(true)
-              return
-            }
-            openIconPicker({
-              pop: icoPop,
-              mode: 'insert',
-              fieldMode: f.mode,
-              rich: rich,
-              ta: ta,
-              chip: null,
-              syncFromRich: syncFromRich,
-              syncFromSrc: syncFromSrc
-            })
-            return
-          }
-          if (cmd === 'link') {
-            var url = window.prompt('输入链接地址（https:// 或相对路径）：', 'https://')
-            if (!url || !safeUrl(url)) return
-            if (f.mode === 'rich') { wrapLinkInRich(rich, url); syncFromRich() }
-          }
-        }
-      })
-
-      refreshLintAndDiff(blk, f, syncToDom)
+      refreshLint()
     })
   }
 
-  function renderPerkChipsInBox (perkBox, f, syncToDom) {
-    var chips = parsePerkChips(f.value)
-    var wrap = perkBox.querySelector('.se-perk-chips')
-    wrap.innerHTML = chips.map(function (c, ci) {
-      return '<span class="se-pchip' + (c.strike ? ' is-strike' : '') + '">'
-        + '<span class="' + escHtml(c.tok || 'perk') + '">' + escHtml(c.name) + '</span>'
-        + '<button type="button" class="se-pchip-x" data-pdel="' + ci + '" aria-label="移除 ' + escHtml(c.name) + '">×</button>'
-        + '</span>'
-    }).join('')
-    wrap.querySelectorAll('[data-pdel]').forEach(function (btn) {
-      btn.onclick = function () {
-        var list = parsePerkChips(f.value)
-        list.splice(Number(btn.getAttribute('data-pdel')), 1)
-        syncToDom(serializePerkChips(list, f.isMw ? '' : 'perk'))
-      }
-    })
-  }
-
-  function wirePerkBox (perkBox, f, syncToDom) {
-    renderPerkChipsInBox(perkBox, f, syncToDom)
-    var inp = perkBox.querySelector('.se-perk-in')
-    var ac = perkBox.querySelector('.se-perk-ac')
-    var addOne = function (name, tok) {
-      var clean = String(name || '').trim()
-      if (!clean) return
-      var list = parsePerkChips(f.value)
-      list.push({ name: clean, tok: tok !== undefined ? tok : (f.isMw ? '' : 'perk'), strike: false })
-      inp.value = ''
-      ac.hidden = true
-      syncToDom(serializePerkChips(list, f.isMw ? '' : 'perk'))
-    }
-    inp.oninput = function () {
-      var q = inp.value.trim().toLowerCase()
-      if (!q || f.isMw) { ac.hidden = true; return }
-      var items = (B.terms().items || []).filter(function (row) {
-        return row[1] === 'perk' && row[0].toLowerCase().indexOf(q) >= 0
-      }).slice(0, 8)
-      if (!items.length) { ac.hidden = true; return }
-      ac.hidden = false
-      ac.innerHTML = items.map(function (row) {
-        return '<button type="button" class="se-ac-item" data-pname="' + escHtml(row[0]) + '">'
-          + '<span class="perk">' + escHtml(row[0]) + '</span>'
-          + '<span class="se-ac-kind">武器 Perk</span></button>'
-      }).join('')
-      positionAcMenu(ac)
-      ac.querySelectorAll('[data-pname]').forEach(function (b) {
-        b.onmousedown = function (ev) { ev.preventDefault(); addOne(b.getAttribute('data-pname'), 'perk') }
-      })
-    }
-    inp.onkeydown = function (ev) {
-      if (ev.key === 'Enter') {
-        ev.preventDefault()
-        addOne(inp.value, f.isMw ? '' : 'perk')
-      }
-    }
-  }
-
-  function refreshLintAndDiff (blk, f, syncToDom) {
-    var issues = lintDialect(f.value, {
-      inCell: f.inCell,
-      numericOnly: f.numericOnly,
-      okClasses: okClasses()
-    }, B.terms())
-    var sum = blk.querySelector('.se-lint-sum')
-    var list = blk.querySelector('.se-lint-list')
-    var errs = issues.filter(function (x) { return x.level === 'err' }).length
-    var warns = issues.filter(function (x) { return x.level === 'warn' }).length
-    if (!issues.length) {
-      sum.className = 'se-lint-sum ok'
-      sum.textContent = '✓ 术语与着色检查通过'
-    } else {
-      sum.className = 'se-lint-sum'
-      sum.textContent = '发现 ' + errs + ' 处错误 · ' + warns + ' 处建议着色'
-    }
-    list.textContent = ''
-    issues.forEach(function (it) {
-      var li = document.createElement('li')
-      li.className = 'se-lint-row ' + it.level
-      var sp = document.createElement('span')
-      sp.textContent = it.msg
-      li.appendChild(sp)
-      if (it.fix) {
-        var btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = 'se-mini'
-        btn.textContent = '一键修复'
-        btn.onclick = function () {
-          syncToDom(it.fix(f.value))
-          toast('已修复该项')
-        }
-        li.appendChild(btn)
-      }
-      list.appendChild(li)
-    })
-
-    var diffSlot = blk.querySelector('.se-diff-slot')
-    if (f.value !== f.before) {
-      var pair = diffPairHtml(f.before, f.value, { here: B.HERE })
-      diffSlot.innerHTML = '<div class="se-diff-box">'
-        + '<div class="se-diff-title"><span>改动对比</span><span>' + (f.before ? '修改' : '新增') + '</span></div>'
-        + (f.before ? '<div class="se-diff-del">' + pair.delHtml + '</div>' : '')
-        + '<div class="se-diff-add">' + pair.addHtml + '</div>'
-        + '</div>'
-    } else {
-      diffSlot.textContent = ''
-    }
-  }
-
-  function focusFirstEditor () {
-    if (!UI.drawer) return
-    var first = UI.drawer.querySelector('.se-wysiwyg:not([hidden]), .se-perk-in, .se-src-ta:not([hidden])')
-    if (!first) return
-    first.focus()
-    if (first.classList.contains('se-wysiwyg')) placeCaretEnd(first)
-  }
-
-  function placeCaretEnd (node) {
+  function setCollapsedCaret (node, offset, mode) {
     try {
-      var r = document.createRange()
-      r.selectNodeContents(node)
-      r.collapse(false)
-      var sel = window.getSelection()
-      sel.removeAllRanges()
-      sel.addRange(r)
+      const r = document.createRange()
+      if (mode === 'before') r.setStartBefore(node)
+      else if (mode === 'after') r.setStartAfter(node)
+      else if (mode === 'end') { r.selectNodeContents(node); r.collapse(false) }
+      else r.setStart(node, offset || 0)
+      if (mode !== 'end') r.collapse(true)
+      const sel = window.getSelection()
+      sel.removeAllRanges(); sel.addRange(r)
     } catch {}
   }
 
-  function insertPlainTextAtCaret (text) {
-    var sel = window.getSelection()
-    if (!sel || !sel.rangeCount) return
-    var r = sel.getRangeAt(0)
-    r.deleteContents()
-    var frag = document.createDocumentFragment()
-    var lines = String(text).replace(/\r\n/g, '\n').split('\n')
-    var lastNode = null
-    lines.forEach(function (ln, i) {
-      if (i > 0) { lastNode = document.createElement('br'); frag.appendChild(lastNode) }
-      if (ln) { lastNode = document.createTextNode(ln); frag.appendChild(lastNode) }
-    })
-    r.insertNode(frag)
-    if (lastNode) {
-      var nr = document.createRange()
-      nr.setStartAfter(lastNode)
-      nr.collapse(true)
-      sel.removeAllRanges()
-      sel.addRange(nr)
-    }
-  }
-
-  function closestTok (node, root) {
-    var cur = node && node.nodeType === 3 ? node.parentElement : node
-    while (cur && cur !== root) {
-      if (cur.hasAttribute && cur.hasAttribute('data-tok')) return cur
-      cur = cur.parentElement
-    }
+  const closestTok = (node, root) => {
+    for (let cur = node && node.nodeType === 3 ? node.parentElement : node; cur && cur !== root; cur = cur.parentElement) if (cur.hasAttribute?.('data-tok')) return cur
     return null
   }
-
-  function updateActiveTokenChips (blk, rich) {
-    var sel = window.getSelection()
-    var hit = sel && sel.rangeCount && rich.contains(sel.anchorNode) ? closestTok(sel.anchorNode, rich) : null
-    var tok = hit ? hit.getAttribute('data-tok') : ''
-    blk.querySelectorAll('[data-tok-btn]').forEach(function (b) {
-      b.setAttribute('aria-pressed', String(b.getAttribute('data-tok-btn') === tok))
-    })
-  }
-
-  function makeTokSpan (tok) {
-    var sp = document.createElement('span')
-    sp.className = 'se-tok ' + tok
-    sp.setAttribute('data-tok', tok)
-    return sp
-  }
+  const makeTokSpan = tok => mkEl('span', 'se-tok ' + tok, null, { 'data-tok': tok })
 
   function unwrapNodeKeepChildren (el) {
-    if (!el || !el.parentNode) return null
-    var parent = el.parentNode
-    var last = null
-    while (el.firstChild) {
-      last = el.firstChild
-      parent.insertBefore(last, el)
-    }
-    parent.removeChild(el)
+    if (!el?.parentNode) return null
+    let last = null
+    while (el.firstChild) { last = el.firstChild; el.parentNode.insertBefore(last, el) }
+    el.parentNode.removeChild(el)
     return last
   }
 
   function hasMeaningfulContent (node) {
-    if (!node) return false
-    var kids = node.childNodes || []
-    for (var i = 0; i < kids.length; i++) {
-      var c = kids[i]
-      if (c.nodeType === 3) {
-        if (String(c.nodeValue || '').replace(/\u200B/g, '').length > 0) return true
-      } else if (c.nodeType === 1) {
-        var tag = String(c.tagName || '').toUpperCase()
-        if (tag === 'BR' || tag === 'IMG') return true
-        if (c.classList && c.classList.contains('se-img-chip')) return true
-        if (hasMeaningfulContent(c)) return true
-      }
+    for (const c of (node?.childNodes || [])) {
+      if (c.nodeType === 3 && String(c.nodeValue || '').replace(/\u200B/g, '').length > 0) return true
+      if (c.nodeType === 1 && (/^(?:BR|IMG)$/i.test(c.tagName || '') || c.classList?.contains('se-img-chip') || hasMeaningfulContent(c))) return true
     }
     return false
   }
 
-  function stripNestedToks (root) {
-    if (!root || !root.querySelector) return
-    var nested
-    while ((nested = root.querySelector('[data-tok]'))) {
-      unwrapNodeKeepChildren(nested)
-    }
+  function splitAncestorTok (ancestor, preRange, sp, trailingNode) {
+    const preFrag = preRange.extractContents()
+    const parent = ancestor.parentNode
+    if (hasMeaningfulContent(preFrag)) { const pre = makeTokSpan(ancestor.getAttribute('data-tok')); pre.appendChild(preFrag); parent.insertBefore(pre, ancestor) }
+    parent.insertBefore(sp, ancestor)
+    if (!hasMeaningfulContent(ancestor)) { if (trailingNode) parent.insertBefore(trailingNode, ancestor); parent.removeChild(ancestor) }
   }
 
   function applyTokenInRich (rich, tok) {
-    if (typeof rich.focus === 'function') rich.focus()
-    var sel = window.getSelection()
-    if (!sel.rangeCount || !rich.contains(sel.anchorNode)) placeCaretEnd(rich)
-    var range = sel.getRangeAt(0)
-    var existing = closestTok(range.commonAncestorContainer, rich)
+    rich.focus?.()
+    const sel = window.getSelection()
+    if (!sel.rangeCount || !rich.contains(sel.anchorNode)) setCollapsedCaret(rich, 0, 'end')
+    const range = sel.getRangeAt(0)
+    const existing = closestTok(range.commonAncestorContainer, rich)
 
     if (range.collapsed) {
       if (existing) {
-        if (existing.getAttribute('data-tok') === tok) {
-          var last0 = unwrapNodeKeepChildren(existing)
-          if (last0) {
-            var nr0 = document.createRange()
-            nr0.setStartAfter(last0); nr0.collapse(true)
-            sel.removeAllRanges(); sel.addRange(nr0)
-          }
-        } else {
-          existing.className = 'se-tok ' + tok
-          existing.setAttribute('data-tok', tok)
-        }
+        if (existing.getAttribute('data-tok') === tok) { const last0 = unwrapNodeKeepChildren(existing); if (last0) setCollapsedCaret(last0, 0, 'after') }
+        else { existing.className = 'se-tok ' + tok; existing.setAttribute('data-tok', tok) }
         return
       }
-      var sp0 = makeTokSpan(tok)
-      var zw = document.createTextNode('\u200B')
-      sp0.appendChild(zw)
-      range.insertNode(sp0)
-      var nr1 = document.createRange()
-      nr1.setStart(zw, 1); nr1.collapse(true)
-      sel.removeAllRanges(); sel.addRange(nr1)
-      return
+      const sp0 = makeTokSpan(tok)
+      const zw = document.createTextNode('\u200B')
+      sp0.appendChild(zw); range.insertNode(sp0); setCollapsedCaret(zw, 1); return
     }
 
-    var midFrag = range.extractContents()
+    const midFrag = range.extractContents()
     if (!hasMeaningfulContent(midFrag)) return
-    stripNestedToks(midFrag)
-    var sp = makeTokSpan(tok)
+    for (let nested; midFrag.querySelector && (nested = midFrag.querySelector('[data-tok]'));) unwrapNodeKeepChildren(nested)
+    const sp = makeTokSpan(tok)
     sp.appendChild(midFrag)
-
-    if (existing && existing.parentNode && (existing.getAttribute('data-whole') !== '1' || !hasMeaningfulContent(existing))) {
-      var oldTok = existing.getAttribute('data-tok')
-      var preRange = document.createRange()
-      preRange.setStart(existing, 0)
-      preRange.setEnd(range.startContainer, range.startOffset)
-      var preFrag = preRange.extractContents()
-      var parent = existing.parentNode
-      if (hasMeaningfulContent(preFrag)) {
-        var preSpan = makeTokSpan(oldTok)
-        preSpan.appendChild(preFrag)
-        parent.insertBefore(preSpan, existing)
-      }
-      parent.insertBefore(sp, existing)
-      if (!hasMeaningfulContent(existing)) parent.removeChild(existing)
-    } else {
-      range.insertNode(sp)
-    }
-
-    Array.prototype.slice.call(rich.querySelectorAll('[data-tok]')).forEach(function (el) {
-      if (el !== sp && !hasMeaningfulContent(el) && el.parentNode) {
-        el.parentNode.removeChild(el)
-      }
-    })
-
-    var nr2 = document.createRange()
-    nr2.selectNodeContents(sp)
-    sel.removeAllRanges(); sel.addRange(nr2)
+    if (existing?.parentNode && (existing.getAttribute('data-whole') !== '1' || !hasMeaningfulContent(existing))) {
+      const preRange = document.createRange()
+      preRange.setStart(existing, 0); preRange.setEnd(range.startContainer, range.startOffset)
+      splitAncestorTok(existing, preRange, sp, null)
+    } else range.insertNode(sp)
+    Array.from(rich.querySelectorAll('[data-tok]')).forEach(el => { if (el !== sp && !hasMeaningfulContent(el) && el.parentNode) el.parentNode.removeChild(el) })
+    const nr = document.createRange()
+    nr.selectNodeContents(sp); sel.removeAllRanges(); sel.addRange(nr)
   }
 
   function unwrapTokenInRich (rich) {
-    var sel = window.getSelection()
-    if (!sel || !sel.rangeCount || !rich.contains(sel.anchorNode)) return
-    var existing = closestTok(sel.anchorNode, rich)
-    if (!existing) return
-    var last = unwrapNodeKeepChildren(existing)
-    if (last) {
-      var nr = document.createRange()
-      nr.setStartAfter(last); nr.collapse(true)
-      sel.removeAllRanges(); sel.addRange(nr)
-    }
+    const sel = window.getSelection()
+    const last = sel?.rangeCount && rich.contains(sel.anchorNode) && unwrapNodeKeepChildren(closestTok(sel.anchorNode, rich))
+    if (last) setCollapsedCaret(last, 0, 'after')
   }
 
-  function wrapInlineTagInRich (rich, tag) {
-    var sel = window.getSelection()
-    if (!sel || !sel.rangeCount || !rich.contains(sel.anchorNode)) return
-    var range = sel.getRangeAt(0)
-    if (range.collapsed) return
-    var wrap = document.createElement(tag)
-    wrap.appendChild(range.extractContents())
-    range.insertNode(wrap)
-  }
-
-  function wrapLinkInRich (rich, url) {
-    var sel = window.getSelection()
-    if (!sel || !sel.rangeCount || !rich.contains(sel.anchorNode)) return
-    var range = sel.getRangeAt(0)
-    var label = range.toString() || '链接文字'
-    range.deleteContents()
-    var a = document.createElement('a')
-    a.href = safeUrl(url)
-    a.setAttribute('data-href', url)
-    a.target = '_blank'
-    a.rel = 'noopener'
-    a.textContent = label
-    range.insertNode(a)
-  }
-
-  function wrapTextareaToken (ta, tok) {
-    var a = ta.selectionStart
-    var b = ta.selectionEnd
-    var sel = ta.value.slice(a, b)
-    var put = '{' + tok + '|' + sel + '}'
-    ta.value = ta.value.slice(0, a) + put + ta.value.slice(b)
-    var pos = sel ? a + put.length : a + tok.length + 2
-    ta.setSelectionRange(pos, pos)
-    ta.focus()
+  function positionPop (pop, minSpace, listSel) {
+    if (!pop || pop.hidden || !pop.parentElement?.getBoundingClientRect) return
+    const br = UI.drawer?.querySelector('#se-drawer-body')?.getBoundingClientRect?.()
+    const [top, bot] = br && br.height > 0 ? [br.top, br.bottom] : [90, typeof window !== 'undefined' ? window.innerHeight - 60 : 600]
+    const pr = pop.parentElement.getBoundingClientRect()
+    const [below, above] = [bot - pr.bottom - 8, pr.top - top - 8]
+    const flip = below < minSpace && above > below
+    pop.classList.toggle('is-up', flip)
+    const avail = flip ? above : below
+    if (listSel) { const l = pop.querySelector(listSel); if (l) l.style.maxHeight = avail - 128 > 0 ? Math.max(120, Math.min(220, Math.floor(avail - 128))) + 'px' : '' }
+    else pop.style.maxHeight = avail > 0 ? Math.max(96, Math.min(220, Math.floor(avail))) + 'px' : ''
   }
 
   function checkAutocomplete (rich, acMenu, onDone) {
-    var sel = window.getSelection()
-    if (!sel || !sel.rangeCount || !sel.isCollapsed || !rich.contains(sel.anchorNode)) {
-      acMenu.hidden = true; UI.acState = null; return
-    }
-    var node = sel.anchorNode
-    if (node.nodeType !== 3) { acMenu.hidden = true; UI.acState = null; return }
-    var before = node.nodeValue.slice(0, sel.anchorOffset)
-    var m = /([/@])([\u4e00-\u9fff\w-]{0,12})$/.exec(before)
-    if (!m) { acMenu.hidden = true; UI.acState = null; return }
-    var q = m[2].toLowerCase()
-    var T = B.terms()
-    var seen = new Set()
-    var hits = []
-    var pushHit = function (w, tok, kind) {
-      if (!w || !tok || seen.has(w)) return
-      if (q && w.toLowerCase().indexOf(q) < 0) return
-      seen.add(w)
-      hits.push([w, tok, kind || '术语'])
-    }
-    ;(T.terms || []).forEach(function (r) { if (r[1]) pushHit(r[0], r[1], '正名') })
-    ;(T.mech || []).forEach(function (r) { pushHit(r[0], r[1], r[2] || '机制') })
-    ;(T.items || []).forEach(function (r) { if (hits.length < 24) pushHit(r[0], r[1], r[2]) })
-    hits = hits.slice(0, 8)
-    if (!hits.length) { acMenu.hidden = true; UI.acState = null; return }
-    UI.acState = { rich: rich, node: node, start: sel.anchorOffset - m[0].length, end: sel.anchorOffset, hits: hits, idx: 0, onDone: onDone, acMenu: acMenu }
+    const sel = window.getSelection()
+    const hide = () => { acMenu.hidden = true; UI.acState = null }
+    if (!sel?.rangeCount || !sel.isCollapsed || !rich.contains(sel.anchorNode) || sel.anchorNode.nodeType !== 3) { hide(); return }
+    const node = sel.anchorNode
+    const m = /([/@])([\u4e00-\u9fff\w-]{0,12})$/.exec(node.nodeValue.slice(0, sel.anchorOffset))
+    if (!m) { hide(); return }
+    const q = m[2].toLowerCase()
+    const T = B.terms()
+    const seen = new Set()
+    const hits = []
+    const push = (w, tok, kind) => { if (w && tok && !seen.has(w) && (!q || w.toLowerCase().includes(q))) { seen.add(w); hits.push([w, tok, kind || '术语']) } }
+    ;(T.terms || []).forEach(r => { if (r[1]) push(r[0], r[1], '正名') })
+    ;(T.mech || []).forEach(r => push(r[0], r[1], r[2] || '机制'))
+    ;(T.items || []).forEach(r => { if (hits.length < 24) push(r[0], r[1], r[2]) })
+    if (!hits.length) { hide(); return }
+    UI.acState = { rich, node, start: sel.anchorOffset - m[0].length, end: sel.anchorOffset, hits: hits.slice(0, 8), idx: 0, onDone, acMenu }
     renderAcMenu()
   }
 
-  function positionAcMenu (acMenu) {
-    if (!acMenu || acMenu.hidden) return
-    var parent = acMenu.parentElement
-    if (!parent || typeof parent.getBoundingClientRect !== 'function') return
-    var drawerBody = UI.drawer && UI.drawer.querySelector('#se-drawer-body')
-    var boundBottom = typeof window !== 'undefined' ? window.innerHeight - 60 : 600
-    var boundTop = 90
-    if (drawerBody && typeof drawerBody.getBoundingClientRect === 'function') {
-      var br = drawerBody.getBoundingClientRect()
-      if (br.height > 0) {
-        boundBottom = br.bottom
-        boundTop = br.top
-      }
-    }
-    var pr = parent.getBoundingClientRect()
-    var spaceBelow = boundBottom - pr.bottom - 8
-    var spaceAbove = pr.top - boundTop - 8
-    var flipUp = spaceBelow < 160 && spaceAbove > spaceBelow
-    acMenu.classList.toggle('is-up', flipUp)
-    var avail = flipUp ? spaceAbove : spaceBelow
-    if (avail > 0) {
-      acMenu.style.maxHeight = Math.max(96, Math.min(220, Math.floor(avail))) + 'px'
-    } else {
-      acMenu.style.maxHeight = ''
-    }
-  }
-
   function renderAcMenu () {
-    var st = UI.acState
+    const st = UI.acState
     if (!st) return
     st.acMenu.hidden = false
-    st.acMenu.innerHTML = st.hits.map(function (h, i) {
-      return '<button type="button" class="se-ac-item' + (i === st.idx ? ' on' : '') + '" data-aci="' + i + '">'
-        + '<span class="' + escHtml(h[1]) + '">' + escHtml(h[0]) + '</span>'
-        + '<span class="se-ac-kind">' + escHtml((TOKEN_LABEL[h[1]] || h[1]) + ' · ' + h[2]) + '</span>'
-        + '</button>'
-    }).join('')
-    positionAcMenu(st.acMenu)
-    st.acMenu.querySelectorAll('.se-ac-item').forEach(function (b) {
-      b.onmousedown = function (ev) { ev.preventDefault(); applyAcHit(Number(b.getAttribute('data-aci'))) }
+    st.acMenu.innerHTML = st.hits.map((h, i) => `<button type="button" class="se-ac-item${i === st.idx ? ' on' : ''}" data-aci="${i}"><span class="${escHtml(h[1])}">${escHtml(h[0])}</span><span class="se-ac-kind">${escHtml((TOKEN_LABEL[h[1]] || h[1]) + ' · ' + h[2])}</span></button>`).join('')
+    positionPop(st.acMenu, 160, null)
+    st.acMenu.querySelectorAll('.se-ac-item').forEach(b => {
+      b.onmousedown = ev => {
+        ev.preventDefault()
+        if (!UI.acState) return
+        const cur = UI.acState
+        applyAcHitAt(cur, Number(b.getAttribute('data-aci')))
+        cur.acMenu.hidden = true; UI.acState = null; cur.onDone()
+      }
     })
   }
 
   function applyAcHitAt (st, i) {
     if (!st) return
-    var hit = st.hits[i]
-    var n = st.node
-    var head = n.nodeValue.slice(0, st.start)
-    var tail = n.nodeValue.slice(st.end)
-    var sp = makeTokSpan(hit[1])
-    sp.textContent = hit[0]
-    var afterText = document.createTextNode(tail)
-    var ancestorTok = st.rich ? closestTok(n, st.rich) : null
-    if (ancestorTok && ancestorTok.getAttribute('data-whole') !== '1' && ancestorTok.parentNode) {
-      var oldTok = ancestorTok.getAttribute('data-tok')
-      n.nodeValue = head
+    const [word, tok] = st.hits[i]
+    const n = st.node
+    const afterText = document.createTextNode(n.nodeValue.slice(st.end))
+    const sp = makeTokSpan(tok)
+    sp.textContent = word
+    n.nodeValue = n.nodeValue.slice(0, st.start)
+    const anc = st.rich ? closestTok(n, st.rich) : null
+    if (anc && anc.getAttribute('data-whole') !== '1' && anc.parentNode) {
       n.parentNode.insertBefore(afterText, n.nextSibling)
-      var preRange = document.createRange()
-      preRange.setStart(ancestorTok, 0)
-      preRange.setEndAfter(n)
-      var preFrag = preRange.extractContents()
-      var hostParent = ancestorTok.parentNode
-      if (hasMeaningfulContent(preFrag)) {
-        var preSpan = makeTokSpan(oldTok)
-        preSpan.appendChild(preFrag)
-        hostParent.insertBefore(preSpan, ancestorTok)
-      }
-      hostParent.insertBefore(sp, ancestorTok)
-      if (!hasMeaningfulContent(ancestorTok)) {
-        hostParent.insertBefore(afterText, ancestorTok)
-        hostParent.removeChild(ancestorTok)
-      }
+      const preRange = document.createRange()
+      preRange.setStart(anc, 0); preRange.setEndAfter(n)
+      splitAncestorTok(anc, preRange, sp, afterText)
     } else {
-      var parent = n.parentNode
-      n.nodeValue = head
-      parent.insertBefore(sp, n.nextSibling)
-      parent.insertBefore(afterText, sp.nextSibling)
+      n.parentNode.insertBefore(sp, n.nextSibling)
+      n.parentNode.insertBefore(afterText, sp.nextSibling)
     }
-    var nr = document.createRange()
-    nr.setStart(afterText, 0); nr.collapse(true)
-    var sel = window.getSelection()
-    sel.removeAllRanges(); sel.addRange(nr)
+    setCollapsedCaret(afterText, 0)
   }
 
-  function applyAcHit (i) {
-    var st = UI.acState
-    if (!st) return
-    applyAcHitAt(st, i)
-    st.acMenu.hidden = true
-    var cb = st.onDone
-    UI.acState = null
-    cb()
-  }
-
-  function handleAcKeydown (ev, acMenu) {
-    if (!UI.acState || acMenu.hidden) return false
-    if (ev.key === 'ArrowDown') { ev.preventDefault(); UI.acState.idx = (UI.acState.idx + 1) % UI.acState.hits.length; renderAcMenu(); return true }
-    if (ev.key === 'ArrowUp') { ev.preventDefault(); UI.acState.idx = (UI.acState.idx - 1 + UI.acState.hits.length) % UI.acState.hits.length; renderAcMenu(); return true }
-    if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); applyAcHit(UI.acState.idx); return true }
-    if (ev.key === 'Escape') { ev.preventDefault(); acMenu.hidden = true; UI.acState = null; return true }
-    return false
-  }
-
-  function stepSiblingOrUp (node, root, dir) {
-    var cur = node
-    while (cur && cur !== root) {
-      var sib = dir < 0 ? cur.previousSibling : cur.nextSibling
-      if (sib) return sib
-      cur = cur.parentNode
-    }
-    return null
-  }
-
-  function adjacentLockedChip (rich, range, dir) {
-    if (!rich || !range || !range.collapsed) return null
-    var c = range.startContainer
-    var off = range.startOffset
-    var cand = null
+  function walkLockedDir (rich, range, dir, stopAtText) {
+    if (!rich || !range || (stopAtText && !range.collapsed)) return null
+    const stepUp = n => { for (let cur = n; cur && cur !== rich; cur = cur.parentNode) { const sib = dir < 0 ? cur.previousSibling : cur.nextSibling; if (sib) return sib } return null }
+    const { startContainer: c, startOffset: off } = range
+    let cand = null
     if (c.nodeType === 3) {
-      var rest = dir < 0 ? String(c.nodeValue || '').slice(0, off) : String(c.nodeValue || '').slice(off)
-      if (rest.replace(/\u200B/g, '').length > 0) return null
-      cand = stepSiblingOrUp(c, rich, dir)
+      if (stopAtText && String(c.nodeValue || '').slice(dir < 0 ? 0 : off, dir < 0 ? off : undefined).replace(/\u200B/g, '').length > 0) return null
+      cand = stepUp(c)
     } else if (c.nodeType === 1) {
-      if (dir < 0) cand = off > 0 ? c.childNodes[off - 1] : stepSiblingOrUp(c, rich, dir)
-      else cand = off < c.childNodes.length ? c.childNodes[off] : stepSiblingOrUp(c, rich, dir)
+      cand = dir < 0 ? (off > 0 ? c.childNodes[off - 1] : stepUp(c)) : (off < c.childNodes.length ? c.childNodes[off] : stepUp(c))
     }
     while (cand && rich.contains(cand)) {
-      if (cand.nodeType === 3) {
-        if (String(cand.nodeValue || '').replace(/\u200B/g, '').length > 0) return null
-        cand = stepSiblingOrUp(cand, rich, dir)
-        continue
+      if (cand.nodeType === 3) { if (stopAtText && String(cand.nodeValue || '').replace(/\u200B/g, '').length > 0) return null }
+      else if (cand.nodeType === 1) {
+        if (cand.classList?.contains('se-img-locked')) return cand
+        const isChip = cand.classList?.contains('se-img-chip')
+        const tag = String(cand.tagName || '').toUpperCase()
+        if (tag === 'BR' || (stopAtText && (isChip || tag === 'IMG'))) return null
+        if (!isChip && cand.childNodes?.length) { cand = cand.childNodes[dir < 0 ? cand.childNodes.length - 1 : 0]; continue }
       }
-      if (cand.nodeType === 1) {
-        if (cand.classList && cand.classList.contains('se-img-locked')) return cand
-        if (cand.classList && cand.classList.contains('se-img-chip')) return null
-        var tag = String(cand.tagName || '').toUpperCase()
-        if (tag === 'BR' || tag === 'IMG') return null
-        if (cand.childNodes && cand.childNodes.length) {
-          cand = dir < 0 ? cand.childNodes[cand.childNodes.length - 1] : cand.childNodes[0]
-          continue
-        }
-        cand = stepSiblingOrUp(cand, rich, dir)
-        continue
-      }
-      cand = stepSiblingOrUp(cand, rich, dir)
+      cand = stepUp(cand)
     }
     return null
   }
+
+  function adjacentLockedChip (rich, range, dir) { return walkLockedDir(rich, range, dir, true) }
 
   function rangeContainsLocked (rich, range) {
     if (!rich || !range || range.collapsed) return false
-    var locked = rich.querySelectorAll('.se-img-locked')
-    if (!locked || !locked.length) return false
-    for (var i = 0; i < locked.length; i++) {
-      var el = locked[i]
-      if (typeof range.intersectsNode === 'function') {
-        if (range.intersectsNode(el)) return true
-      } else if (range.commonAncestorContainer && range.commonAncestorContainer.contains && range.commonAncestorContainer.contains(el)) {
-        return true
-      }
+    for (const el of (rich.querySelectorAll('.se-img-locked') || [])) {
+      if (typeof range.intersectsNode === 'function' ? range.intersectsNode(el) : range.commonAncestorContainer?.contains?.(el)) return true
     }
     return false
-  }
-
-  function lineHasLockedInDir (rich, range, dir) {
-    if (!rich || !range) return false
-    var c = range.startContainer
-    var off = range.startOffset
-    var cand = null
-    if (c.nodeType === 3) {
-      cand = stepSiblingOrUp(c, rich, dir)
-    } else if (c.nodeType === 1) {
-      if (dir < 0) cand = off > 0 ? c.childNodes[off - 1] : stepSiblingOrUp(c, rich, dir)
-      else cand = off < c.childNodes.length ? c.childNodes[off] : stepSiblingOrUp(c, rich, dir)
-    }
-    while (cand && rich.contains(cand)) {
-      if (cand.nodeType === 1) {
-        if (cand.classList && cand.classList.contains('se-img-locked')) return true
-        var tag = String(cand.tagName || '').toUpperCase()
-        if (tag === 'BR') return false
-        if (cand.childNodes && cand.childNodes.length && !(cand.classList && cand.classList.contains('se-img-chip'))) {
-          cand = dir < 0 ? cand.childNodes[cand.childNodes.length - 1] : cand.childNodes[0]
-          continue
-        }
-      }
-      cand = stepSiblingOrUp(cand, rich, dir)
-    }
-    return false
-  }
-
-  function makeGearChipNode (rawSrc, iconHash, here) {
-    var sp = document.createElement('span')
-    sp.className = 'se-img-chip se-img-gear'
-    sp.setAttribute('contenteditable', 'false')
-    sp.setAttribute('data-src', rawSrc)
-    sp.setAttribute('data-ico-hash', iconHash)
-    sp.setAttribute('title', '点击替换装备图标')
-    var img = document.createElement('img')
-    img.setAttribute('src', resolveImgUrl(rawSrc, here))
-    img.setAttribute('alt', '')
-    sp.appendChild(img)
-    return sp
-  }
-
-  function positionIcoPop (pop) {
-    if (!pop || pop.hidden) return
-    var parent = pop.parentElement
-    if (!parent || typeof parent.getBoundingClientRect !== 'function') return
-    var drawerBody = UI.drawer && UI.drawer.querySelector('#se-drawer-body')
-    var boundBottom = typeof window !== 'undefined' ? window.innerHeight - 60 : 600
-    var boundTop = 90
-    if (drawerBody && typeof drawerBody.getBoundingClientRect === 'function') {
-      var br = drawerBody.getBoundingClientRect()
-      if (br.height > 0) {
-        boundBottom = br.bottom
-        boundTop = br.top
-      }
-    }
-    var pr = parent.getBoundingClientRect()
-    var spaceBelow = boundBottom - pr.bottom - 8
-    var spaceAbove = pr.top - boundTop - 8
-    var flipUp = spaceBelow < 240 && spaceAbove > spaceBelow
-    pop.classList.toggle('is-up', flipUp)
-    var list = pop.querySelector('.se-ico-list')
-    if (list) {
-      var avail = (flipUp ? spaceAbove : spaceBelow) - 128
-      list.style.maxHeight = avail > 0 ? Math.max(120, Math.min(220, Math.floor(avail))) + 'px' : ''
-    }
   }
 
   function closeIconPicker (restoreFocus) {
-    var st = UI.icoState
+    const st = UI.icoState
     if (!st) return
-    if (st.onDocMousedown && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
-      document.removeEventListener('mousedown', st.onDocMousedown)
-    }
-    if (st.pop) {
-      st.pop.hidden = true
-      st.pop.textContent = ''
-    }
+    if (st.onDocMousedown && typeof document !== 'undefined') document.removeEventListener?.('mousedown', st.onDocMousedown)
+    if (st.pop) { st.pop.hidden = true; st.pop.textContent = '' }
     UI.icoState = null
-    if (restoreFocus) {
-      if (st.fieldMode === 'src' && st.ta && typeof st.ta.focus === 'function') {
-        st.ta.focus()
-      } else if (st.rich && typeof st.rich.focus === 'function') {
-        st.rich.focus()
-      }
-    }
+    if (restoreFocus) (st.fieldMode === 'src' ? st.ta : st.rich)?.focus?.()
   }
 
   function openIconPicker (cfg) {
     closeIconPicker(false)
-    if (UI.acState && UI.acState.acMenu) {
-      UI.acState.acMenu.hidden = true
-      UI.acState = null
-    }
-    var savedRange = null
-    var savedTaStart = null
-    var savedTaEnd = null
-    if (cfg.mode === 'insert') {
-      if (cfg.fieldMode === 'rich' && typeof window !== 'undefined' && typeof window.getSelection === 'function') {
-        var sel = window.getSelection()
-        if (sel && sel.rangeCount && cfg.rich && cfg.rich.contains(sel.anchorNode)) {
-          var r0 = sel.getRangeAt(0)
-          savedRange = typeof r0.cloneRange === 'function' ? r0.cloneRange() : r0
-        }
-      } else if (cfg.fieldMode === 'src' && cfg.ta) {
-        savedTaStart = typeof cfg.ta.selectionStart === 'number' ? cfg.ta.selectionStart : cfg.ta.value.length
-        savedTaEnd = typeof cfg.ta.selectionEnd === 'number' ? cfg.ta.selectionEnd : savedTaStart
-      }
-    }
-    var st = {
-      pop: cfg.pop,
-      mode: cfg.mode,
-      fieldMode: cfg.fieldMode,
-      rich: cfg.rich,
-      ta: cfg.ta,
-      chip: cfg.chip || null,
-      savedRange: savedRange,
-      savedTaStart: savedTaStart,
-      savedTaEnd: savedTaEnd,
-      filter: 'all',
-      query: '',
-      withName: cfg.mode === 'insert',
-      hits: [],
-      idx: 0,
-      loadErr: '',
-      syncFromRich: cfg.syncFromRich,
-      syncFromSrc: cfg.syncFromSrc,
-      onDocMousedown: null
+    if (UI.acState?.acMenu) { UI.acState.acMenu.hidden = true; UI.acState = null }
+    const sel0 = cfg.mode === 'insert' && cfg.fieldMode === 'rich' && typeof window !== 'undefined' && window.getSelection?.()
+    const r0 = sel0?.rangeCount && cfg.rich?.contains(sel0.anchorNode) ? sel0.getRangeAt(0) : null
+    const savedRange = r0 ? (r0.cloneRange ? r0.cloneRange() : r0) : null
+    const savedTaStart = cfg.mode === 'insert' && cfg.fieldMode === 'src' && cfg.ta ? (typeof cfg.ta.selectionStart === 'number' ? cfg.ta.selectionStart : cfg.ta.value.length) : null
+    const savedTaEnd = savedTaStart != null && typeof cfg.ta.selectionEnd === 'number' ? cfg.ta.selectionEnd : savedTaStart
+    const here = B?.HERE || ''
+    const st = {
+      pop: cfg.pop, mode: cfg.mode, fieldMode: cfg.fieldMode, rich: cfg.rich, ta: cfg.ta, chip: cfg.chip || null,
+      savedRange, savedTaStart, savedTaEnd, filter: 'all', query: '', withName: cfg.mode === 'insert',
+      hits: [], idx: 0, loadErr: '', syncFromRich: cfg.syncFromRich, syncFromSrc: cfg.syncFromSrc, onDocMousedown: null
     }
     UI.icoState = st
-    st.onDocMousedown = function (ev) {
-      if (!UI.icoState || UI.icoState !== st) return
-      var target = ev.target
-      if (st.pop && st.pop.contains(target)) return
-      if (st.chip && (target === st.chip || st.chip.contains(target))) return
-      var cmdBtn = target && target.closest ? target.closest('[data-cmd="icon"]') : null
-      if (cmdBtn) return
+    st.onDocMousedown = ev => {
+      if (UI.icoState !== st) return
+      const t = ev.target
+      if (st.pop?.contains(t) || (st.chip && (t === st.chip || st.chip.contains(t))) || t?.closest?.('[data-cmd="icon"]')) return
       closeIconPicker(false)
     }
-    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-      document.addEventListener('mousedown', st.onDocMousedown)
-    }
-    renderIconPickerShell(st)
-    if (!UI.weaponsCache) {
-      fetchGearIndexForPicker(st)
-    } else {
-      updateIconPickerHeader(st)
-      renderIconPickerResults(st)
-    }
-    var inp = st.pop.querySelector('.se-ico-q')
-    if (inp && typeof inp.focus === 'function') inp.focus()
-  }
+    if (typeof document !== 'undefined') document.addEventListener?.('mousedown', st.onDocMousedown)
 
-  function fetchGearIndexForPicker (st) {
-    st.loadErr = ''
-    renderIconPickerResults(st)
-    void loadWeaponsIndex().then(function () {
-      if (UI.icoState !== st) return
-      updateIconPickerHeader(st)
-      renderIconPickerResults(st)
-    }, function (err) {
-      if (UI.icoState !== st) return
-      st.loadErr = (err && err.message) ? err.message : '未知错误'
-      updateIconPickerHeader(st)
-      renderIconPickerResults(st)
-    })
-  }
-
-  function updateIconPickerHeader (st) {
-    if (!st || !st.pop || st.mode !== 'replace' || !st.chip) return
-    var nameEl = st.pop.querySelector('.se-ico-cur-name')
-    var subEl = st.pop.querySelector('.se-ico-cur-sub')
-    if (!nameEl || !subEl) return
-    var hash = st.chip.getAttribute('data-ico-hash') || classifyImgSrc(st.chip.getAttribute('data-src')).hash
-    if (!UI.weaponsCache) {
-      nameEl.textContent = st.loadErr ? '未识别图标' : '正在识别装备图标…'
-      subEl.textContent = st.loadErr ? '装备库载入失败' : '请稍候'
-      return
-    }
-    var found = findGearByIconHash(UI.weaponsCache, hash)
-    if (found) {
-      nameEl.textContent = found.name
-      subEl.textContent = found.meta || '点击下方结果替换'
-    } else {
-      nameEl.textContent = '非武器库图标'
-      subEl.textContent = '不在武器或异域护甲库中，可直接替换或移除'
-    }
-  }
-
-  function renderIconPickerShell (st) {
-    var pop = st.pop
-    var here = (B && B.HERE) || ''
-    var headHtml
-    if (st.mode === 'replace' && st.chip) {
-      var curSrc = st.chip.getAttribute('data-src') || ''
-      var curUrl = resolveImgUrl(curSrc, here)
-      headHtml = '<div class="se-ico-cur">'
-        + '<img class="se-ico-thumb" src="' + escHtml(curUrl) + '" alt="" width="24" height="24">'
-        + '<div class="se-ico-cur-info">'
-        + '  <div class="se-ico-cur-name">正在识别装备图标…</div>'
-        + '  <div class="se-ico-cur-sub">点击下方结果替换</div>'
-        + '</div>'
-        + '<span class="op-sep" aria-hidden="true"></span>'
-        + '<button type="button" class="se-mini" data-ico-act="remove">移除图标</button>'
-        + '<button type="button" class="se-mini" data-ico-act="close" aria-label="关闭选图面板">关闭</button>'
-        + '</div>'
-    } else {
-      headHtml = '<div class="se-ico-head">'
-        + '<span class="se-ico-title">插入装备图标</span>'
-        + '<button type="button" class="se-mini" data-ico-act="close" aria-label="关闭选图面板">关闭</button>'
-        + '</div>'
+    const updateHeader = () => {
+      const nameEl = st.mode === 'replace' && st.chip && st.pop.querySelector('.se-ico-cur-name')
+      const subEl = nameEl && st.pop.querySelector('.se-ico-cur-sub')
+      if (!subEl) return
+      if (!UI.weaponsCache) { nameEl.textContent = st.loadErr ? '未识别图标' : '正在识别装备图标…'; subEl.textContent = st.loadErr ? '装备库载入失败' : '请稍候'; return }
+      const found = findGearByIconHash(UI.weaponsCache, st.chip.getAttribute('data-ico-hash') || classifyImgSrc(st.chip.getAttribute('data-src')).hash)
+      nameEl.textContent = found ? found.name : '非武器库图标'
+      subEl.textContent = found ? (found.meta || '点击下方结果替换') : '不在武器或异域护甲库中，可直接替换或移除'
     }
 
-    pop.innerHTML = headHtml
-      + '<input type="search" class="se-input se-ico-q" placeholder="搜索武器或异域护甲名称…" value="' + escHtml(st.query) + '">'
-      + '<div class="se-ico-bar">'
-      + '  <div class="se-ico-tabs" role="tablist" aria-label="装备类型">'
-      + '    <button type="button" class="se-ico-tab" role="tab" data-ico-filter="all" aria-selected="' + (st.filter === 'all') + '">全部</button>'
-      + '    <button type="button" class="se-ico-tab" role="tab" data-ico-filter="weapon" aria-selected="' + (st.filter === 'weapon') + '">武器</button>'
-      + '    <button type="button" class="se-ico-tab" role="tab" data-ico-filter="armor" aria-selected="' + (st.filter === 'armor') + '">异域护甲</button>'
-      + '  </div>'
-      + '  <label class="se-chk"><input type="checkbox" class="se-ico-with-name"' + (st.withName ? ' checked' : '') + '> 同时填入装备名</label>'
-      + '</div>'
-      + '<div class="se-ico-list"></div>'
-    pop.hidden = false
-
-    var closeBtn = pop.querySelector('[data-ico-act="close"]')
-    if (closeBtn) closeBtn.onclick = function () { closeIconPicker(true) }
-    var removeBtn = pop.querySelector('[data-ico-act="remove"]')
-    if (removeBtn) removeBtn.onclick = function () { removeGearChip(st) }
-
-    pop.querySelectorAll('[data-ico-filter]').forEach(function (tab) {
-      tab.onclick = function () {
-        st.filter = tab.getAttribute('data-ico-filter') || 'all'
-        st.idx = 0
-        pop.querySelectorAll('[data-ico-filter]').forEach(function (t) {
-          t.setAttribute('aria-selected', String(t === tab))
+    const renderResults = () => {
+      const list = st.pop.querySelector('.se-ico-list')
+      if (!list) return
+      if (st.loadErr || !UI.weaponsCache) {
+        st.hits = []
+        list.innerHTML = st.loadErr
+          ? `<div class="se-ico-state is-err"><span>载入装备库失败：${escHtml(st.loadErr)}</span><button type="button" class="se-mini" data-ico-act="retry">重试</button></div>`
+          : '<div class="se-ico-state">正在载入武器与异域护甲库…</div>'
+        bindClick(list, '[data-ico-act="retry"]', fetchIndex)
+      } else {
+        st.hits = searchGearIcons(UI.weaponsCache, st.query, st.filter, { here, limit: 30 })
+        if (st.idx >= st.hits.length) st.idx = 0
+        list.innerHTML = st.hits.length
+          ? st.hits.map((it, i) => `<button type="button" class="se-ico-item${i === st.idx ? ' on' : ''}" data-ico-idx="${i}">`
+            + `<img class="se-ico-thumb" src="${escHtml(resolveImgUrl(it.src, here))}" alt="" width="24" height="24" loading="lazy">`
+            + `<span class="se-ico-meta"><span class="se-ico-name">${escHtml(it.name)}</span><span class="se-ico-sub">${escHtml(it.meta)}</span></span></button>`).join('')
+          : '<div class="se-ico-state">未找到匹配的武器或异域护甲</div>'
+        list.querySelectorAll('.se-ico-item').forEach(btn => {
+          btn.onmousedown = ev => ev.preventDefault()
+          btn.onclick = () => { const hit = st.hits[Number(btn.getAttribute('data-ico-idx'))]; if (hit) applyIconPick(st, hit) }
         })
-        renderIconPickerResults(st)
       }
-    })
-
-    var chk = pop.querySelector('.se-ico-with-name')
-    if (chk) {
-      chk.onchange = function () { st.withName = Boolean(chk.checked) }
+      positionPop(st.pop, 240, '.se-ico-list')
     }
 
-    var inp = pop.querySelector('.se-ico-q')
+    const fetchIndex = () => {
+      st.loadErr = ''; renderResults()
+      void loadWeaponsIndex().then(() => { if (UI.icoState === st) { updateHeader(); renderResults() } },
+        err => { if (UI.icoState === st) { st.loadErr = err?.message || '未知错误'; updateHeader(); renderResults() } })
+    }
+
+    st.pop.innerHTML = (st.mode === 'replace' && st.chip
+      ? `<div class="se-ico-cur"><img class="se-ico-thumb" src="${escHtml(resolveImgUrl(st.chip.getAttribute('data-src') || '', here))}" alt="" width="24" height="24">`
+        + '<div class="se-ico-cur-info"><div class="se-ico-cur-name">正在识别装备图标…</div><div class="se-ico-cur-sub">点击下方结果替换</div></div>'
+        + '<span class="op-sep" aria-hidden="true"></span><button type="button" class="se-mini" data-ico-act="remove">移除图标</button>'
+        + '<button type="button" class="se-mini" data-ico-act="close" aria-label="关闭选图面板">关闭</button></div>'
+      : '<div class="se-ico-head"><span class="se-ico-title">插入装备图标</span><button type="button" class="se-mini" data-ico-act="close" aria-label="关闭选图面板">关闭</button></div>')
+      + `<input type="search" class="se-input se-ico-q" placeholder="搜索武器或异域护甲名称…" value="${escHtml(st.query)}">`
+      + '<div class="se-ico-bar"><div class="se-ico-tabs" role="tablist" aria-label="装备类型">'
+      + [['all', '全部'], ['weapon', '武器'], ['armor', '异域护甲']].map(([f, lbl]) =>
+        `<button type="button" class="se-ico-tab" role="tab" data-ico-filter="${f}" aria-selected="${st.filter === f}">${lbl}</button>`).join('')
+      + `</div><label class="se-chk"><input type="checkbox" class="se-ico-with-name"${st.withName ? ' checked' : ''}> 同时填入装备名</label></div><div class="se-ico-list"></div>`
+    st.pop.hidden = false
+    bindClick(st.pop, '[data-ico-act="close"]', () => closeIconPicker(true))
+    bindClick(st.pop, '[data-ico-act="remove"]', () => applyIconPick(st, null))
+    bindClick(st.pop, '[data-ico-filter]', tab => {
+      st.filter = tab.getAttribute('data-ico-filter') || 'all'; st.idx = 0
+      st.pop.querySelectorAll('[data-ico-filter]').forEach(t => t.setAttribute('aria-selected', String(t === tab)))
+      renderResults()
+    })
+    const chk = st.pop.querySelector('.se-ico-with-name')
+    if (chk) chk.onchange = () => { st.withName = Boolean(chk.checked) }
+    const inp = st.pop.querySelector('.se-ico-q')
     if (inp) {
-      inp.oninput = function () {
-        st.query = inp.value
-        st.idx = 0
-        renderIconPickerResults(st)
-      }
-      inp.onkeydown = function (ev) {
-        if (ev.key === 'Escape') {
-          ev.preventDefault()
-          ev.stopPropagation()
-          closeIconPicker(true)
-          return
-        }
+      inp.oninput = () => { st.query = inp.value; st.idx = 0; renderResults() }
+      inp.onkeydown = ev => {
+        if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeIconPicker(true); return }
         if (!st.hits.length) return
-        if (ev.key === 'ArrowDown') {
+        if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
           ev.preventDefault()
-          st.idx = (st.idx + 1) % st.hits.length
-          highlightIconPickerItem(st)
-          return
-        }
-        if (ev.key === 'ArrowUp') {
-          ev.preventDefault()
-          st.idx = (st.idx - 1 + st.hits.length) % st.hits.length
-          highlightIconPickerItem(st)
-          return
-        }
-        if (ev.key === 'Enter') {
-          ev.preventDefault()
-          var hit = st.hits[st.idx]
-          if (hit) applyIconPick(st, hit)
-        }
+          st.idx = (st.idx + (ev.key === 'ArrowDown' ? 1 : st.hits.length - 1)) % st.hits.length
+          st.pop.querySelectorAll('.se-ico-item').forEach((el, i) => { el.classList.toggle('on', i === st.idx); if (i === st.idx) el.scrollIntoView?.({ block: 'nearest' }) })
+        } else if (ev.key === 'Enter') { ev.preventDefault(); const hit = st.hits[st.idx]; if (hit) applyIconPick(st, hit) }
       }
     }
-    positionIcoPop(pop)
-  }
-
-  function highlightIconPickerItem (st) {
-    if (!st || !st.pop) return
-    var items = st.pop.querySelectorAll('.se-ico-item')
-    items.forEach(function (el, i) {
-      var on = i === st.idx
-      el.classList.toggle('on', on)
-      if (on && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' })
-    })
-  }
-
-  function renderIconPickerResults (st) {
-    if (!st || !st.pop) return
-    var list = st.pop.querySelector('.se-ico-list')
-    if (!list) return
-    if (st.loadErr) {
-      st.hits = []
-      list.innerHTML = '<div class="se-ico-state is-err"><span>载入装备库失败：' + escHtml(st.loadErr) + '</span>'
-        + '<button type="button" class="se-mini" data-ico-act="retry">重试</button></div>'
-      var retry = list.querySelector('[data-ico-act="retry"]')
-      if (retry) retry.onclick = function () { fetchGearIndexForPicker(st) }
-      positionIcoPop(st.pop)
-      return
-    }
-    if (!UI.weaponsCache) {
-      st.hits = []
-      list.innerHTML = '<div class="se-ico-state">正在载入武器与异域护甲库…</div>'
-      positionIcoPop(st.pop)
-      return
-    }
-    var here = (B && B.HERE) || ''
-    var hits = searchGearIcons(UI.weaponsCache, st.query, st.filter, { here: here, limit: 30 })
-    st.hits = hits
-    if (st.idx >= hits.length) st.idx = 0
-    if (!hits.length) {
-      list.innerHTML = '<div class="se-ico-state">未找到匹配的武器或异域护甲</div>'
-      positionIcoPop(st.pop)
-      return
-    }
-    list.innerHTML = hits.map(function (it, i) {
-      var url = resolveImgUrl(it.src, here)
-      return '<button type="button" class="se-ico-item' + (i === st.idx ? ' on' : '') + '" data-ico-idx="' + i + '">'
-        + '<img class="se-ico-thumb" src="' + escHtml(url) + '" alt="" width="24" height="24" loading="lazy">'
-        + '<span class="se-ico-meta">'
-        + '  <span class="se-ico-name">' + escHtml(it.name) + '</span>'
-        + '  <span class="se-ico-sub">' + escHtml(it.meta) + '</span>'
-        + '</span>'
-        + '</button>'
-    }).join('')
-    list.querySelectorAll('.se-ico-item').forEach(function (btn) {
-      btn.onmousedown = function (ev) { ev.preventDefault() }
-      btn.onclick = function () {
-        var i = Number(btn.getAttribute('data-ico-idx'))
-        if (st.hits[i]) applyIconPick(st, st.hits[i])
-      }
-    })
-    positionIcoPop(st.pop)
+    positionPop(st.pop, 240, '.se-ico-list')
+    if (!UI.weaponsCache) fetchIndex()
+    else { updateHeader(); renderResults() }
+    inp?.focus?.()
   }
 
   function applyIconPick (st, item) {
-    if (!st || !item) return
-    var here = (B && B.HERE) || ''
-    var rawSrc = item.src || buildGearIconSrc(item.iconHash, here)
-    var imgUrl = resolveImgUrl(rawSrc, here)
+    if (!st) return
+    const finishRich = (caretNode, off, mode, note) => {
+      closeIconPicker(false); st.rich?.focus?.(); setCollapsedCaret(caretNode, off, mode); st.syncFromRich()
+      if (note) toast(note)
+    }
+    if (!item) {
+      if (!st.chip?.parentNode) { closeIconPicker(true); return }
+      let parent = st.chip.parentNode
+      let idx = Array.prototype.indexOf.call(parent.childNodes, st.chip)
+      parent.removeChild(st.chip)
+      if (parent !== st.rich && parent.hasAttribute?.('data-tok') && !hasMeaningfulContent(parent) && parent.parentNode) {
+        const gp = parent.parentNode; idx = Array.prototype.indexOf.call(gp.childNodes, parent); gp.removeChild(parent); parent = gp
+      }
+      finishRich(parent, Math.max(0, Math.min(idx, parent.childNodes.length)), null, '已移除该装备图标')
+      return
+    }
+    const here = B?.HERE || ''
+    const rawSrc = item.src || buildGearIconSrc(item.iconHash, here)
+    const imgUrl = resolveImgUrl(rawSrc, here)
 
     if (st.mode === 'replace' && st.chip) {
-      st.chip.setAttribute('data-src', rawSrc)
-      st.chip.setAttribute('data-ico-hash', item.iconHash)
-      st.chip.setAttribute('title', '点击替换装备图标')
-      var img = st.chip.querySelector('img')
-      if (img) {
-        img.setAttribute('src', imgUrl)
-      } else {
-        var newImg = document.createElement('img')
-        newImg.setAttribute('src', imgUrl)
-        newImg.setAttribute('alt', '')
-        st.chip.appendChild(newImg)
-      }
-      var afterNode = st.chip
-      if (st.withName && st.chip.parentNode) {
-        var txtNode = document.createTextNode(' ' + item.name)
-        st.chip.parentNode.insertBefore(txtNode, st.chip.nextSibling)
-        afterNode = txtNode
-      }
-      closeIconPicker(false)
-      if (st.rich && typeof st.rich.focus === 'function') st.rich.focus()
-      try {
-        var nr = document.createRange()
-        nr.setStartAfter(afterNode)
-        nr.collapse(true)
-        var sel = window.getSelection()
-        sel.removeAllRanges()
-        sel.addRange(nr)
-      } catch {}
-      st.syncFromRich()
+      st.chip.setAttribute('data-src', rawSrc); st.chip.setAttribute('data-ico-hash', item.iconHash); st.chip.setAttribute('title', '点击替换装备图标')
+      const img = st.chip.querySelector('img') || st.chip.appendChild(mkEl('img', null, null, { alt: '' }))
+      img.setAttribute('src', imgUrl)
+      let afterNode = st.chip
+      if (st.withName && st.chip.parentNode) { afterNode = document.createTextNode(' ' + item.name); st.chip.parentNode.insertBefore(afterNode, st.chip.nextSibling) }
+      finishRich(afterNode, 0, 'after')
       return
     }
-
     if (st.fieldMode === 'src' && st.ta) {
-      var snippet = '![](' + rawSrc + ')' + (st.withName ? ' ' + item.name : '')
-      var a = typeof st.savedTaStart === 'number' ? st.savedTaStart : st.ta.value.length
-      var b = typeof st.savedTaEnd === 'number' ? st.savedTaEnd : a
+      const snippet = `![](${rawSrc})${st.withName ? ' ' + item.name : ''}`
+      const a = typeof st.savedTaStart === 'number' ? st.savedTaStart : st.ta.value.length
+      const b = typeof st.savedTaEnd === 'number' ? st.savedTaEnd : a
       st.ta.value = st.ta.value.slice(0, a) + snippet + st.ta.value.slice(b)
-      var pos = a + snippet.length
-      closeIconPicker(false)
-      if (typeof st.ta.focus === 'function') st.ta.focus()
-      if (typeof st.ta.setSelectionRange === 'function') st.ta.setSelectionRange(pos, pos)
-      st.syncFromSrc()
+      closeIconPicker(false); st.ta.focus?.(); st.ta.setSelectionRange?.(a + snippet.length, a + snippet.length); st.syncFromSrc()
       return
     }
-
     if (st.rich) {
-      var chip = makeGearChipNode(rawSrc, item.iconHash, here)
-      var r = st.savedRange
-      if (!r || !st.rich.contains(r.startContainer)) {
-        r = document.createRange()
-        r.selectNodeContents(st.rich)
-        r.collapse(false)
-      } else if (!r.collapsed) {
-        if (rangeContainsLocked(st.rich, r)) r.collapse(false)
-        else r.deleteContents()
-      }
-      var lastInserted = chip
+      const chip = mkEl('span', 'se-img-chip se-img-gear', null, { contenteditable: 'false', 'data-src': rawSrc, 'data-ico-hash': item.iconHash, title: '点击替换装备图标' })
+      chip.appendChild(mkEl('img', null, null, { src: imgUrl, alt: '' }))
+      let r = st.savedRange
+      if (!r || !st.rich.contains(r.startContainer)) { r = document.createRange(); r.selectNodeContents(st.rich); r.collapse(false) }
+      else if (!r.collapsed) { if (rangeContainsLocked(st.rich, r)) r.collapse(false); else r.deleteContents() }
+      let last = chip
       if (st.withName) {
-        var frag = document.createDocumentFragment()
-        frag.appendChild(chip)
-        var nameTxt = document.createTextNode(' ' + item.name)
-        frag.appendChild(nameTxt)
-        lastInserted = nameTxt
-        r.insertNode(frag)
-      } else {
-        r.insertNode(chip)
-      }
-      closeIconPicker(false)
-      if (typeof st.rich.focus === 'function') st.rich.focus()
-      try {
-        var nr2 = document.createRange()
-        nr2.setStartAfter(lastInserted)
-        nr2.collapse(true)
-        var sel2 = window.getSelection()
-        sel2.removeAllRanges()
-        sel2.addRange(nr2)
-      } catch {}
-      st.syncFromRich()
+        const frag = document.createDocumentFragment()
+        frag.appendChild(chip); last = document.createTextNode(' ' + item.name); frag.appendChild(last); r.insertNode(frag)
+      } else r.insertNode(chip)
+      finishRich(last, 0, 'after')
     }
-  }
-
-  function removeGearChip (st) {
-    if (!st || !st.chip || !st.chip.parentNode) {
-      closeIconPicker(true)
-      return
-    }
-    var parent = st.chip.parentNode
-    var idx = Array.prototype.indexOf.call(parent.childNodes, st.chip)
-    parent.removeChild(st.chip)
-    if (parent !== st.rich && parent.hasAttribute && parent.hasAttribute('data-tok')
-        && !hasMeaningfulContent(parent) && parent.parentNode) {
-      var gp = parent.parentNode
-      idx = Array.prototype.indexOf.call(gp.childNodes, parent)
-      gp.removeChild(parent)
-      parent = gp
-    }
-    closeIconPicker(false)
-    if (st.rich && typeof st.rich.focus === 'function') st.rich.focus()
-    try {
-      var nr = document.createRange()
-      nr.setStart(parent, Math.max(0, Math.min(idx, parent.childNodes.length)))
-      nr.collapse(true)
-      var sel = window.getSelection()
-      sel.removeAllRanges()
-      sel.addRange(nr)
-    } catch {}
-    st.syncFromRich()
-    toast('已移除该装备图标')
   }
 
   function stageFieldDraft (T, f) {
     if (!B) return false
-    if (T.kind === 'row-add') {
-      var dr = UI.drafts[T.key]
+    if (T.kind === 'row-add' || T.kind === 'blk-add') {
+      const dr = UI.drafts[T.key]
       if (dr) {
-        dr.meta.cells[f.colIdx] = f.value
-        dr.after = '| ' + dr.meta.cells.join(' | ') + ' |'
-        delete dr.error
-        saveAllDrafts()
-      }
-      return false
-    }
-    if (T.kind === 'blk-add') {
-      var db = UI.drafts[T.key]
-      if (db) {
-        db.after = f.value
-        delete db.error
-        saveAllDrafts()
+        if (T.kind === 'row-add') { dr.meta.cells[f.colIdx] = f.value; dr.after = '| ' + dr.meta.cells.join(' | ') + ' |' }
+        else dr.after = f.value
+        delete dr.error; saveAllDrafts()
       }
       return false
     }
     if (f.value === f.before) {
-      var existed = Object.prototype.hasOwnProperty.call(UI.drafts, f.draftKey)
-      delete UI.drafts[f.draftKey]
-      saveAllDrafts()
-      if (existed) {
-        B.shade()
-        paintDrafts()
-      }
+      const existed = Object.prototype.hasOwnProperty.call(UI.drafts, f.draftKey)
+      delete UI.drafts[f.draftKey]; saveAllDrafts()
+      if (existed) { B.shade(); paintDrafts() }
       return existed
-    } else if (f.kind === 'rec') {
-      UI.drafts[f.draftKey] = {
-        key: f.draftKey,
-        doc: B.DOC,
-        kind: 'rec',
-        op: 'replace',
-        rec: f.rec,
-        path: f.path,
-        label: f.label,
-        before: f.before,
-        after: f.value
-      }
-    } else {
-      UI.drafts[f.draftKey] = {
-        key: f.draftKey,
-        doc: B.DOC,
-        kind: 'doc',
-        op: 'replace',
-        blk: f.blk,
-        cell: f.cell,
-        anchor: f.anchor || null,
-        label: T.title,
-        before: f.before,
-        after: f.value
-      }
     }
+    UI.drafts[f.draftKey] = f.kind === 'rec'
+      ? { key: f.draftKey, doc: B.DOC, kind: 'rec', op: 'replace', rec: f.rec, path: f.path, label: f.label, before: f.before, after: f.value }
+      : { key: f.draftKey, doc: B.DOC, kind: 'doc', op: 'replace', blk: f.blk, cell: f.cell, anchor: f.anchor || null, label: T.title, before: f.before, after: f.value }
     saveAllDrafts()
     return false
   }
 
   function commitActiveDraftSilent () {
-    var T = UI.activeTarget
+    const T = UI.activeTarget
     if (!T || !UI.drawer || T.kind === 'reorder') return
-    UI.drawer.querySelectorAll('.se-field').forEach(function (blk) {
-      var idx = Number(blk.getAttribute('data-fidx'))
-      var f = T.fields[idx]
+    UI.drawer.querySelectorAll('.se-field').forEach(blk => {
+      const f = T.fields[Number(blk.getAttribute('data-fidx'))]
       if (!f) return
-      if (f.mode === 'rich') {
-        var rich = blk.querySelector('.se-wysiwyg')
-        if (rich) f.value = richElToDialect(rich, { lineBreak: lineBreakForField(f) })
-      } else if (f.mode === 'src') {
-        var ta = blk.querySelector('.se-src-ta')
-        if (ta) f.value = ta.value
-      }
+      if (f.mode === 'rich') { const rich = blk.querySelector('.se-wysiwyg'); if (rich) f.value = richElToDialect(rich, { lineBreak: lineBreakForField(f) }) }
+      else if (f.mode === 'src') { const ta = blk.querySelector('.se-src-ta'); if (ta) f.value = ta.value }
       stageFieldDraft(T, f)
     })
   }
 
-  function moveToNextEditable (delta) {
-    if (!B) return
-    var list = B.editable()
-    if (!list.length) return
-    var cur = UI.activeNode ? list.indexOf(UI.activeNode) : -1
-    var next = list[(cur + delta + list.length) % list.length]
-    if (next) {
-      next.scrollIntoView({ behavior: 'smooth', block: 'center' })
-      openNode(next)
-    }
-  }
-
   function renderBasket (body, foot) {
-    var items = docDrafts()
+    const items = docDrafts()
     if (!items.length) {
-      body.innerHTML = '<div class="se-ctx"><div class="se-ctx-title">本页草稿篮为空</div>'
-        + '<div class="se-ctx-sub">在左侧页面任意点击修改、补录空字段、增删行或调整排序，改动都会暂存到这里，支持一次批量提交。</div></div>'
+      body.innerHTML = '<div class="se-ctx"><div class="se-ctx-title">本页草稿篮为空</div><div class="se-ctx-sub">在左侧页面任意点击修改、补录空字段、增删行或调整排序，改动都会暂存到这里，支持一次批量提交。</div></div>'
       foot.innerHTML = ''
       return
     }
-    var hasCardReorder = items.some(function (it) {
-      return it.op === 'reorder' && (CARD_LINE_RE.test(String(it.before || '').trim()) || CARD_LINE_RE.test(String(it.after || '').trim()))
-    })
-    if (hasCardReorder && !(typeof window !== 'undefined' && Array.isArray(window.starsidePages))) {
-      void ensurePagesList().then(function () {
-        if (UI.drawerOpen && UI.drawerTab === 'basket') renderDrawer()
-      })
+    const hasCardRo = items.some(it => it.op === 'reorder' && (CARD_LINE_RE.test(String(it.before || '').trim()) || CARD_LINE_RE.test(String(it.after || '').trim())))
+    if (hasCardRo && !pagesList().length) {
+      void ensurePagesList().then(() => { if (UI.drawerOpen && UI.drawerTab === 'basket') renderDrawer() })
     }
-    var cardMap = hasCardReorder ? getCardTitleMap() : {}
-    var opTag = function (d) {
-      if (d.op === 'insert_after') return ['se-tag-add', d.meta && d.meta.isTable ? '新增表格行' : '新增块']
-      if (d.op === 'delete') return ['se-tag-del', '删除']
-      if (d.op === 'reorder') return ['se-tag-add', '榜单调序']
-      return ['se-tag-draft', d.kind === 'rec' ? '共享条目' : '内容修改']
-    }
-    body.innerHTML = items.map(function (it) {
-      var tg = opTag(it)
-      var diffHtml
-      if (it.op === 'reorder') {
-        diffHtml = formatReorderDiffHtml(it.before, it.after, { cardMap: cardMap })
-      } else {
-        var pair = diffPairHtml(it.before, it.after, { here: B.HERE })
-        diffHtml = it.op === 'delete'
-          ? '<div class="se-diff-del">' + pair.delHtml + '</div>'
-          : it.op === 'insert_after'
-            ? '<div class="se-diff-add">' + pair.addHtml + '</div>'
-            : (it.before ? '<div class="se-diff-del">' + pair.delHtml + '</div>' : '') + '<div class="se-diff-add">' + pair.addHtml + '</div>'
-      }
-      return '<div class="se-basket-item' + (it.error ? ' has-err' : '') + '">'
-        + '<div class="se-basket-top">'
-        + '  <span class="se-basket-loc">' + escHtml(it.label || it.key) + ' <span class="se-tag ' + tg[0] + '">' + tg[1] + '</span></span>'
-        + '  <button type="button" class="se-mini" data-drop-draft="' + escHtml(it.key) + '">撤销</button>'
-        + '</div>'
-        + (it.error ? '<div class="se-basket-err">提交失败：' + escHtml(it.error) + '</div>' : '')
-        + diffHtml
-        + '</div>'
+    const cardMap = hasCardRo ? getCardTitleMap() : {}
+    const opTag = d => (d.op === 'insert_after' ? ['se-tag-add', d.meta?.isTable ? '新增表格行' : '新增块']
+      : d.op === 'delete' ? ['se-tag-del', '删除'] : d.op === 'reorder' ? ['se-tag-add', '榜单调序']
+      : ['se-tag-draft', d.kind === 'rec' ? '共享条目' : '内容修改'])
+
+    body.innerHTML = items.map(it => {
+      const [cls, txt] = opTag(it)
+      const diffHtml = it.op === 'reorder' ? formatReorderDiffHtml(it.before, it.after, { cardMap }) : (() => {
+        const pair = diffPairHtml(it.before, it.after, { here: B.HERE })
+        return it.op === 'delete' ? `<div class="se-diff-del">${pair.delHtml}</div>`
+          : it.op === 'insert_after' ? `<div class="se-diff-add">${pair.addHtml}</div>`
+          : `${it.before ? `<div class="se-diff-del">${pair.delHtml}</div>` : ''}<div class="se-diff-add">${pair.addHtml}</div>`
+      })()
+      return `<div class="se-basket-item${it.error ? ' has-err' : ''}"><div class="se-basket-top">`
+        + `<span class="se-basket-loc">${escHtml(it.label || it.key)} <span class="se-tag ${cls}">${txt}</span></span>`
+        + `<button type="button" class="se-mini" data-drop-draft="${escHtml(it.key)}">撤销</button></div>`
+        + (it.error ? `<div class="se-basket-err">提交失败：${escHtml(it.error)}</div>` : '') + diffHtml + '</div>'
     }).join('')
 
-    body.querySelectorAll('[data-drop-draft]').forEach(function (btn) {
-      btn.onclick = function () {
-        var k = btn.getAttribute('data-drop-draft')
-        delete UI.drafts[k]
-        saveAllDrafts()
-        if (UI.activeTarget && UI.activeTarget.key === k) UI.activeTarget = null
-        B.shade()
-        renderDrawer()
-        toast('已撤销该条草稿')
-      }
+    bindClick(body, '[data-drop-draft]', btn => {
+      const k = btn.getAttribute('data-drop-draft')
+      delete UI.drafts[k]; saveAllDrafts()
+      if (UI.activeTarget?.key === k) UI.activeTarget = null
+      B.shade(); renderDrawer(); toast('已撤销该条草稿')
     })
-
-    foot.innerHTML = ''
-      + '<button type="button" class="se-btn se-btn-primary" id="se-basket-submit">提交审核 (' + items.length + ')</button>'
-      + '<span class="op-sep" aria-hidden="true"></span>'
-      + '<button type="button" class="se-btn" id="se-basket-clear">清空本页草稿</button>'
-    foot.querySelector('#se-basket-submit').onclick = function () { void submitBasket() }
-    foot.querySelector('#se-basket-clear').onclick = function () {
-      items.forEach(function (it) { delete UI.drafts[it.key] })
-      saveAllDrafts()
-      B.shade()
-      renderDrawer()
-      toast('已清空本页草稿篮')
-    }
-  }
-
-  function draftToPayload (d) {
-    if (d.kind === 'rec') {
-      return { doc: d.doc, rec: d.rec, path: d.path, label: d.label || '', before: d.before, after: d.after }
-    }
-    var p = {
-      doc: d.doc,
-      op: d.op || 'replace',
-      blk: d.blk,
-      cell: d.cell,
-      before: d.before,
-      after: d.after
-    }
-    if (d.anchor) p.anchor = d.anchor
-    return p
+    foot.innerHTML = `<button type="button" class="se-btn se-btn-primary" id="se-basket-submit">提交审核 (${items.length})</button>`
+      + '<span class="op-sep" aria-hidden="true"></span><button type="button" class="se-btn" id="se-basket-clear">清空本页草稿</button>'
+    foot.querySelector('#se-basket-submit').onclick = () => { void submitBasket() }
+    foot.querySelector('#se-basket-clear').onclick = () => { items.forEach(it => { delete UI.drafts[it.key] }); saveAllDrafts(); B.shade(); renderDrawer(); toast('已清空本页草稿篮') }
   }
 
   async function submitBasket () {
     if (!B) return
     commitActiveDraftSilent()
-    var items = docDrafts()
+    const items = docDrafts()
     if (!items.length) return
-    var subBtn = UI.bar && UI.bar.querySelector('#se-btn-submit')
+    const subBtn = UI.bar?.querySelector('#se-btn-submit')
     if (subBtn) { subBtn.disabled = true; subBtn.textContent = '提交中…' }
-    var okCount = 0
-    var failCount = 0
+    let okCount = 0
+    let failCount = 0
+    const toPayload = d => (d.kind === 'rec'
+      ? { doc: d.doc, rec: d.rec, path: d.path, label: d.label || '', before: d.before, after: d.after }
+      : Object.assign({ doc: d.doc, op: d.op || 'replace', blk: d.blk, cell: d.cell, before: d.before, after: d.after }, d.anchor ? { anchor: d.anchor } : null))
     try {
-      for (var off = 0; off < items.length; off += MAX_BATCH) {
-        var chunk = items.slice(off, off + MAX_BATCH)
-        var res = await B.call('chg_batch', { items: chunk.map(draftToPayload) })
-        var results = (res && Array.isArray(res.results)) ? res.results : []
-        for (var i = 0; i < chunk.length; i++) {
-          var r = results[i]
-          if (r && r.ok === 1) {
-            delete UI.drafts[chunk[i].key]
-            okCount++
-          } else {
-            var rawErr = (r && r.error) || '未知错误'
-            var msg = (window.starsideShared && window.starsideShared.MSG && window.starsideShared.MSG[rawErr]) || rawErr
-            chunk[i].error = msg
-            failCount++
-          }
-        }
+      for (let off = 0; off < items.length; off += MAX_BATCH) {
+        const chunk = items.slice(off, off + MAX_BATCH)
+        const res = await B.call('chg_batch', { items: chunk.map(toPayload) })
+        const results = Array.isArray(res?.results) ? res.results : []
+        chunk.forEach((it, i) => {
+          const r = results[i]
+          if (r && r.ok === 1) { delete UI.drafts[it.key]; okCount++ }
+          else { const raw = r?.error || '未知错误'; it.error = window.starsideShared?.MSG?.[raw] || raw; failCount++ }
+        })
       }
-      saveAllDrafts()
-      await B.reload()
-      B.shade()
-      if (failCount === 0) {
-        toast('已提交 ' + okCount + ' 处改动，等待审核')
-        closeDrawer()
-      } else {
-        toast('已提交 ' + okCount + ' 处，' + failCount + ' 处需处理（保留在草稿篮）')
-        openDrawerTab('basket')
-      }
-    } catch (e) {
-      toast('批量提交失败：' + (window.starsideShared ? window.starsideShared.say(e) : e.message))
-    } finally {
-      updateBar()
-    }
+      saveAllDrafts(); await B.reload(); B.shade()
+      if (failCount === 0) { toast(`已提交 ${okCount} 处改动，等待审核`); closeDrawer() }
+      else { toast(`已提交 ${okCount} 处，${failCount} 处需处理（保留在草稿篮）`); openDrawer(null, false, 'basket') }
+    } catch (e) { toast('批量提交失败：' + sayErr(e)) }
+    finally { updateBar() }
   }
 
   function mount (bridge) {
     B = bridge
-    UI.drafts = loadAllDrafts()
+    try {
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}')
+      UI.drafts = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+    } catch { UI.drafts = {} }
     buildChrome()
     document.body.classList.toggle('se-xray', UI.xray)
     injectHelpers()
@@ -4705,52 +2303,27 @@
   }
 
   function unmount () {
-    closeIconPicker(false)
-    commitActiveDraftSilent()
-    closeDrawer()
-    clearInjected()
+    closeIconPicker(false); commitActiveDraftSilent(); closeDrawer()
+    UI.injected.forEach(n => n?.parentNode?.removeChild(n)); UI.injected = []; UI.reorderBtns = []
     if (UI.chromeRO) { UI.chromeRO.disconnect(); UI.chromeRO = null }
-    if (UI.onWinResize && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-      window.removeEventListener('resize', UI.onWinResize)
-      UI.onWinResize = null
-    }
-    if (typeof document !== 'undefined' && document.documentElement && document.documentElement.style) {
-      document.documentElement.style.removeProperty('--se-bar-top')
-      document.documentElement.style.removeProperty('--se-drawer-top')
-      document.documentElement.style.removeProperty('--se-vw')
-    }
+    if (UI.onWinResize && typeof window !== 'undefined') { window.removeEventListener?.('resize', UI.onWinResize); UI.onWinResize = null }
+    const st = typeof document !== 'undefined' && document.documentElement?.style
+    if (st) ['--se-bar-top', '--se-drawer-top', '--se-vw'].forEach(k => st.removeProperty(k))
     document.body.classList.remove('se-xray', 'se-drawer-open', 'se-resizing')
-    document.querySelectorAll('[data-se-preview="1"]').forEach(function (n) { n.remove() })
-    if (UI.bar) { UI.bar.remove(); UI.bar = null }
-    if (UI.drawer) { UI.drawer.remove(); UI.drawer = null }
+    document.querySelectorAll('[data-se-preview="1"]').forEach(n => n.remove())
+    document.querySelectorAll('.se-row-deleted, .se-blk-deleted, .se-active, .se-has-tag').forEach(n => n.classList.remove('se-row-deleted', 'se-blk-deleted', 'se-active', 'se-has-tag'))
+    UI.bar?.remove(); UI.bar = null
+    UI.drawer?.remove(); UI.drawer = null
     B = null
   }
 
   function onEscape () {
-    if (UI.icoState) {
-      closeIconPicker(true)
-      return
-    }
-    if (UI.acState && UI.acState.acMenu) {
-      UI.acState.acMenu.hidden = true
-      UI.acState = null
-      return
-    }
-    if (UI.drawerOpen) {
-      closeDrawer()
-      toast('工作台已收起，草稿已自动保留')
-    }
+    if (UI.icoState) { closeIconPicker(true); return }
+    if (UI.acState?.acMenu) { UI.acState.acMenu.hidden = true; UI.acState = null; return }
+    if (UI.drawerOpen) { closeDrawer(); toast('工作台已收起，草稿已自动保留') }
   }
 
-  var api = {
-    engine: engine,
-    mount: mount,
-    unmount: unmount,
-    openNode: openNode,
-    paintDrafts: paintDrafts,
-    onEscape: onEscape,
-    toast: toast
-  }
+  const api = { engine, mount, unmount, openNode, paintDrafts, onEscape, toast }
   if (typeof window !== 'undefined') window.starsideEditStudio = api
   if (typeof module !== 'undefined' && module.exports) module.exports = api
 })()
