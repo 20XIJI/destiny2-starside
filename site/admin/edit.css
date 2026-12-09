@@ -779,6 +779,18 @@ body.se-resizing .se-resizer::after { background: var(--accent); }
   user-select: all;
 }
 .se-wysiwyg .se-img-chip img { height: 18px; width: 18px; object-fit: contain; display: block; border-radius: 2px; }
+.se-wysiwyg .se-img-chip.se-img-gear {
+  cursor: pointer;
+  transition: border-color .12s ease, background-color .12s ease;
+}
+.se-wysiwyg .se-img-chip.se-img-gear:hover {
+  border-color: var(--accent);
+  background: color-mix(in oklab, var(--accent) 12%, transparent);
+}
+.se-wysiwyg .se-img-chip.se-img-locked {
+  cursor: default;
+  opacity: .88;
+}
 .se-wysiwyg a { color: var(--accent); text-decoration: underline; }
 
 .se-src-ta {
@@ -876,6 +888,170 @@ body.se-resizing .se-resizer::after { background: var(--accent); }
 .se-ac-item.on,
 .se-ac-item:hover { background: var(--surf-3); }
 .se-ac-kind { font-size: 12px; color: var(--bone-dim); flex: none; }
+
+.se-ico-pop {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: 100%;
+  z-index: 65;
+  margin-top: 4px;
+  padding: 8px;
+  background: var(--surf-1);
+  border: 1px solid var(--hair-lit);
+  border-radius: var(--r-sm);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .48);
+}
+.se-ico-pop.is-up {
+  top: auto;
+  bottom: 100%;
+  margin-top: 0;
+  margin-bottom: 4px;
+}
+.se-ico-head,
+.se-ico-cur {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-bottom: 7px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--hair);
+  min-width: 0;
+}
+.se-ico-cur .op-sep { min-width: 8px; min-height: 18px; }
+.se-ico-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--bone);
+  margin-right: auto;
+}
+.se-ico-cur-info {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.se-ico-cur-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bone);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.se-ico-cur-sub {
+  font-size: 12px;
+  color: var(--bone-dim);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.se-ico-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 6px;
+}
+.se-ico-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 1px;
+  background: var(--ink);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-sm);
+}
+.se-ico-tab {
+  border: 0;
+  background: transparent;
+  color: var(--bone-dim);
+  padding: 2px 7px;
+  border-radius: var(--r-sm);
+  font-family: var(--font-body);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.se-ico-tab:hover { color: var(--bone); }
+.se-ico-tab[aria-selected="true"] {
+  background: var(--surf-3);
+  color: var(--accent);
+}
+.se-ico-list {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--hair);
+  max-height: 220px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.se-ico-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--bone);
+  font-family: var(--font-body);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.se-ico-item:hover,
+.se-ico-item.on {
+  background: var(--surf-2);
+  border-color: var(--hair-lit);
+}
+.se-ico-thumb {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  object-fit: contain;
+  display: block;
+  border-radius: var(--r-sm);
+  background: var(--surf-2);
+  border: 1px solid var(--hair);
+}
+.se-ico-meta {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.se-ico-name {
+  font-size: 13px;
+  color: var(--bone);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.se-ico-sub {
+  font-size: 12px;
+  color: var(--bone-dim);
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.se-ico-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 6px;
+  font-size: 12px;
+  color: var(--bone-dim);
+}
+.se-ico-state.is-err { color: var(--c-enemy); }
 
 .se-lint-bar {
   display: flex;

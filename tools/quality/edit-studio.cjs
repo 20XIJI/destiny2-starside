@@ -563,6 +563,11 @@ function createRichDomEnv() {
       nodeValue: String(val),
       parentNode: parent || null,
       get parentElement() { return this.parentNode && this.parentNode.nodeType === 1 ? this.parentNode : null },
+      get previousSibling() {
+        if (!this.parentNode) return null
+        const i = this.parentNode.childNodes.indexOf(this)
+        return i > 0 ? this.parentNode.childNodes[i - 1] : null
+      },
       get nextSibling() {
         if (!this.parentNode) return null
         const i = this.parentNode.childNodes.indexOf(this)
@@ -584,6 +589,11 @@ function createRichDomEnv() {
       get parentElement() { return this.parentNode && this.parentNode.nodeType === 1 ? this.parentNode : null },
       get firstChild() { return this.childNodes[0] || null },
       get children() { return this.childNodes.filter((c) => c.nodeType === 1) },
+      get previousSibling() {
+        if (!this.parentNode) return null
+        const i = this.parentNode.childNodes.indexOf(this)
+        return i > 0 ? this.parentNode.childNodes[i - 1] : null
+      },
       get nextSibling() {
         if (!this.parentNode) return null
         const i = this.parentNode.childNodes.indexOf(this)
@@ -1507,6 +1517,78 @@ runTest('Stale-hash approved structural batch on real boss-hp.html: delete 守�
   assert.match(editCss, /td > \.se-tag,\s*th > \.se-tag\s*\{[\s\S]*?display:\s*block;[\s\S]*?white-space:\s*normal;/, '表格内 .se-tag 必须块级换行不溢出')
   assert.match(editCss, /\.se-on \.r-empty-slot\[title\][\s\S]*?attr\(title\)/, '空槽必须支持读取 title 属性')
   assert.match(editCss, /\.se-on \.r-empty-slot\[data-hint\][\s\S]*?attr\(data-hint\)/, '空槽必须支持读取 data-hint 属性')
+})
+
+runTest('Plan B: icon classification, lossless round-trip, gear icon search (weapons + exotic armor), in-place chip replacement, and locked-chip adjacency guard', () => {
+  const wData = readGz('weapons/index.json.gz')
+  assert.equal(wData.w.length, 2208, '武器库应有 2208 把武器')
+  assert.equal(wData.a.length, 348, '异域护甲库应有 348 件异域护甲')
+
+  // 1. classifyImgSrc distinguishes gear (assets/icons/<32hex>.webp) vs locked (page-private icons/<10hex>.webp etc.)
+  const sampleWHash = '52e8bb636771f4731da3f73f06fcad04'
+  assert.deepEqual(E.classifyImgSrc(`assets/icons/${sampleWHash}.webp`), { kind: 'gear', hash: sampleWHash })
+  assert.deepEqual(E.classifyImgSrc(`../assets/icons/${sampleWHash.toUpperCase()}.webp`), { kind: 'gear', hash: sampleWHash })
+  assert.deepEqual(E.classifyImgSrc(`../../assets/icons/${sampleWHash}.webp`), { kind: 'gear', hash: sampleWHash })
+  assert.deepEqual(E.classifyImgSrc('icons/1a2b3c4d5e.webp'), { kind: 'locked', hash: '' })
+  assert.deepEqual(E.classifyImgSrc('../icons/1a2b3c4d5e.webp'), { kind: 'locked', hash: '' })
+  assert.deepEqual(E.classifyImgSrc('assets/icons/short123.webp'), { kind: 'locked', hash: '' })
+
+  // 2. dialectToRichHtml emits .se-img-gear vs .se-img-locked and round-trips 100% losslessly via richElToDialect
+  const mixedMd = `![](../../assets/icons/${sampleWHash}.webp) {el-arc|电弧} · ![](icons/1a2b3c4d5e.webp) 首领技能`
+  const mixedHtml = E.dialectToRichHtml(mixedMd, { here: '../../' })
+  assert.match(mixedHtml, /class="se-img-chip se-img-gear"[^>]*data-src="\.\.\/\.\.\/assets\/icons\/52e8bb636771f4731da3f73f06fcad04\.webp"[^>]*data-ico-hash="52e8bb636771f4731da3f73f06fcad04"/)
+  assert.match(mixedHtml, /class="se-img-chip se-img-locked"[^>]*data-src="icons\/1a2b3c4d5e\.webp"[^>]*data-img-lock="1"/)
+  assert.equal(E.richElToDialect(parseRichHtml(mixedHtml), { lineBreak: '\\\\' }), mixedMd)
+
+  // 3. searchGearIcons across real weapons & exotic armor + canonical B.HERE path generation
+  const soloHits = E.searchGearIcons(wData, '单人合唱', 'weapon', { here: '../../' })
+  assert.ok(soloHits.length >= 1)
+  assert.equal(soloHits[0].kind, 'weapon')
+  assert.equal(soloHits[0].name, '单人合唱')
+  assert.equal(soloHits[0].src, `../../assets/icons/${soloHits[0].iconHash}.webp`)
+  assert.equal(soloHits[0].meta, '异域 · 自动步枪 · 虚空')
+
+  const armorHits = E.searchGearIcons(wData, '星火协议', 'armor', { here: '../' })
+  assert.equal(armorHits.length, 1, '同名同图标的异域护甲多版本应去重')
+  assert.equal(armorHits[0].kind, 'armor')
+  assert.equal(armorHits[0].name, '星火协议')
+  assert.equal(armorHits[0].src, `../assets/icons/${armorHits[0].iconHash}.webp`)
+  assert.equal(armorHits[0].meta, '异域护甲 · 术士 · 胸部护甲')
+
+  const byHashHits = E.searchGearIcons(wData, armorHits[0].iconHash, 'all', { here: '' })
+  assert.ok(byHashHits.some((h) => h.name === '星火协议' && h.src === `assets/icons/${armorHits[0].iconHash}.webp`))
+  const capped = E.searchGearIcons(wData, '', 'all', { here: '../' })
+  assert.equal(capped.length, 30, '默认空查询结果上限应为 30 条防卡顿')
+
+  // findGearByIconHash resolves known weapon/armor and returns null for non-library icon
+  assert.equal(E.findGearByIconHash(wData, soloHits[0].iconHash).name, '单人合唱')
+  assert.equal(E.findGearByIconHash(wData, armorHits[0].iconHash).name, '星火协议')
+  assert.equal(E.findGearByIconHash(wData, '00000000000000000000000000000000'), null)
+
+  // 4. Replacing .se-img-gear data-src in DOM serializes with new icon and preserves surrounding text
+  const env = createRichDomEnv()
+  const SE = env.engine
+  const rich = env.makeRich(`前缀 ![](../../assets/icons/${sampleWHash}.webp) {exotic|旧武器} 与 ![](icons/1a2b3c4d5e.webp) 私有图`)
+  const gearChip = rich.querySelectorAll('.se-img-chip').find((c) => c.classList.contains('se-img-gear'))
+  const lockedChip = rich.querySelectorAll('.se-img-chip').find((c) => c.classList.contains('se-img-locked'))
+  assert.ok(gearChip && lockedChip)
+  gearChip.setAttribute('data-src', soloHits[0].src)
+  gearChip.setAttribute('data-ico-hash', soloHits[0].iconHash)
+  assert.equal(
+    SE.richElToDialect(rich, { lineBreak: '\\\\' }),
+    `前缀 ![](${soloHits[0].src}) {exotic|旧武器} 与 ![](icons/1a2b3c4d5e.webp) 私有图`
+  )
+
+  // 5. adjacentLockedChip catches Backspace/Delete next to .se-img-locked while allowing .se-img-gear
+  const textAfterLocked = lockedChip.nextSibling
+  const rBackLocked = env.selectRange(textAfterLocked, 0, textAfterLocked, 0)
+  assert.equal(SE.adjacentLockedChip(rich, rBackLocked, -1), lockedChip, 'Backspace 紧邻私图必须被拦截')
+  const textBeforeLocked = lockedChip.previousSibling
+  const rDelLocked = env.selectRange(textBeforeLocked, textBeforeLocked.nodeValue.length, textBeforeLocked, textBeforeLocked.nodeValue.length)
+  assert.equal(SE.adjacentLockedChip(rich, rDelLocked, 1), lockedChip, 'Delete 紧邻私图必须被拦截')
+  const textAfterGear = gearChip.nextSibling
+  const rBackGear = env.selectRange(textAfterGear, 0, textAfterGear, 0)
+  assert.equal(SE.adjacentLockedChip(rich, rBackGear, -1), null, '装备图标不锁定，允许正常退格')
 })
 
 if (require.main === module && !process.execArgv.includes('--test')) {

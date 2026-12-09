@@ -118,6 +118,21 @@
     return u
   }
 
+  var GEAR_ICON_RE = /(?:^|\/)assets\/icons\/([0-9a-f]{32})\.webp$/i
+
+  function classifyImgSrc (rawSrc) {
+    var s = String(rawSrc || '').trim()
+    var m = GEAR_ICON_RE.exec(s)
+    if (m) return { kind: 'gear', hash: m[1].toLowerCase() }
+    return { kind: 'locked', hash: '' }
+  }
+
+  function buildGearIconSrc (iconHash, here) {
+    var h = String(iconHash || '').trim().toLowerCase()
+    if (!/^[0-9a-f]{32}$/.test(h)) return ''
+    return (here || '') + 'assets/icons/' + h + '.webp'
+  }
+
   function resolveImgUrl (raw, here) {
     var safe = safeUrl(raw)
     if (!safe) return ''
@@ -226,8 +241,15 @@
           var imgUrl = resolveImgUrl(rawSrc, here)
           if (imgUrl) {
             if (forEditor) {
-              out += '<span class="se-img-chip" contenteditable="false" data-src="' + escHtml(rawSrc)
-                + '" title="' + escHtml(rawSrc) + '"><img src="' + escHtml(imgUrl) + '" alt=""></span>'
+              var imgInfo = classifyImgSrc(rawSrc)
+              if (imgInfo.kind === 'gear') {
+                out += '<span class="se-img-chip se-img-gear" contenteditable="false" data-src="' + escHtml(rawSrc)
+                  + '" data-ico-hash="' + escHtml(imgInfo.hash)
+                  + '" title="点击替换装备图标"><img src="' + escHtml(imgUrl) + '" alt=""></span>'
+              } else {
+                out += '<span class="se-img-chip se-img-locked" contenteditable="false" data-src="' + escHtml(rawSrc)
+                  + '" data-img-lock="1" title="页面私有图标（已锁定防误删）"><img src="' + escHtml(imgUrl) + '" alt=""></span>'
+              }
             } else {
               out += '<img class="se-inline-ico" src="' + escHtml(imgUrl) + '" alt="">'
             }
@@ -717,6 +739,111 @@
     return [rar, slot, elName, tyName].filter(Boolean).join(' · ')
   }
 
+  function formatGearWeaponMeta (row, v) {
+    v = v || {}
+    var rar = (v.rar && v.rar[row[8]]) || ''
+    var tyName = (v.ty && v.ty[row[2]] && v.ty[row[2]][0]) || ''
+    var elName = (v.el && v.el[row[3]] && v.el[row[3]][0]) || ''
+    return [rar, tyName, elName].filter(Boolean).join(' · ')
+  }
+
+  function formatGearArmorMeta (row, v) {
+    v = v || {}
+    var clsName = (v.cls && v.cls[row[3]]) || ''
+    var partName = (v.part && v.part[row[2]]) || ''
+    return ['异域护甲', clsName, partName].filter(Boolean).join(' · ')
+  }
+
+  function findGearByIconHash (index, iconHash) {
+    if (!index || !iconHash) return null
+    var h = String(iconHash).trim().toLowerCase()
+    var v = index.v || {}
+    var ws = Array.isArray(index.w) ? index.w : []
+    for (var i = 0; i < ws.length; i++) {
+      var w = ws[i]
+      if (w && String(w[10] || '').toLowerCase() === h) {
+        return { kind: 'weapon', hash: String(w[0] || ''), name: String(w[1] || ''), iconHash: h, meta: formatGearWeaponMeta(w, v) }
+      }
+    }
+    var as = Array.isArray(index.a) ? index.a : []
+    for (var j = 0; j < as.length; j++) {
+      var a = as[j]
+      if (a && String(a[5] || '').toLowerCase() === h) {
+        return { kind: 'armor', hash: String(a[0] || ''), name: String(a[1] || ''), iconHash: h, meta: formatGearArmorMeta(a, v) }
+      }
+    }
+    return null
+  }
+
+  function searchGearIcons (index, query, filter, opts) {
+    if (!index) return []
+    var q = String(query || '').trim().toLowerCase()
+    var mode = filter === 'weapon' || filter === 'armor' ? filter : 'all'
+    var here = (opts && typeof opts.here === 'string') ? opts.here : ((B && B.HERE) || '')
+    var limit = (opts && typeof opts.limit === 'number' && opts.limit > 0) ? opts.limit : 30
+    var v = index.v || {}
+    var exact = []
+    var prefix = []
+    var sub = []
+    var seen = new Set()
+
+    var pushRow = function (kind, hash, name, iconHash, meta) {
+      var ih = String(iconHash || '').trim().toLowerCase()
+      if (!/^[0-9a-f]{32}$/.test(ih)) return
+      var nm = String(name || '')
+      var nmLo = nm.toLowerCase()
+      var idStr = String(hash || '')
+      var rank = 2
+      if (q) {
+        if (nmLo === q || idStr === q || ih === q) rank = 0
+        else if (nmLo.indexOf(q) === 0 || idStr.indexOf(q) === 0 || ih.indexOf(q) === 0) rank = 1
+        else if (nmLo.indexOf(q) >= 0 || idStr.indexOf(q) >= 0 || ih.indexOf(q) >= 0) rank = 2
+        else return
+      }
+      var dedupKey = kind + ':' + nm + ':' + ih
+      if (seen.has(dedupKey)) return
+      seen.add(dedupKey)
+      var item = {
+        kind: kind,
+        hash: idStr,
+        name: nm,
+        iconHash: ih,
+        src: buildGearIconSrc(ih, here),
+        meta: meta
+      }
+      if (!q) {
+        if (sub.length < limit) sub.push(item)
+      } else if (rank === 0) {
+        exact.push(item)
+      } else if (rank === 1) {
+        prefix.push(item)
+      } else {
+        sub.push(item)
+      }
+    }
+
+    if (mode === 'all' || mode === 'weapon') {
+      var ws = Array.isArray(index.w) ? index.w : []
+      for (var i = 0; i < ws.length; i++) {
+        var w = ws[i]
+        if (!w) continue
+        pushRow('weapon', w[0], w[1], w[10], formatGearWeaponMeta(w, v))
+        if (!q && sub.length >= limit) break
+      }
+    }
+    if (mode === 'all' || mode === 'armor') {
+      var as = Array.isArray(index.a) ? index.a : []
+      for (var j = 0; j < as.length; j++) {
+        var a = as[j]
+        if (!a) continue
+        pushRow('armor', a[0], a[1], a[5], formatGearArmorMeta(a, v))
+        if (!q && sub.length >= limit) break
+      }
+    }
+    if (!q) return sub.slice(0, limit)
+    return exact.concat(prefix, sub).slice(0, limit)
+  }
+
   function shortGroupLabel (group) {
     if (!group) return ''
     var head = String(group).split('：')[0].trim()
@@ -1001,6 +1128,8 @@
     PERK_PATH_RE: PERK_PATH_RE,
     escHtml: escHtml,
     safeUrl: safeUrl,
+    classifyImgSrc: classifyImgSrc,
+    buildGearIconSrc: buildGearIconSrc,
     resolveImgUrl: resolveImgUrl,
     dialectToRichHtml: dialectToRichHtml,
     dialectToDisplayHtml: dialectToDisplayHtml,
@@ -1011,11 +1140,15 @@
     serializePerkChips: serializePerkChips,
     buildPaletteGroups: buildPaletteGroups,
     formatWeaponMeta: formatWeaponMeta,
+    findGearByIconHash: findGearByIconHash,
+    searchGearIcons: searchGearIcons,
     findReorderBlocks: findReorderBlocks,
     diffPairHtml: diffPairHtml,
     applyTokenInRich: applyTokenInRich,
     unwrapTokenInRich: unwrapTokenInRich,
     applyAcHitAt: applyAcHitAt,
+    adjacentLockedChip: adjacentLockedChip,
+    rangeContainsLocked: rangeContainsLocked,
     isGroupFirstRow: isGroupFirstRow,
     resolveLgpigExplainPath: resolveLgpigExplainPath,
     formatPerkForSimpleInput: formatPerkForSimpleInput,
@@ -1040,6 +1173,7 @@
     activeNode: null,
     drafts: {},
     acState: null,
+    icoState: null,
     injected: [],
     reorderBtns: [],
     weaponsCache: null,
@@ -1348,6 +1482,7 @@
   }
 
   function closeDrawer () {
+    closeIconPicker(false)
     commitActiveDraftSilent()
     UI.drawerOpen = false
     UI.activeTarget = null
@@ -2869,6 +3004,7 @@
 
   function renderDrawer () {
     if (!UI.drawer || !B) return
+    closeIconPicker(false)
     var body = UI.drawer.querySelector('#se-drawer-body')
     var foot = UI.drawer.querySelector('#se-drawer-foot')
     UI.drawer.querySelectorAll('.se-dtab').forEach(function (btn) {
@@ -3058,6 +3194,7 @@
       + '    <button type="button" class="se-fmt-btn" data-cmd="bold" title="加粗"><b>B</b></button>'
       + '    <button type="button" class="se-fmt-btn" data-cmd="strike" title="删除线"><s>S</s></button>'
       + '    <button type="button" class="se-fmt-btn" data-cmd="link" title="插入链接">链接</button>'
+      + '    <button type="button" class="se-fmt-btn" data-cmd="icon" title="从武器库或异域护甲库插入装备图标">装备图</button>'
       + '    <button type="button" class="se-fmt-btn" data-cmd="uncolor" title="清除着色">清色</button>'
       + '    <span class="se-fmt-sep" role="separator" aria-orientation="vertical"></span>'
       + '    <button type="button" class="se-fmt-btn se-fmt-auto" data-cmd="autofix" title="自动替换禁用词并补齐术语着色">规范并着色</button>'
@@ -3078,6 +3215,7 @@
       + ' data-placeholder="输入内容，输入 / 或 @ 联想术语…">' + dialectToRichHtml(f.value, { here: B.HERE }) + '</div>'
       + '    <textarea class="se-src-ta" spellcheck="false"' + (f.mode !== 'src' ? ' hidden' : '') + '>' + escHtml(f.value) + '</textarea>'
       + '    <div class="se-ac-menu" hidden></div>'
+      + '    <div class="se-ico-pop" hidden></div>'
       + '  </div>'
       + '</div>'
       + '<div class="se-lint-bar"><span class="se-lint-sum"></span></div>'
@@ -3093,6 +3231,7 @@
       var rich = blk.querySelector('.se-wysiwyg')
       var ta = blk.querySelector('.se-src-ta')
       var acMenu = blk.querySelector('.se-wysiwyg-wrap .se-ac-menu')
+      var icoPop = blk.querySelector('.se-wysiwyg-wrap .se-ico-pop')
       var richArea = blk.querySelector('.se-rich-area')
       var perkBox = blk.querySelector('.se-perk-box')
       var lb = lineBreakForField(f)
@@ -3148,12 +3287,91 @@
       })
       rich.addEventListener('paste', function (ev) {
         ev.preventDefault()
+        var sel = window.getSelection()
+        if (sel && sel.rangeCount && !sel.isCollapsed && rangeContainsLocked(rich, sel.getRangeAt(0))) {
+          toast('选区包含受保护的页面私有图标，请避开图标编辑周边文字')
+          return
+        }
         var txt = (ev.clipboardData || window.clipboardData).getData('text/plain')
         insertPlainTextAtCaret(txt)
         syncFromRich()
       })
+      rich.addEventListener('cut', function (ev) {
+        var sel = window.getSelection()
+        if (sel && sel.rangeCount && !sel.isCollapsed && rangeContainsLocked(rich, sel.getRangeAt(0))) {
+          ev.preventDefault()
+          toast('选区包含受保护的页面私有图标，请避开图标编辑周边文字')
+        }
+      })
+      rich.addEventListener('beforeinput', function (ev) {
+        var sel = window.getSelection()
+        if (sel && sel.rangeCount && !sel.isCollapsed && rich.contains(sel.anchorNode)
+            && rangeContainsLocked(rich, sel.getRangeAt(0))) {
+          ev.preventDefault()
+          toast('选区包含受保护的页面私有图标，请避开图标编辑周边文字')
+        }
+      })
+      rich.addEventListener('click', function (ev) {
+        var chip = ev.target && ev.target.closest ? ev.target.closest('.se-img-chip') : null
+        if (!chip || !rich.contains(chip)) return
+        if (chip.classList.contains('se-img-locked')) {
+          ev.preventDefault()
+          toast('此为页面私有图标（技能/首领等），已锁定防误删，请编辑周边文字')
+          return
+        }
+        if (chip.classList.contains('se-img-gear') && icoPop) {
+          ev.preventDefault()
+          ev.stopPropagation()
+          if (UI.icoState && UI.icoState.chip === chip) {
+            closeIconPicker(true)
+            return
+          }
+          openIconPicker({
+            pop: icoPop,
+            mode: 'replace',
+            fieldMode: 'rich',
+            rich: rich,
+            ta: ta,
+            chip: chip,
+            syncFromRich: syncFromRich,
+            syncFromSrc: syncFromSrc
+          })
+        }
+      })
       rich.addEventListener('keydown', function (ev) {
         if (handleAcKeydown(ev, acMenu)) return
+        if ((ev.key === 'Backspace' || ev.key === 'Delete') && !ev.isComposing) {
+          var sel = window.getSelection()
+          if (sel && sel.rangeCount && rich.contains(sel.anchorNode)) {
+            var r = sel.getRangeAt(0)
+            var dir = ev.key === 'Backspace' ? -1 : 1
+            if (!r.collapsed) {
+              if (rangeContainsLocked(rich, r)) {
+                ev.preventDefault()
+                toast('选区包含受保护的页面私有图标，请避开图标编辑周边文字')
+                return
+              }
+            } else {
+              var adj = adjacentLockedChip(rich, r, dir)
+              if (adj) {
+                ev.preventDefault()
+                var skip = document.createRange()
+                if (dir < 0) skip.setStartBefore(adj)
+                else skip.setStartAfter(adj)
+                skip.collapse(true)
+                sel.removeAllRanges()
+                sel.addRange(skip)
+                toast('页面私有图标已锁定防误删，请直接编辑周边文字')
+                return
+              }
+              if ((ev.metaKey || ev.ctrlKey || ev.altKey) && lineHasLockedInDir(rich, r, dir)) {
+                ev.preventDefault()
+                toast('页面私有图标已锁定防误删，请直接编辑周边文字')
+                return
+              }
+            }
+          }
+        }
         if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) {
           ev.preventDefault()
           commitActiveDraftSilent()
@@ -3187,6 +3405,7 @@
         btn.onclick = function () {
           var m = btn.getAttribute('data-mode')
           if (f.mode === m) return
+          closeIconPicker(false)
           if (f.mode === 'rich') f.value = richElToDialect(rich, { lineBreak: lb })
           else if (f.mode === 'src') f.value = ta.value
           f.mode = m
@@ -3246,6 +3465,23 @@
           }
           if (cmd === 'strike' && f.mode === 'rich') {
             wrapInlineTagInRich(rich, 's'); syncFromRich(); return
+          }
+          if (cmd === 'icon' && icoPop) {
+            if (UI.icoState && UI.icoState.pop === icoPop && UI.icoState.mode === 'insert') {
+              closeIconPicker(true)
+              return
+            }
+            openIconPicker({
+              pop: icoPop,
+              mode: 'insert',
+              fieldMode: f.mode,
+              rich: rich,
+              ta: ta,
+              chip: null,
+              syncFromRich: syncFromRich,
+              syncFromSrc: syncFromSrc
+            })
+            return
           }
           if (cmd === 'link') {
             var url = window.prompt('输入链接地址（https:// 或相对路径）：', 'https://')
@@ -3718,6 +3954,524 @@
     return false
   }
 
+  function stepSiblingOrUp (node, root, dir) {
+    var cur = node
+    while (cur && cur !== root) {
+      var sib = dir < 0 ? cur.previousSibling : cur.nextSibling
+      if (sib) return sib
+      cur = cur.parentNode
+    }
+    return null
+  }
+
+  function adjacentLockedChip (rich, range, dir) {
+    if (!rich || !range || !range.collapsed) return null
+    var c = range.startContainer
+    var off = range.startOffset
+    var cand = null
+    if (c.nodeType === 3) {
+      var rest = dir < 0 ? String(c.nodeValue || '').slice(0, off) : String(c.nodeValue || '').slice(off)
+      if (rest.replace(/\u200B/g, '').length > 0) return null
+      cand = stepSiblingOrUp(c, rich, dir)
+    } else if (c.nodeType === 1) {
+      if (dir < 0) cand = off > 0 ? c.childNodes[off - 1] : stepSiblingOrUp(c, rich, dir)
+      else cand = off < c.childNodes.length ? c.childNodes[off] : stepSiblingOrUp(c, rich, dir)
+    }
+    while (cand && rich.contains(cand)) {
+      if (cand.nodeType === 3) {
+        if (String(cand.nodeValue || '').replace(/\u200B/g, '').length > 0) return null
+        cand = stepSiblingOrUp(cand, rich, dir)
+        continue
+      }
+      if (cand.nodeType === 1) {
+        if (cand.classList && cand.classList.contains('se-img-locked')) return cand
+        if (cand.classList && cand.classList.contains('se-img-chip')) return null
+        var tag = String(cand.tagName || '').toUpperCase()
+        if (tag === 'BR' || tag === 'IMG') return null
+        if (cand.childNodes && cand.childNodes.length) {
+          cand = dir < 0 ? cand.childNodes[cand.childNodes.length - 1] : cand.childNodes[0]
+          continue
+        }
+        cand = stepSiblingOrUp(cand, rich, dir)
+        continue
+      }
+      cand = stepSiblingOrUp(cand, rich, dir)
+    }
+    return null
+  }
+
+  function rangeContainsLocked (rich, range) {
+    if (!rich || !range || range.collapsed) return false
+    var locked = rich.querySelectorAll('.se-img-locked')
+    if (!locked || !locked.length) return false
+    for (var i = 0; i < locked.length; i++) {
+      var el = locked[i]
+      if (typeof range.intersectsNode === 'function') {
+        if (range.intersectsNode(el)) return true
+      } else if (range.commonAncestorContainer && range.commonAncestorContainer.contains && range.commonAncestorContainer.contains(el)) {
+        return true
+      }
+    }
+    return false
+  }
+
+  function lineHasLockedInDir (rich, range, dir) {
+    if (!rich || !range) return false
+    var c = range.startContainer
+    var off = range.startOffset
+    var cand = null
+    if (c.nodeType === 3) {
+      cand = stepSiblingOrUp(c, rich, dir)
+    } else if (c.nodeType === 1) {
+      if (dir < 0) cand = off > 0 ? c.childNodes[off - 1] : stepSiblingOrUp(c, rich, dir)
+      else cand = off < c.childNodes.length ? c.childNodes[off] : stepSiblingOrUp(c, rich, dir)
+    }
+    while (cand && rich.contains(cand)) {
+      if (cand.nodeType === 1) {
+        if (cand.classList && cand.classList.contains('se-img-locked')) return true
+        var tag = String(cand.tagName || '').toUpperCase()
+        if (tag === 'BR') return false
+        if (cand.childNodes && cand.childNodes.length && !(cand.classList && cand.classList.contains('se-img-chip'))) {
+          cand = dir < 0 ? cand.childNodes[cand.childNodes.length - 1] : cand.childNodes[0]
+          continue
+        }
+      }
+      cand = stepSiblingOrUp(cand, rich, dir)
+    }
+    return false
+  }
+
+  function makeGearChipNode (rawSrc, iconHash, here) {
+    var sp = document.createElement('span')
+    sp.className = 'se-img-chip se-img-gear'
+    sp.setAttribute('contenteditable', 'false')
+    sp.setAttribute('data-src', rawSrc)
+    sp.setAttribute('data-ico-hash', iconHash)
+    sp.setAttribute('title', '点击替换装备图标')
+    var img = document.createElement('img')
+    img.setAttribute('src', resolveImgUrl(rawSrc, here))
+    img.setAttribute('alt', '')
+    sp.appendChild(img)
+    return sp
+  }
+
+  function positionIcoPop (pop) {
+    if (!pop || pop.hidden) return
+    var parent = pop.parentElement
+    if (!parent || typeof parent.getBoundingClientRect !== 'function') return
+    var drawerBody = UI.drawer && UI.drawer.querySelector('#se-drawer-body')
+    var boundBottom = typeof window !== 'undefined' ? window.innerHeight - 60 : 600
+    var boundTop = 90
+    if (drawerBody && typeof drawerBody.getBoundingClientRect === 'function') {
+      var br = drawerBody.getBoundingClientRect()
+      if (br.height > 0) {
+        boundBottom = br.bottom
+        boundTop = br.top
+      }
+    }
+    var pr = parent.getBoundingClientRect()
+    var spaceBelow = boundBottom - pr.bottom - 8
+    var spaceAbove = pr.top - boundTop - 8
+    var flipUp = spaceBelow < 240 && spaceAbove > spaceBelow
+    pop.classList.toggle('is-up', flipUp)
+    var list = pop.querySelector('.se-ico-list')
+    if (list) {
+      var avail = (flipUp ? spaceAbove : spaceBelow) - 128
+      list.style.maxHeight = avail > 0 ? Math.max(120, Math.min(220, Math.floor(avail))) + 'px' : ''
+    }
+  }
+
+  function closeIconPicker (restoreFocus) {
+    var st = UI.icoState
+    if (!st) return
+    if (st.onDocMousedown && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') {
+      document.removeEventListener('mousedown', st.onDocMousedown)
+    }
+    if (st.pop) {
+      st.pop.hidden = true
+      st.pop.textContent = ''
+    }
+    UI.icoState = null
+    if (restoreFocus) {
+      if (st.fieldMode === 'src' && st.ta && typeof st.ta.focus === 'function') {
+        st.ta.focus()
+      } else if (st.rich && typeof st.rich.focus === 'function') {
+        st.rich.focus()
+      }
+    }
+  }
+
+  function openIconPicker (cfg) {
+    closeIconPicker(false)
+    if (UI.acState && UI.acState.acMenu) {
+      UI.acState.acMenu.hidden = true
+      UI.acState = null
+    }
+    var savedRange = null
+    var savedTaStart = null
+    var savedTaEnd = null
+    if (cfg.mode === 'insert') {
+      if (cfg.fieldMode === 'rich' && typeof window !== 'undefined' && typeof window.getSelection === 'function') {
+        var sel = window.getSelection()
+        if (sel && sel.rangeCount && cfg.rich && cfg.rich.contains(sel.anchorNode)) {
+          var r0 = sel.getRangeAt(0)
+          savedRange = typeof r0.cloneRange === 'function' ? r0.cloneRange() : r0
+        }
+      } else if (cfg.fieldMode === 'src' && cfg.ta) {
+        savedTaStart = typeof cfg.ta.selectionStart === 'number' ? cfg.ta.selectionStart : cfg.ta.value.length
+        savedTaEnd = typeof cfg.ta.selectionEnd === 'number' ? cfg.ta.selectionEnd : savedTaStart
+      }
+    }
+    var st = {
+      pop: cfg.pop,
+      mode: cfg.mode,
+      fieldMode: cfg.fieldMode,
+      rich: cfg.rich,
+      ta: cfg.ta,
+      chip: cfg.chip || null,
+      savedRange: savedRange,
+      savedTaStart: savedTaStart,
+      savedTaEnd: savedTaEnd,
+      filter: 'all',
+      query: '',
+      withName: cfg.mode === 'insert',
+      hits: [],
+      idx: 0,
+      loadErr: '',
+      syncFromRich: cfg.syncFromRich,
+      syncFromSrc: cfg.syncFromSrc,
+      onDocMousedown: null
+    }
+    UI.icoState = st
+    st.onDocMousedown = function (ev) {
+      if (!UI.icoState || UI.icoState !== st) return
+      var target = ev.target
+      if (st.pop && st.pop.contains(target)) return
+      if (st.chip && (target === st.chip || st.chip.contains(target))) return
+      var cmdBtn = target && target.closest ? target.closest('[data-cmd="icon"]') : null
+      if (cmdBtn) return
+      closeIconPicker(false)
+    }
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      document.addEventListener('mousedown', st.onDocMousedown)
+    }
+    renderIconPickerShell(st)
+    if (!UI.weaponsCache) {
+      fetchGearIndexForPicker(st)
+    } else {
+      updateIconPickerHeader(st)
+      renderIconPickerResults(st)
+    }
+    var inp = st.pop.querySelector('.se-ico-q')
+    if (inp && typeof inp.focus === 'function') inp.focus()
+  }
+
+  function fetchGearIndexForPicker (st) {
+    st.loadErr = ''
+    renderIconPickerResults(st)
+    void loadWeaponsIndex().then(function () {
+      if (UI.icoState !== st) return
+      updateIconPickerHeader(st)
+      renderIconPickerResults(st)
+    }, function (err) {
+      if (UI.icoState !== st) return
+      st.loadErr = (err && err.message) ? err.message : '未知错误'
+      updateIconPickerHeader(st)
+      renderIconPickerResults(st)
+    })
+  }
+
+  function updateIconPickerHeader (st) {
+    if (!st || !st.pop || st.mode !== 'replace' || !st.chip) return
+    var nameEl = st.pop.querySelector('.se-ico-cur-name')
+    var subEl = st.pop.querySelector('.se-ico-cur-sub')
+    if (!nameEl || !subEl) return
+    var hash = st.chip.getAttribute('data-ico-hash') || classifyImgSrc(st.chip.getAttribute('data-src')).hash
+    if (!UI.weaponsCache) {
+      nameEl.textContent = st.loadErr ? '未识别图标' : '正在识别装备图标…'
+      subEl.textContent = st.loadErr ? '装备库载入失败' : '请稍候'
+      return
+    }
+    var found = findGearByIconHash(UI.weaponsCache, hash)
+    if (found) {
+      nameEl.textContent = found.name
+      subEl.textContent = found.meta || '点击下方结果替换'
+    } else {
+      nameEl.textContent = '非武器库图标'
+      subEl.textContent = '不在武器或异域护甲库中，可直接替换或移除'
+    }
+  }
+
+  function renderIconPickerShell (st) {
+    var pop = st.pop
+    var here = (B && B.HERE) || ''
+    var headHtml
+    if (st.mode === 'replace' && st.chip) {
+      var curSrc = st.chip.getAttribute('data-src') || ''
+      var curUrl = resolveImgUrl(curSrc, here)
+      headHtml = '<div class="se-ico-cur">'
+        + '<img class="se-ico-thumb" src="' + escHtml(curUrl) + '" alt="" width="24" height="24">'
+        + '<div class="se-ico-cur-info">'
+        + '  <div class="se-ico-cur-name">正在识别装备图标…</div>'
+        + '  <div class="se-ico-cur-sub">点击下方结果替换</div>'
+        + '</div>'
+        + '<span class="op-sep" aria-hidden="true"></span>'
+        + '<button type="button" class="se-mini" data-ico-act="remove">移除图标</button>'
+        + '<button type="button" class="se-mini" data-ico-act="close" aria-label="关闭选图面板">关闭</button>'
+        + '</div>'
+    } else {
+      headHtml = '<div class="se-ico-head">'
+        + '<span class="se-ico-title">插入装备图标</span>'
+        + '<button type="button" class="se-mini" data-ico-act="close" aria-label="关闭选图面板">关闭</button>'
+        + '</div>'
+    }
+
+    pop.innerHTML = headHtml
+      + '<input type="search" class="se-input se-ico-q" placeholder="搜索武器或异域护甲名称…" value="' + escHtml(st.query) + '">'
+      + '<div class="se-ico-bar">'
+      + '  <div class="se-ico-tabs" role="tablist" aria-label="装备类型">'
+      + '    <button type="button" class="se-ico-tab" role="tab" data-ico-filter="all" aria-selected="' + (st.filter === 'all') + '">全部</button>'
+      + '    <button type="button" class="se-ico-tab" role="tab" data-ico-filter="weapon" aria-selected="' + (st.filter === 'weapon') + '">武器</button>'
+      + '    <button type="button" class="se-ico-tab" role="tab" data-ico-filter="armor" aria-selected="' + (st.filter === 'armor') + '">异域护甲</button>'
+      + '  </div>'
+      + '  <label class="se-chk"><input type="checkbox" class="se-ico-with-name"' + (st.withName ? ' checked' : '') + '> 同时填入装备名</label>'
+      + '</div>'
+      + '<div class="se-ico-list"></div>'
+    pop.hidden = false
+
+    var closeBtn = pop.querySelector('[data-ico-act="close"]')
+    if (closeBtn) closeBtn.onclick = function () { closeIconPicker(true) }
+    var removeBtn = pop.querySelector('[data-ico-act="remove"]')
+    if (removeBtn) removeBtn.onclick = function () { removeGearChip(st) }
+
+    pop.querySelectorAll('[data-ico-filter]').forEach(function (tab) {
+      tab.onclick = function () {
+        st.filter = tab.getAttribute('data-ico-filter') || 'all'
+        st.idx = 0
+        pop.querySelectorAll('[data-ico-filter]').forEach(function (t) {
+          t.setAttribute('aria-selected', String(t === tab))
+        })
+        renderIconPickerResults(st)
+      }
+    })
+
+    var chk = pop.querySelector('.se-ico-with-name')
+    if (chk) {
+      chk.onchange = function () { st.withName = Boolean(chk.checked) }
+    }
+
+    var inp = pop.querySelector('.se-ico-q')
+    if (inp) {
+      inp.oninput = function () {
+        st.query = inp.value
+        st.idx = 0
+        renderIconPickerResults(st)
+      }
+      inp.onkeydown = function (ev) {
+        if (ev.key === 'Escape') {
+          ev.preventDefault()
+          ev.stopPropagation()
+          closeIconPicker(true)
+          return
+        }
+        if (!st.hits.length) return
+        if (ev.key === 'ArrowDown') {
+          ev.preventDefault()
+          st.idx = (st.idx + 1) % st.hits.length
+          highlightIconPickerItem(st)
+          return
+        }
+        if (ev.key === 'ArrowUp') {
+          ev.preventDefault()
+          st.idx = (st.idx - 1 + st.hits.length) % st.hits.length
+          highlightIconPickerItem(st)
+          return
+        }
+        if (ev.key === 'Enter') {
+          ev.preventDefault()
+          var hit = st.hits[st.idx]
+          if (hit) applyIconPick(st, hit)
+        }
+      }
+    }
+    positionIcoPop(pop)
+  }
+
+  function highlightIconPickerItem (st) {
+    if (!st || !st.pop) return
+    var items = st.pop.querySelectorAll('.se-ico-item')
+    items.forEach(function (el, i) {
+      var on = i === st.idx
+      el.classList.toggle('on', on)
+      if (on && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' })
+    })
+  }
+
+  function renderIconPickerResults (st) {
+    if (!st || !st.pop) return
+    var list = st.pop.querySelector('.se-ico-list')
+    if (!list) return
+    if (st.loadErr) {
+      st.hits = []
+      list.innerHTML = '<div class="se-ico-state is-err"><span>载入装备库失败：' + escHtml(st.loadErr) + '</span>'
+        + '<button type="button" class="se-mini" data-ico-act="retry">重试</button></div>'
+      var retry = list.querySelector('[data-ico-act="retry"]')
+      if (retry) retry.onclick = function () { fetchGearIndexForPicker(st) }
+      positionIcoPop(st.pop)
+      return
+    }
+    if (!UI.weaponsCache) {
+      st.hits = []
+      list.innerHTML = '<div class="se-ico-state">正在载入武器与异域护甲库…</div>'
+      positionIcoPop(st.pop)
+      return
+    }
+    var here = (B && B.HERE) || ''
+    var hits = searchGearIcons(UI.weaponsCache, st.query, st.filter, { here: here, limit: 30 })
+    st.hits = hits
+    if (st.idx >= hits.length) st.idx = 0
+    if (!hits.length) {
+      list.innerHTML = '<div class="se-ico-state">未找到匹配的武器或异域护甲</div>'
+      positionIcoPop(st.pop)
+      return
+    }
+    list.innerHTML = hits.map(function (it, i) {
+      var url = resolveImgUrl(it.src, here)
+      return '<button type="button" class="se-ico-item' + (i === st.idx ? ' on' : '') + '" data-ico-idx="' + i + '">'
+        + '<img class="se-ico-thumb" src="' + escHtml(url) + '" alt="" width="24" height="24" loading="lazy">'
+        + '<span class="se-ico-meta">'
+        + '  <span class="se-ico-name">' + escHtml(it.name) + '</span>'
+        + '  <span class="se-ico-sub">' + escHtml(it.meta) + '</span>'
+        + '</span>'
+        + '</button>'
+    }).join('')
+    list.querySelectorAll('.se-ico-item').forEach(function (btn) {
+      btn.onmousedown = function (ev) { ev.preventDefault() }
+      btn.onclick = function () {
+        var i = Number(btn.getAttribute('data-ico-idx'))
+        if (st.hits[i]) applyIconPick(st, st.hits[i])
+      }
+    })
+    positionIcoPop(st.pop)
+  }
+
+  function applyIconPick (st, item) {
+    if (!st || !item) return
+    var here = (B && B.HERE) || ''
+    var rawSrc = item.src || buildGearIconSrc(item.iconHash, here)
+    var imgUrl = resolveImgUrl(rawSrc, here)
+
+    if (st.mode === 'replace' && st.chip) {
+      st.chip.setAttribute('data-src', rawSrc)
+      st.chip.setAttribute('data-ico-hash', item.iconHash)
+      st.chip.setAttribute('title', '点击替换装备图标')
+      var img = st.chip.querySelector('img')
+      if (img) {
+        img.setAttribute('src', imgUrl)
+      } else {
+        var newImg = document.createElement('img')
+        newImg.setAttribute('src', imgUrl)
+        newImg.setAttribute('alt', '')
+        st.chip.appendChild(newImg)
+      }
+      var afterNode = st.chip
+      if (st.withName && st.chip.parentNode) {
+        var txtNode = document.createTextNode(' ' + item.name)
+        st.chip.parentNode.insertBefore(txtNode, st.chip.nextSibling)
+        afterNode = txtNode
+      }
+      closeIconPicker(false)
+      if (st.rich && typeof st.rich.focus === 'function') st.rich.focus()
+      try {
+        var nr = document.createRange()
+        nr.setStartAfter(afterNode)
+        nr.collapse(true)
+        var sel = window.getSelection()
+        sel.removeAllRanges()
+        sel.addRange(nr)
+      } catch {}
+      st.syncFromRich()
+      return
+    }
+
+    if (st.fieldMode === 'src' && st.ta) {
+      var snippet = '![](' + rawSrc + ')' + (st.withName ? ' ' + item.name : '')
+      var a = typeof st.savedTaStart === 'number' ? st.savedTaStart : st.ta.value.length
+      var b = typeof st.savedTaEnd === 'number' ? st.savedTaEnd : a
+      st.ta.value = st.ta.value.slice(0, a) + snippet + st.ta.value.slice(b)
+      var pos = a + snippet.length
+      closeIconPicker(false)
+      if (typeof st.ta.focus === 'function') st.ta.focus()
+      if (typeof st.ta.setSelectionRange === 'function') st.ta.setSelectionRange(pos, pos)
+      st.syncFromSrc()
+      return
+    }
+
+    if (st.rich) {
+      var chip = makeGearChipNode(rawSrc, item.iconHash, here)
+      var r = st.savedRange
+      if (!r || !st.rich.contains(r.startContainer)) {
+        r = document.createRange()
+        r.selectNodeContents(st.rich)
+        r.collapse(false)
+      } else if (!r.collapsed) {
+        if (rangeContainsLocked(st.rich, r)) r.collapse(false)
+        else r.deleteContents()
+      }
+      var lastInserted = chip
+      if (st.withName) {
+        var frag = document.createDocumentFragment()
+        frag.appendChild(chip)
+        var nameTxt = document.createTextNode(' ' + item.name)
+        frag.appendChild(nameTxt)
+        lastInserted = nameTxt
+        r.insertNode(frag)
+      } else {
+        r.insertNode(chip)
+      }
+      closeIconPicker(false)
+      if (typeof st.rich.focus === 'function') st.rich.focus()
+      try {
+        var nr2 = document.createRange()
+        nr2.setStartAfter(lastInserted)
+        nr2.collapse(true)
+        var sel2 = window.getSelection()
+        sel2.removeAllRanges()
+        sel2.addRange(nr2)
+      } catch {}
+      st.syncFromRich()
+    }
+  }
+
+  function removeGearChip (st) {
+    if (!st || !st.chip || !st.chip.parentNode) {
+      closeIconPicker(true)
+      return
+    }
+    var parent = st.chip.parentNode
+    var idx = Array.prototype.indexOf.call(parent.childNodes, st.chip)
+    parent.removeChild(st.chip)
+    if (parent !== st.rich && parent.hasAttribute && parent.hasAttribute('data-tok')
+        && !hasMeaningfulContent(parent) && parent.parentNode) {
+      var gp = parent.parentNode
+      idx = Array.prototype.indexOf.call(gp.childNodes, parent)
+      gp.removeChild(parent)
+      parent = gp
+    }
+    closeIconPicker(false)
+    if (st.rich && typeof st.rich.focus === 'function') st.rich.focus()
+    try {
+      var nr = document.createRange()
+      nr.setStart(parent, Math.max(0, Math.min(idx, parent.childNodes.length)))
+      nr.collapse(true)
+      var sel = window.getSelection()
+      sel.removeAllRanges()
+      sel.addRange(nr)
+    } catch {}
+    st.syncFromRich()
+    toast('已移除该装备图标')
+  }
+
   function stageFieldDraft (T, f) {
     if (!B) return false
     if (T.kind === 'row-add') {
@@ -3951,6 +4705,7 @@
   }
 
   function unmount () {
+    closeIconPicker(false)
     commitActiveDraftSilent()
     closeDrawer()
     clearInjected()
@@ -3972,6 +4727,10 @@
   }
 
   function onEscape () {
+    if (UI.icoState) {
+      closeIconPicker(true)
+      return
+    }
     if (UI.acState && UI.acState.acMenu) {
       UI.acState.acMenu.hidden = true
       UI.acState = null
