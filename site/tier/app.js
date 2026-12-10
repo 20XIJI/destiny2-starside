@@ -61,7 +61,6 @@
 
   var pool = null;
   var byId = Object.create(null);
-  var pinyinReady = false;
   var pinyinLoading = false;
   var activeCats = { 'exotic-armor': true };
   var subFilter = Object.create(null);
@@ -165,72 +164,7 @@
     }
   }
 
-  function encodeShare() {
-    var slim = {
-      p: state.preset,
-      t: state.title,
-      st: state.showTitle ? 1 : 0,
-      s: [state.style.label, state.style.head, state.style.size, state.style.gap],
-      r: state.tiers.map(function (row) {
-        return [
-          row.code,
-          row.sub,
-          row.color,
-          row.items.filter(function (id) { return !state.custom[id]; })
-        ];
-      }),
-      b: state.bench.filter(function (id) { return !state.custom[id]; })
-    };
-    var bytes = new TextEncoder().encode(JSON.stringify(slim));
-    var bin = '';
-    for (var i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  }
-
-  function decodeShare(hashStr) {
-    if (!hashStr || hashStr.indexOf('#d=') !== 0) return null;
-    try {
-      var b64 = hashStr.slice(3).replace(/-/g, '+').replace(/_/g, '/');
-      while (b64.length % 4) b64 += '=';
-      var bin = atob(b64);
-      var bytes = new Uint8Array(bin.length);
-      for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      var obj = JSON.parse(new TextDecoder().decode(bytes));
-      if (!obj || !Array.isArray(obj.r) || !obj.r.length) return null;
-      var presetKey = typeof obj.p === 'string' && PRESETS[obj.p] ? obj.p : 'sf';
-      var next = defaultState(presetKey);
-      next.title = typeof obj.t === 'string' ? obj.t : '';
-      next.showTitle = obj.st !== 0;
-      if (Array.isArray(obj.s) && obj.s.length === 4) {
-        next.style = {
-          label: obj.s[0] || 'none',
-          head: obj.s[1] || 'tint',
-          size: obj.s[2] || 'md',
-          gap: obj.s[3] || 'tight'
-        };
-      }
-      next.tiers = obj.r.map(function (row) {
-        return {
-          id: makeId('r_'),
-          code: String(row[0] || ''),
-          sub: String(row[1] || ''),
-          color: String(row[2] || '#f9837c'),
-          items: Array.isArray(row[3]) ? row[3].filter(function (id) { return !!byId[id]; }) : []
-        };
-      });
-      next.bench = Array.isArray(obj.b) ? obj.b.filter(function (id) { return !!byId[id]; }) : [];
-      return next;
-    } catch {
-      return null;
-    }
-  }
-
   function loadInitialState() {
-    var fromHash = decodeShare(location.hash);
-    if (fromHash) {
-      state = fromHash;
-      return;
-    }
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
@@ -282,14 +216,10 @@
   }
 
   function ensurePinyin() {
-    if (window.starsidePy && typeof window.starsidePy.match === 'function') {
-      pinyinReady = true;
-      return;
-    }
-    if (pinyinReady || pinyinLoading || !BOOT || typeof BOOT.ensurePinyin !== 'function') return;
+    if (window.starsidePy && typeof window.starsidePy.match === 'function') return;
+    if (pinyinLoading || !BOOT || typeof BOOT.ensurePinyin !== 'function') return;
     pinyinLoading = true;
     BOOT.ensurePinyin(function () {
-      pinyinReady = true;
       pinyinLoading = false;
       if (queryText) renderLibrary();
     }, {
@@ -310,7 +240,7 @@
       var tf = foldEn(term);
       if (tf && foldEn(item.e).indexOf(tf) !== -1) return true;
     }
-    if (window.starsidePy && typeof window.starsidePy.match === 'function') {
+    if (/[a-z]/.test(term) && window.starsidePy && typeof window.starsidePy.match === 'function') {
       return !!window.starsidePy.match(item.n, term);
     }
     return false;
@@ -383,8 +313,15 @@
     el.className = 'tile';
     el.setAttribute('data-id', item.id);
     el.setAttribute('data-m', String(item.m || 0));
+    var isCustom = !!state.custom[item.id];
     var baseTitle = item.e ? (item.n + ' (' + item.e + ')') : item.n;
-    el.title = where === 'tier' ? (baseTitle + ' · 右键退回待选池') : baseTitle;
+    if (where === 'tier') {
+      el.title = baseTitle + (isCustom ? ' · 双击改名 · 右键退回待选池' : ' · 右键退回待选池');
+    } else if (isCustom) {
+      el.title = baseTitle + ' · 双击改名';
+    } else {
+      el.title = baseTitle;
+    }
     el.draggable = true;
 
     var ico = document.createElement('div');
@@ -401,6 +338,57 @@
     nm.className = 'tile-nm';
     nm.textContent = item.n;
     el.appendChild(nm);
+
+    function startRename(ev) {
+      if (!state.custom[item.id]) return;
+      ev.stopPropagation();
+      if (el.querySelector('.tile-rename-in')) return;
+      el.draggable = false;
+      var inp = document.createElement('input');
+      inp.type = 'text';
+      inp.className = 'tile-rename-in';
+      inp.value = state.custom[item.id].n;
+      inp.setAttribute('aria-label', '修改图片名称');
+      var done = false;
+      function finish(commit) {
+        if (done) return;
+        done = true;
+        if (commit && state.custom[item.id]) {
+          var nextName = inp.value.trim();
+          if (nextName) {
+            state.custom[item.id].n = nextName;
+            saveDraft();
+          }
+        }
+        renderBoard();
+        renderBench();
+      }
+      inp.addEventListener('keydown', function (ke) {
+        if (ke.key === 'Enter') {
+          ke.preventDefault();
+          finish(true);
+        } else if (ke.key === 'Escape') {
+          ke.preventDefault();
+          finish(false);
+        }
+      });
+      inp.addEventListener('blur', function () { finish(true); });
+      inp.addEventListener('click', function (ce) { ce.stopPropagation(); });
+      el.appendChild(inp);
+      inp.focus();
+      inp.select();
+    }
+
+    if ((where === 'tier' || where === 'bench') && isCustom) {
+      var ed = document.createElement('button');
+      ed.type = 'button';
+      ed.className = 'tile-ed';
+      ed.title = '修改名称';
+      ed.textContent = '✎';
+      ed.addEventListener('click', startRename);
+      el.appendChild(ed);
+      el.addEventListener('dblclick', startRename);
+    }
 
     if (where === 'tier' || where === 'bench') {
       var rm = document.createElement('button');
@@ -465,58 +453,79 @@
   }
 
   function clearDropIndicators() {
-    var els = appEl.querySelectorAll('.is-over, .drop-before, .drop-after');
+    var els = appEl.querySelectorAll('.is-over, .is-file-over, .drop-before, .drop-after');
     for (var i = 0; i < els.length; i++) {
-      els[i].classList.remove('is-over', 'drop-before', 'drop-after');
+      els[i].classList.remove('is-over', 'is-file-over', 'drop-before', 'drop-after');
     }
+  }
+
+  function hasDraggedFiles(ev) {
+    var dt = ev.dataTransfer;
+    if (!dt || !dt.types) return false;
+    return Array.prototype.indexOf.call(dt.types, 'Files') !== -1;
   }
 
   function bindDropZone(zone, targetType, targetRowIdx) {
     zone.addEventListener('dragover', function (ev) {
-      if (!dragInfo) return;
-      ev.preventDefault();
-      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
-      clearDropIndicators();
-      zone.classList.add('is-over');
+      if (dragInfo) {
+        ev.preventDefault();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+        clearDropIndicators();
+        zone.classList.add('is-over');
 
-      var tile = ev.target instanceof Element ? ev.target.closest('.tile') : null;
-      if (tile && tile.parentNode === zone && tile.getAttribute('data-id') !== dragInfo.id) {
-        var rect = tile.getBoundingClientRect();
-        var after = ev.clientX > rect.left + rect.width / 2;
-        tile.classList.add(after ? 'drop-after' : 'drop-before');
+        var tile = ev.target instanceof Element ? ev.target.closest('.tile') : null;
+        if (tile && tile.parentNode === zone && tile.getAttribute('data-id') !== dragInfo.id) {
+          var rect = tile.getBoundingClientRect();
+          var after = ev.clientX > rect.left + rect.width / 2;
+          tile.classList.add(after ? 'drop-after' : 'drop-before');
+        }
+        return;
+      }
+      if (hasDraggedFiles(ev)) {
+        ev.preventDefault();
+        if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+        clearDropIndicators();
+        zone.classList.add('is-file-over');
       }
     });
 
     zone.addEventListener('dragleave', function (ev) {
       if (!zone.contains(ev.relatedTarget)) {
-        zone.classList.remove('is-over');
+        zone.classList.remove('is-over', 'is-file-over');
       }
     });
 
     zone.addEventListener('drop', function (ev) {
-      if (!dragInfo) return;
-      ev.preventDefault();
-      var tile = ev.target instanceof Element ? ev.target.closest('.tile') : null;
-      var beforeId = null;
-      if (tile && tile.parentNode === zone) {
-        var rect = tile.getBoundingClientRect();
-        var after = ev.clientX > rect.left + rect.width / 2;
-        if (after) {
-          var nextEl = tile.nextElementSibling;
-          beforeId = nextEl && nextEl.classList.contains('tile')
-            ? nextEl.getAttribute('data-id')
-            : null;
-        } else {
-          beforeId = tile.getAttribute('data-id');
+      if (dragInfo) {
+        ev.preventDefault();
+        var tile = ev.target instanceof Element ? ev.target.closest('.tile') : null;
+        var beforeId = null;
+        if (tile && tile.parentNode === zone) {
+          var rect = tile.getBoundingClientRect();
+          var after = ev.clientX > rect.left + rect.width / 2;
+          if (after) {
+            var nextEl = tile.nextElementSibling;
+            beforeId = nextEl && nextEl.classList.contains('tile')
+              ? nextEl.getAttribute('data-id')
+              : null;
+          } else {
+            beforeId = tile.getAttribute('data-id');
+          }
         }
+        moveItem(dragInfo.id, targetType, targetRowIdx, beforeId);
+        clearDropIndicators();
+        dragInfo = null;
+        saveDraft();
+        renderBoard();
+        renderBench();
+        renderLibrary();
+        return;
       }
-      moveItem(dragInfo.id, targetType, targetRowIdx, beforeId);
-      clearDropIndicators();
-      dragInfo = null;
-      saveDraft();
-      renderBoard();
-      renderBench();
-      renderLibrary();
+      if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+        ev.preventDefault();
+        clearDropIndicators();
+        importCustomFiles(ev.dataTransfer.files, targetType, targetRowIdx);
+      }
     });
   }
 
@@ -524,7 +533,7 @@
      DOM 骨架与局部重绘
      ========================================================= */
   var barEl, boardShellEl, benchPanelEl, benchEl, benchCntEl, benchPinBtn, libFiltersEl, libGridEl, libCntEl, libMoreEl;
-  var fileInputEl, importJsonEl;
+  var fileInputEl;
 
   function mountShell() {
     appEl.textContent = '';
@@ -559,16 +568,16 @@
 
     var benchOps = document.createElement('div');
     benchOps.className = 'tier-group';
-    benchPinBtn = makeBtn('固定在底部', '', function () {
+    benchPinBtn = makeToggle('固定在底部', false, function () {
       benchSticky = !benchSticky;
       benchPanelEl.classList.toggle('is-sticky', benchSticky);
       benchPinBtn.setAttribute('aria-pressed', benchSticky ? 'true' : 'false');
     });
-    benchPinBtn.setAttribute('aria-pressed', 'false');
     var upBtn = makeBtn('上传图片', '', function () { fileInputEl.click(); });
     var bSep = document.createElement('span');
-    bSep.className = 'tier-sep';
-    var clearBenchBtn = makeBtn('清空待选池', 't-btn-quiet', function () {
+    bSep.className = 'op-sep';
+    bSep.setAttribute('aria-hidden', 'true');
+    var clearBenchBtn = makeBtn('清空待选池', 'is-quiet', function () {
       if (!state.bench.length) return;
       state.bench = [];
       pruneUnusedCustom();
@@ -604,7 +613,7 @@
 
     var libOps = document.createElement('div');
     libOps.className = 'tier-group';
-    libOps.appendChild(makeBtn('当前筛选全部放入待选池', 't-btn-primary', addFilteredToBench));
+    libOps.appendChild(makeBtn('当前筛选全部放入待选池', '', addFilteredToBench));
     libHead.appendChild(libOps);
     libPanel.appendChild(libHead);
 
@@ -633,22 +642,30 @@
     fileInputEl.accept = 'image/*';
     fileInputEl.multiple = true;
     fileInputEl.className = 'sr-file';
-    fileInputEl.addEventListener('change', handleUploadFiles);
+    fileInputEl.addEventListener('change', function () {
+      if (fileInputEl.files && fileInputEl.files.length) {
+        importCustomFiles(fileInputEl.files, 'bench', -1);
+      }
+      fileInputEl.value = '';
+    });
     appEl.appendChild(fileInputEl);
-
-    importJsonEl = document.createElement('input');
-    importJsonEl.type = 'file';
-    importJsonEl.accept = 'application/json,.json';
-    importJsonEl.className = 'sr-file';
-    importJsonEl.addEventListener('change', handleImportJson);
-    appEl.appendChild(importJsonEl);
   }
 
   function makeBtn(label, extraCls, onClick) {
     var b = document.createElement('button');
     b.type = 'button';
-    b.className = extraCls ? ('t-btn ' + extraCls) : 't-btn';
+    b.className = extraCls ? ('op ' + extraCls) : 'op';
     b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function makeToggle(label, pressed, onClick) {
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'toggle';
+    b.textContent = label;
+    b.setAttribute('aria-pressed', pressed ? 'true' : 'false');
     b.addEventListener('click', onClick);
     return b;
   }
@@ -696,13 +713,7 @@
 
     var r1Right = document.createElement('div');
     r1Right.className = 'tier-group';
-    r1Right.appendChild(makeBtn('复制分享链接', '', copyShareLink));
-    r1Right.appendChild(makeBtn('导出 JSON', '', exportJsonFile));
-    r1Right.appendChild(makeBtn('导入 JSON', '', function () { importJsonEl.click(); }));
-    var sepAct = document.createElement('span');
-    sepAct.className = 'tier-sep';
-    r1Right.appendChild(sepAct);
-    r1Right.appendChild(makeBtn('清空画布', 't-btn-quiet', function () {
+    r1Right.appendChild(makeBtn('清空画布', 'is-quiet', function () {
       var moved = 0;
       for (var i = 0; i < state.tiers.length; i++) {
         var arr = state.tiers[i].items;
@@ -718,7 +729,12 @@
       renderBench();
       showToast('已将 ' + moved + ' 项退回待选池');
     }));
-    r1Right.appendChild(makeBtn('导出 PNG', 't-btn-primary', exportPng));
+    var sepAct = document.createElement('span');
+    sepAct.className = 'op-sep';
+    sepAct.setAttribute('aria-hidden', 'true');
+    r1Right.appendChild(sepAct);
+    r1Right.appendChild(makeBtn('复制图片', '', copyPng));
+    r1Right.appendChild(makeBtn('保存 PNG', '', exportPng));
 
     row1.appendChild(r1Left);
     row1.appendChild(r1Right);
@@ -791,13 +807,12 @@
 
     var r2Right = document.createElement('div');
     r2Right.className = 'tier-group';
-    var titleBtn = makeBtn(state.showTitle ? '标题栏：显示' : '标题栏：隐藏', '', function () {
+    var titleBtn = makeToggle('标题栏', state.showTitle, function () {
       state.showTitle = !state.showTitle;
       saveDraft();
       renderToolbar();
       renderBoard();
     });
-    titleBtn.setAttribute('aria-pressed', state.showTitle ? 'true' : 'false');
     r2Right.appendChild(titleBtn);
 
     row2.appendChild(r2Left);
@@ -991,7 +1006,7 @@
     if (!state.bench.length) {
       var hint = document.createElement('span');
       hint.className = 'tier-drop-hint';
-      hint.textContent = '点击下方素材库图标加入待选池，或直接拖拽到上方梯队。';
+      hint.textContent = '点击下方素材库图标加入待选池，或直接拖拽图片文件到此上传。';
       benchEl.appendChild(hint);
       return;
     }
@@ -1009,7 +1024,7 @@
     catRow.className = 'cat-pills';
 
     var allOn = pool.cats.every(function (c) { return !!activeCats[c.id]; });
-    var allBtn = makeBtn('全选分类', '', function () {
+    var allBtn = makeToggle('全选分类', allOn, function () {
       var next = !allOn;
       pool.cats.forEach(function (c) { activeCats[c.id] = next; });
       if (!next) activeCats[pool.cats[0].id] = true;
@@ -1018,11 +1033,10 @@
       renderFilters();
       renderLibrary();
     });
-    allBtn.setAttribute('aria-pressed', allOn ? 'true' : 'false');
     catRow.appendChild(allBtn);
 
     pool.cats.forEach(function (c) {
-      var btn = makeBtn(c.name, '', function (ev) {
+      var btn = makeToggle(c.name, !!activeCats[c.id], function (ev) {
         if (ev.shiftKey || ev.metaKey || ev.ctrlKey) {
           activeCats[c.id] = !activeCats[c.id];
           if (!Object.keys(activeCats).some(function (k) { return activeCats[k]; })) {
@@ -1049,7 +1063,6 @@
         renderLibrary();
       });
       btn.title = '单击切换分类；按住 Shift / Ctrl / Cmd 可多选混排';
-      btn.setAttribute('aria-pressed', activeCats[c.id] ? 'true' : 'false');
       catRow.appendChild(btn);
     });
 
@@ -1179,26 +1192,34 @@
     showToast(added ? ('已放入待选池 ' + added + ' 项') : '筛选结果均已在画布或待选池中');
   }
 
-  function handleUploadFiles() {
-    var files = fileInputEl.files;
+  function importCustomFiles(files, targetType, targetRowIdx) {
     if (!files || !files.length) return;
     var tasks = [];
     for (var i = 0; i < files.length; i++) {
-      tasks.push(readCustomImage(files[i]));
+      if (files[i] && (!files[i].type || files[i].type.indexOf('image/') === 0)) {
+        tasks.push(readCustomImage(files[i]));
+      }
+    }
+    if (!tasks.length) {
+      showToast('仅支持图片文件');
+      return;
     }
     Promise.all(tasks).then(function (items) {
+      var dest = targetType === 'tier' && state.tiers[targetRowIdx]
+        ? state.tiers[targetRowIdx].items
+        : state.bench;
       var added = 0;
       items.forEach(function (it) {
         if (!it) return;
         state.custom[it.id] = it;
-        state.bench.push(it.id);
+        dest.push(it.id);
         added++;
       });
-      fileInputEl.value = '';
       if (added) {
         saveDraft();
+        renderBoard();
         renderBench();
-        showToast('已导入自定义图片 ' + added + ' 张');
+        showToast('已导入自定义图片 ' + added + ' 张（双击可改名）');
       }
     }).catch(function () {
       showToast('导入自定义图片失败');
@@ -1229,80 +1250,6 @@
       };
       reader.onerror = function () { resolve(null); };
       reader.readAsDataURL(file);
-    });
-  }
-
-  function copyShareLink() {
-    var code = encodeShare();
-    var hasCustom = Object.keys(state.custom).some(function (k) { return !!placedSet()[k]; });
-    var suffix = hasCustom ? '（不含本地上传图片）' : '';
-    var url = location.origin + location.pathname + '#d=' + code;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(url).then(function () {
-        showToast('分享链接已复制' + suffix);
-      }).catch(function () {
-        location.hash = 'd=' + code;
-        showToast('已更新地址栏链接，可直接复制' + suffix);
-      });
-    } else {
-      location.hash = 'd=' + code;
-      showToast('已更新地址栏链接，可直接复制' + suffix);
-    }
-  }
-
-  function exportJsonFile() {
-    var blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = (state.title || 'starside-tier') + '.json';
-    a.click();
-    window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-  }
-
-  function handleImportJson() {
-    var f = importJsonEl.files && importJsonEl.files[0];
-    if (!f) return;
-    f.text().then(function (txt) {
-      var obj = JSON.parse(txt);
-      if (!obj || !Array.isArray(obj.tiers) || !obj.tiers.length) {
-        throw new Error('无效的 T 级表 JSON');
-      }
-      var custom = obj.custom && typeof obj.custom === 'object' ? obj.custom : Object.create(null);
-      state = {
-        preset: obj.preset || 'sf',
-        title: typeof obj.title === 'string' ? obj.title : '',
-        showTitle: obj.showTitle !== false,
-        style: Object.assign(
-          { label: 'none', head: 'tint', size: 'md', gap: 'tight' },
-          obj.style || {}
-        ),
-        custom: custom,
-        tiers: obj.tiers.map(function (r) {
-          return {
-            id: r.id || makeId('r_'),
-            code: String(r.code || ''),
-            sub: String(r.sub || ''),
-            color: String(r.color || '#f9837c'),
-            items: Array.isArray(r.items)
-              ? r.items.filter(function (id) { return !!(byId[id] || custom[id]); })
-              : []
-          };
-        }),
-        bench: Array.isArray(obj.bench)
-          ? obj.bench.filter(function (id) { return !!(byId[id] || custom[id]); })
-          : []
-      };
-      importJsonEl.value = '';
-      saveDraft();
-      renderToolbar();
-      renderBoard();
-      renderBench();
-      renderLibrary();
-      showToast('已导入榜单 JSON');
-    }).catch(function () {
-      importJsonEl.value = '';
-      showToast('导入失败：JSON 格式无效');
     });
   }
 
@@ -1420,7 +1367,7 @@
     ctx.restore();
   }
 
-  function exportPng() {
+  function renderBoardBlob() {
     var tileSz = state.style.size === 'sm' ? 64 : (state.style.size === 'lg' ? 92 : 76);
     var gap = state.style.gap === 'normal' ? 6 : 3;
     var belowH = state.style.label === 'below' ? 20 : 0;
@@ -1440,7 +1387,6 @@
     });
     var totalH = titleH + rowHeights.reduce(function (a, b) { return a + b; }, 0) + footH;
 
-    // 预加载全部用到的图标
     var uniqueIds = [];
     var seen = Object.create(null);
     state.tiers.forEach(function (row) {
@@ -1452,8 +1398,7 @@
       });
     });
 
-    showToast('正在生成高清 PNG…');
-    Promise.all(uniqueIds.map(function (id) {
+    return Promise.all(uniqueIds.map(function (id) {
       var it = getItem(id);
       return it ? loadImage(iconUrl(it)).then(function (img) { return [id, img]; }) : Promise.resolve([id, null]);
     })).then(function (pairs) {
@@ -1467,7 +1412,6 @@
       var ctx = cv.getContext('2d');
       ctx.scale(dpr, dpr);
 
-      // 背景
       ctx.fillStyle = '#0f131d';
       ctx.fillRect(0, 0, boardW, totalH);
 
@@ -1495,7 +1439,6 @@
         var rh = rowHeights[idx];
         var isSolid = state.style.head === 'solid';
 
-        // 梯队头
         if (isSolid) {
           ctx.fillStyle = row.color;
           ctx.fillRect(0, curY, headW, rh);
@@ -1506,7 +1449,6 @@
           ctx.fillRect(0, curY, 4, rh);
         }
 
-        // 梯队文字
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         var hasSub = !!row.sub;
@@ -1523,11 +1465,9 @@
           ctx.fillText(truncateText(ctx, row.sub, headW - 14), headW / 2, curY + rh / 2 + 11);
         }
 
-        // 竖分隔线
         ctx.fillStyle = '#2a3040';
         ctx.fillRect(headW - 1, curY, 1, rh);
 
-        // 条目
         row.items.forEach(function (id, k) {
           var item = getItem(id);
           if (!item) return;
@@ -1538,13 +1478,11 @@
           drawTileOnCanvas(ctx, item, imgMap[id], tx, ty, tileSz, state.style.label);
         });
 
-        // 行底分隔线
         ctx.fillStyle = '#2a3040';
         ctx.fillRect(0, curY + rh - 1, boardW, 1);
         curY += rh;
       });
 
-      // 页脚水印条
       ctx.fillStyle = '#0b0d14';
       ctx.fillRect(0, curY, boardW, footH);
       ctx.fillStyle = '#5b6472';
@@ -1553,24 +1491,49 @@
       ctx.textBaseline = 'middle';
       ctx.fillText('Generated by Starside · starside.work/tier/', boardW - 14, curY + footH / 2);
 
-      // 外框发丝线
       ctx.strokeStyle = '#2a3040';
       ctx.lineWidth = 1;
       ctx.strokeRect(0.5, 0.5, boardW - 1, totalH - 1);
 
-      cv.toBlob(function (blob) {
-        if (!blob) {
-          showToast('导出失败：无法生成图片');
-          return;
-        }
-        var url = URL.createObjectURL(blob);
-        var a = document.createElement('a');
-        a.href = url;
-        a.download = (state.title || 'starside-tier') + '.png';
-        a.click();
-        window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-        showToast('PNG 已导出');
-      }, 'image/png');
+      return new Promise(function (resolve) {
+        cv.toBlob(function (blob) { resolve(blob); }, 'image/png');
+      });
+    });
+  }
+
+  function copyPng() {
+    if (!navigator.clipboard || typeof navigator.clipboard.write !== 'function' || typeof ClipboardItem === 'undefined') {
+      showToast('当前浏览器不支持一键复制图片，请点击「保存 PNG」');
+      return;
+    }
+    showToast('正在生成图片…');
+    renderBoardBlob().then(function (blob) {
+      if (!blob) {
+        showToast('生成图片失败');
+        return;
+      }
+      return navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]).then(function () {
+        showToast('图片已复制到剪贴板');
+      });
+    }).catch(function () {
+      showToast('剪贴板写入被拒绝，请点击「保存 PNG」');
+    });
+  }
+
+  function exportPng() {
+    showToast('正在生成高清 PNG…');
+    renderBoardBlob().then(function (blob) {
+      if (!blob) {
+        showToast('导出失败：无法生成图片');
+        return;
+      }
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url;
+      a.download = (state.title || 'starside-tier') + '.png';
+      a.click();
+      window.setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      showToast('PNG 已保存');
     }).catch(function () {
       showToast('导出失败：请重试');
     });

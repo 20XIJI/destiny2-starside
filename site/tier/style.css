@@ -66,76 +66,16 @@
   user-select: none;
 }
 
-.tier-sep {
-  width: 1px;
-  height: 18px;
-  background: var(--hair);
-  margin: 0 4px;
-}
-
-/* Starside 精密按键（克制骨白与石墨，不借用游戏语义色） */
-.t-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 30px;
-  padding: 0 11px;
-  border-radius: var(--r-sm);
-  border: 1px solid var(--hair);
-  background: var(--surf-2);
-  color: var(--text-prose);
-  font-family: var(--font-body);
-  font-size: 13px;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: border-color 0.14s, background-color 0.14s, color 0.14s;
-}
-
-.t-btn:hover {
-  border-color: var(--hair-lit);
-  color: var(--bone);
-  background: var(--surf-3);
-}
-
-.t-btn[aria-pressed="true"],
-.t-btn.is-on {
-  border-color: var(--hair-lit);
-  background: color-mix(in srgb, var(--bone) 14%, var(--surf-3));
-  color: var(--bone);
-  font-weight: 500;
-}
-
-.t-btn-primary {
-  border-color: var(--bone);
-  background: var(--bone);
-  color: var(--ink);
-  font-weight: 600;
-}
-
-.t-btn-primary:hover {
-  border-color: #ffffff;
-  background: #ffffff;
-  color: var(--ink);
-}
-
-.t-btn-quiet {
-  border-color: transparent;
-  background: transparent;
-  color: var(--bone-dim);
-}
-
-.t-btn-quiet:hover {
-  border-color: var(--hair);
-  background: var(--surf-2);
-  color: var(--bone);
-}
-
+/* 分段控件：沿用全站 .op 暗键帽与顶缘微高光质感 */
 .t-seg {
   display: inline-flex;
-  border: 1px solid var(--hair);
+  border: 1px solid rgba(255, 255, 255, 0.085);
+  border-top-color: rgba(255, 255, 255, 0.14);
+  border-bottom-color: rgba(0, 0, 0, 0.42);
   border-radius: var(--r-sm);
   overflow: hidden;
-  background: var(--surf-2);
+  background: linear-gradient(180deg, var(--surf-2), var(--surf-1));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.34);
 }
 
 .t-seg button {
@@ -145,8 +85,9 @@
   border-right: 1px solid var(--bd-in);
   background: transparent;
   color: var(--bone-dim);
-  font-family: var(--font-body);
+  font-family: var(--font-cn);
   font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 0.14s, color 0.14s;
@@ -158,14 +99,14 @@
 
 .t-seg button:hover {
   color: var(--bone);
-  background: var(--surf-3);
+  background: rgba(255, 255, 255, 0.05);
 }
 
 .t-seg button[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--bone) 16%, var(--surf-3));
+  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 16%, var(--surf-3)), var(--surf-2));
   color: var(--bone);
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 0 var(--bone);
+  box-shadow: inset 0 2px 0 0 color-mix(in oklab, var(--accent) 78%, var(--bone));
 }
 
 /* 榜单画布（不在外层设 overflow:hidden，避免裁切右侧色板弹窗） */
@@ -574,10 +515,10 @@
   color: var(--bone);
 }
 
-.tile-rm {
+.tile-rm,
+.tile-ed {
   position: absolute;
   top: 2px;
-  right: 2px;
   width: 18px;
   height: 18px;
   padding: 0;
@@ -592,14 +533,49 @@
   transition: opacity 0.12s, background-color 0.12s;
 }
 
-.tile:hover .tile-rm {
+.tile-rm {
+  right: 2px;
+}
+
+.tile-ed {
+  left: 2px;
+}
+
+.tile:hover .tile-rm,
+.tile:hover .tile-ed {
   opacity: 1;
 }
 
-.tile-rm:hover {
-  background: var(--bone);
-  color: var(--ink);
-  border-color: var(--bone);
+.tile-rm:hover,
+.tile-ed:hover {
+  background: var(--surf-3);
+  color: var(--bone);
+  border-color: var(--bone-dim);
+}
+
+.tile-rename-in {
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  bottom: 2px;
+  z-index: 10;
+  height: 22px;
+  padding: 0 4px;
+  border: 1px solid var(--bone-dim);
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--bone);
+  font-family: var(--font-body);
+  font-size: 12px;
+  text-align: center;
+  outline: none;
+}
+
+.tier-drop.is-file-over,
+.bench-drop.is-file-over {
+  outline: 1px dashed var(--bone-dim);
+  outline-offset: -4px;
+  background: color-mix(in srgb, var(--bone) 6%, var(--surf-1));
 }
 
 /* 下方工作区（经典上下布局） */
