@@ -676,6 +676,17 @@ def main() -> int:
     else:
         skipped += 1
 
+    poster_dirty = (
+        dirty("poster", under("tools/build-poster.py") + shared, extra=notice_id)
+        or not (ROOT / "site" / "poster" / "index.html").is_file()
+    )
+    if poster_dirty:
+        invoke(load_tool("build-poster.py"))
+        ran = True
+        executed += 1
+    else:
+        skipped += 1
+
     home_inputs = under("tools/build-home.py", "site/assets/rota.js") + [
         ROOT / "site" / "index.html",
         ROOT / "references" / "docs" / "raid-guides.md",
@@ -689,6 +700,7 @@ def main() -> int:
         or weapons_dirty
         or calc_dirty
         or tier_dirty
+        or poster_dirty
     )
     if home_dirty:
         invoke(load_tool("build-home.py"))
@@ -721,6 +733,7 @@ def main() -> int:
         or weapons_dirty
         or calc_dirty
         or tier_dirty
+        or poster_dirty
     )
     if search_dirty:
         invoke(load_tool("build-search.py"))

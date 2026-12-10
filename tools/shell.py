@@ -27,6 +27,7 @@ FIXED = [
     "eververse/index.html",
     "calc/index.html",
     "tier/index.html",
+    "poster/index.html",
 ]
 DOC_DIR = os.path.join(ROOT, "references", "docs")
 KEY_DIR = os.path.join(ROOT, "references", "keys")

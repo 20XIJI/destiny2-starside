@@ -1051,6 +1051,22 @@ def tier_pv(img):
     return pv_items(img, items)
 
 
+def poster_pv(_img):
+    """公告图生成器：四枚能力印章（卡片 · 简报 · 海报 · 着色）"""
+    slots = (
+        ("卡片", "M2.5 3h11v4H2.5Zm0 6h11v4H2.5Z"),
+        ("简报", "M3 3h10M3 7h10M3 11h7"),
+        ("海报", "M2.5 2.5h11v11h-11ZM2.5 6.5h11"),
+        ("着色", "M8 2 13 8 8 14 3 8Z"),
+    )
+    cells = [
+        '<span class="pv-slot"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="%s"/></svg><b>%s</b></span>'
+        % (path, name)
+        for name, path in slots
+    ]
+    return '<span class="pv pv-slots">' + "".join(cells) + "</span>"
+
+
 PREVIEW = {
     "weapons/index.html": weapons,
     "builds/index.html": builds,
@@ -1060,6 +1076,7 @@ PREVIEW = {
     "calc/index.html?m=wd": calc_mode_pv("wd", PICK_CALC_WD),
     "calc/index.html?m=dr": calc_mode_pv("dr", PICK_CALC_DR),
     "tier/index.html": tier_pv,
+    "poster/index.html": poster_pv,
     "weapon-perks/index.html": perks,
     "weapon-frames/index.html": frames,
     "armor-mods/index.html": armor_mods,

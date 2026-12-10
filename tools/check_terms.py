@@ -62,6 +62,7 @@ HANDWRITTEN_G1 = (
     "dps-ranking/filter.js",
     "calc/app.js",
     "tier/app.js",
+    "poster/app.js",
 )
 
 
