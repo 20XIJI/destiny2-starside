@@ -638,6 +638,44 @@ def main() -> int:
     else:
         skipped += 1
 
+    tier_key_files = [
+        p
+        for p in under(
+            "references/keys/armor-sets.md",
+            "references/keys/artifact-mods.md",
+            "references/keys/armor-mods.md",
+            "references/keys/weapon-perks.md",
+            "references/keys/solar.md",
+            "references/keys/arc.md",
+            "references/keys/void.md",
+            "references/keys/stasis.md",
+            "references/keys/strand.md",
+            "references/keys/prismatic.md",
+            "references/keys/class-abilities.md",
+        )
+        if p.is_file()
+    ]
+    tier_dirty = (
+        dirty(
+            "tier",
+            entity_facts + tier_key_files + under("tools/build-tier.py") + shared,
+            extra=notice_id,
+        )
+        or not (ROOT / "site" / "tier" / "index.html").is_file()
+        or not (ROOT / "site" / "tier" / "pool.json.gz").is_file()
+    )
+    if tier_dirty:
+        if not facts_loaded:
+            import resolve
+
+            resolve.shared()
+            facts_loaded = True
+        invoke(load_tool("build-tier.py"))
+        ran = True
+        executed += 1
+    else:
+        skipped += 1
+
     home_inputs = under("tools/build-home.py", "site/assets/rota.js") + [
         ROOT / "site" / "index.html",
         ROOT / "references" / "docs" / "raid-guides.md",
@@ -650,6 +688,7 @@ def main() -> int:
         or builds_dirty
         or weapons_dirty
         or calc_dirty
+        or tier_dirty
     )
     if home_dirty:
         invoke(load_tool("build-home.py"))
@@ -681,6 +720,7 @@ def main() -> int:
         or builds_dirty
         or weapons_dirty
         or calc_dirty
+        or tier_dirty
     )
     if search_dirty:
         invoke(load_tool("build-search.py"))

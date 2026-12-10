@@ -8,7 +8,7 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 
 | 目录 / 文件 | 职责与改法 |
 |---|---|
-| `site/` | 唯一部署目录。手写文件仅包括：`index.html`、`404.html`、`sw.js`、全部 50 份页面 `*/style.css`（含共享样式全站共 55 份 `.css`）、`assets/`（含手写 `boot.js`、`engine.js`、`test-notice.js`；不含生成物 `search.json.gz`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.json.gz`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含构建拼接物 `builds/view.bundle.js`）、`weapons/{app,pvp}.js`、`weapons/perk-fx.json` 与 `calc/{engine,app}.js`（不含生成物 `calc/index.html`、`calc/{dr,wd}.json.gz`）；其余 HTML、`site/{armor-mods,armor-sets,artifact-mods}/edit.json`（由 `tools/editmap.py` 生成）、数据载荷与拼接脚本均由生成器产出 |
+| `site/` | 唯一部署目录。手写文件仅包括：`index.html`、`404.html`、`sw.js`、全部 50 份页面 `*/style.css`（含共享样式全站共 55 份 `.css`）、`assets/`（含手写 `boot.js`、`engine.js`、`test-notice.js`；不含生成物 `search.json.gz`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.json.gz`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含构建拼接物 `builds/view.bundle.js`）、`weapons/{app,pvp}.js`、`weapons/perk-fx.json`、`calc/{engine,app}.js`（不含生成物 `calc/index.html`、`calc/{dr,wd}.json.gz`）与 `tier/{style.css,app.js}`（不含生成物 `tier/index.html`、`tier/pool.json.gz`）；其余 HTML、`site/{armor-mods,armor-sets,artifact-mods}/edit.json`（由 `tools/editmap.py` 生成）、数据载荷与拼接脚本均由生成器产出 |
 | `references/docs/` | 散文与表资料页源稿（45 篇），改文案直接改 `.md` |
 | `references/keys/` | 主键骨架源稿（23 篇，含 `artifact-mods.md`、`armor-sets.md`），改行文案改 `data/` 记录 |
 | `references/builds/` | 按赛季存放配装源稿 JSON；`references/pages/` 存矩阵映射 |
@@ -33,6 +33,7 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 ### 站点与数据约定
 
 - **静态路由**：`serve.json` 禁用 `cleanUrls`，站内链接写全 `xxx/index.html`；新增资料页须同步在首页 `site/index.html` 加 `.entry` 卡片及 `tools/build-home.py` 的 `PREVIEW` 登记。
+- **仅面向桌面端**：无视移动端适配，新页面、工具与交互只按桌面端设计、样式与验证，不为窄屏/触屏做响应式降级或额外维护。
 - **样式层**：先引 `assets/site.css`（全部语义配色、版心 `--wrap`/`--min`、外壳叠色与 UI 强调色 `--accent` 只在此定义），再引页面 `style.css`。
 - **数据层读写**：换 manifest 跑 `python3 tools/facts.py --distill`；改完 `data/*.json` 站内字段跑 `python3 tools/facts.py --link`；`sameAs` 只跳一层且正文只在行首记录上；`minted.json` 自发主键从 `2^32`（`4294967296`）起。
 - **公共辅助一处定义**：文本剥离、归一化、计数断言、标记解析与图标登记统一调用 `tools/markup.py`（`inline()` 默认关闭 `rich=True` 富文本，按需开启）；外壳与弹窗检查标签唯一定义在 `tools/shell.py`。
@@ -50,6 +51,7 @@ python3 tools/convert-armor-sets.py           # 护甲套装页
 python3 tools/convert-build.py                # 推荐配装页、合集与词表
 python3 tools/build-weapons.py                # 装备库载荷与页壳
 python3 tools/build-calc.py                   # 增伤与减伤计算器载荷与页壳
+python3 tools/build-tier.py                   # T 级表生成器素材池与页壳
 python3 tools/build-home.py                   # 首页预览与 rota.js 攻略映射
 python3 tools/build-search.py                 # 全站搜索索引 search.json.gz 与裁切版 pinyin-dict.json.gz / pinyin-match.js
 python3 tools/build-terms.py                  # 编辑台词表 terms.json.gz、页面树与复制共享模块到 functions/api/

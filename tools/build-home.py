@@ -1014,6 +1014,42 @@ def calc_mode_pv(mode, picks):
     return build
 
 
+def tier_pool():
+    p = os.path.join(shell.SITE, "tier", "pool.json.gz")
+    need(os.path.isfile(p), "首页预览：找不到 site/tier/pool.json.gz，先跑 tools/build-tier.py")
+    with open(p, "rb") as f:
+        return json.loads(gzip.decompress(f.read()).decode("utf-8"))
+
+
+def tier_pv(img):
+    data = tier_pool()
+    cats = data.get("cats") or []
+    cat_by_idx = {i: c["id"] for i, c in enumerate(cats)}
+    picks = [
+        ("exotic-armor", "异域护甲"),
+        ("exotic-weapon", "异域武器"),
+        ("armor-set", "护甲套装"),
+        ("artifact-mod", "神器模组"),
+    ]
+    first_by_cat = {}
+    counts_by_cat = {}
+    for row in data.get("items") or ():
+        cid = cat_by_idx.get(row[3], "")
+        if not cid:
+            continue
+        counts_by_cat[cid] = counts_by_cat.get(cid, 0) + 1
+        if cid not in first_by_cat:
+            raw_ico = row[4]
+            ico = raw_ico.lstrip("/") if raw_ico.startswith("/") else ("assets/icons/%s.webp" % raw_ico)
+            first_by_cat[cid] = (ico, row[1])
+    items = []
+    for cid, label in picks:
+        found = first_by_cat.get(cid)
+        need(found, "首页预览：T 级表素材池缺少分类 %s" % cid)
+        items.append(([found[0]], found[1], esc("%s · %d" % (label, counts_by_cat.get(cid, 0))), ""))
+    return pv_items(img, items)
+
+
 PREVIEW = {
     "weapons/index.html": weapons,
     "builds/index.html": builds,
@@ -1022,6 +1058,7 @@ PREVIEW = {
     "builds/new/set/index.html": set_forge,
     "calc/index.html?m=wd": calc_mode_pv("wd", PICK_CALC_WD),
     "calc/index.html?m=dr": calc_mode_pv("dr", PICK_CALC_DR),
+    "tier/index.html": tier_pv,
     "weapon-perks/index.html": perks,
     "weapon-frames/index.html": frames,
     "armor-mods/index.html": armor_mods,
@@ -1089,6 +1126,9 @@ def render(home):
         if "calc/index.html?m=dr" in seen:
             dr_n = len(calc_payload("dr").get("sources") or ())
             out = shell.sync_card(out, "calc/index.html?m=dr", ("减伤", dr_n))
+    if os.path.isfile(os.path.join(shell.SITE, "tier", "pool.json.gz")) and "tier/index.html" in seen:
+        tier_n = len(tier_pool().get("items") or ())
+        out = shell.sync_card(out, "tier/index.html", ("素材", tier_n))
     return out
 
 

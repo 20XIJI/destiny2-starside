@@ -254,6 +254,11 @@ def main() -> int:
                 calc_app = f.read()
             if "assets/pinyin-match.js" not in calc_app and "ensurePinyin" not in calc_app:
                 bad.append("%s：计算器未按需加载 pinyin-match.js，条目名的拼音检索会失效" % rel)
+        if rel == "tier/index.html":
+            with open(os.path.join(shell.SITE, "tier/app.js"), encoding="utf-8") as f:
+                tier_app = f.read()
+            if "assets/pinyin-match.js" not in tier_app and "ensurePinyin" not in tier_app:
+                bad.append("%s：T 级表未按需加载 pinyin-match.js，素材名的拼音检索会失效" % rel)
         if "assets/app.js" in src and has_search:
             with open(os.path.join(shell.SITE, "assets/app.js"), encoding="utf-8") as f:
                 app_js_src = f.read()
