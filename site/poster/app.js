@@ -712,12 +712,11 @@
       '<button type="button" data-w="760">760</button>' +
       '<button type="button" data-w="920">920</button>' +
       '</div></div>' +
-      '<div class="ps-grp"><span class="ps-lbl">模板</span><select class="ps-select" id="ps-tpl" aria-label="选择预设模板">' +
-      '<option value="">套用预设…</option>' +
-      '<option value="raid">活动通知</option>' +
-      '<option value="clan">战队招新</option>' +
-      '<option value="brief">规则简报</option>' +
-      '</select></div>' +
+      '<div class="ps-grp"><span class="ps-lbl">预设</span><div class="ps-tpls" id="ps-tpl">' +
+      '<button type="button" data-tpl="raid">活动</button>' +
+      '<button type="button" data-tpl="clan">招新</button>' +
+      '<button type="button" data-tpl="brief">简报</button>' +
+      '</div></div>' +
       '<div class="ps-bar-right">' +
       '<button type="button" class="toggle" id="ps-auto" title="自动为烈日/电弧/虚空等元素词着色">自动着色</button>' +
       '<button type="button" class="op is-primary" id="ps-export">导出图片</button>' +
@@ -767,6 +766,15 @@
       b.addEventListener('click', item[1]);
       fmtRow.appendChild(b);
     });
+    var btnClear = document.createElement('button');
+    btnClear.type = 'button';
+    btnClear.className = 'ps-fmt-clear';
+    btnClear.textContent = '清空正文';
+    btnClear.addEventListener('click', function () {
+      if (!ta.value) return;
+      applyEdit(ta, '', 0, 0);
+    });
+    fmtRow.appendChild(btnClear);
     var fmtColors = document.createElement('div');
     fmtColors.className = 'ps-fmt-colors';
     TOKENS.forEach(function (c) {
@@ -784,9 +792,9 @@
     var inDate = document.getElementById('ps-date');
     var inPub = document.getElementById('ps-pub');
     var btnAuto = document.getElementById('ps-auto');
-    var tplSel = document.getElementById('ps-tpl');
     var stage = document.getElementById('ps-stage');
     var dimEl = document.getElementById('ps-dim');
+    var activeTpl = '';
 
     function syncControls() {
       document.querySelectorAll('#ps-seg-v button').forEach(function (b) {
@@ -798,6 +806,9 @@
       document.querySelectorAll('#ps-sw button').forEach(function (b) {
         b.setAttribute('aria-pressed', b.dataset.c === state.accent ? 'true' : 'false');
       });
+      document.querySelectorAll('#ps-tpl button').forEach(function (b) {
+        b.setAttribute('aria-pressed', b.dataset.tpl === activeTpl ? 'true' : 'false');
+      });
       btnAuto.setAttribute('aria-pressed', state.autoColor ? 'true' : 'false');
       inTag.value = state.tag;
       inDate.value = state.date;
@@ -805,25 +816,32 @@
       ta.value = state.md;
     }
 
-    function updateDim() {
-      var card = stage.firstElementChild;
-      if (card) {
-        var w = (state.width + EXPORT_PAD * 2) * SCALE;
-        var h = Math.ceil((card.offsetHeight + EXPORT_PAD * 2) * SCALE);
-        dimEl.textContent = w + ' × ' + h;
-      }
+    function fitStage() {
+      var scaler = stage.firstElementChild;
+      var card = scaler && scaler.firstElementChild;
+      if (!scaler || !card) return;
+      var avail = Math.max(320, stage.clientWidth - 40);
+      var scale = state.width > avail ? avail / state.width : 1;
+      card.style.transform = scale < 1 ? 'scale(' + scale.toFixed(4) + ')' : '';
+      scaler.style.width = Math.round(state.width * scale) + 'px';
+      scaler.style.height = Math.round(card.offsetHeight * scale) + 'px';
+      var w = (state.width + EXPORT_PAD * 2) * SCALE;
+      var h = Math.ceil((card.offsetHeight + EXPORT_PAD * 2) * SCALE);
+      dimEl.textContent = w + ' × ' + h;
     }
 
     function renderPreview() {
-      stage.innerHTML = buildCardHtml();
-      updateDim();
+      stage.innerHTML = '<div class="ps-scaler">' + buildCardHtml() + '</div>';
+      fitStage();
       stage.querySelectorAll('img').forEach(function (im) {
         if (!im.complete) {
-          im.addEventListener('load', updateDim, { once: true });
-          im.addEventListener('error', updateDim, { once: true });
+          im.addEventListener('load', fitStage, { once: true });
+          im.addEventListener('error', fitStage, { once: true });
         }
       });
     }
+
+    window.addEventListener('resize', fitStage);
 
     function commit(sync) {
       if (sync) syncControls();
@@ -841,22 +859,25 @@
 
     btnAuto.addEventListener('click', function () { state.autoColor = !state.autoColor; commit(true); });
 
-    tplSel.addEventListener('change', function () {
-      var tpl = TEMPLATES[tplSel.value];
-      tplSel.value = '';
-      if (!tpl) return;
-      state.variant = tpl.variant;
-      state.accent = tpl.accent;
-      state.tag = tpl.tag;
-      state.pub = tpl.pub;
-      state.md = tpl.md;
-      commit(true);
+    document.querySelectorAll('#ps-tpl button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var key = b.dataset.tpl || '';
+        var tpl = TEMPLATES[key];
+        if (!tpl) return;
+        activeTpl = key;
+        state.variant = tpl.variant;
+        state.accent = tpl.accent;
+        state.tag = tpl.tag;
+        state.pub = tpl.pub;
+        state.md = tpl.md;
+        commit(true);
+      });
     });
 
-    inTag.addEventListener('input', function () { state.tag = inTag.value; commit(false); });
+    inTag.addEventListener('input', function () { activeTpl = ''; state.tag = inTag.value; commit(false); });
     inDate.addEventListener('input', function () { state.date = inDate.value; commit(false); });
-    inPub.addEventListener('input', function () { state.pub = inPub.value; commit(false); });
-    ta.addEventListener('input', function () { state.md = ta.value; commit(false); });
+    inPub.addEventListener('input', function () { activeTpl = ''; state.pub = inPub.value; commit(false); });
+    ta.addEventListener('input', function () { activeTpl = ''; state.md = ta.value; commit(false); });
 
     ta.addEventListener('keydown', function (e) {
       if (e.key === 'Tab') {
