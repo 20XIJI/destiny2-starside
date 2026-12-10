@@ -112,6 +112,29 @@ def weapon_extra_texts() -> list[str]:
     return out
 
 
+def calc_extra_texts() -> list[str]:
+    """增伤与减伤计算器条目、分类及神器名中的中文词，仅补进拼音字典。"""
+    out: list[str] = []
+    calc_dir = os.path.join(shell.SITE, 'calc')
+    for fname in ('dr.json.gz', 'wd.json.gz'):
+        path = os.path.join(calc_dir, fname)
+        if not os.path.isfile(path):
+            continue
+        with open(path, 'rb') as f:
+            data = json.loads(gzip.decompress(f.read()).decode('utf-8'))
+        for val in data.values():
+            if not isinstance(val, list):
+                continue
+            for row in val:
+                if not isinstance(row, dict):
+                    continue
+                for fld in ('name', 'artifact'):
+                    text_val = row.get(fld)
+                    if text_val:
+                        out.append(str(text_val))
+    return out
+
+
 _CATALOG: tuple[list[str], list[str]] | None = None
 
 
@@ -157,8 +180,8 @@ def item_catalog() -> tuple[list[str], list[str]]:
 
 
 def dict_chars() -> list[str]:
-    """写入 window.starsidePinyin 字典的全部汉字（物品名 + 装备库结构化中文词）。"""
-    return used_chars(item_catalog()[0] + weapon_extra_texts())
+    """写入 window.starsidePinyin 字典的全部汉字（物品名 + 装备库与计算器结构化中文词）。"""
+    return used_chars(item_catalog()[0] + weapon_extra_texts() + calc_extra_texts())
 
 
 def _parts() -> tuple[dict[str, str], list[str], list[str], str]:

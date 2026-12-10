@@ -1581,6 +1581,21 @@ runTest('Plan B: icon classification, lossless round-trip, gear icon search (wea
   assert.equal(E.findGearByIconHash(wData, armorHits[0].iconHash).name, '星火协议')
   assert.equal(E.findGearByIconHash(wData, '00000000000000000000000000000000'), null)
 
+  // Pinyin matching in searchGearIcons when window.starsidePy is ready
+  const pGz = readGz('assets/pinyin-dict.json.gz')
+  const pCtx = { Promise, window: {} }
+  vm.createContext(pCtx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), pCtx)
+  const py = pCtx.window.starsidePyInit(pGz)
+  const pyStudio = loadStudio({
+    window: { starsideDialect: dialect, starsidePy: py },
+    console, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error, JSON,
+  })
+  const pySolo = pyStudio.engine.searchGearIcons(wData, 'drhc', 'weapon', { here: '../../', limit: 20 })
+  assert.ok(pySolo.some((h) => h.name === '单人合唱'), 'searchGearIcons 应支持武器简拼检索')
+  const pyArmor = pyStudio.engine.searchGearIcons(wData, 'xhxy', 'armor', { here: '../../', limit: 20 })
+  assert.ok(pyArmor.some((h) => h.name === '星火协议'), 'searchGearIcons 应支持异域护甲简拼检索')
+
   // 4. Replacing .se-img-gear data-src in DOM serializes with new icon and preserves surrounding text
   const env = createRichDomEnv()
   const SE = env.engine

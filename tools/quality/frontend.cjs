@@ -1016,6 +1016,64 @@ test('generated search.json.gz and pinyin-dict.json.gz carry deterministic hashe
   assert.ok(py.match('重击', 'zhongji') && py.match('重击', 'chongji'), '多音字重应同时匹配 zhong/chong')
 })
 
+test('tier/app.js ensurePinyin uses callback contract and matches pinyin + folded English', () => {
+  const pGz = readGz('assets/pinyin-dict.json.gz')
+  const pCtx = { Promise, window: {} }
+  vm.createContext(pCtx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), pCtx)
+  const py = pCtx.window.starsidePyInit(pGz)
+
+  let pyMatchCalls = 0
+  const calls = []
+  let renders = 0
+  const ctx = {
+    window: {},
+    pinyinLoading: false,
+    queryText: 'xzzs',
+    BOOT: {
+      ensurePinyin(cb, opts) {
+        calls.push({ cb, opts })
+      },
+    },
+    renderLibrary() { renders += 1 },
+  }
+  vm.createContext(ctx)
+  vm.runInContext(
+    funcSource('tier/app.js', 'ensurePinyin') + '\n'
+    + funcSource('tier/app.js', 'foldEn') + '\n'
+    + funcSource('tier/app.js', 'matchTerm') + '\n'
+    + funcSource('tier/app.js', 'matchQuery'),
+    ctx
+  )
+
+  ctx.ensurePinyin()
+  assert.equal(calls.length, 1, 'ensurePinyin 应以回调形式调用 BOOT.ensurePinyin')
+  assert.equal(typeof calls[0].cb, 'function')
+  assert.equal(typeof calls[0].opts.onError, 'function')
+  assert.equal(ctx.pinyinLoading, true)
+  calls[0].opts.onError(new Error('net'))
+  assert.equal(ctx.pinyinLoading, false, '加载失败后应重置 pinyinLoading 以便重试')
+
+  ctx.ensurePinyin()
+  assert.equal(calls.length, 2)
+  ctx.window.starsidePy = {
+    match(text, q) {
+      pyMatchCalls += 1
+      return py.match(text, q)
+    },
+  }
+  calls[1].cb()
+  assert.equal(renders, 1, '拼音字典就绪后若已有搜索词应重绘素材库')
+
+  const item = { n: '先知之视', e: "Speaker's Sight" }
+  assert.equal(ctx.matchQuery(item, 'xzzs'), true)
+  assert.equal(ctx.matchQuery(item, 'xian zhi'), true)
+  assert.equal(ctx.matchQuery(item, 'speakerssight'), true)
+  const beforeNoAscii = pyMatchCalls
+  assert.equal(ctx.matchQuery(item, '不存在'), false)
+  assert.equal(pyMatchCalls, beforeNoAscii, '无拉丁字母的查询不应触发 starsidePy.match')
+})
+
 function createSwEnv(origin = 'https://starside.work') {
   const swSrc = fs.readFileSync(path.join(site, 'sw.js'), 'utf8')
   const store = new Map()

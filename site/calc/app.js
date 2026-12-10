@@ -246,7 +246,10 @@
   function requestPinyin() {
     if (window.starsidePy || !BOOT || typeof BOOT.ensurePinyin !== 'function') return;
     BOOT.ensurePinyin(function () {
-      if (ui.query[curMode]) renderGroups();
+      if (ui.query[curMode]) {
+        renderCatBar();
+        renderGroups();
+      }
     }, { base: ASSETS_BASE });
   }
 

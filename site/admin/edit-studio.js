@@ -431,6 +431,18 @@
     return a ? { kind: 'armor', hash: String(a[0] || ''), name: String(a[1] || ''), iconHash: h, meta: formatGearMeta('armor', a, v) } : null
   }
 
+  function ensurePinyin (cb) {
+    if (typeof window === 'undefined' || window.starsidePy) return
+    const boot = window.starsideBoot
+    if (boot && typeof boot.ensurePinyin === 'function') boot.ensurePinyin(cb)
+  }
+
+  function pyMatch (text, q) {
+    if (!q || !/[a-z]/.test(q) || typeof window === 'undefined') return false
+    const py = window.starsidePy
+    return Boolean(py && typeof py.match === 'function' && py.match(text, q))
+  }
+
   function searchGearIcons (index, query, filter, opts) {
     if (!index) return []
     const q = String(query || '').trim().toLowerCase()
@@ -454,7 +466,7 @@
         if (q) {
           if (nmLo === q || idStr === q || (ih && ih === q)) rank = 0
           else if (nmLo.startsWith(q) || idStr.startsWith(q) || (ih && ih.startsWith(q))) rank = 1
-          else if (!nmLo.includes(q) && !idStr.includes(q) && !(ih && ih.includes(q))) continue
+          else if (!nmLo.includes(q) && !idStr.includes(q) && !(ih && ih.includes(q)) && !pyMatch(nm, q)) continue
         }
         const key = requireIcon ? `${kind}:${nm}:${ih}` : `${kind}:${idStr}`
         if (seen.has(key)) continue
@@ -1478,8 +1490,11 @@
             stageReorderDraft(T); renderDrawer(); toast(`已加入「${name}」到清单末尾`); prefetchRec(T.addedWeapon)
           })
       }
-      wq.onfocus = () => { if (!UI.weaponsCache) void loadWeaponsIndex().catch(() => {}) }
-      wq.oninput = runWpn
+      wq.onfocus = () => {
+        ensurePinyin(() => { if (wq.value.trim()) runWpn() })
+        if (!UI.weaponsCache) void loadWeaponsIndex().catch(() => {})
+      }
+      wq.oninput = () => { ensurePinyin(() => { if (wq.value.trim()) runWpn() }); runWpn() }
       if (allRar) allRar.onchange = () => { T.showAllRarity = Boolean(allRar.checked); runWpn() }
     }
 
@@ -1497,12 +1512,14 @@
           const q = cq.value.trim().toLowerCase()
           const cands2 = cardCandidates(T.origItems, T.items, pagesArr, getCardTitleMap())
           const hits = cands2.removed.map(r => ({ slug: r.slug, title: r.title, cat: '刚移出' })).concat(cands2.available)
-            .filter(c => !q || c.title.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q) || c.cat.toLowerCase().includes(q)).slice(0, 12)
+            .filter(c => !q || c.title.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q) || c.cat.toLowerCase().includes(q) || pyMatch(c.title, q) || pyMatch(c.cat, q)).slice(0, 12)
           renderAcHits(ch, hits, '没有可添加的匹配页面',
             c => `<button type="button" class="se-ac-item" data-pick-card="${escHtml(c.slug)}"><span>${escHtml(c.title)}</span><span class="se-ac-kind">${escHtml(c.cat || c.slug)}</span></button>`,
             'data-pick-card', b => addCard(b.getAttribute('data-pick-card')))
         }
-        cq.onfocus = runCards; cq.oninput = runCards
+        const onCardPy = () => { if (cq.value.trim()) runCards() }
+        cq.onfocus = () => { ensurePinyin(onCardPy); runCards() }
+        cq.oninput = () => { ensurePinyin(onCardPy); runCards() }
       }
     }
 
@@ -1737,15 +1754,18 @@
           inp.value = ''; ac.hidden = true
           syncToDom(serializePerkChips(list, f.isMw ? '' : 'perk'))
         }
-        inp.oninput = () => {
+        const runPerkAc = () => {
           const q = inp.value.trim().toLowerCase()
-          const items = q && !f.isMw ? (B.terms().items || []).filter(r => r[1] === 'perk' && r[0].toLowerCase().includes(q)).slice(0, 8) : []
+          const items = q && !f.isMw ? (B.terms().items || []).filter(r => r[1] === 'perk' && (r[0].toLowerCase().includes(q) || pyMatch(r[0], q))).slice(0, 8) : []
           if (!items.length) { ac.hidden = true; return }
           ac.hidden = false
           ac.innerHTML = items.map(r => `<button type="button" class="se-ac-item" data-pname="${escHtml(r[0])}"><span class="perk">${escHtml(r[0])}</span><span class="se-ac-kind">武器 Perk</span></button>`).join('')
           positionPop(ac, 160, null)
           ac.querySelectorAll('[data-pname]').forEach(b => { b.onmousedown = ev => { ev.preventDefault(); addOne(b.getAttribute('data-pname'), 'perk') } })
         }
+        const onPerkPy = () => { if (inp.value.trim()) runPerkAc() }
+        inp.onfocus = () => ensurePinyin(onPerkPy)
+        inp.oninput = () => { ensurePinyin(onPerkPy); runPerkAc() }
         inp.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); addOne(inp.value, f.isMw ? '' : 'perk') } }
       }
 
@@ -2151,8 +2171,10 @@
     const chk = st.pop.querySelector('.se-ico-with-name')
     if (chk) chk.onchange = () => { st.withName = Boolean(chk.checked) }
     const inp = st.pop.querySelector('.se-ico-q')
+    const onIcoPy = () => { if (UI.icoState === st && st.query.trim()) renderResults() }
     if (inp) {
-      inp.oninput = () => { st.query = inp.value; st.idx = 0; renderResults() }
+      inp.onfocus = () => ensurePinyin(onIcoPy)
+      inp.oninput = () => { ensurePinyin(onIcoPy); st.query = inp.value; st.idx = 0; renderResults() }
       inp.onkeydown = ev => {
         if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeIconPicker(true); return }
         if (!st.hits.length) return

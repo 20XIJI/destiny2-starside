@@ -631,12 +631,26 @@
     }).length
   }
 
+  function ensurePinyin (cb) {
+    if (typeof window === 'undefined' || window.starsidePy) return
+    var boot = window.starsideBoot
+    if (boot && typeof boot.ensurePinyin === 'function') boot.ensurePinyin(cb)
+  }
+  function textHit (text, q) {
+    if (!q) return true
+    var s = String(text || '')
+    if (s.toLowerCase().indexOf(q) >= 0) return true
+    if (/[a-z]/.test(q) && typeof window !== 'undefined' && window.starsidePy && typeof window.starsidePy.match === 'function') {
+      return !!window.starsidePy.match(s, q)
+    }
+    return false
+  }
+
   function findQ () { return V.q.trim().toLowerCase() }
   function inFind (b, q) {
     if (!q) return true
     var m = metaOf(b)
-    var hay = [m.name, m.by, b.id].concat(m.cores || []).join('\n').toLowerCase()
-    return hay.indexOf(q) >= 0
+    return [m.name, m.by, b.id].concat(m.cores || []).some(function (x) { return textHit(x, q) })
   }
 
   function buildsIn (st, all) {
@@ -655,7 +669,7 @@
     if (st !== 'wait' || V.scene || V.cls) return []
     var q = findQ()
     return (pages || pendPages()).filter(function (p) {
-      return !q || (p.page.title + '\n' + p.people.join('\n')).toLowerCase().indexOf(q) >= 0
+      return !q || [p.page.title].concat(p.people).some(function (x) { return textHit(x, q) })
     })
   }
   function stageCount (st, all, pages) {
@@ -750,12 +764,19 @@
     var box = h('input', { class: 'x-in', type: 'search', placeholder: holder, 'aria-label': holder })
     box.value = V[key]
     var ime = false
+    var onPy = function () {
+      if (!V[key]) return
+      if (document.activeElement === box) typing = { key: key, at: box.selectionStart }
+      redraw()
+    }
     var apply = function () {
       if (V[key] === box.value) return
       V[key] = box.value
+      ensurePinyin(onPy)
       typing = { key: key, at: box.selectionStart }
       redraw()
     }
+    box.onfocus = function () { ensurePinyin(onPy) }
     box.oninput = function (ev) { if (!ime && !(ev && ev.isComposing)) apply() }
     box.addEventListener('compositionstart', function () { ime = true })
     box.addEventListener('compositionend', function () { ime = false; apply() })
@@ -1801,7 +1822,7 @@
       if (V.hdoc && e.doc !== V.hdoc) return false
       if (V.hwho && e.by !== V.hwho && e.okBy !== V.hwho) return false
       if (!q) return true
-      return [pageOf(e.doc).title, e.by, e.okBy, e.before, e.after, whereText(e)].join('\n').toLowerCase().indexOf(q) >= 0
+      return [pageOf(e.doc).title, e.by, e.okBy, e.before, e.after, whereText(e)].some(function (x) { return textHit(x, q) })
     })
   }
   function byDay (list) {

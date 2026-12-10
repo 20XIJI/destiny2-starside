@@ -479,3 +479,35 @@ test('calc I5: exhaustive importBuild across all s29 builds/members + concrete 0
   assert.ok(!sample.wdState['chaos-reshaped'], 'legendary gun perk chaos-reshaped stays off in role-only default')
   assert.ok(sample.guns.some((g) => g.wdIds.includes('chaos-reshaped')), 'chaos-reshaped grouped into per-gun switcher')
 })
+
+test('calc/app.js requestPinyin refreshes both cat bar and groups, and pinyin-dict covers all calc chars', () => {
+  const { fs, path, vm, site, funcSource } = require('./harness.cjs')
+  const pGz = readGz('assets/pinyin-dict.json.gz')
+  const pCtx = { Promise, window: {} }
+  vm.createContext(pCtx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), pCtx)
+  const py = pCtx.window.starsidePyInit(pGz)
+
+  assert.equal(py.match('PvE 基础抗性', 'jckx'), true, '计算器专属字「础」应可拼音匹配')
+  assert.equal(py.match('匹配元素', 'ppys'), true, '计算器专属字「匹」应可拼音匹配')
+
+  let catCalls = 0
+  let groupCalls = 0
+  const pyCalls = []
+  const ctx = {
+    window: {},
+    ASSETS_BASE: 'https://starside.work/assets/',
+    curMode: 'wd',
+    ui: { query: { wd: 'gyzj', dr: '' } },
+    BOOT: { ensurePinyin(cb, opts) { pyCalls.push({ cb, opts }) } },
+    renderCatBar() { catCalls += 1 },
+    renderGroups() { groupCalls += 1 },
+  }
+  vm.createContext(ctx)
+  vm.runInContext(funcSource('calc/app.js', 'requestPinyin'), ctx)
+  ctx.requestPinyin()
+  assert.equal(pyCalls.length, 1)
+  pyCalls[0].cb()
+  assert.equal(catCalls, 1, '拼音字典就绪后应同步刷新分类计数栏')
+  assert.equal(groupCalls, 1, '拼音字典就绪后应同步刷新条目列表')
+})
