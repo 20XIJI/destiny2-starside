@@ -392,14 +392,128 @@
     return { html: html, heroTitle: heroTitle, heroLead: heroLead };
   }
 
+  function fnv(s) {
+    var h = 2166136261;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function lcg(seed) {
+    var s = seed >>> 0;
+    return function () {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  function diamondPts(x, y, r) {
+    return (
+      x.toFixed(1) + ',' + (y - r).toFixed(1) + ' ' +
+      (x + r).toFixed(1) + ',' + y.toFixed(1) + ' ' +
+      x.toFixed(1) + ',' + (y + r).toFixed(1) + ' ' +
+      (x - r).toFixed(1) + ',' + y.toFixed(1)
+    );
+  }
+
+  function buildSkySvg(width, seedText, accentHex) {
+    var H = 240;
+    var rStar = lcg(0x57a251de);
+    var out = [];
+    var nStars = Math.round(width / 22);
+    for (var i = 0; i < nStars; i++) {
+      var sx = +(14 + rStar() * (width - 28)).toFixed(1);
+      var sy = +(10 + Math.pow(rStar(), 1.35) * (H - 36)).toFixed(1);
+      var sr = +(0.55 + rStar() * 0.95).toFixed(2);
+      var sa = +(0.15 + rStar() * 0.42).toFixed(2);
+      out.push('<circle cx="' + sx + '" cy="' + sy + '" r="' + sr + '" fill="#ebe7dc" fill-opacity="' + sa + '"/>');
+      if (i < 2) {
+        var len = +(5 + rStar() * 4).toFixed(1);
+        out.push(
+          '<path d="M' + (sx - len).toFixed(1) + ' ' + sy + 'H' + (sx + len).toFixed(1) +
+          'M' + sx + ' ' + (sy - len).toFixed(1) + 'V' + (sy + len).toFixed(1) +
+          '" stroke="#ebe7dc" stroke-opacity="' + (sa * 0.55).toFixed(2) + '" stroke-width="1"/>'
+        );
+      } else if (i === 2) {
+        out.push('<circle cx="' + sx + '" cy="' + sy + '" r="3.4" fill="none" stroke="#ebe7dc" stroke-opacity="' + (sa * 0.55).toFixed(2) + '" stroke-width="1"/>');
+      } else if (i === 3) {
+        out.push(
+          '<path d="M' + (sx - 2.5).toFixed(1) + ' ' + sy + 'H' + (sx + 2.5).toFixed(1) +
+          'M' + sx + ' ' + (sy - 2.5).toFixed(1) + 'V' + (sy + 2.5).toFixed(1) +
+          '" stroke="#ebe7dc" stroke-opacity="' + (sa * 0.65).toFixed(2) + '" stroke-width="1"/>'
+        );
+      }
+    }
+
+    var rCon = lcg(fnv(seedText || 'starside'));
+    var baseX = width - 196;
+    var pts = [];
+    for (var k = 0; k < 5; k++) {
+      var px = +(baseX + k * 38 + (rCon() - 0.5) * 20).toFixed(1);
+      var py = +(58 + (k % 2 === 0 ? 18 : 66) + (rCon() - 0.5) * 30).toFixed(1);
+      pts.push([px, py]);
+    }
+    var edges = [[0, 1], [1, 2], [2, 3], [3, 4], [1, 3]];
+    var pathD = edges.map(function (e) {
+      return 'M' + pts[e[0]][0] + ' ' + pts[e[0]][1] + 'L' + pts[e[1]][0] + ' ' + pts[e[1]][1];
+    }).join('');
+    out.push('<path d="' + pathD + '" fill="none" stroke="#ebe7dc" stroke-opacity="0.18" stroke-width="1"/>');
+
+    var p0 = pts[0];
+    var p1 = pts[1];
+    out.push(
+      '<line x1="' + p0[0] + '" y1="' + p0[1] + '" x2="' + p1[0] + '" y2="' + p1[1] +
+      '" stroke="url(#ps-sky-streak)" stroke-width="1.4"/>'
+    );
+    out.push('<circle cx="' + p1[0] + '" cy="' + p1[1] + '" r="1.8" fill="#ebe7dc" fill-opacity="0.9"/>');
+
+    pts.forEach(function (pt, idx) {
+      var r = idx === 0 ? 3.5 : 2.3;
+      out.push('<polygon points="' + diamondPts(pt[0], pt[1], r) + '" fill="#ebe7dc" fill-opacity="' + (idx === 0 ? '0.82' : '0.62') + '"/>');
+      if (idx === 0) {
+        out.push('<polygon points="' + diamondPts(pt[0], pt[1], 7.2) + '" fill="none" stroke="#ebe7dc" stroke-opacity="0.34" stroke-width="1"/>');
+      }
+    });
+
+    return (
+      '<svg class="ps-sky" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' ' + H + '" aria-hidden="true">' +
+      '<defs>' +
+      '<linearGradient id="ps-sky-fade-g" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="#fff" stop-opacity="1"/>' +
+      '<stop offset="56%" stop-color="#fff" stop-opacity="0.88"/>' +
+      '<stop offset="100%" stop-color="#fff" stop-opacity="0"/>' +
+      '</linearGradient>' +
+      '<mask id="ps-sky-fade"><rect width="' + width + '" height="' + H + '" fill="url(#ps-sky-fade-g)"/></mask>' +
+      '<linearGradient id="ps-sky-haze" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0%" stop-color="#ebe7dc" stop-opacity="0"/>' +
+      '<stop offset="50%" stop-color="#ebe7dc" stop-opacity="0.036"/>' +
+      '<stop offset="100%" stop-color="#ebe7dc" stop-opacity="0"/>' +
+      '</linearGradient>' +
+      '<linearGradient id="ps-sky-streak" gradientUnits="userSpaceOnUse" x1="' + p0[0] + '" y1="' + p0[1] + '" x2="' + p1[0] + '" y2="' + p1[1] + '">' +
+      '<stop offset="0%" stop-color="' + accentHex + '" stop-opacity="0"/>' +
+      '<stop offset="100%" stop-color="' + accentHex + '" stop-opacity="0.88"/>' +
+      '</linearGradient>' +
+      '</defs>' +
+      '<g mask="url(#ps-sky-fade)">' +
+      '<rect x="-80" y="34" width="' + (width + 160) + '" height="110" fill="url(#ps-sky-haze)" transform="rotate(-11 ' + Math.round(width * 0.55) + ' 90)"/>' +
+      out.join('') +
+      '</g></svg>'
+    );
+  }
+
   function buildCardHtml(opts) {
     var grid = opts && typeof opts.grid === 'boolean' ? opts.grid : true;
+    var sky = opts && typeof opts.sky === 'boolean' ? opts.sky : true;
     var isDispatch = state.variant === 'dispatch';
     var parsed = renderMarkdown(state.md, isDispatch);
     var tag = state.tag.trim() || '公告';
     var date = state.date.trim();
     var pub = state.pub.trim();
     var cls = 'ps-card v-' + state.variant + (grid ? ' has-grid' : '');
+    var seed = (state.md.match(/^#\s+(.+)$/m) || [])[1] || tag;
+    var skySvg = sky ? buildSkySvg(state.width, seed, state.accent) : '';
 
     var header;
     if (isDispatch) {
@@ -429,6 +543,7 @@
     var body = parsed.html || '<p class="ps-lead">在左侧输入或粘贴 Markdown 内容即可实时排版。</p>';
     return (
       '<article class="' + cls + '" style="width:' + state.width + 'px;--p-accent:' + state.accent + '">' +
+      skySvg +
       '<div class="ps-top-edge"></div>' +
       header +
       '<div class="ps-body">' + body + '</div>' +
@@ -583,7 +698,10 @@
     void import('../assets/img-studio.js').then(function (studio) {
       studio.open({
         title: '公告导出图',
-        controls: [{ id: 'grid', type: 'toggle', label: '星图网格', default: true }],
+        controls: [
+          { id: 'sky', type: 'toggle', label: '星空底纹', default: true },
+          { id: 'grid', type: 'toggle', label: '星图网格', default: true }
+        ],
         filename: function () {
           var first = (state.md.match(/^#\s+(.+)$/m) || [])[1] || state.tag || 'poster';
           return 'starside-poster-' + first;
