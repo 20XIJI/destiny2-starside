@@ -674,7 +674,7 @@ TIP_SW_CHIP = (
     '<button id="tipsw" class="toggle" type="button" data-tip-sw>详情开关</button>'
 )
 SHOT_CHIP = (
-    '<button id="shot" class="op" type="button" data-shot="#sheet">截图</button>'
+    '<button id="shot" class="op" type="button" data-shot="#sheet">导出图片</button>'
 )
 
 

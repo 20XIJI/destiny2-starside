@@ -583,7 +583,7 @@
           '<button class="op copy" type="button" data-member="' + i + '">复制配装</button>' +
           dimBtnHtml(m) +
           calcBtnHtml(season, slug, i, up) +
-          '<button class="op shot" type="button" data-shot=".set-one">截图</button></div></div>');
+          '<button class="op shot" type="button" data-shot=".set-one">导出图片</button></div></div>');
         out.push('<p class="cls">' + (clsE ? iconTag(clsE[4], 32, up, false) : '') +
           esc(m.cls) + ' · <span class="el-' + esc(brSlug) + '">' + esc(m.br) + '</span>' +
           (role ? ' · ' + esc(role) : '') + '</p>');
@@ -608,7 +608,7 @@
         '<button class="op copy" type="button" data-member="0">复制配装</button>' +
         dimBtnHtml(m0) +
         calcBtnHtml(season, slug, null, up) +
-        '<button class="op shot" type="button" data-shot="main">截图</button>' +
+        '<button class="op shot" type="button" data-shot="main">导出图片</button>' +
         tipSw + '</div></div>');
       out.push('<p class="cls">' + (clsE0 ? iconTag(clsE0[4], 32, up, false) : '') +
         esc(m0.cls) + ' · <span class="el-' + esc(brSlug0) + '">' + esc(m0.br) + '</span> · ' +

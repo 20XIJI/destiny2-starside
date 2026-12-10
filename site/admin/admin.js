@@ -1466,7 +1466,7 @@
 
   var shotTurn = 0
   function shotBtn (kindOf) {
-    var b = btn('截图', 'quiet')
+    var b = btn('导出图片', 'quiet')
     b.onclick = function () {
       var myTurn = ++shotTurn
       var selAt = V.sel

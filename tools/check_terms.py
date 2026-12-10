@@ -54,6 +54,7 @@ HANDWRITTEN_G1 = (
     "assets/home.js",
     "assets/chart.js",
     "assets/notice.js",
+    "assets/img-studio.js",
     "weapons/app.js",
     "weapons/pvp.js",
     "builds/new/form.js",

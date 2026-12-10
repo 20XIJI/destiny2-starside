@@ -849,7 +849,7 @@
           (activeN > 0 ? '已启用 <b>' + activeN + '</b> 项' : '未启用来源') +
         '</span>' +
         '<div class="calc-side-acts">' +
-          '<button type="button" class="calc-act" data-side-act="shot">生成结果图</button>' +
+          '<button type="button" class="calc-act" data-side-act="shot">导出图片</button>' +
           '<button type="button" class="calc-act" data-side-act="reset">重置</button>' +
         '</div>' +
       '</div>';
@@ -1911,313 +1911,324 @@
     });
   }
 
-  function exportResultCard(btn) {
-    var mode = curMode;
-    var data = curData();
-    var st = curState();
-    if (!data || !st) return;
-    if (btn) btn.textContent = '生成中…';
-    var res = mode === 'dr' ? E.computeDR(data, st) : E.computeWD(data, st);
-    var model = buildLedgerModel(data, res);
+  function renderCalcCard(mode, data, st, res, baseModel, opts, studio) {
+    var includeMuted = !opts || opts.includeMuted !== false;
+    var groups = includeMuted
+      ? baseModel.groups
+      : baseModel.groups
+          .map(function (g) {
+            return {
+              name: g.name,
+              multStr: g.multStr,
+              items: g.items.filter(function (it) { return !it.muted; })
+            };
+          })
+          .filter(function (g) { return g.items.length > 0; });
+    var model = {
+      effCount: baseModel.effCount,
+      mutedCount: includeMuted ? baseModel.mutedCount : 0,
+      groups: groups
+    };
 
     var allItems = [];
     model.groups.forEach(function (g) {
       g.items.forEach(function (it) { allItems.push(it); });
     });
 
-    function resetBtn(label) {
-      if (!btn) return;
-      btn.textContent = label;
-      clearTimeout(ui.copiedTimer);
-      ui.copiedTimer = setTimeout(function () { btn.textContent = '生成结果图'; }, 1500);
-    }
+    return Promise.all(allItems.map(function (it) { return loadIconImage(it.src); })).then(function (loadedImgs) {
+      var imgMap = new Map();
+      allItems.forEach(function (it, idx) { imgMap.set(it, loadedImgs[idx]); });
 
-    void Promise.all(allItems.map(function (it) { return loadIconImage(it.src); })).then(function (loadedImgs) {
-      try {
-        var imgMap = new Map();
-        allItems.forEach(function (it, idx) { imgMap.set(it, loadedImgs[idx]); });
+      var W = 760;
+      var PAD = 28;
+      var DPR = 2;
+      var INNER = W - PAD * 2;
+      var TONE_HEX = {
+        void: '#b185ff', solar: '#f59e0b', arc: '#38bdf8', stasis: '#60a5fa',
+        strand: '#4ade80', prismatic: '#f472b6', exotic: '#facc15', legend: '#c084fc',
+        artifact: '#2dd4bf', set: '#34d399', mod: '#7dd3fc', enemy: '#f87171', neutral: '#e6e2d8'
+      };
+      function rrect(ctx, x, y, w, h, r) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+      }
+      var truncText = studio.truncText;
 
-        var W = 760;
-        var PAD = 28;
-        var DPR = 2;
-        var INNER = W - PAD * 2;
-        var TONE_HEX = {
-          void: '#b185ff', solar: '#f59e0b', arc: '#38bdf8', stasis: '#60a5fa',
-          strand: '#4ade80', prismatic: '#f472b6', exotic: '#facc15', legend: '#c084fc',
-          artifact: '#2dd4bf', set: '#34d399', mod: '#7dd3fc', enemy: '#f87171', neutral: '#e6e2d8'
-        };
+      var heroH = mode === 'wd' ? 172 : 124;
+      var groupsH = 0;
+      model.groups.forEach(function (g) {
+        var cols = g.items.length > 1 ? 2 : 1;
+        var rowsN = Math.ceil(g.items.length / cols);
+        groupsH += 34 + rowsN * 54 + 10 + 12;
+      });
+      var H = 56 + heroH + 20 + groupsH + 34;
 
-        function rrect(ctx, x, y, w, h, r) {
-          ctx.beginPath();
-          ctx.moveTo(x + r, y);
-          ctx.arcTo(x + w, y, x + w, y + h, r);
-          ctx.arcTo(x + w, y + h, x, y + h, r);
-          ctx.arcTo(x, y + h, x, y, r);
-          ctx.arcTo(x, y, x + w, y, r);
-          ctx.closePath();
-        }
+      var canvas = document.createElement('canvas');
+      canvas.width = W * DPR;
+      canvas.height = H * DPR;
+      var ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('无法创建 2D 画布上下文');
+      ctx.scale(DPR, DPR);
 
-        function truncText(ctx, text, maxW) {
-          var s = String(text || '');
-          if (ctx.measureText(s).width <= maxW) return s;
-          while (s.length > 1 && ctx.measureText(s + '…').width > maxW) s = s.slice(0, -1);
-          return s + '…';
-        }
+      var bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+      bgGrad.addColorStop(0, '#0c1019');
+      bgGrad.addColorStop(1, '#090c12');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(245, 242, 234, 0.12)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
 
-        var heroH = mode === 'wd' ? 172 : 124;
-        var groupsH = 0;
-        model.groups.forEach(function (g) {
-          var cols = g.items.length > 1 ? 2 : 1;
-          var rowsN = Math.ceil(g.items.length / cols);
-          groupsH += 34 + rowsN * 54 + 10 + 12;
-        });
-        var H = 56 + heroH + 20 + groupsH + 34;
+      var topGrad = ctx.createLinearGradient(0, 0, W, 0);
+      topGrad.addColorStop(0, 'rgba(245, 242, 234, 0.04)');
+      topGrad.addColorStop(0.5, 'rgba(245, 242, 234, 0.22)');
+      topGrad.addColorStop(1, 'rgba(245, 242, 234, 0.04)');
+      ctx.fillStyle = topGrad;
+      ctx.fillRect(1, 1, W - 2, 2);
 
-        var canvas = document.createElement('canvas');
-        canvas.width = W * DPR;
-        canvas.height = H * DPR;
-        var ctx = canvas.getContext('2d');
-        if (!ctx) { resetBtn('生成失败'); return; }
-        ctx.scale(DPR, DPR);
+      ctx.fillStyle = '#e6e2d8';
+      ctx.font = '600 12px "Chakra Petch", sans-serif';
+      ctx.fillText('◆  STARSIDE', PAD, 34);
+      ctx.fillStyle = '#7c8596';
+      ctx.font = '400 12px "Noto Sans SC", sans-serif';
+      ctx.fillText('增伤与减伤计算器', PAD + 92, 34);
 
-        var bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-        bgGrad.addColorStop(0, '#0c1019');
-        bgGrad.addColorStop(1, '#090c12');
-        ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, W, H);
-        ctx.strokeStyle = 'rgba(245, 242, 234, 0.12)';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
+      var modeTxt = (mode === 'wd' ? '武器增伤 & 易伤' : '伤害抗性 & 有效生命') +
+        ' · 生效 ' + model.effCount + ' 项' + (model.mutedCount ? (' / ' + model.mutedCount + ' 未计入') : '');
+      ctx.fillStyle = '#9ca3af';
+      ctx.font = '500 12px "Noto Sans SC", sans-serif';
+      ctx.fillText(modeTxt, W - PAD - ctx.measureText(modeTxt).width, 34);
 
-        var topGrad = ctx.createLinearGradient(0, 0, W, 0);
-        topGrad.addColorStop(0, 'rgba(245, 242, 234, 0.04)');
-        topGrad.addColorStop(0.5, 'rgba(245, 242, 234, 0.22)');
-        topGrad.addColorStop(1, 'rgba(245, 242, 234, 0.04)');
-        ctx.fillStyle = topGrad;
-        ctx.fillRect(1, 1, W - 2, 2);
+      var heroY = 52;
+      rrect(ctx, PAD, heroY, INNER, heroH, 10);
+      ctx.fillStyle = '#121723';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(245, 242, 234, 0.1)';
+      ctx.stroke();
 
-        ctx.fillStyle = '#e6e2d8';
-        ctx.font = '600 12px "Chakra Petch", sans-serif';
-        ctx.fillText('◆  STARSIDE', PAD, 34);
-        ctx.fillStyle = '#7c8596';
-        ctx.font = '400 12px "Noto Sans SC", sans-serif';
-        ctx.fillText('增伤与减伤计算器', PAD + 92, 34);
+      if (mode === 'wd') {
+        var targetId = st.__target || (data.targets && data.targets[0] ? data.targets[0].id : '');
+        var tObj = (data.targets || []).find(function (t) { return t.id === targetId; }) || { short: '首领' };
+        var tRes = (res.perTarget && res.perTarget[targetId]) || { increase: 0 };
 
-        var modeTxt = (mode === 'wd' ? '武器增伤 & 易伤' : '伤害抗性 & 有效生命') +
-          ' · 生效 ' + model.effCount + ' 项' + (model.mutedCount ? (' / ' + model.mutedCount + ' 未计入') : '');
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(PAD + 20, heroY + 20, 6, 6);
         ctx.fillStyle = '#9ca3af';
-        ctx.font = '500 12px "Noto Sans SC", sans-serif';
-        ctx.fillText(modeTxt, W - PAD - ctx.measureText(modeTxt).width, 34);
+        ctx.font = '500 13px "Noto Sans SC", sans-serif';
+        ctx.fillText(tObj.short + (st.__enhanced ? ' · 强化 Perk' : ''), PAD + 32, heroY + 27);
 
-        var heroY = 52;
-        rrect(ctx, PAD, heroY, INNER, heroH, 10);
-        ctx.fillStyle = '#121723';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(245, 242, 234, 0.1)';
+        ctx.fillStyle = '#f5f2ea';
+        ctx.font = '700 46px "Chakra Petch", sans-serif';
+        var mainPct = fmtPct(tRes.increase, true);
+        ctx.fillText(mainPct, PAD + 20, heroY + 82);
+        var mainW = ctx.measureText(mainPct).width;
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = '600 20px "Chakra Petch", sans-serif';
+        ctx.fillText('×' + (1 + (tRes.increase || 0)).toFixed(2), PAD + 32 + mainW, heroY + 78);
+
+        var multMap = computeWDBuckets(res, targetId);
+        var hasAct = Math.abs((multMap.activity || 1) - 1) > 0.0005;
+        var bList = hasAct ? WD_BUCKETS : WD_BUCKETS.slice(0, 4);
+        var colsB = hasAct ? 3 : 2;
+        var cellWB = hasAct ? 102 : 128;
+        var gapXB = hasAct ? 108 : 136;
+        var bx0 = PAD + INNER - (colsB * gapXB) + (gapXB - cellWB) - 16;
+        var by0 = heroY + 14;
+        bList.forEach(function (b, i) {
+          var col = i % colsB;
+          var row = Math.floor(i / colsB);
+          var x = bx0 + col * gapXB;
+          var y = by0 + row * 44;
+          var mv = multMap[b.id] || 1;
+          var activeB = Math.abs(mv - 1) > 0.0005;
+          rrect(ctx, x, y, cellWB, 36, 6);
+          ctx.fillStyle = activeB ? 'rgba(245, 242, 234, 0.05)' : 'rgba(255, 255, 255, 0.015)';
+          ctx.fill();
+          ctx.strokeStyle = activeB ? 'rgba(245, 242, 234, 0.12)' : 'rgba(255, 255, 255, 0.05)';
+          ctx.stroke();
+          ctx.fillStyle = activeB ? '#cbd5e1' : '#64748b';
+          ctx.font = '500 11px "Noto Sans SC", sans-serif';
+          ctx.fillText(b.name, x + 8, y + 22);
+          var mStr = '×' + mv.toFixed(2);
+          ctx.fillStyle = activeB ? '#f5f2ea' : '#64748b';
+          ctx.font = '600 13px "Chakra Petch", sans-serif';
+          ctx.fillText(mStr, x + cellWB - 8 - ctx.measureText(mStr).width, y + 22);
+        });
+
+        var stripY = heroY + 112;
+        ctx.strokeStyle = 'rgba(245, 242, 234, 0.08)';
+        ctx.beginPath();
+        ctx.moveTo(PAD, stripY);
+        ctx.lineTo(PAD + INNER, stripY);
         ctx.stroke();
 
-        if (mode === 'wd') {
-          var targetId = st.__target || (data.targets && data.targets[0] ? data.targets[0].id : '');
-          var tObj = (data.targets || []).find(function (t) { return t.id === targetId; }) || { short: '首领' };
-          var tRes = (res.perTarget && res.perTarget[targetId]) || { increase: 0 };
-
-          ctx.fillStyle = '#facc15';
-          ctx.fillRect(PAD + 20, heroY + 20, 6, 6);
-          ctx.fillStyle = '#9ca3af';
-          ctx.font = '500 13px "Noto Sans SC", sans-serif';
-          ctx.fillText(tObj.short + (st.__enhanced ? ' · 强化 Perk' : ''), PAD + 32, heroY + 27);
-
-          ctx.fillStyle = '#f5f2ea';
-          ctx.font = '700 46px "Chakra Petch", sans-serif';
-          var mainPct = fmtPct(tRes.increase, true);
-          ctx.fillText(mainPct, PAD + 20, heroY + 82);
-          var mainW = ctx.measureText(mainPct).width;
-          ctx.fillStyle = '#9ca3af';
-          ctx.font = '600 20px "Chakra Petch", sans-serif';
-          ctx.fillText('×' + (1 + (tRes.increase || 0)).toFixed(2), PAD + 32 + mainW, heroY + 78);
-
-          var multMap = computeWDBuckets(res, targetId);
-          var hasAct = Math.abs((multMap.activity || 1) - 1) > 0.0005;
-          var bList = hasAct ? WD_BUCKETS : WD_BUCKETS.slice(0, 4);
-          var colsB = hasAct ? 3 : 2;
-          var cellWB = hasAct ? 102 : 128;
-          var gapXB = hasAct ? 108 : 136;
-          var bx0 = PAD + INNER - (colsB * gapXB) + (gapXB - cellWB) - 16;
-          var by0 = heroY + 14;
-          bList.forEach(function (b, i) {
-            var col = i % colsB;
-            var row = Math.floor(i / colsB);
-            var x = bx0 + col * gapXB;
-            var y = by0 + row * 44;
-            var mv = multMap[b.id] || 1;
-            var activeB = Math.abs(mv - 1) > 0.0005;
-            rrect(ctx, x, y, cellWB, 36, 6);
-            ctx.fillStyle = activeB ? 'rgba(245, 242, 234, 0.05)' : 'rgba(255, 255, 255, 0.015)';
-            ctx.fill();
-            ctx.strokeStyle = activeB ? 'rgba(245, 242, 234, 0.12)' : 'rgba(255, 255, 255, 0.05)';
+        var keyTargets = (data.targets || []).filter(function (t) {
+          return t.id !== 'vehicle' && t.id !== 'shield';
+        }).slice(0, 5);
+        var tw = INNER / Math.max(1, keyTargets.length);
+        keyTargets.forEach(function (t, i) {
+          var tx = PAD + i * tw;
+          if (i > 0) {
+            ctx.beginPath();
+            ctx.moveTo(tx, stripY);
+            ctx.lineTo(tx, heroY + heroH);
             ctx.stroke();
-            ctx.fillStyle = activeB ? '#cbd5e1' : '#64748b';
-            ctx.font = '500 11px "Noto Sans SC", sans-serif';
-            ctx.fillText(b.name, x + 8, y + 22);
-            var mStr = '×' + mv.toFixed(2);
-            ctx.fillStyle = activeB ? '#f5f2ea' : '#64748b';
-            ctx.font = '600 13px "Chakra Petch", sans-serif';
-            ctx.fillText(mStr, x + cellWB - 8 - ctx.measureText(mStr).width, y + 22);
-          });
-
-          var stripY = heroY + 112;
-          ctx.strokeStyle = 'rgba(245, 242, 234, 0.08)';
-          ctx.beginPath();
-          ctx.moveTo(PAD, stripY);
-          ctx.lineTo(PAD + INNER, stripY);
-          ctx.stroke();
-
-          var keyTargets = (data.targets || []).filter(function (t) {
-            return t.id !== 'vehicle' && t.id !== 'shield';
-          }).slice(0, 5);
-          var tw = INNER / Math.max(1, keyTargets.length);
-          keyTargets.forEach(function (t, i) {
-            var tx = PAD + i * tw;
-            if (i > 0) {
-              ctx.beginPath();
-              ctx.moveTo(tx, stripY);
-              ctx.lineTo(tx, heroY + heroH);
-              ctx.stroke();
-            }
-            var tr = (res.perTarget && res.perTarget[t.id]) || { increase: 0 };
-            ctx.fillStyle = t.id === targetId ? '#facc15' : '#9ca3af';
-            ctx.font = '500 11px "Noto Sans SC", sans-serif';
-            ctx.fillText(t.short, tx + 14, stripY + 22);
-            ctx.fillStyle = '#f5f2ea';
-            ctx.font = '600 15px "Chakra Petch", sans-serif';
-            ctx.fillText(fmtPct(tr.increase, true), tx + 14, stripY + 44);
-          });
-        } else {
-          var ehpObj = res.ehp || { health: 70, shields: 130, overshield: 0, total: 200 };
-          var hasEnv = (res.incomingMult || 1) !== 1;
-          ctx.fillStyle = '#9ca3af';
-          ctx.font = '500 13px "Noto Sans SC", sans-serif';
-          ctx.fillText(hasEnv ? ('综合伤害抗性（等效 ' + fmtPct(res.effectiveDR || 0, false) + '）') : '综合伤害抗性 & 有效生命（EHP）', PAD + 20, heroY + 27);
-          ctx.fillStyle = '#f5f2ea';
-          ctx.font = '700 46px "Chakra Petch", sans-serif';
-          ctx.fillText(fmtPct(res.totalDR || 0, false), PAD + 20, heroY + 82);
-          var ehpTxt = 'EHP ' + fmtNum(ehpObj.total);
-          ctx.fillStyle = '#4ade80';
-          ctx.font = '700 22px "Chakra Petch", sans-serif';
-          ctx.fillText(ehpTxt, PAD + INNER - 20 - ctx.measureText(ehpTxt).width, heroY + 76);
-          ctx.fillStyle = '#9ca3af';
-          ctx.font = '400 12px "Noto Sans SC", sans-serif';
-          ctx.fillText('生命 ' + fmtNum(ehpObj.health) + '  ·  护盾 ' + fmtNum(ehpObj.shields) + '  ·  覆盖护盾 ' + fmtNum(ehpObj.overshield), PAD + 20, heroY + 108);
-        }
-
-        var y = heroY + heroH + 18;
-        model.groups.forEach(function (g) {
-          var cols = g.items.length > 1 ? 2 : 1;
-          var rowsN = Math.ceil(g.items.length / cols);
-          var boxH = 34 + rowsN * 54 + 10;
-
-          rrect(ctx, PAD, y, INNER, boxH, 8);
-          ctx.fillStyle = '#111622';
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(245, 242, 234, 0.09)';
-          ctx.stroke();
-
-          ctx.fillStyle = '#cbd5e1';
-          ctx.font = '600 12px "Noto Sans SC", sans-serif';
-          ctx.fillText(g.name, PAD + 14, y + 22);
-          if (g.multStr) {
-            ctx.fillStyle = '#f5f2ea';
-            ctx.font = '600 13px "Chakra Petch", sans-serif';
-            ctx.fillText(g.multStr, PAD + INNER - 14 - ctx.measureText(g.multStr).width, y + 22);
           }
-          ctx.strokeStyle = 'rgba(245, 242, 234, 0.07)';
-          ctx.beginPath();
-          ctx.moveTo(PAD, y + 32);
-          ctx.lineTo(PAD + INNER, y + 32);
+          var tr = (res.perTarget && res.perTarget[t.id]) || { increase: 0 };
+          ctx.fillStyle = t.id === targetId ? '#facc15' : '#9ca3af';
+          ctx.font = '500 11px "Noto Sans SC", sans-serif';
+          ctx.fillText(t.short, tx + 14, stripY + 22);
+          ctx.fillStyle = '#f5f2ea';
+          ctx.font = '600 15px "Chakra Petch", sans-serif';
+          ctx.fillText(fmtPct(tr.increase, true), tx + 14, stripY + 44);
+        });
+      } else {
+        var ehpObj = res.ehp || { health: 70, shields: 130, overshield: 0, total: 200 };
+        var hasEnv = (res.incomingMult || 1) !== 1;
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = '500 13px "Noto Sans SC", sans-serif';
+        ctx.fillText(hasEnv ? ('综合伤害抗性（等效 ' + fmtPct(res.effectiveDR || 0, false) + '）') : '综合伤害抗性 & 有效生命（EHP）', PAD + 20, heroY + 27);
+        ctx.fillStyle = '#f5f2ea';
+        ctx.font = '700 46px "Chakra Petch", sans-serif';
+        ctx.fillText(fmtPct(res.totalDR || 0, false), PAD + 20, heroY + 82);
+        var ehpTxt = 'EHP ' + fmtNum(ehpObj.total);
+        ctx.fillStyle = '#4ade80';
+        ctx.font = '700 22px "Chakra Petch", sans-serif';
+        ctx.fillText(ehpTxt, PAD + INNER - 20 - ctx.measureText(ehpTxt).width, heroY + 76);
+        ctx.fillStyle = '#9ca3af';
+        ctx.font = '400 12px "Noto Sans SC", sans-serif';
+        ctx.fillText('生命 ' + fmtNum(ehpObj.health) + '  ·  护盾 ' + fmtNum(ehpObj.shields) + '  ·  覆盖护盾 ' + fmtNum(ehpObj.overshield), PAD + 20, heroY + 108);
+      }
+
+      var y = heroY + heroH + 18;
+      model.groups.forEach(function (g) {
+        var cols = g.items.length > 1 ? 2 : 1;
+        var rowsN = Math.ceil(g.items.length / cols);
+        var boxH = 34 + rowsN * 54 + 10;
+
+        rrect(ctx, PAD, y, INNER, boxH, 8);
+        ctx.fillStyle = '#111622';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(245, 242, 234, 0.09)';
+        ctx.stroke();
+
+        ctx.fillStyle = '#cbd5e1';
+        ctx.font = '600 12px "Noto Sans SC", sans-serif';
+        ctx.fillText(g.name, PAD + 14, y + 22);
+        if (g.multStr) {
+          ctx.fillStyle = '#f5f2ea';
+          ctx.font = '600 13px "Chakra Petch", sans-serif';
+          ctx.fillText(g.multStr, PAD + INNER - 14 - ctx.measureText(g.multStr).width, y + 22);
+        }
+        ctx.strokeStyle = 'rgba(245, 242, 234, 0.07)';
+        ctx.beginPath();
+        ctx.moveTo(PAD, y + 32);
+        ctx.lineTo(PAD + INNER, y + 32);
+        ctx.stroke();
+
+        var cellW = (INNER - 24 - (cols - 1) * 10) / cols;
+        g.items.forEach(function (it, idx) {
+          var c = idx % cols;
+          var r = Math.floor(idx / cols);
+          var cx = PAD + 12 + c * (cellW + 10);
+          var cy = y + 40 + r * 54;
+          var toneCol = it.muted ? '#64748b' : (TONE_HEX[it.tone] || '#e6e2d8');
+
+          rrect(ctx, cx, cy, cellW, 46, 6);
+          ctx.fillStyle = it.muted ? 'rgba(255, 255, 255, 0.015)' : 'rgba(255, 255, 255, 0.035)';
+          ctx.fill();
+          ctx.strokeStyle = it.muted ? 'rgba(255, 255, 255, 0.04)' : 'rgba(245, 242, 234, 0.08)';
           ctx.stroke();
 
-          var cellW = (INNER - 24 - (cols - 1) * 10) / cols;
-          g.items.forEach(function (it, idx) {
-            var c = idx % cols;
-            var r = Math.floor(idx / cols);
-            var cx = PAD + 12 + c * (cellW + 10);
-            var cy = y + 40 + r * 54;
-            var toneCol = it.muted ? '#64748b' : (TONE_HEX[it.tone] || '#e6e2d8');
+          ctx.fillStyle = toneCol;
+          ctx.fillRect(cx, cy + 8, 3, 30);
 
-            rrect(ctx, cx, cy, cellW, 46, 6);
-            ctx.fillStyle = it.muted ? 'rgba(255, 255, 255, 0.015)' : 'rgba(255, 255, 255, 0.035)';
-            ctx.fill();
-            ctx.strokeStyle = it.muted ? 'rgba(255, 255, 255, 0.04)' : 'rgba(245, 242, 234, 0.08)';
+          var ix = cx + 11;
+          var iy = cy + 7;
+          var img = imgMap.get(it);
+          ctx.save();
+          rrect(ctx, ix, iy, 32, 32, 5);
+          ctx.clip();
+          if (img) {
+            if (it.muted) ctx.globalAlpha = 0.45;
+            ctx.drawImage(img, ix, iy, 32, 32);
+            ctx.globalAlpha = 1;
+          } else {
+            ctx.fillStyle = '#1b2233';
+            ctx.fillRect(ix, iy, 32, 32);
+          }
+          ctx.restore();
+          rrect(ctx, ix, iy, 32, 32, 5);
+          ctx.strokeStyle = 'rgba(245, 242, 234, 0.14)';
+          ctx.stroke();
+
+          ctx.fillStyle = toneCol;
+          ctx.font = '600 14px "Chakra Petch", sans-serif';
+          var vw = ctx.measureText(it.valStr).width;
+          var vx = cx + cellW - 12 - vw;
+          ctx.fillText(it.valStr, vx, cy + 28);
+          if (it.muted) {
+            ctx.strokeStyle = '#64748b';
+            ctx.beginPath();
+            ctx.moveTo(vx, cy + 23);
+            ctx.lineTo(vx + vw, cy + 23);
             ctx.stroke();
+          }
 
-            ctx.fillStyle = toneCol;
-            ctx.fillRect(cx, cy + 8, 3, 30);
+          var textX = ix + 42;
+          var maxTextW = Math.max(40, vx - textX - 10);
+          var subTxt = it.tag || '';
+          ctx.fillStyle = it.muted ? '#64748b' : '#f5f2ea';
+          ctx.font = '600 13px "Noto Sans SC", sans-serif';
+          ctx.fillText(truncText(ctx, it.row.name, maxTextW), textX, subTxt ? (cy + 20) : (cy + 28));
 
-            var ix = cx + 11;
-            var iy = cy + 7;
-            var img = imgMap.get(it);
-            ctx.save();
-            rrect(ctx, ix, iy, 32, 32, 5);
-            ctx.clip();
-            if (img) {
-              if (it.muted) ctx.globalAlpha = 0.45;
-              ctx.drawImage(img, ix, iy, 32, 32);
-              ctx.globalAlpha = 1;
-            } else {
-              ctx.fillStyle = '#1b2233';
-              ctx.fillRect(ix, iy, 32, 32);
-            }
-            ctx.restore();
-            rrect(ctx, ix, iy, 32, 32, 5);
-            ctx.strokeStyle = 'rgba(245, 242, 234, 0.14)';
-            ctx.stroke();
-
-            ctx.fillStyle = toneCol;
-            ctx.font = '600 14px "Chakra Petch", sans-serif';
-            var vw = ctx.measureText(it.valStr).width;
-            var vx = cx + cellW - 12 - vw;
-            ctx.fillText(it.valStr, vx, cy + 28);
-            if (it.muted) {
-              ctx.strokeStyle = '#64748b';
-              ctx.beginPath();
-              ctx.moveTo(vx, cy + 23);
-              ctx.lineTo(vx + vw, cy + 23);
-              ctx.stroke();
-            }
-
-            var textX = ix + 42;
-            var maxTextW = Math.max(40, vx - textX - 10);
-            var subTxt = it.tag || '';
-            ctx.fillStyle = it.muted ? '#64748b' : '#f5f2ea';
-            ctx.font = '600 13px "Noto Sans SC", sans-serif';
-            ctx.fillText(truncText(ctx, it.row.name, maxTextW), textX, subTxt ? (cy + 20) : (cy + 28));
-
-            if (subTxt) {
-              ctx.fillStyle = it.muted ? '#64748b' : '#94a3b8';
-              ctx.font = '400 11px "Noto Sans SC", sans-serif';
-              ctx.fillText(truncText(ctx, subTxt, maxTextW), textX, cy + 36);
-            }
-          });
-
-          y += boxH + 12;
+          if (subTxt) {
+            ctx.fillStyle = it.muted ? '#64748b' : '#94a3b8';
+            ctx.font = '400 11px "Noto Sans SC", sans-serif';
+            ctx.fillText(truncText(ctx, subTxt, maxTextW), textX, cy + 36);
+          }
         });
 
-        ctx.fillStyle = '#64748b';
-        ctx.font = '400 11px "Chakra Petch", sans-serif';
-        ctx.fillText('starside.work/calc', PAD, H - 14);
+        y += boxH + 12;
+      });
 
-        var a = document.createElement('a');
-        a.href = canvas.toDataURL('image/png');
-        a.download = 'starside-calc-' + mode + '.png';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        resetBtn('已生成');
-      } catch {
-        resetBtn('生成失败');
-      }
-    }, function () {
-      resetBtn('生成失败');
+      ctx.fillStyle = '#64748b';
+      ctx.font = '400 11px "Chakra Petch", sans-serif';
+      ctx.fillText('starside.work/calc', PAD, H - 14);
+
+      return studio.canvasToBlob(canvas, 'image/png').then(function (blob) {
+        return { blob: blob, width: W * DPR, height: H * DPR };
+      });
+    });
+  }
+
+  function exportResultCard(btn) {
+    var mode = curMode;
+    var data = curData();
+    var st = curState();
+    if (!data || !st) return;
+    var res = mode === 'dr' ? E.computeDR(data, st) : E.computeWD(data, st);
+    var baseModel = buildLedgerModel(data, res);
+
+    void import('../assets/img-studio.js').then(function (studio) {
+      studio.open({
+        title: mode === 'wd' ? '武器增伤结果图' : '伤害抗性结果图',
+        controls: baseModel.mutedCount > 0
+          ? [{ id: 'includeMuted', type: 'toggle', label: '含未计入项', default: true }]
+          : [],
+        filename: function (opts) {
+          return 'starside-calc-' + mode + (opts && opts.includeMuted === false ? '-仅生效' : '');
+        },
+        render: function (opts) {
+          return renderCalcCard(mode, data, st, res, baseModel, opts, studio);
+        }
+      });
+    }).catch(function (err) {
+      if (!btn) return;
+      btn.textContent = '加载失败';
+      clearTimeout(ui.copiedTimer);
+      ui.copiedTimer = setTimeout(function () { btn.textContent = '导出图片'; }, 1800);
+      console.error(err);
     });
   }
 

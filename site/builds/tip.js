@@ -187,11 +187,12 @@
   var hit0 = under.length && under[under.length - 1].closest('[data-d]');
   if (hit0) draw(hit0);
 
-  var SHOT = document.currentScript.src.replace(/[^/]*$/, 'shot.js');
+  var SHOT = BASE + 'shot.js';
 
   function say(btn, text) {
     var tip = btn.parentNode.querySelector('.shot-tip');
     if (!tip) {
+      if (!text) return;
       tip = document.createElement('span');
       tip.className = 'shot-tip';
       tip.setAttribute('role', 'status');
@@ -205,23 +206,14 @@
     if (!btn) return;
     var pick = btn.getAttribute('data-shot');
     var root = btn.closest(pick) || document.querySelector(pick);
-    btn.disabled = true;
-    say(btn, '生成中');
     var preview = !!document.getElementById('sheet');
+    say(btn, '');
     void import(SHOT).then(function (m) {
-      return m.shot(root, { preview: preview })
-        .then(function (r) {
-          m.show(r, {
-            rerender: function (compact) {
-              return m.shot(root, { preview: preview, compact: compact });
-            }
-          });
-          say(btn, '');
-        });
+      m.openShot(root, { preview: preview });
     }).catch(function (err) {
-      say(btn, '截图失败：' + err.message);
+      say(btn, '导出模块加载失败：' + err.message);
       console.error(err);
-    }).finally(function () { btn.disabled = false; });
+    });
   });
 
   window.starsideTip = { hide: hide, paint: paint };

@@ -371,11 +371,12 @@
   var hit0 = under.length && under[under.length - 1].closest('[data-d]');
   if (hit0) draw(hit0);
 
-  var SHOT = document.currentScript.src.replace(/[^/]*$/, 'shot.js');
+  var SHOT = BASE + 'shot.js';
 
   function say(btn, text) {
     var tip = btn.parentNode.querySelector('.shot-tip');
     if (!tip) {
+      if (!text) return;
       tip = document.createElement('span');
       tip.className = 'shot-tip';
       tip.setAttribute('role', 'status');
@@ -389,23 +390,14 @@
     if (!btn) return;
     var pick = btn.getAttribute('data-shot');
     var root = btn.closest(pick) || document.querySelector(pick);
-    btn.disabled = true;
-    say(btn, '生成中');
     var preview = !!document.getElementById('sheet');
+    say(btn, '');
     void import(SHOT).then(function (m) {
-      return m.shot(root, { preview: preview })
-        .then(function (r) {
-          m.show(r, {
-            rerender: function (compact) {
-              return m.shot(root, { preview: preview, compact: compact });
-            }
-          });
-          say(btn, '');
-        });
+      m.openShot(root, { preview: preview });
     }).catch(function (err) {
-      say(btn, '截图失败：' + err.message);
+      say(btn, '导出模块加载失败：' + err.message);
       console.error(err);
-    }).finally(function () { btn.disabled = false; });
+    });
   });
 
   window.starsideTip = { hide: hide, paint: paint };
@@ -1353,7 +1345,7 @@
           '<button class="op copy" type="button" data-member="' + i + '">复制配装</button>' +
           dimBtnHtml(m) +
           calcBtnHtml(season, slug, i, up) +
-          '<button class="op shot" type="button" data-shot=".set-one">截图</button></div></div>');
+          '<button class="op shot" type="button" data-shot=".set-one">导出图片</button></div></div>');
         out.push('<p class="cls">' + (clsE ? iconTag(clsE[4], 32, up, false) : '') +
           esc(m.cls) + ' · <span class="el-' + esc(brSlug) + '">' + esc(m.br) + '</span>' +
           (role ? ' · ' + esc(role) : '') + '</p>');
@@ -1378,7 +1370,7 @@
         '<button class="op copy" type="button" data-member="0">复制配装</button>' +
         dimBtnHtml(m0) +
         calcBtnHtml(season, slug, null, up) +
-        '<button class="op shot" type="button" data-shot="main">截图</button>' +
+        '<button class="op shot" type="button" data-shot="main">导出图片</button>' +
         tipSw + '</div></div>');
       out.push('<p class="cls">' + (clsE0 ? iconTag(clsE0[4], 32, up, false) : '') +
         esc(m0.cls) + ' · <span class="el-' + esc(brSlug0) + '">' + esc(m0.br) + '</span> · ' +

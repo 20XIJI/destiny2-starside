@@ -1,3 +1,5 @@
+import { open as openStudio, canvasToBlob } from '../assets/img-studio.js';
+
 const SCALE = 2;
 const CONTENT_WIDTH = 1060;
 const PAD_X = 24;
@@ -457,306 +459,60 @@ export async function shot(root, opts = {}) {
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(bitmap, 0, 0);
 
-    const blob = await new Promise((ok, bad) => {
-      canvas.toBlob((b) => (b ? ok(b) : bad(new Error('canvas 导出 PNG 失败'))), 'image/png');
-    });
+    const blob = await canvasToBlob(canvas, 'image/png');
     return {
       blob,
       width: width * SCALE,
       height: height * SCALE,
-      images: imgs.length,
-      css: css.length,
       title: meta.title || meta.setTitle || 'starside-build',
-      branchClass: meta.branchClass,
+      accentClass: meta.branchClass || '',
       hasNotes,
       compact: !!opts.compact,
+      controlsVisible: { compact: !!hasNotes },
     };
   } finally {
     host.remove();
   }
 }
 
-let styled = false;
-
-function injectCss() {
-  if (styled) return;
-  styled = true;
-  const s = document.createElement('style');
-  s.textContent = `
-.shot-dlg {
-  width: min(94vw, 1140px);
-  max-width: 94vw;
-  max-height: 92vh;
-  margin: auto;
-  padding: 0;
-  color: var(--bone, #ebe7dc);
-  background: var(--ink, #0b0d14);
-  border: 1px solid var(--hair-lit, #3c4457);
-  border-radius: var(--r-lg, 8px);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, .72);
-  overflow: auto;
-}
-.shot-dlg::backdrop {
-  background: rgba(5, 7, 12, .8);
-  backdrop-filter: blur(3px);
-}
-.shot-dlg .shot-bar {
-  position: sticky;
-  top: 0;
-  left: 0;
-  z-index: 2;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: 0;
-  padding: 10px 14px;
-  font: 400 12px/1.5 var(--font-mono, ui-monospace, "SF Mono", Menlo, "PingFang SC", sans-serif);
-  color: var(--bone-dim, #9ea6b5);
-  background: var(--surf-1, #0f131d);
-  border-bottom: 1px solid var(--hair, #2a3040);
-}
-.shot-dlg .shot-meta {
-  margin-right: auto;
-  white-space: nowrap;
-}
-.shot-dlg .shot-acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.shot-dlg .shot-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 28px;
-  padding: 0 11px;
-  border-radius: var(--r-sm, 4px);
-  border: 1px solid var(--hair-lit, #3c4457);
-  background: var(--surf-2, #161c2b);
-  color: var(--bone, #ebe7dc);
-  font: 400 12px/1 var(--font-cn, "PingFang SC", sans-serif);
-  cursor: pointer;
-  transition: border-color .15s, color .15s, background-color .15s;
-}
-.shot-dlg .shot-btn:hover:not([disabled]) {
-  border-color: var(--bone, #ebe7dc);
-  background: var(--surf-3, #1e2638);
-}
-.shot-dlg .shot-btn[disabled] {
-  opacity: .5;
-  cursor: wait;
-}
-.shot-dlg .shot-btn.is-primary {
-  border-color: var(--accent, #ebe7dc);
-  color: var(--accent, #ebe7dc);
-}
-.shot-dlg .shot-btn.is-primary:hover:not([disabled]) {
-  background: var(--surf-3, #1e2638);
-}
-.shot-dlg .shot-btn[aria-pressed="true"] {
-  border-color: var(--accent, #ebe7dc);
-  color: var(--accent, #ebe7dc);
-  background: var(--surf-3, #1e2638);
-}
-.shot-dlg .shot-btn.is-quiet {
-  background: transparent;
-  color: var(--bone-dim, #9ea6b5);
-}
-.shot-dlg .shot-btn.is-quiet:hover:not([disabled]) {
-  color: var(--bone, #ebe7dc);
-}
-.shot-dlg .shot-body {
-  padding: 12px;
-  background: var(--ink, #0b0d14);
-}
-.shot-dlg .shot-body img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: var(--r-md, 6px);
-  border: 1px solid var(--hair, #2a3040);
-}`;
-  document.head.appendChild(s);
+function openBuildStudio({ initialResult, compact, hasToggle, hiddenToggle, render }) {
+  return openStudio({
+    title: '配装导出图',
+    controls: hasToggle
+      ? [
+          {
+            id: 'compact',
+            type: 'toggle',
+            label: '仅配置',
+            activeLabel: '显示注解',
+            default: !!compact,
+            hidden: !!hiddenToggle,
+          },
+        ]
+      : [],
+    filename: (o, res) => 'starside-' + ((res && res.title) || 'build') + (o && o.compact ? '-仅配置' : ''),
+    initialResult,
+    render,
+  });
 }
 
-function fmtSize(bytes) {
-  if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
-  return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+export function openShot(root, opts = {}) {
+  const baseOpts = Object.assign({}, opts);
+  return openBuildStudio({
+    compact: baseOpts.compact,
+    hasToggle: true,
+    hiddenToggle: true,
+    render: (o) => shot(root, Object.assign({}, baseOpts, { compact: !!(o && o.compact) })),
+  });
 }
 
-function fileName(title, compact) {
-  const safe = String(title || 'starside-build')
-    .replace(/[\\/:*?"<>|]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 60);
-  return 'starside-' + (safe || 'build') + (compact ? '-仅配置' : '') + '.png';
-}
-
-let dlg = null;
-let img = null;
-let note = null;
-let btnCopy = null;
-let btnSave = null;
-let btnCompact = null;
-let curUrl = '';
-let curBlob = null;
-let curTitle = '';
-let curCompact = false;
-let curRerender = null;
-let copyTimer = 0;
-let showSeq = 0;
-
-function setNote(text) {
-  if (note) note.textContent = text;
-}
-
-function metaLine(res) {
-  const parts = [];
-  if (res.width && res.height) parts.push(res.width + ' × ' + res.height);
-  if (res.blob && res.blob.size) parts.push(fmtSize(res.blob.size));
-  return parts.join(' · ') || '右键「复制图像」即可粘贴';
-}
-
-function applyResult(res, customText) {
-  if (curUrl) URL.revokeObjectURL(curUrl);
-  curBlob = res.blob;
-  curTitle = res.title || '';
-  curCompact = !!res.compact;
-  curUrl = URL.createObjectURL(res.blob);
-  img.src = curUrl;
-  dlg.className = 'shot-dlg' + (res.branchClass ? ' ' + res.branchClass : '');
-  setNote(customText || metaLine(res));
-  if (btnCompact) {
-    btnCompact.hidden = !(res.hasNotes && curRerender);
-    btnCompact.setAttribute('aria-pressed', curCompact ? 'true' : 'false');
-    btnCompact.textContent = curCompact ? '显示注解' : '仅配置';
-  }
-}
-
-export function show(input, opts = {}) {
-  injectCss();
-  const res = input instanceof Blob ? { blob: input } : input;
-  const text = typeof opts === 'string' ? opts : opts.text;
-  curRerender = typeof opts === 'object' && opts && typeof opts.rerender === 'function' ? opts.rerender : null;
-
-  if (!dlg) {
-    dlg = document.createElement('dialog');
-    dlg.className = 'shot-dlg';
-
-    const bar = document.createElement('div');
-    bar.className = 'shot-bar';
-
-    note = document.createElement('span');
-    note.className = 'shot-meta';
-    note.setAttribute('role', 'status');
-
-    const acts = document.createElement('div');
-    acts.className = 'shot-acts';
-
-    btnCompact = document.createElement('button');
-    btnCompact.type = 'button';
-    btnCompact.className = 'shot-btn';
-    btnCompact.hidden = true;
-    btnCompact.addEventListener('click', async () => {
-      if (!curRerender) return;
-      const seq = showSeq;
-      const next = !curCompact;
-      btnCompact.disabled = true;
-      btnCopy.disabled = true;
-      btnSave.disabled = true;
-      setNote('重绘中…');
-      try {
-        const updated = await curRerender(next);
-        if (seq !== showSeq) return;
-        applyResult(updated);
-      } catch (err) {
-        if (seq !== showSeq) return;
-        setNote('重绘失败：' + err.message);
-        console.error(err);
-      } finally {
-        if (seq === showSeq) {
-          btnCompact.disabled = false;
-          btnCopy.disabled = false;
-          btnSave.disabled = false;
-        }
-      }
-    });
-
-    btnCopy = document.createElement('button');
-    btnCopy.type = 'button';
-    btnCopy.className = 'shot-btn is-primary';
-    btnCopy.textContent = '复制图片';
-    btnCopy.addEventListener('click', async () => {
-      if (!curBlob) return;
-      const seq = showSeq;
-      clearTimeout(copyTimer);
-      if (!navigator.clipboard || typeof navigator.clipboard.write !== 'function' || typeof ClipboardItem === 'undefined') {
-        setNote('当前环境不支持一键复制，请右键图片复制或点「保存 PNG」');
-        return;
-      }
-      btnCopy.disabled = true;
-      try {
-        await navigator.clipboard.write([new ClipboardItem({ 'image/png': curBlob })]);
-        if (seq !== showSeq) return;
-        btnCopy.textContent = '已复制';
-        copyTimer = setTimeout(() => {
-          if (seq === showSeq) btnCopy.textContent = '复制图片';
-        }, 1800);
-      } catch (err) {
-        if (seq !== showSeq) return;
-        setNote('剪贴板写入被拒绝，请右键图片复制或点「保存 PNG」');
-        console.error(err);
-      } finally {
-        if (seq === showSeq) btnCopy.disabled = false;
-      }
-    });
-
-    btnSave = document.createElement('button');
-    btnSave.type = 'button';
-    btnSave.className = 'shot-btn';
-    btnSave.textContent = '保存 PNG';
-    btnSave.addEventListener('click', () => {
-      if (!curUrl) return;
-      const a = document.createElement('a');
-      a.href = curUrl;
-      a.download = fileName(curTitle, curCompact);
-      a.click();
-    });
-
-    const shut = document.createElement('button');
-    shut.type = 'button';
-    shut.className = 'shot-btn is-quiet';
-    shut.textContent = '关闭';
-    shut.addEventListener('click', () => dlg.close());
-
-    acts.append(btnCompact, btnCopy, btnSave, shut);
-    bar.append(note, acts);
-
-    const body = document.createElement('div');
-    body.className = 'shot-body';
-    img = new Image();
-    img.alt = '配装截图';
-    body.appendChild(img);
-
-    dlg.append(bar, body);
-    dlg.addEventListener('click', (e) => {
-      if (e.target === dlg) dlg.close();
-    });
-    document.body.appendChild(dlg);
-  }
-
-  showSeq += 1;
-  clearTimeout(copyTimer);
-  btnCompact.disabled = false;
-  btnCopy.disabled = false;
-  btnSave.disabled = false;
-  btnCopy.textContent = '复制图片';
-  applyResult(res, text);
-  if (!dlg.open) dlg.showModal();
-  btnCopy.focus({ preventScroll: true });
-  dlg.scrollTop = 0;
-  return dlg;
+export function show(res, opts = {}) {
+  const rerender =
+    typeof opts === 'object' && opts && typeof opts.rerender === 'function' ? opts.rerender : null;
+  return openBuildStudio({
+    initialResult: res,
+    compact: res && res.compact,
+    hasToggle: !!(res && res.hasNotes && rerender),
+    render: rerender ? (o) => rerender(!!(o && o.compact)) : undefined,
+  });
 }
