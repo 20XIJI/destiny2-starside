@@ -207,16 +207,24 @@ def baseline(save=None):
     return {}
 
 
-def put(path, md):
-    """CRLF→LF，补上末尾换行。"""
+def _norm_lf(text):
+    return text.replace('\r\n', '\n').rstrip('\n') + '\n'
+
+
+def _require_parent_dir(path):
     parent = os.path.dirname(os.path.abspath(path))
     if not os.path.isdir(parent):
         raise RuntimeError(
             '落盘失败 %s：父目录不存在：%s；先创建该目录，再重跑原命令'
             % (os.path.abspath(path), parent)
         )
+
+
+def put(path, md):
+    """CRLF→LF，补上末尾换行。"""
+    _require_parent_dir(path)
     try:
-        io_util.atomic_write(path, md.replace('\r\n', '\n').rstrip('\n') + '\n')
+        io_util.atomic_write(path, _norm_lf(md))
     except OSError as e:
         raise RuntimeError('落盘失败 %s：%s' % (os.path.abspath(path), e)) from None
 
@@ -232,14 +240,16 @@ def send(doc_id, md, base_hash=None):
 def fetch(doc_id, text):
     """库里那一份落盘，回盘上此刻那一份（库里的写法）。
 
-    配装落盘要经 markdown → 记录 → markdown 走一趟，头部键的顺序、空行这些会被
-    规范成 migrate.write() 的写法。规范完与库里不同时把规范的那一份推回去，
-    两边从此逐字相同，下一轮不会再把它当成本机改过。"""
-    put(path_of(doc_id), as_source(doc_id, text))
-    with open(path_of(doc_id), encoding='utf-8') as f:
-        now = db_form(doc_id, f.read())
+    先校验父目录并在内存中完成规范化（配装经 markdown → 记录 → markdown 互转，
+    资料页统一 LF 与末尾单换行）；规范后与库里不同时先带 baseHash CAS 推回云端，
+    成功后再原子落盘，避免半途断网或并发冲突在本地留下未记基线的脏文件。"""
+    p = path_of(doc_id)
+    _require_parent_dir(p)
+    src = _norm_lf(as_source(doc_id, text))
+    now = db_form(doc_id, src)
     if now != text:
         send(doc_id, now, base_hash=sha1(text))
+    put(p, src)
     return now
 
 
@@ -450,6 +460,9 @@ def _recs_commit(disk, hashes, bodies, landed, base, push, pull, drop, stuck, do
             base.pop(rid, None)
         else:
             base[rid] = dh
+    for rid in list(base):
+        if is_rec(rid) and rid not in disk and rid not in hashes:
+            base.pop(rid, None)
     baseline(base)
     for name, n in (('记录推上去', len(push)), ('记录拉下来', len(pull)), ('记录库里删掉', len(drop))):
         if n:
@@ -461,17 +474,19 @@ def _recs_commit(disk, hashes, bodies, landed, base, push, pull, drop, stuck, do
     return stuck
 
 
-def land(subs, dropped=(), failed=None):
+def land(subs, dropped=(), failed=None, base=None, db_hashes=None, from_db=None):
     """编辑台上通过的投稿 → references/builds/<season>/<slug>.json。
 
-    只写盘上还没有的那些：重跑一次不该把已经改过的源稿按投稿原文盖回去。
+    只写盘上还没有、且基线未记录的那些：既不把已改过的源稿按投稿原文盖回去，
+    也不复活本机已主动删除的旧配装。同一目标多条通过稿时取 (at, _id) 最新一条；
+    若目标尚未落盘但云端 docs 已因线上修订建档，交由调用方从权威 docs 拉取。
 
     **通过了删除申请的那几套要跳过。**一套配装是先投稿上站、后来才申请删除的，
     两条记录都标着 ok=1 且指着同一个 season/slug：sweep() 刚删掉，land() 转头
     又按那条投稿写回来，每跑一次 sync 都重演一遍，那一篇永远删不掉。
     """
 
-    wrote = []
+    latest = {}
     for sub in subs:
         if int(sub.get('ok') or 0) != 1 or sub.get('drop'):
             continue
@@ -479,28 +494,42 @@ def land(subs, dropped=(), failed=None):
         if not season or not slug:
             print('  ? 投稿 %s 标了通过却没有 season/slug，跳过' % sub['_id'])
             continue
-        if 'builds/%s/%s' % (season, slug) in dropped:
+        doc_id = 'builds/%s/%s' % (season, slug)
+        rank = (str(sub.get('at') or ''), str(sub.get('_id') or ''))
+        prev = latest.get(doc_id)
+        if prev is None or rank >= prev[0]:
+            latest[doc_id] = (rank, sub)
+
+    wrote = []
+    for doc_id, (_, sub) in sorted(latest.items()):
+        season, slug = sub['season'], sub['slug']
+        if doc_id in dropped:
             continue
-        p = path_of('builds/%s/%s' % (season, slug))
+        if base is not None and doc_id in base:
+            continue
+        p = path_of(doc_id)
         if os.path.exists(p):
             continue
         if not os.path.isdir(os.path.dirname(p)):
             print('  ? 赛季目录不在：%s，跳过' % season)
+            continue
+        if db_hashes is not None and doc_id in db_hashes:
+            if from_db is not None:
+                from_db.append((sub['_id'], doc_id))
             continue
         md = sub.get('md') or ''
         if not md.startswith('# '):
             print('  ? 投稿 %s 首行不是配装名，跳过' % sub['_id'])
             continue
         try:
-            body = as_source('builds/%s/%s' % (season, slug), md)
+            body = as_source(doc_id, md)
         except SystemExit as why:
-            print('  ? 投稿 %s（builds/%s/%s）解析不了，跳过：%s'
-                  % (sub['_id'], season, slug, why))
+            print('  ? 投稿 %s（%s）解析不了，跳过：%s' % (sub['_id'], doc_id, why))
             if failed is not None:
-                failed.append((sub['_id'], 'builds/%s/%s' % (season, slug), str(why)))
+                failed.append((sub['_id'], doc_id, str(why)))
             continue
         put(p, body)
-        wrote.append('builds/%s/%s' % (season, slug))
+        wrote.append(doc_id)
         print('已落盘配装 %s' % wrote[-1], flush=True)
     if wrote:
         print('落盘 %d 套配装' % len(wrote))
@@ -538,7 +567,7 @@ def sweep(subs, disk, base, force=(), db_hashes=None, db=None):
             print('  %s：删除与%s冲突' % (doc_id, '本地修改' if local_dirty else '远端修改'))
             continue
         drop_kw = {'id': doc_id}
-        if doc_id not in force and db_hashes is not None:
+        if db_hashes is not None:
             drop_kw['baseHash'] = db_hashes.get(doc_id, '')
         api('drop', **drop_kw)
         try:
@@ -565,7 +594,15 @@ def sync():
     hashes, bodies, landed = docs_in_db(raw)
     gone, conflicts = sweep(subs, disk, base, db_hashes=hashes)
     land_failed = []
-    wrote = land(subs, dropped=set(gone) | set(conflicts), failed=land_failed)
+    land_from_db = []
+    wrote = land(
+        subs,
+        dropped=set(gone) | set(conflicts),
+        failed=land_failed,
+        base=base,
+        db_hashes=hashes,
+        from_db=land_from_db,
+    )
     for doc_id in gone:
         disk.pop(doc_id, None)
         hashes.pop(doc_id, None)
@@ -576,7 +613,7 @@ def sync():
             disk[doc_id] = db_form(doc_id, f.read())
 
     actions = {}
-    need_bodies = False
+    need_bodies = any(doc_id in hashes and doc_id not in bodies for _, doc_id in land_from_db)
     for doc_id in sorted(set(disk) | set(hashes)):
         if doc_id in conflicts:
             if doc_id in hashes and doc_id not in bodies:
@@ -596,6 +633,31 @@ def sync():
             full_bodies.pop(doc_id, None)
             full_landed.pop(doc_id, None)
         hashes, bodies, landed = full_hashes, full_bodies, full_landed
+
+    landed_from_db = []
+    for sid, doc_id in land_from_db:
+        if doc_id not in bodies:
+            continue
+        r = bodies[doc_id]
+        try:
+            now = fetch(doc_id, r)
+        except SystemExit as why:
+            print('  ? 投稿 %s（%s）解析不了，跳过：%s' % (sid, doc_id, why))
+            land_failed.append((sid, doc_id, str(why)))
+            continue
+        nh = sha1(now)
+        disk[doc_id] = now
+        if now != r:
+            hashes[doc_id] = nh
+            landed[doc_id] = nh
+        base[doc_id] = nh
+        baseline(base)
+        landed_from_db.append(doc_id)
+        print('已落盘配装 %s' % doc_id, flush=True)
+    if landed_from_db:
+        print('落盘 %d 套配装' % len(landed_from_db))
+
+    if need_bodies or landed_from_db:
         actions = {}
         for doc_id in sorted(set(disk) | set(hashes)):
             if doc_id in conflicts:
@@ -631,6 +693,10 @@ def sync():
                 stuck.append(doc_id)
                 continue
             landed[doc_id] = dh if dh != hashes[doc_id] else landed.get(doc_id)
+            if dh != b:
+                base[doc_id] = dh
+                baseline(base)
+                b = dh
             pulled.append(doc_id)
             completed = '已拉取'
         if dh is not None and landed.get(doc_id) != dh:
@@ -644,6 +710,11 @@ def sync():
             baseline(base)
         if completed:
             print('%s %s' % (completed, doc_id), flush=True)
+
+    for doc_id in list(base):
+        if not is_rec(doc_id) and doc_id not in disk and doc_id not in hashes:
+            base.pop(doc_id, None)
+    baseline(base)
 
     for name, ids in (('推上去', pushed), ('拉下来', pulled), ('库里删掉', dropped)):
         if ids:
@@ -731,7 +802,7 @@ def take_docs(ids, mine):
                 for sub in targets[doc_id]:
                     api('mark', id=sub['_id'], ok=-1)
             else:
-                sweep(targets[doc_id], disk, base, force={doc_id})
+                sweep(targets[doc_id], disk, base, force={doc_id}, db_hashes=hashes)
                 _drop_remote(doc_id)
                 print('%s ← 接受删除' % doc_id, flush=True)
                 continue

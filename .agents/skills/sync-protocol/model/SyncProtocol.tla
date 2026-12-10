@@ -269,7 +269,7 @@ SweepSkip ==
 SyncFetchBodies ==
   /\ syncPc = "after_sweep"
   /\ LET landedDisk ==
-           IF snapSubOk # NONE /\ ~goneInRun /\ ~conflictInRun /\ disk = NONE
+           IF snapSubOk # NONE /\ ~goneInRun /\ ~conflictInRun /\ disk = NONE /\ base = NONE
            THEN snapSubOk ELSE disk
          r == IF goneInRun THEN NONE ELSE snapDoc
          needBodies == r # NONE /\ (conflictInRun \/ Plan(landedDisk, r, base) \in {"pull", "stuck"})
@@ -285,7 +285,7 @@ SyncFetchBodies ==
 LandAndFinishNoPull ==
   /\ syncPc \in {"after_sweep", "bodies_fetched"}
   /\ LET landedDisk ==
-           IF syncPc = "after_sweep" /\ snapSubOk # NONE /\ ~goneInRun /\ ~conflictInRun /\ disk = NONE
+           IF syncPc = "after_sweep" /\ snapSubOk # NONE /\ ~goneInRun /\ ~conflictInRun /\ disk = NONE /\ base = NONE
            THEN snapSubOk ELSE disk
          r == IF goneInRun THEN NONE ELSE snapDoc
          act == IF conflictInRun THEN "skip" ELSE Plan(landedDisk, r, base)

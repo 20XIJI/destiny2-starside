@@ -3229,6 +3229,81 @@ class Deletion(Isolated):
         self.assertEqual(sum(a == "pull" for a, _ in self.calls), 1)
         self.assertEqual(sum(a == "list" for a, _ in self.calls), 1)
 
+    def test_fetch_normalizes_and_pushes_before_touching_disk(self):
+        self.subs = []
+        raw_remote = "# B\r\n\r\n"
+        self.db[self.ID] = raw_remote
+        self.fail_push = self.ID
+        with self.assertRaisesRegex(RuntimeError, "injected push"):
+            sync.sync()
+        self.assertEqual(self.path.read_text(), self.A, "规范化回推失败时不应先污染本地盘")
+        self.assertEqual(sync.baseline()[self.ID], sync.sha1(self.A_DB))
+        self.fail_push = ""
+        self.calls.clear()
+        self.assertEqual(sync.sync(), 0)
+        self.assertEqual(self.path.read_text(), self.B)
+        self.assertEqual(self.db[self.ID], self.B_DB)
+        self.assertEqual(sync.baseline()[self.ID], sync.sha1(self.B_DB))
+
+    def test_local_delete_is_not_resurrected_by_old_approved_submission(self):
+        self.subs = [self.subs[0]]
+        os.remove(self.path)
+        self.assertEqual(sync.sync(), 0)
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.drops(), [self.ID])
+        self.assertNotIn(self.ID, self.db)
+        self.assertNotIn(self.ID, sync.baseline())
+
+    def test_land_picks_latest_submission_and_prefers_existing_docs_over_stale_sub(self):
+        new_id = "builds/s29-fixture/two-titan"
+        self.subs = [
+            {
+                "_id": "sub-1",
+                "ok": 1,
+                "drop": 0,
+                "at": "2026-12-01T00:00:00Z",
+                "season": "s29-fixture",
+                "slug": "two-titan",
+                "md": self.A_MD,
+            },
+            {
+                "_id": "sub-2",
+                "ok": 1,
+                "drop": 0,
+                "at": "2026-12-02T00:00:00Z",
+                "season": "s29-fixture",
+                "slug": "two-titan",
+                "md": self.B_MD,
+            },
+        ]
+        self.db[new_id] = "# B\r\n\r\n"
+        self.landed[new_id] = ""
+        self.assertEqual(sync.sync(), 0)
+        p = self.root / ("references/" + new_id + ".json")
+        self.assertEqual(p.read_text(), self.B)
+        self.assertEqual(self.db[new_id], self.B_DB)
+        self.assertEqual(sync.baseline()[new_id], sync.sha1(self.B_DB))
+        self.assertEqual(self.landed[new_id], sync.sha1(self.B_DB))
+
+    def test_orphan_doc_baseline_is_pruned_without_touching_recs(self):
+        self.subs = []
+        base = sync.baseline()
+        base["builds/s29-fixture/ghost-warlock"] = "a" * 40
+        base["inventory-items/999"] = "b" * 40
+        sync.baseline(base)
+        self.assertEqual(sync.sync(), 0)
+        after = sync.baseline()
+        self.assertNotIn("builds/s29-fixture/ghost-warlock", after)
+        self.assertNotIn("inventory-items/999", after)
+        self.assertIn(self.ID, after)
+
+    def test_theirs_delete_carries_basehash_cas(self):
+        self.changed()
+        sync.take([self.ID], False)
+        drop_calls = [kw for action, kw in self.calls if action == "drop"]
+        self.assertEqual(len(drop_calls), 1)
+        self.assertEqual(drop_calls[0].get("baseHash"), sync.sha1(self.A_DB))
+
 
 class RecordSync(Isolated):
     """记录上的站内文字：盘上 data/ 那几张表与库里 recs 集合的三方比。
@@ -3398,6 +3473,58 @@ class RecordSync(Isolated):
         self.db[self.RID] = json.dumps({self.TIER: "T1"}, ensure_ascii=False, indent=1)
         with self.assertRaisesRegex(RuntimeError, "不是规范写法"):
             sync.sync()
+
+    def test_orphan_rec_baseline_is_pruned_without_touching_docs(self):
+        self.assertEqual(sync.sync(), 0)
+        base = sync.baseline()
+        base["inventory-items/404"] = "c" * 40
+        base["docs/keep-doc-base"] = "d" * 40
+        sync.baseline(base)
+        self.assertEqual(sync.sync_recs(base), [])
+        after = sync.baseline()
+        self.assertNotIn("inventory-items/404", after)
+        self.assertIn("docs/keep-doc-base", after)
+
+
+class ShipResync(Isolated):
+    """build.py 纠色改写源稿后 ship.py 自动补跑一轮 sync；若二次 sync 又拉回新稿则重建一次。"""
+
+    def setUp(self):
+        super().setUp()
+        self.ship = load("quality_ship", "ship.py")
+        self.replace(self.ship, "ROOT", self.root)
+        self.doc = self.file("references/docs/a.md", "# A\n")
+        self.file("data/inventory-items.json", "{}\n")
+
+    def test_ship_resyncs_after_build_normalizes_and_rebuilds_if_resync_pulls(self):
+        seen = []
+        build_n = 0
+        sync_n = 0
+
+        def fake_run(cmd):
+            nonlocal build_n, sync_n
+            seen.append(cmd)
+            if cmd == [sys.executable, "tools/build.py"]:
+                build_n += 1
+                if build_n == 1:
+                    self.doc.write_text("# A normalized\n", encoding="utf-8")
+                return 0, "✓ build 0.1s ok\n", "", 0.1
+            if cmd == [sys.executable, "tools/sync.py"]:
+                sync_n += 1
+                if sync_n == 2:
+                    self.doc.write_text("# A pulled during resync\n", encoding="utf-8")
+                return 0, "两边一致，1 篇\n", "", 0.1
+            if cmd[:2] == ["git", "push"]:
+                return 0, "Everything up-to-date\n", "", 0.1
+            return 0, "", "", 0.1
+
+        self.replace(self.ship, "run_cmd", fake_run)
+        self.replace(self.ship, "_git_status", lambda: (0, [], [], "", ""))
+        self.replace(self.ship, "git_out", lambda *a: "")
+        self.replace(sys, "argv", ["ship.py"])
+        self.assertEqual(self.ship.main(), 0)
+        self.assertEqual(sync_n, 2)
+        self.assertEqual(build_n, 2)
 
 
 class RecordPresentation(Isolated):

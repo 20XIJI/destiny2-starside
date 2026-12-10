@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import subprocess
 import sys
@@ -115,6 +116,55 @@ def stage_changes(untracked: list[str] | None = None) -> tuple[int, str, str]:
     return 0, "", ""
 
 
+DATA_TABLES = (
+    "inventory-items.json",
+    "sandbox-perks.json",
+    "traits.json",
+    "stats.json",
+    "equipable-item-sets.json",
+    "minted.json",
+)
+
+
+def _tree_digest(include_data: bool = False) -> str:
+    h = hashlib.sha1()
+    paths: list[Path] = []
+    for sub in ("docs", "keys"):
+        d = ROOT / "references" / sub
+        if d.is_dir():
+            paths.extend(sorted(d.glob("*.md")))
+    builds = ROOT / "references" / "builds"
+    if builds.is_dir():
+        paths.extend(sorted(builds.glob("*/*.json")))
+    if include_data:
+        for name in DATA_TABLES:
+            p = ROOT / "data" / name
+            if p.is_file():
+                paths.append(p)
+    for p in paths:
+        h.update(p.relative_to(ROOT).as_posix().encode())
+        h.update(b"\0")
+        h.update(p.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def _run_build() -> tuple[int, str, str, float]:
+    c, out, err, dt = run_cmd([sys.executable, "tools/build.py"])
+    if c != 0:
+        return c, out, err, dt
+    build_lines = [ln for ln in out.splitlines() if ln.strip()]
+    summary_line = build_lines[-1] if build_lines else ""
+    if summary_line.startswith(("✓ ", "· ")):
+        print(summary_line, flush=True)
+        for ln in build_lines[:-1]:
+            if ln.lstrip().startswith("· "):
+                detail(ln.strip())
+    else:
+        row("✓", "build", dt, summary_line or "完成")
+    return 0, out, err, dt
+
+
 def main() -> int:
     t_total = time.perf_counter()
     msg = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -132,18 +182,25 @@ def main() -> int:
     for ln in sync_lines[:-1]:
         detail(ln)
 
-    c, out, err, dt = run_cmd([sys.executable, "tools/build.py"])
+    refs_before = _tree_digest(include_data=False)
+    c, out, err, dt = _run_build()
     if c != 0:
         return fail("build", dt, "构建失败", out, err)
-    build_lines = [ln for ln in out.splitlines() if ln.strip()]
-    summary_line = build_lines[-1] if build_lines else ""
-    if summary_line.startswith(("✓ ", "· ")):
-        print(summary_line, flush=True)
-        for ln in build_lines[:-1]:
-            if ln.lstrip().startswith("· "):
-                detail(ln.strip())
-    else:
-        row("✓", "build", dt, summary_line or "完成")
+    if _tree_digest(include_data=False) != refs_before:
+        all_before = _tree_digest(include_data=True)
+        t_resync = time.perf_counter()
+        rc, ro, re_, _ = run_cmd([sys.executable, "tools/sync.py"])
+        dt_resync = time.perf_counter() - t_resync
+        if rc != 0:
+            return fail("sync", dt_resync, "构建纠色后回推同步失败或存在冲突", ro, re_)
+        resync_lines = [ln.strip() for ln in ro.splitlines() if ln.strip()]
+        row("✓", "sync", dt_resync, resync_lines[-1] if resync_lines else "回推完成")
+        for ln in resync_lines[:-1]:
+            detail(ln)
+        if _tree_digest(include_data=True) != all_before:
+            c, out, err, dt = _run_build()
+            if c != 0:
+                return fail("build", dt, "二次同步后重建失败", out, err)
 
     c, out, err, dt = run_cmd([sys.executable, "tools/run_tests.py", "--all"])
     if c != 0:
