@@ -180,13 +180,6 @@ a.rg-hero-pane:hover .rg-hero-hint {
   transition: background-color .15s ease;
 }
 
-.rg-overview {
-  margin: 0;
-  color: var(--bone);
-  font-size: 13px;
-  line-height: 1.7;
-}
-
 .rg-hero-v {
   color: var(--bone);
   font-family: var(--font-cn);

@@ -519,9 +519,9 @@ test('build editing warns before discarding changes made during save', async () 
     el: element,
     document: { querySelector: () => ({ textContent: '配装' }), body: { appendChild() {} } },
     window: {
-      confirm() { warnings++; return false },
       starsideShared: { slotOf: () => 'single', formSrc: () => 'form', readForm: () => current }
     },
+    getDialog: () => Promise.resolve({ confirm() { warnings++; return Promise.resolve(false) } }),
     S: { me: { lv: 2 }, buildBase: '甲' },
     DOC: 'builds/example',
     HERE: '/',
@@ -529,7 +529,7 @@ test('build editing warns before discarding changes made during save', async () 
   }
   vm.createContext(ctx)
   vm.runInContext('var pane = null;\n'
-    + ['buildRead', 'buildShut', 'buildPane'].map((n) => funcSource('admin/edit.js', n)).join('\n'), ctx)
+    + ['buildRead', 'buildDirty', 'buildShut', 'buildPane'].map((n) => funcSource('admin/edit.js', n)).join('\n'), ctx)
   ctx.buildPane(element('button'), '甲')
   const bar = ctx.pane.children[0]
   bar.children[1].onclick()
@@ -538,6 +538,8 @@ test('build editing warns before discarding changes made during save', async () 
   await pending
   await Promise.resolve()
   bar.children[2].onclick()
+  await Promise.resolve()
+  await Promise.resolve()
   assert.equal(submitted, '甲')
   assert.equal(warnings, 1, 'editing during save must not be silently discarded')
   assert.ok(ctx.pane, 'canceling the warning keeps the editor open')

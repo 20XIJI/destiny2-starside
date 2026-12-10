@@ -1046,6 +1046,7 @@ def tier_pv(img):
     for cid, label in picks:
         found = first_by_cat.get(cid)
         need(found, "首页预览：T 级表素材池缺少分类 %s" % cid)
+        assert found is not None
         items.append(([found[0]], found[1], esc("%s · %d" % (label, counts_by_cat.get(cid, 0))), ""))
     return pv_items(img, items)
 

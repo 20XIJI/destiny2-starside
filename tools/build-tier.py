@@ -19,10 +19,10 @@ import resolve
 import shell
 
 OUT_DIR = os.path.join(shell.SITE, "tier")
-PAGE_TITLE = "T 级表生成器 · Starside"
+PAGE_TITLE = "从夯到拉 生成器 · Starside"
 PAGE_DESC = (
     "Destiny 2 中文 T 级表生成工具：内置全量异域护甲、异域武器、传说武器、护甲套装、"
-    "神器模组、护甲模组、武器特长与分支能力图标库，支持 S–F / T0–Tx / 从夯到拉预设、"
+    "神器模组、护甲模组、武器特长与分支能力图标库，支持 S–F / T0–T3 / 从夯到拉预设、"
     "拖拽排榜、自定义样式与高清 PNG 导图。"
 )
 STAMP = "2026.12.10"
@@ -373,19 +373,15 @@ def render_html(ver: str, total: int) -> str:
     head = shell.head(PAGE_TITLE, PAGE_DESC, sky=True, sheets=["style.css"], pre_head=pre_pool).replace(
         "</head>", '<script src="../assets/boot.js" defer></script>\n<script src="app.js" defer></script>\n</head>', 1
     )
-    page_head = (
-        '<header class="page-head" data-sky-end=".tier-bar">\n<h1>T 级表生成器</h1>\n'
-        '<p class="page-sub">全站 %d 项装备、特长与模组图标即选即排，支持 S–F / T0–Tx / 从夯到拉预设、自定义样式与高清 PNG 导图。</p>\n</header>\n'
-        % total
-    )
+    page_head = '<header class="page-head" data-sky-end=".tier-bar">\n<h1>从夯到拉 生成器</h1>\n</header>\n'
     main = (
         '<main id="tier-app" class="tier-app" data-pool-ver="%s">\n'
         '<section id="tier-workspace" aria-label="T 级表工作区">\n'
-        '<noscript><p class="empty">T 级表生成器需启用 JavaScript 运行（共收录 %d 项素材）。</p></noscript>\n'
+        '<noscript><p class="empty">从夯到拉 生成器需启用 JavaScript 运行（共收录 %d 项素材）。</p></noscript>\n'
         "</section>\n</main>\n" % (ver, total)
     )
     return "\n".join(
-        [head, shell.nav("T 级表生成器"), page_head, main, shell.foot(STAMP, "", source=shell.COMPENDIUM_SRC)]
+        [head, shell.nav("从夯到拉 生成器"), page_head, main, shell.foot(STAMP, "", source=shell.COMPENDIUM_SRC)]
     )
 
 

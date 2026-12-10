@@ -840,21 +840,15 @@ def render(
             else:
                 hero_panes.append('<div class="rg-hero-pane">%s</div>' % inner)
 
-    hero_grid = (
-        '<div class="rg-hero-panes" data-panes="%d">%s</div>'
-        % (len(hero_panes), "".join(hero_panes))
-        if hero_panes
-        else '<div class="rg-hero-panes" data-panes="1">'
-        '<div class="rg-hero-pane">'
-        '<div class="rg-hero-head"><span>副本概览</span><span class="rg-hero-hint">%s</span></div>'
-        '<div class="rg-hero-body"><p class="rg-overview">%s</p></div>'
-        "</div></div>" % (htmllib.escape(title), htmllib.escape(desc))
-    )
-
-    o.append(
-        '<section class="rg-hero">%s<div class="rg-hero-media">%s</div></section>'
-        % (hero_grid, cover_html)
-    )
+    if hero_panes:
+        hero_grid = '<div class="rg-hero-panes" data-panes="%d">%s</div>' % (
+            len(hero_panes),
+            "".join(hero_panes),
+        )
+        o.append(
+            '<section class="rg-hero">%s<div class="rg-hero-media">%s</div></section>'
+            % (hero_grid, cover_html)
+        )
 
     cur_sec = 0
     for head, chunk, at in sections:

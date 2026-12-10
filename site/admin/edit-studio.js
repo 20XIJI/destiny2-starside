@@ -1875,13 +1875,25 @@
           const wrap = document.createElement(cmd === 'bold' ? 'strong' : 's')
           wrap.appendChild(r.extractContents()); r.insertNode(wrap); syncFromRich()
         } else if (cmd === 'link') {
-          const url = window.prompt('输入链接地址（https:// 或相对路径）：', 'https://')
-          const safe = url && safeUrl(url)
-          if (!safe) return
-          const a = mkEl('a', null, r.toString() || '链接文字', {
-            href: safe, 'data-href': url, target: '_blank', rel: 'noopener'
+          const savedRange = r.cloneRange()
+          const cssLink = document.querySelector('link[href$="assets/site.css"]')
+          const dlgUrl = cssLink ? cssLink.href.replace('assets/site.css', 'assets/dialog.js') : '../assets/dialog.js'
+          void import(dlgUrl).then(d => d.prompt({
+            title: '插入链接',
+            message: '输入 https:// 地址或站内相对路径：',
+            value: 'https://',
+            placeholder: 'https://starside.work/...',
+            okText: '插入链接',
+            cancelText: '取消',
+            validate: raw => safeUrl(raw) ? '' : '请输入有效的 https:// 地址或站内相对路径'
+          })).then(url => {
+            const safe = url && safeUrl(url)
+            if (!safe) return
+            const a = mkEl('a', null, savedRange.toString() || '链接文字', {
+              href: safe, 'data-href': url, target: '_blank', rel: 'noopener'
+            })
+            savedRange.deleteContents(); savedRange.insertNode(a); syncFromRich()
           })
-          r.deleteContents(); r.insertNode(a); syncFromRich()
         }
       })
       refreshLint()

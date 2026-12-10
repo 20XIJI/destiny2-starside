@@ -4,7 +4,6 @@
 
 .page-head { padding: 20px 22px 12px; }
 .page-head h1 { padding-bottom: 0; border-bottom: 0; }
-.page-sub { margin: 6px 0 0; font-size: 13px; color: var(--bone-dim); }
 .tier-app { display: flex; flex-direction: column; gap: 14px; padding-bottom: 48px; }
 
 /* 外壳共性 */
@@ -125,6 +124,8 @@
   color: var(--tc);
 }
 .tier-board-shell[data-head="solid"] .tier-head { background: var(--tc); border-left: 0; border-right: 1px solid rgba(0, 0, 0, 0.25); color: #11131a; }
+.tier-board-shell[data-sub="0"] .tier-head { padding: 18px 8px 14px; }
+.tier-board-shell[data-sub="0"] .tier-sub-in { display: none; }
 
 .tier-code-in,
 .tier-sub-in {
@@ -196,6 +197,12 @@
 }
 .tier-drop.is-empty, .bench-drop.is-empty { align-content: center; align-items: center; }
 .tier-drop.is-over { background: color-mix(in srgb, var(--tc, var(--bone)) 8%, var(--surf-1)); }
+.tier-board-shell[data-row-tint="1"] .tier-drop {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 10%, var(--surf-1)) 0%, var(--surf-1) 72%);
+}
+.tier-board-shell[data-row-tint="1"] .tier-drop.is-over {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--tc) 18%, var(--surf-1)) 0%, color-mix(in srgb, var(--tc) 8%, var(--surf-1)) 100%);
+}
 .tier-drop.is-file-over,
 .bench-drop.is-file-over {
   outline: 1px dashed var(--bone-dim);

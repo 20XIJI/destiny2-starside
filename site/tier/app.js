@@ -6,9 +6,14 @@
 
   var BOOT = window.starsideBoot;
   var POOL_VER = appEl.getAttribute('data-pool-ver') || '';
-  var STORAGE_KEY = 'starside_tier_v1';
   var LIB_PAGE = 160;
   var DEFAULT_TITLE = 'Destiny 2 T 级表';
+  var dlgMod = null;
+  var leaving = false;
+
+  function getDialog() {
+    return dlgMod || (dlgMod = import('../assets/dialog.js'));
+  }
 
   var SWATCHES = [
     '#ff4d6d', '#f9837c', '#ff9669', '#ffa956',
@@ -27,11 +32,11 @@
       ]
     },
     t0: {
-      name: 'T0–Tx',
+      name: 'T0–T3',
       rows: [
         ['T0', '独一档', '#f9837c'], ['T0.5', '次顶级', '#ff9669'],
         ['T1', '主流优选', '#ffa956'], ['T2', '对策 / 备选', '#efcb47'],
-        ['T3', '泛用偏弱', '#b2e16e'], ['Tx', '下水道', '#85e589']
+        ['T3', '泛用偏弱', '#85e589']
       ]
     },
     hang: {
@@ -80,7 +85,7 @@
       preset: presetKey,
       title: DEFAULT_TITLE,
       showTitle: true,
-      style: { label: 'none', head: 'tint', size: 'md', gap: 'tight' },
+      style: { label: 'none', head: 'tint', size: 'md', gap: 'tight', rowTint: false, showSub: true },
       tiers: p.rows.map(function (r) {
         return { id: makeId('r_'), code: r[0], sub: r[1], color: r[2], items: [] };
       }),
@@ -150,36 +155,17 @@
     else dest.push(id);
   }
 
-  function saveDraft() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* 忽略配额上限 */ }
-  }
-
-  function loadInitialState() {
-    try {
-      var raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return;
-      var p = JSON.parse(raw);
-      if (!p || !Array.isArray(p.tiers) || !p.tiers.length) return;
-      var custom = p.custom && typeof p.custom === 'object' ? p.custom : Object.create(null);
-      var valid = function (id) { return !!(byId[id] || custom[id]); };
-      state = {
-        preset: PRESETS[p.preset] ? p.preset : 'sf',
-        title: typeof p.title === 'string' ? p.title : DEFAULT_TITLE,
-        showTitle: p.showTitle !== false,
-        style: Object.assign({ label: 'none', head: 'tint', size: 'md', gap: 'tight' }, p.style || {}),
-        custom: custom,
-        tiers: p.tiers.map(function (r) {
-          return {
-            id: r.id || makeId('r_'),
-            code: String(r.code || ''),
-            sub: String(r.sub || ''),
-            color: String(r.color || '#f9837c'),
-            items: Array.isArray(r.items) ? r.items.filter(valid) : []
-          };
-        }),
-        bench: Array.isArray(p.bench) ? p.bench.filter(valid) : []
-      };
-    } catch { /* 使用默认状态 */ }
+  function hasWork() {
+    var s = state.style;
+    if (state.bench.length > 0 || Object.keys(state.custom).length > 0) return true;
+    if (state.tiers.some(function (r) { return r.items.length > 0; })) return true;
+    if (state.preset !== 'sf' || state.title !== DEFAULT_TITLE || !state.showTitle) return true;
+    if (s.label !== 'none' || s.head !== 'tint' || s.size !== 'md' || s.gap !== 'tight' || s.rowTint || !s.showSub) return true;
+    var base = PRESETS.sf.rows;
+    if (state.tiers.length !== base.length) return true;
+    return state.tiers.some(function (r, i) {
+      return r.code !== base[i][0] || r.sub !== base[i][1] || r.color !== base[i][2];
+    });
   }
 
   function showToast(msg) {
@@ -253,21 +239,24 @@
     }
     state.preset = key;
     openSwatchRow = -1;
-    saveDraft();
     renderToolbar();
     renderBoard();
     renderBench();
     showToast('已切换预设：' + p.name);
   }
 
-  function resetAll() {
-    var s = state.style;
-    var hasWork = state.bench.length > 0 || Object.keys(state.custom).length > 0
-      || state.tiers.some(function (r) { return r.items.length > 0; })
-      || state.preset !== 'sf' || state.title !== DEFAULT_TITLE || !state.showTitle
-      || s.label !== 'none' || s.head !== 'tint' || s.size !== 'md' || s.gap !== 'tight';
-    if (hasWork && !window.confirm('确定完全重置为初始状态吗？将清空画布、待选池、自定义图片与梯队修改。')) return;
-    try { localStorage.removeItem(STORAGE_KEY); } catch { /* 忽略存储异常 */ }
+  async function resetAll() {
+    if (hasWork()) {
+      var d = await getDialog();
+      var ok = await d.confirm({
+        title: '完全重置',
+        message: '将清空画布、待选池、自定义图片与梯队修改，不可撤销。',
+        okText: '完全重置',
+        cancelText: '取消',
+        destructive: true
+      });
+      if (!ok) return;
+    }
     state = defaultState('sf');
     openSwatchRow = -1;
     benchSticky = false;
@@ -322,7 +311,6 @@
         done = true;
         if (commit && state.custom[item.id] && inp.value.trim()) {
           state.custom[item.id].n = inp.value.trim();
-          saveDraft();
         }
         renderBoard();
         renderBench();
@@ -344,7 +332,6 @@
             ev.stopPropagation();
             if (where === 'tier') moveItem(item.id, 'bench', -1, null);
             else { removeEverywhere(item.id); pruneUnusedCustom(); }
-            saveDraft();
             renderBoard();
             renderBench();
             renderLibrary();
@@ -367,7 +354,6 @@
       tile.addEventListener('contextmenu', function (ev) {
         ev.preventDefault();
         moveItem(item.id, 'bench', -1, null);
-        saveDraft();
         renderBoard();
         renderBench();
       });
@@ -375,7 +361,6 @@
       tile.addEventListener('click', function () {
         if (placedSet()[item.id]) { showToast('「' + item.n + '」已在画布或待选池中'); return; }
         state.bench.push(item.id);
-        saveDraft();
         renderBench();
         renderLibrary();
       });
@@ -428,7 +413,6 @@
         moveItem(dragInfo.id, targetType, targetRowIdx, beforeId);
         clearDropIndicators();
         dragInfo = null;
-        saveDraft();
         renderBoard();
         renderBench();
         renderLibrary();
@@ -465,10 +449,10 @@
           '<div class="dock-head">' +
             '<h2 class="dock-title">待选池<span class="dock-cnt" data-r="bcnt"></span></h2>' +
             '<div class="tier-group">' +
-              '<button type="button" class="toggle" data-r="pin" aria-pressed="false">固定在底部</button>' +
+              '<button type="button" class="toggle" data-r="pin" aria-pressed="false">底栏固定</button>' +
               '<button type="button" class="op" data-r="up">上传图片</button>' +
               '<span class="op-sep" aria-hidden="true"></span>' +
-              '<button type="button" class="op is-quiet" data-r="clrb">清空待选池</button>' +
+              '<button type="button" class="op is-quiet" data-r="clrb">清空</button>' +
             '</div>' +
           '</div>' +
           '<div class="bench-drop" data-r="bench"></div>' +
@@ -509,7 +493,6 @@
       if (!state.bench.length) return;
       state.bench = [];
       pruneUnusedCustom();
-      saveDraft();
       renderBench();
       renderLibrary();
     });
@@ -525,13 +508,12 @@
     barEl.textContent = '';
     var r1L = el('div', { cls: 'tier-group' }, [
       el('span', { cls: 'tier-group-label', text: '梯队预设' }),
-      makeSeg([['sf', 'S–F'], ['t0', 'T0–Tx'], ['hang', '从夯到拉']], state.preset, applyPreset),
+      makeSeg([['sf', 'S–F'], ['t0', 'T0–T3'], ['hang', '从夯到拉']], state.preset, applyPreset),
       el('button', {
-        type: 'button', cls: 'op', text: '+ 新增梯队',
+        type: 'button', cls: 'op', text: '+ 梯队',
         on: {
           click: function () {
             state.tiers.push({ id: makeId('r_'), code: '新梯队', sub: '', color: SWATCHES[state.tiers.length % SWATCHES.length], items: [] });
-            saveDraft();
             renderBoard();
           }
         }
@@ -539,7 +521,7 @@
     ]);
     var r1R = el('div', { cls: 'tier-group' }, [
       el('button', {
-        type: 'button', cls: 'op is-quiet', text: '清空画布',
+        type: 'button', cls: 'op is-quiet', text: '清空',
         on: {
           click: function () {
             var moved = 0;
@@ -548,14 +530,13 @@
               row.items = [];
             });
             if (!moved) return;
-            saveDraft();
             renderBoard();
             renderBench();
             showToast('已将 ' + moved + ' 项退回待选池');
           }
         }
       }),
-      el('button', { type: 'button', cls: 'op is-quiet', text: '完全重置', on: { click: resetAll } }),
+      el('button', { type: 'button', cls: 'op is-quiet', text: '重置', on: { click: resetAll } }),
       el('span', { cls: 'op-sep', 'aria-hidden': 'true' }),
       el('button', { type: 'button', cls: 'op', text: '导出图片', on: { click: openExportStudio } })
     ]);
@@ -565,9 +546,28 @@
       r2L.appendChild(el('span', { cls: 'tier-group-label', text: cfg[0] }));
       r2L.appendChild(makeSeg(cfg[2], state.style[cfg[1]], function (v) {
         state.style[cfg[1]] = v;
-        saveDraft();
         syncBoardAttrs();
       }));
+    });
+    var rowTintBtn = el('button', {
+      type: 'button', cls: 'toggle', text: '行染', 'aria-pressed': state.style.rowTint ? 'true' : 'false',
+      on: {
+        click: function () {
+          state.style.rowTint = !state.style.rowTint;
+          rowTintBtn.setAttribute('aria-pressed', state.style.rowTint ? 'true' : 'false');
+          syncBoardAttrs();
+        }
+      }
+    });
+    var subBtn = el('button', {
+      type: 'button', cls: 'toggle', text: '副标题', 'aria-pressed': state.style.showSub ? 'true' : 'false',
+      on: {
+        click: function () {
+          state.style.showSub = !state.style.showSub;
+          subBtn.setAttribute('aria-pressed', state.style.showSub ? 'true' : 'false');
+          syncBoardAttrs();
+        }
+      }
     });
     var titleBtn = el('button', {
       type: 'button', cls: 'toggle', text: '标题栏', 'aria-pressed': state.showTitle ? 'true' : 'false',
@@ -575,14 +575,13 @@
         click: function () {
           state.showTitle = !state.showTitle;
           titleBtn.setAttribute('aria-pressed', state.showTitle ? 'true' : 'false');
-          saveDraft();
           renderBoard();
         }
       }
     });
 
     barEl.appendChild(el('div', { cls: 'tier-bar-row' }, [r1L, r1R]));
-    barEl.appendChild(el('div', { cls: 'tier-bar-row' }, [r2L, el('div', { cls: 'tier-group' }, [titleBtn])]));
+    barEl.appendChild(el('div', { cls: 'tier-bar-row' }, [r2L, el('div', { cls: 'tier-group' }, [rowTintBtn, subBtn, titleBtn])]));
   }
 
   function syncBoardAttrs() {
@@ -590,6 +589,8 @@
     boardShellEl.setAttribute('data-head', state.style.head);
     boardShellEl.setAttribute('data-size', state.style.size);
     boardShellEl.setAttribute('data-gap', state.style.gap);
+    boardShellEl.setAttribute('data-row-tint', state.style.rowTint ? '1' : '0');
+    boardShellEl.setAttribute('data-sub', state.style.showSub ? '1' : '0');
   }
 
   function renderBoard() {
@@ -598,7 +599,7 @@
     boardShellEl.appendChild(el('div', { cls: 'board-title-bar', hidden: !state.showTitle }, [
       el('input', {
         type: 'text', cls: 'board-title-input', value: state.title, placeholder: '输入榜单标题…', 'aria-label': '榜单标题',
-        on: { input: function (ev) { state.title = ev.currentTarget.value; saveDraft(); } }
+        on: { input: function (ev) { state.title = ev.currentTarget.value; } }
       }),
       el('span', { cls: 'board-title-mark', text: 'STARSIDE.WORK' })
     ]));
@@ -610,11 +611,9 @@
       state.tiers[to] = state.tiers[idx];
       state.tiers[idx] = tmp;
       openSwatchRow = -1;
-      saveDraft();
       renderBoard();
     }
 
-    var shownFirstEmptyHint = false;
     state.tiers.forEach(function (row, idx) {
       var colBtn = el('button', {
         type: 'button', title: '更换梯队颜色', text: '●',
@@ -629,7 +628,7 @@
         var sw = el('button', {
           type: 'button', cls: 'tier-swatch', title: hex,
           'aria-pressed': row.color.toLowerCase() === hex.toLowerCase() ? 'true' : 'false',
-          on: { click: function () { row.color = hex; openSwatchRow = -1; saveDraft(); renderBoard(); } }
+          on: { click: function () { row.color = hex; openSwatchRow = -1; renderBoard(); } }
         });
         sw.style.background = hex;
         return sw;
@@ -647,7 +646,6 @@
               row.items.forEach(function (id) { if (state.bench.indexOf(id) === -1) state.bench.push(id); });
               state.tiers.splice(idx, 1);
               openSwatchRow = -1;
-              saveDraft();
               renderBoard();
               renderBench();
             }
@@ -656,25 +654,18 @@
       ]);
 
       var head = el('div', { cls: 'tier-head' + (openSwatchRow === idx ? ' has-pop' : '') }, [
-        el('input', { type: 'text', cls: 'tier-code-in', value: row.code, 'aria-label': '梯队名称', on: { input: function (ev) { row.code = ev.currentTarget.value; saveDraft(); } } }),
-        el('input', { type: 'text', cls: 'tier-sub-in', value: row.sub, placeholder: '副标题', 'aria-label': '梯队副标题', on: { input: function (ev) { row.sub = ev.currentTarget.value; saveDraft(); } } }),
+        el('input', { type: 'text', cls: 'tier-code-in', value: row.code, 'aria-label': '梯队名称', on: { input: function (ev) { row.code = ev.currentTarget.value; } } }),
+        el('input', { type: 'text', cls: 'tier-sub-in', value: row.sub, placeholder: '副标题', 'aria-label': '梯队副标题', on: { input: function (ev) { row.sub = ev.currentTarget.value; } } }),
         ops,
         swPop
       ]);
 
       var drop = el('div', { cls: 'tier-drop' + (!row.items.length ? ' is-empty' : '') });
       bindDropZone(drop, 'tier', idx);
-      if (!row.items.length) {
-        if (!shownFirstEmptyHint) {
-          shownFirstEmptyHint = true;
-          drop.appendChild(el('span', { cls: 'tier-drop-hint', text: '拖入图标到此梯队' }));
-        }
-      } else {
-        row.items.forEach(function (id) {
-          var item = getItem(id);
-          if (item) drop.appendChild(buildTile(item, 'tier', idx));
-        });
-      }
+      row.items.forEach(function (id) {
+        var item = getItem(id);
+        if (item) drop.appendChild(buildTile(item, 'tier', idx));
+      });
 
       var rowEl = el('div', { cls: 'tier-row' + (!state.showTitle && idx === 0 ? ' is-first-row' : '') }, [head, drop]);
       rowEl.style.setProperty('--tc', row.color);
@@ -687,7 +678,7 @@
     benchEl.classList.toggle('is-empty', !state.bench.length);
     benchCntEl.textContent = state.bench.length ? ('（' + state.bench.length + ' 项）') : '';
     if (!state.bench.length) {
-      benchEl.appendChild(el('span', { cls: 'tier-drop-hint', text: '点击下方素材库图标加入待选池，或直接拖拽图片文件到此上传。' }));
+      benchEl.appendChild(el('span', { cls: 'tier-drop-hint', text: '点击下方图标加入，或拖入本地图片' }));
       return;
     }
     state.bench.forEach(function (id) {
@@ -743,7 +734,6 @@
         }
       }));
     });
-    catRow.appendChild(el('span', { cls: 'tier-group-label', text: 'Shift+点击可多选' }));
     libFiltersEl.appendChild(catRow);
 
     var subRow = el('div', { cls: 'sub-filters' }, [
@@ -809,16 +799,24 @@
     if (!libMoreEl.hidden) libMoreEl.firstChild.textContent = '加载更多（剩余 ' + (list.length - showCount) + ' 项）';
   }
 
-  function addFilteredToBench() {
+  async function addFilteredToBench() {
     var list = filteredItems();
     if (!list.length) { showToast('当前筛选没有可加入的条目'); return; }
-    if (list.length > 200 && !window.confirm('当前筛选命中 ' + list.length + ' 项，确定全部放入待选池吗？建议先用二级筛选缩小范围。')) return;
+    if (list.length > 200) {
+      var d = await getDialog();
+      var ok = await d.confirm({
+        title: '批量放入待选池',
+        message: '当前命中 ' + list.length + ' 项，数量较多。确定全部放入吗？',
+        okText: '全部放入',
+        cancelText: '取消'
+      });
+      if (!ok) return;
+    }
     var placed = placedSet();
     var added = 0;
     list.forEach(function (it) {
       if (!placed[it.id]) { state.bench.push(it.id); placed[it.id] = true; added++; }
     });
-    saveDraft();
     renderBench();
     renderLibrary();
     showToast(added ? ('已放入待选池 ' + added + ' 项') : '筛选结果均已在画布或待选池中');
@@ -835,7 +833,6 @@
       var added = 0;
       items.forEach(function (it) { if (it) { state.custom[it.id] = it; dest.push(it.id); added++; } });
       if (added) {
-        saveDraft();
         renderBoard();
         renderBench();
         showToast('已导入自定义图片 ' + added + ' 张（双击可改名）');
@@ -972,6 +969,14 @@
 
       state.tiers.forEach(function (row, idx) {
         var rh = rowHeights[idx], isSolid = state.style.head === 'solid';
+        var showSub = !!state.style.showSub && !!row.sub;
+        if (state.style.rowTint) {
+          var rowGrad = ctx.createLinearGradient(headW, curY, headW + (boardW - headW) * 0.72, curY);
+          rowGrad.addColorStop(0, mixHex(row.color, [15, 19, 29], 0.1));
+          rowGrad.addColorStop(1, '#0f131d');
+          ctx.fillStyle = rowGrad;
+          ctx.fillRect(headW, curY, boardW - headW, rh);
+        }
         ctx.fillStyle = isSolid ? row.color : mixHex(row.color, [22, 28, 43], 0.16);
         ctx.fillRect(0, curY, headW, rh);
         if (!isSolid) { ctx.fillStyle = row.color; ctx.fillRect(0, curY, 4, rh); }
@@ -979,8 +984,8 @@
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = isSolid ? '#11131a' : row.color;
         ctx.font = '700 20px "Chakra Petch", "PingFang SC", "Noto Sans SC", sans-serif';
-        ctx.fillText(studio.truncText(ctx, row.code, headW - 16), headW / 2, curY + rh / 2 + (row.sub ? -9 : 0));
-        if (row.sub) {
+        ctx.fillText(studio.truncText(ctx, row.code, headW - 16), headW / 2, curY + rh / 2 + (showSub ? -9 : 0));
+        if (showSub) {
           ctx.fillStyle = isSolid ? 'rgba(17,19,26,0.78)' : 'rgba(205,210,220,0.84)';
           ctx.font = '400 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif';
           ctx.fillText(studio.truncText(ctx, row.sub, headW - 14), headW / 2, curY + rh / 2 + 11);
@@ -1042,10 +1047,39 @@
         return obj;
       })
     };
-    loadInitialState();
     mountShell();
-    document.addEventListener('click', function () { if (openSwatchRow !== -1) { openSwatchRow = -1; renderBoard(); } });
-    document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape' && openSwatchRow !== -1) { openSwatchRow = -1; renderBoard(); } });
+    window.addEventListener('beforeunload', function (e) {
+      if (leaving || !hasWork()) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
+    document.addEventListener('click', function (ev) {
+      if (openSwatchRow !== -1) { openSwatchRow = -1; renderBoard(); }
+      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      var a = ev.target instanceof Element ? ev.target.closest('a[href]') : null;
+      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+      var raw = a.getAttribute('href') || '';
+      if (!raw || raw.charAt(0) === '#' || /^javascript:/i.test(raw)) return;
+      if (!hasWork()) return;
+      ev.preventDefault();
+      void getDialog().then(function (d) {
+        return d.confirm({
+          title: '离开当前页面',
+          message: '当前 T 级表尚未导出，离开后内容将清空。',
+          okText: '确认离开',
+          cancelText: '留在当前页',
+          destructive: true
+        });
+      }).then(function (ok) {
+        if (!ok) return;
+        leaving = true;
+        location.href = a.href;
+      });
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (document.querySelector('dialog[open]')) return;
+      if (ev.key === 'Escape' && openSwatchRow !== -1) { openSwatchRow = -1; renderBoard(); }
+    });
     renderToolbar();
     renderBoard();
     renderBench();

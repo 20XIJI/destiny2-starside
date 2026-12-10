@@ -13,6 +13,21 @@
   function call (a, body, retry) { return SH().call(a, body, retry) }
   function tokenExpired (t) { return SH().tokenExpired(t) }
   function lint (text, at, g6, ok, checkMech) { return SH().lint(text, at, g6, ok, checkMech) }
+
+  var dlgMod = null
+  var leaving = false
+  function askConfirm (opts) {
+    return (dlgMod || (dlgMod = import('../assets/dialog.js'))).then(function (d) { return d.confirm(opts) })
+  }
+  function confirmLeave () {
+    return askConfirm({
+      title: '未保存的修改',
+      message: '当前配装尚未保存，离开后修改将丢失。',
+      okText: '放弃修改',
+      cancelText: '继续编辑',
+      destructive: true
+    })
+  }
   function slotOf (md) { return SH().slotOf(md) }
   function formSrc (kind) { return SH().formSrc(kind) }
   function readForm (w) { return SH().readForm(w) }
@@ -718,26 +733,42 @@
   }
 
   function mayLeave (sel) {
-    if (!sel || sel.charAt(0) !== 'b' || !formDirty()) return true
+    if (!sel || sel.charAt(0) !== 'b' || !formDirty()) return Promise.resolve(true)
     var it = lookup(sel)
-    if (!it || (hasBody(it.b) && mdOf(it.b) === formFed)) return true
-    return window.confirm('当前配装有未保存的修改，切换后将丢失。仍要继续？')
+    if (!it || (hasBody(it.b) && mdOf(it.b) === formFed)) return Promise.resolve(true)
+    return confirmLeave()
   }
   function open (sel) {
-    if (!mayLeave(sel)) return
-    morph({ sel: sel }, history.state && history.state.sel ? 'replaceState' : 'pushState')
+    void mayLeave(sel).then(function (ok) {
+      if (!ok) return
+      morph({ sel: sel }, history.state && history.state.sel ? 'replaceState' : 'pushState')
+    })
   }
   function openHist (id) {
     morph({ hsel: id }, history.state && history.state.hsel ? 'replaceState' : 'pushState')
   }
   function toList (msg) {
-    if (msg) pendTip = msg
-    if (history.state && (history.state.sel || history.state.hsel)) return history.back()
-    morph({ sel: null, hsel: null }, 'replaceState')
+    var go = function () {
+      if (msg) pendTip = msg
+      if (history.state && (history.state.sel || history.state.hsel)) return history.back()
+      morph({ sel: null, hsel: null }, 'replaceState')
+    }
+    if (!msg && formDirty()) {
+      void confirmLeave().then(function (ok) { if (ok) go() })
+      return
+    }
+    go()
   }
   function tab (v) {
-    if (v === 'eds') edsCache = null
-    morph({ view: v, sel: null, hsel: null }, 'replaceState')
+    var go = function () {
+      if (v === 'eds') edsCache = null
+      morph({ view: v, sel: null, hsel: null }, 'replaceState')
+    }
+    if (formDirty()) {
+      void confirmLeave().then(function (ok) { if (ok) go() })
+      return
+    }
+    go()
   }
 
   function render () {
@@ -862,8 +893,14 @@
     var junk = all.filter(function (b) { return b.state === 'no' && !(b.sub && b.sub.drop) }).length
     if (V.status === 'no' && junk && S.me.lv >= 4) {
       var wipe = btn('清空全部驳回（' + junk + '）', 'quiet', { title: '删除后不可恢复' })
-      wipe.onclick = function () {
-        if (!window.confirm('删除全部 ' + junk + ' 条驳回稿？删除后不可恢复。')) return
+      wipe.onclick = async function () {
+        if (!(await askConfirm({
+          title: '清空驳回稿',
+          message: '将永久删除全部 ' + junk + ' 条驳回稿，不可恢复。',
+          okText: '全部删除',
+          cancelText: '取消',
+          destructive: true
+        }))) return
         wipe.disabled = true
         call('sdrop', {}).then(load).then(function () { render(); tip(box.querySelector('.bar'), '已清空驳回稿') }, function (e) {
           wipe.disabled = false
@@ -1300,8 +1337,14 @@
     if (!canReview) {
       out.push(shot)
       if (b.state === 'live' && !(b.sub && b.sub.drop)) {
-        out.push(cut(), btn('申请移除', '', { onclick: function () {
-          if (!window.confirm('申请移除《' + titleOf(b) + '》？审核通过后，下次站点更新时下线。')) return
+        out.push(cut(), btn('申请移除', '', { onclick: async function () {
+          if (!(await askConfirm({
+            title: '申请下线配装',
+            message: '申请移除《' + titleOf(b) + '》？审核通过后将在下次更新时下线。',
+            okText: '申请移除',
+            cancelText: '取消',
+            destructive: true
+          }))) return
           busy(true)
           call('bdrop', { id: b.id }).then(load).then(function () { toList('已提交移除申请') }, fail('提交'))
         } }))
@@ -1312,8 +1355,13 @@
     }
     if (b.sub && b.sub.drop) {
       if (b.state === 'dropping') {
-        out.push(btn('撤销移除', '', { onclick: function () {
-          if (!window.confirm('撤销《' + titleOf(b) + '》的移除申请？该配装将保留在站上。')) return
+        out.push(btn('撤销移除', '', { onclick: async function () {
+          if (!(await askConfirm({
+            title: '撤销移除申请',
+            message: '撤销《' + titleOf(b) + '》的移除申请？该配装将继续保留在站上。',
+            okText: '撤销移除',
+            cancelText: '取消'
+          }))) return
           busy(true)
           call('smark', { id: s._id, ok: 0 }).then(load).then(function () {
             render()
@@ -1330,7 +1378,15 @@
         call('smark', { id: s._id, ok: ok }).then(load).then(function () { advance('b:' + idOf(b), order) }, fail('操作'))
       }
       out.push(btn('驳回申请', '', { onclick: function () { dmark(-1) } }), cut(),
-        btn('批准移除', '', { onclick: function () { if (window.confirm('批准移除《' + titleOf(b) + '》？下次站点更新时下线。')) dmark(1) } }))
+        btn('批准移除', '', { onclick: async function () {
+          if (await askConfirm({
+            title: '批准下线配装',
+            message: '批准移除《' + titleOf(b) + '》？将在下次站点更新时下线。',
+            okText: '批准移除',
+            cancelText: '取消',
+            destructive: true
+          })) dmark(1)
+        } }))
       return out
     }
     out.push(shot)
@@ -1428,8 +1484,14 @@
       out.push(btn('驳回', '', { onclick: function () { markBuild(-1) } }),
         btn('通过并继续', 'go', { title: '通过后打开队列中的下一条', onclick: function () { markBuild(1) } }),
         cut(),
-        btn('删除', 'quiet', { title: '永久删除此待审投稿', onclick: function () {
-          if (!window.confirm('删除这条待审投稿？删除后不可恢复。')) return
+        btn('删除', 'quiet', { title: '永久删除此待审投稿', onclick: async function () {
+          if (!(await askConfirm({
+            title: '删除待审投稿',
+            message: '永久删除这条投稿，不可恢复。',
+            okText: '删除',
+            cancelText: '取消',
+            destructive: true
+          }))) return
           busy(true)
           var order = queueIds()
           call('sdrop', { id: s._id }).then(load).then(function () { advance('b:' + idOf(b), order) }, fail('删除'))
@@ -1445,8 +1507,14 @@
       } }))
     }
     if (b.state === 'live' && b.dirty) {
-      out.push(cut(), btn('放弃未上线修改', '', { onclick: function () {
-        if (!window.confirm('放弃《' + titleOf(b) + '》线上未上线的修改，还原为已上线版本？')) return
+      out.push(cut(), btn('放弃未上线修改', '', { onclick: async function () {
+        if (!(await askConfirm({
+          title: '放弃未上线修改',
+          message: '放弃《' + titleOf(b) + '》未上线的修改，还原为已上线版本？',
+          okText: '放弃修改',
+          cancelText: '取消',
+          destructive: true
+        }))) return
         busy(true)
         call('bdiscard', { id: b.id }).then(load).then(function () {
           formFed = null
@@ -1457,15 +1525,27 @@
       } }))
     }
     if (b.state === 'live') {
-      out.push(cut(), btn('申请移除', '', { onclick: function () {
-        if (!window.confirm('申请移除《' + titleOf(b) + '》？审核通过后，下次站点更新时下线。')) return
+      out.push(cut(), btn('申请移除', '', { onclick: async function () {
+        if (!(await askConfirm({
+          title: '申请下线配装',
+          message: '申请移除《' + titleOf(b) + '》？审核通过后将在下次更新时下线。',
+          okText: '申请移除',
+          cancelText: '取消',
+          destructive: true
+        }))) return
         busy(true)
         call('bdrop', { id: b.id }).then(load).then(function () { toList('已提交移除申请') }, fail('提交'))
       } }))
     }
     if (b.state === 'no') {
-      out.push(cut(), btn('删除', '', { onclick: function () {
-        if (!window.confirm('删除这条驳回稿？删除后不可恢复。')) return
+      out.push(cut(), btn('删除', '', { onclick: async function () {
+        if (!(await askConfirm({
+          title: '删除驳回稿',
+          message: '永久删除这条驳回稿，不可恢复。',
+          okText: '删除',
+          cancelText: '取消',
+          destructive: true
+        }))) return
         busy(true)
         var order = queueIds()
         call('sdrop', { id: s._id }).then(load).then(function () { advance('b:' + idOf(b), order) }, fail('删除'))
@@ -2152,8 +2232,14 @@
       })),
       h('span', { class: 'x-acts' },
         btn('改名', 'quiet sm', { onclick: function () { renaming = u._id; void edsView() } }), cut(),
-        btn('移除', 'quiet sm', { onclick: function () {
-          if (!window.confirm('从名单中移除「' + u.name + '」？其提交与审核记录保留。')) return
+        btn('移除', 'quiet sm', { onclick: async function () {
+          if (!(await askConfirm({
+            title: '移除编辑者',
+            message: '从名单中移除「' + u.name + '」？其历史提交与审核记录保留。',
+            okText: '移除',
+            cancelText: '取消',
+            destructive: true
+          }))) return
           setEd(row, { op: 'del', uid: u._id }, '已移除「' + u.name + '」')
         } }))])
     }
@@ -2333,6 +2419,25 @@
   }
 
   function start () {
+    window.addEventListener('beforeunload', function (e) {
+      if (leaving || !formDirty()) return
+      e.preventDefault()
+      e.returnValue = ''
+    })
+    document.addEventListener('click', function (ev) {
+      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return
+      var a = ev.target instanceof Element ? ev.target.closest('a[href]') : null
+      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return
+      var raw = a.getAttribute('href') || ''
+      if (!raw || raw.charAt(0) === '#' || /^javascript:/i.test(raw)) return
+      if (!formDirty()) return
+      ev.preventDefault()
+      void confirmLeave().then(function (ok) {
+        if (!ok) return
+        leaving = true
+        location.href = a.href
+      })
+    })
     window.addEventListener('popstate', function (ev) {
       if (!S.me || !S.me.lv) return
       var st = ev.state || {}

@@ -847,25 +847,48 @@
     }, e => {
       S.loading = false
       chip.textContent = '编辑'
-      alert('进入编辑失败：' + sayErr(e))
+      void getDialog().then(d => d.alert({ title: '进入编辑失败', message: sayErr(e), okText: '知道了' }))
     })
   }
 
   var pane = null
+  var dlgMod = null
+  var leaving = false
+
+  function getDialog () {
+    return dlgMod || (dlgMod = import(HERE + 'assets/dialog.js'))
+  }
 
   function buildRead () {
     const fr = pane && pane.querySelector('iframe')
     return fr ? window.starsideShared.readForm(fr.contentWindow) : null
   }
 
-  function buildShut (chip) {
+  function buildDirty () {
+    if (!pane || S.buildBase === null) return false
     const now = buildRead()
-    if (now !== null && now !== S.buildBase && !window.confirm('有未保存的修改，关闭后将丢失。仍要关闭？')) return
-    if (pane) pane.remove()
-    pane = null
-    S.buildBase = null
-    chip.textContent = '编辑'
-    chip.removeAttribute('aria-current')
+    return now !== null && now !== S.buildBase
+  }
+
+  function buildShut (chip) {
+    const close = () => {
+      if (pane) pane.remove()
+      pane = null
+      S.buildBase = null
+      chip.textContent = '编辑'
+      chip.removeAttribute('aria-current')
+    }
+    if (buildDirty()) {
+      void getDialog().then(d => d.confirm({
+        title: '未保存的修改',
+        message: '当前配装尚未保存，关闭后修改将丢失。',
+        okText: '放弃修改',
+        cancelText: '继续编辑',
+        destructive: true
+      })).then(ok => { if (ok) close() })
+      return
+    }
+    close()
   }
 
   function buildPane (chip, md) {
@@ -957,7 +980,7 @@
     }).catch(e => {
       S.loading = false
       chip.textContent = '编辑'
-      alert('进入编辑失败：' + sayErr(e))
+      void getDialog().then(d => d.alert({ title: '进入编辑失败', message: sayErr(e), okText: '知道了' }))
     })
   }
 
@@ -995,8 +1018,36 @@
       window.starsideEditStudio?.openNode?.(cell)
     })
 
+    window.addEventListener('beforeunload', e => {
+      if (leaving || !buildDirty()) return
+      e.preventDefault()
+      e.returnValue = ''
+    })
+
+    document.addEventListener('click', ev => {
+      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return
+      const a = ev.target instanceof Element ? ev.target.closest('a[href]') : null
+      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return
+      const raw = a.getAttribute('href') || ''
+      if (!raw || raw.charAt(0) === '#' || /^javascript:/i.test(raw)) return
+      if (!buildDirty()) return
+      ev.preventDefault()
+      void getDialog().then(d => d.confirm({
+        title: '未保存的修改',
+        message: '当前配装尚未保存，关闭后修改将丢失。',
+        okText: '放弃修改',
+        cancelText: '继续编辑',
+        destructive: true
+      })).then(ok => {
+        if (!ok) return
+        leaving = true
+        location.href = a.href
+      })
+    })
+
     document.addEventListener('keydown', ev => {
       if (ev.isComposing || ev.keyCode === 229 || ev.key !== 'Escape') return
+      if (document.querySelector('dialog[open]')) return
       if (pane) buildShut(chip)
       else if (S.on) window.starsideEditStudio?.onEscape?.(ev)
     })

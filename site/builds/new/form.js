@@ -2351,11 +2351,44 @@
   }
 
   var blank = '';
+  var leaving = false;
+  var dlgMod = null;
+  function getDialog() {
+    if (dlgMod) return dlgMod;
+    var link = document.querySelector('link[href$="assets/site.css"]');
+    var url = link ? link.href.replace('assets/site.css', 'assets/dialog.js') : '../../assets/dialog.js';
+    dlgMod = import(url);
+    return dlgMod;
+  }
   window.addEventListener('beforeunload', function (e) {
-    if (out.value === blank) return;
+    if (leaving || out.value === blank) return;
     e.preventDefault();
     e.returnValue = '';
   });
+  if (window === window.top) {
+    document.addEventListener('click', function (ev) {
+      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      var a = ev.target instanceof Element ? ev.target.closest('a[href]') : null;
+      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+      var raw = a.getAttribute('href') || '';
+      if (!raw || raw.charAt(0) === '#' || /^javascript:/i.test(raw)) return;
+      if (out.value === blank) return;
+      ev.preventDefault();
+      void getDialog().then(function (d) {
+        return d.confirm({
+          title: '离开当前页面',
+          message: '当前填写内容尚未提交，离开后将丢失。',
+          okText: '确认离开',
+          cancelText: '留在当前页',
+          destructive: true
+        });
+      }).then(function (ok) {
+        if (!ok) return;
+        leaving = true;
+        location.href = a.href;
+      });
+    });
+  }
 
   window.starsideForm = {
     parseDimInput: parseDimInput,
