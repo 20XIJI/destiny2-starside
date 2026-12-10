@@ -184,21 +184,18 @@
     [
       "<span style=\"color:#fe4e40\"><b>2 Piece | Revving Up</b></span>",
       "",
-      "<span style=\"color:#cccccc\"><i>While</i> <b><i>Movement Speed</i></b> <i>is at least</i> <b><i>?m/s</i></b><i>:</i></span>",
-      "<span style=\"color:#cccccc\"><b>Grants a stack of</b></span> <span style=\"color:#fe4e40\"><b>Revving Up</b></span><span style=\"color:#cccccc\"><b>, with a maximum of</b></span> <span style=\"color:#fe4e40\"><b>10 stacks</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#cccccc\"><i>While</i> <b><i>Movement Speed</i></b> <i>is at least</i> <b><i>2m/s</i></b><i>:</i></span>",
+      "<span style=\"color:#cccccc\"><b>Continuous movement slowly progresses the</b></span> <span style=\"color:#fe4e40\"><b>Revving Up</b></span> <span style=\"color:#cccccc\"><b>10-point counter, up to a maximum of</b></span> <span style=\"color:#fe4e40\"><b>10 stacks.</b></span>",
       "<span style=\"color:#cccccc\"><b>Transforms into</b></span> <span style=\"color:#fe4e40\"><b>Fully Revved</b></span> <span style=\"color:#cccccc\"><b>at 10 stacks.</b></span>",
+      "<span style=\"color:#e06666\"><i>Failing to meet the Movement Speed criteria rapidly removes 3 stacks per second after a 0.5 second delay. Sliding and Finishers halt the decay.</i></span>",
       "",
-      "<span style=\"color:#cccccc\"><b>Each</b></span> <span style=\"color:#fe4e40\"><b>Revving Up stack</b></span> <span style=\"color:#cccccc\"><b>grants increased</b></span> <span style=\"color:#dd7e6b\"><b>Critical Health Regeneration Speed</b></span><span style=\"color:#cccccc\"><b>.</b></span> <span style=\"color:#e06666\"><i>Does not affect Shields in any way.</i></span>",
-      "<span style=\"color:#cccccc\"><b>By default, it takes 1.75 seconds for</b></span> <span style=\"color:#dd7e6b\"><b>Critical Health</b></span> <span style=\"color:#cccccc\"><b>to</b></span> <span style=\"color:#dd7e6b\"><b>begin regenerating</b></span> <span style=\"color:#cccccc\"><b>at a rate of</b></span> <span style=\"color:#dd7e6b\"><b>27.5%HP/s</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
-      "<span style=\"color:#cccccc\"><b>At</b></span> <span style=\"color:#fe4e40\"><b>x5 stacks</b></span><span style=\"color:#cccccc\"><b>, it takes 1.5 seconds to</b></span> <span style=\"color:#dd7e6b\"><b>begin regenerating</b></span> <span style=\"color:#cccccc\"><b>at a rate of</b></span> <span style=\"color:#dd7e6b\"><b>~37.5% HP/s</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
-      "<span style=\"color:#cccccc\"><b>At</b></span> <span style=\"color:#fe4e40\"><b>x10 stacks</b></span><span style=\"color:#cccccc\"><b>, it takes 1.25 seconds to</b></span> <span style=\"color:#dd7e6b\"><b>begin regenerating</b></span> <span style=\"color:#cccccc\"><b>at a rate of</b></span> <span style=\"color:#dd7e6b\"><b>45% HP/s</b></span>",
+      "<span style=\"color:#cccccc\"><b>Each</b></span> <span style=\"color:#fe4e40\"><b>Revving Up stack</b></span> <span style=\"color:#cccccc\"><b>grants increased</b></span> <span style=\"color:#dd7e6b\"><b>Critical Health Regeneration Speed</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Grants up to</b></span> <span style=\"color:#dd7e6b\"><b>0.65x Health Regeneration Delay Multiplier</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#dd7e6b\"><b>0.75x Health Refill Time Multiplier</b></span><span style=\"color:#cccccc\"><b>.</b></span> <span style=\"color:#e06666\"><i>Does not affect Shields in any way.</i></span>",
+      "<span style=\"color:#cccccc\"><b>Base = 1.75s</b></span> <span style=\"color:#dd7e6b\"><b>Regen Delay</b></span> <span style=\"color:#cccccc\"><b>at</b></span> <span style=\"color:#dd7e6b\"><b>30.3%HP/s</b></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#fe4e40\"><b>x5 stacks</b></span> <span style=\"color:#cccccc\"><b>= 1.45s</b></span> <span style=\"color:#dd7e6b\"><b>Regen Delay</b></span> <span style=\"color:#cccccc\"><b>at</b></span> <span style=\"color:#dd7e6b\"><b>38% HP/s</b></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#fe4e40\"><b>x10 stacks</b></span> <span style=\"color:#cccccc\"><b>= 1.2s</b></span> <span style=\"color:#dd7e6b\"><b>Regen Delay</b></span> <span style=\"color:#cccccc\"><b>at</b></span> <span style=\"color:#dd7e6b\"><b>40.4% HP/s</b></span>",
       "",
-      "<span style=\"color:#cccccc\"><b>Sprinting: 5 seconds per stack, takes 45 seconds to max out regardless of speed.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Other movement (Jumping, Falling, Sword Swinging, Sparrows) greatly accelerate the rate based on their speed, down to a minimum of 1.25 seconds per stack.</b></span>",
-      "<span style=\"color:#cccccc\"><i>Most easily achieved by using a Sparrow, as those reach the Movement Cap.</i></span>",
-      "",
-      "<span style=\"color:#cccccc\"><i>While</i> <b><i>Movement Speed</i></b> <i>is</i> <b><i>lower</i></b> <i>than</i> <b><i>3m/s:</i></b></span>",
-      "<span style=\"color:#e06666\"><b>Rapidly removes 4 stacks</b></span> <span style=\"color:#cccccc\"><b>per second after a 0.5 second delay.</b></span>",
+      "<span style=\"color:#fe4e40\"><b>Movement Speed &gt; 7.5m/s</b></span> <span style=\"color:#cccccc\"><b>(Sprinting) | 5 seconds per</b></span> <span style=\"color:#fe4e40\"><b>stack</b></span> <span style=\"color:#cccccc\"><b>(+0.02 points every 0.1s). Requires 50 seconds of sprinting to reach</b></span> <span style=\"color:#fe4e40\"><b>10 stacks</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#fe4e40\"><b>Movement Speed &gt; 15m/s</b></span> <span style=\"color:#cccccc\"><b>| ~1.25 seconds per</b></span> <span style=\"color:#fe4e40\"><b>stack</b></span> <span style=\"color:#cccccc\"><b>(+0.08 points every 0.1s)</b></span>",
+      "<span style=\"color:#fe4e40\"><b>Movement Speed &gt; 30m/s</b></span> <span style=\"color:#cccccc\"><b>| 0.5 seconds per</b></span> <span style=\"color:#fe4e40\"><b>stack</b></span> <span style=\"color:#cccccc\"><b>(+0.2 points every 0.1s)</b></span>",
       "",
       "<span style=\"color:#cccccc\"><i>While</i></span> <span style=\"color:#fe4e40\"><b><i>Fully Revved</i></b></span> <span style=\"color:#cccccc\"><i>is</i> <b><i>ready</i></b><i>:</i></span>",
       "<span style=\"color:#cccccc\"><b>Sprinting for 2.5 seconds grants</b></span> <span style=\"color:#89cdd1\"><b>Speed Booster</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
@@ -297,8 +294,7 @@
       "",
       "<span style=\"color:#cccccc\"><i>On</i></span> <span style=\"color:#89cdd1\"><b><i>Melee Kill</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
       "<span style=\"color:#cccccc\"><b>Causes the enemy to explode, dealing up to</b></span> <span style=\"color:#a4c2f4\"><b>?</b></span> <span style=\"color:#ea9999\"><b>[?]</b></span> <span style=\"color:#89cdd1\"><b>Arc? Damage</b></span> <span style=\"color:#cccccc\"><b>over a 6 meter radius.</b></span>",
-      "<span style=\"color:#89cdd1\"><i>Glaive Melees</i></span> <span style=\"color:#cccccc\"><i>also trigger it.</i></span>",
-      "<span style=\"color:#e06666\"><i>Incurs a 0.5? second cooldown between triggers.</i></span>"
+      "<span style=\"color:#89cdd1\"><i>Glaive Melees</i></span> <span style=\"color:#cccccc\"><i>also trigger it.</i></span>"
     ]
   ],
   [
@@ -333,7 +329,7 @@
       "",
       "<span style=\"color:#c7a067\"><b>Primary Survivor x2</b></span> <span style=\"color:#cccccc\"><b>is always active while solo.</b></span>",
       "",
-      "<span style=\"color:#c7a067\"><b>Primary Survivor x1</b></span> <span style=\"color:#cccccc\"><b>| Primary Weapons are granted +? Handling, +? Reload Speed, +? Aim Assist, and ?% Flinch Resist.</b></span>",
+      "<span style=\"color:#c7a067\"><b>Primary Survivor x1</b></span> <span style=\"color:#cccccc\"><b>| Primary Weapons are granted +25 Handling, +10 Reload Speed, +20 Aim Assist, 20% Flinch Resist, and -5% Spreadshot HC Pellet Spread.</b></span>",
       "<span style=\"color:#c7a067\"><b>Primary Survivor x2 |</b></span> <span style=\"color:#cccccc\"><b>Primary Weapons are granted +100 Handling, +40 Reload Speed, +80 Aim Assist, 80% Flinch Resist, and -20% Spreadshot HC Pellet Spread.</b></span>"
     ]
   ],
@@ -385,7 +381,7 @@
     [
       "<span style=\"color:#38ad69\"><b>2 Piece | Adrenal Rush</b></span>",
       "",
-      "<span style=\"color:#cccccc\"><i>Upon sprinting for 0.75 seconds:</i></span>",
+      "<span style=\"color:#cccccc\"><i>Upon</i> <b><i>sprinting</i></b> <i>for</i> <b><i>0.75 seconds</i></b><i>:</i></span>",
       "<span style=\"color:#cccccc\"><b>Grants</b></span> <span style=\"color:#38ad69\"><b>Adrenal Rush</b></span> <span style=\"color:#cccccc\"><b>for 5 seconds.</b></span>",
       "<span style=\"color:#cccccc\"><b>Scoring a kill or retriggering the perk refreshes the</b></span> <span style=\"color:#38ad69\"><b>buff duration</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "",
@@ -400,10 +396,11 @@
       "<span style=\"color:#cc0000\"><b>&gt;&gt;DISABLED IN CRUCIBLE&lt;&lt;</b></span>",
       "",
       "<span style=\"color:#cccccc\"><i>While</i></span> <span style=\"color:#38ad69\"><b><i>Adrenal Rush</i></b></span> <span style=\"color:#cccccc\"><i>is</i> <b><i>active</i></b><i>:</i></span>",
-      "<span style=\"color:#a4c2f4\"><b>Rank-and-File Combatant Kills</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#63d275\"><b>+3% Special Ammo Progress</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#a4c2f4\"><b>Rank-and-File Combatant Kills</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#63d275\"><b>+6% Special Ammo Progress</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#a4c2f4\"><b>Elite+ Combatants Kills</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#63d275\"><b>+16% Special Ammo Progress</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#76a5af\"><b>Elite+ Taken Combatant Kills</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#63d275\"><b>+24% Special Ammo Progress</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
-      "<span style=\"color:#ea9999\"><b>Guardian Kills</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#63d275\"><b>+?% Special Ammo Progress</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#ea9999\"><b>Guardian Kills</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#63d275\"><b>+24% Special Ammo Progress</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "",
       "<span style=\"color:#cccccc\"><b>Buff can be triggered by destroying \"destroyable entities\" as well as Constructs, granting</b></span> <span style=\"color:#63d275\"><b>+16% Special Ammo Progress</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
     ]
   ],
@@ -468,8 +465,10 @@
       "",
       "<span style=\"color:#cccccc\"><i>On Weapon Stow, while</i></span> <span style=\"color:#d85050\"><b><i>Built Bitter stacks</i></b></span> <span style=\"color:#cccccc\"><i>are active.</i></span>",
       "<span style=\"color:#dd7e6b\"><b>Begins Critical Health Regeneration.</b></span>",
-      "<span style=\"color:#dd7e6b\"><b>Restores Health</b></span> <span style=\"color:#cccccc\"><b>based on the amount of damage taken.</b></span>",
-      "<span style=\"color:#cccccc\"><i>Do note there are some weird inconsistencies that can result in</i></span> <span style=\"color:#dd7e6b\"><i>MUCH higher healing values</i></span><span style=\"color:#cccccc\"><i>.</i></span>"
+      "<span style=\"color:#dd7e6b\"><b>Restores Health</b></span> <span style=\"color:#cccccc\"><b>based on the amount of damage taken, with a minimum of</b></span> <span style=\"color:#dd7e6b\"><b>24 HP restored</b></span> <span style=\"color:#cccccc\"><b>after taking 50 damage.</b></span>",
+      "",
+      "<span style=\"color:#dd7e6b\"><b>Heals</b></span> <span style=\"color:#cccccc\"><b>for 50% of damage taken, up to</b></span> <span style=\"color:#dd7e6b\"><b>240 HP</b></span> <span style=\"color:#cccccc\"><b>at 500 damage taken.</b></span>",
+      "<span style=\"color:#6fa8dc\"><b>Frost Armor</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#63d275\"><b>Woven Mail</b></span> <span style=\"color:#cccccc\"><b>each increase the damage-to-healing ratio by +50% each, up to 100%</b></span> <span style=\"color:#fbbdec\"><i>(150%!!! if combined)</i></span> <span style=\"color:#cccccc\"><b>damage ratio.</b></span>"
     ]
   ],
   [
@@ -586,7 +585,7 @@
     [
       "<span style=\"color:#cf735c\"><b>4 Piece | Repurposed Charge</b></span>",
       "",
-      "<span style=\"color:#93c47d\"><b>Gaining</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#e06666\"><b>losing</b></span><span style=\"color:#cccccc\"><b>, or</b></span> <span style=\"color:#ccae3b\"><b>consuming</b></span> <span style=\"color:#a4c2f4\"><b>Armor Charges</b></span> <span style=\"color:#dd7e6b\"><b>restores 5? HP</b></span> <span style=\"color:#cccccc\"><b>and grants</b></span> <span style=\"color:#cf735c\"><b>stacks</b></span> <span style=\"color:#cccccc\"><b>of</b></span> <span style=\"color:#cf735c\"><b>Repurposed Charge</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#93c47d\"><b>Gaining</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#e06666\"><b>losing</b></span><span style=\"color:#cccccc\"><b>, or</b></span> <span style=\"color:#ccae3b\"><b>consuming</b></span> <span style=\"color:#a4c2f4\"><b>Armor Charges</b></span> <span style=\"color:#cccccc\"><b>grants</b></span> <span style=\"color:#cf735c\"><b>stacks</b></span> <span style=\"color:#cccccc\"><b>of</b></span> <span style=\"color:#cf735c\"><b>Repurposed Charge</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "",
       "<span style=\"color:#cf735c\"><b>Repurposed Charge stacks</b></span> <span style=\"color:#cccccc\"><b>are based on the amount of</b></span> <span style=\"color:#ffd966\"><b>simultaneously(!)</b></span> <span style=\"color:#93c47d\"><b>gained</b></span><span style=\"color:#cccccc\"><b>/</b></span><span style=\"color:#e06666\"><b>lost</b></span><span style=\"color:#cccccc\"><b>/</b></span><span style=\"color:#ccae3b\"><b>consumed</b></span> <span style=\"color:#a4c2f4\"><b>Armor charges</b></span> <span style=\"color:#cccccc\"><b>+ 1.</b></span>",
       "<span style=\"color:#bfbfbf\"><b>Maxes out at</b></span> <span style=\"color:#cf735c\"><b>x7</b></span> <span style=\"color:#bfbfbf\"><b>with</b></span> <span style=\"color:#a4c2f4\"><b>6 Armor Charges</b></span> <span style=\"color:#bfbfbf\"><b>simultaneously</b></span> <span style=\"color:#e06666\"><b>lost</b></span><span style=\"color:#bfbfbf\"><b>/</b></span><span style=\"color:#c7ae3b\"><b>spent</b></span> <span style=\"color:#cccccc\"><b>through</b></span> <span style=\"color:#ccae3b\"><b>Kickstart</b></span> <span style=\"color:#cccccc\"><b>or</b></span> <span style=\"color:#a4c2f4\"><b>Finisher</b></span> <span style=\"color:#cccccc\"><b>Mods.</b></span>",
@@ -598,7 +597,7 @@
       "",
       "<span style=\"color:#cf735c\"><b>Repurposed Charge</b></span><span style=\"color:#bfbfbf\"><b>:</b></span>",
       "<span style=\"color:#bfbfbf\"><b>Grant Damage Resist per</b></span> <span style=\"color:#cf735c\"><b>Repurposed Charge stack</b></span><span style=\"color:#bfbfbf\"><b>, up to</b></span> <span style=\"color:#a4c2f4\"><b>35%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span> <span style=\"color:#bfbfbf\"><b>DR at</b></span> <span style=\"color:#cf735c\"><b>7 stacks</b></span><span style=\"color:#bfbfbf\"><b>.</b></span>",
-      "<span style=\"color:#cf735c\"><b><small>x1</small></b></span> <span style=\"color:#bfbfbf\"><b><small>=</small></b></span> <span style=\"color:#a4c2f4\"><b><small>0%</small></b></span> <span style=\"color:#ea9999\"><b><small>[0%]</small></b></span> <span style=\"color:#bfbfbf\"><b><small>|</small></b></span> <span style=\"color:#cf735c\"><b>x2</b></span> <span style=\"color:#bfbfbf\"><b>=</b></span> <span style=\"color:#a4c2f4\"><b>13.1%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span> <span style=\"color:#bfbfbf\"><b>|</b></span> <span style=\"color:#cf735c\"><b>x3</b></span> <span style=\"color:#bfbfbf\"><b>=</b></span> <span style=\"color:#a4c2f4\"><b>21%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span> <span style=\"color:#bfbfbf\"><b>|</b></span> <span style=\"color:#cf735c\"><b>x4</b></span> <span style=\"color:#bfbfbf\"><b>=</b></span> <span style=\"color:#a4c2f4\"><b>29.8%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span> <span style=\"color:#bfbfbf\"><b>|</b></span> <span style=\"color:#cf735c\"><b>x5</b></span> <span style=\"color:#bfbfbf\"><b>=</b></span> <span style=\"color:#a4c2f4\"><b>31%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span> <span style=\"color:#bfbfbf\"><b>|</b></span> <span style=\"color:#cf735c\"><b>x6</b></span> <span style=\"color:#bfbfbf\"><b>=</b></span> <span style=\"color:#a4c2f4\"><b>33%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span> <span style=\"color:#bfbfbf\"><b>|</b></span> <span style=\"color:#cf735c\"><b>x7</b></span> <span style=\"color:#bfbfbf\"><b>=</b></span> <span style=\"color:#a4c2f4\"><b>35%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span>"
+      "<span style=\"color:#cf735c\"><b><small>x1</small></b></span> <span style=\"color:#bfbfbf\"><b><small>=</small></b></span> <span style=\"color:#a4c2f4\"><b><small>0%</small></b></span> <span style=\"color:#ea9999\"><b><small>[0%]</small></b></span> <span style=\"color:#bfbfbf\"><b><small>|</small></b></span> <span style=\"color:#cf735c\"><b>x2</b></span> <span style=\"color:#bfbfbf\"><b>=</b></span> <span style=\"color:#a4c2f4\"><b>13.1%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span> <span style=\"color:#bfbfbf\"><b>|</b></span> <span style=\"color:#cf735c\"><b>x3</b></span> <span style=\"color:#bfbfbf\"><b>=</b></span> <span style=\"color:#a4c2f4\"><b>21.5%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span> <span style=\"color:#bfbfbf\"><b>|</b></span> <span style=\"color:#cf735c\"><b>x4</b></span> <span style=\"color:#bfbfbf\"><b>=</b></span> <span style=\"color:#a4c2f4\"><b>29.8%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span> <span style=\"color:#bfbfbf\"><b>|</b></span> <span style=\"color:#cf735c\"><b>x5</b></span> <span style=\"color:#bfbfbf\"><b>=</b></span> <span style=\"color:#a4c2f4\"><b>31.5%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span> <span style=\"color:#bfbfbf\"><b>|</b></span> <span style=\"color:#cf735c\"><b>x6</b></span> <span style=\"color:#bfbfbf\"><b>=</b></span> <span style=\"color:#a4c2f4\"><b>33.25%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span> <span style=\"color:#bfbfbf\"><b>|</b></span> <span style=\"color:#cf735c\"><b>x7</b></span> <span style=\"color:#bfbfbf\"><b>=</b></span> <span style=\"color:#a4c2f4\"><b>35%</b></span> <span style=\"color:#ea9999\"><b>[3%]</b></span>"
     ]
   ],
   [
@@ -737,7 +736,7 @@
       "<span style=\"color:#d2b851\"><b>4 Piece | Supercyclical</b></span>",
       "",
       "<span style=\"color:#cccccc\"><i>Upon scoring kills</i> <b><i>while</i></b> <i>in a</i></span> <span style=\"color:#ffd966\"><b><i>Super Ability</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
-      "<span style=\"color:#ffd966\"><b>Up to 33% Super Ability Energy after 6 kills</b></span> <span style=\"color:#cccccc\"><b>once it ends.</b></span>",
+      "<span style=\"color:#ffd966\"><b>5.5% Super Energy per Kill, up to 33% Super Ability Energy</b></span> <span style=\"color:#cccccc\"><b>once</b></span> <span style=\"color:#ffd966\"><b>Super Ability</b></span> <span style=\"color:#cccccc\"><b>ends.</b></span>",
       "",
       "<span style=\"color:#cccccc\"><i>Upon scoring kills with</i></span> <span style=\"color:#ffd966\"><b><i>Super Damage</i></b></span> <span style=\"color:#cccccc\"><i>while</i></span> <span style=\"color:#e06666\"><b><i>NOT</i></b></span> <span style=\"color:#cccccc\"><i>in a</i></span> <span style=\"color:#ffd966\"><b><i>Super Ability</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
       "<span style=\"color:#ffd966\"><b>5.5% Super Energy per Kill, up to 33% Super Ability Energy.</b></span>",
@@ -755,10 +754,10 @@
     [
       "<span style=\"color:#d2b851\"><b>2 Piece | Vigilant Watch</b></span>",
       "",
-      "<span style=\"color:#cccccc\"><i>As</i></span> <span style=\"color:#7cadff\"><b><i>Shield HP</i></b></span> <span style=\"color:#cccccc\"><i>drops, initially triggering at</i></span> <span style=\"color:#7cadff\"><b><i>? Shield HP</i></b></span><span style=\"color:#cccccc\"><i>, maxing out in effect at</i></span> <span style=\"color:#7cadff\"><b><i>? Shield HP</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
-      "<span style=\"color:#cccccc\"><b>Grants <u>up to</u> +40 Stability and +40 Handling.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Grants <u>up to</u> +40 Stability and +40 Handling as</b></span> <span style=\"color:#7cadff\"><b>Shields</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#dd7e6b\"><b>Health</b></span> <span style=\"color:#cccccc\"><b>are lowered.</b></span>",
+      "<span style=\"color:#7cadff\"><b>50% Shields</b></span> <span style=\"color:#cccccc\"><b>= +10 Stability and Handling |</b></span> <span style=\"color:#7cadff\"><b>0% Shields</b></span> <span style=\"color:#dd7e6b\"><i>(Critical)</i></span> <span style=\"color:#cccccc\"><b>= +20 |</b></span> <span style=\"color:#dd7e6b\"><b>50% Health</b></span> <span style=\"color:#cccccc\"><b>= +30 |</b></span> <span style=\"color:#dd7e6b\"><b>1 HP</b></span> <span style=\"color:#cccccc\"><b>= +40</b></span>",
       "",
-      "<span style=\"color:#cccccc\"><i>While at</i></span> <span style=\"color:#dd7e6b\"><b><i>Critical Health</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
+      "<span style=\"color:#cccccc\"><i>While at</i></span> <span style=\"color:#7cadff\"><b><i>&lt;10% Shields</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
       "<span style=\"color:#cccccc\"><b>Weapon Kills</b></span> <span style=\"color:#dd7e6b\"><b>restore 30HP</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#e06666\"><i>Incurs a 5 second cooldown between triggers.</i></span>"
     ]
@@ -1046,7 +1045,7 @@
     [
       "<span style=\"color:#d8c270\"><b>4 Piece | Sublime Transit</b></span>",
       "",
-      "<span style=\"color:#cccccc\"><b>Passively grants +15 Mobility, faster acceleration, increases Sprint Speed from 8 m/s to 8.5m/s, and increases Slide Distance from 6.5 meters to 8.5 meters.</b></span>"
+      "<span style=\"color:#cccccc\"><b>Passively grants +15 Mobility, increases Sprint Speed from 8 m/s to 8.5m/s, and increases Slide Distance from 6.5 meters to 8.5 meters.</b></span>"
     ]
   ],
   [
@@ -1200,10 +1199,10 @@
       "<span style=\"color:#cccccc\"><i>Upon killing an</i></span> <span style=\"color:#a4c2f4\"><b><i>Elite+ Combatant</i></b></span> <span style=\"color:#cccccc\"><i>or destroying a Construct/</i></span><span style=\"color:#93c47d\"><i>Tangle</i></span> <span style=\"color:#cccccc\"><i>while having</i></span> <span style=\"color:#e06666\"><i>Warmind Charges</i></span><span style=\"color:#cccccc\"><i>:</i></span>",
       "",
       "<span style=\"color:#cccccc\"><b>Triggers a</b></span> <span style=\"color:#ea4335\"><b>Warmind Detonation</b></span><span style=\"color:#cccccc\"><b>, centered on the</b></span> <span style=\"color:#a4c2f4\"><b>Combatant</b></span><span style=\"color:#cccccc\"><b>/Construct.</b></span>",
-      "<span style=\"color:#ea4335\"><b>Detonation (from Elite Kill)</b></span> <span style=\"color:#cccccc\"><b>deals</b></span> <span style=\"color:#a4c2f4\"><b>405</b></span> <span style=\"color:#ea9999\"><b>[?]</b></span> <span style=\"color:#e0a261\"><b>Solar Damage</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#dd7e6b\"><b>restores 50 HP</b></span> <span style=\"color:#cccccc\"><b>to the user and their</b></span> <span style=\"color:#a4c2f4\"><b>allies</b></span> <span style=\"color:#cccccc\"><b>over 10 meters without falloff.</b></span>",
-      "<span style=\"color:#ea4335\"><b>Detonation (from destroying a Construct)</b></span> <span style=\"color:#cccccc\"><b>deals</b></span> <span style=\"color:#e0a261\"><b>half the damage</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#dd7e6b\"><b>restores half the health</b></span><span style=\"color:#cccccc\"><b>.</b></span> <span style=\"color:#ff00ff\"><b>&lt;---NEEDS MORE THOROUGH TESTING</b></span>",
+      "<span style=\"color:#ea4335\"><b>Detonation (from Elite+ Kill)</b></span> <span style=\"color:#cccccc\"><b>deals</b></span> <span style=\"color:#a4c2f4\"><b>405</b></span> <span style=\"color:#ea9999\"><b>[35?]</b></span> <span style=\"color:#e0a261\"><b>Solar Damage</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#dd7e6b\"><b>restores 50 HP</b></span> <span style=\"color:#cccccc\"><b>to the user and their</b></span> <span style=\"color:#a4c2f4\"><b>allies</b></span> <span style=\"color:#cccccc\"><b>over 10 meters without falloff.</b></span>",
+      "<span style=\"color:#ea4335\"><b>Detonation (from destroying a Stasis Crystal)</b></span> <span style=\"color:#cccccc\"><b>deals</b></span> <span style=\"color:#e0a261\"><b>half the damage</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#dd7e6b\"><b>restores 25 HP</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#ea4335\"><b>Detonation Kills</b></span> <span style=\"color:#cccccc\"><b>can grant</b></span> <span style=\"color:#cc4125\"><b>Warmind Charges</b></span><span style=\"color:#cccccc\"><b>, but will not chain into additional</b></span> <span style=\"color:#ea4335\"><b>Warmind Detonations</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
-      "<span style=\"color:#e06666\"><i>Incurs a 0.3? second internal cooldown between explosions? Hard to test sometimes</i></span>"
+      "<span style=\"color:#e06666\"><i>Incurs a 0.3 second internal cooldown between explosions.</i></span>"
     ]
   ],
   [
@@ -1249,9 +1248,7 @@
       "<span style=\"color:#cccccc\"><i>On</i></span> <span style=\"color:#ffd966\"><b><i>Orb of Power</i></b></span> <span style=\"color:#cccccc\"><b><i>Pickup</i></b><i>:</i></span>",
       "<span style=\"color:#cccccc\"><b>Grants</b></span> <span style=\"color:#cae36b\"><b>Ride Together, Die Together</b></span> <span style=\"color:#cccccc\"><b>for 3 seconds.</b></span>",
       "<span style=\"color:#cae36b\"><b>Ride Together, Die Together</b></span> <span style=\"color:#cccccc\"><b>initially grants</b></span> <span style=\"color:#a4c2f4\"><b>40%</b></span> <span style=\"color:#ea9999\"><b>[5%]</b></span> <span style=\"color:#cccccc\"><b>Damage Resist.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Damage Resist rapidly scales down over time, being most effective within the first 1.5 seconds.</b></span>",
-      "",
-      "<span style=\"color:#cccccc\"><b>0s = 60% [5%] | 0.5s = 41.67%</b></span>"
+      "<span style=\"color:#cccccc\"><b>Damage Resist rapidly scales down over time, being most effective within the first 1.5 seconds.</b></span>"
     ]
   ],
   [
@@ -1377,11 +1374,10 @@
       "<span style=\"color:#c2a037\"><b>4 Piece | Truth to Power</b></span>",
       "",
       "<span style=\"color:#cccccc\"><b>Each damage instance scored grants a stack of</b></span> <span style=\"color:#c2a037\"><b>Truth</b></span><span style=\"color:#cccccc\"><b>, up to a maximum of</b></span> <span style=\"color:#c2a037\"><b>x999 stacks</b></span><span style=\"color:#cccccc\"><b>. wherein it gets renamed to</b></span> <span style=\"color:#c2a037\"><b>Power</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Kills and Finishers grant</b></span> <span style=\"color:#93c47d\"><b>many more</b></span> <span style=\"color:#cccccc\"><b>stacks, although it seems to have different gains depending on the stack amount.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Kills tend to be within 20-35 stacks.</b></span> <span style=\"color:#a4c2f4\"><b>Finishers</b></span> <span style=\"color:#cccccc\"><b>tend to give around 60-90 stacks.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Kills randomly give between</b></span> <span style=\"color:#c2a037\"><b>20 – 35 stacks</b></span><span style=\"color:#cccccc\"><b>.</b></span> <span style=\"color:#a4c2f4\"><b>Finishers</b></span> <span style=\"color:#cccccc\"><b>grant an additional</b></span> <span style=\"color:#c2a037\"><b>+60 stacks</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#e06666\"><b>ALL stacks are removed on death.</b></span>",
       "",
-      "<span style=\"color:#c2a037\"><b>Truth</b></span> <span style=\"color:#cccccc\"><b>grants Damage Resist per stack, up to 15% DR at maximum.</b></span>",
+      "<span style=\"color:#c2a037\"><b>Truth</b></span> <span style=\"color:#cccccc\"><b>grants Damage Resist per</b></span> <span style=\"color:#c2a037\"><b>stack</b></span><span style=\"color:#cccccc\"><b>, up to</b></span> <span style=\"color:#a4c2f4\"><b>15%</b></span> <span style=\"color:#ea9999\"><b>[10%]</b></span> <span style=\"color:#cccccc\"><b>DR at maximum.</b></span>",
       "<span style=\"color:#c2a037\"><b>250</b></span> <span style=\"color:#cccccc\"><b>= 3.75% |</b></span> <span style=\"color:#c2a037\"><b>500</b></span> <span style=\"color:#cccccc\"><b>= 7.5% |</b></span> <span style=\"color:#c2a037\"><b>750</b></span> <span style=\"color:#cccccc\"><b>= 10% |</b></span> <span style=\"color:#c2a037\"><b>999</b></span> <span style=\"color:#cccccc\"><b>= 15% Damage Resist</b></span>",
       "",
       "<span style=\"color:#c2a037\"><b>Truth to Power Effect at x999 stacks:</b></span>",
@@ -1458,7 +1454,9 @@
       "<span style=\"color:#cccccc\"><b>Grants a stack of</b></span> <span style=\"color:#d183bf\"><b>License to Thrill</b></span> <span style=\"color:#cccccc\"><b>for 15 seconds, up to a maximum of</b></span> <span style=\"color:#d183bf\"><b>10 stacks</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#cccccc\"><b>Buff duration is refreshed upon retriggering.</b></span>",
       "",
-      "<span style=\"color:#d183bf\"><b>License to Thrill</b></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#a4c2f4\"><b>12%</b></span> <span style=\"color:#ea9999\"><b>[2%]</b></span> <span style=\"color:#cccccc\"><b>Damage Resist against enemies within &lt;5 metres, increased by</b></span> <span style=\"color:#a4c2f4\"><b>+?%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span> <span style=\"color:#cccccc\"><b>per</b></span> <span style=\"color:#d183bf\"><b>stack</b></span> <span style=\"color:#cccccc\"><b>afterwards, up to</b></span> <span style=\"color:#a4c2f4\"><b>30%</b></span> <span style=\"color:#ea9999\"><b>[5%]</b></span> <span style=\"color:#cccccc\"><b>Damage Resist at</b></span> <span style=\"color:#d183bf\"><b>10 stacks</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
+      "<span style=\"color:#d183bf\"><b>License to Thrill</b></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#a4c2f4\"><b>11.3%</b></span> <span style=\"color:#ea9999\"><b>[1.9%]</b></span> <span style=\"color:#cccccc\"><b>Damage Resist against enemies within &lt;5 metres, increasing per</b></span> <span style=\"color:#d183bf\"><b>stack</b></span> <span style=\"color:#cccccc\"><b>afterwards, up to</b></span> <span style=\"color:#a4c2f4\"><b>30%</b></span> <span style=\"color:#ea9999\"><b>[5%]</b></span> <span style=\"color:#cccccc\"><b>Damage Resist at</b></span> <span style=\"color:#d183bf\"><b>10 stacks</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#a4c2f4\"><b>11.3% | 16.7% | 19.8% | 22.8% | 24.7% | 26% | 27.4% | 28.7% | 29.7% | 30%</b></span>",
+      "<span style=\"color:#ea9999\"><b>1.9% | 2.8% | 3.3% | 3.8% | 4.1% | 4.3% | 4.6% | 4.8% | 4.9% | 5%</b></span>"
     ]
   ],
   [

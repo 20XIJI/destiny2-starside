@@ -1832,11 +1832,18 @@
     [
       "<span style=\"color:#8dc0b3\"><b>Voltaic Ammo Collector</b></span>",
       "",
-      "<span style=\"color:#8dc0b3\"><b>Enhanced Voltaic Ammo Collector</b></span>"
+      "<span style=\"color:#ffd966\"><b>Enhanced</b></span> <span style=\"color:#8dc0b3\"><b>Voltaic Ammo Collector</b></span>"
     ],
     [],
     [
-      "<span style=\"color:#cccccc\"><b>NOPE :)</b></span>"
+      "<span style=\"color:#cccccc\"><i>While the</i></span> <span style=\"color:#89cdd1\"><b><i>Voltaic Overflow</i></b></span> <span style=\"color:#cccccc\"><b><i>buff</i></b> <i>is</i> <b><i>active</i></b><i>:</i></span>",
+      "",
+      "<span style=\"color:#cccccc\"><b>Kills have a 50% chance to progress a 20-point counter.</b></span>",
+      "<span style=\"color:#cccccc\"><b>+1 | +2 | +3 | +4 | +5</b></span>",
+      "<span style=\"color:#ffd966\"><b>+2 | +4 | +6 | +8 | +10</b></span>",
+      "",
+      "<span style=\"color:#cccccc\"><i>Upon reaching 20 points:</i></span>",
+      "<span style=\"color:#cccccc\"><b>Spawns a</b></span> <span style=\"color:#a481e1\"><b>Heavy Ammo Brick</b></span> <span style=\"color:#cccccc\"><b>that grants</b></span> <span style=\"color:#a481e1\"><b>5%-10% Total Ammo Reserves</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
     ]
   ],
   [

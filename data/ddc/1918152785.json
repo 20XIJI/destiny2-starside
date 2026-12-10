@@ -331,7 +331,7 @@
     [
       "<span style=\"color:#a4c2f4\"><b>Finishers</b></span> <span style=\"color:#cccccc\"><b>trigger an</b></span> <span style=\"color:#d5a6bd\"><b>Elemental Detonation</b></span> <span style=\"color:#cccccc\"><b>that deals 135</b></span> <span style=\"color:#ffd966\"><b>Super-Matching</b></span> <span style=\"color:#d5a6bd\"><b>Elemental Damage</b></span> <span style=\"color:#cccccc\"><b>and applies a</b></span> <span style=\"color:#ffd966\"><b>Super-Matching</b></span> <span style=\"color:#c27ba0\"><b>Elemental Debuff</b></span> <span style=\"color:#cccccc\"><b>to enemies within 7 meters.</b></span>",
       "<span style=\"color:#89cdd1\"><b>Arc</b></span> <span style=\"color:#cccccc\"><b>=</b></span> <span style=\"color:#76a5af\"><b>Jolt</b></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#f6b26b\"><b>Solar</b></span> <span style=\"color:#cccccc\"><b>=</b></span> <span style=\"color:#f6b26b\"><b>x40 Scorch</b></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#bba5f3\"><b>Void</b></span> <span style=\"color:#cccccc\"><b>=</b></span> <span style=\"color:#d5a6bd\"><b>Volatile</b></span>",
-      "<span style=\"color:#6fa8dc\"><b>Stasis</b></span> <span style=\"color:#cccccc\"><b>=</b></span> <span style=\"color:#6fa8dc\"><b>x? Slow for ? seconds</b></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#63d275\"><b>Strand</b></span> <span style=\"color:#cccccc\"><b>=</b></span> <span style=\"color:#6aa84f\"><b>Sever</b></span>"
+      "<span style=\"color:#6fa8dc\"><b>Stasis</b></span> <span style=\"color:#cccccc\"><b>=</b></span> <span style=\"color:#6fa8dc\"><b>x10 Slow for 2 seconds</b></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#63d275\"><b>Strand</b></span> <span style=\"color:#cccccc\"><b>=</b></span> <span style=\"color:#6aa84f\"><b>Sever</b></span>"
     ],
     [],
     [],
@@ -376,7 +376,7 @@
     ],
     [],
     [
-      "<span style=\"color:#bba5f3\"><b>Void Grenade Ability Damage</b></span> <span style=\"color:#cccccc\"><b>inflicts</b></span> <span style=\"color:#c27ba0\"><b>Weaken</b></span> <span style=\"color:#cccccc\"><b>for</b></span> <span style=\"color:#a4c2f4\"><b>6</b></span> <span style=\"color:#ea9999\"><b>[?]</b></span> <span style=\"color:#cccccc\"><b>seconds.</b></span>",
+      "<span style=\"color:#bba5f3\"><b>Void Grenade Ability Damage</b></span> <span style=\"color:#cccccc\"><b>inflicts</b></span> <span style=\"color:#c27ba0\"><b>Weaken</b></span> <span style=\"color:#cccccc\"><b>for</b></span> <span style=\"color:#a4c2f4\"><b>6</b></span> <span style=\"color:#ea9999\"><b>[3]</b></span> <span style=\"color:#cccccc\"><b>seconds.</b></span>",
       "",
       "<span style=\"color:#89cdd1\"><b>Arc Grenade Ability Damage</b></span> <span style=\"color:#cccccc\"><b>inflicts</b></span> <span style=\"color:#76a5af\"><b>Jolt</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#e06666\"><b>Arc Soul has a 4 second cooldown before being able to inflict Jolt again.</b></span>"
@@ -499,7 +499,7 @@
     ],
     [],
     [
-      "<span style=\"color:#d5a6bd\"><b>Ability Kills</b></span> <span style=\"color:#cccccc\"><b>while</b></span> <span style=\"color:#fbbdec\"><b>Transcendent</b></span> <span style=\"color:#cccccc\"><b>trigger an explosion that deals up to</b></span> <span style=\"color:#a4c2f4\"><b>130</b></span> <span style=\"color:#ea9999\"><b>[?]</b></span> <span style=\"color:#d5a6bd\"><b>Ability-Matching</b></span> <span style=\"color:#cccccc\"><b>damage over ? meters</b></span>"
+      "<span style=\"color:#d5a6bd\"><b>Ability Kills</b></span> <span style=\"color:#cccccc\"><b>while</b></span> <span style=\"color:#fbbdec\"><b>Transcendent</b></span> <span style=\"color:#cccccc\"><b>trigger an explosion that deals up to</b></span> <span style=\"color:#a4c2f4\"><b>130</b></span> <span style=\"color:#ea9999\"><b>[?]</b></span> <span style=\"color:#d5a6bd\"><b>Ability-Matching</b></span> <span style=\"color:#cccccc\"><b>damage over 5 meters.</b></span>"
     ],
     [],
     [],
@@ -652,7 +652,7 @@
       "<span style=\"color:#cccccc\"><i>Upon scoring a</i> <b><i>Magazine-Based</i></b> <i>amount of</i></span> <span style=\"color:#f1c232\"><b><i>Precision Hits</i></b></span> <span style=\"color:#cccccc\"><i>within</i> <b><i>3 seconds</i></b> <i>of</i> <b><i>each</i></b><i>:</i></span>",
       "<span style=\"color:#cccccc\"><b>The next damage instance from any source within 3 seconds will emit a</b></span> <span style=\"color:#6aa84f\"><b>Severing Burst</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#6aa84f\"><b>Sever Burst</b></span> <span style=\"color:#cccccc\"><b>inflicts</b></span> <span style=\"color:#6aa84f\"><b>Sever</b></span> <span style=\"color:#cccccc\"><b>to enemies within 3 metres. Radius is increased to 6 meters while</b></span> <span style=\"color:#fbbdec\"><b>Transcendent</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
-      "<span style=\"color:#e06666\"><b><i>Incurs a 4 second cooldown upon</i></b></span> <span style=\"color:#6aa84f\"><b><i>Severing</i></b></span><span style=\"color:#cccccc\"><b><i>.</i></b></span> <span style=\"color:#f1c232\"><b><i>Precision Hits</i></b></span> <span style=\"color:#e06666\"><b><i>during the cooldown will not be counted.</i></b></span>",
+      "<span style=\"color:#e06666\"><i>Incurs a 4 second cooldown upon</i></span> <span style=\"color:#6aa84f\"><i>Severing</i></span><span style=\"color:#cccccc\"><i>.</i></span> <span style=\"color:#f1c232\"><i>Precision Hits</i></span> <span style=\"color:#e06666\"><i>during the cooldown will not be counted.</i></span>",
       "",
       "<span style=\"color:#f1c232\"><b>Precision hits</b></span> <span style=\"color:#cccccc\"><b>required to prepare the</b></span> <span style=\"color:#6aa84f\"><b>Severing Burst</b></span><span style=\"color:#cccccc\"><b>:</b></span>",
       "<span style=\"color:#cccccc\"><b>20% of Magazine + 1, rounded down.</b></span>",

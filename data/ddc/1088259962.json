@@ -60,9 +60,9 @@
       "<span style=\"color:#6fa8dc\"><b>Large Stasis Shard</b></span> <span style=\"color:#cccccc\"><b>=</b></span> <span style=\"color:#a4c2f4\"><b>Elites, Minibosses, Bosses</b></span><span style=\"color:#cccccc\"><b>, and</b></span> <span style=\"color:#ea9999\"><b>Guardians</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "",
       "<span style=\"color:#6fa8dc\"><b>Stasis Elemental Pickup:</b></span>",
-      "<span style=\"color:#9fc5e8\"><b>Stasis Shards</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#79bec3\"><b>Melee Ability Energy</b></span> <span style=\"color:#cccccc\"><b>on pickup.</b></span>",
-      "<span style=\"color:#9fc5e8\"><b>Shards</b></span> <span style=\"color:#cccccc\"><b>last for 20 seconds.</b></span> <span style=\"color:#a4c2f4\"><i>Allies</i></span> <span style=\"color:#cccccc\"><i>receive a copy of all</i></span> <span style=\"color:#9fc5e8\"><i>Shards</i></span> <span style=\"color:#cccccc\"><i>created by the user.</i></span>",
-      "<span style=\"color:#9fc5e8\"><b>Small Stasis Shards</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#79bec3\"><b>10% Melee Energy</b></span><span style=\"color:#cccccc\"><b>, and</b></span> <span style=\"color:#9fc5e8\"><b>Large Stasis Shards</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#79bec3\"><b>50% Melee Energy</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#9fc5e8\"><b>Stasis Shards</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#79bec3\"><b>Melee Ability Energy</b></span> <span style=\"color:#cccccc\"><b>on pickup and last for 20 seconds.</b></span> <span style=\"color:#a4c2f4\"><i>Allies</i></span> <span style=\"color:#cccccc\"><i>receive a copy of all</i></span> <span style=\"color:#9fc5e8\"><i>Shards</i></span> <span style=\"color:#cccccc\"><i>created by the user.</i></span>",
+      "<span style=\"color:#9fc5e8\"><b>Small Stasis Shards</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#79bec3\"><b>10% Melee Energy</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#9fc5e8\"><b>Large Stasis Shards</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#79bec3\"><b>50% Melee Energy</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "",
       "<span style=\"color:#cccccc\"><b><i>While</i></b></span> <span style=\"color:#6fa8dc\"><b><i>Glacial</i></b></span><span style=\"color:#cccccc\"><b><i>,</i></b></span> <span style=\"color:#6fa8dc\"><b><i>Grim</i></b></span> <span style=\"color:#cccccc\"><b><i>or</i></b></span> <span style=\"color:#6fa8dc\"><b><i>Tectonic Harvest</i></b></span> <span style=\"color:#cccccc\"><b><i>is equipped:</i></b></span>",
       "<span style=\"color:#9fc5e8\"><b>Small Stasis Shards</b></span> <span style=\"color:#dd7e6b\"><b>restore 10 HP</b></span> <span style=\"color:#cccccc\"><b>and grant</b></span> <span style=\"color:#6fa8dc\"><b>x1 Frost Armor</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
@@ -171,7 +171,7 @@
     ],
     [],
     [
-      "<span style=\"color:#3d85c6\"><b>Frozen Enemies</b></span> <span style=\"color:#cccccc\"><b>can be</b></span> <span style=\"color:#3c78d8\"><b>shattered</b></span> <span style=\"color:#cccccc\"><b>through damage or directly through specific</b></span> <span style=\"color:#6fa8dc\"><b>Stasis Aspects</b></span><span style=\"color:#cccccc\"><b>, dealing up to</b></span> <span style=\"color:#a4c2f4\"><b>361</b></span> <span style=\"color:#ea9999\"><b>[?]</b></span> <span style=\"color:#cccccc\"><b>damage to enemies within 6 metres.</b></span>",
+      "<span style=\"color:#3d85c6\"><b>Frozen Enemies</b></span> <span style=\"color:#cccccc\"><b>can be</b></span> <span style=\"color:#3c78d8\"><b>shattered</b></span> <span style=\"color:#cccccc\"><b>through damage or directly through specific</b></span> <span style=\"color:#6fa8dc\"><b>Stasis Aspects</b></span><span style=\"color:#cccccc\"><b>, dealing up to</b></span> <span style=\"color:#a4c2f4\"><b>361</b></span> <span style=\"color:#ea9999\"><b>[?]</b></span> <span style=\"color:#cccccc\"><b>damage to enemies within 7 metres.</b></span>",
       "",
       "<span style=\"color:#c67676\"><b>Unstoppable Champions</b></span> <span style=\"color:#cccccc\"><b>become</b></span> <span style=\"color:#a4c2f4\"><b>Stunned</b></span> <span style=\"color:#cccccc\"><b>upon receiving</b></span> <span style=\"color:#3c78d8\"><b>shatter damage</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
     ]
@@ -393,7 +393,8 @@
     ],
     [],
     [
-      "<span style=\"color:#9fc5e8\"><b>Stasis Shards</b></span> <span style=\"color:#cccccc\"><b>grant 60% increased</b></span> <span style=\"color:#79bec3\"><b>Melee Energy.</b></span>",
+      "<span style=\"color:#9fc5e8\"><b>Small Stasis Shards</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#89cdd1\"><b>50% increased Melee</b></span> <span style=\"color:#79bec3\"><b>Energy.</b></span>",
+      "<span style=\"color:#9fc5e8\"><b>Large Stasis Shards</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#79bec3\"><b>100% increased Melee Energy.</b></span>",
       "<span style=\"color:#cccccc\"><i>Additive to other sources such as</i></span> <span style=\"color:#bf9000\"><i>Yearning Echo's Overflowing Coffers's 260% increase</i></span><span style=\"color:#cccccc\"><i>.</i></span>"
     ],
     [],
@@ -417,7 +418,7 @@
     [],
     [
       "<span style=\"color:#cccccc\"><i>Upon dealing</i></span> <span style=\"color:#79bec3\"><b><i>Powered Melee Damage</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
-      "<span style=\"color:#cccccc\"><b>Refills all weapons and grants +40 Handling for 5 seconds.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Refills all weapons and grants +100 Handling for 6 seconds.</b></span>",
       "<span style=\"color:#e06666\"><i>Buff duration serves as cooldown.</i></span>"
     ],
     [],

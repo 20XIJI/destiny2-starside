@@ -6,6 +6,12 @@
 
 ## 2026.12.10
 
+- {act|订正}[异域护甲](../exotic-armor/index.html)：按 DDC 修订 57 处异域护甲与职业金之灵的数值、冷却与返能机制
+- {act|订正}[异域武器](../exotic-weapon/index.html)：按 DDC 修订 39 把异域武器的腰射/弹道参数、半径与触发条件
+- {act|订正}[武器 PERK](../weapon-perks/index.html)：按 DDC 修订 13 处武器特性、框架与起源特性数值
+- {act|订正}[护甲套装效果](../armor-sets/index.html)：按 DDC 修订 13 套护甲套装的叠层、减伤与治疗数值
+- {act|订正}[职业分支](../elements/index.html)：按 DDC 回调三系元素拾取物回能并修订六元素分支 20 处数值
+- {act|订正}[游戏机制](../game-mechanics/index.html)、[增伤 & 易伤](../buff-debuffs/index.html)、[增伤与减伤计算器](../calc/index.html)、[装备库](../weapons/index.html)、[护甲模组](../armor-mods/index.html)与[神器模组](../artifact-mods/index.html)：按 DDC 修订护卫者基础抗性（34.1%）、武器属性目标范围、护盾元素倍率、游荡超能充能、近距离战斗险益、适配弹药/锤子敲钉计算规则、装备库 6 项词条面板、强化电流弹药收集器与远方砖块冷却
 - {act|新增}[从夯到拉 生成器](../tier/index.html)：收录 2384 项装备、套装、模组、特长与分支能力图标，含 S–F、T0–T3、从夯到拉预设、行染与副标题开关及本地图片拖入改名
 - {act|改动}全站：[配装推荐](../builds/index.html)、[从夯到拉 生成器](../tier/index.html)与[增伤与减伤计算器](../calc/index.html)统一接入图片导出预览台，一键复制图片与保存 PNG
 - {act|改动}全站：静态资源改为 SW 壳缓存与部署期压缩交付，确认弹窗改为统一站内模态框，移除工具页冗余简介文案

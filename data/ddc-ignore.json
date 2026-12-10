@@ -592,37 +592,6 @@
       ]
     },
     {
-      "id": "exotic-phoenix-protocol-example",
-      "status": "pending-upstream",
-      "targets": [
-        {
-          "table": "sandbox-perks",
-          "hash": "649172689",
-          "field": "i18n/zh-CN/realgame_details"
-        }
-      ],
-      "sources": [
-        {
-          "gid": "1500097863",
-          "url": "https://docs.google.com/spreadsheets/d/1WaxvbLx7UoSZaBqdFr1u32F2uWVLo-CJunJB4nlGUE4/edit#gid=1500097863",
-          "evidence": "\\\\ {note|DDC 的示例为 10% → 8.5% → 7% → 5% → 4.5% → 4% → 4%……，与其“每次递减 1.5%、最低 4%”的规则不一致。以上保留原表规则；示例与实际递减序列待原作者确认，本站未实测。}"
-        }
-      ],
-      "reason": "用户要求疑点只进ignore，不进站内正文。",
-      "decision": "删除来源疑点注解；保留已确认主体规则。",
-      "review_when": "原表修订、作者澄清或获得可追溯证据后重新核对。",
-      "audit_ids": [
-        "EA-PhoenixExample"
-      ],
-      "removed_site_notes": [
-        {
-          "table": "sandbox-perks",
-          "hash": "649172689",
-          "text": "\\\\ {note|DDC 的示例为 10% → 8.5% → 7% → 5% → 4.5% → 4% → 4%……，与其“每次递减 1.5%、最低 4%”的规则不一致。以上保留原表规则；示例与实际递减序列待原作者确认，本站未实测。}"
-        }
-      ]
-    },
-    {
       "id": "exotic-solar-effects-subsets",
       "status": "pending-upstream",
       "targets": [
@@ -1608,12 +1577,36 @@
       "id": "armor-orb-mod-coactivation",
       "status": "pending-upstream",
       "targets": [
-        {"table": "inventory-items", "hash": "2485657760", "field": "i18n/zh-CN/realgame_details"},
-        {"table": "inventory-items", "hash": "2447449706", "field": "i18n/zh-CN/realgame_details"},
-        {"table": "sandbox-perks", "hash": "858652730", "field": "i18n/zh-CN/realgame_details"},
-        {"table": "sandbox-perks", "hash": "858652730", "field": "i18n/zh-CN/效果"},
-        {"table": "sandbox-perks", "hash": "1418341804", "field": "i18n/zh-CN/realgame_details"},
-        {"table": "sandbox-perks", "hash": "1418341804", "field": "i18n/zh-CN/效果"}
+        {
+          "table": "inventory-items",
+          "hash": "2485657760",
+          "field": "i18n/zh-CN/realgame_details"
+        },
+        {
+          "table": "inventory-items",
+          "hash": "2447449706",
+          "field": "i18n/zh-CN/realgame_details"
+        },
+        {
+          "table": "sandbox-perks",
+          "hash": "858652730",
+          "field": "i18n/zh-CN/realgame_details"
+        },
+        {
+          "table": "sandbox-perks",
+          "hash": "858652730",
+          "field": "i18n/zh-CN/效果"
+        },
+        {
+          "table": "sandbox-perks",
+          "hash": "1418341804",
+          "field": "i18n/zh-CN/realgame_details"
+        },
+        {
+          "table": "sandbox-perks",
+          "hash": "1418341804",
+          "field": "i18n/zh-CN/效果"
+        }
       ],
       "sources": [
         {

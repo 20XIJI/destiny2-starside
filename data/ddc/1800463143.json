@@ -72,7 +72,7 @@
     [],
     [],
     [
-      "<a href=\"#rangeid=735614305\"><span style=\"color:#6fa8dc\"><b>Armor Charge</b></span></a>"
+      "<a href=\"#rangeid=735614305\"><span style=\"color:#a4c2f4\"><b>Armor Charge</b></span></a>"
     ]
   ],
   [
@@ -559,6 +559,64 @@
     [],
     [],
     [
+      "<span style=\"color:#f6b26b\"><b>Ashes to Ashes</b></span> <span style=\"color:#93c47d\"><b>Trade</b></span><span style=\"color:#cccccc\"><b>-</b></span><span style=\"color:#e06666\"><b>Off</b></span>"
+    ],
+    [],
+    [],
+    [
+      "<span style=\"color:#cccccc\"><b>Dealing</b></span> <span style=\"color:#f6b26b\"><b>Solar Weapon Damage</b></span> <span style=\"color:#cccccc\"><b>to an Unscorched Enemy inflicts</b></span> <span style=\"color:#f6b26b\"><b>x40<small>+0</small> Scorch</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#e06666\"><i>Incurs a 5 second cooldown before additional Scorch can be inflicted.</i></span>",
+      "",
+      "<span style=\"color:#a4c2f4\"><b>Combatants</b></span> <span style=\"color:#cccccc\"><b>inflict</b></span> <span style=\"color:#f6b26b\"><b>x30 Scorch</b></span> <span style=\"color:#cccccc\"><b>upon dealing</b></span> <span style=\"color:#f6b26b\"><b>Solar</b></span> <span style=\"color:#cccccc\"><b>or</b></span> <span style=\"color:#f9cb9c\"><b>Explosive</b></span> <span style=\"color:#cccccc\"><b>Damage.</b></span>",
+      "<span style=\"color:#e06666\"><i>Incurs a 3 second cooldown before additional Scorch can be received.</i></span>"
+    ]
+  ],
+  [
+    [],
+    [],
+    [
+      "<span style=\"color:#999999\"><b>Close Combat Trade-Off</b></span>"
+    ],
+    [],
+    [
+      "<span style=\"color:#cccccc\"><b>X</b></span>"
+    ],
+    [
+      "<span style=\"color:#cccccc\"><b>Damage to</b></span> <span style=\"color:#a4c2f4\"><b>Combatants</b></span> <span style=\"color:#cccccc\"><b>within 10 meters is</b></span> <span style=\"color:#93c47d\"><b>increased</b></span> <span style=\"color:#cccccc\"><b>by 30%.</b></span>",
+      "",
+      "<span style=\"color:#cccccc\"><b>Damage to</b></span> <span style=\"color:#a4c2f4\"><b>Combatants</b></span> <span style=\"color:#cccccc\"><b>outside that range is</b></span> <span style=\"color:#e06666\"><b>decreased</b></span> <span style=\"color:#cccccc\"><b>by 30%.</b></span>"
+    ]
+  ],
+  [
+    [],
+    [],
+    [
+      "<span style=\"color:#d5a6bd\"><b>Combat Acceleration Trade-Off</b></span>"
+    ],
+    [],
+    [],
+    [
+      "<span style=\"color:#cccccc\"><b>After damaging a target with a weapon many times in rapid succession, you will regain ability energy for your melee, Grenade, and Class abilities.</b></span>",
+      "<span style=\"color:#cccccc\"><b>The base cool-down time for these abilities is lengthened.</b></span>"
+    ]
+  ],
+  [
+    [],
+    [],
+    [
+      "<span style=\"color:#6fa8dc\"><b>Cosmic</b></span> <span style=\"color:#89cdd1\"><b>Superconductor</b></span> <span style=\"color:#93c47d\"><b>Trade</b></span><span style=\"color:#cccccc\"><b>-</b></span><span style=\"color:#e06666\"><b>Off</b></span>"
+    ],
+    [],
+    [],
+    [
+      "<span style=\"color:#cccccc\"><b>?% Additional Base</b></span> <span style=\"color:#89cdd1\"><b>Arc</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#6fa8dc\"><b>Stasis</b></span> <span style=\"color:#ffd966\"><b>Super</b></span> <span style=\"color:#cccccc\"><b>Ability Regeneration Rate.</b></span>",
+      "<span style=\"color:#e06666\"><b>20% Increased Elemental Incoming Damage</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
+    ]
+  ],
+  [
+    [],
+    [],
+    [
       "<span style=\"color:#89cdd1\"><b>Haste</b></span> <span style=\"color:#93c47d\"><b>Trade</b></span><span style=\"color:#cccccc\"><b>-</b></span><span style=\"color:#e06666\"><b>Off</b></span>"
     ],
     [],
@@ -571,6 +629,49 @@
       "<span style=\"color:#dd7e6b\"><b>Continuously restores 10 HP/s</b></span> <span style=\"color:#cccccc\"><b>until Movement Speed has decreased below 1.75m/s for 0.5 seconds.</b></span>",
       "",
       "<span style=\"color:#d5a6bd\"><b>Ability Usage</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#a4c2f4\"><b>Finishers</b></span> <span style=\"color:#cccccc\"><b>pauses all timers for 1 second.</b></span>"
+    ]
+  ],
+  [
+    [],
+    [],
+    [
+      "<span style=\"color:#89cdd1\"><b>Lightning</b></span> <span style=\"color:#6fa8dc\"><b>Crystals</b></span> <span style=\"color:#93c47d\"><b>Trade</b></span><span style=\"color:#cccccc\"><b>-</b></span><span style=\"color:#e06666\"><b>Off</b></span>"
+    ],
+    [],
+    [],
+    [
+      "<span style=\"color:#cccccc\"><b>While an</b></span> <span style=\"color:#89cdd1\"><b>Arc</b></span> <span style=\"color:#cccccc\"><b>or</b></span> <span style=\"color:#6fa8dc\"><b>Stasis</b></span> <span style=\"color:#ffd966\"><b>Super Ability</b></span> <span style=\"color:#cccccc\"><b>is equipped:</b></span>",
+      "<span style=\"color:#cccccc\"><b>4.25x</b></span> <span style=\"color:#e0a261\"><b>Grenade</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#89cdd1\"><b>Melee</b></span> <span style=\"color:#cccccc\"><b>Ability Regeneration Speed.</b></span>",
+      "<span style=\"color:#e06666\"><b>30% Increased Incoming</b></span> <span style=\"color:#89cdd1\"><b>Arc</b></span> <span style=\"color:#e06666\"><b>and</b></span> <span style=\"color:#6fa8dc\"><b>Stasis</b></span> <span style=\"color:#e06666\"><b>Damage</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
+    ]
+  ],
+  [
+    [],
+    [],
+    [
+      "<span style=\"color:#999999\"><b>Low Gravity</b></span>"
+    ],
+    [],
+    [],
+    [
+      "<span style=\"color:#cccccc\"><b>Gravity is</b></span> <span style=\"color:#e06666\"><b>significantly</b></span> <span style=\"color:#cccccc\"><b>reduced and grants +100 Airborne Effectiveness.</b></span>",
+      "<span style=\"color:#cccccc\"><b>0.15x Global Gravity Scale | 0.2x Jumping Scale | 0.35x Falling Scale</b></span>"
+    ]
+  ],
+  [
+    [],
+    [],
+    [
+      "<span style=\"color:#b5d8a4\"><b>Osci</b></span><span style=\"color:#b6d7a8\"><b>l</b></span><span style=\"color:#cccccc\"><b>lati</b></span><span style=\"color:#e06666\"><b>on</b></span> <span style=\"color:#93c47d\"><b>Trade</b></span><span style=\"color:#cccccc\"><b>-</b></span><span style=\"color:#e06666\"><b>Off</b></span>"
+    ],
+    [],
+    [],
+    [
+      "<span style=\"color:#cccccc\"><b>Dealing damage with</b></span> <span style=\"color:#999999\"><b>Kinetic</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#a481e1\"><b>Power</b></span> <span style=\"color:#cccccc\"><b>Slot Weapons reduces their damage, and increases</b></span> <span style=\"color:#93c47d\"><b>Energy Weapons</b></span> <span style=\"color:#cccccc\"><b>damage, and vice versa.</b></span>",
+      "",
+      "<span style=\"color:#cccccc\"><b>Weapon Damage Multipliers:</b></span>",
+      "<span style=\"color:#f4cccc\"><b>Decay 1x = 0.85x</b> <i><small>(-15%)</small></i></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#ea9999\"><b>Decay 2x = 0.767x</b> <i><small>(-23.3%)</small></i></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#e06666\"><b>Decay 3x = 0.65x</b> <i><small>(-35%)</small></i></span>",
+      "<span style=\"color:#d9ead3\"><b>Boost 1x = 2x</b> <i><small>(+100%)</small></i></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#b6d7a8\"><b>Boost 2x = 3x</b> <i><small>(+200%)</small></i></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#93c47d\"><b>Boost 3x = 4x</b> <i><small>(+300%)</small></i></span>"
     ]
   ],
   [
@@ -595,91 +696,6 @@
       "<span style=\"color:#cccccc\"><b>Detonates once timer expires, killing the</b></span> <span style=\"color:#7cadff\"><b>Shieldless Guardian</b></span> <span style=\"color:#cccccc\"><b>and dealing ? damage to</b></span> <span style=\"color:#a4c2f4\"><b>Combatants</b></span> <span style=\"color:#cccccc\"><b>within ? meters.</b></span>",
       "",
       "<span style=\"color:#bba5f3\"><b>Time Bomb</b></span> <span style=\"color:#cccccc\"><b>can be defused by having</b></span> <span style=\"color:#a4c2f4\"><b>allied Guardians</b></span> <span style=\"color:#cccccc\"><b>[interact] with the</b></span> <span style=\"color:#7cadff\"><b>afflicted Guardian</b></span> <span style=\"color:#cccccc\"><b>while within ? meters, by</b></span> <span style=\"color:#dd7e6b\"><b>healing out of Critical Health</b></span><span style=\"color:#cccccc\"><b>, or by casting</b></span> <span style=\"color:#ffd966\"><b>Super Ability</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
-    ]
-  ],
-  [
-    [],
-    [],
-    [
-      "<span style=\"color:#b5d8a4\"><b>Osci</b></span><span style=\"color:#b6d7a8\"><b>l</b></span><span style=\"color:#cccccc\"><b>lati</b></span><span style=\"color:#e06666\"><b>on</b></span> <span style=\"color:#93c47d\"><b>Trade</b></span><span style=\"color:#cccccc\"><b>-</b></span><span style=\"color:#e06666\"><b>Off</b></span>"
-    ],
-    [],
-    [],
-    [
-      "<span style=\"color:#cccccc\"><b>Dealing damage with</b></span> <span style=\"color:#999999\"><b>Kinetic</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#a481e1\"><b>Power</b></span> <span style=\"color:#cccccc\"><b>Slot Weapons reduces their damage, and increases</b></span> <span style=\"color:#93c47d\"><b>Energy Weapons</b></span> <span style=\"color:#cccccc\"><b>damage, and vice versa.</b></span>",
-      "",
-      "<span style=\"color:#cccccc\"><b>Weapon Damage Multipliers:</b></span>",
-      "<span style=\"color:#f4cccc\"><b>Decay 1x = 0.85x</b> <i><small>(-15%)</small></i></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#ea9999\"><b>Decay 2x = 0.767x</b> <i><small>(-23.3%)</small></i></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#e06666\"><b>Decay 3x = 0.65x</b> <i><small>(-35%)</small></i></span>",
-      "<span style=\"color:#d9ead3\"><b>Boost 1x = 2x</b> <i><small>(+100%)</small></i></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#b6d7a8\"><b>Boost 2x = 3x</b> <i><small>(+200%)</small></i></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#93c47d\"><b>Boost 3x = 4x</b> <i><small>(+300%)</small></i></span>"
-    ]
-  ],
-  [
-    [],
-    [],
-    [
-      "<span style=\"color:#89cdd1\"><b>Lightning</b></span> <span style=\"color:#6fa8dc\"><b>Crystals</b></span> <span style=\"color:#93c47d\"><b>Trade</b></span><span style=\"color:#cccccc\"><b>-</b></span><span style=\"color:#e06666\"><b>Off</b></span>"
-    ],
-    [],
-    [],
-    [
-      "<span style=\"color:#cccccc\"><b>While an</b></span> <span style=\"color:#89cdd1\"><b>Arc</b></span> <span style=\"color:#cccccc\"><b>or</b></span> <span style=\"color:#6fa8dc\"><b>Stasis</b></span> <span style=\"color:#ffd966\"><b>Super Ability</b></span> <span style=\"color:#cccccc\"><b>is equipped:</b></span>",
-      "<span style=\"color:#cccccc\"><b>4.25x</b></span> <span style=\"color:#e0a261\"><b>Grenade</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#89cdd1\"><b>Melee</b></span> <span style=\"color:#cccccc\"><b>Ability Regeneration Speed.</b></span>",
-      "<span style=\"color:#e06666\"><b>30% Increased Incoming</b></span> <span style=\"color:#89cdd1\"><b>Arc</b></span> <span style=\"color:#e06666\"><b>and</b></span> <span style=\"color:#6fa8dc\"><b>Stasis</b></span> <span style=\"color:#e06666\"><b>Damage</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
-    ]
-  ],
-  [
-    [],
-    [],
-    [
-      "<span style=\"color:#6fa8dc\"><b>Cosmic</b></span> <span style=\"color:#89cdd1\"><b>Superconductor</b></span> <span style=\"color:#93c47d\"><b>Trade</b></span><span style=\"color:#cccccc\"><b>-</b></span><span style=\"color:#e06666\"><b>Off</b></span>"
-    ],
-    [],
-    [],
-    [
-      "<span style=\"color:#cccccc\"><b>?% Additional Base</b></span> <span style=\"color:#89cdd1\"><b>Arc</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#6fa8dc\"><b>Stasis</b></span> <span style=\"color:#ffd966\"><b>Super</b></span> <span style=\"color:#cccccc\"><b>Ability Regeneration Rate.</b></span>",
-      "<span style=\"color:#e06666\"><b>20% Increased Elemental Incoming Damage</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
-    ]
-  ],
-  [
-    [],
-    [],
-    [
-      "<span style=\"color:#f6b26b\"><b>Ashes to Ashes</b></span> <span style=\"color:#93c47d\"><b>Trade</b></span><span style=\"color:#cccccc\"><b>-</b></span><span style=\"color:#e06666\"><b>Off</b></span>"
-    ],
-    [],
-    [],
-    [
-      "<span style=\"color:#cccccc\"><b>Dealing</b></span> <span style=\"color:#f6b26b\"><b>Solar Weapon Damage</b></span> <span style=\"color:#cccccc\"><b>to an Unscorched Enemy inflicts</b></span> <span style=\"color:#f6b26b\"><b>x40<small>+0</small> Scorch</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
-      "<span style=\"color:#e06666\"><i>Incurs a 5 second cooldown before additional Scorch can be inflicted.</i></span>",
-      "",
-      "<span style=\"color:#a4c2f4\"><b>Combatants</b></span> <span style=\"color:#cccccc\"><b>inflict</b></span> <span style=\"color:#f6b26b\"><b>x30 Scorch</b></span> <span style=\"color:#cccccc\"><b>upon dealing</b></span> <span style=\"color:#f6b26b\"><b>Solar</b></span> <span style=\"color:#cccccc\"><b>or</b></span> <span style=\"color:#f9cb9c\"><b>Explosive</b></span> <span style=\"color:#cccccc\"><b>Damage.</b></span>",
-      "<span style=\"color:#e06666\"><i>Incurs a 3 second cooldown before additional Scorch can be received.</i></span>"
-    ]
-  ],
-  [
-    [],
-    [],
-    [
-      "<span style=\"color:#d5a6bd\"><b>Combat Acceleration Trade-Off</b></span>"
-    ],
-    [],
-    [],
-    [
-      "<span style=\"color:#cccccc\"><b>After damaging a target with a weapon many times in rapid succession, you will regain ability energy for your melee, Grenade, and Class abilities.</b></span>",
-      "<span style=\"color:#cccccc\"><b>The base cool-down time for these abilities is lengthened.</b></span>"
-    ]
-  ],
-  [
-    [],
-    [],
-    [
-      "<span style=\"color:#999999\"><b>Low Gravity</b></span>"
-    ],
-    [],
-    [],
-    [
-      "<span style=\"color:#cccccc\"><b>Gravity is</b></span> <span style=\"color:#e06666\"><b>significantly</b></span> <span style=\"color:#cccccc\"><b>reduced and grants +100 Airborne Effectiveness.</b></span>",
-      "<span style=\"color:#cccccc\"><b>0.15x Global Gravity Scale | 0.2x Jumping Scale | 0.35x Falling Scale</b></span>"
     ]
   ],
   [
@@ -791,7 +807,7 @@
       "",
       "<span style=\"color:#cccccc\"><b><i>Upon reaching</i></b></span> <span style=\"color:#c27ba0\"><b><i>🍔100% Hunger</i></b></span><span style=\"color:#cccccc\"><b><i>:</i></b></span>",
       "<span style=\"color:#d5a6bd\"><b>Ability Surge</b></span> <span style=\"color:#cccccc\"><b>for 20 seconds.</b></span>",
-      "<span style=\"color:#cccccc\"><b>750% Additional Base</b></span> <span style=\"color:#e0a261\"><b>Grenade</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#89cdd1\"><b>Melee</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#b4a7d6\"><b>Class</b></span><span style=\"color:#cccccc\"><b>, and</b></span> <span style=\"color:#ffd966\"><b>Super</b></span> <span style=\"color:#cccccc\"><b>Ability Regeneration Rate.</b></span>"
+      "<span style=\"color:#cccccc\"><b>750% Additional Base</b></span> <span style=\"color:#e0a261\"><b>Grenade</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#89cdd1\"><b>Melee</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#b4a7d6\"><b>Class</b></span><span style=\"color:#cccccc\"><b>, and</b></span> <span style=\"color:#ffd966\"><b>600% Additional Base Super</b></span> <span style=\"color:#cccccc\"><b>Ability Regeneration Rate.</b></span>"
     ]
   ],
   [
@@ -971,7 +987,7 @@
       "",
       "<span style=\"color:#cccccc\"><b>Fury!</b></span>",
       "<span style=\"color:#cccccc\"><b>Bullets trigger an</b></span> <span style=\"color:#d5a6bd\"><b>Elemental-Matching Explosion</b></span> <span style=\"color:#cccccc\"><b>on impact, dealing</b></span> <span style=\"color:#d5a6bd\"><b>40 Damage</b></span> <span style=\"color:#cccccc\"><b>over 1 meter.</b></span>",
-      "<span style=\"color:#cccccc\"><b>?% Additional Base Ability Regeneration Rate.</b></span>",
+      "<span style=\"color:#cccccc\"><b>750% Additional Base Ability Regeneration Rate.</b></span>",
       "<span style=\"color:#cccccc\"><b>0.75x Handling Duration Multiplier and 0.75x Reload Duration Multiplier.</b></span>",
       "",
       "<span style=\"color:#cc4125\"><b>Fury!</b></span> <span style=\"color:#cccccc\"><b>cannot be refreshed until it expires.</b></span>"
@@ -1530,11 +1546,11 @@
     [],
     [],
     [
-      "<span style=\"color:#cccccc\"><b>Guardians possess, by default,</b></span> <span style=\"color:#a4c2f4\"><b>70</b></span> <span style=\"color:#ea9999\"><b>[100]</b></span> <span style=\"color:#dd7e6b\"><b>Health Points</b></span> <span style=\"color:#cccccc\"><b>with</b></span> <span style=\"color:#a4c2f4\"><b>34.5% Damage Resist against Combatants</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#7cadff\"><b>130 Shield Points</b></span><span style=\"color:#cccccc\"><b>, totalling</b></span> <span style=\"color:#a4c2f4\"><b>~237 effective HP against Combatants</b></span><span style=\"color:#cccccc\"><b>, or</b></span> <span style=\"color:#dd7e6b\"><b>230 in Crucible</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Guardians possess, by default,</b></span> <span style=\"color:#a4c2f4\"><b>70</b></span> <span style=\"color:#ea9999\"><b>[100]</b></span> <span style=\"color:#dd7e6b\"><b>Health Points</b></span> <span style=\"color:#cccccc\"><b>with</b></span> <span style=\"color:#a4c2f4\"><b>34.1% Damage Resist against Combatants</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#7cadff\"><b>130 Shield Points</b></span><span style=\"color:#cccccc\"><b>, totalling</b></span> <span style=\"color:#a4c2f4\"><b>~237 effective HP against Combatants</b></span><span style=\"color:#cccccc\"><b>, or</b></span> <span style=\"color:#dd7e6b\"><b>230 in Crucible</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#dd7e6b\"><b>Health Stat</b></span> <span style=\"color:#cccccc\"><b>above 100 grants</b></span> <span style=\"color:#a4c2f4\"><b>additional</b></span> <span style=\"color:#7cadff\"><b>Shield HP</b></span> <span style=\"color:#a4c2f4\"><b>against Combatants</b></span><span style=\"color:#cccccc\"><b>, up to a maximum of</b></span> <span style=\"color:#7cadff\"><b>+20 Shield HP</b></span> <span style=\"color:#cccccc\"><b>at</b></span> <span style=\"color:#dd7e6b\"><b>200 Health Stat</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "",
-      "<span style=\"color:#cccccc\"><b>Guardians in their</b></span> <span style=\"color:#ffd966\"><b>Super Ability</b></span> <span style=\"color:#cccccc\"><b>have a built-in</b></span> <span style=\"color:#a4c2f4\"><b>80% (60% Golden Gun) Damage Resist against</b></span> <span style=\"color:#e06666\"><b>Non-Vehicle</b></span> <span style=\"color:#a4c2f4\"><b>Combatants</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#ea9999\"><b>40%</b></span> <span style=\"color:#cccccc\"><b>Damage Resist against Barricade Contact Damage .</b></span>",
-      "<span style=\"color:#a4c2f4\"><b>PVE Damage Resist in</b></span> <span style=\"color:#ffd966\"><b>Super</b></span> <span style=\"color:#cccccc\"><b>= 1 - (PVP DR% x 0.2)</b></span>",
+      "<span style=\"color:#cccccc\"><b>Guardians in their</b></span> <span style=\"color:#ffd966\"><b>Super Ability</b></span> <span style=\"color:#cccccc\"><b>have a built-in</b></span> <span style=\"color:#a4c2f4\"><b>80% (60% Golden Gun) Damage Resist against</b></span> <span style=\"color:#e06666\"><b>Non-Vehicle</b></span> <span style=\"color:#a4c2f4\"><b>Combatants</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#ea9999\"><b>40% Damage Resist against Barricade Contact Damage</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#a4c2f4\"><b>PVE Damage Resist in</b></span> <span style=\"color:#ffd966\"><b>Super</b></span> <span style=\"color:#cccccc\"><b>= 1 - (</b></span><span style=\"color:#ea9999\"><b>PVP DR%</b></span> <span style=\"color:#cccccc\"><b>x 0.2, or 0.4x in</b></span> <span style=\"color:#ffd966\"><b>Golden Gun</b></span><span style=\"color:#cccccc\"><b>)</b></span>",
       "",
       "<span style=\"color:#dd7e6b\"><b>Health Regeneration:</b></span>",
       "<span style=\"color:#dd7e6b\"><b>Delay</b></span><span style=\"color:#cccccc\"><b>: 1.75 seconds |</b></span> <span style=\"color:#dd7e6b\"><b>Refill Duration</b></span><span style=\"color:#cccccc\"><b>: 3.3 seconds <i><small>(</small></i></b></span><span style=\"color:#a4c2f4\"><b><i><small>21</small></i></b></span> <span style=\"color:#ea9999\"><b><i><small>[30.3]</small></i></b></span> <span style=\"color:#dd7e6b\"><b><i><small>HP/s</small></i></b></span><span style=\"color:#cccccc\"><b><i><small>)</small></i></b></span>",
@@ -1957,13 +1973,12 @@
     [
       "<span style=\"color:#cccccc\"><b>Grants increased Handling and Reload Speed per point, up to 0.9x Handling Duration Multiplier and 0.9x Reload Duration Multiplier at 100 points.</b></span>",
       "<span style=\"color:#cccccc\"><b>Additionally increases Weapon Damage against</b></span> <span style=\"color:#a4c2f4\"><b>Rank-and-File</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#a4c2f4\"><b>Elite Combatants</b></span> <span style=\"color:#cccccc\"><b>by 0.15% per point, up to 15% increased Weapon Damage at 100 points.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Handling bonus doesn't exceed 100 Handling Stow Animation Duration.</b></span>",
       "",
       "<span style=\"color:#ffd966\"><b>↑ENHANCED BENEFIT</b></span>",
       "<span style=\"color:#63d275\"><b>Ammo</b></span> <span style=\"color:#a481e1\"><b>Bricks</b></span> <span style=\"color:#cccccc\"><b>have a 1% chance to drop increased ammo per point above 100, up to 100% chance at 200 points.</b></span>",
-      "<span style=\"color:#999999\"><b>Primary</b></span><span style=\"color:#cccccc\"><b>/</b></span><span style=\"color:#63d275\"><b>Special</b></span> <span style=\"color:#cccccc\"><b>Weapon Damage is increased by</b></span> <span style=\"color:#a4c2f4\"><b>0.15% against Bosses</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#ea9999\"><b>0.05% against Guardians</b></span> <span style=\"color:#cccccc\"><b>per point, up to</b></span> <span style=\"color:#a4c2f4\"><b>15%</b></span> <span style=\"color:#ea9999\"><b>[5%]</b></span> <span style=\"color:#cccccc\"><b>Increased Weapon Damage at 200 points against</b></span> <span style=\"color:#a4c2f4\"><b>Bosses</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#ea9999\"><b>Guardians</b></span><span style=\"color:#cccccc\"><b>, respectively.</b></span>",
+      "<span style=\"color:#999999\"><b>Primary</b></span><span style=\"color:#cccccc\"><b>/</b></span><span style=\"color:#63d275\"><b>Special</b></span> <span style=\"color:#cccccc\"><b>Weapon Damage is increased by</b></span> <span style=\"color:#a4c2f4\"><b>0.15% against Miniboss+</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#ea9999\"><b>0.05% against Guardians</b></span> <span style=\"color:#cccccc\"><b>per point, up to</b></span> <span style=\"color:#a4c2f4\"><b>15%</b></span> <span style=\"color:#ea9999\"><b>[5%]</b></span> <span style=\"color:#cccccc\"><b>Increased Weapon Damage at 200 points against</b></span> <span style=\"color:#a4c2f4\"><b>Minibosses+</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#ea9999\"><b>Guardians</b></span><span style=\"color:#cccccc\"><b>, respectively.</b></span>",
       "",
-      "<span style=\"color:#a481e1\"><b>Power Weapon Damage</b></span> <span style=\"color:#cccccc\"><b>is increased by</b></span> <span style=\"color:#a4c2f4\"><b>0.1% against Bosses</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#ea9999\"><b>0.05% against Guardians</b></span> <span style=\"color:#cccccc\"><b>per point, up to</b></span> <span style=\"color:#a4c2f4\"><b>10%</b></span> <span style=\"color:#ea9999\"><b>[5%]</b></span> <span style=\"color:#cccccc\"><b>Increased Weapon Damage at 200 points.</b></span>"
+      "<span style=\"color:#a481e1\"><b>Power Weapon Damage</b></span> <span style=\"color:#cccccc\"><b>is increased by</b></span> <span style=\"color:#a4c2f4\"><b>0.1% against Minibosses+</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#ea9999\"><b>0.05% against Guardians</b></span> <span style=\"color:#cccccc\"><b>per point, up to</b></span> <span style=\"color:#a4c2f4\"><b>10%</b></span> <span style=\"color:#ea9999\"><b>[5%]</b></span> <span style=\"color:#cccccc\"><b>Increased Weapon Damage at 200 points.</b></span>"
     ]
   ],
   [
@@ -2308,7 +2323,7 @@
       "<span style=\"color:#a4c2f4\"><b>Shielded Combatants</b></span> <span style=\"color:#cccccc\"><b>are equipped with auto-recharging</b></span> <span style=\"color:#d5a6bd\"><b>Elemental Shields</b></span> <span style=\"color:#cccccc\"><b>that protect against</b></span> <span style=\"color:#f1c232\"><b>Precision Damage</b></span> <span style=\"color:#cccccc\"><b>and stagger/flinch.</b></span>",
       "<span style=\"color:#d5a6bd\"><b>Shields</b></span> <span style=\"color:#cccccc\"><b>begin recharging after 5 seconds of not receiving damage, or 5.5 seconds if broken, at a rate of</b></span> <span style=\"color:#d5a6bd\"><b>13.3% Shields</b></span> <span style=\"color:#cccccc\"><b>every</b></span> <span style=\"color:#d5a6bd\"><b>0.2 seconds (66.6%/s)</b></span><span style=\"color:#cccccc\"><b>, being fully restored after 1.5 seconds.</b></span>",
       "",
-      "<span style=\"color:#d5a6bd\"><b>Elemental Damage</b></span> <span style=\"color:#cccccc\"><b>deals</b></span> <span style=\"color:#93c47d\"><b>100% increased damage</b></span> <span style=\"color:#cccccc\"><b>to</b></span> <span style=\"color:#d5a6bd\"><b>Shields</b></span> <span style=\"color:#cccccc\"><b>compared to</b></span> <span style=\"color:#999999\"><b>Kinetic Damage</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#d5a6bd\"><b>Elemental Damage</b></span> <span style=\"color:#cccccc\"><b>deals</b></span> <span style=\"color:#93c47d\"><b>80% increased damage</b></span> <span style=\"color:#cccccc\"><b>to</b></span> <span style=\"color:#d5a6bd\"><b>Shields</b></span> <span style=\"color:#cccccc\"><b>compared to</b></span> <span style=\"color:#999999\"><b>Kinetic Damage</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#c27ba0\"><b>Matching Elemental Damage</b></span> <span style=\"color:#cccccc\"><b>deals</b></span> <span style=\"color:#93c47d\"><b>200% increased damage</b></span> <span style=\"color:#cccccc\"><b>to</b></span> <span style=\"color:#d5a6bd\"><b>Shields</b></span> <span style=\"color:#cccccc\"><b>compared to</b></span> <span style=\"color:#999999\"><b>Kinetic Damage</b></span><span style=\"color:#cccccc\"><b>, or</b></span> <span style=\"color:#93c47d\"><b>50% increased damage</b></span> <span style=\"color:#cccccc\"><b>compared to</b></span> <span style=\"color:#d5a6bd\"><b>Non-Matching Elemental Damage</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "",
       "<span style=\"color:#cccccc\"><b>The ratio between damage dealt to</b></span> <span style=\"color:#7cadff\"><b>Shields</b></span> <span style=\"color:#cccccc\"><b>vs</b></span> <span style=\"color:#ea9999\"><b>Health</b></span> <span style=\"color:#cccccc\"><b>scales with activity difficulty, with higher difficulties having a much higher ratio.</b></span>"
@@ -2929,10 +2944,11 @@
     [],
     [],
     [
-      "<span style=\"color:#cccccc\"><b>Dealing</b> and <b>receiving damage</b>, as well as <b>Kills</b> and <b>Assist</b> all directly contribute to charging your</span> <span style=\"color:#ffd966\"><b>Super Ability</b></span><span style=\"color:#cccccc\">.</span>",
+      "<span style=\"color:#cccccc\"><b>Dealing and receiving damage, as well as Kills and Assist all directly contribute to charging your</b></span> <span style=\"color:#ffd966\"><b>Super Ability</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#cccccc\"><i>Overkill Damage does not count for</i></span> <span style=\"color:#ffd966\"><i>Super Generation</i></span><span style=\"color:#cccccc\"><i>.</i></span>",
       "",
       "<span style=\"color:#999999\"><b>Primary Weapons</b></span> <span style=\"color:#cccccc\"><b>have the greatest Damage to</b></span> <span style=\"color:#ffd966\"><b>Super</b></span> <span style=\"color:#cccccc\"><b>Ratio.</b></span>",
+      "<span style=\"color:#ffd966\"><b>Roaming Supers</b></span> <span style=\"color:#cccccc\"><b>intrinsically generate</b></span> <span style=\"color:#ffd966\"><b>~150% more Super Energy</b></span> <span style=\"color:#cccccc\"><b>for each point of damage.</b></span>",
       "<span style=\"color:#cccccc\"><b>All other damage sources are uniquely tweaked, generally being considerably slower than</b></span> <span style=\"color:#999999\"><b>Primary Weapons</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#cccccc\"><i>Varies heavily between Weapon Archetype.</i></span>",
       "",

@@ -549,7 +549,7 @@
     const state = sanitizeState(data, rawState);
     const constants = (data && data.constants) || {};
     const healthRaw = constants.healthRaw !== undefined ? constants.healthRaw : 70;
-    const healthIntrinsicDR = constants.healthIntrinsicDR !== undefined ? constants.healthIntrinsicDR : 0.345;
+    const healthIntrinsicDR = constants.healthIntrinsicDR !== undefined ? constants.healthIntrinsicDR : 0.341;
     const twistedMult = constants.twistedMult !== undefined ? constants.twistedMult : 1.3;
 
     const pressures = constants.pressures || [];

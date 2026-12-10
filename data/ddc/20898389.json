@@ -252,7 +252,8 @@
       "<span style=\"color:#b4a7d6\"><b>Barricade</b></span> <span style=\"color:#dd7e6b\"><b>restores 160 Health</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#7cadff\"><b>110 Shields</b></span><span style=\"color:#cccccc\"><b>.</b></span> <span style=\"color:#89cdd1\"><b>Thruster</b></span> <span style=\"color:#dd7e6b\"><b>restores 30 Health</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#e06666\"><i>Incurs a 5 second cooldown between healing pulses.</i></span>",
       "",
-      "<span style=\"color:#dd7e6b\"><b>Healing</b></span> <span style=\"color:#a4c2f4\"><b>Allies</b></span> <span style=\"color:#cccccc\"><b>grants</b></span> <span style=\"color:#b4a7d6\"><b>?% Class Ability Energy</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
+      "<span style=\"color:#dd7e6b\"><b>Healing</b></span> <span style=\"color:#a4c2f4\"><b>Allies</b></span> <span style=\"color:#cccccc\"><b>grants</b></span> <span style=\"color:#b4a7d6\"><b>3% Class Energy</b></span> <span style=\"color:#cccccc\"><b>up to once every second.</b></span>",
+      "<span style=\"color:#dd7e6b\"><b>Healing Pulses</b></span> <span style=\"color:#cccccc\"><b>grants</b></span> <span style=\"color:#b4a7d6\"><b>9% Class Energy</b></span> <span style=\"color:#cccccc\"><b>instead.</b></span>"
     ]
   ],
   [
@@ -310,10 +311,12 @@
     [],
     [
       "<span style=\"color:#cccccc\"><i>While</i></span> <span style=\"color:#bba5f3\"><b><i>guarding</i></b></span> <span style=\"color:#cccccc\"><i>with</i></span> <span style=\"color:#bba5f3\"><b><i>Unbreakable</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
-      "<span style=\"color:#cccccc\"><b>15% Increased Movement Speed.</b></span>",
+      "<span style=\"color:#cccccc\"><b>+1 m/s to Forward Standing Movement Speed.</b></span>",
+      "<span style=\"color:#cccccc\"><i>Translates to roughly 15% Increased Movement Speed.</i></span>",
+      "<span style=\"color:#cccccc\"><i>Lingers for 2 seconds upon no longer guarding.</i></span>",
       "",
-      "<span style=\"color:#bba5f3\"><b>Unbreakable</b></span> <span style=\"color:#cccccc\"><b>grants up to</b></span> <span style=\"color:#e0a261\"><b>60% Grenade Ability Energy</b></span> <span style=\"color:#cccccc\"><b>once it ends.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Scales from</b></span> <span style=\"color:#e0a261\"><b>15% Grenade Energy</b></span><span style=\"color:#cccccc\"><b>, up to</b></span> <span style=\"color:#e0a261\"><b>60% Grenade Energy</b></span> <span style=\"color:#cccccc\"><b>after maxing out</b></span> <span style=\"color:#bba5f3\"><b>Unbreakable</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
+      "<span style=\"color:#bba5f3\"><b>Unbreakable</b></span> <span style=\"color:#cccccc\"><b>grants up to</b></span> <span style=\"color:#e0a261\"><b>50% Grenade Ability Energy</b></span> <span style=\"color:#cccccc\"><b>once it ends.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Scales from</b></span> <span style=\"color:#e0a261\"><b>15% Grenade Energy</b></span><span style=\"color:#cccccc\"><b>, up to</b></span> <span style=\"color:#e0a261\"><b>50% Grenade Energy</b></span> <span style=\"color:#cccccc\"><b>after maxing out</b></span> <span style=\"color:#bba5f3\"><b>Unbreakable</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
     ],
     [
       "<span style=\"color:#e06666\"><b><i>Spirit of the Armamentarium</i></b></span>"

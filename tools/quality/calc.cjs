@@ -24,16 +24,16 @@ test('calc I3: empty DR baseline, GM -50 pressure, threat + twisted, and 100% DR
   assert.equal(empty.multiplier, 1)
   assert.equal(empty.incomingMult, 1)
   assert.equal(empty.effectiveDR, 0)
-  approx(empty.ehp.health, 70 / 0.655, 1e-3, 'empty health EHP')
+  approx(empty.ehp.health, 70 / 0.659, 1e-3, 'empty health EHP')
   assert.equal(empty.ehp.shields, 130)
   assert.equal(empty.ehp.overshield, 0)
-  approx(empty.ehp.total, 70 / 0.655 + 130, 1e-3, 'empty total EHP')
+  approx(empty.ehp.total, 70 / 0.659 + 130, 1e-3, 'empty total EHP')
   assert.equal(empty.activeCount, 0)
 
   const gm = eng.computeDR(dr, { ...eng.defaults(dr), __pressure: 'gm' })
   assert.equal(gm.incomingMult, 2.5)
   approx(gm.effectiveDR, -1.5, 1e-6)
-  approx(gm.ehp.total, (70 / 0.655 + 130) / 2.5, 1e-3, 'GM -50 total EHP')
+  approx(gm.ehp.total, (70 / 0.659 + 130) / 2.5, 1e-3, 'GM -50 total EHP')
 
   const combo = eng.computeDR(dr, {
     ...eng.defaults(dr),
@@ -261,7 +261,7 @@ test('calc WD: remaining formula types (primaryHoning, targetMap, modeTargetMap,
   approx(eng.valueAt(wd, { ...base, __enhanced: true }, byId['hakke-breach-armaments'], 'construct'), 0.35, 1e-6)
   approx(eng.valueAt(wd, { ...base, 'praxic-blade-forms:m': 1 }, byId['praxic-blade-forms'], 'boss'), 0.15, 1e-6)
   approx(eng.valueAt(wd, { ...base, 'elemental-honing': 5, 'elemental-honing:m': 1 }, byId['elemental-honing'], 'boss'), 0.40, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'adaptive-munitions': 5, 'adaptive-munitions:m': 0 }, byId['adaptive-munitions'], 'shield'), 0.695, 1e-6)
+  approx(eng.valueAt(wd, { ...base, 'adaptive-munitions': 5, 'adaptive-munitions:m': 0 }, byId['adaptive-munitions'], 'shield'), 0.70, 1e-6)
   approx(eng.valueAt(wd, { ...base, 'dead-mans-tale': 5, 'dead-mans-tale:m': 1 }, byId['dead-mans-tale'], 'boss'), 0.45, 1e-6)
   approx(eng.valueAt(wd, { ...base, 'dead-mans-tale': 5, 'dead-mans-tale:m': 0 }, byId['dead-mans-tale'], 'boss'), 0.17, 1e-6)
   assert.equal(eng.valueAt(wd, base, byId.torch, 'minor'), 0)

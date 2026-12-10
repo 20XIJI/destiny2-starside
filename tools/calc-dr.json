@@ -2,7 +2,7 @@
   "mode": "dr",
   "constants": {
     "healthRaw": 70,
-    "healthIntrinsicDR": 0.345,
+    "healthIntrinsicDR": 0.341,
     "shieldBase": 130,
     "chestModCap": 3,
     "setPieceCap": 5,
@@ -137,7 +137,7 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "所有守护者在 PvE 活动中对战斗人员固定拥有 30% 伤害抗性（独立于生命值固有 34.5% 抗性）。默认关闭以对齐 237 基础有效生命。"
+      "info": "所有守护者在 PvE 活动中对战斗人员固定拥有 30% 伤害抗性（独立于生命值固有 34.1% 抗性）。默认关闭以对齐 236.2 基础有效生命。"
     },
     {
       "id": "health-stat",
@@ -291,13 +291,12 @@
       "classes": null,
       "subclasses": null,
       "formula": {
-        "type": "const",
-        "val": 0.25
+        "type": "none"
       },
       "overshield": null,
       "shieldOnly": false,
       "appliesTo": null,
-      "resistGrant": 0,
+      "resistGrant": 2,
       "super": null,
       "disabledInSuper": false,
       "worksInSuper": false,
@@ -329,13 +328,12 @@
       "classes": null,
       "subclasses": null,
       "formula": {
-        "type": "const",
-        "val": 0.4
+        "type": "none"
       },
       "overshield": null,
       "shieldOnly": false,
       "appliesTo": null,
-      "resistGrant": 0,
+      "resistGrant": 3,
       "super": null,
       "disabledInSuper": false,
       "worksInSuper": false,
@@ -1572,13 +1570,12 @@
         "prismatic"
       ],
       "formula": {
-        "type": "const",
-        "val": 0.25
+        "type": "none"
       },
       "overshield": null,
       "shieldOnly": false,
       "appliesTo": null,
-      "resistGrant": 0,
+      "resistGrant": 2,
       "super": null,
       "disabledInSuper": false,
       "worksInSuper": false,
@@ -1913,13 +1910,12 @@
       ],
       "subclasses": null,
       "formula": {
-        "type": "const",
-        "val": 0.25
+        "type": "none"
       },
       "overshield": null,
       "shieldOnly": false,
       "appliesTo": null,
-      "resistGrant": 0,
+      "resistGrant": 2,
       "super": null,
       "disabledInSuper": false,
       "worksInSuper": false,
@@ -3066,13 +3062,12 @@
       "classes": null,
       "subclasses": null,
       "formula": {
-        "type": "const",
-        "val": 0.4
+        "type": "none"
       },
       "overshield": null,
       "shieldOnly": false,
       "appliesTo": null,
-      "resistGrant": 0,
+      "resistGrant": 3,
       "super": true,
       "disabledInSuper": false,
       "worksInSuper": false,
@@ -4181,11 +4176,11 @@
       "formula": {
         "type": "table",
         "vals": [
-          0.13,
-          0.21,
+          0.131,
+          0.215,
           0.298,
-          0.31,
-          0.33,
+          0.315,
+          0.3325,
           0.35
         ]
       },
@@ -4623,13 +4618,12 @@
       "classes": null,
       "subclasses": null,
       "formula": {
-        "type": "const",
-        "val": 0.4
+        "type": "none"
       },
       "overshield": null,
       "shieldOnly": false,
       "appliesTo": null,
-      "resistGrant": 0,
+      "resistGrant": 3,
       "super": null,
       "disabledInSuper": false,
       "worksInSuper": false,
@@ -5220,13 +5214,12 @@
       ],
       "subclasses": null,
       "formula": {
-        "type": "const",
-        "val": 0.25
+        "type": "none"
       },
       "overshield": null,
       "shieldOnly": false,
       "appliesTo": null,
-      "resistGrant": 0,
+      "resistGrant": 2,
       "super": null,
       "disabledInSuper": false,
       "worksInSuper": false,
@@ -5340,13 +5333,12 @@
       "classes": null,
       "subclasses": null,
       "formula": {
-        "type": "const",
-        "val": 0.25
+        "type": "none"
       },
       "overshield": null,
       "shieldOnly": false,
       "appliesTo": null,
-      "resistGrant": 0,
+      "resistGrant": 2,
       "super": null,
       "disabledInSuper": false,
       "worksInSuper": false,
@@ -5377,13 +5369,12 @@
       "classes": null,
       "subclasses": null,
       "formula": {
-        "type": "const",
-        "val": 0.4
+        "type": "none"
       },
       "overshield": null,
       "shieldOnly": false,
       "appliesTo": null,
-      "resistGrant": 0,
+      "resistGrant": 3,
       "super": null,
       "disabledInSuper": false,
       "worksInSuper": false,

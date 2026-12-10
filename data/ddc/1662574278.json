@@ -82,10 +82,8 @@
       "<span style=\"color:#cccccc\"><b><i>Buff is removed upon hitting a</i></b></span> <span style=\"color:#c27ba0\"><b><i>Matching Shield</i></b></span> <span style=\"color:#cccccc\"><b><i>or an</i></b></span> <span style=\"color:#d5a6bd\"><b><i>Unshielded</i></b></span> <span style=\"color:#a4c2f4\"><b><i>Combatant</i></b></span><span style=\"color:#cccccc\"><b><i>.</i></b></span>",
       "",
       "<span style=\"color:#a4c2f4\"><b>Damage Buff per Hit</b></span> <span style=\"color:#cccccc\"><b>| Stacking Behavior | Weapon Archetypes</b></span>",
-      "<span style=\"color:#a4c2f4\"><b>10%</b></span> <span style=\"color:#ffd966\"><b>↑14%</b></span> <span style=\"color:#cccccc\"><b>| x3 Stacks or 5 Hits to Max | Auto Rifles,</b></span> <span style=\"color:#a481e1\"><b>Machine Guns</b></span><span style=\"color:#cccccc\"><b>, Pulse Rifles,</b></span> <span style=\"color:#93c47d\"><b>Trace Rifles</b></span>",
-      "<span style=\"color:#93c47d\">Fusion Rifles</span><span style=\"color:#cccccc\">.</span>",
-      "<span style=\"color:#d5a6bd\"><b>10%</b></span> <span style=\"color:#ffd966\"><b>↑14%</b></span> <span style=\"color:#d5a6bd\"><b>per hit, up to 50%</b></span> <span style=\"color:#ffd966\"><b>↑69.5%</b></span><span style=\"color:#d5a6bd\"><b>: 22%</b></span> <span style=\"color:#ffd966\"><b>↑31%</b></span> <span style=\"color:#d5a6bd\"><b>per hit, up to 44.5%</b></span> <span style=\"color:#ffd966\"><b>↑61.5%</b></span><span style=\"color:#d5a6bd\"><b>:</b></span> <span style=\"color:#a481e1\">Linear Fusion Rifles</span><span style=\"color:#cccccc\">.</span>",
-      "<span style=\"color:#d5a6bd\"><b>25%</b></span> <span style=\"color:#ffd966\"><b>↑34.5%</b></span> <span style=\"color:#d5a6bd\"><b>per hit, up to 50%</b></span> <span style=\"color:#ffd966\"><b>↑69.5%</b></span><span style=\"color:#d5a6bd\"><b>:</b></span> <span style=\"color:#cccccc\">Bows,</span> <span style=\"color:#93c47d\">Glaives</span><span style=\"color:#cccccc\">, Hand Cannons, and Scout Rifles.</span>"
+      "<span style=\"color:#a4c2f4\"><b>10%</b></span> <span style=\"color:#ffd966\"><b>↑14%</b></span> <span style=\"color:#cccccc\"><b>| 5 Hits to Max | Auto Rifles,</b></span> <span style=\"color:#63d275\"><b>Fusion Rifles</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#a481e1\"><b>Machine Guns</b></span><span style=\"color:#cccccc\"><b>, Pulse Rifles, Sidearm,</b></span> <span style=\"color:#63d275\"><b>Shotgun</b></span><span style=\"color:#cccccc\"><b>, SMG,</b></span> <span style=\"color:#63d275\"><b>Trace Rifles</b></span>",
+      "<span style=\"color:#a4c2f4\"><b>25%</b></span> <span style=\"color:#ffd966\"><b>↑35%</b></span> <span style=\"color:#cccccc\"><b>| 2 Hits to Max | Bow,</b></span> <span style=\"color:#63d275\"><b>Glaive</b></span><span style=\"color:#cccccc\"><b>, Hand Cannon,</b></span> <span style=\"color:#a481e1\"><b>Linear Fusion Rifle</b></span><span style=\"color:#cccccc\"><b>, Scout Rifle,</b></span> <span style=\"color:#63d275\"><b>Sniper Rifle</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#a481e1\"><b>Sword</b></span>"
     ]
   ],
   [
@@ -855,8 +853,9 @@
     ],
     [],
     [
-      "<span style=\"color:#cccccc\"><b>Grants up to +20</b></span> <span style=\"color:#ffd966\"><b>↑+22</b></span> <span style=\"color:#cccccc\"><b>Range, +50</b></span> <span style=\"color:#ffd966\"><b>↑+55</b></span> <span style=\"color:#cccccc\"><b>Handling, 0.8x Handling Duration Multiplier, and -10%</b></span> <span style=\"color:#ffd966\"><b>↑-11%</b></span> <span style=\"color:#cccccc\"><b>Accuracy Cone Size, and -10%</b></span> <span style=\"color:#ffd966\"><b>↑-11%</b></span> <span style=\"color:#cccccc\"><b>Hipfire Accuracy Cone Size at</b></span> <span style=\"color:#fce5cd\"><b>0% Heat</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Perk strength</b></span> <span style=\"color:#f6b26b\"><b>decreases</b></span> <span style=\"color:#cccccc\"><b>in steps of 10% for every</b></span> <span style=\"color:#e0a261\"><b>10% Heat</b></span> <span style=\"color:#cccccc\"><b>generated, providing</b></span> <span style=\"color:#e06666\"><b>NO EFFECT</b></span> <span style=\"color:#cccccc\"><b>at</b></span> <span style=\"color:#ff9900\"><b>50% Heat</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Grants up to +20</b></span> <span style=\"color:#ffd966\"><b>↑+22</b></span> <span style=\"color:#cccccc\"><b>Range, +50</b></span> <span style=\"color:#ffd966\"><b>↑+55</b></span> <span style=\"color:#cccccc\"><b>Handling, 0.8x Handling Duration Multiplier, and -10%</b></span> <span style=\"color:#ffd966\"><b>↑-11%</b></span> <span style=\"color:#cccccc\"><b>Accuracy Cone Size, and -10%</b></span> <span style=\"color:#ffd966\"><b>↑-11%</b></span> <span style=\"color:#cccccc\"><b>Accuracy Cone Growth at</b></span> <span style=\"color:#fce5cd\"><b>0% Heat</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Perk strength</b></span> <span style=\"color:#f6b26b\"><b>decreases</b></span> <span style=\"color:#cccccc\"><b>as</b></span> <span style=\"color:#e0a261\"><b>Heat</b></span> <span style=\"color:#cccccc\"><b>is generated, providing</b></span> <span style=\"color:#e06666\"><b>NO EFFECT</b></span> <span style=\"color:#cccccc\"><b>beyond</b></span> <span style=\"color:#ff9900\"><b>50% Heat</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#e0a261\"><b>0%</b></span> <span style=\"color:#cccccc\"><b>= 1x |</b></span> <span style=\"color:#e0a261\"><b>10%</b></span> <span style=\"color:#cccccc\"><b>= 1x |</b></span> <span style=\"color:#e0a261\"><b>15%</b></span> <span style=\"color:#cccccc\"><b>= 0.76x |</b></span> <span style=\"color:#e0a261\"><b>20%</b></span> <span style=\"color:#cccccc\"><b>= 0.723x |</b></span> <span style=\"color:#e0a261\"><b>25%</b></span> <span style=\"color:#cccccc\"><b>= 0.686x |</b></span> <span style=\"color:#e0a261\"><b>30%</b></span> <span style=\"color:#cccccc\"><b>= 0.648x |</b></span> <span style=\"color:#e0a261\"><b>35%</b></span> <span style=\"color:#cccccc\"><b>= 0.611x |</b></span> <span style=\"color:#e0a261\"><b>40%</b></span> <span style=\"color:#cccccc\"><b>= 0.574x |</b></span> <span style=\"color:#e0a261\"><b>45%</b></span> <span style=\"color:#cccccc\"><b>= 0.537x |</b></span> <span style=\"color:#e0a261\"><b>49%</b></span> <span style=\"color:#cccccc\"><b>= 0.5x</b></span>",
       "",
       "<span style=\"color:#93c47d\"><b>Special Weapons receive halved benefits.</b></span>"
     ]
@@ -1151,11 +1150,14 @@
     [
       "<span style=\"color:#cccccc\"><i>Upon</i> <b><i>scoring a hit</i></b><i>:</i></span>",
       "<span style=\"color:#cccccc\"><b>Grants stacks of</b></span> <span style=\"color:#a2c4c9\"><b>Enlightened Action</b></span> <span style=\"color:#cccccc\"><b>for 2 seconds, up to a maximum of 12 stacks.</b></span>",
-      "<span style=\"color:#a2c4c9\"><b>Enlightened Action</b></span> <span style=\"color:#cccccc\"><b>grants +4.2 Handling, 0.95x Handling Duration Multipliers, and +4.2 Reload Speed per stack.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Scales up to +50 Handling and +50 Reload Speed at 12 stacks.</b></span>",
       "",
-      "<span style=\"color:#cccccc\"><b>Hand Cannon hits grant 3 stacks. Bow hits grant ? stacks.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Automatic Weapons grant 1 stack per hit.</b></span>"
+      "<span style=\"color:#a2c4c9\"><b>Enlightened Action</b></span> <span style=\"color:#cccccc\"><b>grants +4.2 Handling, 0.95x Handling Duration Multipliers, and +4.2 Reload Speed per stack.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Grants up to +50 Handling and +50 Reload Speed at 12 stacks.</b></span>",
+      "",
+      "<span style=\"color:#a2c4c9\"><b>Stacking</b></span> <span style=\"color:#cccccc\"><b>per Weapon Archetype:</b></span>",
+      "<span style=\"color:#a2c4c9\"><b>1 Stack x Hit</b></span> <span style=\"color:#cccccc\"><b>= Auto Rifle, SMG,</b></span> <span style=\"color:#a481e1\"><b>Machine Gun</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#63d275\"><b>Trace Rifle</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#63d275\"><b>Fusion Rifle</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#a2c4c9\"><b>2 Stacks x Hit</b></span> <span style=\"color:#cccccc\"><b>= Pulse Rifle, Sidearm</b></span>",
+      "<span style=\"color:#a2c4c9\"><b>3 Stacks x Hit</b></span> <span style=\"color:#cccccc\"><b>= Bow,</b></span> <span style=\"color:#63d275\"><b>Glaive</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#a481e1\"><b>Grenade Launcher</b></span><span style=\"color:#cccccc\"><b>, Hand Cannon,</b></span> <span style=\"color:#a481e1\"><b>Linear Fusion Rifle</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#a481e1\"><b>Rocket Launcher</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#63d275\"><b>Sniper Rifle</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#63d275\"><b>Shotgun</b></span>"
     ]
   ],
   [
@@ -1275,7 +1277,7 @@
       "<span style=\"color:#cccccc\"><b>Grants Reload Speed and Reload Duration Multiplier per stack for 3.5 seconds, up to a maximum of 5 stacks.</b></span>",
       "<span style=\"color:#cccccc\"><i>Buff persist through stow.</i></span>",
       "",
-      "<span style=\"color:#cccccc\"><b>+8</b></span> <span style=\"color:#ffd966\"><b>↑+13</b></span> <span style=\"color:#cccccc\"><b>| +50</b></span> <span style=\"color:#ffd966\"><b>↑+55</b></span> <span style=\"color:#cccccc\"><b>| +60</b></span> <span style=\"color:#ffd966\"><b>↑+65</b></span> <span style=\"color:#cccccc\"><b>| +75</b></span> <span style=\"color:#ffd966\"><b>↑+85</b></span> <span style=\"color:#cccccc\"><b>| +100</b></span> <span style=\"color:#ffd966\"><b>↑+100</b></span> <span style=\"color:#cccccc\"><b>Reload Speed.</b></span>",
+      "<span style=\"color:#cccccc\"><b>+10</b></span> <span style=\"color:#ffd966\"><b>↑+15</b></span> <span style=\"color:#cccccc\"><b>| +50</b></span> <span style=\"color:#ffd966\"><b>↑+55</b></span> <span style=\"color:#cccccc\"><b>| +63</b></span> <span style=\"color:#ffd966\"><b>↑+65</b></span> <span style=\"color:#cccccc\"><b>| +79</b></span> <span style=\"color:#ffd966\"><b>↑+85</b></span> <span style=\"color:#cccccc\"><b>| +100</b></span> <span style=\"color:#ffd966\"><b>↑+100</b></span> <span style=\"color:#cccccc\"><b>Reload Speed.</b></span>",
       "<span style=\"color:#cccccc\"><b>0.975x | 0.9x | 0.87x | 0.84x | 0.8x Reload Duration Multiplier.</b></span>"
     ]
   ],
@@ -1595,8 +1597,8 @@
       "<span style=\"color:#cccccc\"><i>On</i> <b><i>Weapon Kill</i></b><i>:</i></span>",
       "<span style=\"color:#cccccc\"><b>Grants</b></span> <span style=\"color:#a4c2f4\"><b>1</b></span> <span style=\"color:#ea9999\"><b>[2]</b></span> <span style=\"color:#cccccc\"><b>stacks of High Ground.</b></span>",
       "",
-      "<span style=\"color:#cccccc\"><i>Upon</i> <b><i>dealing damage</i></b> <i>while</i></span> <span style=\"color:#a4c2f4\"><b><i>2?</i></b></span> <span style=\"color:#ea9999\"><b><i>[5 on</i></b></span> <span style=\"color:#999999\"><b><i>Primaries</i></b></span> <span style=\"color:#ea9999\"><b><i>| 2 on</i></b></span> <span style=\"color:#63d275\"><b><i>Special</i></b></span> <span style=\"color:#ea9999\"><b><i>and</i></b></span> <span style=\"color:#a481e1\"><b><i>Power</i></b></span> <span style=\"color:#ea9999\"><b><i>weapons]</i></b></span> <span style=\"color:#cccccc\"><b><i>meters above</i></b> <i>an</i> <b><i>enemy</i></b><i>, while</i> <b><i>grounded</i></b><i>:</i></span>",
-      "<span style=\"color:#cccccc\"><b>Grants</b></span> <span style=\"color:#a4c2f4\"><b>3</b></span> <span style=\"color:#ea9999\"><b>[1 on</b></span> <span style=\"color:#999999\"><b>Primary Weapons</b></span> <span style=\"color:#ea9999\"><b>| 3 on others]</b></span> <span style=\"color:#cccccc\"><b>stacks of High Ground.</b></span>",
+      "<span style=\"color:#cccccc\"><i>Upon</i> <b><i>dealing damage</i></b> <i>while</i></span> <span style=\"color:#a4c2f4\"><b><i>2</i></b></span> <span style=\"color:#ea9999\"><b><i>[5</i></b></span> <span style=\"color:#999999\"><b><i>Primary</i></b></span> <span style=\"color:#ea9999\"><b><i>| 2</i></b></span> <span style=\"color:#63d275\"><b><i>Special</i></b></span><span style=\"color:#ea9999\"><b><i>/</i></b></span><span style=\"color:#a481e1\"><b><i>Power</i></b></span><span style=\"color:#ea9999\"><b><i>]</i></b></span> <span style=\"color:#cccccc\"><b><i>meters above</i></b> <i>an</i> <b><i>enemy</i></b><i>, while</i> <b><i>grounded</i></b><i>:</i></span>",
+      "<span style=\"color:#cccccc\"><b>Grants</b></span> <span style=\"color:#a4c2f4\"><b>3</b></span> <span style=\"color:#ea9999\"><b>[1</b></span> <span style=\"color:#999999\"><b>Primary</b></span><span style=\"color:#ea9999\"><b>| 3</b></span> <span style=\"color:#63d275\"><b>Special</b></span><span style=\"color:#ea9999\"><b>/</b></span><span style=\"color:#a481e1\"><b>Power</b></span><span style=\"color:#ea9999\"><b>]</b></span> <span style=\"color:#cccccc\"><b>stacks of High Ground.</b></span>",
       "<span style=\"color:#cccccc\"><i>The shot that triggers High Ground</i> <b><i>does</i></b> <i>receive the damage increase.</i></span>",
       "",
       "<span style=\"color:#cccccc\"><b>High Ground:</b></span>",
@@ -1995,7 +1997,9 @@
       "<span style=\"color:#cccccc\"><b>40% Increased damage for (2 x Kills) +2</b></span> <span style=\"color:#ffd966\"><b>↑+3</b></span> <span style=\"color:#cccccc\"><b>seconds, up to a maximum of 17 seconds by scoring 7 Kills.</b></span>",
       "",
       "<span style=\"color:#cccccc\"><b>Finishing a reload within 10 seconds of the last Weapon Kill extends the buff duration by (2 x Kills) + 2</b></span> <span style=\"color:#ffd966\"><b>↑+3</b></span> <span style=\"color:#cccccc\"><b>seconds to the timer, up to 20 seconds.</b></span>",
-      "<span style=\"color:#cccccc\"><i>Kill counter persists through stows. Kill counter is reset upon finishing a reload.</i></span>",
+      "<span style=\"color:#cccccc\"><b>Kill Counter is reset upon initially triggering Mega Kill Clip or extending its effect.</b></span>",
+      "",
+      "<span style=\"color:#cccccc\"><i>Kill-Reload condition persists through stow, with the kill counter being reset.</i></span>",
       "<span style=\"color:#cccccc\"><i>Duration extension can be triggered multiple times for +2</i></span> <span style=\"color:#ffd966\"><i>↑+3</i></span> <span style=\"color:#cccccc\"><i>second extensions as long as the reload finishes within 10 seconds of the last kill.</i></span>"
     ]
   ],
@@ -2271,7 +2275,7 @@
       "<span style=\"color:#89cdd1\"><b>Arc</b></span><span style=\"color:#cccccc\"><b>:</b></span> <span style=\"color:#89cdd1\"><b>Amplified</b></span> <span style=\"color:#cccccc\"><b>for 5 seconds</b></span>",
       "<span style=\"color:#e0a261\"><b>Solar</b></span><span style=\"color:#cccccc\"><b>:</b></span> <span style=\"color:#dd7e6b\"><b>Restoration x1</b></span> <span style=\"color:#cccccc\"><b>for 5</b></span><span style=\"color:#f6b26b\"><b><small>+2.5</small></b></span> <span style=\"color:#cccccc\"><b>sconds.</b></span>",
       "<span style=\"color:#6fa8dc\"><b>Stasis</b></span><span style=\"color:#cccccc\"><b>:</b></span> <span style=\"color:#6fa8dc\"><b>x2 Frost Armor</b></span> <span style=\"color:#cccccc\"><b>for the user AND</b></span> <span style=\"color:#a4c2f4\"><b>ally</b></span> <span style=\"color:#cccccc\"><b>for 5 seconds.</b></span>",
-      "<span style=\"color:#63d275\"><b>Strand</b></span><span style=\"color:#cccccc\"><b>: User releases</b></span> <span style=\"color:#63d275\"><b>4 Unraveling Threads</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
+      "<span style=\"color:#63d275\"><b>Strand</b></span><span style=\"color:#cccccc\"><b>: User also releases</b></span> <span style=\"color:#63d275\"><b>4 Unraveling Threads</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
     ]
   ],
   [
@@ -2288,7 +2292,7 @@
       "<span style=\"color:#a481e1\"><b>Adaptive Burst Linear Fusion Rifle exclusive:</b></span> <span style=\"color:#cccccc\"><b>Requires 2 hits per</b></span> <span style=\"color:#f1c232\"><b>stack</b></span><span style=\"color:#cccccc\"><b>.</b></span> <span style=\"color:#e6b8af\"><b>A</b></span><span style=\"color:#f4cccc\"><b>l</b></span><span style=\"color:#fce5cd\"><b>l</b></span> <span style=\"color:#fff2cc\"><b>s</b></span><span style=\"color:#d9ead3\"><b>t</b></span><span style=\"color:#d0e0e3\"><b>a</b></span><span style=\"color:#c9daf8\"><b>c</b></span><span style=\"color:#cfe2f3\"><b>k</b></span><span style=\"color:#d9d2e9\"><b>s</b></span> <span style=\"color:#ead1dc\"><b>a</b></span><span style=\"color:#d5a6bd\"><b>r</b></span><span style=\"color:#b4a7d6\"><b>e</b></span> <span style=\"color:#9fc5e8\"><b>r</b></span><span style=\"color:#a4c2f4\"><b>e</b></span><span style=\"color:#a2c4c9\"><b>m</b></span><span style=\"color:#b6d7a8\"><b>o</b></span><span style=\"color:#ffe599\"><b>v</b></span><span style=\"color:#f9cb9c\"><b>e</b></span><span style=\"color:#ea9999\"><b>d</b></span> <span style=\"color:#dd7e6b\"><b>u</b></span><span style=\"color:#cc4125\"><b>p</b></span><span style=\"color:#e06666\"><b>o</b></span><span style=\"color:#f6b26b\"><b>n</b></span> <span style=\"color:#ffd966\"><b>m</b></span><span style=\"color:#93c47d\"><b>i</b></span><span style=\"color:#76a5af\"><b>s</b></span><span style=\"color:#6d9eeb\"><b>s</b></span><span style=\"color:#6fa8dc\"><b>i</b></span><span style=\"color:#8e7cc3\"><b>n</b></span><span style=\"color:#c27ba0\"><b>g</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#a64d79\"><b>e</b></span><span style=\"color:#674ea7\"><b>x</b></span><span style=\"color:#3d85c6\"><b>c</b></span><span style=\"color:#3c78d8\"><b>e</b></span><span style=\"color:#45818e\"><b>p</b></span><span style=\"color:#6aa84f\"><b>t</b></span> <span style=\"color:#f1c232\"><b>w</b></span><span style=\"color:#e69138\"><b>h</b></span><span style=\"color:#cc0000\"><b>e</b></span><span style=\"color:#a61c00\"><b>n</b></span> <span style=\"color:#85200c\"><b>i</b></span><span style=\"color:#990000\"><b>t</b></span> <span style=\"color:#b45f06\"><b>d</b></span><span style=\"color:#bf9000\"><b>o</b></span><span style=\"color:#38761d\"><b>e</b></span><span style=\"color:#134f5c\"><b>s</b></span><span style=\"color:#1155cc\"><b>n</b></span><span style=\"color:#0b5394\"><b>'</b></span><span style=\"color:#522f65\"><b>t</b></span> <span style=\"color:#ff0000\"><b>:)</b></span>",
       "<span style=\"color:#999999\"><b>Heavy Burst Frame exclusive</b></span><span style=\"color:#cccccc\"><b>: Can only get</b></span> <span style=\"color:#f1c232\"><b>1 stack</b></span> <span style=\"color:#cccccc\"><b>per burst.</b></span>",
       "",
-      "<span style=\"color:#f1c232\"><b>4.17% | 8.34% | 12.5% | 16.7% | 20.83% | 25% Increased Precision Damage.</b></span>",
+      "<span style=\"color:#f1c232\"><b>4.17% | 8.33% | 12.5% | 16.67% | 20.83% | 25% Increased Precision Damage.</b></span>",
       "<span style=\"color:#ffd966\"><b>↑5% | 10% | 15% | 20% | 25% | 30% Increased Precision Damage.</b></span>",
       "<span style=\"color:#cccccc\"><i>Also increases</i></span> <span style=\"color:#e69138\"><i>Weakspot Damage</i></span> <span style=\"color:#a4c2f4\"><i>(</i></span><span style=\"color:#f1c232\"><i>Precision Hits</i></span> <span style=\"color:#a4c2f4\"><i>against Shielded Combatants)</i></span>"
     ]
@@ -3365,13 +3369,12 @@
     ],
     [],
     [
-      "<span style=\"color:#cccccc\"><i>On Hit:</i></span>",
-      "<span style=\"color:#cccccc\"><b>Grants 3% Flinch Resist, -15% Visual Weapon Shake and -33% Reticle Bounce per stack for 1 second, up to 5 stacks.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Up to 15% Flinch Resist, -90% Visual Weapon Shake, and -100% Reticle Bounce at 5 stacks.</b></span>",
+      "<span style=\"color:#cccccc\"><i>On Direct Hit:</i></span>",
+      "<span style=\"color:#cccccc\"><b>Grants 3% Flinch Resist and -34% Visual/Reticle Weapon Shake per stack for 1 second, up to 5 stacks.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Up to 15% Flinch Resist, and -100% Visual Weapon/Reticle Shake at 5 stacks.</b></span>",
       "<span style=\"color:#cccccc\"><i>Has no effect on</i> <b><i>actual recoil/camera movement</i></b><i>, despite the in-game perk description. Buff is removed on reload.</i></span>",
       "",
-      "<span style=\"color:#cccccc\"><b>Pulse Rifles and Sidearms receive 1.5x as many stacks per hit, only needing 3 hits to be at maximum effect.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Hand Cannons and Scout Rifles receive 2x as many stacks per hit, only needing 4 hits to be at maximum effect.</b></span>",
+      "<span style=\"color:#cccccc\"><i>Pulse Rifles and Sidearms reach the maximum effect over 4 hits, while Hand Cannons and Scout Rifles reach it over 3 hits.</i></span>",
       "",
       "<span style=\"color:#ffd966\"><b>↑Passively grants +5 Stability.</b></span>"
     ]
@@ -3388,8 +3391,8 @@
       "",
       "<span style=\"color:#cccccc\"><b>Overflow = Increases Base Magazine Capacity by a certain amount, rounded up.</b></span>",
       "",
-      "<span style=\"color:#cccccc\"><b>Refill = Reload, but does not have an animation and doesn't proc on-reload perks. Pulls from reserves on</b></span> <span style=\"color:#93c47d\"><b>Special</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#a481e1\"><b>Power</b></span> <span style=\"color:#cccccc\"><b>Weapons.</b></span>",
-      "<span style=\"color:#e0a261\"><i>For Heat Weapons, it will instead be \"Dissipates X Heat\" to discern it from manual venting</i></span>",
+      "<span style=\"color:#cccccc\"><b>Refill = Reload, but does not have an animation and doesn't proc on-reload perks. Pulls from reserves on</b></span> <span style=\"color:#63d275\"><b>Special</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#a481e1\"><b>Power</b></span> <span style=\"color:#cccccc\"><b>Weapons.</b></span>",
+      "<span style=\"color:#e0a261\"><i>For Heat Weapons, it will instead be \"Dissipates X Heat\" to discern it from manual venting.</i></span>",
       "",
       "<span style=\"color:#cccccc\"><b>Reload = Procs on-reload perks.</b> <i>Manual Reload, Marksman's Dodge, and</i></span> <span style=\"color:#ffd966\"><i>Dragon's Shadow</i></span> <span style=\"color:#cccccc\"><i>all count as regular reloads.</i></span>",
       "<span style=\"color:#e0a261\"><i>For Heat Weapons, finishing a manual vent will count as a regular reload.</i></span>"
@@ -3952,8 +3955,8 @@
     [],
     [
       "<span style=\"color:#cccccc\"><i>While hipfiring:</i></span>",
-      "<span style=\"color:#cccccc\"><b>+15% Aim Assist Falloff Distance, +20% Damage Falloff Distance.</b></span>",
-      "<span style=\"color:#cccccc\"><b>-80% Hipfire Accuracy Cone Growth, -70% Hipfire Accuracy Cone Size, and +20 Stability.</b></span>"
+      "<span style=\"color:#cccccc\"><b>+15% Auto Aim Cone Size, +20% Auto Aim and Magnetism Strength Falloff Distance, +20% Damage Falloff Distance.</b></span>",
+      "<span style=\"color:#cccccc\"><b>-80% Hipfire Accuracy Cone Growth, -70% Hipfire Accuracy Cone Size,</b></span> <span style=\"color:#f1c232\"><b>+1.5° Hip-Fire Precision Angle Threshold</b></span><span style=\"color:#cccccc\"><b>, and +20 Stability.</b></span>"
     ]
   ],
   [
@@ -5096,9 +5099,8 @@
       "<span style=\"color:#cccccc\"><b>Stacks persist until death. Can trigger while stowed.</b></span>",
       "",
       "<span style=\"color:#bc3942\"><b>Loss:</b></span>",
-      "<span style=\"color:#cccccc\"><b>+6 | +14 | +19 | +23 | +27 | +29 | +31 | +33 | +34 | +35 Stability.</b></span>",
-      "<span style=\"color:#cccccc\"><b>+? | +? | +? | +? | +? | +? | +? | +? | +? | +? Handling.</b></span>",
-      "<span style=\"color:#cccccc\"><b>+? | +? | +? | +? | +? | +? | +? | +? | +? | +? Aim Assist</b></span>"
+      "<span style=\"color:#ffd966\"><b>+8 | +14 | +20 | +24 | +27 | +29 | +31 | +33 | +34 | +35 Stability.</b></span>",
+      "<span style=\"color:#ffd966\"><b>+10 | +18 | +25 | +31 | +35 | +38 | +40 | +42 | +44 | +45 Handling and Aim Assist.</b></span>"
     ]
   ],
   [
@@ -5131,7 +5133,7 @@
     ],
     [],
     [
-      "<span style=\"color:#cccccc\"><b>Passively grants</b></span> <span style=\"color:#a4c2f4\"><b>8% increased damage towards Combatant Shields</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Passively grants</b></span> <span style=\"color:#a4c2f4\"><b>10% increased damage towards Combatant Shields</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "",
       "<span style=\"color:#cccccc\"><i>Upon</i> <b><i>breaking</i></b> <i>a</i></span> <span style=\"color:#a4c2f4\"><b><i>Combatant Shield</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
       "<span style=\"color:#999999\"><b>Primary</b></span> <span style=\"color:#cccccc\"><b>and</b></span> <span style=\"color:#a481e1\"><b>Power</b></span> <span style=\"color:#cccccc\"><b>Weapons grant</b></span> <span style=\"color:#63d275\"><b>6%</b></span> <span style=\"color:#ffd966\"><b>↑8%</b></span> <span style=\"color:#63d275\"><b>Special Ammo Progress</b></span><span style=\"color:#d9d9d9\"><b>.</b></span>",
@@ -5730,30 +5732,23 @@
     ],
     [],
     [
-      "<span style=\"color:#cccccc\"><b>Dealing damage or scoring kills increments a Damage based counter towards stat bonuses.</b></span>",
-      "<span style=\"color:#cccccc\"><b>100% Counter is displayed as</b></span> <span style=\"color:#5db69e\"><b>x5 Willing Vessel</b></span><span style=\"color:#cccccc\"><b>. Counter constantly decreases by 2.2% every 0.5 seconds.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Dealing damage or scoring kills increments a</b></span> <span style=\"color:#5db69e\"><b>90-point counter</b></span> <span style=\"color:#cccccc\"><b>that grants various stat bonuses.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Reaching the</b></span> <span style=\"color:#5db69e\"><b>72 point threshold</b></span> <span style=\"color:#cccccc\"><b>displays as</b></span> <span style=\"color:#5db69e\"><b>x5 Willing Vessel</b></span> <span style=\"color:#cccccc\"><b>and maximizes the stat bonuses.</b></span>",
+      "<span style=\"color:#e06666\"><b>Counter constantly decays at a rate of -1 point every 0.5 seconds (-2/s), fully emptying after 45 seconds.</b></span>",
+      "<span style=\"color:#e06666\"><b>Reaching</b></span> <span style=\"color:#5db69e\"><b>90 points</b></span> <span style=\"color:#e06666\"><b>allows a grace period of 9 seconds before decaying under</b></span> <span style=\"color:#5db69e\"><b>x5</b></span><span style=\"color:#e06666\"><b>.</b></span>",
       "",
-      "<span style=\"color:#89cdd1\"><i>Visual Buff Stacks</i></span> <span style=\"color:#cccccc\"><i>to Damage Thresholds:</i></span>",
-      "<span style=\"color:#63d275\"><b>Auto</b></span><span style=\"color:#cccccc\"><b>: ? | ? | ? | ? | ?</b></span>",
-      "<span style=\"color:#bba5f3\"><b>Bow</b></span><span style=\"color:#cccccc\"><b>: ~180 | ~750 | ? | ? | ?</b></span>",
-      "<span style=\"color:#89cdd1\"><b>Sidearm</b></span><span style=\"color:#cccccc\"><b>: ? | ? | ? | ? | ?</b></span>",
-      "<span style=\"color:#63d275\"><b>SMG</b></span> <span style=\"color:#cccccc\"><b>: ? | ? | ? | ? | ?</b></span>",
-      "<span style=\"color:#bba5f3\"><b>Fusion Rifle</b></span><span style=\"color:#cccccc\"><b>: ? | ? | ? | ? | ?</b></span>",
-      "<span style=\"color:#63d275\"><b>Glaive</b></span><span style=\"color:#cccccc\"><b>: ? | ? | ? | ? | ?</b></span>",
-      "<span style=\"color:#89cdd1\"><b>GL</b></span><span style=\"color:#cccccc\"><b>: I | don't | think | so | lmao</b></span>",
-      "<span style=\"color:#bba5f3\"><b>LFR</b></span><span style=\"color:#cccccc\"><b>: ~380 | ~1750 | ~3450 | ~4150 | ~6200</b></span>",
-      "<span style=\"color:#89cdd1\"><b>MG</b></span><span style=\"color:#cccccc\"><b>: ~385 | ? | ? | ? | ?</b></span>",
-      "<span style=\"color:#bba5f3\"><b>Sword</b></span><span style=\"color:#cccccc\"><b>: ? | ? | ? | ? | ?</b></span>",
+      "<span style=\"color:#999999\"><b>Primary</b></span><span style=\"color:#cccccc\"><b>/</b></span><span style=\"color:#63d275\"><b>Special</b></span> <span style=\"color:#cccccc\"><b>Weapon Kills grant</b></span> <span style=\"color:#a4c2f4\"><b>+3</b></span> <span style=\"color:#ea9999\"><b>[+30]</b></span> <span style=\"color:#5db69e\"><b>Points</b></span><span style=\"color:#cccccc\"><b>.</b></span> <span style=\"color:#a481e1\"><b>Heavy Weapon Kills</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#a4c2f4\"><b>+12</b></span> <span style=\"color:#ea9999\"><b>[+30]</b></span> <span style=\"color:#5db69e\"><b>Points</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#5db69e\"><b>x1 = &gt;4.5 points | x2 = 18 points | x3 = 36 points | x4 = 54 points | x5 = 72 points.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Grants</b></span> <span style=\"color:#5db69e\"><b>+1 Point</b></span> <span style=\"color:#cccccc\"><b>for every</b></span> <span style=\"color:#999999\"><b>35 Primary</b></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#63d275\"><b>45 Special</b></span> <span style=\"color:#cccccc\"><b>|</b></span> <span style=\"color:#a481e1\"><b>65 Heavy</b></span> <span style=\"color:#cccccc\"><b>damage dealt.</b></span> <span style=\"color:#e06666\"><i>Ignores Power Level Delta.</i></span>",
+      "<span style=\"color:#5db69e\"><b>Counter Progress</b></span> <span style=\"color:#cccccc\"><b>for Kills and Damage are both</b></span> <span style=\"color:#b6d7a8\"><b>increased</b></span> <span style=\"color:#cccccc\"><b>by</b></span> <span style=\"color:#5db69e\"><b>50%</b></span> <span style=\"color:#cccccc\"><b>while an</b></span> <span style=\"color:#a4c2f4\"><b>ally</b></span> <span style=\"color:#cccccc\"><b>is within 15 meters, and by</b></span> <span style=\"color:#5db69e\"><b>100%</b></span> <span style=\"color:#cccccc\"><b>while</b></span> <span style=\"color:#a4c2f4\"><b>2+ allies</b></span> <span style=\"color:#cccccc\"><b>are within 15 meters.</b></span>",
       "",
-      "<span style=\"color:#cccccc\"><b>Grants a continuously increasing Stability, Handling, Reload Speed, and Charge Rate stat bonus as more damage/kills are scored.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Stat Bonuses (at the start of the stack):</b></span>",
-      "<span style=\"color:#cccccc\"><b>x1 = +? Stability, +? Handling, +2? Reload Speed, 0.?x Draw/Charge Time Multiplier, and +20 Charge Rate</b></span>",
-      "<span style=\"color:#cccccc\"><b>x2 = +? Stability, +? Handling, +5 Reload Speed, 0.?x Draw/Charge Time Multiplier, and +40 Charge Rate</b></span>",
-      "<span style=\"color:#cccccc\"><b>x3 = +? Stability, +? Handling, +10 Reload Speed, 0.?x Draw/Charge Time Multiplier, and +50 Charge Rate</b></span>",
-      "<span style=\"color:#cccccc\"><b>x4 = +? Stability, +? Handling, +25 Reload Speed, 0.?x Draw/Charge Time Multiplier, and +70 Charge Rate</b></span>",
-      "<span style=\"color:#cccccc\"><b>x5 = +30</b></span> <span style=\"color:#ffd966\"><b>↑+35</b></span> <span style=\"color:#cccccc\"><b>Stability, +30</b></span> <span style=\"color:#ffd966\"><b>↑+35</b></span> <span style=\"color:#cccccc\"><b>Handling, +30</b></span> <span style=\"color:#ffd966\"><b>↑+35</b></span> <span style=\"color:#cccccc\"><b>Reload Speed, 0.85x</b></span> <span style=\"color:#ffd966\"><b>↑0.8x</b></span> <span style=\"color:#cccccc\"><b>Draw/Charge Time Multiplier, and +60</b></span> <span style=\"color:#ffd966\"><b>↑+65</b></span> <span style=\"color:#cccccc\"><b>Charge Rate</b></span>",
+      "<span style=\"color:#5db69e\"><b>Willing Vessel:</b></span>",
+      "<span style=\"color:#cccccc\"><b>Scales up to +30</b></span> <span style=\"color:#ffd966\"><b>↑+35</b></span> <span style=\"color:#cccccc\"><b>Stability, +30</b></span> <span style=\"color:#ffd966\"><b>↑+35</b></span> <span style=\"color:#cccccc\"><b>Handling, +30</b></span> <span style=\"color:#ffd966\"><b>↑+35</b></span> <span style=\"color:#cccccc\"><b>Reload Speed, 0.85x</b></span> <span style=\"color:#ffd966\"><b>↑0.8x</b></span> <span style=\"color:#cccccc\"><b>Draw/Charge Time Multiplier, and</b></span> <span style=\"color:#a481e1\"><b>+60</b></span> <span style=\"color:#ffd966\"><b>↑+65</b></span> <span style=\"color:#a481e1\"><b>Charge Rate</b></span> <span style=\"color:#cccccc\"><b>at</b></span> <span style=\"color:#5db69e\"><b>x5 stacks (72 Points)</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "",
-      "<span style=\"color:#cccccc\"><b>This is basically Target Lock's S Curve mixed with</b></span> <span style=\"color:#6aa84f\"><b>Field-Tested</b></span> <span style=\"color:#cccccc\"><b>on top of being</b></span> <span style=\"color:#dd7e6b\"><b><i>actually damage based</i></b></span><span style=\"color:#cccccc\"><b><i>, so it is much harder to test, sorry!</i></b></span>"
+      "<span style=\"color:#5db69e\"><b>Willing Vessel x1</b></span> <span style=\"color:#cccccc\"><b>= Up to +6</b></span> <span style=\"color:#ffd966\"><b>↑+7</b></span> <span style=\"color:#cccccc\"><b>Stability, Handling, Reload Speed, 0.97x</b></span> <span style=\"color:#ffd966\"><b>↑0.96x</b></span> <span style=\"color:#cccccc\"><b>Draw/Charge Time Multiplier, and +12</b></span> <span style=\"color:#ffd966\"><b>↑+13</b></span> <span style=\"color:#cccccc\"><b>Charge Time.</b></span>",
+      "<span style=\"color:#5db69e\"><b>Willing Vessel x2</b></span> <span style=\"color:#cccccc\"><b>= Up to +14</b></span> <span style=\"color:#ffd966\"><b>↑+17</b></span> <span style=\"color:#cccccc\"><b>Stability, Handling, Reload Speed, 0.93x</b></span> <span style=\"color:#ffd966\"><b>↑0.91x</b></span> <span style=\"color:#cccccc\"><b>Draw/Charge Time Multiplier, and +28</b></span> <span style=\"color:#ffd966\"><b>↑+31</b></span><span style=\"color:#cccccc\"><b>Charge Time.</b></span>",
+      "<span style=\"color:#5db69e\"><b>Willing Vessel x3</b></span> <span style=\"color:#cccccc\"><b>= Up to +22</b></span> <span style=\"color:#ffd966\"><b>↑+26</b></span> <span style=\"color:#cccccc\"><b>Stability, Handling, Reload Speed, 0.89x</b></span> <span style=\"color:#ffd966\"><b>↑0.85x</b></span> <span style=\"color:#cccccc\"><b>Draw/Charge Time Multiplier, and +44</b></span> <span style=\"color:#ffd966\"><b>↑+48</b></span> <span style=\"color:#cccccc\"><b>Charge Time.</b></span>",
+      "<span style=\"color:#5db69e\"><b>Willing Vessel x4</b></span> <span style=\"color:#cccccc\"><b>= Up to +30</b></span> <span style=\"color:#ffd966\"><b>↑+35</b></span> <span style=\"color:#cccccc\"><b>Stability, Handling, Reload Speed, 0.85x</b></span> <span style=\"color:#ffd966\"><b>↑0.8x</b></span> <span style=\"color:#cccccc\"><b>Draw/Charge Time Multiplier, and +60</b></span> <span style=\"color:#ffd966\"><b>↑+65</b></span> <span style=\"color:#cccccc\"><b>Charge Time.</b></span>"
     ]
   ],
   [

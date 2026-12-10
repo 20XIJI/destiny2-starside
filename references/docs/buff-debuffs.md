@@ -1,7 +1,7 @@
 # 增伤 & 易伤
 
 描述：Destiny 2 伤害增益与易伤速查表——全局易伤、强化增益、武器激涌、放大类增益四类逐条共 118 条，含触发条件、PvE 与 PvP 数值、持续时间与叠加规则，另附世界与活动的规则与一条叠加算例。
-更新：2026.8.30
+更新：2026.12.10
 导航：是
 首屏图标：0
 数据源：CourtProjects 的 [Destiny 2 Damage Buffs/Debuffs](https://docs.google.com/spreadsheets/u/0/d/1i1KUwgVkd8qhwYj481gkV9sZNJQCE-C3Q-dpQutPCi4/htmlview)
@@ -161,8 +161,8 @@
 | == 离群项 == |
 | 武器属性 | {ico|![](icons/275b06e58e.webp)} | 角色属性 | 0–100 区间，非威能武器，只对{bar-red|红血}与{bar-orange|橙血}生效 | 每 +1 属性 +0.15%\\ 100 时 15%{pvp|[无]} | {na|常驻} |  |
 | 武器属性 | {ico|![](icons/275b06e58e.webp)} | 角色属性 | 0–100 区间，威能武器，只对{bar-red|红血}与{bar-orange|橙血}生效 | 每 +1 属性 +0.1%\\ 100 时 10%{pvp|[无]} | {na|常驻} |  |
-| 武器属性 | {ico|![](icons/275b06e58e.webp)} | 角色属性 | 101–200 区间，非威能武器，只对{bar-yellow|首领}与{bar-orange|守护者}生效 | 每 +1 属性 +0.15%{pvp|[+0.05%]}\\ 200 时 15%{pvp|[5%]} | {na|常驻} |  |
-| 武器属性 | {ico|![](icons/275b06e58e.webp)} | 角色属性 | 101–200 区间，威能武器，只对{bar-yellow|首领}与{bar-orange|守护者}生效 | 每 +1 属性 +0.1%{pvp|[+0.05%]}\\ 200 时 10%{pvp|[5%]} | {na|常驻} |  |
+| 武器属性 | {ico|![](icons/275b06e58e.webp)} | 角色属性 | 101–200 区间，非威能武器，只对{bar-yellow|初级首领}及以上与{bar-orange|守护者}生效 | 每 +1 属性 +0.15%{pvp|[+0.05%]}\\ 200 时 15%{pvp|[5%]} | {na|常驻} |  |
+| 武器属性 | {ico|![](icons/275b06e58e.webp)} | 角色属性 | 101–200 区间，威能武器，只对{bar-yellow|初级首领}及以上与{bar-orange|守护者}生效 | 每 +1 属性 +0.1%{pvp|[+0.05%]}\\ 200 时 10%{pvp|[5%]} | {na|常驻} |  |
 | 力量学派 | {ico|![](icons/4a04f403c0.webp)} | 永劫教派模组 | 3 秒内对{bar-orange|橙血}、{bar-yellow|初级首领}或{enemy|勇士}打出 4 次{stack|精准命中}，或眩晕一个{enemy|勇士} | 20%{pvp|[无]} | 30 秒 | 不可续期，对{bar-yellow|首领}无效。\\ 这一份{debuff|减益}自成一类，与其它全部{buff|增益}、易伤都叠加。 |
 | 远程护盾 | {ico|![](icons/3432c2592a.webp)} | {exotic|玄武行动之刃} | 防护护盾为{enemy|自己}与{enemy|盟友}提高武器伤害 | 5%{pvp|[5%]} | 10 秒{pvp|[10 秒]} | 再次穿过护盾可续期。 |
 | 领航员 | {ico|![](icons/110a0c464b.webp)} | {ammo-special|特殊弹药}追踪步枪 | 持有{el-strand|织造铠甲}期间 | 25%{pvp|[5%]} | {na|常驻} |  |

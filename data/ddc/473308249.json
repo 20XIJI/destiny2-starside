@@ -2453,7 +2453,8 @@
     [
       "<span style=\"color:#cccccc\"><i>Every</i></span> <span style=\"color:#a481e1\"><b><i>3</i></b></span> <span style=\"color:#a4c2f4\"><b><i>Elite+</i></b></span> <span style=\"color:#a481e1\"><b><i>Void Weapon Kills</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
       "",
-      "<span style=\"color:#a481e1\"><b>35% Heavy Ammo Progress</b></span> <span style=\"color:#cccccc\"><b>to the user and</b></span> <span style=\"color:#a4c2f4\"><b>allies</b></span> <span style=\"color:#cccccc\"><b>within 15 meters.</b></span>"
+      "<span style=\"color:#a481e1\"><b>35% Heavy Ammo Progress</b></span> <span style=\"color:#cccccc\"><b>to the user and</b></span> <span style=\"color:#a4c2f4\"><b>allies</b></span> <span style=\"color:#cccccc\"><b>within 15 meters.</b></span>",
+      "<span style=\"color:#e06666\"><i>Incurs a 1 second cooldown per trigger.</i></span>"
     ],
     [],
     [],

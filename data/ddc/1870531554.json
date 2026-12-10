@@ -1,7 +1,7 @@
 [
   [
     [
-      "<span style=\"color:#000000\"><b><i>s</i></b></span>"
+      "<a href=\"#rangeid=744207978\"><span style=\"color:#93c47d\"><b><i>Go back to the top!</i></b></span></a>"
     ],
     [],
     [],
@@ -123,7 +123,7 @@
     ],
     [],
     [
-      "<span style=\"color:#cccccc\"><b>Decreases the enemy's outgoing damage dealt by</b></span> <span style=\"color:#a4c2f4\"><b>40%</b></span> <span style=\"color:#ea9999\"><b>[15%]</b></span> <span style=\"color:#cccccc\"><b>for</b></span> <span style=\"color:#a4c2f4\"><b>10</b></span><span style=\"color:#93c47d\"><b><small>+5</small></b></span> <span style=\"color:#ea9999\"><b>[5</b></span><span style=\"color:#93c47d\"><b><small>+2.5</small></b></span><span style=\"color:#ea9999\"><b>]</b></span> <span style=\"color:#cccccc\"><b>seconds.</b></span>"
+      "<span style=\"color:#cccccc\"><b>Decreases the enemy's outgoing damage dealt by</b></span> <span style=\"color:#a4c2f4\"><b>40%</b></span> <span style=\"color:#ea9999\"><b>[15%]</b></span> <span style=\"color:#cccccc\"><b>for</b></span> <span style=\"color:#a4c2f4\"><b>10</b></span><span style=\"color:#93c47d\"><b><small>+5</small></b></span> <span style=\"color:#ea9999\"><b>[5</b></span><span style=\"color:#93c47d\"><b><small>+2</small></b></span><span style=\"color:#ea9999\"><b>]</b></span> <span style=\"color:#cccccc\"><b>seconds.</b></span>"
     ]
   ],
   [
@@ -138,7 +138,7 @@
       "<span style=\"color:#9fc5e8\"><b>Boss Combatants</b></span> <span style=\"color:#cccccc\"><b>are unimpeded by</b></span> <span style=\"color:#6aa84f\"><b>suspension's effects</b></span><span style=\"color:#cccccc\"><b>, snapping out of them after 1 second, receiving instead</b></span> <span style=\"color:#a4c2f4\"><b>300</b></span> <span style=\"color:#63d275\"><b>Strand Damage</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
       "<span style=\"color:#a4c2f4\"><i>Boss Combatants still count as being afflicted by the Suspend debuff during its brief duration despite not receiving its effects.</i></span>",
       "",
-      "<span style=\"color:#6aa84f\"><b>Suspended</b></span> <span style=\"color:#ea9999\"><b>Guardians</b></span> <span style=\"color:#cccccc\"><b>are lifted midair, being able to slowly hover horizontally with -40% Movement Speed, and hipfire their weapons for</b></span> <span style=\"color:#ea9999\"><b>2</b></span><span style=\"color:#93c47d\"><b><small>+1</small></b></span> <span style=\"color:#cccccc\"><b>seconds in a third-person perspective.</b></span>",
+      "<span style=\"color:#6aa84f\"><b>Suspended</b></span> <span style=\"color:#ea9999\"><b>Guardians</b></span> <span style=\"color:#cccccc\"><b>are lifted midair, being able to slowly hover horizontally with -40% Movement Speed, and hipfire their weapons for</b></span> <span style=\"color:#ea9999\"><b>2</b></span><span style=\"color:#93c47d\"><b><small>+0.5</small></b></span> <span style=\"color:#cccccc\"><b>seconds in a third-person perspective.</b></span>",
       "",
       "<span style=\"color:#c67676\"><b>Unstoppable Champions</b></span> <span style=\"color:#cccccc\"><b>are</b></span> <span style=\"color:#a4c2f4\"><b>stunned</b></span> <span style=\"color:#cccccc\"><b>upon being</b></span> <span style=\"color:#6aa84f\"><b>Suspended</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
     ]
@@ -150,8 +150,8 @@
     ],
     [],
     [
-      "<span style=\"color:#6aa84f\"><b>Unraveled Enemies</b></span> <span style=\"color:#cccccc\"><b>release</b></span> <span style=\"color:#93c47d\"><b>3 seeking threads</b></span> <span style=\"color:#cccccc\"><b>towards enemies within ? metres 0.25 seconds after receiving 40 damage.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Each</b></span> <span style=\"color:#93c47d\"><b>Thread</b></span> <span style=\"color:#cccccc\"><b>deals</b></span> <span style=\"color:#a4c2f4\"><b>26</b></span> <span style=\"color:#ea9999\"><b>[4]</b></span> <span style=\"color:#cccccc\"><b>damage and applies</b></span> <span style=\"color:#6aa84f\"><b>Unravel</b></span> <span style=\"color:#cccccc\"><b>on hit.</b></span>",
+      "<span style=\"color:#6aa84f\"><b>Unraveled Enemies</b></span> <span style=\"color:#cccccc\"><b>release</b></span> <span style=\"color:#93c47d\"><b>3 seeking threads</b></span> <span style=\"color:#cccccc\"><b>towards enemies within ? metres 0.25 seconds after receiving 40 damage for 4.5 seconds.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Each</b></span> <span style=\"color:#93c47d\"><b>Thread</b></span> <span style=\"color:#cccccc\"><b>deals</b></span> <span style=\"color:#a4c2f4\"><b>26</b></span> <span style=\"color:#ea9999\"><b>[4]</b></span> <span style=\"color:#cccccc\"><b>damage and inflicts</b></span> <span style=\"color:#6aa84f\"><b>Unravel</b></span> <span style=\"color:#cccccc\"><b>on hit.</b></span>",
       "<span style=\"color:#6aa84f\"><b>Unravel</b></span> <span style=\"color:#cccccc\"><b>has a</b></span> <span style=\"color:#dd7e6b\"><b>1.2 second cooldown</b></span> <span style=\"color:#cccccc\"><b>between</b></span> <span style=\"color:#93c47d\"><b>thread</b></span> <span style=\"color:#cccccc\"><b>releases.</b></span>",
       "",
       "<span style=\"color:#93c47d\"><b>Thread</b></span> <span style=\"color:#cccccc\"><b>hits refresh the duration of</b></span> <span style=\"color:#6aa84f\"><b>Unravel</b></span><span style=\"color:#cccccc\"><b>, up to its original duration.</b></span>",
@@ -201,7 +201,7 @@
     [
       "<span style=\"color:#cccccc\"><b><i>On</i></b></span> <span style=\"color:#e0a261\"><b><i>Grenade Ability Usage:</i></b></span>",
       "<span style=\"color:#cccccc\"><b>Refills readied weapon.</b></span>",
-      "<span style=\"color:#cccccc\"><b>+40 Handling, +40 Reload Speed, 0.922x Reload Duration Multiplier and +30 Airborne Effectiveness for 15 seconds.</b></span>",
+      "<span style=\"color:#cccccc\"><b>+40 Handling, 0.922x Handling Duration Multiplier, +40 Reload Speed, 0.922x Reload Duration Multiplier and +30 Airborne Effectiveness for 15 seconds.</b></span>",
       "<span style=\"color:#e06666\"><i>Incurs a 4 second cooldown between Ammo Refills upon activation.</i></span>"
     ],
     [],
@@ -345,7 +345,7 @@
       "<span style=\"color:#e06666\"><i>Does not grant Slicewire Grenade Energy.</i></span>",
       "",
       "<span style=\"color:#e0a261\"><b>Grenade Ability Energy Gains vary depending on the source, as well as the amount of damage.</b></span>",
-      "<span style=\"color:#cccccc\"><b><i>Generally, the more damage something deals, the more</i></b></span> <span style=\"color:#f6b26b\"><b><i>Ability Energy</i></b></span> <span style=\"color:#cccccc\"><b><i>it will grant.</i></b></span>"
+      "<span style=\"color:#cccccc\"><b>Generally, the more damage something deals, the more</b></span> <span style=\"color:#f6b26b\"><b>Ability Energy</b></span> <span style=\"color:#cccccc\"><b>it will grant, capped at 200 damage per instance.</b></span>"
     ],
     [],
     [],
