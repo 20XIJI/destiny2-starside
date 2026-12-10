@@ -455,6 +455,8 @@ a.rg-hero-pane:hover .rg-hero-hint {
   padding: 0;
 }
 
+.rg-boss-stats-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
 .rg-boss-stats > div {
   display: flex;
   flex-direction: column;
@@ -464,6 +466,8 @@ a.rg-hero-pane:hover .rg-hero-hint {
   padding: 13px 8px;
   text-align: center;
 }
+
+.rg-boss-stats > .rg-boss-stat-empty[hidden] { display: none; }
 
 .rg-boss-stats > div + div { border-left: 1px solid var(--bd-in); }
 

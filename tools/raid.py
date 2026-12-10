@@ -355,7 +355,7 @@ def _render_boss_card(
     row_attr: str,
 ) -> str:
     padded = list(cells) + [""] * max(0, len(headers) - len(cells))
-    boss_cell, hp_cell, dist_cell, time_cell, kill_dps, one_dps, note_cell = padded[:7]
+    boss_cell, hp_cell, dist_cell, time_cell, rush_cell, one_dps, note_cell = padded[:7]
 
     m_img = IMG.search(boss_cell)
     portrait = icons.html(m_img.group(1), cls="rg-boss-img") if m_img else ""
@@ -376,6 +376,11 @@ def _render_boss_card(
         if suffix and re.fullmatch(r"\d+(?:\.\d+)?", val):
             rendered += '<small class="rg-unit" data-se-ignore="1">%s</small>' % suffix
         return rendered
+
+    rush_raw = rush_cell.strip()
+    has_rush = bool(rush_raw) and rush_raw not in ("{na|—}", "—")
+    stats_cls = "rg-boss-stats" if has_rush else "rg-boss-stats rg-boss-stats-3"
+    rush_wrap = "" if has_rush else ' class="rg-boss-stat-empty" hidden'
 
     note_raw = note_cell.strip()
     if note_raw:
@@ -404,10 +409,10 @@ def _render_boss_card(
         '<strong class="rg-hp" data-cell="1"%s>%s</strong>'
         "</div>"
         "</header>"
-        '<dl class="rg-boss-stats">'
+        '<dl class="%s">'
         '<div><dt>距离</dt><dd data-cell="2">%s</dd></div>'
         '<div><dt>输出时间</dt><dd data-cell="3">%s</dd></div>'
-        '<div><dt>击杀 DPS</dt><dd data-cell="4">%s</dd></div>'
+        '<div%s><dt>RUSH 占比</dt><dd data-cell="4">%s</dd></div>'
         '<div><dt>一波 DPS</dt><dd data-cell="5">%s</dd></div>'
         "</dl>"
         "%s"
@@ -418,9 +423,11 @@ def _render_boss_card(
             boss_name,
             tier_attr,
             hp_html,
+            stats_cls,
             stat_val(dist_cell),
             stat_val(time_cell, "s"),
-            stat_val(kill_dps),
+            rush_wrap,
+            stat_val(rush_cell),
             stat_val(one_dps),
             note_html,
         )

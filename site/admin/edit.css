@@ -83,6 +83,7 @@ td > .se-was .se-by, th > .se-was .se-by {
 .se-was.se-add { display: block; margin: 4px 0 0; opacity: 1; font-size: inherit; }
 
 .rg-boss-note-empty { display: none; }
+.se-on .rg-boss-stats-3 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .se-on .rg-boss-note-empty, .se-on .r-empty-slot, .se-on .set-meta-empty, .se-add-slot {
   border: 1px dashed var(--hair-lit); border-radius: var(--r-sm);
   background: var(--tint); font-size: 12px;

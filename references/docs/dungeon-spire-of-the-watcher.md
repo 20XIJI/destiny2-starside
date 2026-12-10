@@ -1,10 +1,10 @@
 # 守望者尖塔
 
 描述：守望者尖塔地牢信息集合——首领生命值、输出时间、人均 DPS 门槛与关卡武器护甲掉落。
-更新：2026.11.16
+更新：2026.12.10
 路径：raid-guides/spire-of-the-watcher
 上级：Raid & 地牢
-页脚：首领数值为固定难度实测，不随光等浮动；击杀 / 一波 DPS 为满编人均门槛（突袭 6 人、地牢 3 人）。
+页脚：首领数值为固定难度实测，不随光等浮动；一波 DPS 为满编人均门槛（突袭 6 人、地牢 3 人），按剔除 RUSH 阶段后的有效生命值计算。
 数据源：[Destiny 2: Boss Damage](https://docs.google.com/spreadsheets/u/0/d/1_5wtBjRYHHxuF4oJKDb_iOGZs-wTkzB6RYbnyNLbuz4/htmlview#gid=1346678363) 与 LFCarry 的 [Dungeon Loot Tables](https://lfcarry.com/guides/destiny-2-dungeon-loot-tables)
 鸣谢：小黑盒用户{buff|“压力一直天满光”}校对首领名称，蜃零#7456 整理{exotic|异域}武器与催化剂来源
 版式：副本
@@ -14,10 +14,10 @@
 
 色阶：生命值 36000 105000 112295 140000 165000 210000 250000
 
-| 首领名称 | 生命值 | 距离 | 时间（秒） | 击杀 DPS | 一波 DPS | 注解 |
+| 首领名称 | 生命值 | 距离 | 时间（秒） | RUSH 占比 | 一波 DPS | 注解 |
 |---|---|---|---|---|---|---|
-| ![](../icons/bd62fe4a0c.webp) 阿克勒斯 | 112294 | 近至中 | 27.817 | 449 | 1346 |  |
-| ![](../icons/5a481eddbb.webp) 珀塞斯 | 148907 | 近至中 | 22.967 | 720 | 2161 |  |
+| ![](../icons/bd62fe4a0c.webp) 阿克勒斯 | 112294 | 近至中 | 27.817 | {na|—} | 1346 |  |
+| ![](../icons/5a481eddbb.webp) 珀塞斯 | 148907 | 近至中 | 22.967 | {na|—} | 2161 |  |
 
 ## 关卡掉落
 

@@ -781,7 +781,7 @@
       document.querySelectorAll('.se-cell').forEach(n => n.classList.remove('se-cell'))
       return
     }
-    document.querySelectorAll('.rg-boss-note-empty, .r-empty-slot, .set-meta-empty').forEach(n => {
+    document.querySelectorAll('.rg-boss-note-empty, .rg-boss-stat-empty, .r-empty-slot, .set-meta-empty').forEach(n => {
       if (n.hidden) { n.hidden = false; EMPTY_SLOTS.push(n) }
     })
     editable().forEach(n => n.classList.add('se-cell'))
