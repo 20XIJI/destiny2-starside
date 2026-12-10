@@ -36,13 +36,13 @@ window.starsidePages = [
   ["docs/raid-garden-of-salvation","救赎花园","raid-guides/garden-of-salvation/index.html","刷取与攻略","docs/raid-guides","2026.11.16"],
   ["docs/raid-kings-fall","国王的陨落","raid-guides/kings-fall/index.html","刷取与攻略","docs/raid-guides","2026.11.16"],
   ["docs/raid-last-wish","最后一愿","raid-guides/last-wish/index.html","刷取与攻略","docs/raid-guides","2026.11.16"],
-  ["docs/raid-pantheon","众神殿","raid-guides/pantheon/index.html","刷取与攻略","docs/raid-guides","2026.11.16"],
+  ["docs/raid-pantheon","众神殿","raid-guides/pantheon/index.html","刷取与攻略","docs/raid-guides","2026.12.10"],
   ["docs/raid-root-of-nightmares","梦魇根源","raid-guides/root-of-nightmares/index.html","刷取与攻略","docs/raid-guides","2026.11.16"],
   ["docs/raid-salvations-edge","救赎的边缘","raid-guides/salvations-edge/index.html","刷取与攻略","docs/raid-guides","2026.11.16"],
   ["docs/raid-vault-of-glass","玻璃拱顶","raid-guides/vault-of-glass/index.html","刷取与攻略","docs/raid-guides","2026.11.16"],
   ["docs/raid-vow-of-the-disciple","门徒誓约","raid-guides/vow-of-the-disciple/index.html","刷取与攻略","docs/raid-guides","2026.11.16"],
   ["docs/ability-cooldown","技能冷却","ability-cooldown/index.html","图鉴与数据","","2026.11.25"],
-  ["docs/boss-hp","首领生命值","boss-hp/index.html","图鉴与数据","","2026.8.30"],
+  ["docs/boss-hp","首领生命值","boss-hp/index.html","图鉴与数据","","2026.12.10"],
   ["docs/elements","职业分支详解","elements/index.html","图鉴与数据","","2026.11.25"],
   ["docs/weapon-frames","武器框架","weapon-frames/index.html","图鉴与数据","","2026.8.22"],
   ["keys/armor-mods","护甲模组","armor-mods/index.html","图鉴与数据","","2026.11.25"],
@@ -51,6 +51,7 @@ window.starsidePages = [
   ["keys/exotic-armor","异域护甲详解","exotic-armor/index.html","图鉴与数据","","2026.11.25"],
   ["keys/exotic-weapon","异域武器详解","exotic-weapon/index.html","图鉴与数据","","2026.11.25"],
   ["keys/weapon-perks","武器 Perk 详解","weapon-perks/index.html","图鉴与数据","","2026.11.25"],
+  ["docs/boss-hp-calus","卡鲁斯大帝","boss-hp/calus/index.html","图鉴与数据","docs/boss-hp","2026.12.10"],
   ["keys/arc","电弧","elements/arc/index.html","图鉴与数据","docs/elements","2026.11.25"],
   ["keys/class-abilities","职业技能","elements/class-abilities/index.html","图鉴与数据","docs/elements","2026.11.25"],
   ["keys/prismatic","棱镜","elements/prismatic/index.html","图鉴与数据","docs/elements","2026.11.25"],
@@ -70,4 +71,4 @@ window.starsidePages = [
   ["docs/sources","数据源与鸣谢","sources/index.html","站务","","2026.11.25"],
 ]
 window.starsideBuilds = {"classes":["猎人","泰坦","术士"],"scenes":["突袭","地牢","宗师/终极","日常","功能性","PVP"],"tiers":["meta","强力","创意"],"sceneTags":{"突袭":["输出","机制","五壮举"],"地牢":["输出","机制","五壮举"],"PVP":["3V3","6V6"],"宗师/终极":[],"日常":[],"功能性":[]},"branch":{"电弧":"arc","烈日":"solar","虚空":"void","冰影":"stasis","缚丝":"strand","棱镜":"prismatic"},"season":"s29-凯旋纪念碑"}
-window.starsideTermsVer = "0c20b56e"
+window.starsideTermsVer = "a4680edd"

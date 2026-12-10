@@ -421,7 +421,7 @@ function loadEditCoreWithDom(html) {
   return { bridge: win.__editBridge || capturedBridge, dom }
 }
 
-runTest('I9: 100% locator resolution across all 636 cells of boss-hp.md under stale hash + exact hash + re-editing approved cell', () => {
+runTest('I9: 100% locator resolution across all 504 cells of boss-hp.md under stale hash + exact hash + re-editing approved cell', () => {
   const bossHtml = fs.readFileSync(path.join(site, 'boss-hp/index.html'), 'utf8')
   const bossMd = fs.readFileSync(path.join(root, 'references/docs/boss-hp.md'), 'utf8')
   const { bridge, dom } = loadEditCoreWithDom(bossHtml)
@@ -435,9 +435,9 @@ runTest('I9: 100% locator resolution across all 636 cells of boss-hp.md under st
     const sp = dialect.cellSpans(l)
     return sp && l.slice(sp[0][0], sp[0][1]).trim() === ''
   }).length
-  assert.equal(totalMdCells, 636, 'boss-hp.md 应有 636 格')
-  assert.equal(allDomCells.length + omittedRowspan, totalMdCells, 'DOM 格数 + rowspan 省略格应等于 636')
-  assert.ok(editableCells.length >= 596, `可编辑格数异常：${editableCells.length}`)
+  assert.equal(totalMdCells, 504, 'boss-hp.md 应有 504 格')
+  assert.equal(allDomCells.length + omittedRowspan, totalMdCells, 'DOM 格数 + rowspan 省略格应等于 504')
+  assert.ok(editableCells.length >= 464, `可编辑格数异常：${editableCells.length}`)
   const tableCells = allDomCells
 
   // 1. Exact hash: S.hash === PAGE_HASH -> 100% resolve + exact (blk, cell) proposals on duplicate '近'
