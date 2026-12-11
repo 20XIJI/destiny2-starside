@@ -1,62 +1,21 @@
 :root { --accent: var(--c-term); }
 
-.era-strip {
-  display: grid;
-  grid-template-columns: repeat(8, minmax(0, 1fr));
-  gap: 8px;
-  margin-bottom: 44px;
-}
-
-.era-pill {
-  display: block;
-  padding: 10px 12px;
-  background-color: var(--surf-1);
-  border: 1px solid var(--hair);
-  border-radius: var(--r-md);
-  text-decoration: none;
-  transition: border-color .15s, background-color .15s;
-}
-
-.era-pill:hover {
-  border-color: var(--hair-lit);
-  background-color: var(--surf-2);
-}
-
-.era-pill b {
-  display: block;
-  font-family: var(--font-disp);
-  font-size: 12px;
-  color: var(--accent);
-  letter-spacing: .08em;
-}
-
-.era-pill span {
-  display: block;
-  margin-top: 2px;
-  font-size: 13px;
-  color: var(--bone);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ch-era { margin-top: 0; }
 .ch-era + .ch-era { margin-top: 48px; }
 
 .ch-era-head {
   display: flex;
   align-items: baseline;
-  gap: 16px;
+  gap: 14px;
   padding-bottom: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   border-bottom: 1px solid var(--hair);
 }
 
 .ch-era-code {
   font-family: var(--font-disp);
-  font-size: 28px;
+  font-size: 20px;
   font-weight: 700;
-  color: var(--hair-lit);
+  color: var(--accent);
   letter-spacing: .06em;
   line-height: 1;
 }
@@ -90,8 +49,8 @@
   content: "";
   position: absolute;
   left: 4px;
-  top: 14px;
-  bottom: 14px;
+  top: 16px;
+  bottom: 16px;
   width: 1px;
   background-color: var(--hair);
 }
@@ -102,12 +61,11 @@
   grid-template-columns: 186px 1fr;
   gap: 28px;
   padding: 18px 20px;
-  border-radius: var(--r-lg);
   transition: background-color .15s;
 }
 
 .ch-row + .ch-row { border-top: 1px solid var(--bd-in); }
-.ch-row:hover { background-color: var(--surf-1); }
+.ch-row:hover { background-color: var(--tint); }
 
 .ch-row::before {
   content: "";
@@ -141,15 +99,11 @@
   line-height: 1.2;
 }
 
-.ch-date {
+.ch-date,
+.ch-sub {
   font-family: var(--font-body);
   font-size: 12px;
   color: var(--bone-dim);
-}
-
-.ch-sub {
-  font-size: 12px;
-  color: var(--bone-ghost);
 }
 
 .ch-top {
@@ -186,8 +140,8 @@
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 5px;
-  min-width: 112px;
+  gap: 6px;
+  flex: none;
 }
 
 .ch-dur em {
@@ -196,17 +150,24 @@
   color: var(--bone-dim);
 }
 
-.ch-dur i {
+.ch-track {
   display: block;
+  width: 88px;
   height: 2px;
+  background-color: var(--hair);
+  overflow: hidden;
+}
+
+.ch-track i {
+  display: block;
+  height: 100%;
+  margin-left: auto;
   background-color: var(--accent);
-  opacity: .72;
-  border-radius: 1px;
-  align-self: flex-end;
+  opacity: .78;
 }
 
 .ch-live {
-  padding: 2px 9px;
+  padding: 2px 8px;
   border-radius: var(--r-sm);
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   background-color: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -226,21 +187,20 @@
 .ch-acts {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 16px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--bd-in);
 }
 
 .ch-act {
-  padding: 3px 9px;
-  background-color: var(--surf-2);
-  border: 1px solid var(--hair);
-  border-radius: var(--r-sm);
+  font-family: var(--font-body);
   font-size: 12px;
   color: var(--bone-dim);
 }
 
 .ch-act b {
-  margin-right: 6px;
+  margin-right: 4px;
   color: var(--bone);
   font-weight: 500;
 }

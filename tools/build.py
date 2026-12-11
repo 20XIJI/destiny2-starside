@@ -688,6 +688,22 @@ def main() -> int:
     else:
         skipped += 1
 
+    emblems_inputs = [
+        p for p in under("tools/build-emblems.py", "data/emblems.json") if p.is_file()
+    ]
+    emblems_ready = (ROOT / "data" / "emblems.json").is_file()
+    emblems_dirty = emblems_ready and (
+        dirty("emblems", emblems_inputs + shared, extra=notice_id)
+        or not (ROOT / "site" / "emblems" / "index.html").is_file()
+        or not (ROOT / "site" / "emblems" / "data.json.gz").is_file()
+    )
+    if emblems_dirty:
+        invoke(load_tool("build-emblems.py"))
+        ran = True
+        executed += 1
+    else:
+        skipped += 1
+
     home_inputs = under("tools/build-home.py", "site/assets/rota.js") + [
         ROOT / "site" / "index.html",
         ROOT / "references" / "docs" / "raid-guides.md",
@@ -702,6 +718,7 @@ def main() -> int:
         or calc_dirty
         or tier_dirty
         or poster_dirty
+        or emblems_dirty
     )
     if home_dirty:
         invoke(load_tool("build-home.py"))
@@ -735,6 +752,7 @@ def main() -> int:
         or calc_dirty
         or tier_dirty
         or poster_dirty
+        or emblems_dirty
     )
     if search_dirty:
         invoke(load_tool("build-search.py"))
@@ -768,6 +786,7 @@ def main() -> int:
                 "site/calc/dr.json.gz",
                 "site/calc/wd.json.gz",
             )
+            + [p for p in under("site/emblems/data.json.gz") if p.is_file()]
             + shard_gz_files
             + rec_gz_files
             + icon_files
@@ -780,6 +799,7 @@ def main() -> int:
         or builds_dirty
         or weapons_dirty
         or calc_dirty
+        or emblems_dirty
         or home_dirty
         or search_dirty
         or not (ROOT / "site" / "assets" / "packs" / "index.json.gz").is_file()

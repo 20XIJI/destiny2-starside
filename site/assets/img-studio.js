@@ -457,8 +457,13 @@ function ensureDialog() {
   imgEl.addEventListener('click', () => {
     if (!busy && curBlob) setZoom(curZoom === 'fit' ? 'actual' : 'fit');
   });
+  let downOnBackdrop = false;
+  dlg.addEventListener('pointerdown', (e) => {
+    downOnBackdrop = e.target === dlg;
+  });
   dlg.addEventListener('click', (e) => {
-    if (e.target === dlg) dlg.close();
+    if (downOnBackdrop && e.target === dlg) dlg.close();
+    downOnBackdrop = false;
   });
   dlg.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;

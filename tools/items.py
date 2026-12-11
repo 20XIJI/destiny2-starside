@@ -642,7 +642,7 @@ def read_source(page):
 def pages(slug=None):
     matched = False
     for name, path in shell.sources():
-        if name in ("changelog", "notices", "palette", "armor-sets"):
+        if name in ("changelog", "notices", "palette", "armor-sets", "seasons"):
             continue
         if slug is not None and name != slug:
             continue

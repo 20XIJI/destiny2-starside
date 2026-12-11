@@ -888,6 +888,10 @@ def seasons(_img):
     )
 
 
+def emblems_pv(_img):
+    return pv_chips([("突袭", ""), ("赛季", ""), ("奥斯里斯试炼", ""), ("铁旗", ""), ("世界", "")])
+
+
 def armor_rng(_img):
     t = tables("armor-rng")[0]
     return pv_table(
@@ -1105,6 +1109,7 @@ PREVIEW = {
     "ability-cooldown/index.html": cooldown,
     "boss-hp/index.html": boss_hp,
     "seasons/index.html": seasons,
+    "emblems/index.html": emblems_pv,
     "pve-farming/index.html": farming,
     "raid-guides/index.html": raids,
     "dps-ranking/index.html": ranking("dps-ranking", "核心 DPS"),
@@ -1165,6 +1170,11 @@ def render(home):
     if os.path.isfile(os.path.join(shell.SITE, "tier", "pool.json.gz")) and "tier/index.html" in seen:
         tier_n = len(tier_pool().get("items") or ())
         out = shell.sync_card(out, "tier/index.html", ("素材", tier_n))
+    emblems_gz = os.path.join(shell.SITE, "emblems", "data.json.gz")
+    if os.path.isfile(emblems_gz) and "emblems/index.html" in seen:
+        with open(emblems_gz, "rb") as f:
+            emblems_n = len(json.loads(gzip.decompress(f.read()).decode("utf-8")).get("items") or ())
+        out = shell.sync_card(out, "emblems/index.html", ("名片", emblems_n))
     return out
 
 

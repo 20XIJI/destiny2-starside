@@ -63,6 +63,7 @@ HANDWRITTEN_G1 = (
     "calc/app.js",
     "tier/app.js",
     "poster/app.js",
+    "emblems/app.js",
 )
 
 

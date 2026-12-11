@@ -29,6 +29,7 @@ def _data_payload_version(site_root: Path) -> str:
         "builds/desc-form.json.gz",
         "calc/dr.json.gz",
         "calc/wd.json.gz",
+        "emblems/data.json.gz",
     ):
         p = site_root / rel
         if p.is_file():

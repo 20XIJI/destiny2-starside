@@ -28,6 +28,7 @@ FIXED = [
     "calc/index.html",
     "tier/index.html",
     "poster/index.html",
+    "emblems/index.html",
 ]
 DOC_DIR = os.path.join(ROOT, "references", "docs")
 KEY_DIR = os.path.join(ROOT, "references", "keys")
@@ -313,7 +314,7 @@ def emit_sspre(
 
 def has_search(html: str, url: str = "") -> bool:
     """判断页面产出在运行时是否渲染页内检索框。"""
-    if url == "weapons/index.html" or "hero-search" in html:
+    if url in ("weapons/index.html", "emblems/index.html") or "hero-search" in html:
         return True
     tb = re.search(r'<div class="toolbar"([^>]*)>', html)
     if not tb:
