@@ -1237,9 +1237,10 @@ button.item { width: 100%; }
   margin: 0;
   padding: 0;
   list-style: none;
+  contain: layout style paint;
 }
 
-.picker-grid .item { width: 100%; min-height: 58px; padding: 8px; }
+.picker-grid .item { width: 100%; min-height: 58px; padding: 8px; contain: layout style paint; }
 .picker-grid .item img { width: 28px; height: 28px; }
 
 .picker-grid.art .item { min-height: 62px; }
@@ -1627,20 +1628,22 @@ main > .dpanel { left: 22px; right: 22px; }
 .set-drop:hover { color: var(--bone); }
 .set-drop:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
-.set-list li[draggable="true"] { cursor: grab; }
+.set-list li[data-at] button[data-go] { cursor: grab; touch-action: none; }
 .set-list li.dragging { opacity: .4; }
-.set-list li.drop-before::before,
-.set-list li.drop-after::after {
-  content: "";
-  position: absolute;
+
+body.is-set-dragging,
+body.is-set-dragging * { cursor: grabbing; user-select: none; }
+
+.set-list.set-drag-ghost,
+.set-drop-caret {
+  position: fixed;
+  top: 0;
   left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--accent);
   pointer-events: none;
+  will-change: transform;
 }
-.set-list li.drop-before::before { top: -5px; }
-.set-list li.drop-after::after { bottom: -5px; }
+.set-list.set-drag-ghost { z-index: 60; margin: 0; opacity: .94; box-shadow: 0 10px 24px rgba(0, 0, 0, .48); }
+.set-drop-caret { z-index: 61; height: 2px; background: var(--accent); }
 
 .one-head .item.one-core {
   flex: none;

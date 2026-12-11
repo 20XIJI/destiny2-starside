@@ -886,7 +886,10 @@
   border-radius: var(--r-lg);
   box-shadow: var(--sh-block);
   overflow: hidden;
+  contain: layout style;
 }
+
+.calc-card { contain: layout style paint; }
 
 .calc-card.is-tile {
   position: relative;

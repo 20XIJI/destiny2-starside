@@ -57,23 +57,38 @@
   ];
 
   var FILTER_LABELS = { cls: '职业', part: '部位', slot: '槽位', ty: '武器类型', el: '元素', grp: '分组' };
+  var SIZE_PX = { sm: 64, md: 76, lg: 92 };
   var MODE_GRAD = { 3: ['#132c30', '#0e1c24'], 4: ['#27231c', '#171615'], 5: ['#2b2119', '#17161b'] };
 
   var pool = null;
   var byId = Object.create(null);
+  var itemsByCat = Object.create(null);
   var pinyinLoading = false;
   var activeCats = { 'exotic-armor': true };
   var subFilter = Object.create(null);
   var queryText = '';
   var libLimit = LIB_PAGE;
-  var openSwatchRow = -1;
+  var lastFiltered = [];
+  var libRendered = 0;
+  var searchRaf = 0;
+  var openSwatchRowId = '';
   var benchSticky = false;
-  var dragInfo = null;
   var toastEl = null;
   var toastTimer = 0;
 
+  var placedMap = Object.create(null);
+  var activeTileById = Object.create(null);
+  var libTileById = Object.create(null);
+  var rowMap = Object.create(null);
+  var fileOverZone = null;
+  var pendingDrag = null;
+  var activeDrag = null;
+
   var state = defaultState('sf');
-  var barEl, boardShellEl, benchPanelEl, benchEl, benchCntEl, benchPinBtn, libFiltersEl, libGridEl, libCntEl, libMoreEl, fileInputEl;
+  var barEl, boardShellEl, titleBarEl, titleInputEl, swatchPopEl;
+  var benchPanelEl, benchEl, benchHintEl, benchCntEl, benchPinBtn;
+  var libFiltersEl, libGridEl, libCntEl, libMoreEl, fileInputEl;
+  var dragGhostEl, dragGhostImg, dragGhostNm, dropCaretEl;
 
   function makeId(prefix) {
     return prefix + Math.random().toString(36).slice(2, 8);
@@ -113,6 +128,16 @@
     return node;
   }
 
+  var tileTplLib = el('div', { cls: 'tile' }, [
+    el('div', { cls: 'tile-ico' }, [el('img', { loading: 'lazy', decoding: 'async', draggable: false })]),
+    el('div', { cls: 'tile-nm' })
+  ]);
+  var tileTplActive = el('div', { cls: 'tile' }, [
+    el('div', { cls: 'tile-ico' }, [el('img', { loading: 'eager', decoding: 'async', draggable: false })]),
+    el('div', { cls: 'tile-nm' }),
+    el('button', { type: 'button', cls: 'tile-rm', text: '×' })
+  ]);
+
   function iconUrl(item) {
     if (!item) return '';
     if (item.img) return item.img;
@@ -124,35 +149,140 @@
     return byId[id] || state.custom[id] || null;
   }
 
-  function placedSet() {
-    var set = Object.create(null);
-    state.tiers.forEach(function (row) { row.items.forEach(function (id) { set[id] = true; }); });
-    state.bench.forEach(function (id) { set[id] = true; });
-    return set;
-  }
-
-  function removeEverywhere(id) {
-    state.tiers.forEach(function (row) {
-      var idx = row.items.indexOf(id);
-      if (idx !== -1) row.items.splice(idx, 1);
-    });
-    var bi = state.bench.indexOf(id);
-    if (bi !== -1) state.bench.splice(bi, 1);
+  function rebuildPlacedMap() {
+    placedMap = Object.create(null);
+    for (var i = 0; i < state.tiers.length; i++) {
+      var r = state.tiers[i];
+      for (var j = 0; j < r.items.length; j++) placedMap[r.items[j]] = r.id;
+    }
+    for (var k = 0; k < state.bench.length; k++) placedMap[state.bench[k]] = 'bench';
   }
 
   function pruneUnusedCustom() {
-    var placed = placedSet();
-    Object.keys(state.custom).forEach(function (k) { if (!placed[k]) delete state.custom[k]; });
+    Object.keys(state.custom).forEach(function (k) {
+      if (!placedMap[k]) delete state.custom[k];
+    });
   }
 
-  function moveItem(id, targetType, targetRowIdx, beforeId) {
-    if (!getItem(id) || beforeId === id) return;
-    removeEverywhere(id);
-    var dest = targetType === 'bench' ? state.bench : (state.tiers[targetRowIdx] && state.tiers[targetRowIdx].items);
-    if (!dest) return;
+  function syncLibPlaced(id) {
+    var lt = libTileById[id];
+    if (lt) lt.classList.toggle('is-placed', !!placedMap[id]);
+  }
+
+  function syncBenchChrome() {
+    var n = state.bench.length;
+    benchEl.classList.toggle('is-empty', n === 0);
+    benchCntEl.textContent = n ? ('（' + n + ' 项）') : '';
+    if (benchHintEl) benchHintEl.hidden = n > 0;
+  }
+
+  function syncRowControls() {
+    var len = state.tiers.length;
+    for (var i = 0; i < len; i++) {
+      var entry = rowMap[state.tiers[i].id];
+      if (!entry) continue;
+      entry.upBtn.disabled = i === 0;
+      entry.downBtn.disabled = i === len - 1;
+      entry.rowEl.classList.toggle('is-first-row', !state.showTitle && i === 0);
+    }
+  }
+
+  function syncTileMeta(tile, item, where) {
+    if (tile.getAttribute('data-where') === where && tile.getAttribute('data-name') === item.n) return;
+    var isCustom = !!state.custom[item.id];
+    var baseTitle = item.e ? (item.n + ' (' + item.e + ')') : item.n;
+    var suffix = where === 'tier'
+      ? (isCustom ? ' · 双击改名 · 右键退回待选池' : ' · 右键退回待选池')
+      : (isCustom ? ' · 双击改名' : '');
+    tile.title = baseTitle + suffix;
+    tile.setAttribute('data-where', where);
+    tile.setAttribute('data-name', item.n);
+    var rm = tile.querySelector('.tile-rm');
+    if (rm) rm.title = where === 'tier' ? '退回待选池' : '移出待选池';
+  }
+
+  function makeTile(item, where) {
+    var tile = (where === 'lib' ? tileTplLib : tileTplActive).cloneNode(true);
+    tile.setAttribute('data-id', item.id);
+    tile.setAttribute('data-m', String(item.m || 0));
+    var img = tile.firstChild.firstChild;
+    img.src = iconUrl(item);
+    img.alt = item.n;
+    tile.children[1].textContent = item.n;
+    if (where === 'lib') {
+      tile.title = item.e ? (item.n + ' (' + item.e + ')') : item.n;
+    } else {
+      if (state.custom[item.id]) tile.appendChild(el('button', { type: 'button', cls: 'tile-ed', title: '修改名称', text: '✎' }));
+      syncTileMeta(tile, item, where);
+    }
+    return tile;
+  }
+
+  function placeItem(id, targetType, targetRowId, beforeId) {
+    var item = getItem(id);
+    var destEntry = targetType === 'tier' ? rowMap[targetRowId] : null;
+    if (!item || beforeId === id || (targetType === 'tier' && !destEntry)) return false;
+    var dest = targetType === 'bench' ? state.bench : destEntry.row.items;
+    var destEl = targetType === 'bench' ? benchEl : destEntry.dropEl;
+
+    var prevLoc = placedMap[id] || '';
+    var nextLoc = targetType === 'bench' ? 'bench' : targetRowId;
+    if (prevLoc === nextLoc) {
+      var curIdx = dest.indexOf(id);
+      if (curIdx !== -1 && ((!beforeId && curIdx === dest.length - 1) || (beforeId && dest[curIdx + 1] === beforeId))) return false;
+    }
+
+    if (prevLoc) {
+      var oldEntry = prevLoc === 'bench' ? null : rowMap[prevLoc];
+      var src = prevLoc === 'bench' ? state.bench : (oldEntry && oldEntry.row.items);
+      var oi = src ? src.indexOf(id) : -1;
+      if (oi !== -1) src.splice(oi, 1);
+      if (oldEntry && !oldEntry.row.items.length) oldEntry.dropEl.classList.add('is-empty');
+    }
+
     var pos = beforeId ? dest.indexOf(beforeId) : -1;
     if (pos !== -1) dest.splice(pos, 0, id);
     else dest.push(id);
+    placedMap[id] = nextLoc;
+
+    var tile = activeTileById[id];
+    if (!tile) { tile = makeTile(item, targetType); activeTileById[id] = tile; }
+    else syncTileMeta(tile, item, targetType);
+
+    var refNode = beforeId ? activeTileById[beforeId] : null;
+    if (refNode && refNode.parentNode === destEl) destEl.insertBefore(tile, refNode);
+    else destEl.appendChild(tile);
+
+    destEl.classList.remove('is-empty');
+    closeSwatch();
+    if (nextLoc === 'bench' || prevLoc === 'bench') syncBenchChrome();
+    if (!prevLoc) syncLibPlaced(id);
+    return true;
+  }
+
+  function removeFromBench(ids) {
+    if (!ids.length) return;
+    if (ids.length === 1) {
+      var bi = state.bench.indexOf(ids[0]);
+      if (bi !== -1) state.bench.splice(bi, 1);
+    } else {
+      var drop = Object.create(null);
+      for (var j = 0; j < ids.length; j++) drop[ids[j]] = true;
+      state.bench = state.bench.filter(function (id) { return !drop[id]; });
+    }
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      delete placedMap[id];
+      var tile = activeTileById[id];
+      if (tile) {
+        if (tile.parentNode) tile.parentNode.removeChild(tile);
+        delete activeTileById[id];
+      }
+      syncLibPlaced(id);
+    }
+    closeSwatch();
+    pruneUnusedCustom();
+    syncBenchChrome();
   }
 
   function hasWork() {
@@ -193,21 +323,26 @@
   }
 
   function matchTerm(item, term) {
-    if (item.n.toLowerCase().indexOf(term) !== -1) return true;
+    var raw = typeof term === 'object' ? term.raw : term;
+    var nl = item._nl !== undefined ? item._nl : item.n.toLowerCase();
+    if (nl.indexOf(raw) !== -1) return true;
     if (item.e) {
-      if (item.e.toLowerCase().indexOf(term) !== -1) return true;
-      var tf = foldEn(term);
-      if (tf && foldEn(item.e).indexOf(tf) !== -1) return true;
+      var el = item._el !== undefined ? item._el : item.e.toLowerCase();
+      if (el.indexOf(raw) !== -1) return true;
+      var tf = typeof term === 'object' ? term.folded : foldEn(raw);
+      var ef = item._ef !== undefined ? item._ef : foldEn(item.e);
+      if (tf && ef.indexOf(tf) !== -1) return true;
     }
-    if (/[a-z]/.test(term) && window.starsidePy && typeof window.starsidePy.match === 'function') {
-      return !!window.starsidePy.match(item.n, term);
+    var alpha = typeof term === 'object' ? term.alpha : /[a-z]/.test(raw);
+    if (alpha && window.starsidePy && typeof window.starsidePy.match === 'function') {
+      return !!window.starsidePy.match(item.n, raw);
     }
     return false;
   }
 
   function matchQuery(item, q) {
     if (!q) return true;
-    var parts = q.toLowerCase().split(/\s+/).filter(Boolean);
+    var parts = Array.isArray(q) ? q : q.toLowerCase().split(/\s+/).filter(Boolean);
     for (var i = 0; i < parts.length; i++) {
       if (!matchTerm(item, parts[i])) return false;
     }
@@ -216,15 +351,27 @@
 
   function filteredItems() {
     if (!pool) return [];
-    var keys = Object.keys(subFilter);
-    return pool.items.filter(function (it) {
-      if (!activeCats[it.catId]) return false;
-      for (var j = 0; j < keys.length; j++) {
-        var fv = subFilter[keys[j]];
-        if (fv !== '' && fv !== undefined && it.f[keys[j]] !== Number(fv)) return false;
-      }
-      return matchQuery(it, queryText);
+    var fKeys = [], fVals = [];
+    Object.keys(subFilter).forEach(function (k) {
+      var fv = subFilter[k];
+      if (fv !== '' && fv !== undefined) { fKeys.push(k); fVals.push(Number(fv)); }
     });
+    var terms = queryText ? queryText.toLowerCase().split(/\s+/).filter(Boolean).map(function (tk) {
+      return { raw: tk, folded: foldEn(tk), alpha: /[a-z]/.test(tk) };
+    }) : null;
+    if (terms && !terms.length) terms = null;
+
+    var out = [];
+    for (var ci = 0; ci < pool.cats.length; ci++) {
+      var cid = pool.cats[ci].id, bucket = activeCats[cid] ? itemsByCat[cid] : null;
+      if (!bucket) continue;
+      for (var i = 0; i < bucket.length; i++) {
+        var it = bucket[i], ok = true;
+        for (var j = 0; j < fKeys.length; j++) { if (it.f[fKeys[j]] !== fVals[j]) { ok = false; break; } }
+        if (ok && (!terms || matchQuery(it, terms))) out.push(it);
+      }
+    }
+    return out;
   }
 
   function applyPreset(key) {
@@ -238,7 +385,7 @@
       oldRows[i].items.forEach(function (id) { if (state.bench.indexOf(id) === -1) state.bench.push(id); });
     }
     state.preset = key;
-    openSwatchRow = -1;
+    closeSwatch();
     renderToolbar();
     renderBoard();
     renderBench();
@@ -258,7 +405,7 @@
       if (!ok) return;
     }
     state = defaultState('sf');
-    openSwatchRow = -1;
+    closeSwatch();
     benchSticky = false;
     if (benchPanelEl) benchPanelEl.classList.remove('is-sticky');
     if (benchPinBtn) benchPinBtn.setAttribute('aria-pressed', 'false');
@@ -274,154 +421,387 @@
     showToast('已重置为初始状态');
   }
 
-  function buildTile(item, where, rowIdx) {
-    var isCustom = !!state.custom[item.id];
-    var baseTitle = item.e ? (item.n + ' (' + item.e + ')') : item.n;
-    var suffix = where === 'tier' ? (isCustom ? ' · 双击改名 · 右键退回待选池' : ' · 右键退回待选池') : (isCustom ? ' · 双击改名' : '');
-    var tile = el('div', {
-      cls: 'tile',
-      'data-id': item.id,
-      'data-m': String(item.m || 0),
-      title: baseTitle + suffix,
-      draggable: true
-    }, [
-      el('div', { cls: 'tile-ico' }, [el('img', { src: iconUrl(item), alt: item.n, loading: 'lazy', decoding: 'async' })]),
-      el('div', { cls: 'tile-nm', text: item.n })
-    ]);
-
-    function startRename(ev) {
-      if (!state.custom[item.id]) return;
-      ev.stopPropagation();
-      if (tile.querySelector('.tile-rename-in')) return;
-      tile.draggable = false;
-      var done = false;
-      var inp = el('input', {
-        type: 'text', cls: 'tile-rename-in', value: state.custom[item.id].n, 'aria-label': '修改图片名称',
-        on: {
-          click: function (ce) { ce.stopPropagation(); },
-          blur: function () { finish(true); },
-          keydown: function (ke) {
-            if (ke.key === 'Enter') { ke.preventDefault(); finish(true); }
-            else if (ke.key === 'Escape') { ke.preventDefault(); finish(false); }
-          }
+  function startRename(tile, item) {
+    if (!state.custom[item.id] || tile.querySelector('.tile-rename-in')) return;
+    var done = false;
+    var inp = el('input', {
+      type: 'text', cls: 'tile-rename-in', value: state.custom[item.id].n, 'aria-label': '修改图片名称',
+      on: {
+        click: function (ce) { ce.stopPropagation(); },
+        pointerdown: function (pe) { pe.stopPropagation(); },
+        blur: function () { finish(true); },
+        keydown: function (ke) {
+          if (ke.key === 'Enter') { ke.preventDefault(); finish(true); }
+          else if (ke.key === 'Escape') { ke.preventDefault(); finish(false); }
         }
-      });
-      function finish(commit) {
-        if (done) return;
-        done = true;
-        if (commit && state.custom[item.id] && inp.value.trim()) {
-          state.custom[item.id].n = inp.value.trim();
-        }
-        renderBoard();
-        renderBench();
       }
-      tile.appendChild(inp);
-      inp.focus();
-      inp.select();
-    }
-
-    if (where === 'tier' || where === 'bench') {
-      if (isCustom) {
-        tile.appendChild(el('button', { type: 'button', cls: 'tile-ed', title: '修改名称', text: '✎', on: { click: startRename } }));
-        tile.addEventListener('dblclick', startRename);
+    });
+    function finish(commit) {
+      if (done) return;
+      done = true;
+      if (commit && state.custom[item.id] && inp.value.trim()) {
+        var nextName = inp.value.trim();
+        state.custom[item.id].n = nextName;
+        var nmEl = tile.querySelector('.tile-nm');
+        if (nmEl) nmEl.textContent = nextName;
+        var imgEl = tile.querySelector('img');
+        if (imgEl) imgEl.alt = nextName;
+        syncTileMeta(tile, state.custom[item.id], tile.getAttribute('data-where') || 'bench');
       }
-      tile.appendChild(el('button', {
-        type: 'button', cls: 'tile-rm', title: where === 'tier' ? '退回待选池' : '移出待选池', text: '×',
-        on: {
-          click: function (ev) {
-            ev.stopPropagation();
-            if (where === 'tier') moveItem(item.id, 'bench', -1, null);
-            else { removeEverywhere(item.id); pruneUnusedCustom(); }
-            renderBoard();
-            renderBench();
-            renderLibrary();
-          }
-        }
-      }));
+      if (inp.parentNode) inp.parentNode.removeChild(inp);
     }
-
-    tile.addEventListener('dragstart', function (ev) {
-      dragInfo = { id: item.id, from: where, rowIdx: rowIdx };
-      tile.classList.add('is-dragging');
-      if (ev.dataTransfer) { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', item.id); }
-    });
-    tile.addEventListener('dragend', function () {
-      tile.classList.remove('is-dragging');
-      clearDropIndicators();
-      dragInfo = null;
-    });
-    if (where === 'tier') {
-      tile.addEventListener('contextmenu', function (ev) {
-        ev.preventDefault();
-        moveItem(item.id, 'bench', -1, null);
-        renderBoard();
-        renderBench();
-      });
-    } else if (where === 'lib') {
-      tile.addEventListener('click', function () {
-        if (placedSet()[item.id]) { showToast('「' + item.n + '」已在画布或待选池中'); return; }
-        state.bench.push(item.id);
-        renderBench();
-        renderLibrary();
-      });
-    }
-    return tile;
+    tile.appendChild(inp);
+    inp.focus();
+    inp.select();
   }
 
-  function clearDropIndicators() {
-    appEl.querySelectorAll('.is-over, .is-file-over, .drop-before, .drop-after').forEach(function (n) {
-      n.classList.remove('is-over', 'is-file-over', 'drop-before', 'drop-after');
+  function closeSwatch() {
+    if (!openSwatchRowId) return;
+    var prev = rowMap[openSwatchRowId];
+    if (prev) prev.headEl.classList.remove('has-pop');
+    openSwatchRowId = '';
+    if (swatchPopEl) swatchPopEl.hidden = true;
+  }
+
+  function openSwatchFor(rowId) {
+    if (openSwatchRowId === rowId) { closeSwatch(); return; }
+    var entry = rowMap[rowId];
+    if (!entry || !swatchPopEl) return;
+    closeSwatch();
+    openSwatchRowId = rowId;
+    entry.headEl.classList.add('has-pop');
+    var cur = entry.row.color.toLowerCase(), btns = swatchPopEl.children;
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].setAttribute('aria-pressed', (btns[i].getAttribute('data-hex') || '').toLowerCase() === cur ? 'true' : 'false');
+    }
+    swatchPopEl.style.left = (entry.headEl.offsetLeft + entry.headEl.offsetWidth + 6) + 'px';
+    swatchPopEl.style.top = (entry.rowEl.offsetTop + 6) + 'px';
+    swatchPopEl.hidden = false;
+  }
+
+  function bindFileDrops() {
+    function clearOver() {
+      if (fileOverZone) { fileOverZone.classList.remove('is-file-over'); fileOverZone = null; }
+    }
+    appEl.addEventListener('dragover', function (ev) {
+      var types = ev.dataTransfer && ev.dataTransfer.types;
+      if (activeDrag || !types || Array.prototype.indexOf.call(types, 'Files') === -1) return;
+      var target = ev.target instanceof Element ? ev.target.closest('.tier-drop, .bench-drop') : null;
+      if (!target) { clearOver(); return; }
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+      if (fileOverZone !== target) { clearOver(); fileOverZone = target; target.classList.add('is-file-over'); }
+    });
+    appEl.addEventListener('dragleave', function (ev) {
+      if (fileOverZone && (!ev.relatedTarget || !fileOverZone.contains(ev.relatedTarget))) clearOver();
+    });
+    appEl.addEventListener('drop', function (ev) {
+      if (activeDrag || !ev.dataTransfer || !ev.dataTransfer.files || !ev.dataTransfer.files.length) return;
+      var target = ev.target instanceof Element ? ev.target.closest('.tier-drop, .bench-drop') : null;
+      if (!target) return;
+      ev.preventDefault();
+      clearOver();
+      var rowEl = target === benchEl ? null : target.closest('.tier-row');
+      importCustomFiles(ev.dataTransfer.files, target === benchEl ? 'bench' : 'tier', rowEl ? rowEl.getAttribute('data-row-id') || '' : '');
     });
   }
 
-  function bindDropZone(zone, targetType, targetRowIdx) {
-    zone.addEventListener('dragover', function (ev) {
-      if (dragInfo) {
-        ev.preventDefault();
-        if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
-        clearDropIndicators();
-        zone.classList.add('is-over');
-        var tile = ev.target instanceof Element ? ev.target.closest('.tile') : null;
-        if (tile && tile.parentNode === zone && tile.getAttribute('data-id') !== dragInfo.id) {
-          var rect = tile.getBoundingClientRect();
-          tile.classList.add(ev.clientX > rect.left + rect.width / 2 ? 'drop-after' : 'drop-before');
-        }
-      } else if (ev.dataTransfer && ev.dataTransfer.types && Array.prototype.indexOf.call(ev.dataTransfer.types, 'Files') !== -1) {
-        ev.preventDefault();
-        if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
-        clearDropIndicators();
-        zone.classList.add('is-file-over');
+  function inRect(r, x, y, pad) {
+    return x >= r.left - pad && x <= r.right + pad && y >= r.top && y <= r.bottom;
+  }
+
+  function buildZoneLines(dropEl, clipTop, clipBottom) {
+    var lines = [], tailBeforeId = null, kids = dropEl.children;
+    for (var i = 0; i < kids.length; i++) {
+      var node = kids[i];
+      if (!node.classList.contains('tile')) continue;
+      var r = node.getBoundingClientRect();
+      if (!r.width || !r.height || r.bottom <= clipTop) continue;
+      if (r.top >= clipBottom) { tailBeforeId = node.getAttribute('data-id') || null; break; }
+      var info = {
+        id: node.getAttribute('data-id') || '', left: r.left, right: r.right,
+        top: r.top, cx: r.left + r.width / 2, cy: r.top + r.height / 2, h: r.height
+      };
+      var last = lines[lines.length - 1];
+      if (last && Math.abs(info.cy - last.cy) <= info.h * 0.5) {
+        last.tiles.push(info);
+        if (r.top < last.top) last.top = r.top;
+        if (r.bottom > last.bottom) last.bottom = r.bottom;
+      } else {
+        lines.push({ top: r.top, bottom: r.bottom, cy: info.cy, tiles: [info] });
       }
-    });
-    zone.addEventListener('dragleave', function (ev) {
-      if (!zone.contains(ev.relatedTarget)) zone.classList.remove('is-over', 'is-file-over');
-    });
-    zone.addEventListener('drop', function (ev) {
-      if (dragInfo) {
-        ev.preventDefault();
-        var tile = ev.target instanceof Element ? ev.target.closest('.tile') : null;
-        var beforeId = null;
-        if (tile && tile.parentNode === zone) {
-          var rect = tile.getBoundingClientRect();
-          if (ev.clientX > rect.left + rect.width / 2) {
-            var nextEl = tile.nextElementSibling;
-            beforeId = nextEl && nextEl.classList.contains('tile') ? nextEl.getAttribute('data-id') : null;
-          } else {
-            beforeId = tile.getAttribute('data-id');
-          }
-        }
-        moveItem(dragInfo.id, targetType, targetRowIdx, beforeId);
-        clearDropIndicators();
-        dragInfo = null;
-        renderBoard();
-        renderBench();
-        renderLibrary();
-      } else if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
-        ev.preventDefault();
-        clearDropIndicators();
-        importCustomFiles(ev.dataTransfer.files, targetType, targetRowIdx);
+    }
+    return { lines: lines, tailBeforeId: tailBeforeId };
+  }
+
+  function refreshDragGeo() {
+    if (!activeDrag) return;
+    var zones = [], boardTileSz = SIZE_PX[state.style.size] || 76;
+    var benchZone = {
+      type: 'bench', rowId: '', hitRect: benchPanelEl.getBoundingClientRect(),
+      dropEl: benchEl, dropRect: benchEl.getBoundingClientRect(),
+      padLeft: 12, padTop: 10, tileSz: 68, lines: null, tailBeforeId: null
+    };
+    for (var i = 0; i < state.tiers.length; i++) {
+      var r = state.tiers[i], entry = rowMap[r.id];
+      if (!entry) continue;
+      zones.push({
+        type: 'tier', rowId: r.id, hitRect: entry.rowEl.getBoundingClientRect(),
+        dropEl: entry.dropEl, dropRect: entry.dropEl.getBoundingClientRect(),
+        padLeft: 10, padTop: 6, tileSz: boardTileSz, lines: null, tailBeforeId: null
+      });
+    }
+    zones[benchSticky ? 'unshift' : 'push'](benchZone);
+    activeDrag.geo = { zones: zones, benchZone: benchZone };
+    activeDrag.geoDirty = false;
+  }
+
+  function resolveDropTarget(cx, cy) {
+    var geo = activeDrag && activeDrag.geo;
+    if (!geo) return null;
+    var hit = null;
+    for (var i = 0; i < geo.zones.length; i++) {
+      if (inRect(geo.zones[i].hitRect, cx, cy, 8)) { hit = geo.zones[i]; break; }
+    }
+    if (!hit || (hit.type === 'bench' && cy < hit.dropRect.top)) return null;
+
+    if (!hit.lines) {
+      var vh = window.innerHeight || 900, sticky = hit.type === 'bench' && benchSticky;
+      var built = buildZoneLines(hit.dropEl, sticky ? hit.dropRect.top : -40, sticky ? hit.dropRect.bottom : vh + 40);
+      hit.lines = built.lines;
+      hit.tailBeforeId = built.tailBeforeId;
+    }
+
+    var beforeId = hit.tailBeforeId || null, lines = hit.lines;
+    var caretX = hit.dropRect.left + hit.padLeft, caretY = hit.dropRect.top + hit.padTop, caretH = hit.tileSz;
+    if (lines.length) {
+      var bestIdx = 0, bestDist = Infinity;
+      for (var li = 0; li < lines.length; li++) {
+        var ln = lines[li];
+        var dist = cy < ln.top ? ln.top - cy : (cy > ln.bottom ? cy - ln.bottom : 0);
+        if (dist < bestDist) { bestDist = dist; bestIdx = li; if (!dist) break; }
       }
-    });
+      var tiles = lines[bestIdx].tiles, ti = 0;
+      for (; ti < tiles.length; ti++) {
+        if (cx < tiles[ti].cx) {
+          var t = tiles[ti];
+          beforeId = t.id;
+          caretX = ti > 0 ? (tiles[ti - 1].right + t.left) * 0.5 - 1.5 : t.left - 3;
+          caretY = t.top;
+          caretH = t.h;
+          break;
+        }
+      }
+      if (ti === tiles.length) {
+        var lastT = tiles[tiles.length - 1], nextLine = lines[bestIdx + 1];
+        beforeId = nextLine ? nextLine.tiles[0].id : hit.tailBeforeId;
+        caretX = lastT.right + 1.5;
+        caretY = lastT.top;
+        caretH = lastT.h;
+      }
+    }
+
+    var isNoop = !!(activeDrag.originLoc && activeDrag.originLoc === (hit.type === 'bench' ? 'bench' : hit.rowId)
+      && (beforeId === activeDrag.id || beforeId === activeDrag.originNextId));
+    var cTop = Math.max(caretY, hit.dropRect.top), cBot = Math.min(caretY + caretH, hit.dropRect.bottom);
+    var showCaret = !isNoop && cBot - cTop > 4;
+    return {
+      type: hit.type, rowId: hit.rowId, dropEl: hit.dropEl, beforeId: beforeId,
+      caretX: caretX, caretY: showCaret ? cTop : caretY, caretH: showCaret ? cBot - cTop : caretH, showCaret: showCaret
+    };
+  }
+
+  function dragFrame(now) {
+    if (!activeDrag) return;
+    var d = activeDrag;
+    var dt = d.lastTs ? Math.min(48, now - d.lastTs) : 16;
+    d.lastTs = now;
+
+    var gTf = 'translate3d(' + Math.round(d.curX - d.grabX) + 'px,' + Math.round(d.curY - d.grabY) + 'px,0)';
+    if (gTf !== d.ghostTf) { dragGhostEl.style.transform = gTf; d.ghostTf = gTf; }
+
+    var vh = window.innerHeight || 800, edge = 56, scrolled = false;
+    var bz = d.geo && d.geo.benchZone;
+    if (benchSticky && bz && inRect(bz.hitRect, d.curX, d.curY, 0)) {
+      if (inRect(bz.dropRect, d.curX, d.curY, 0)) {
+        if (d.curY < bz.dropRect.top + 28 && benchEl.scrollTop > 0) {
+          benchEl.scrollTop -= Math.ceil(10 * (dt / 16)); scrolled = true;
+        } else if (d.curY > bz.dropRect.bottom - 28 && benchEl.scrollTop + benchEl.clientHeight < benchEl.scrollHeight) {
+          benchEl.scrollTop += Math.ceil(10 * (dt / 16)); scrolled = true;
+        }
+      }
+    } else if (d.curY < edge && window.scrollY > 0) {
+      window.scrollBy(0, -Math.ceil((8 + (edge - d.curY) / edge * 20) * (dt / 16)));
+      scrolled = true;
+    } else if (d.curY > vh - edge) {
+      var beforeY = window.scrollY;
+      window.scrollBy(0, Math.ceil((8 + (d.curY - (vh - edge)) / edge * 20) * (dt / 16)));
+      if (window.scrollY !== beforeY) scrolled = true;
+    }
+
+    if (scrolled || d.geoDirty) refreshDragGeo();
+    var target = resolveDropTarget(d.curX, d.curY);
+    d.target = target;
+
+    var nextOver = target ? target.dropEl : null;
+    if (nextOver !== d.overEl) {
+      if (d.overEl) d.overEl.classList.remove('is-over');
+      if (nextOver) nextOver.classList.add('is-over');
+      d.overEl = nextOver;
+    }
+
+    if (target && target.showCaret) {
+      var cTf = 'translate3d(' + Math.round(target.caretX) + 'px,' + Math.round(target.caretY) + 'px,0)';
+      var ch = Math.round(target.caretH);
+      if (dropCaretEl.hidden) dropCaretEl.hidden = false;
+      if (cTf !== d.caretTf) { dropCaretEl.style.transform = cTf; d.caretTf = cTf; }
+      if (ch !== d.caretH) { dropCaretEl.style.height = ch + 'px'; d.caretH = ch; }
+    } else if (!dropCaretEl.hidden) {
+      dropCaretEl.hidden = true;
+    }
+    d.raf = window.requestAnimationFrame(dragFrame);
+  }
+
+  function onDragScrollOrResize() { if (activeDrag) activeDrag.geoDirty = true; }
+  function onDragKeyDown(ev) { if (ev.key === 'Escape' && activeDrag) { ev.preventDefault(); finishDrag(false); } }
+  function onDragAbort(ev) {
+    var cur = activeDrag || pendingDrag;
+    if (!cur) return;
+    if (ev && ev.type === 'lostpointercapture' && (!activeDrag || ev.pointerId !== activeDrag.pointerId)) return;
+    if (ev && ev.type === 'pointercancel' && ev.pointerId !== cur.pointerId) return;
+    finishDrag(false);
+  }
+
+  function clearPostDragClick() {
+    window.removeEventListener('click', suppressPostDragClick, true);
+    window.removeEventListener('pointerdown', clearPostDragClick, true);
+  }
+  function suppressPostDragClick(ev) { clearPostDragClick(); ev.stopPropagation(); ev.preventDefault(); }
+  function armPostDragClickSuppressor() {
+    clearPostDragClick();
+    window.addEventListener('click', suppressPostDragClick, { capture: true, once: true });
+    window.addEventListener('pointerdown', clearPostDragClick, { capture: true, once: true });
+  }
+
+  function onWindowPointerMove(ev) {
+    var cur = activeDrag || pendingDrag;
+    if (!cur || ev.pointerId !== cur.pointerId) return;
+    if (ev.pointerType === 'mouse' && (ev.buttons & 1) === 0) { finishDrag(false); return; }
+    if (activeDrag) {
+      activeDrag.curX = ev.clientX;
+      activeDrag.curY = ev.clientY;
+    } else {
+      var dx = ev.clientX - pendingDrag.startX, dy = ev.clientY - pendingDrag.startY;
+      if (dx * dx + dy * dy >= 16) startActiveDrag(pendingDrag, ev);
+    }
+  }
+
+  function onWindowPointerUp(ev) {
+    var cur = activeDrag || pendingDrag;
+    if (!cur || ev.pointerId !== cur.pointerId) return;
+    if (activeDrag) {
+      activeDrag.curX = ev.clientX;
+      activeDrag.curY = ev.clientY;
+      if (activeDrag.geoDirty) refreshDragGeo();
+      activeDrag.target = resolveDropTarget(ev.clientX, ev.clientY);
+      finishDrag(true);
+    } else {
+      finishDrag(false);
+    }
+  }
+
+  var PTR_EVS = [
+    [window, 'pointermove', onWindowPointerMove, undefined],
+    [window, 'pointerup', onWindowPointerUp, undefined],
+    [window, 'pointercancel', onDragAbort, undefined],
+    [window, 'blur', onDragAbort, undefined]
+  ];
+  var DRAG_EVS = [
+    [window, 'scroll', onDragScrollOrResize, { capture: true, passive: true }],
+    [window, 'resize', onDragScrollOrResize, { passive: true }],
+    [window, 'keydown', onDragKeyDown, undefined],
+    [appEl, 'lostpointercapture', onDragAbort, undefined]
+  ];
+  function bindEvs(list, on) {
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i];
+      if (on) e[0].addEventListener(e[1], e[2], e[3]);
+      else e[0].removeEventListener(e[1], e[2], e[3] && e[3].capture ? { capture: true } : undefined);
+    }
+  }
+
+  function startActiveDrag(p, ev) {
+    var rect = p.tileEl.getBoundingClientRect();
+    var boardSz = SIZE_PX[state.style.size] || 76;
+    var ghostH = boardSz + (state.style.label === 'below' ? 22 : 0);
+    var grabX = Math.max(8, Math.min(boardSz - 8, (rect.width ? (p.startX - rect.left) / rect.width : 0.5) * boardSz));
+    var grabY = Math.max(8, Math.min(ghostH - 8, (rect.height ? (p.startY - rect.top) / rect.height : 0.5) * ghostH));
+
+    var originLoc = placedMap[p.id] || '', originNextId = null;
+    if (originLoc) {
+      var arr = originLoc === 'bench' ? state.bench : (rowMap[originLoc] && rowMap[originLoc].row.items);
+      var idx = arr ? arr.indexOf(p.id) : -1;
+      if (idx !== -1) originNextId = arr[idx + 1] || null;
+    }
+
+    dragGhostEl.style.setProperty('--tile-sz', boardSz + 'px');
+    dragGhostEl.setAttribute('data-m', String(p.item.m || 0));
+    dragGhostEl.setAttribute('data-label', state.style.label);
+    dragGhostImg.src = iconUrl(p.item);
+    dragGhostImg.alt = p.item.n;
+    dragGhostNm.textContent = p.item.n;
+    dragGhostEl.hidden = false;
+
+    var sel = window.getSelection && window.getSelection();
+    if (sel && sel.removeAllRanges) sel.removeAllRanges();
+    appEl.classList.add('is-dragging-any');
+    p.tileEl.classList.add('is-dragging');
+    closeSwatch();
+    try { appEl.setPointerCapture(p.pointerId); } catch { /* synthetic pointer events */ }
+
+    activeDrag = {
+      pointerId: p.pointerId, id: p.id, tileEl: p.tileEl,
+      originLoc: originLoc, originNextId: originNextId,
+      grabX: grabX, grabY: grabY, curX: ev.clientX, curY: ev.clientY,
+      ghostTf: '', caretTf: '', caretH: 0,
+      lastTs: 0, overEl: null, target: null, geo: null, geoDirty: true, raf: 0
+    };
+    pendingDrag = null;
+    bindEvs(DRAG_EVS, true);
+    refreshDragGeo();
+    dragFrame(performance.now());
+  }
+
+  function finishDrag(commit) {
+    bindEvs(PTR_EVS, false);
+    if (pendingDrag) { pendingDrag = null; return; }
+    if (!activeDrag) return;
+    var d = activeDrag;
+    activeDrag = null;
+
+    if (d.raf) window.cancelAnimationFrame(d.raf);
+    bindEvs(DRAG_EVS, false);
+    try { if (appEl.hasPointerCapture && appEl.hasPointerCapture(d.pointerId)) appEl.releasePointerCapture(d.pointerId); } catch { /* already released */ }
+
+    appEl.classList.remove('is-dragging-any');
+    d.tileEl.classList.remove('is-dragging');
+    if (d.overEl) d.overEl.classList.remove('is-over');
+    dragGhostEl.hidden = true;
+    dropCaretEl.hidden = true;
+    if (commit && d.target) placeItem(d.id, d.target.type, d.target.rowId, d.target.beforeId);
+    armPostDragClickSuppressor();
+  }
+
+  function onContainerPointerDown(ev) {
+    if (ev.button !== 0 || activeDrag) return;
+    if (pendingDrag) finishDrag(false);
+    if (!(ev.target instanceof Element) || ev.target.closest('button, input, textarea, select')) return;
+    var tileEl = ev.target.closest('.tile');
+    var id = tileEl && tileEl.getAttribute('data-id');
+    var item = id && getItem(id);
+    if (!item) return;
+    pendingDrag = { pointerId: ev.pointerId, startX: ev.clientX, startY: ev.clientY, tileEl: tileEl, id: id, item: item };
+    bindEvs(PTR_EVS, true);
   }
 
   function makeSeg(options, currentVal, onChange) {
@@ -455,7 +835,7 @@
               '<button type="button" class="op is-quiet" data-r="clrb">清空</button>' +
             '</div>' +
           '</div>' +
-          '<div class="bench-drop" data-r="bench"></div>' +
+          '<div class="bench-drop" data-r="bench"><span class="tier-drop-hint" data-r="bhint">点击下方图标加入，或拖入本地图片</span></div>' +
         '</div>' +
         '<div class="dock-panel">' +
           '<div class="dock-head">' +
@@ -474,6 +854,7 @@
     boardShellEl = q('#tier-board');
     benchPanelEl = q('.bench-panel');
     benchEl = q('[data-r="bench"]');
+    benchHintEl = q('[data-r="bhint"]');
     benchCntEl = q('[data-r="bcnt"]');
     benchPinBtn = q('[data-r="pin"]');
     libFiltersEl = q('[data-r="filters"]');
@@ -482,24 +863,103 @@
     libMoreEl = q('[data-r="more"]');
     fileInputEl = q('[data-r="file"]');
 
-    bindDropZone(benchEl, 'bench', -1);
+    dragGhostEl = tileTplLib.cloneNode(true);
+    dragGhostEl.className = 'tile tier-drag-ghost';
+    dragGhostEl.hidden = true;
+    dragGhostImg = dragGhostEl.firstChild.firstChild;
+    dragGhostImg.loading = 'eager';
+    dragGhostNm = dragGhostEl.children[1];
+    appEl.appendChild(dragGhostEl);
+
+    dropCaretEl = el('div', { cls: 'tier-drop-caret', hidden: true });
+    appEl.appendChild(dropCaretEl);
+
+    swatchPopEl = el('div', {
+      cls: 'tier-color-pop', hidden: true,
+      on: {
+        click: function (ev) {
+          ev.stopPropagation();
+          var btn = ev.target instanceof Element ? ev.target.closest('.tier-swatch') : null;
+          if (!btn || !openSwatchRowId) return;
+          var hex = btn.getAttribute('data-hex') || '';
+          var entry = rowMap[openSwatchRowId];
+          if (entry && hex) {
+            entry.row.color = hex;
+            entry.rowEl.style.setProperty('--tc', hex);
+            entry.colBtn.style.color = hex;
+          }
+          closeSwatch();
+        }
+      }
+    }, SWATCHES.map(function (hex) {
+      var sw = el('button', { type: 'button', cls: 'tier-swatch', title: hex, 'data-hex': hex, 'aria-pressed': 'false' });
+      sw.style.background = hex;
+      return sw;
+    }));
+
+    titleInputEl = el('input', {
+      type: 'text', cls: 'board-title-input', value: state.title, placeholder: '输入榜单标题…', 'aria-label': '榜单标题',
+      on: { input: function (ev) { state.title = ev.currentTarget.value; } }
+    });
+    titleBarEl = el('div', { cls: 'board-title-bar', hidden: !state.showTitle }, [
+      titleInputEl,
+      el('span', { cls: 'board-title-mark', text: 'STARSIDE.WORK' })
+    ]);
+
+    bindFileDrops();
+
+    appEl.addEventListener('pointerdown', onContainerPointerDown);
+    appEl.addEventListener('click', function (ev) {
+      if (!(ev.target instanceof Element)) return;
+      var tile = ev.target.closest('.tile');
+      var id = tile && tile.getAttribute('data-id');
+      if (!id) return;
+      if (ev.target.closest('.tile-rm')) {
+        ev.stopPropagation();
+        if (tile.getAttribute('data-where') === 'tier') placeItem(id, 'bench', '', null);
+        else removeFromBench([id]);
+        return;
+      }
+      if (ev.target.closest('.tile-ed')) {
+        ev.stopPropagation();
+        if (state.custom[id]) startRename(tile, state.custom[id]);
+        return;
+      }
+      if (libGridEl.contains(tile)) {
+        var item = getItem(id);
+        if (!item) return;
+        if (placedMap[id]) { showToast('「' + item.n + '」已在画布或待选池中'); return; }
+        placeItem(id, 'bench', '', null);
+      }
+    });
+    appEl.addEventListener('dblclick', function (ev) {
+      var tile = ev.target instanceof Element ? ev.target.closest('.tile') : null;
+      var id = tile && tile.getAttribute('data-id');
+      if (id && state.custom[id]) startRename(tile, state.custom[id]);
+    });
+    boardShellEl.addEventListener('contextmenu', function (ev) {
+      if (activeDrag) { ev.preventDefault(); return; }
+      var tile = ev.target instanceof Element ? ev.target.closest('.tile') : null;
+      if (!tile) return;
+      ev.preventDefault();
+      var id = tile.getAttribute('data-id');
+      if (id) placeItem(id, 'bench', '', null);
+    });
+
     benchPinBtn.addEventListener('click', function () {
       benchSticky = !benchSticky;
       benchPanelEl.classList.toggle('is-sticky', benchSticky);
       benchPinBtn.setAttribute('aria-pressed', benchSticky ? 'true' : 'false');
     });
     q('[data-r="up"]').addEventListener('click', function () { fileInputEl.click(); });
-    q('[data-r="clrb"]').addEventListener('click', function () {
-      if (!state.bench.length) return;
-      state.bench = [];
-      pruneUnusedCustom();
-      renderBench();
-      renderLibrary();
-    });
+    q('[data-r="clrb"]').addEventListener('click', function () { removeFromBench(state.bench.slice()); });
     q('[data-r="addall"]').addEventListener('click', addFilteredToBench);
-    q('[data-r="morebtn"]').addEventListener('click', function () { libLimit += LIB_PAGE; renderLibrary(); });
+    q('[data-r="morebtn"]').addEventListener('click', function () {
+      libLimit += LIB_PAGE;
+      appendLibrarySlice();
+    });
     fileInputEl.addEventListener('change', function () {
-      if (fileInputEl.files && fileInputEl.files.length) importCustomFiles(fileInputEl.files, 'bench', -1);
+      if (fileInputEl.files && fileInputEl.files.length) importCustomFiles(fileInputEl.files, 'bench', '');
       fileInputEl.value = '';
     });
   }
@@ -513,8 +973,10 @@
         type: 'button', cls: 'op', text: '+ 梯队',
         on: {
           click: function () {
-            state.tiers.push({ id: makeId('r_'), code: '新梯队', sub: '', color: SWATCHES[state.tiers.length % SWATCHES.length], items: [] });
-            renderBoard();
+            var newRow = { id: makeId('r_'), code: '新梯队', sub: '', color: SWATCHES[state.tiers.length % SWATCHES.length], items: [] };
+            state.tiers.push(newRow);
+            boardShellEl.appendChild(buildRowElement(newRow));
+            syncRowControls();
           }
         }
       })
@@ -526,12 +988,12 @@
           click: function () {
             var moved = 0;
             state.tiers.forEach(function (row) {
-              row.items.forEach(function (id) { if (state.bench.indexOf(id) === -1) state.bench.push(id); moved++; });
-              row.items = [];
+              var items = row.items.slice();
+              items.forEach(function (id) {
+                if (placeItem(id, 'bench', '', null)) moved++;
+              });
             });
             if (!moved) return;
-            renderBoard();
-            renderBench();
             showToast('已将 ' + moved + ' 项退回待选池');
           }
         }
@@ -575,7 +1037,9 @@
         click: function () {
           state.showTitle = !state.showTitle;
           titleBtn.setAttribute('aria-pressed', state.showTitle ? 'true' : 'false');
-          renderBoard();
+          titleBarEl.hidden = !state.showTitle;
+          syncRowControls();
+          closeSwatch();
         }
       }
     });
@@ -593,98 +1057,98 @@
     boardShellEl.setAttribute('data-sub', state.style.showSub ? '1' : '0');
   }
 
+  function moveRowById(rowId, delta) {
+    var entry = rowMap[rowId];
+    var idx = entry ? state.tiers.indexOf(entry.row) : -1;
+    var to = idx + delta;
+    if (idx === -1 || to < 0 || to >= state.tiers.length) return;
+    var tmp = state.tiers[to];
+    state.tiers[to] = state.tiers[idx];
+    state.tiers[idx] = tmp;
+    closeSwatch();
+    boardShellEl.insertBefore(
+      rowMap[state.tiers[Math.min(idx, to)].id].rowEl,
+      rowMap[state.tiers[Math.max(idx, to)].id].rowEl
+    );
+    syncRowControls();
+  }
+
+  function deleteRowById(rowId) {
+    if (state.tiers.length <= 1) { showToast('至少保留一行梯队'); return; }
+    var entry = rowMap[rowId];
+    var idx = entry ? state.tiers.indexOf(entry.row) : -1;
+    if (idx === -1) return;
+    closeSwatch();
+    entry.row.items.slice().forEach(function (id) { placeItem(id, 'bench', '', null); });
+    state.tiers.splice(idx, 1);
+    if (entry.rowEl.parentNode) entry.rowEl.parentNode.removeChild(entry.rowEl);
+    delete rowMap[rowId];
+    syncRowControls();
+  }
+
+  function fillTileFrag(ids, where, frag) {
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i], item = getItem(id);
+      if (!item) continue;
+      var tile = activeTileById[id] || makeTile(item, where);
+      syncTileMeta(tile, item, where);
+      activeTileById[id] = tile;
+      frag.appendChild(tile);
+    }
+    return frag;
+  }
+
+  function buildRowElement(row) {
+    var colBtn = el('button', {
+      type: 'button', title: '更换梯队颜色', text: '●',
+      on: { click: function (ev) { ev.stopPropagation(); openSwatchFor(row.id); } }
+    });
+    colBtn.style.color = row.color;
+    var upBtn = el('button', { type: 'button', title: '上移梯队', text: '↑', on: { click: function () { moveRowById(row.id, -1); } } });
+    var downBtn = el('button', { type: 'button', title: '下移梯队', text: '↓', on: { click: function () { moveRowById(row.id, 1); } } });
+    var ops = el('div', { cls: 'tier-head-ops' }, [
+      upBtn, downBtn, colBtn,
+      el('button', { type: 'button', title: '删除梯队（条目退回待选池）', text: '×', on: { click: function () { deleteRowById(row.id); } } })
+    ]);
+    var head = el('div', { cls: 'tier-head' }, [
+      el('input', { type: 'text', cls: 'tier-code-in', value: row.code, 'aria-label': '梯队名称', on: { input: function (ev) { row.code = ev.currentTarget.value; } } }),
+      el('input', { type: 'text', cls: 'tier-sub-in', value: row.sub, placeholder: '副标题', 'aria-label': '梯队副标题', on: { input: function (ev) { row.sub = ev.currentTarget.value; } } }),
+      ops
+    ]);
+    var drop = el('div', { cls: 'tier-drop' + (!row.items.length ? ' is-empty' : '') });
+    drop.appendChild(fillTileFrag(row.items, 'tier', document.createDocumentFragment()));
+    var rowEl = el('div', { cls: 'tier-row', 'data-row-id': row.id }, [head, drop]);
+    rowEl.style.setProperty('--tc', row.color);
+    rowMap[row.id] = { row: row, rowEl: rowEl, headEl: head, dropEl: drop, colBtn: colBtn, upBtn: upBtn, downBtn: downBtn };
+    return rowEl;
+  }
+
   function renderBoard() {
     syncBoardAttrs();
+    closeSwatch();
+    rebuildPlacedMap();
+    rowMap = Object.create(null);
+    titleInputEl.value = state.title;
+    titleBarEl.hidden = !state.showTitle;
+
+    var frag = document.createDocumentFragment();
+    frag.appendChild(titleBarEl);
+    frag.appendChild(swatchPopEl);
+    for (var i = 0; i < state.tiers.length; i++) frag.appendChild(buildRowElement(state.tiers[i]));
     boardShellEl.textContent = '';
-    boardShellEl.appendChild(el('div', { cls: 'board-title-bar', hidden: !state.showTitle }, [
-      el('input', {
-        type: 'text', cls: 'board-title-input', value: state.title, placeholder: '输入榜单标题…', 'aria-label': '榜单标题',
-        on: { input: function (ev) { state.title = ev.currentTarget.value; } }
-      }),
-      el('span', { cls: 'board-title-mark', text: 'STARSIDE.WORK' })
-    ]));
-
-    function moveRow(idx, delta) {
-      var to = idx + delta;
-      if (to < 0 || to >= state.tiers.length) return;
-      var tmp = state.tiers[to];
-      state.tiers[to] = state.tiers[idx];
-      state.tiers[idx] = tmp;
-      openSwatchRow = -1;
-      renderBoard();
-    }
-
-    state.tiers.forEach(function (row, idx) {
-      var colBtn = el('button', {
-        type: 'button', title: '更换梯队颜色', text: '●',
-        on: { click: function (ev) { ev.stopPropagation(); openSwatchRow = openSwatchRow === idx ? -1 : idx; renderBoard(); } }
-      });
-      colBtn.style.color = row.color;
-
-      var swPop = el('div', {
-        cls: 'tier-color-pop', hidden: openSwatchRow !== idx,
-        on: { click: function (ev) { ev.stopPropagation(); } }
-      }, SWATCHES.map(function (hex) {
-        var sw = el('button', {
-          type: 'button', cls: 'tier-swatch', title: hex,
-          'aria-pressed': row.color.toLowerCase() === hex.toLowerCase() ? 'true' : 'false',
-          on: { click: function () { row.color = hex; openSwatchRow = -1; renderBoard(); } }
-        });
-        sw.style.background = hex;
-        return sw;
-      }));
-
-      var ops = el('div', { cls: 'tier-head-ops' }, [
-        el('button', { type: 'button', title: '上移梯队', text: '↑', disabled: idx === 0, on: { click: function () { moveRow(idx, -1); } } }),
-        el('button', { type: 'button', title: '下移梯队', text: '↓', disabled: idx === state.tiers.length - 1, on: { click: function () { moveRow(idx, 1); } } }),
-        colBtn,
-        el('button', {
-          type: 'button', title: '删除梯队（条目退回待选池）', text: '×',
-          on: {
-            click: function () {
-              if (state.tiers.length <= 1) { showToast('至少保留一行梯队'); return; }
-              row.items.forEach(function (id) { if (state.bench.indexOf(id) === -1) state.bench.push(id); });
-              state.tiers.splice(idx, 1);
-              openSwatchRow = -1;
-              renderBoard();
-              renderBench();
-            }
-          }
-        })
-      ]);
-
-      var head = el('div', { cls: 'tier-head' + (openSwatchRow === idx ? ' has-pop' : '') }, [
-        el('input', { type: 'text', cls: 'tier-code-in', value: row.code, 'aria-label': '梯队名称', on: { input: function (ev) { row.code = ev.currentTarget.value; } } }),
-        el('input', { type: 'text', cls: 'tier-sub-in', value: row.sub, placeholder: '副标题', 'aria-label': '梯队副标题', on: { input: function (ev) { row.sub = ev.currentTarget.value; } } }),
-        ops,
-        swPop
-      ]);
-
-      var drop = el('div', { cls: 'tier-drop' + (!row.items.length ? ' is-empty' : '') });
-      bindDropZone(drop, 'tier', idx);
-      row.items.forEach(function (id) {
-        var item = getItem(id);
-        if (item) drop.appendChild(buildTile(item, 'tier', idx));
-      });
-
-      var rowEl = el('div', { cls: 'tier-row' + (!state.showTitle && idx === 0 ? ' is-first-row' : '') }, [head, drop]);
-      rowEl.style.setProperty('--tc', row.color);
-      boardShellEl.appendChild(rowEl);
-    });
+    boardShellEl.appendChild(frag);
+    syncRowControls();
   }
 
   function renderBench() {
+    rebuildPlacedMap();
+    var frag = document.createDocumentFragment();
+    frag.appendChild(benchHintEl);
+    fillTileFrag(state.bench, 'bench', frag);
     benchEl.textContent = '';
-    benchEl.classList.toggle('is-empty', !state.bench.length);
-    benchCntEl.textContent = state.bench.length ? ('（' + state.bench.length + ' 项）') : '';
-    if (!state.bench.length) {
-      benchEl.appendChild(el('span', { cls: 'tier-drop-hint', text: '点击下方图标加入，或拖入本地图片' }));
-      return;
-    }
-    state.bench.forEach(function (id) {
-      var it = getItem(id);
-      if (it) benchEl.appendChild(buildTile(it, 'bench', -1));
-    });
+    benchEl.appendChild(frag);
+    Object.keys(activeTileById).forEach(function (k) { if (!placedMap[k]) delete activeTileById[k]; });
+    syncBenchChrome();
   }
 
   function renderFilters() {
@@ -724,7 +1188,8 @@
             subFilter = Object.create(null);
             var ids = pool.cats.filter(function (x) { return activeCats[x.id]; }).map(function (x) { return x.id; });
             if (ids.length === 1 && ids[0] === 'artifact-mod') {
-              var firstArt = pool.items.find(function (it) { return it.catId === 'artifact-mod' && it.f.grp !== undefined; });
+              var artBucket = itemsByCat['artifact-mod'] || [];
+              var firstArt = artBucket.find(function (it) { return it.f.grp !== undefined; });
               if (firstArt) subFilter.grp = String(firstArt.f.grp);
             }
             libLimit = LIB_PAGE;
@@ -742,7 +1207,12 @@
         placeholder: '搜索中文、拼音或英文名…', 'aria-label': '搜索素材',
         on: {
           focus: ensurePinyin,
-          input: function (ev) { ensurePinyin(); queryText = ev.currentTarget.value.trim(); libLimit = LIB_PAGE; renderLibrary(); }
+          input: function (ev) {
+            ensurePinyin();
+            queryText = ev.currentTarget.value.trim();
+            libLimit = LIB_PAGE;
+            if (!searchRaf) searchRaf = window.requestAnimationFrame(function () { searchRaf = 0; renderLibrary(); });
+          }
         }
       })
     ]);
@@ -753,9 +1223,16 @@
     });
     var present = Object.create(null);
     filterKeys.forEach(function (fk) { present[fk] = Object.create(null); });
-    pool.items.forEach(function (it) {
-      if (!activeCats[it.catId]) return;
-      filterKeys.forEach(function (fk) { if (it.f[fk] !== undefined) present[fk][it.f[fk]] = true; });
+    pool.cats.forEach(function (c) {
+      if (!activeCats[c.id]) return;
+      var bucket = itemsByCat[c.id] || [];
+      for (var bi = 0; bi < bucket.length; bi++) {
+        var it = bucket[bi];
+        for (var fi = 0; fi < filterKeys.length; fi++) {
+          var fk = filterKeys[fi];
+          if (it.f[fk] !== undefined) present[fk][it.f[fk]] = true;
+        }
+      }
     });
 
     var onlyArt = pool.cats.filter(function (x) { return activeCats[x.id]; }).length === 1 && !!activeCats['artifact-mod'];
@@ -781,62 +1258,80 @@
     libFiltersEl.appendChild(subRow);
   }
 
+  function appendLibrarySlice() {
+    var target = Math.min(lastFiltered.length, libLimit);
+    if (target > libRendered) {
+      var frag = document.createDocumentFragment();
+      for (var i = libRendered; i < target; i++) {
+        var it = lastFiltered[i];
+        var tile = makeTile(it, 'lib');
+        if (placedMap[it.id]) tile.classList.add('is-placed');
+        libTileById[it.id] = tile;
+        frag.appendChild(tile);
+      }
+      libGridEl.appendChild(frag);
+      libRendered = target;
+    }
+    libMoreEl.hidden = libRendered >= lastFiltered.length;
+    if (!libMoreEl.hidden) {
+      libMoreEl.firstChild.textContent = '加载更多（剩余 ' + (lastFiltered.length - libRendered) + ' 项）';
+    }
+  }
+
   function renderLibrary() {
     if (!pool) return;
-    var list = filteredItems();
-    var placed = placedSet();
-    libCntEl.textContent = '（命中 ' + list.length + ' 项）';
+    lastFiltered = filteredItems();
+    libCntEl.textContent = '（命中 ' + lastFiltered.length + ' 项）';
     libGridEl.textContent = '';
-    var showCount = Math.min(list.length, libLimit);
-    var frag = document.createDocumentFragment();
-    for (var i = 0; i < showCount; i++) {
-      var tile = buildTile(list[i], 'lib', -1);
-      if (placed[list[i].id]) tile.classList.add('is-placed');
-      frag.appendChild(tile);
-    }
-    libGridEl.appendChild(frag);
-    libMoreEl.hidden = showCount >= list.length;
-    if (!libMoreEl.hidden) libMoreEl.firstChild.textContent = '加载更多（剩余 ' + (list.length - showCount) + ' 项）';
+    libTileById = Object.create(null);
+    libRendered = 0;
+    appendLibrarySlice();
   }
 
   async function addFilteredToBench() {
     var list = filteredItems();
     if (!list.length) { showToast('当前筛选没有可加入的条目'); return; }
     if (list.length > 200) {
-      var d = await getDialog();
-      var ok = await d.confirm({
+      var ok = await (await getDialog()).confirm({
         title: '批量放入待选池',
         message: '当前命中 ' + list.length + ' 项，数量较多。确定全部放入吗？',
-        okText: '全部放入',
-        cancelText: '取消'
+        okText: '全部放入', cancelText: '取消'
       });
       if (!ok) return;
     }
-    var placed = placedSet();
-    var added = 0;
-    list.forEach(function (it) {
-      if (!placed[it.id]) { state.bench.push(it.id); placed[it.id] = true; added++; }
-    });
-    renderBench();
-    renderLibrary();
+    var frag = document.createDocumentFragment(), added = 0;
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i];
+      if (placedMap[it.id]) continue;
+      state.bench.push(it.id);
+      placedMap[it.id] = 'bench';
+      var tile = makeTile(it, 'bench');
+      activeTileById[it.id] = tile;
+      frag.appendChild(tile);
+      syncLibPlaced(it.id);
+      added++;
+    }
+    if (added) { benchEl.appendChild(frag); syncBenchChrome(); }
     showToast(added ? ('已放入待选池 ' + added + ' 项') : '筛选结果均已在画布或待选池中');
   }
 
-  function importCustomFiles(files, targetType, targetRowIdx) {
+  function importCustomFiles(files, targetType, targetRowId) {
     var tasks = [];
     for (var i = 0; i < files.length; i++) {
       if (files[i] && (!files[i].type || files[i].type.indexOf('image/') === 0)) tasks.push(readCustomImage(files[i]));
     }
     if (!tasks.length) { showToast('仅支持图片文件'); return; }
     Promise.all(tasks).then(function (items) {
-      var dest = targetType === 'tier' && state.tiers[targetRowIdx] ? state.tiers[targetRowIdx].items : state.bench;
       var added = 0;
-      items.forEach(function (it) { if (it) { state.custom[it.id] = it; dest.push(it.id); added++; } });
-      if (added) {
-        renderBoard();
-        renderBench();
-        showToast('已导入自定义图片 ' + added + ' 张（双击可改名）');
-      }
+      var destType = targetType === 'tier' && rowMap[targetRowId] ? 'tier' : 'bench';
+      var destRowId = destType === 'tier' ? targetRowId : '';
+      items.forEach(function (it) {
+        if (!it) return;
+        state.custom[it.id] = it;
+        if (placeItem(it.id, destType, destRowId, null)) added++;
+        else delete state.custom[it.id];
+      });
+      if (added) showToast('已导入自定义图片 ' + added + ' 张（双击可改名）');
     }).catch(function () { showToast('导入自定义图片失败'); });
   }
 
@@ -918,7 +1413,7 @@
 
   function renderBoardImage(opts, studio) {
     var showTitle = opts && typeof opts.showTitle === 'boolean' ? opts.showTitle : !!state.showTitle;
-    var tileSz = state.style.size === 'sm' ? 64 : (state.style.size === 'lg' ? 92 : 76);
+    var tileSz = SIZE_PX[state.style.size] || 76;
     var gap = state.style.gap === 'normal' ? 6 : 3;
     var tileH = tileSz + (state.style.label === 'below' ? 20 : 0);
     var headW = 128, padX = 10, padY = 8;
@@ -1038,15 +1533,18 @@
 
   BOOT.load('pool.json.gz', POOL_VER).then(function (raw) {
     var cats = raw.cats || [];
-    pool = {
-      cats: cats,
-      dict: raw.dict || {},
-      items: (raw.items || []).map(function (row) {
-        var obj = { id: row[0], n: row[1], e: row[2] || '', catId: cats[row[3]] ? cats[row[3]].id : '', i: row[4], m: row[5] || 0, f: row[6] || {} };
-        byId[obj.id] = obj;
-        return obj;
-      })
-    };
+    itemsByCat = Object.create(null);
+    pool = { cats: cats, dict: raw.dict || {} };
+    (raw.items || []).forEach(function (row) {
+      var n = row[1], e = row[2] || '', catId = cats[row[3]] ? cats[row[3]].id : '';
+      var obj = {
+        id: row[0], n: n, e: e, _nl: n.toLowerCase(),
+        _el: e ? e.toLowerCase() : '', _ef: e ? foldEn(e) : '',
+        catId: catId, i: row[4], m: row[5] || 0, f: row[6] || {}
+      };
+      byId[obj.id] = obj;
+      (itemsByCat[catId] || (itemsByCat[catId] = [])).push(obj);
+    });
     mountShell();
     window.addEventListener('beforeunload', function (e) {
       if (leaving || !hasWork()) return;
@@ -1054,7 +1552,7 @@
       e.returnValue = '';
     });
     document.addEventListener('click', function (ev) {
-      if (openSwatchRow !== -1) { openSwatchRow = -1; renderBoard(); }
+      if (openSwatchRowId) closeSwatch();
       if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
       var a = ev.target instanceof Element ? ev.target.closest('a[href]') : null;
       if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
@@ -1078,7 +1576,7 @@
     });
     document.addEventListener('keydown', function (ev) {
       if (document.querySelector('dialog[open]')) return;
-      if (ev.key === 'Escape' && openSwatchRow !== -1) { openSwatchRow = -1; renderBoard(); }
+      if (ev.key === 'Escape' && openSwatchRowId) closeSwatch();
     });
     renderToolbar();
     renderBoard();

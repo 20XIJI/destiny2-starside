@@ -166,13 +166,14 @@
     } catch {}
   }
 
-  function saveDraft() {
+  var saveTimer = 0;
+  function saveDraft(now) {
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
+    if (!now) { saveTimer = setTimeout(function () { saveDraft(true); }, 500); return; }
     try {
       var used = usedImgIds(state.md);
       var imgs = {};
-      Object.keys(used).forEach(function (k) {
-        if (imgStore[k]) imgs[k] = imgStore[k];
-      });
+      Object.keys(used).forEach(function (k) { if (imgStore[k]) imgs[k] = imgStore[k]; });
       localStorage.setItem(DRAFT_KEY, JSON.stringify(Object.assign({}, state, { imgs: imgs })));
     } catch {
       try { localStorage.setItem(DRAFT_KEY, JSON.stringify(state)); } catch {}
@@ -264,7 +265,7 @@
     return '';
   }
 
-  function renderMarkdown(md, extractHero) {
+  function renderMarkdown(md, extractHero, previewImgs) {
     var lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
     var i = 0;
     var html = '';
@@ -326,12 +327,16 @@
 
       var imgMatch = /^!\[([^\]]*)\]\(([^)]+)\)$/.exec(ln);
       if (imgMatch) {
-        var src = resolveImgSrc(imgMatch[2]);
+        var rawRef = imgMatch[2].trim();
+        var src = resolveImgSrc(rawRef);
         if (src) {
           var cap = imgMatch[1] ? '<figcaption>' + esc(imgMatch[1]) + '</figcaption>' : '';
-          html += '<figure class="ps-img"><img src="' + esc(src) + '" alt="' + esc(imgMatch[1] || '插图') + '">' + cap + '</figure>';
-        } else if (imgMatch[2].trim().indexOf('img://') === 0) {
-          html += '<p class="ps-img-miss">贴图已失效（' + esc(imgMatch[1] || imgMatch[2].trim()) + '），请重新粘贴截图</p>';
+          var alt = imgMatch[1] || '插图';
+          html += previewImgs
+            ? '<figure class="ps-img" data-ps-img-idx="' + (previewImgs.push({ key: rawRef, src: src, alt: alt }) - 1) + '">' + cap + '</figure>'
+            : '<figure class="ps-img"><img src="' + esc(src) + '" alt="' + esc(alt) + '">' + cap + '</figure>';
+        } else if (rawRef.indexOf('img://') === 0) {
+          html += '<p class="ps-img-miss">贴图已失效（' + esc(imgMatch[1] || rawRef) + '），请重新粘贴截图</p>';
         }
         i++;
         continue;
@@ -418,7 +423,10 @@
     );
   }
 
+  var cachedSkyKey = '', cachedSkySvg = '';
   function buildSkySvg(width, seedText, accentHex) {
+    var key = width + '\x1f' + (seedText || '') + '\x1f' + accentHex;
+    if (key === cachedSkyKey) return cachedSkySvg;
     var H = 240;
     var rStar = lcg(0x57a251de);
     var out = [];
@@ -477,7 +485,8 @@
       }
     });
 
-    return (
+    cachedSkyKey = key;
+    return (cachedSkySvg =
       '<svg class="ps-sky" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' ' + H + '" aria-hidden="true">' +
       '<defs>' +
       '<linearGradient id="ps-sky-fade-g" x1="0" y1="0" x2="0" y2="1">' +
@@ -503,11 +512,11 @@
     );
   }
 
-  function buildCardHtml(opts) {
+  function buildCardHtml(opts, previewImgs) {
     var grid = opts && typeof opts.grid === 'boolean' ? opts.grid : true;
     var sky = opts && typeof opts.sky === 'boolean' ? opts.sky : true;
     var isDispatch = state.variant === 'dispatch';
-    var parsed = renderMarkdown(state.md, isDispatch);
+    var parsed = renderMarkdown(state.md, isDispatch, previewImgs);
     var tag = state.tag.trim() || '公告';
     var date = state.date.trim();
     var pub = state.pub.trim();
@@ -939,27 +948,64 @@
       var card = scaler && scaler.firstElementChild;
       if (!scaler || !card) return;
       var avail = Math.max(320, stage.clientWidth - 40);
+      var cardH = card.offsetHeight;
       var scale = state.width > avail ? avail / state.width : 1;
-      card.style.transform = scale < 1 ? 'scale(' + scale.toFixed(4) + ')' : '';
-      scaler.style.width = Math.round(state.width * scale) + 'px';
-      scaler.style.height = Math.round(card.offsetHeight * scale) + 'px';
-      var w = (state.width + EXPORT_PAD * 2) * SCALE;
-      var h = Math.ceil((card.offsetHeight + EXPORT_PAD * 2) * SCALE);
-      dimEl.textContent = w + ' × ' + h;
+      var tf = scale < 1 ? 'scale(' + scale.toFixed(4) + ')' : '';
+      var nextW = Math.round(state.width * scale) + 'px';
+      var nextH = Math.round(cardH * scale) + 'px';
+      var dimText = ((state.width + EXPORT_PAD * 2) * SCALE) + ' × ' + Math.ceil((cardH + EXPORT_PAD * 2) * SCALE);
+      if (card.style.transform !== tf) card.style.transform = tf;
+      if (scaler.style.width !== nextW) scaler.style.width = nextW;
+      if (scaler.style.height !== nextH) scaler.style.height = nextH;
+      if (dimEl.textContent !== dimText) dimEl.textContent = dimText;
     }
+
+    var previewRaf = 0, resizeRaf = 0;
 
     function renderPreview() {
-      stage.innerHTML = '<div class="ps-scaler">' + buildCardHtml() + '</div>';
-      fitStage();
-      stage.querySelectorAll('img').forEach(function (im) {
-        if (!im.complete) {
-          im.addEventListener('load', fitStage, { once: true });
-          im.addEventListener('error', fitStage, { once: true });
-        }
+      if (previewRaf) { cancelAnimationFrame(previewRaf); previewRaf = 0; }
+      var reused = new Map();
+      stage.querySelectorAll('figure.ps-img > img[data-ps-key]').forEach(function (im) {
+        var k = im.dataset.psKey;
+        (reused.get(k) || reused.set(k, []).get(k)).push(im);
       });
+
+      var imgs = [];
+      stage.innerHTML = '<div class="ps-scaler">' + buildCardHtml(null, imgs) + '</div>';
+      if (imgs.length) {
+        stage.querySelectorAll('figure[data-ps-img-idx]').forEach(function (fig) {
+          var spec = imgs[Number(fig.dataset.psImgIdx)];
+          if (!spec) return;
+          var pool = reused.get(spec.key);
+          var im = pool && pool.shift();
+          if (!im || im.getAttribute('src') !== spec.src) {
+            im = document.createElement('img');
+            im.dataset.psKey = spec.key;
+            im.src = spec.src;
+          }
+          if (im.alt !== spec.alt) im.alt = spec.alt;
+          fig.insertBefore(im, fig.firstChild);
+          if (!im.complete) {
+            im.addEventListener('load', fitStage, { once: true });
+            im.addEventListener('error', fitStage, { once: true });
+          }
+        });
+      }
+      fitStage();
     }
 
-    window.addEventListener('resize', fitStage);
+    function schedulePreviewAndSave() {
+      saveDraft();
+      if (!previewRaf) previewRaf = requestAnimationFrame(function () { previewRaf = 0; renderPreview(); });
+    }
+
+    window.addEventListener('resize', function () {
+      if (!resizeRaf) resizeRaf = requestAnimationFrame(function () { resizeRaf = 0; fitStage(); });
+    }, { passive: true });
+    var flushDraft = function () { if (saveTimer) saveDraft(true); };
+    window.addEventListener('pagehide', flushDraft);
+    window.addEventListener('beforeunload', flushDraft);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flushDraft(); });
 
     function commit(sync) {
       if (sync) syncControls();
@@ -992,10 +1038,19 @@
       });
     });
 
-    inTag.addEventListener('input', function () { activeTpl = ''; state.tag = inTag.value; commit(false); });
-    inDate.addEventListener('input', function () { state.date = inDate.value; commit(false); });
-    inPub.addEventListener('input', function () { activeTpl = ''; state.pub = inPub.value; commit(false); });
-    ta.addEventListener('input', function () { activeTpl = ''; state.md = ta.value; commit(false); });
+    function bindTextInput(el, onValue) {
+      var composing = false;
+      function emit() { onValue(el.value); schedulePreviewAndSave(); }
+      el.addEventListener('compositionstart', function () { composing = true; });
+      el.addEventListener('compositionend', function () { composing = false; emit(); });
+      el.addEventListener('blur', function () { composing = false; });
+      el.addEventListener('input', function (e) { if (!composing && !(e && e.isComposing)) emit(); });
+    }
+
+    bindTextInput(inTag, function (v) { activeTpl = ''; state.tag = v; });
+    bindTextInput(inDate, function (v) { state.date = v; });
+    bindTextInput(inPub, function (v) { activeTpl = ''; state.pub = v; });
+    bindTextInput(ta, function (v) { activeTpl = ''; state.md = v; });
 
     ta.addEventListener('keydown', function (e) {
       if (e.key === 'Tab') {

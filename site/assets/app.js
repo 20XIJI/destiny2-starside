@@ -380,15 +380,27 @@
   search.autocomplete = 'off';
   search.placeholder = searchPlaceholder();
   search.setAttribute('aria-label', '搜索' + NOUN);
+  var ime = false, filterTimer = 0;
+  function cancelFilter() {
+    if (filterTimer) { clearTimeout(filterTimer); filterTimer = 0; }
+  }
   function onPyReady() { if (search.value) filter(search.value); }
-  search.addEventListener('focus', function () {
-    if (!window.starsidePy) loadPinyin(onPyReady);
-  });
-  search.addEventListener('input', function () {
-    if (!window.starsidePy) loadPinyin(onPyReady);
+  search.addEventListener('focus', function () { loadPinyin(onPyReady); });
+  search.addEventListener('compositionstart', function () { ime = true; cancelFilter(); });
+  search.addEventListener('compositionend', function () { ime = false; loadPinyin(onPyReady); filter(search.value); });
+  search.addEventListener('input', function (e) {
+    loadPinyin(onPyReady);
+    if (clearBtn) clearBtn.hidden = !search.value;
+    if (searchWrap) searchWrap.classList.toggle('has-val', !!search.value);
+    if (ime || (e && e.isComposing)) return;
+    if (!search.value || typeof setTimeout !== 'function') { filter(search.value); return; }
+    cancelFilter();
+    filterTimer = setTimeout(function () { filter(search.value); }, 90);
   });
   search.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape' || e.isComposing || e.keyCode === 229) return;
+    if (e.isComposing || e.keyCode === 229) return;
+    if (e.key === 'Enter') { if (filterTimer) filter(search.value); return; }
+    if (e.key !== 'Escape') return;
     e.preventDefault();
     if (search.value) { search.value = ''; filter(''); }
     else { search.blur(); }
@@ -846,21 +858,30 @@
     emptyBox.hidden = false;
   }
 
-  function matchItem(i, terms) {
+  function expandTerms(terms, py) {
+    if (!py || typeof py.expand !== 'function' || !terms.length) return null;
+    var out = terms.map(function (t) {
+      var alts = py.expand(t);
+      return alts.length ? alts.map(function (a) { return a.toLowerCase(); }) : null;
+    });
+    return out.some(Boolean) ? out : null;
+  }
+
+  function matchItem(i, terms, expanded) {
     if (hit(text[i], terms)) return true;
     var py = window.starsidePy;
     if (!py) return false;
     var nm = names[i];
     var list = gear[i];
-    var hasExpand = typeof py.expand === 'function';
-    if (!nm && !list.length && !hasExpand) return false;
+    if (!nm && !list.length && !expanded) return false;
     for (var k = 0; k < terms.length; k++) {
       var t = terms[k];
       if (text[i].indexOf(t) !== -1) continue;
-      if (hasExpand) {
-        var alts = py.expand(t), aliasOk = false;
+      var alts = expanded && expanded[k];
+      if (alts) {
+        var aliasOk = false;
         for (var a = 0; a < alts.length; a++) {
-          if (text[i].indexOf(alts[a].toLowerCase()) !== -1) { aliasOk = true; break; }
+          if (text[i].indexOf(alts[a]) !== -1) { aliasOk = true; break; }
         }
         if (aliasOk) continue;
       }
@@ -875,13 +896,15 @@
   }
 
   function filter(query) {
+    cancelFilter();
     var terms = words(query);
+    var expanded = expandTerms(terms, window.starsidePy);
     var hits = 0;
     var hiddenHits = 0;
     var active = !!query.trim() || facetOn();
     if (eng) {
       var res = eng.applyFilter(function (_, i) {
-        return matchItem(i, terms) && facetPass(i);
+        return matchItem(i, terms, expanded) && facetPass(i);
       }, active);
       hits = res.hits;
       sections.forEach(function (sec, i) {
@@ -889,7 +912,7 @@
       });
     } else {
     mods.forEach(function (mod, i) {
-      var matched = matchItem(i, terms) && facetPass(i);
+      var matched = matchItem(i, terms, expanded) && facetPass(i);
       var byOk = byPass(mod);
       var on = matched && byOk;
       if (mod.hidden === on) mod.hidden = !on;
@@ -978,8 +1001,6 @@
     }, { rootMargin: -(stick + 24) + 'px 0px 0px 0px' });
     sections.forEach(function (sec) { io.observe(sec); });
   }
-
-  search.addEventListener('input', function () { filter(search.value); });
 
   if (hideBtn) {
     hideBtn.onclick = function () {

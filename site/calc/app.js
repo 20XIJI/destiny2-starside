@@ -142,6 +142,13 @@
   var bucketBarEl = null;
   var groupsEl = null;
   var dialogEl = null;
+  var toolbarStickTop = 0;
+  var toolbarStuck = false;
+  var searchComposing = false;
+  var searchRaf = 0;
+  var modeMeta = { wd: null, dr: null };
+  var matchCache = null;
+  var renderedGroupsCache = null;
 
   function esc(s) {
     if (s === null || s === undefined) return '';
@@ -253,18 +260,78 @@
     }, { base: ASSETS_BASE });
   }
 
-  function matchesQuery(src, q, catName, bucketName) {
-    if (!q) return true;
-    var ql = q.toLowerCase();
-    var hay = [src.name || '', src.en || '', src.artifact || '', src.sub || '', catName || '', bucketName || ''].join(' ').toLowerCase();
-    if (hay.indexOf(ql) >= 0) return true;
-    if (window.starsidePy && /[a-z]/.test(ql)) {
-      if (window.starsidePy.match(src.name || '', ql)) return true;
-      if (src.artifact && window.starsidePy.match(src.artifact, ql)) return true;
-      if (catName && window.starsidePy.match(catName, ql)) return true;
-      if (bucketName && window.starsidePy.match(bucketName, ql)) return true;
+  function getModeMeta(mode, data) {
+    if (!data) return null;
+    var cached = modeMeta[mode];
+    if (cached && cached.data === data) return cached;
+    var cats = mode === 'wd' ? WD_BROWSE_CATS : (data.categories || []);
+    var catNameMap = Object.create(null);
+    for (var ci = 0; ci < cats.length; ci++) catNameMap[cats[ci].id] = cats[ci].name;
+    var byId = Object.create(null);
+    var items = [];
+    var seenSub = Object.create(null);
+    var catMultiSub = Object.create(null);
+    for (var i = 0; i < data.sources.length; i++) {
+      var src = data.sources[i];
+      byId[src.id] = src;
+      var bc = mode === 'wd' ? (WD_SUB_TO_CAT[src.sub] || 'general') : src.cat;
+      var catName = catNameMap[bc] || '';
+      var bucket = mode === 'wd' ? wdBucketOf(src) : '';
+      var bucketName = mode === 'wd' ? wdBucketInfo(bucket).name : '';
+      var hay = [src.name || '', src.en || '', src.artifact || '', src.sub || '', catName, bucketName].join(' ').toLowerCase();
+      items.push({ src: src, bc: bc, catName: catName, bucket: bucket, bucketName: bucketName, hay: hay });
+      if (mode === 'wd' && src.sub) {
+        if (!seenSub[bc]) seenSub[bc] = src.sub;
+        else if (seenSub[bc] !== src.sub) catMultiSub[bc] = true;
+      }
     }
-    return false;
+    return (modeMeta[mode] = { data: data, byId: byId, items: items, catMultiSub: catMultiSub });
+  }
+
+  function getMatchedSources() {
+    var data = curData();
+    if (!data) return null;
+    var q = ui.query[curMode] || '';
+    var activeBucket = curMode === 'wd' ? ui.bucket : null;
+    var hasPy = Boolean(window.starsidePy);
+    var key = [curMode, q, ui.cls, activeBucket || '', hasPy ? 1 : 0].join('\x1f');
+    if (matchCache && matchCache.data === data && matchCache.key === key) return matchCache;
+
+    var meta = getModeMeta(curMode, data);
+    var ql = q.toLowerCase();
+    var py = (ql && hasPy && /[a-z]/.test(ql)) ? window.starsidePy : null;
+    var matched = [];
+    var counts = Object.create(null);
+    for (var i = 0; i < meta.items.length; i++) {
+      var it = meta.items[i];
+      var src = it.src;
+      if (!matchesClass(src) || (activeBucket && it.bucket !== activeBucket)) continue;
+      if (ql && it.hay.indexOf(ql) < 0) {
+        if (!py || !(
+          py.match(src.name || '', ql) ||
+          (src.artifact && py.match(src.artifact, ql)) ||
+          (it.catName && py.match(it.catName, ql)) ||
+          (it.bucketName && py.match(it.bucketName, ql))
+        )) continue;
+      }
+      matched.push(it);
+      counts[it.bc] = (counts[it.bc] || 0) + 1;
+    }
+    return (matchCache = { data: data, key: key, items: matched, counts: counts, total: matched.length });
+  }
+
+  function cancelSearchSchedule() {
+    if (searchRaf) { cancelAnimationFrame(searchRaf); searchRaf = 0; }
+  }
+
+  function measureToolbarStickTop() {
+    if (toolbarEl) toolbarStickTop = parseFloat(getComputedStyle(toolbarEl).top) || 0;
+  }
+
+  function syncToolbarStuck() {
+    if (!toolbarEl) return;
+    var next = window.scrollY > 8 && toolbarEl.getBoundingClientRect().top <= toolbarStickTop + 1;
+    if (next !== toolbarStuck) toolbarEl.classList.toggle('is-stuck', (toolbarStuck = next));
   }
 
   function matchesClass(src) {
@@ -347,31 +414,40 @@
       dialogEl.addEventListener('pointerup', function (e) { if (pressedOutside && outside(e)) dialogEl.close(); });
     }
 
-    searchInputEl.addEventListener('pointerdown', requestPinyin);
-    searchInputEl.addEventListener('focus', requestPinyin);
-    searchInputEl.addEventListener('input', function () {
-      requestPinyin();
-      ui.query[curMode] = searchInputEl.value.trim();
-      searchClearEl.hidden = !ui.query[curMode];
+    function applySearchQuery() {
+      cancelSearchSchedule();
+      var nextQ = searchInputEl.value.trim();
+      searchClearEl.hidden = !nextQ;
+      if (nextQ) requestPinyin();
+      if (ui.query[curMode] === nextQ) return;
+      ui.query[curMode] = nextQ;
       renderCatBar();
       renderGroups();
-    });
+    }
+
+    function scheduleSearchQuery() {
+      var hasQ = Boolean(searchInputEl.value.trim());
+      searchClearEl.hidden = !hasQ;
+      if (hasQ) requestPinyin();
+      if (!searchRaf) searchRaf = requestAnimationFrame(function () { searchRaf = 0; applySearchQuery(); });
+    }
+
+    searchInputEl.addEventListener('pointerdown', requestPinyin);
+    searchInputEl.addEventListener('focus', requestPinyin);
+    searchInputEl.addEventListener('compositionstart', function () { searchComposing = true; });
+    searchInputEl.addEventListener('compositionend', function () { searchComposing = false; applySearchQuery(); });
+    searchInputEl.addEventListener('blur', function () { searchComposing = false; });
+    searchInputEl.addEventListener('input', function (ev) { if (!searchComposing && !(ev && ev.isComposing)) scheduleSearchQuery(); });
     searchInputEl.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape' && searchInputEl.value) {
         ev.stopPropagation();
         searchInputEl.value = '';
-        ui.query[curMode] = '';
-        searchClearEl.hidden = true;
-        renderCatBar();
-        renderGroups();
+        applySearchQuery();
       }
     });
     searchClearEl.addEventListener('click', function () {
       searchInputEl.value = '';
-      ui.query[curMode] = '';
-      searchClearEl.hidden = true;
-      renderCatBar();
-      renderGroups();
+      applySearchQuery();
       searchInputEl.focus();
     });
 
@@ -465,6 +541,7 @@
     var ver = mode === 'dr' ? DR_VER : WD_VER;
     return BOOT.load(url, ver).then(function (data) {
       payloads[mode] = data;
+      getModeMeta(mode, data);
       if (!states[mode]) states[mode] = E.defaults(data);
       return data;
     });
@@ -482,12 +559,6 @@
   }
 
   function updateModeButtons() {
-    function syncToolbarStuck() {
-      if (!toolbarEl) return;
-      var stickTop = parseFloat(getComputedStyle(toolbarEl).top) || 0;
-      toolbarEl.classList.toggle('is-stuck', window.scrollY > 8 && toolbarEl.getBoundingClientRect().top <= stickTop + 1);
-    }
-    window.addEventListener('scroll', syncToolbarStuck, { passive: true });
     syncToolbarStuck();
 
     modeBtns.forEach(function (btn) {
@@ -522,6 +593,8 @@
 
   function findSource(data, id) {
     if (!data) return null;
+    if (modeMeta.wd && modeMeta.wd.data === data) return modeMeta.wd.byId[id] || null;
+    if (modeMeta.dr && modeMeta.dr.data === data) return modeMeta.dr.byId[id] || null;
     for (var i = 0; i < data.sources.length; i++) {
       if (data.sources[i].id === id) return data.sources[i];
     }
@@ -1027,24 +1100,17 @@
     var st = curState();
     if (!data || !st || !catBarEl) return;
     var cats = browseCategories(data);
-    var catNameMap = Object.create(null);
-    cats.forEach(function (c) { catNameMap[c.id] = c.name; });
+    var mc = getMatchedSources();
+    if (!mc) return;
 
     var activeBucket = curMode === 'wd' ? ui.bucket : null;
-    var counts = Object.create(null);
-    var totalMatched = 0;
+    var counts = mc.counts;
+    var totalMatched = mc.total;
     var activeMatched = 0;
     var filtering = Boolean(ui.query[curMode] || ui.cls !== 'all' || activeBucket);
-    data.sources.forEach(function (src) {
-      if (!matchesClass(src)) return;
-      var bc = browseCatOf(src);
-      var bInfo = curMode === 'wd' ? wdBucketInfo(wdBucketOf(src)) : null;
-      if (activeBucket && wdBucketOf(src) !== activeBucket) return;
-      if (!matchesQuery(src, ui.query[curMode], catNameMap[bc], bInfo ? bInfo.name : '')) return;
-      totalMatched++;
-      counts[bc] = (counts[bc] || 0) + 1;
-      if (E.isActive(src, st)) activeMatched++;
-    });
+    for (var i = 0; i < mc.items.length; i++) {
+      if (E.isActive(mc.items[i].src, st)) activeMatched++;
+    }
 
     var activeCat = ui.cat[curMode] || 'all';
     var html = '<button type="button" class="toggle" data-cat="all" aria-pressed="' + (activeCat === 'all' ? 'true' : 'false') + '">全部' + (filtering ? ' <span class="calc-cat-cnt">' + totalMatched + '</span>' : '') + '</button>';
@@ -1258,23 +1324,23 @@
     return active ? '已启用' : '—';
   }
 
-  function cardMetaHtml(data, st, src, lockInfo, autoGranted, superseded, winnerName, interHint, offInfo, active) {
-    if (superseded) return '<span class="calc-meta is-warn">' + (winnerName ? '被 ' + esc(winnerName) + ' 覆盖' : '已被同桶更高项覆盖') + '</span>';
-    if (lockInfo.locked) return '<span class="calc-meta is-lock">' + esc(lockInfo.reason) + '</span>';
-    if (lockInfo.warn) return '<span class="calc-meta is-warn">' + esc(lockInfo.warn) + '</span>';
-    if (interHint) return '<span class="calc-meta ' + interHint.cls + '">' + esc(interHint.text) + '</span>';
+  function cardMetaSpec(data, st, src, lockInfo, autoGranted, superseded, winnerName, interHint, offInfo, active) {
+    if (superseded) return { cls: 'calc-meta is-warn', text: winnerName ? ('被 ' + winnerName + ' 覆盖') : '已被同桶更高项覆盖' };
+    if (lockInfo.locked) return { cls: 'calc-meta is-lock', text: lockInfo.reason };
+    if (lockInfo.warn) return { cls: 'calc-meta is-warn', text: lockInfo.warn };
+    if (interHint) return { cls: 'calc-meta ' + interHint.cls, text: interHint.text };
     if (autoGranted) {
       var origins = findGrantSources(data, st, src.id);
       var via = origins.length ? ('由 ' + origins.slice(0, 2).join('、') + ' 触发') : '由其他来源自动触发';
-      return '<span class="calc-meta is-auto">' + esc(via) + '</span>';
+      return { cls: 'calc-meta is-auto', text: via };
     }
     if (offInfo) {
-      return '<span class="calc-meta' + (active ? ' is-warn' : '') + '">' + esc(active ? ('对当前目标不生效 · ' + offInfo.scope) : (offInfo.scope + '生效')) + '</span>';
+      return { cls: 'calc-meta' + (active ? ' is-warn' : ''), text: active ? ('对当前目标不生效 · ' + offInfo.scope) : (offInfo.scope + '生效') };
     }
-    if (src.artifact) return '<span class="calc-meta is-art">' + esc(src.artifact) + '</span>';
-    if (src.chestMod) return '<span class="calc-meta">胸甲抗性槽</span>';
-    if (src.setPieces) return '<span class="calc-meta">' + src.setPieces + ' 件套装</span>';
-    return '';
+    if (src.artifact) return { cls: 'calc-meta is-art', text: src.artifact };
+    if (src.chestMod) return { cls: 'calc-meta', text: '胸甲抗性槽' };
+    if (src.setPieces) return { cls: 'calc-meta', text: src.setPieces + ' 件套装' };
+    return null;
   }
 
   function isAlwaysOpen(src) {
@@ -1392,10 +1458,149 @@
     return parts.length ? '<div class="calc-ctrl">' + parts.join('') + '</div>' : '';
   }
 
+  function computeCardState(data, st, src, isDeck, rowMap, result, targetId) {
+    var row = rowMap[src.id] || null;
+    var active = E.isActive(src, st);
+    var autoGranted = Boolean(row && row.autoGranted);
+    var lockInfo = getLockInfo(data, st, src, row, result);
+    var gSup = active ? grantSupersededInfo(data, st, src, rowMap, result) : null;
+    var superseded = Boolean((row && row.superseded) || (gSup && gSup.superseded));
+    var clickable = (src.kind === 'toggle' || src.kind === 'stacks') && !lockInfo.locked;
+    var winner = (row && row.superseded) ? findWinnerName(result, row) : (gSup ? gSup.winner : '');
+    var hasCtrl = src.kind === 'stat' || src.kind === 'stacks' || Boolean(src.mode && Array.isArray(src.mode.options) && src.mode.options.length);
+    var showCtrl = isDeck || (hasCtrl && active);
+    var spanExpanded = !isDeck && showCtrl && ((src.stacks && src.mode) || (src.mode && src.mode.options && src.mode.options.length > 4));
+
+    var curVal = 0;
+    if (curMode === 'wd') {
+      if (row && row.perTarget && typeof row.perTarget[targetId] === 'number') curVal = row.perTarget[targetId];
+      else if (row && typeof row.val === 'number') curVal = row.val;
+      else if (typeof E.valueAt === 'function') curVal = E.valueAt(data, st, src, targetId);
+    }
+    var offInfo = (curMode === 'wd' && curVal === 0) ? offTargetInfo(data, st, src, targetId) : null;
+    var interHint = interactionHint(data, st, src, row, rowMap, result);
+    var meta = cardMetaSpec(data, st, src, lockInfo, autoGranted && !active, superseded, winner, interHint, offInfo, active);
+    var ctrlSig = '';
+    if (showCtrl) {
+      var room = (curMode === 'dr' && src.chestMod && typeof E.modRoom === 'function') ? E.modRoom(data, st, src.id) : Infinity;
+      ctrlSig = [lockInfo.locked ? 1 : 0, active ? 1 : 0, String(st[sKey(src)]), src.mode ? String(st[mKey(src)]) : '', String(room)].join('\x1f');
+    }
+    return {
+      active: active, isOn: active || autoGranted, isExpanded: showCtrl && !isDeck,
+      spanExpanded: spanExpanded, clickable: clickable, locked: lockInfo.locked,
+      superseded: superseded, offTarget: Boolean(offInfo), meta: meta,
+      metaKey: meta ? (meta.cls + '\x1f' + meta.text) : '',
+      badgeText: formatCardBadge(data, st, src, row), showCtrl: showCtrl, ctrlSig: ctrlSig
+    };
+  }
+
+  function syncStatDom(root, n, min, max, locked, skip) {
+    var s = String(n);
+    var range = root.querySelector('[data-stat-range]');
+    var num = root.querySelector('[data-stat-num]');
+    if (range) {
+      if (skip !== 'range' && range.value !== s) range.value = s;
+      range.style.setProperty('--pct', ((n - min) / Math.max(1, max - min) * 100).toFixed(1) + '%');
+      range.disabled = locked;
+    }
+    if (num) { if (skip !== 'num' && num.value !== s) num.value = s; num.disabled = locked; }
+    var blk = root.querySelector('.calc-stat-blk');
+    if (blk) blk.classList.toggle('is-over100', n > 100);
+    root.querySelectorAll('[data-stat-preset]').forEach(function (b) {
+      b.setAttribute('aria-pressed', Number(b.getAttribute('data-val')) === n ? 'true' : 'false');
+      b.disabled = locked;
+    });
+  }
+
+  function setGroupCollapsed(g, isCol) {
+    g.isCollapsed = isCol;
+    g.sectionEl.classList.toggle('is-collapsed', isCol);
+    g.headBtn.setAttribute('aria-expanded', isCol ? 'false' : 'true');
+  }
+
+  function patchCardEntry(entry, data, st, rowMap, result, targetId) {
+    var src = entry.src;
+    var cs = computeCardState(data, st, src, entry.isDeck, rowMap, result, targetId);
+    var prev = entry.prev;
+    var el = entry.el;
+
+    if (!prev || prev.isExpanded !== cs.isExpanded) el.classList.toggle('is-expanded', cs.isExpanded);
+    if (!prev || prev.spanExpanded !== cs.spanExpanded) el.classList.toggle('is-span', cs.spanExpanded);
+    if (!prev || prev.clickable !== cs.clickable) {
+      el.classList.toggle('is-clickable', cs.clickable);
+      if (cs.clickable) {
+        el.setAttribute('role', 'button');
+        el.setAttribute('tabindex', '0');
+        el.setAttribute('aria-pressed', cs.active ? 'true' : 'false');
+      } else {
+        el.removeAttribute('role'); el.removeAttribute('tabindex'); el.removeAttribute('aria-pressed');
+      }
+    } else if (cs.clickable && prev.active !== cs.active) {
+      el.setAttribute('aria-pressed', cs.active ? 'true' : 'false');
+    }
+    if (!prev || prev.isOn !== cs.isOn) el.classList.toggle('is-on', cs.isOn);
+    if (!prev || prev.locked !== cs.locked) el.classList.toggle('is-locked', cs.locked);
+    if (!prev || prev.superseded !== cs.superseded) el.classList.toggle('is-superseded', cs.superseded);
+
+    if (!prev || prev.metaKey !== cs.metaKey) {
+      var metaEl = entry.idEl.querySelector('.calc-meta');
+      if (cs.meta) {
+        if (!metaEl) { metaEl = document.createElement('span'); entry.idEl.appendChild(metaEl); }
+        metaEl.className = cs.meta.cls;
+        metaEl.textContent = cs.meta.text;
+      } else if (metaEl) metaEl.remove();
+    }
+
+    if (!prev || prev.offTarget !== cs.offTarget) entry.badgeEl.classList.toggle('is-off-target', cs.offTarget);
+    if (!prev || prev.badgeText !== cs.badgeText) entry.badgeEl.textContent = cs.badgeText;
+
+    if (!prev || prev.showCtrl !== cs.showCtrl || prev.ctrlSig !== cs.ctrlSig) {
+      var ctrlEl = el.querySelector('.calc-ctrl');
+      if (!cs.showCtrl) {
+        if (ctrlEl) ctrlEl.remove();
+      } else if (!ctrlEl) {
+        var html = renderCardControls(data, st, src, cs.locked);
+        if (html) el.insertAdjacentHTML('beforeend', html);
+      } else {
+        var act = document.activeElement && ctrlEl.contains(document.activeElement) ? document.activeElement : null;
+        if (act && act.tagName === 'INPUT' && src.kind === 'stat') {
+          var sInp = (src.stat && src.stat.input) || { min: 0, max: 200 };
+          syncStatDom(ctrlEl, Number(st[sKey(src)] || 0), sInp.min !== undefined ? sInp.min : 0, sInp.max !== undefined ? sInp.max : 200, cs.locked, '');
+        } else if (act && act.hasAttribute('data-stack-num')) {
+          var shown = cs.active ? Number(st[sKey(src)]) : 0;
+          if (act.value !== String(shown)) act.value = String(shown);
+          act.disabled = cs.locked;
+          ctrlEl.querySelectorAll('[data-stack-opt]').forEach(function (b) {
+            b.setAttribute('aria-pressed', cs.active && shown === Number(b.getAttribute('data-val')) ? 'true' : 'false');
+            b.disabled = cs.locked;
+          });
+          ctrlEl.querySelectorAll('[data-stack-delta]').forEach(function (b) { b.disabled = cs.locked; });
+          var tog = ctrlEl.querySelector('[data-toggle-id]');
+          if (tog) { tog.setAttribute('aria-pressed', cs.active ? 'true' : 'false'); tog.disabled = cs.locked; tog.textContent = cs.active ? '已启用' : '启用'; }
+        } else {
+          var refocusSel = '';
+          if (act && act.tagName === 'BUTTON') {
+            [['data-mode-btn', 'data-idx'], ['data-stack-opt', 'data-val'], ['data-stack-delta', 'data-delta'], ['data-stat-preset', 'data-val'], ['data-toggle-id', '']].some(function (sp) {
+              if (!act.hasAttribute(sp[0])) return false;
+              refocusSel = '[' + sp[0] + ']' + (sp[1] ? '[' + sp[1] + '="' + act.getAttribute(sp[1]) + '"]' : '');
+              return true;
+            });
+          }
+          ctrlEl.outerHTML = renderCardControls(data, st, src, cs.locked);
+          var nextBtn = refocusSel && el.querySelector('.calc-ctrl ' + refocusSel);
+          if (nextBtn && !nextBtn.disabled) nextBtn.focus({ preventScroll: true });
+        }
+      }
+    }
+
+    entry.prev = cs;
+  }
+
   function renderGroups(res) {
     var data = curData();
     var st = curState();
     if (!data || !st) {
+      renderedGroupsCache = null;
       groupsEl.innerHTML = ui.loading ? '<div class="calc-loading">正在载入来源列表…</div>' : '';
       return;
     }
@@ -1405,33 +1610,52 @@
     var activeCat = ui.cat[curMode] || 'all';
     var activeBucket = curMode === 'wd' ? ui.bucket : null;
     var targetId = curMode === 'wd' ? (st.__target || (data.targets && data.targets[0] ? data.targets[0].id : '')) : '';
-    var catNameMap = Object.create(null);
-    cats.forEach(function (c) { catNameMap[c.id] = c.name; });
+    var mc = getMatchedSources();
+    if (!mc) return;
 
-    var grouped = Object.create(null);
-    data.sources.forEach(function (src) {
-      if (!matchesClass(src)) return;
-      var bc = browseCatOf(src);
-      var bInfo = curMode === 'wd' ? wdBucketInfo(wdBucketOf(src)) : null;
-      if (activeBucket && wdBucketOf(src) !== activeBucket) return;
-      if (!matchesQuery(src, ui.query[curMode], catNameMap[bc], bInfo ? bInfo.name : '')) return;
-      if (activeCat === '__active' && !E.isActive(src, st)) return;
-      if (activeCat !== 'all' && activeCat !== '__active' && bc !== activeCat) return;
-      (grouped[bc] || (grouped[bc] = [])).push(src);
-    });
+    var subFacetParts = [];
+    for (var fi = 0; fi < cats.length; fi++) {
+      var fVal = ui.subFacet[curMode][cats[fi].id];
+      if (fVal && fVal !== 'all') subFacetParts.push(cats[fi].id + '=' + fVal);
+    }
+    var activeIdsStr = activeCat === '__active'
+      ? mc.items.filter(function (it) { return E.isActive(it.src, st); }).map(function (it) { return it.src.id; }).join(',')
+      : '';
+    var structKey = [mc.key, activeCat, subFacetParts.join(','), activeIdsStr].join('\x1f');
 
-    var catSubCounts = Object.create(null);
-    if (curMode === 'wd') {
-      data.sources.forEach(function (src) {
-        if (!src.sub) return;
-        var bc = browseCatOf(src);
-        var s = catSubCounts[bc] || (catSubCounts[bc] = Object.create(null));
-        s[src.sub] = 1;
-      });
+    if (renderedGroupsCache && renderedGroupsCache.data === data && renderedGroupsCache.key === structKey) {
+      var groupKeys = Object.keys(renderedGroupsCache.groups);
+      for (var gi = 0; gi < groupKeys.length; gi++) {
+        var g = renderedGroupsCache.groups[groupKeys[gi]];
+        var actInGrp = 0;
+        for (var li = 0; li < g.list.length; li++) if (E.isActive(g.list[li], st)) actInGrp++;
+        var isCol = Boolean(ui.collapsed[curMode][g.catId]) && !ui.query[curMode] && !activeBucket;
+        if (isCol !== g.isCollapsed) setGroupCollapsed(g, isCol);
+        if (actInGrp !== g.activeInGroup) {
+          g.activeInGroup = actInGrp;
+          g.countEl.innerHTML = (actInGrp ? '<b>' + actInGrp + '</b> / ' : '') + g.list.length;
+        }
+      }
+      var cachedCards = renderedGroupsCache.cards;
+      for (var ci = 0; ci < cachedCards.length; ci++) patchCardEntry(cachedCards[ci], data, st, rowMap, result, targetId);
+      return;
     }
 
+    var grouped = Object.create(null);
+    for (var mi = 0; mi < mc.items.length; mi++) {
+      var item = mc.items[mi];
+      var srcItem = item.src;
+      if (activeCat === '__active' && !E.isActive(srcItem, st)) continue;
+      if (activeCat !== 'all' && activeCat !== '__active' && item.bc !== activeCat) continue;
+      (grouped[item.bc] || (grouped[item.bc] = [])).push(srcItem);
+    }
+
+    var catMultiSub = getModeMeta(curMode, data).catMultiSub;
     var htmlParts = [];
+    var groupSpecs = [];
+    var cardSpecs = [];
     var iconIdx = 0;
+
     cats.forEach(function (cat) {
       var list = grouped[cat.id];
       if (!list || !list.length) return;
@@ -1467,39 +1691,20 @@
       }
 
       function renderCard(src, isDeck) {
-        var row = rowMap[src.id] || null;
-        var active = E.isActive(src, st);
-        var autoGranted = Boolean(row && row.autoGranted);
-        var lockInfo = getLockInfo(data, st, src, row, result);
-        var gSup = active ? grantSupersededInfo(data, st, src, rowMap, result) : null;
-        var superseded = Boolean((row && row.superseded) || (gSup && gSup.superseded));
-        var clickable = (src.kind === 'toggle' || src.kind === 'stacks') && !lockInfo.locked;
-        var winner = (row && row.superseded) ? findWinnerName(result, row) : (gSup ? gSup.winner : '');
-        var hasCtrl = src.kind === 'stat' || src.kind === 'stacks' || Boolean(src.mode && Array.isArray(src.mode.options) && src.mode.options.length);
-        var showCtrl = isDeck || (hasCtrl && active);
-        var spanExpanded = !isDeck && showCtrl && ((src.stacks && src.mode) || (src.mode && src.mode.options && src.mode.options.length > 4));
-
-        var curVal = 0;
-        if (curMode === 'wd') {
-          if (row && row.perTarget && typeof row.perTarget[targetId] === 'number') curVal = row.perTarget[targetId];
-          else if (row && typeof row.val === 'number') curVal = row.val;
-          else if (typeof E.valueAt === 'function') curVal = E.valueAt(data, st, src, targetId);
-        }
-        var offInfo = (curMode === 'wd' && curVal === 0) ? offTargetInfo(data, st, src, targetId) : null;
-        var interHint = interactionHint(data, st, src, row, rowMap, result);
+        var cs = computeCardState(data, st, src, isDeck, rowMap, result, targetId);
+        cardSpecs.push({ src: src, isDeck: isDeck, prev: cs });
 
         var cls = 'calc-card'
           + (isDeck ? ' is-deck' : ' is-tile')
-          + (showCtrl && !isDeck ? ' is-expanded' : '')
-          + (spanExpanded ? ' is-span' : '')
-          + (clickable ? ' is-clickable' : '')
-          + ((active || autoGranted) ? ' is-on' : '')
-          + (lockInfo.locked ? ' is-locked' : '')
-          + (superseded ? ' is-superseded' : '');
+          + (cs.isExpanded ? ' is-expanded' : '')
+          + (cs.spanExpanded ? ' is-span' : '')
+          + (cs.clickable ? ' is-clickable' : '')
+          + (cs.isOn ? ' is-on' : '')
+          + (cs.locked ? ' is-locked' : '')
+          + (cs.superseded ? ' is-superseded' : '');
 
-        var metaHtml = cardMetaHtml(data, st, src, lockInfo, autoGranted && !active, superseded, winner, interHint, offInfo, active);
-        var badgeText = formatCardBadge(data, st, src, row);
-        var ctrlHtml = showCtrl ? renderCardControls(data, st, src, lockInfo.locked) : '';
+        var metaHtml = cs.meta ? '<span class="' + cs.meta.cls + '">' + esc(cs.meta.text) + '</span>' : '';
+        var ctrlHtml = cs.showCtrl ? renderCardControls(data, st, src, cs.locked) : '';
         var bTag = '';
         if (curMode === 'wd' && !activeBucket) {
           var bInfo = wdBucketInfo(wdBucketOf(src));
@@ -1509,7 +1714,7 @@
         var eagerIcon = !isCollapsed && Boolean(src.icon) && iconIdx < 12;
         if (!isCollapsed && src.icon) iconIdx++;
 
-        return '<article class="' + cls + '" data-id="' + esc(src.id) + '" data-tone="' + esc(toneOf(src)) + '"' + (clickable ? ' role="button" tabindex="0" aria-pressed="' + (active ? 'true' : 'false') + '"' : '') + '>' +
+        return '<article class="' + cls + '" data-id="' + esc(src.id) + '" data-tone="' + esc(toneOf(src)) + '"' + (cs.clickable ? ' role="button" tabindex="0" aria-pressed="' + (cs.active ? 'true' : 'false') + '"' : '') + '>' +
           '<div class="calc-card-top">' +
             iconHtml(src, 'calc-ico', eagerIcon) +
             '<div class="calc-card-id">' +
@@ -1517,7 +1722,7 @@
               metaHtml +
             '</div>' +
             '<div class="calc-card-val">' +
-              '<span class="calc-val-badge' + (offInfo ? ' is-off-target' : '') + '">' + esc(badgeText) + '</span>' +
+              '<span class="calc-val-badge' + (cs.offTarget ? ' is-off-target' : '') + '">' + esc(cs.badgeText) + '</span>' +
               '<button type="button" class="calc-ico-btn calc-info-btn" data-info="' + esc(src.id) + '" aria-label="查看 ' + esc(src.name) + ' 详情">' + ICO_INFO + '</button>' +
             '</div>' +
           '</div>' +
@@ -1550,7 +1755,7 @@
 
       var bodyParts = [];
       if (subBarHtml) bodyParts.push(subBarHtml);
-      var hasMultiSub = curMode === 'wd' && catSubCounts[cat.id] && Object.keys(catSubCounts[cat.id]).length > 1;
+      var hasMultiSub = curMode === 'wd' && Boolean(catMultiSub[cat.id]);
       if (hasMultiSub) {
         var subOrder = [];
         var subBuckets = Object.create(null);
@@ -1571,6 +1776,7 @@
         appendCards(bodyParts, filtered);
       }
 
+      groupSpecs.push({ catId: cat.id, list: list, activeInGroup: activeInGroup, isCollapsed: isCollapsed });
       htmlParts.push(
         '<section class="calc-group' + (isCollapsed ? ' is-collapsed' : '') + '" data-group="' + esc(cat.id) + '">' +
           '<button type="button" class="calc-group-head" data-collapse="' + esc(cat.id) + '" aria-expanded="' + (!isCollapsed ? 'true' : 'false') + '">' +
@@ -1587,6 +1793,28 @@
     });
 
     groupsEl.innerHTML = htmlParts.length ? htmlParts.join('') : '<div class="calc-empty">没有符合当前筛选条件的条目。</div>';
+
+    var groupNodes = groupsEl.querySelectorAll('.calc-group');
+    var groupsMap = Object.create(null);
+    for (var gni = 0; gni < groupSpecs.length && gni < groupNodes.length; gni++) {
+      var gs = groupSpecs[gni];
+      gs.sectionEl = groupNodes[gni];
+      gs.headBtn = gs.sectionEl.querySelector('.calc-group-head');
+      gs.countEl = gs.sectionEl.querySelector('.calc-group-right > span');
+      groupsMap[gs.catId] = gs;
+    }
+
+    var cardNodes = groupsEl.querySelectorAll('.calc-card');
+    var cardById = Object.create(null);
+    for (var cni = 0; cni < cardSpecs.length && cni < cardNodes.length; cni++) {
+      var sp = cardSpecs[cni];
+      sp.el = cardNodes[cni];
+      sp.idEl = sp.el.querySelector('.calc-card-id');
+      sp.badgeEl = sp.el.querySelector('.calc-val-badge');
+      cardById[sp.src.id] = sp;
+    }
+
+    renderedGroupsCache = { data: data, key: structKey, groups: groupsMap, cards: cardSpecs, cardById: cardById };
   }
 
   function renderAll() {
@@ -1672,7 +1900,7 @@
 
   function commitState(nextState, skipGroups) {
     var data = curData();
-    if (!data) return;
+    if (!data) return null;
     ui.hoverId = null;
     states[curMode] = E.sanitizeState(data, nextState);
     syncUrl();
@@ -1681,6 +1909,7 @@
     renderSide(res);
     renderCatBar();
     if (!skipGroups) renderGroups(res);
+    return res;
   }
 
   function removeSource(srcId) {
@@ -1711,6 +1940,7 @@
     renderGroups();
     var card = groupsEl.querySelector('.calc-card[data-id="' + srcId + '"]');
     if (!card) {
+      cancelSearchSchedule();
       ui.query[curMode] = '';
       ui.cls = 'all';
       if (ui.subFacet && ui.subFacet[curMode]) ui.subFacet[curMode][bc] = 'all';
@@ -1844,37 +2074,25 @@
   function updateStatLive(srcId, rawVal, inputSource) {
     var data = curData();
     var st = curState();
-    if (!data || !st) return;
     var src = findSource(data, srcId);
-    if (!src) return;
+    if (!data || !st || !src) return;
     var inp = (src.stat && src.stat.input) || { min: 0, max: 200 };
     var min = inp.min !== undefined ? inp.min : 0;
     var max = inp.max !== undefined ? inp.max : 200;
-    var n = Number(rawVal);
-    if (isNaN(n)) n = 0;
-    n = Math.max(min, Math.min(max, n));
+    var n = Math.max(min, Math.min(max, Number(rawVal) || 0));
 
     var next = Object.assign({}, st);
     next[sKey(src)] = n;
     ui.liveStatId = srcId;
-    commitState(next, true);
+    var res = commitState(next, true);
 
-    var card = groupsEl.querySelector('.calc-card[data-id="' + srcId + '"]');
+    var cachedEntry = renderedGroupsCache && renderedGroupsCache.cardById[srcId];
+    if (cachedEntry) cachedEntry.prev = null;
+    var card = cachedEntry ? cachedEntry.el : groupsEl.querySelector('.calc-card[data-id="' + srcId + '"]');
     if (card) {
-      var range = card.querySelector('[data-stat-range]');
-      var num = card.querySelector('[data-stat-num]');
-      if (range && inputSource !== 'range') range.value = String(n);
-      if (num && inputSource !== 'num') num.value = String(n);
-      var pct = ((n - min) / Math.max(1, max - min) * 100).toFixed(1) + '%';
-      if (range) range.style.setProperty('--pct', pct);
-      var blk = card.querySelector('.calc-stat-blk');
-      if (blk) blk.classList.toggle('is-over100', n > 100);
-      var qcs = card.querySelectorAll('[data-stat-preset]');
-      for (var i = 0; i < qcs.length; i++) qcs[i].setAttribute('aria-pressed', Number(qcs[i].getAttribute('data-val')) === n ? 'true' : 'false');
-      var res = computeCurrent();
-      var row = getRowMap(res)[src.id] || null;
-      var badge = card.querySelector('.calc-val-badge');
-      if (badge) badge.textContent = formatCardBadge(data, curState(), src, row);
+      syncStatDom(card, n, min, max, false, inputSource);
+      var badge = cachedEntry ? cachedEntry.badgeEl : card.querySelector('.calc-val-badge');
+      if (badge) badge.textContent = formatCardBadge(data, curState(), src, getRowMap(res)[src.id] || null);
       card.classList.toggle('is-on', E.isActive(src, curState()));
     }
   }
@@ -1882,7 +2100,9 @@
   function endStatLive() {
     if (!ui.liveStatId) return;
     ui.liveStatId = null;
-    renderSide(computeCurrent());
+    var res = computeCurrent();
+    renderSide(res);
+    renderGroups(res);
   }
 
   function resetCurrentMode() {
@@ -2238,6 +2458,7 @@
   function switchMode(mode) {
     if (mode !== 'wd' && mode !== 'dr') return;
     if (mode === curMode && payloads[mode]) return;
+    cancelSearchSchedule();
     curMode = mode;
     if (searchInputEl) {
       searchInputEl.value = ui.query[curMode] || '';
@@ -2319,11 +2540,11 @@
   }
 
   function wireEvents() {
-    function syncToolbarStuck() {
-      if (!toolbarEl) return;
-      var stickTop = parseFloat(getComputedStyle(toolbarEl).top) || 0;
-      toolbarEl.classList.toggle('is-stuck', window.scrollY > 8 && toolbarEl.getBoundingClientRect().top <= stickTop + 1);
-    }
+    measureToolbarStickTop();
+    window.addEventListener('resize', function () {
+      measureToolbarStickTop();
+      syncToolbarStuck();
+    }, { passive: true });
     window.addEventListener('scroll', syncToolbarStuck, { passive: true });
     syncToolbarStuck();
 
@@ -2459,7 +2680,14 @@
       var infoBtn = t.closest('[data-info]');
       if (infoBtn) { ev.stopPropagation(); openDetailDialog(infoBtn.getAttribute('data-info')); return; }
       var colBtn = t.closest('[data-collapse]');
-      if (colBtn) { var gid = colBtn.getAttribute('data-collapse'); ui.collapsed[curMode][gid] = !ui.collapsed[curMode][gid]; renderGroups(); return; }
+      if (colBtn) {
+        var gid = colBtn.getAttribute('data-collapse');
+        ui.collapsed[curMode][gid] = !ui.collapsed[curMode][gid];
+        var grpEntry = renderedGroupsCache && renderedGroupsCache.groups[gid];
+        if (grpEntry) setGroupCollapsed(grpEntry, Boolean(ui.collapsed[curMode][gid]) && !ui.query[curMode] && !(curMode === 'wd' && ui.bucket));
+        else renderGroups();
+        return;
+      }
       var subBtn = t.closest('[data-subcat]');
       if (subBtn) { ui.subFacet[curMode][subBtn.getAttribute('data-subcat')] = subBtn.getAttribute('data-subval'); renderGroups(); return; }
       var statPre = t.closest('[data-stat-preset]');
@@ -2544,11 +2772,11 @@
         if (!src) return;
         var next = Object.assign({}, curState());
         next[sKey(src)] = Number(t.value || 0);
-        commitState(next, true);
-        var card = groupsEl ? groupsEl.querySelector('.calc-card[data-id="' + src.id + '"]') : null;
-        var badge = card ? card.querySelector('.calc-val-badge') : null;
+        var liveRes = commitState(next, true);
+        var cachedStk = renderedGroupsCache && renderedGroupsCache.cardById[src.id];
+        if (cachedStk) cachedStk.prev = null;
+        var badge = cachedStk ? cachedStk.badgeEl : (groupsEl ? groupsEl.querySelector('.calc-card[data-id="' + src.id + '"] .calc-val-badge') : null);
         if (badge) {
-          var liveRes = computeCurrent();
           var liveRow = getRowMap(liveRes)[src.id];
           badge.textContent = formatCardBadge(curData(), curState(), src, liveRow);
         }

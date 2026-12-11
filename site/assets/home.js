@@ -38,17 +38,23 @@ function ranked(index, pages, terms, hit, q, mode) {
   var wantBody = scope !== 'name';
   var top = [], named = [], rest = [];
   var py = typeof window !== 'undefined' && window.starsidePy;
-  var hasExpand = !!(py && typeof py.expand === 'function');
+  var expanded = (py && typeof py.expand === 'function' && terms.length)
+    ? terms.map(function (t) {
+        var alts = py.expand(t);
+        return alts.length ? alts.map(function (a) { return a.toLowerCase(); }) : null;
+      })
+    : null;
+  if (expanded && !expanded.some(Boolean)) expanded = null;
   function hitText(hay, list) {
     if (hit(hay, list)) return true;
-    if (!hasExpand) return false;
+    if (!expanded) return false;
     for (var i = 0; i < list.length; i++) {
-      var t = list[i];
-      if (hay.indexOf(t) !== -1) continue;
-      var alts = py.expand(t);
+      if (hay.indexOf(list[i]) !== -1) continue;
+      var alts = expanded[i];
+      if (!alts) return false;
       var ok = false;
       for (var j = 0; j < alts.length; j++) {
-        if (hay.indexOf(alts[j].toLowerCase()) !== -1) { ok = true; break; }
+        if (hay.indexOf(alts[j]) !== -1) { ok = true; break; }
       }
       if (!ok) return false;
     }
@@ -216,10 +222,17 @@ export default function init(box, deps) {
     }
 
     var index = null, pending = false, pages = {};
+    var ime = false, drawTimer = 0;
 
-    function onPyReady() {
-      if (input.value.trim()) draw();
+    function cancelDraw() {
+      if (drawTimer) { clearTimeout(drawTimer); drawTimer = 0; }
     }
+    function scheduleDraw() {
+      if (typeof setTimeout !== 'function') { draw(); return; }
+      cancelDraw();
+      drawTimer = setTimeout(draw, 60);
+    }
+    function onPyReady() { if (input.value.trim()) draw(); }
 
     function load() {
       if (!window.starsidePy && deps && deps.ensurePinyin) deps.ensurePinyin(onPyReady);
@@ -255,39 +268,26 @@ export default function init(box, deps) {
       });
     }
 
-    function row(r, q, terms) {
+    function row(r, q, terms, hlTerms, exp) {
       var li = document.createElement('li');
       li.setAttribute('role', 'presentation');
       var a = document.createElement('a');
       a.className = 'hit';
       var noSearch = r.ns || (pages[r.u] && pages[r.u].ns);
       var py = typeof window !== 'undefined' && window.starsidePy;
-      var hasExpand = !!(py && typeof py.expand === 'function');
       var qStr = q;
       if (r.n && !r.jump) {
         if (py && py.hit(r.n, terms) && !hit(r._n, terms)) {
           qStr = r.n;
-        } else if (hasExpand && !hit(r._x, terms)) {
-          qStr = terms.map(function (t) {
-            if (r._x.indexOf(t) !== -1) return t;
-            var alts = py.expand(t);
-            for (var k = 0; k < alts.length; k++) {
-              if (r._x.indexOf(alts[k].toLowerCase()) !== -1) return alts[k];
+        } else if (exp && !hit(r._x, terms)) {
+          qStr = terms.map(function (t, ti) {
+            if (r._x.indexOf(t) !== -1 || !exp[ti]) return t;
+            for (var k = 0; k < exp[ti].length; k++) {
+              if (r._x.indexOf(exp[ti][k][1]) !== -1) return exp[ti][k][0];
             }
             return t;
           }).join(' ');
         }
-      }
-      var hlTerms = terms;
-      if (hasExpand) {
-        var extra = [];
-        terms.forEach(function (t) {
-          py.expand(t).forEach(function (c) {
-            var low = c.toLowerCase();
-            if (terms.indexOf(low) === -1 && extra.indexOf(low) === -1) extra.push(low);
-          });
-        });
-        if (extra.length) hlTerms = terms.concat(extra);
       }
       a.href = r.jump
         ? r.u + '?q=' + encodeURIComponent(q)
@@ -316,9 +316,25 @@ export default function init(box, deps) {
 
     var seq = 0;
     function show(rows, q, terms) {
+      var py = typeof window !== 'undefined' && window.starsidePy;
+      var hlTerms = terms, exp = null;
+      if (py && typeof py.expand === 'function' && terms.length) {
+        var extra = [];
+        exp = terms.map(function (t) {
+          var alts = py.expand(t);
+          if (!alts.length) return null;
+          return alts.map(function (a) {
+            var low = a.toLowerCase();
+            if (terms.indexOf(low) === -1 && extra.indexOf(low) === -1) extra.push(low);
+            return [a, low];
+          });
+        });
+        if (!exp.some(Boolean)) exp = null;
+        if (extra.length) hlTerms = terms.concat(extra);
+      }
       var frag = document.createDocumentFragment();
       rows.forEach(function (r) {
-        var li = row(r, q, terms);
+        var li = row(r, q, terms, hlTerms, exp);
         var a = li.firstChild;
         a.id = 'hero-hit-' + seq++;
         a.setAttribute('role', 'option');
@@ -377,6 +393,7 @@ export default function init(box, deps) {
     });
 
     function draw() {
+      cancelDraw();
       var q = input.value.trim();
       list.textContent = '';
       seq = 0;
@@ -421,7 +438,14 @@ export default function init(box, deps) {
       load();
       if (input.value.trim() && panel.hidden) setPanel(true);
     });
-    input.addEventListener('input', function () { load(); draw(); });
+    input.addEventListener('compositionstart', function () { ime = true; cancelDraw(); });
+    input.addEventListener('compositionend', function () { ime = false; load(); draw(); });
+    input.addEventListener('input', function (e) {
+      load();
+      if (ime || (e && e.isComposing)) return;
+      if (!input.value.trim()) { draw(); return; }
+      scheduleDraw();
+    });
     list.addEventListener('pointermove', function (e) {
       if (e.pointerType === 'touch') return;
       if (e.clientX === px && e.clientY === py) return;
@@ -442,12 +466,14 @@ export default function init(box, deps) {
     }
     input.addEventListener('keydown', function (e) {
       if (e.isComposing || e.keyCode === 229) return;
-      var hits = list.querySelectorAll('a.hit');
       if (e.key === 'Escape') {
+        cancelDraw();
         if (!panel.hidden) { e.preventDefault(); setPanel(false); }
         else if (input.value) { e.preventDefault(); input.value = ''; draw(); }
         return;
       }
+      if (drawTimer && (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp')) draw();
+      var hits = list.querySelectorAll('a.hit');
       if (!hits.length) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();

@@ -47,6 +47,10 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  function setHtml(el, html) {
+    if (el._h === html) { return false; }
+    el._h = html; el.innerHTML = html; return true;
+  }
   var WP = window.WPN_PACKS;
   var PACK_MAP = Object.create(null);
   var BLOB_URL = Object.create(null);
@@ -2629,7 +2633,7 @@
     return n;
   }
 
-  var quickFor = null;
+  var quickFor = null, lastPresetKey = null;
   function quickGroups() {
     if (S.scope === 'armor') {
       var by = {};
@@ -2653,6 +2657,7 @@
   function renderPresets() {
     if (quickFor !== S.scope) {
       quickFor = S.scope;
+      lastPresetKey = null;
       var groups = quickGroups();
       presetBox.innerHTML = !groups.length ? '' : '<div class="wpn-quick">' + groups.map(function (g) {
         var ammo = 0;
@@ -2665,6 +2670,9 @@
         }).join('') + '</div>';
       }).join('<span class="sep"></span>') + '</div>';
     }
+    var stateKey = S.scope + '\0' + S.q;
+    if (stateKey === lastPresetKey) { return; }
+    lastPresetKey = stateKey;
     presetBox.querySelectorAll('.qg').forEach(function (g) {
       var any = false;
       g.querySelectorAll('button').forEach(function (b) {
@@ -2772,25 +2780,26 @@
     var keys = keysOf(S.scope);
     var pills = tokens.filter(function (t) { return (t.t === 'kw' || t.t === 'w') && !isIncompleteTok(t, keys); }), seen = {};
     var animate = prevPills != null && document.activeElement !== input;
-    pillBox.innerHTML = pills.map(function (t) {
+    setHtml(pillBox, pills.map(function (t) {
       var k = pillKey(t);
       seen[k] = true;
       return pillHtml(t, animate && !prevPills[k]);
     }).join('') +
       (pending && !(loads[pending] && loads[pending].failed) ? '<span class="loading">' + (pending === 'pool' ? 'Perk 池载入中…' : '说明载入中…') + '</span>' : '') +
-      (pills.length > 1 ? '<button type="button" class="cs-clear" data-act="clear">清空筛选</button>' : '');
+      (pills.length > 1 ? '<button type="button" class="cs-clear" data-act="clear">清空筛选</button>' : ''));
     prevPills = seen;
     condsBox.setAttribute('data-n', pills.length);
-    hintBox.innerHTML = HINT[S.scope];
-    if (S.sel != null) { rightBox.innerHTML = ''; return; }
+    setHtml(hintBox, HINT[S.scope]);
+    if (S.sel != null) { setHtml(rightBox, ''); return; }
     if (pending) { return; }
     var open = root.querySelector('.wpn-refine .drop[aria-expanded="true"]');
     var was = open ? open.getAttribute('data-k') : '';
-    rightBox.innerHTML = renderFacets();
-    var again = was && rightBox.querySelector('.drop[data-k="' + was + '"]');
-    if (again && !again.disabled) {
-      again.setAttribute('aria-expanded', 'true');
-      again.nextElementSibling.hidden = false;
+    if (setHtml(rightBox, renderFacets()) && was) {
+      var again = rightBox.querySelector('.drop[data-k="' + was + '"]');
+      if (again && !again.disabled) {
+        again.setAttribute('aria-expanded', 'true');
+        again.nextElementSibling.hidden = false;
+      }
     }
   }
 
@@ -3008,6 +3017,7 @@
   var wallList = null;
   function renderBrowse() {
     detailKey = '';
+    rail = null;
     body.innerHTML = '';
     if (pending) {
       body.innerHTML = loads[pending] && loads[pending].failed ? '<p class="empty">查询所需数据载入失败，无法显示结果。</p>' : SKELETON;
@@ -3045,55 +3055,106 @@
       (scope === 'armor' ? armorGun(r, 'sm') : gun(r, 'sm')) + '<span><span class="nm' + (exo ? ' exo' : '') + '">' +
       esc(r[1]) + '</span><span class="sub">' + sub + '</span></span></a></li>';
   }
-  function renderRail() {
-    if (S.railOff) {
-      return '<div class="rail-off"><button type="button" class="op" data-act="rail" aria-label="展开结果栏">›</button>' +
-        '<span class="n">' + results.length + '</span></div>';
-    }
+  function railPinsHtml() {
     var pinned = pins.map(function (p) {
       var pre = p.slice(0, 1), scope = pre === 'a' ? 'armor' : pre === 't' ? 'sets' : 'wpn';
       var i = BY_HASH[scope][p.slice(2)];
       return i == null ? '' : railRow(scope, i, S.sel);
     }).join('');
-    return '<nav class="wpn-rail" aria-label="结果"><span class="grip" data-act="grip"></span>' +
-      (pinned ? '<div class="rail-head"><b>钉选</b>' + pins.length + '<span class="op-sep"></span>' +
-        '<button type="button" class="op" data-act="unpinall">清空</button></div><ol class="rail-list">' + pinned + '</ol>' : '') +
+    return pinned ? '<div class="rail-head"><b>钉选</b>' + pins.length + '<span class="op-sep"></span>' +
+      '<button type="button" class="op" data-act="unpinall">清空</button></div><ol class="rail-list">' + pinned + '</ol>' : '';
+  }
+  function renderRail() {
+    var pinnedHtml = railPinsHtml();
+    return '<div class="rail-off"' + (S.railOff ? '' : ' hidden') + '><button type="button" class="op" data-act="rail" aria-label="展开结果栏">›</button>' +
+      '<span class="n">' + results.length + '</span></div>' +
+      '<nav class="wpn-rail" aria-label="结果"' + (S.railOff ? ' hidden' : '') + '><span class="grip" data-act="grip"></span>' +
+      '<div class="rail-pins"' + (pinnedHtml ? '' : ' hidden') + '>' + pinnedHtml + '</div>' +
       '<div class="rail-head"><b>结果</b>' + results.length + '<span class="op-sep"></span>' +
       '<button type="button" class="op" data-act="close">返回</button></div><ol class="rail-list rail-hits"></ol></nav>';
   }
-  var railList = null;
+  var rail = null;
   function sameList(a, b) {
     if (!a || a.length !== b.length) { return false; }
     for (var k = 0; k < a.length; k++) { if (a[k] !== b[k]) { return false; } }
     return true;
   }
-  function renderSplit() {
-    if (observer) { observer.disconnect(); observer = null; }
-    var old = body.querySelector('.wpn-rail'), keepTop = 0, keepRows = 0;
-    if (old && sameList(railList, results)) {
-      keepTop = old.scrollTop;
-      keepRows = old.querySelectorAll('.rail-hits > li').length;
+  function ensureRail(minRows, top) {
+    if (!rail || S.railOff || !rail.more) { return; }
+    var pos = rail.list.indexOf(S.sel);
+    var target = Math.max(minRows || 0, pos >= 0 ? pos + 1 : 0);
+    if (rail.at === 0 ? rail.list.length > 0 : target > rail.at) { rail.more(target - rail.at); }
+    if (top) { rail.el.scrollTop = top; }
+  }
+  function syncRailVisibility() {
+    if (!rail || rail.split.classList.contains('is-off') === S.railOff) { return; }
+    if (S.railOff) { rail.savedTop = rail.el.scrollTop || 0; }
+    rail.split.classList.toggle('is-off', S.railOff);
+    if (rail.off) { rail.off.hidden = !S.railOff; }
+    rail.el.hidden = S.railOff;
+    ensureRail(0, rail.savedTop);
+  }
+  function syncRailCurrent(scrollIntoView) {
+    if (!rail) { return; }
+    rail.cur.forEach(function (a) { a.removeAttribute('aria-current'); });
+    rail.cur = [];
+    if (S.sel == null) { return; }
+    var pa = rail.pins && rail.pins.querySelector('a[data-scope="' + S.scope + '"][data-i="' + S.sel + '"]');
+    if (pa) { pa.setAttribute('aria-current', 'page'); rail.cur.push(pa); }
+    var pos = rail.list.indexOf(S.sel);
+    if (!rail.hits || pos < 0) { return; }
+    ensureRail(pos + 1, 0);
+    var li = rail.hits.children && rail.hits.children[pos];
+    var ha = (li && li.firstElementChild) || rail.hits.querySelector('a[data-scope="' + S.scope + '"][data-i="' + S.sel + '"]');
+    if (!ha) { return; }
+    ha.setAttribute('aria-current', 'page');
+    rail.cur.push(ha);
+    if (scrollIntoView && !S.railOff && typeof ha.scrollIntoView === 'function') {
+      var rr = rail.el.getBoundingClientRect && rail.el.getBoundingClientRect();
+      var hr = ha.getBoundingClientRect && ha.getBoundingClientRect();
+      if (!rr || !hr || hr.top < rr.top || hr.bottom > rr.bottom) { ha.scrollIntoView({ block: 'nearest' }); }
     }
-    railList = results;
+  }
+  function renderSplit() {
+    if (rail && rail.scope === S.scope && rail.q === S.q && sameList(rail.list, results)) {
+      syncRailVisibility();
+      var nextPinsKey = pins.join(',');
+      if (nextPinsKey !== rail.pinsKey) {
+        rail.pinsKey = nextPinsKey;
+        if (rail.pins) { var ph = railPinsHtml(); rail.pins.innerHTML = ph; rail.pins.hidden = !ph; }
+      }
+      syncRailCurrent(true);
+      renderDetail();
+      return;
+    }
+    if (observer) { observer.disconnect(); observer = null; }
+    var same = rail && rail.scope === S.scope && sameList(rail.list, results);
+    var keepTop = same ? (rail.el.scrollTop || 0) : 0, keepRows = same ? rail.at : 0;
     body.innerHTML = '<div class="wpn-split' + (S.railOff ? ' is-off' : '') + '" style="--rail:' + S.rail + 'px">' +
       renderRail() + '<div class="wpn-detail"></div></div>';
-    var hits = body.querySelector('.rail-hits');
-    if (hits) {
-      var at = 0, list = results;
-      var more = function (want) {
-        var end = Math.min(list.length, at + Math.max(BATCH, want || 0)), html = '';
-        for (var k = at; k < end; k++) { html += railRow(S.scope, list[k], S.sel); }
-        hits.insertAdjacentHTML('beforeend', html);
-        at = end;
-        if (at < list.length) {
+    var split = body.querySelector('.wpn-split'), el = split && split.querySelector('.wpn-rail'), hits = el && el.querySelector('.rail-hits');
+    rail = hits ? {
+      split: split, el: el, off: split.querySelector('.rail-off'), pins: el.querySelector('.rail-pins'),
+      hits: hits, list: results, scope: S.scope, q: S.q, pinsKey: pins.join(','), at: 0, savedTop: 0, cur: [], more: null
+    } : null;
+    if (rail) {
+      var r = rail;
+      r.more = function (want) {
+        if (r.at >= r.list.length) { return; }
+        var end = Math.min(r.list.length, r.at + Math.max(BATCH, want || 0)), html = '';
+        for (var k = r.at; k < end; k++) { html += railRow(S.scope, r.list[k], S.sel); }
+        r.hits.insertAdjacentHTML('beforeend', html);
+        r.at = end;
+        if (observer) { observer.disconnect(); observer = null; }
+        if (r.at < r.list.length) {
           observer = new IntersectionObserver(function (es) {
-            if (es[0].isIntersecting) { observer.disconnect(); more(); }
-          }, { root: hits.parentNode, rootMargin: '400px' });
-          observer.observe(hits.lastElementChild);
+            if (es[0].isIntersecting) { observer.disconnect(); observer = null; r.more(); }
+          }, { root: r.el, rootMargin: '400px' });
+          if (r.hits.lastElementChild) { observer.observe(r.hits.lastElementChild); }
         }
       };
-      more(keepRows);
-      if (keepTop) { hits.parentNode.scrollTop = keepTop; }
+      ensureRail(keepRows, keepTop);
+      syncRailCurrent(!keepTop);
     }
     renderDetail();
   }
@@ -4613,11 +4674,11 @@
     });
   }
   function renderLoadErrors() {
-    loadErrors.innerHTML = ['pool', 'text', 'pvp', 'perk-fx'].filter(function (name) {
+    setHtml(loadErrors, ['pool', 'text', 'pvp', 'perk-fx'].filter(function (name) {
       return loads[name] && loads[name].failed;
     }).map(function (name) {
       return '<p class="empty" role="alert">部分装备数据载入失败，相关查询和详情可能不完整。 <button type="button" data-act="retry-load" data-v="' + name + '">重试</button></p>';
-    }).join('');
+    }).join(''));
   }
   function render() {
     renderLoadErrors();
@@ -4867,7 +4928,14 @@
       case 'unpinall':
         pins = []; store('wpn.pins', pins); render(); return;
       case 'rail':
-        S.railOff = !S.railOff; store('wpn.railOff', S.railOff); render(); return;
+        S.railOff = !S.railOff; store('wpn.railOff', S.railOff);
+        if (S.sel != null && rail && rail.scope === S.scope && sameList(rail.list, results)) {
+          syncRailVisibility();
+          syncRailCurrent(!rail.savedTop);
+        } else {
+          render();
+        }
+        return;
       case 'perk': {
         var col = +el.getAttribute('data-col'), plug = +el.getAttribute('data-plug'), roll = rollOf(i);
         var isFixedCol = cellsOf(poolRow(i)[2][col]).length === 1;

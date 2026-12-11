@@ -938,9 +938,17 @@
     核心: '请先填写装备，核心从已填写的装备中选择',
   };
 
+  var hayCache = new WeakMap();
+  function searchHay(r) {
+    var hay = hayCache.get(r);
+    if (hay === undefined) { hay = (r[0] + ' ' + r[1]).toLowerCase(); hayCache.set(r, hay); }
+    return hay;
+  }
+
   function close() {
     if (!picker) return;
     var owner = picker.owner;
+    if (picker._cancel) picker._cancel();
     if (window.starsideTip) window.starsideTip.hide();
     picker.remove();
     picker = null;
@@ -988,17 +996,33 @@
 
     var grid = document.createElement('ul');
     grid.className = 'picker-grid';
+    grid.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b || !b.row) return;
+      pickOne(btn, b.row);
+    });
 
-    function onPyReady() { if (find.value) draw(find.value); }
-    find.addEventListener('focus', function () { if (!window.starsidePy) loadPinyin(onPyReady); });
-    find.addEventListener('input', function () { if (!window.starsidePy) loadPinyin(onPyReady); });
+    var drawRaf = 0;
+    function cancelDraw() { if (drawRaf) { cancelAnimationFrame(drawRaf); drawRaf = 0; } }
+    function scheduleDraw() {
+      cancelDraw();
+      drawRaf = requestAnimationFrame(function () {
+        drawRaf = 0;
+        if (picker === box) draw(find.value.trim());
+      });
+    }
+    box._cancel = cancelDraw;
+
+    function onPyReady() { if (picker === box && find.value) draw(find.value.trim()); }
+    find.addEventListener('focus', function () { loadPinyin(onPyReady); });
 
     function draw(q) {
+      cancelDraw();
       var terms = q.toLowerCase().split(/\s+/).filter(Boolean);
       var py = window.starsidePy;
       var hits = list.filter(function (r) {
         if (!terms.length) return true;
-        var hay = (r[0] + ' ' + r[1]).toLowerCase();
+        var hay = searchHay(r);
         for (var i = 0; i < terms.length; i++) {
           if (hay.indexOf(terms[i]) === -1
               && !(py && (py.hit(r[0], [terms[i]]) || (r[5] && py.hit(r[5], [terms[i]]))))) {
@@ -1025,6 +1049,9 @@
         box.setAttribute('data-miss', '');
         return;
       }
+      var frag = document.createDocumentFragment();
+      var itemCls = btn.className.replace(/\bempty\b/, '').trim();
+      var sz = iconSize(btn);
       hits.slice(0, 240).forEach(function (r) {
         var li = document.createElement('li');
         if (pan) {
@@ -1034,32 +1061,37 @@
         }
         var b = document.createElement('button');
         b.type = 'button';
-        b.className = btn.className.replace(/\bempty\b/, '').trim();
+        b.className = itemCls;
         var el = slot === '元素' ? tag(r) : '';
         var kd = tag(r) + (legBuckets[bucketOf(r)] ? ' · 顶替同槽传说' : '');
-        b.innerHTML = body(r, slot, iconSize(btn), el)
+        b.innerHTML = body(r, slot, sz, el)
           + (el ? '' : '<span class="kd">' + esc(kd) + '</span>');
         b.row = r;
         mark(b, r);
-        b.addEventListener('click', function () { pickOne(btn, r); });
         li.appendChild(b);
-        grid.appendChild(li);
+        frag.appendChild(li);
       });
+      grid.appendChild(frag);
       count.textContent = hits.length + ' 条'
         + (hits.length > 240 ? '，列出前 240' : '');
       box.toggleAttribute('data-miss', !hits.length);
     }
 
-    // 组字期间不筛：拼音字母筛不出结果，而组字中每次输入都会重画最多 240 格。
     var ime = false;
-    find.addEventListener('input', function (e) { if (!ime && !e.isComposing) draw(find.value.trim()); });
-    find.addEventListener('compositionstart', function () { ime = true; });
+    find.addEventListener('input', function (e) {
+      loadPinyin(onPyReady);
+      if (ime || e.isComposing) return;
+      if (!find.value) { draw(''); return; }
+      scheduleDraw();
+    });
+    find.addEventListener('compositionstart', function () { ime = true; cancelDraw(); });
     find.addEventListener('compositionend', function () { ime = false; draw(find.value.trim()); });
     find.addEventListener('keydown', function (e) {
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') { close(); btn.focus(); }
       if (e.key === 'Enter') {
         e.preventDefault();
+        if (drawRaf) draw(find.value.trim());
         var first = grid.querySelector('button');
         if (first) first.click();
       }
@@ -1890,7 +1922,7 @@
     sets.forEach(function (md, i) {
       var li = document.createElement('li');
       li.className = 'b-' + (BRANCH[keyOf(md, '分支')] || '');
-      if (sets.length > 1) { li.draggable = true; li.dataset.at = i; }
+      if (sets.length > 1) { li.dataset.at = i; }
       var b = document.createElement('button');
       b.type = 'button';
       b.dataset.go = i;
@@ -1983,41 +2015,139 @@
   (function () {
     var box = document.getElementById('set-tabs');
     if (!box) return;
-    var from = -1;
-    function clear() {
-      [].forEach.call(box.querySelectorAll('.drop-before, .drop-after, .dragging'),
-        function (li) { li.classList.remove('drop-before', 'drop-after', 'dragging'); });
-    }
-    box.addEventListener('dragstart', function (e) {
-      var li = e.target.closest('li[data-at]');
-      if (!li) return;
-      from = Number(li.dataset.at);
-      li.classList.add('dragging');
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', String(from));
-    });
-    box.addEventListener('dragover', function (e) {
-      var li = e.target.closest('li[data-at]');
-      if (!li || from < 0) return;
-      e.preventDefault();
-      var r = li.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2;
-      [].forEach.call(box.querySelectorAll('.drop-before, .drop-after'), function (x) {
-        if (x !== li) x.classList.remove('drop-before', 'drop-after');
+    var drag = null;
+
+    function measureRects() {
+      var br = box.getBoundingClientRect();
+      var rows = [].map.call(box.querySelectorAll('li[data-at]'), function (li) {
+        var r = li.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, mid: r.top + r.height / 2 };
       });
-      li.classList.toggle('drop-after', after);
-      li.classList.toggle('drop-before', !after);
-    });
-    box.addEventListener('drop', function (e) {
-      var li = e.target.closest('li[data-at]');
-      if (!li || from < 0) return;
+      return { left: Math.round(br.left), width: Math.round(br.width), rows: rows };
+    }
+
+    function markDirty() { if (drag && drag.active) drag.rectsDirty = true; }
+    function onCancel() { finish(false); }
+    function onKey(e) { if (e.key === 'Escape') { e.preventDefault(); finish(false); } }
+
+    function bindWin(on, active) {
+      var list = active
+        ? [['scroll', markDirty, { capture: true, passive: true }], ['resize', markDirty, { passive: true }]]
+        : [['pointermove', onMove], ['pointerup', onUp], ['pointercancel', onCancel], ['blur', onCancel], ['keydown', onKey]];
+      list.forEach(function (ev) {
+        if (on) window.addEventListener(ev[0], ev[1], ev[2]);
+        else window.removeEventListener(ev[0], ev[1], ev[2]);
+      });
+    }
+
+    function syncDragDest() {
+      if (!drag || !drag.active) return -1;
+      if (drag.rectsDirty) { drag.rects = measureRects(); drag.rectsDirty = false; }
+      var rows = drag.rects.rows;
+      if (!rows.length) { drag.dest = drag.from; return -1; }
+      var slotIdx = rows.length;
+      for (var i = 0; i < rows.length; i++) if (drag.curY < rows[i].mid) { slotIdx = i; break; }
+      drag.dest = slotIdx > drag.from ? slotIdx - 1 : slotIdx;
+      return slotIdx;
+    }
+
+    function updateFrame() {
+      if (!drag || !drag.active) return;
+      drag.raf = 0;
+      var slotIdx = syncDragDest();
+      drag.ghost.style.transform = 'translate3d(' + Math.round(drag.curX - drag.grabX) + 'px,' + Math.round(drag.curY - drag.grabY) + 'px,0)';
+      var rows = drag.rects.rows;
+      if (slotIdx < 0 || drag.dest === drag.from) { drag.caret.hidden = true; return; }
+      var y = slotIdx === 0 ? rows[0].top - 4
+        : slotIdx === rows.length ? rows[rows.length - 1].bottom + 2
+        : Math.round((rows[slotIdx - 1].bottom + rows[slotIdx].top) / 2) - 1;
+      drag.caret.style.width = drag.rects.width + 'px';
+      drag.caret.style.transform = 'translate3d(' + drag.rects.left + 'px,' + Math.round(y) + 'px,0)';
+      drag.caret.hidden = false;
+    }
+
+    function onMove(e) {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      drag.curX = e.clientX; drag.curY = e.clientY;
+      if (!drag.active) {
+        var dx = e.clientX - drag.startX, dy = e.clientY - drag.startY;
+        if (dx * dx + dy * dy < 16) return;
+        e.preventDefault();
+        var sel = window.getSelection && window.getSelection();
+        if (sel && sel.removeAllRanges) sel.removeAllRanges();
+        var srcRect = drag.li.getBoundingClientRect();
+        drag.grabX = drag.startX - srcRect.left;
+        drag.grabY = drag.startY - srcRect.top;
+        drag.rects = measureRects(); drag.rectsDirty = false;
+        var ghost = document.createElement('div');
+        ghost.className = 'set-list set-drag-ghost';
+        ghost.setAttribute('aria-hidden', 'true');
+        ghost.style.width = Math.round(srcRect.width) + 'px';
+        var ol = ghost.appendChild(document.createElement('ol'));
+        ol.style.counterReset = 'seat ' + drag.from;
+        var clone = ol.appendChild(drag.li.cloneNode(true));
+        var dropBtn = clone.querySelector('.set-drop');
+        if (dropBtn) dropBtn.remove();
+        var goBtn = clone.querySelector('button[data-go]');
+        if (goBtn) goBtn.tabIndex = -1;
+        var caret = document.createElement('div');
+        caret.className = 'set-drop-caret';
+        caret.setAttribute('aria-hidden', 'true');
+        caret.hidden = true;
+        document.body.append(ghost, caret);
+        drag.ghost = ghost; drag.caret = caret; drag.active = true;
+        drag.li.classList.add('dragging');
+        document.body.classList.add('is-set-dragging');
+        bindWin(true, true);
+        try { if (box.setPointerCapture) box.setPointerCapture(drag.pointerId); } catch {}
+        updateFrame();
+        return;
+      }
       e.preventDefault();
-      var to = Number(li.dataset.at), after = li.classList.contains('drop-after');
-      var k = after ? (from < to ? to : to + 1) : (from < to ? to - 1 : to);
-      clear();
-      moveSet(from, k);
-      from = -1;
+      if (!drag.raf) drag.raf = requestAnimationFrame(updateFrame);
+    }
+
+    function finish(commit) {
+      if (!drag) return;
+      var d = drag;
+      drag = null;
+      bindWin(false, false);
+      if (!d.active) return;
+      if (d.raf) cancelAnimationFrame(d.raf);
+      bindWin(false, true);
+      try { if (box.hasPointerCapture && box.hasPointerCapture(d.pointerId)) box.releasePointerCapture(d.pointerId); } catch {}
+      d.li.classList.remove('dragging');
+      document.body.classList.remove('is-set-dragging');
+      d.ghost.remove();
+      d.caret.remove();
+      var stop = function (ce) { ce.stopPropagation(); ce.preventDefault(); };
+      window.addEventListener('click', stop, true);
+      setTimeout(function () { window.removeEventListener('click', stop, true); }, 0);
+      if (commit && d.dest >= 0 && d.dest !== d.from) moveSet(d.from, d.dest);
+    }
+
+    function onUp(e) {
+      if (!drag || e.pointerId !== drag.pointerId) return;
+      drag.curX = e.clientX; drag.curY = e.clientY;
+      if (drag.active) syncDragDest();
+      finish(true);
+    }
+
+    box.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || !e.isPrimary || e.target.closest('.set-drop')) return;
+      var li = e.target.closest('li[data-at]');
+      if (!li || sets.length < 2) return;
+      finish(false);
+      var at = Number(li.dataset.at);
+      drag = {
+        li: li, from: at, dest: at, pointerId: e.pointerId,
+        startX: e.clientX, startY: e.clientY, curX: e.clientX, curY: e.clientY,
+        grabX: 0, grabY: 0, rects: { left: 0, width: 0, rows: [] },
+        rectsDirty: false, active: false, ghost: null, caret: null, raf: 0,
+      };
+      bindWin(true, false);
     });
-    box.addEventListener('dragend', function () { clear(); from = -1; });
+    box.addEventListener('lostpointercapture', onCancel);
     box.addEventListener('keydown', function (e) {
       if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
       var go = e.target.closest('[data-go]');

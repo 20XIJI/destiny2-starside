@@ -25,6 +25,7 @@
   var curDlgIdx = -1;
   var simOn = false;
   var pyLoading = false;
+  var searchTimer = 0;
   var gridEl = null;
   var sentinelEl = null;
   var observer = null;
@@ -90,20 +91,15 @@
 
   function matchesQuery(row, q) {
     if (!q) return true;
-    var zh = row[0].toLowerCase();
-    var en = row[1].toLowerCase();
-    var src = row[4].toLowerCase();
-    if (zh.indexOf(q) >= 0 || en.indexOf(q) >= 0 || src.indexOf(q) >= 0) return true;
-    if (curCat === CAT_FREE && (row[8] || '').toLowerCase().indexOf(q) >= 0) return true;
+    if (row._zl.indexOf(q) >= 0 || row._el.indexOf(q) >= 0 || row._sl.indexOf(q) >= 0) return true;
+    if (curCat === CAT_FREE && row._cl.indexOf(q) >= 0) return true;
     if (window.starsidePy && typeof window.starsidePy.match === 'function') {
       return !!(window.starsidePy.match(row[0], q) || window.starsidePy.match(row[4], q));
     }
     return false;
   }
 
-  function isSpecialOffer(row) {
-    return row[4].indexOf('特别优惠') >= 0;
-  }
+  function isSpecialOffer(row) { return row._sp; }
 
   function setupStickyObserver() {
     if (!('IntersectionObserver' in window)) return;
@@ -157,19 +153,36 @@
     catBtns = Array.prototype.slice.call(bar.querySelectorAll('.em-cat-btn'));
     hueBtns = Array.prototype.slice.call(bar.querySelectorAll('.em-hue'));
 
-    searchEl.addEventListener('focus', loadPinyin);
-    searchEl.addEventListener('input', function () {
+    var ime = false;
+    function commitSearch() {
       curQuery = searchEl.value.trim().toLowerCase();
       clearEl.hidden = !curQuery;
       if (curQuery) loadPinyin();
       applyFilter();
+    }
+
+    searchEl.addEventListener('focus', loadPinyin);
+    searchEl.addEventListener('compositionstart', function () {
+      ime = true;
+      if (searchTimer) { clearTimeout(searchTimer); searchTimer = 0; }
+    });
+    searchEl.addEventListener('compositionend', function () { ime = false; commitSearch(); });
+    searchEl.addEventListener('input', function (ev) {
+      var raw = searchEl.value;
+      clearEl.hidden = !raw.trim();
+      if (raw.trim()) loadPinyin();
+      if (ime || ev.isComposing) return;
+      if (!raw) { commitSearch(); return; }
+      if (searchTimer) clearTimeout(searchTimer);
+      searchTimer = setTimeout(commitSearch, 60);
+    });
+    searchEl.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' && !ime && !ev.isComposing && ev.keyCode !== 229 && searchTimer) commitSearch();
     });
     clearEl.addEventListener('click', function () {
       searchEl.value = '';
-      curQuery = '';
-      clearEl.hidden = true;
       searchEl.focus();
-      applyFilter();
+      commitSearch();
     });
 
     catBtns.forEach(function (btn) {
@@ -221,7 +234,7 @@
     var codeHtml = code
       ? '<button type="button" class="em-code" title="点击复制免费兑换码">' + esc(code) + '</button>'
       : '';
-    var sameName = row[1] && row[0].toLowerCase() === row[1].toLowerCase();
+    var sameName = row[1] && row._zl === row._el;
     var enHtml = sameName
       ? ''
       : '<button type="button" class="em-copy em-en" title="点击复制英文名">' + esc(row[1] || '—') + '</button>';
@@ -319,6 +332,7 @@
   }
 
   function applyFilter() {
+    if (searchTimer) { clearTimeout(searchTimer); searchTimer = 0; curQuery = searchEl ? searchEl.value.trim().toLowerCase() : ''; }
     var openHash = dlg.open && curDlgIdx >= 0 && filtered[curDlgIdx] ? filtered[curDlgIdx][7] : null;
     var catCounts = data.cats.map(function () { return 0; });
     var freeCount = 0;
@@ -511,6 +525,14 @@
   loader.then(function (payload) {
     data = payload;
     items = payload.items || [];
+    for (var i = 0; i < items.length; i++) {
+      var r = items[i];
+      r._zl = (r[0] || '').toLowerCase();
+      r._el = (r[1] || '').toLowerCase();
+      r._sl = (r[4] || '').toLowerCase();
+      r._cl = (r[8] || '').toLowerCase();
+      r._sp = (r[4] || '').indexOf('特别优惠') >= 0;
+    }
     buildBar();
     var q = new URLSearchParams(location.search).get('q');
     if (q && searchEl) {

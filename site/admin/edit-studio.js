@@ -413,22 +413,44 @@
     ? [v.rar?.[row[8]], v.ty?.[row[2]]?.[0], v.el?.[row[3]]?.[0]]
     : ['异域护甲', v.cls?.[row[3]], v.part?.[row[2]]]).filter(Boolean).join(' · ')
 
+  const docRarity = (doc, showAll) => (showAll || !doc ? ''
+    : /^keys\/(legendary-|shopping-)/.test(doc) ? '5' : String(doc).startsWith('keys/exotic-weapon') ? '6' : '')
+
   function filterWeaponsByDoc (rows, doc, showAll) {
     const list = Array.isArray(rows) ? rows : []
-    if (showAll) return list
-    if (/^keys\/(legendary-|shopping-)/.test(doc || '')) return list.filter(r => String(r[8]) === '5')
-    if (String(doc || '').startsWith('keys/exotic-weapon')) return list.filter(r => String(r[8]) === '6')
-    return list
+    const rar = docRarity(doc, showAll)
+    return rar ? list.filter(r => String(r[8]) === rar) : list
+  }
+
+  const GEAR_SEARCH_CACHE = new WeakMap()
+
+  function prepareGearIndex (index) {
+    const cached = GEAR_SEARCH_CACHE.get(index)
+    if (cached) return cached
+    const byIcon = new Map()
+    const build = (kind, rows, iconCol) => {
+      const out = []
+      for (const r of (rows || [])) {
+        if (!r) continue
+        const ih = String(r[iconCol] || '').trim().toLowerCase()
+        const nm = String(r[1] || '')
+        const entry = { kind, raw: r, ih, validIcon: /^[0-9a-f]{32}$/.test(ih), nm, nmLo: nm.toLowerCase(), idStr: String(r[0] || ''), rar: kind === 'weapon' ? String(r[8] || '') : '' }
+        out.push(entry)
+        if (ih && !byIcon.has(ih)) byIcon.set(ih, entry)
+      }
+      return out
+    }
+    const prep = { w: build('weapon', index.w, 10), a: build('armor', index.a, 5), byIcon }
+    GEAR_SEARCH_CACHE.set(index, prep)
+    return prep
   }
 
   function findGearByIconHash (index, iconHash) {
     if (!index || !iconHash) return null
     const h = String(iconHash).trim().toLowerCase()
-    const v = index.v || {}
-    const w = (Array.isArray(index.w) ? index.w : []).find(r => r && String(r[10] || '').toLowerCase() === h)
-    if (w) return { kind: 'weapon', hash: String(w[0] || ''), name: String(w[1] || ''), iconHash: h, meta: formatGearMeta('weapon', w, v) }
-    const a = (Array.isArray(index.a) ? index.a : []).find(r => r && String(r[5] || '').toLowerCase() === h)
-    return a ? { kind: 'armor', hash: String(a[0] || ''), name: String(a[1] || ''), iconHash: h, meta: formatGearMeta('armor', a, v) } : null
+    const hit = prepareGearIndex(index).byIcon.get(h)
+    if (!hit) return null
+    return { kind: hit.kind, hash: hit.idStr, name: hit.nm, iconHash: h, meta: formatGearMeta(hit.kind, hit.raw, index.v || {}) }
   }
 
   function ensurePinyin (cb) {
@@ -451,32 +473,30 @@
     const limit = typeof opts?.limit === 'number' && opts.limit > 0 ? opts.limit : 30
     const requireIcon = opts?.requireIcon !== false
     const v = index.v || {}
+    const prep = prepareGearIndex(index)
+    const needRar = docRarity(opts?.doc, opts?.showAll)
     const buckets = [[], [], []]
     const seen = new Set()
 
-    const scan = (kind, rows, iconCol, metaFn) => {
-      for (const r of rows) {
-        if (!r) continue
-        const ih = String(r[iconCol] || '').trim().toLowerCase()
-        if (requireIcon && !/^[0-9a-f]{32}$/.test(ih)) continue
-        const nm = String(r[1] || '')
-        const nmLo = nm.toLowerCase()
-        const idStr = String(r[0] || '')
+    const scan = (kind, entries, metaFn) => {
+      for (const e of entries) {
+        if (kind === 'weapon' && needRar && e.rar !== needRar) continue
+        if (requireIcon && !e.validIcon) continue
         let rank = 2
         if (q) {
-          if (nmLo === q || idStr === q || (ih && ih === q)) rank = 0
-          else if (nmLo.startsWith(q) || idStr.startsWith(q) || (ih && ih.startsWith(q))) rank = 1
-          else if (!nmLo.includes(q) && !idStr.includes(q) && !(ih && ih.includes(q)) && !pyMatch(nm, q)) continue
+          if (e.nmLo === q || e.idStr === q || (e.ih && e.ih === q)) rank = 0
+          else if (e.nmLo.startsWith(q) || e.idStr.startsWith(q) || (e.ih && e.ih.startsWith(q))) rank = 1
+          else if (!e.nmLo.includes(q) && !e.idStr.includes(q) && !(e.ih && e.ih.includes(q)) && !pyMatch(e.nm, q)) continue
         }
-        const key = requireIcon ? `${kind}:${nm}:${ih}` : `${kind}:${idStr}`
+        const key = requireIcon ? `${kind}:${e.nm}:${e.ih}` : `${kind}:${e.idStr}`
         if (seen.has(key)) continue
         seen.add(key)
-        buckets[q ? rank : 2].push({ kind, hash: idStr, name: nm, iconHash: ih, src: buildGearIconSrc(ih, here), meta: metaFn(r) })
+        buckets[q ? rank : 2].push({ kind, hash: e.idStr, name: e.nm, iconHash: e.ih, src: buildGearIconSrc(e.ih, here), meta: metaFn(e.raw) })
         if (!q && buckets[2].length >= limit) break
       }
     }
-    if (mode !== 'armor') scan('weapon', opts?.doc ? filterWeaponsByDoc(index.w, opts.doc, opts.showAll) : (Array.isArray(index.w) ? index.w : []), 10, w => (opts?.fullMeta ? formatWeaponMeta(w, v) : formatGearMeta('weapon', w, v)))
-    if (mode !== 'weapon') scan('armor', Array.isArray(index.a) ? index.a : [], 5, a => formatGearMeta('armor', a, v))
+    if (mode !== 'armor') scan('weapon', prep.w, w => (opts?.fullMeta ? formatWeaponMeta(w, v) : formatGearMeta('weapon', w, v)))
+    if (mode !== 'weapon') scan('armor', prep.a, a => formatGearMeta('armor', a, v))
     return (!q ? buckets[2] : buckets[0].concat(buckets[1], buckets[2])).slice(0, limit)
   }
 
@@ -665,7 +685,30 @@
     activeTarget: null, activeNode: null, drafts: {},
     acState: null, icoState: null, injected: [], reorderBtns: [],
     weaponsCache: null, weaponsLoading: null, pagesLoading: null,
-    chromeRO: null, onWinResize: null, jumpIdx: {}
+    chromeRO: null, onWinResize: null, jumpIdx: {},
+    cancelRoDrag: null, drawerCleanups: []
+  }
+
+  function clearDrawerTasks () {
+    UI.cancelRoDrag?.()
+    while (UI.drawerCleanups.length) UI.drawerCleanups.pop()()
+  }
+
+  function bindSearchInput (inp, onSearch, onFocus) {
+    let composing = false
+    let timer = 0
+    const cancel = () => { if (timer) { clearTimeout(timer); timer = 0 } }
+    const flush = () => { cancel(); onSearch() }
+    const schedule = () => {
+      cancel()
+      if (!inp.value.trim() || typeof requestAnimationFrame !== 'function') { onSearch(); return }
+      timer = setTimeout(() => { timer = 0; onSearch() }, 60)
+    }
+    if (onFocus) inp.onfocus = onFocus
+    inp.oncompositionstart = () => { composing = true; cancel() }
+    inp.oncompositionend = () => { composing = false; schedule() }
+    inp.oninput = ev => { if (!composing && !ev?.isComposing) schedule() }
+    return { cancel, flush }
   }
 
   const sayErr = e => (window.starsideShared ? window.starsideShared.say(e) : e.message)
@@ -834,6 +877,7 @@
   }
 
   function closeDrawer () {
+    clearDrawerTasks()
     closeIconPicker(false)
     commitActiveDraftSilent()
     UI.drawerOpen = false
@@ -1288,6 +1332,7 @@
     const url = (B?.HERE || '') + 'weapons/index.json.gz'
     return (UI.weaponsLoading = window.starsideShared.loadGzJson(url).then(res => {
       UI.weaponsCache = res?.data?.w ? res.data : res
+      prepareGearIndex(UI.weaponsCache)
       UI.weaponsLoading = null
       return UI.weaponsCache
     }, err => { UI.weaponsLoading = null; throw err }))
@@ -1328,6 +1373,109 @@
       label: `${T.sect || B.titleOf()}${grpShort ? ' · ' + grpShort : ''} · 榜单排序与条目管理`
     }
     saveAllDrafts(); paintDrafts(); updateBar()
+  }
+
+  function attachReorderDrag (list, scrollBox, onDrop) {
+    let drag = null
+    const onInvalidate = () => { if (drag?.active) { drag.rectsDirty = true; scheduleFrame() } }
+    const onCancel = ev => { if (drag && (ev?.pointerId == null || ev.pointerId === drag.pointerId)) cancelDrag() }
+    const onKey = ev => { if (ev.key === 'Escape' && drag) { ev.preventDefault(); ev.stopPropagation(); cancelDrag() } }
+    const winOn = on => {
+      const m = on ? 'addEventListener' : 'removeEventListener'
+      if (typeof window !== 'undefined') {
+        for (const [t, fn, opt] of [['pointermove', onMove], ['pointerup', onUp], ['pointercancel', onCancel], ['keydown', onKey, true], ['blur', onCancel], ['resize', onInvalidate, { passive: true }]]) window[m]?.(t, fn, opt)
+      }
+      scrollBox[m]?.('scroll', onInvalidate, { passive: true })
+      list[m]?.('lostpointercapture', onCancel)
+    }
+    const cancelDrag = () => {
+      if (!drag) return
+      const st = drag
+      drag = null
+      if (UI.cancelRoDrag === cancelDrag) UI.cancelRoDrag = null
+      if (st.raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(st.raf)
+      winOn(false)
+      if (st.captured) { try { list.releasePointerCapture?.(st.pointerId) } catch {} }
+      st.li.classList.remove('is-dragging')
+      document.body.classList.remove('se-ro-dragging')
+      st.ghost?.remove(); st.caret?.remove()
+    }
+    const computeGap = (st, y) => {
+      if (st.rectsDirty || !st.rows?.length) {
+        st.listRect = list.getBoundingClientRect()
+        st.scrollRect = scrollBox.getBoundingClientRect()
+        st.rows = Array.from(list.children, el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, mid: (r.top + r.bottom) / 2 } })
+        st.rectsDirty = false
+      }
+      const idx = st.rows.findIndex(r => y < r.mid)
+      return idx < 0 ? st.rows.length : idx
+    }
+    const paintDrag = () => {
+      const st = drag
+      if (!st) return
+      st.raf = 0
+      if (!st.active) return
+      const gap = computeGap(st, st.curY)
+      st.ghost.style.transform = `translate3d(${Math.round(st.ghostLeft)}px,${Math.round(st.curY - st.grabY)}px,0)`
+      const noOp = gap === st.fromIdx || gap === st.fromIdx + 1
+      st.caret.hidden = noOp
+      if (!noOp && st.rows.length) {
+        const rawY = gap === 0 ? st.rows[0].top - 3 : gap >= st.rows.length ? st.rows[st.rows.length - 1].bottom + 2 : (st.rows[gap - 1].bottom + st.rows[gap].top) / 2
+        const cy = Math.max(st.scrollRect.top, Math.min(st.scrollRect.bottom, rawY))
+        st.caret.style.width = Math.round(st.listRect.width) + 'px'
+        st.caret.style.transform = `translate3d(${Math.round(st.listRect.left)}px,${Math.round(cy)}px,0)`
+      }
+      const up = st.scrollRect.top + 48 - st.curY
+      const dn = st.curY - (st.scrollRect.bottom - 48)
+      const speed = up > 0 && scrollBox.scrollTop > 0 ? -Math.max(2, Math.min(18, Math.ceil((up / 48) * 14)))
+        : dn > 0 && scrollBox.scrollTop + scrollBox.clientHeight < scrollBox.scrollHeight ? Math.max(2, Math.min(18, Math.ceil((dn / 48) * 14))) : 0
+      if (speed) { scrollBox.scrollTop += speed; st.rectsDirty = true; scheduleFrame() }
+    }
+    const scheduleFrame = () => {
+      if (!drag || drag.raf) return
+      if (typeof requestAnimationFrame === 'function') drag.raf = requestAnimationFrame(paintDrag)
+      else paintDrag()
+    }
+    const onMove = ev => {
+      if (!drag || ev.pointerId !== drag.pointerId) return
+      drag.curY = ev.clientY
+      if (!drag.active) {
+        if (Math.hypot(ev.clientX - drag.startX, ev.clientY - drag.startY) < 4) return
+        drag.active = true
+        window.getSelection?.()?.removeAllRanges?.()
+        const liRect = drag.li.getBoundingClientRect()
+        drag.grabY = drag.startY - liRect.top; drag.ghostLeft = liRect.left
+        drag.li.classList.add('is-dragging'); document.body.classList.add('se-ro-dragging')
+        const ghost = mkEl('div', 'se-ro-ghost', null, { 'data-se-ignore': '1', 'aria-hidden': 'true' })
+        ghost.style.width = Math.round(liRect.width) + 'px'
+        ;['.se-ro-drag', '.se-ro-num', '.se-ro-name'].forEach(sel => { const part = drag.li.querySelector(sel); if (part) ghost.appendChild(part.cloneNode(true)) })
+        document.body.appendChild(ghost); drag.ghost = ghost
+        const caret = mkEl('div', 'se-ro-caret', null, { 'data-se-ignore': '1', 'aria-hidden': 'true' })
+        caret.hidden = true; document.body.appendChild(caret); drag.caret = caret
+        try { list.setPointerCapture?.(drag.pointerId); drag.captured = true } catch {}
+        drag.rectsDirty = true
+      }
+      scheduleFrame()
+    }
+    const onUp = ev => {
+      if (!drag || ev.pointerId !== drag.pointerId) return
+      const st = drag
+      const gap = st.active ? computeGap(st, ev.clientY) : -1
+      const committed = st.active && gap >= 0 && gap !== st.fromIdx && gap !== st.fromIdx + 1
+      cancelDrag()
+      if (committed) onDrop(st.li, st.fromIdx, gap)
+    }
+    list.onpointerdown = ev => {
+      if (ev.button !== 0 || ev.isPrimary === false || ev.target?.closest?.('button, input, a, select, textarea')) return
+      const li = ev.target?.closest?.('.se-ro-item')
+      if (!li || li.parentNode !== list || list.children.length <= 1) return
+      if (drag) cancelDrag()
+      const fromIdx = Array.prototype.indexOf.call(list.children, li)
+      if (fromIdx < 0) return
+      drag = { pointerId: ev.pointerId, li, fromIdx, startX: ev.clientX, startY: ev.clientY, curY: ev.clientY, rectsDirty: true }
+      UI.cancelRoDrag = cancelDrag
+      winOn(true)
+    }
   }
 
   function renderReorderView (body, foot, T) {
@@ -1389,14 +1537,15 @@
     const displayItems = T.previewPend && pendRo ? splitReorderVal(pendRo.after, isCards) : T.items
     if (T.previewPend && pendRo) html += '<div class="se-ctx-sub se-ro-pend-note">以下为待审提案的新顺序预览（只读）：</div>'
 
-    html += '<ul class="se-ro-list" id="se-ro-list">' + displayItems.map((line, idx) => {
+    const restoreBtnsHtml = removed => removed.map(rc => `<button type="button" class="se-mini se-mini-add" data-add-card="${escHtml(rc.slug)}">+ 恢复：${escHtml(rc.title)}</button>`).join('')
+    html += `<ul class="se-ro-list${T.previewPend ? ' is-readonly' : ''}" id="se-ro-list">` + displayItems.map((line, idx) => {
       const parts = line.split('  ')
       const name = isCards ? (cardMap[line] || line) : (parts.length > 1 ? parts.slice(1).join('  ') : line)
       const isNew = !T.origItems.includes(line)
       const ops = T.previewPend ? '' : '<span class="se-ro-ops">'
         + [['top', '置顶', '顶', idx === 0], ['up', '上移', '↑', idx === 0], ['down', '下移', '↓', idx === displayItems.length - 1], ['del', '移出本清单', '移出', displayItems.length <= 1]]
-          .map(([a, t, l, dis]) => `<button type="button" class="se-mini" data-ro-act="${a}" data-ro-i="${idx}" title="${t}"${dis ? ' disabled' : ''}>${l}</button>`).join('') + '</span>'
-      return `<li class="se-ro-item${isNew ? ' is-new' : ''}"${T.previewPend ? '' : ' draggable="true"'} data-ro-idx="${idx}">`
+          .map(([a, t, l, dis]) => `<button type="button" class="se-mini" data-ro-act="${a}" title="${t}"${dis ? ' disabled' : ''}>${l}</button>`).join('') + '</span>'
+      return `<li class="se-ro-item${isNew ? ' is-new' : ''}">`
         + `<span class="se-ro-drag" aria-hidden="true">${GRIP_SVG}</span><span class="se-ro-num">#${idx + 1}</span>`
         + `<span class="se-ro-name" title="${escHtml(line)}">${escHtml(name)}${isNew ? ' <span class="se-tag se-tag-add">新增</span>' : ''}</span>${ops}</li>`
     }).join('') + '</ul>'
@@ -1404,7 +1553,7 @@
     if (isCards && !T.previewPend) {
       const cands = cardCandidates(T.origItems, T.items, pagesList(), cardMap)
       html += '<div class="se-add-card-box"><label class="se-field-label" for="se-card-q">+ 添加卡片</label>'
-        + (cands.removed.length ? '<div class="se-card-restore">' + cands.removed.map(rc => `<button type="button" class="se-mini se-mini-add" data-add-card="${escHtml(rc.slug)}">+ 恢复：${escHtml(rc.title)}</button>`).join('') + '</div>' : '')
+        + (cands.removed.length ? '<div class="se-card-restore">' + restoreBtnsHtml(cands.removed) + '</div>' : '')
         + '<input type="search" id="se-card-q" class="se-input" placeholder="搜索站内资料页添加卡片…"><div class="se-wpn-hits" id="se-card-hits" hidden></div></div>'
     }
     body.innerHTML = html
@@ -1423,28 +1572,85 @@
       }
     })
 
-    if (!T.previewPend) {
-      let dragFrom = -1
-      const list = body.querySelector('#se-ro-list')
-      list.querySelectorAll('.se-ro-item').forEach(li => {
-        li.ondragstart = () => { dragFrom = Number(li.getAttribute('data-ro-idx')); li.classList.add('is-dragging') }
-        li.ondragend = () => li.classList.remove('is-dragging')
-        li.ondragover = ev => { ev.preventDefault(); li.classList.add('is-over') }
-        li.ondragleave = () => li.classList.remove('is-over')
-        li.ondrop = ev => {
-          ev.preventDefault(); li.classList.remove('is-over')
-          const to = Number(li.getAttribute('data-ro-idx'))
-          if (dragFrom >= 0 && to >= 0 && dragFrom !== to) { T.items.splice(to, 0, T.items.splice(dragFrom, 1)[0]); stageReorderDraft(T); renderDrawer() }
+    const renderAcHits = (box, hits, emptyMsg, rowHtml, attr, onPick) => {
+      box.hidden = false
+      if (!hits.length) { box.textContent = emptyMsg; return }
+      box.innerHTML = hits.map(rowHtml).join('')
+      bindClick(box, `[${attr}]`, onPick)
+    }
+
+    let syncCardRestore = null
+    if (isCards && !T.previewPend) {
+      const addCard = slug => {
+        if (!slug || T.items.includes(slug)) { toast('该卡片已在本组中'); return }
+        T.items.push(slug); stageReorderDraft(T); renderDrawer(); toast(`已添加卡片「${cardMap[slug] || slug}」`)
+      }
+      const cardBox = body.querySelector('.se-add-card-box')
+      if (cardBox) cardBox.onclick = ev => { const btn = ev.target?.closest?.('[data-add-card]'); if (btn) addCard(btn.getAttribute('data-add-card')) }
+      const [cq, ch] = ['#se-card-q', '#se-card-hits'].map(s => body.querySelector(s))
+      const runCards = cq && ch ? () => {
+        const pagesArr = pagesList()
+        if (!pagesArr.length) { ch.hidden = false; ch.textContent = '正在载入站内页面清单…'; void ensurePagesList().then(runCards); return }
+        const q = cq.value.trim().toLowerCase()
+        const cands2 = cardCandidates(T.origItems, T.items, pagesArr, getCardTitleMap())
+        const hits = cands2.removed.map(r => ({ slug: r.slug, title: r.title, cat: '刚移出' })).concat(cands2.available)
+          .filter(c => !q || c.title.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q) || c.cat.toLowerCase().includes(q) || pyMatch(c.title, q) || pyMatch(c.cat, q)).slice(0, 12)
+        renderAcHits(ch, hits, '没有可添加的匹配页面',
+          c => `<button type="button" class="se-ac-item" data-pick-card="${escHtml(c.slug)}"><span>${escHtml(c.title)}</span><span class="se-ac-kind">${escHtml(c.cat || c.slug)}</span></button>`,
+          'data-pick-card', b => addCard(b.getAttribute('data-pick-card')))
+      } : null
+      if (runCards) {
+        const onCardPy = () => { if (cq.value.trim()) runCards() }
+        const triggerCards = () => { ensurePinyin(onCardPy); runCards() }
+        UI.drawerCleanups.push(bindSearchInput(cq, triggerCards, triggerCards).cancel)
+      }
+      syncCardRestore = () => {
+        if (!cardBox) return
+        const cands = cardCandidates(T.origItems, T.items, pagesList(), getCardTitleMap())
+        let rest = cardBox.querySelector('.se-card-restore')
+        if (!cands.removed.length) rest?.remove()
+        else {
+          if (!rest) { rest = mkEl('div', 'se-card-restore'); cardBox.insertBefore(rest, cq || null) }
+          rest.innerHTML = restoreBtnsHtml(cands.removed)
         }
+        if (ch && !ch.hidden) runCards?.()
+      }
+    }
+
+    if (!T.previewPend) {
+      const list = body.querySelector('#se-ro-list')
+      const syncRoIndices = () => {
+        const items = Array.from(list.children)
+        const last = items.length - 1
+        const onlyOne = items.length <= 1
+        items.forEach((li, idx) => {
+          const numEl = li.querySelector('.se-ro-num')
+          if (numEl) numEl.textContent = '#' + (idx + 1)
+          li.querySelectorAll('[data-ro-act]').forEach(btn => {
+            const a = btn.getAttribute('data-ro-act')
+            btn.disabled = a === 'del' ? onlyOne : (a === 'down' ? idx === last : idx === 0)
+          })
+        })
+      }
+      attachReorderDrag(list, body, (li, fromIdx, gapIdx) => {
+        const toIdx = gapIdx > fromIdx ? gapIdx - 1 : gapIdx
+        if (fromIdx < 0 || fromIdx >= T.items.length || toIdx < 0 || toIdx >= T.items.length || fromIdx === toIdx) return
+        const [moved] = T.items.splice(fromIdx, 1)
+        T.items.splice(toIdx, 0, moved)
+        list.insertBefore(li, list.children[gapIdx] || null)
+        syncRoIndices(); stageReorderDraft(T)
       })
       bindClick(list, '[data-ro-act]', btn => {
         const act = btn.getAttribute('data-ro-act')
-        const i = Number(btn.getAttribute('data-ro-i'))
-        if (act === 'top' && i > 0) T.items.unshift(T.items.splice(i, 1)[0])
-        else if (act === 'up' && i > 0) [T.items[i - 1], T.items[i]] = [T.items[i], T.items[i - 1]]
-        else if (act === 'down' && i < T.items.length - 1) [T.items[i], T.items[i + 1]] = [T.items[i + 1], T.items[i]]
-        else if (act === 'del' && T.items.length > 1) T.items.splice(i, 1)
-        stageReorderDraft(T); renderDrawer()
+        const li = btn.closest('.se-ro-item')
+        const i = li ? Array.prototype.indexOf.call(list.children, li) : -1
+        if (i < 0 || i >= T.items.length) return
+        if (act === 'top' && i > 0) { T.items.unshift(T.items.splice(i, 1)[0]); list.insertBefore(li, list.firstElementChild) }
+        else if (act === 'up' && i > 0) { [T.items[i - 1], T.items[i]] = [T.items[i], T.items[i - 1]]; list.insertBefore(li, li.previousElementSibling) }
+        else if (act === 'down' && i < T.items.length - 1) { [T.items[i], T.items[i + 1]] = [T.items[i + 1], T.items[i]]; list.insertBefore(li.nextElementSibling, li) }
+        else if (act === 'del' && T.items.length > 1) { T.items.splice(i, 1); li.remove(); syncCardRestore?.() }
+        else return
+        syncRoIndices(); stageReorderDraft(T)
       })
     }
 
@@ -1465,13 +1671,6 @@
       })
     }
 
-    const renderAcHits = (box, hits, emptyMsg, rowHtml, attr, onPick) => {
-      box.hidden = false
-      if (!hits.length) { box.textContent = emptyMsg; return }
-      box.innerHTML = hits.map(rowHtml).join('')
-      bindClick(box, `[${attr}]`, onPick)
-    }
-
     const [wq, wh, allRar] = ['#se-wpn-q', '#se-wpn-hits', '#se-wpn-all-rar'].map(s => body.querySelector(s))
     if (wq && wh) {
       const runWpn = () => {
@@ -1490,37 +1689,11 @@
             stageReorderDraft(T); renderDrawer(); toast(`已加入「${name}」到清单末尾`); prefetchRec(T.addedWeapon)
           })
       }
-      wq.onfocus = () => {
-        ensurePinyin(() => { if (wq.value.trim()) runWpn() })
-        if (!UI.weaponsCache) void loadWeaponsIndex().catch(() => {})
-      }
-      wq.oninput = () => { ensurePinyin(() => { if (wq.value.trim()) runWpn() }); runWpn() }
-      if (allRar) allRar.onchange = () => { T.showAllRarity = Boolean(allRar.checked); runWpn() }
-    }
-
-    if (isCards && !T.previewPend) {
-      const addCard = slug => {
-        if (!slug || T.items.includes(slug)) { toast('该卡片已在本组中'); return }
-        T.items.push(slug); stageReorderDraft(T); renderDrawer(); toast(`已添加卡片「${cardMap[slug] || slug}」`)
-      }
-      body.querySelectorAll('[data-add-card]').forEach(btn => { btn.onclick = () => addCard(btn.getAttribute('data-add-card')) })
-      const [cq, ch] = ['#se-card-q', '#se-card-hits'].map(s => body.querySelector(s))
-      if (cq && ch) {
-        const runCards = () => {
-          const pagesArr = pagesList()
-          if (!pagesArr.length) { ch.hidden = false; ch.textContent = '正在载入站内页面清单…'; void ensurePagesList().then(runCards); return }
-          const q = cq.value.trim().toLowerCase()
-          const cands2 = cardCandidates(T.origItems, T.items, pagesArr, getCardTitleMap())
-          const hits = cands2.removed.map(r => ({ slug: r.slug, title: r.title, cat: '刚移出' })).concat(cands2.available)
-            .filter(c => !q || c.title.toLowerCase().includes(q) || c.slug.toLowerCase().includes(q) || c.cat.toLowerCase().includes(q) || pyMatch(c.title, q) || pyMatch(c.cat, q)).slice(0, 12)
-          renderAcHits(ch, hits, '没有可添加的匹配页面',
-            c => `<button type="button" class="se-ac-item" data-pick-card="${escHtml(c.slug)}"><span>${escHtml(c.title)}</span><span class="se-ac-kind">${escHtml(c.cat || c.slug)}</span></button>`,
-            'data-pick-card', b => addCard(b.getAttribute('data-pick-card')))
-        }
-        const onCardPy = () => { if (cq.value.trim()) runCards() }
-        cq.onfocus = () => { ensurePinyin(onCardPy); runCards() }
-        cq.oninput = () => { ensurePinyin(onCardPy); runCards() }
-      }
+      const onWpnPy = () => { if (wq.value.trim()) runWpn() }
+      const wpnCtrl = bindSearchInput(wq, () => { ensurePinyin(onWpnPy); runWpn() },
+        () => { ensurePinyin(onWpnPy); if (!UI.weaponsCache) void loadWeaponsIndex().catch(() => {}) })
+      UI.drawerCleanups.push(wpnCtrl.cancel)
+      if (allRar) allRar.onchange = () => { T.showAllRarity = Boolean(allRar.checked); wpnCtrl.flush() }
     }
 
     foot.innerHTML = '<button type="button" class="se-btn se-btn-primary" id="se-ro-done">完成并查看草稿篮</button><button type="button" class="se-btn" id="se-ro-reset">还原原排序</button>'
@@ -1532,6 +1705,7 @@
 
   function renderDrawer () {
     if (!UI.drawer || !B) return
+    clearDrawerTasks()
     closeIconPicker(false)
     const body = UI.drawer.querySelector('#se-drawer-body')
     const foot = UI.drawer.querySelector('#se-drawer-foot')
@@ -2091,6 +2265,7 @@
   function closeIconPicker (restoreFocus) {
     const st = UI.icoState
     if (!st) return
+    st.cancelSearch?.()
     if (st.onDocMousedown && typeof document !== 'undefined') document.removeEventListener?.('mousedown', st.onDocMousedown)
     if (st.pop) { st.pop.hidden = true; st.pop.textContent = '' }
     UI.icoState = null
@@ -2185,10 +2360,15 @@
     const inp = st.pop.querySelector('.se-ico-q')
     const onIcoPy = () => { if (UI.icoState === st && st.query.trim()) renderResults() }
     if (inp) {
-      inp.onfocus = () => ensurePinyin(onIcoPy)
-      inp.oninput = () => { ensurePinyin(onIcoPy); st.query = inp.value; st.idx = 0; renderResults() }
+      const icoCtrl = bindSearchInput(inp, () => {
+        if (UI.icoState !== st) return
+        ensurePinyin(onIcoPy); st.query = inp.value; st.idx = 0; renderResults()
+      }, () => ensurePinyin(onIcoPy))
+      st.cancelSearch = icoCtrl.cancel
       inp.onkeydown = ev => {
+        if (ev.isComposing || ev.keyCode === 229) return
         if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeIconPicker(true); return }
+        if (ev.key === 'Enter' && st.query !== inp.value) icoCtrl.flush()
         if (!st.hits.length) return
         if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
           ev.preventDefault()
@@ -2378,13 +2558,13 @@
   }
 
   function unmount () {
-    closeIconPicker(false); commitActiveDraftSilent(); closeDrawer()
+    closeDrawer()
     UI.injected.forEach(n => n?.parentNode?.removeChild(n)); UI.injected = []; UI.reorderBtns = []
     if (UI.chromeRO) { UI.chromeRO.disconnect(); UI.chromeRO = null }
     if (UI.onWinResize && typeof window !== 'undefined') { window.removeEventListener?.('resize', UI.onWinResize); UI.onWinResize = null }
     const st = typeof document !== 'undefined' && document.documentElement?.style
     if (st) ['--se-bar-top', '--se-drawer-top', '--se-vw'].forEach(k => st.removeProperty(k))
-    document.body.classList.remove('se-xray', 'se-drawer-open', 'se-resizing')
+    document.body.classList.remove('se-xray', 'se-drawer-open', 'se-resizing', 'se-ro-dragging')
     document.querySelectorAll('[data-se-preview="1"]').forEach(n => n.remove())
     document.querySelectorAll('.se-row-deleted, .se-blk-deleted, .se-active, .se-has-tag').forEach(n => n.classList.remove('se-row-deleted', 'se-blk-deleted', 'se-active', 'se-has-tag'))
     UI.bar?.remove(); UI.bar = null
@@ -2393,6 +2573,7 @@
   }
 
   function onEscape () {
+    if (UI.cancelRoDrag) { UI.cancelRoDrag(); return }
     if (UI.icoState) { closeIconPicker(true); return }
     if (UI.acState?.acMenu) { UI.acState.acMenu.hidden = true; UI.acState = null; return }
     if (UI.drawerOpen) { closeDrawer(); toast('工作台已收起，草稿已自动保留') }
