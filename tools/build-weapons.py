@@ -1772,11 +1772,11 @@ def page(stats, ver, pack_vers):
     )
     nav = shell.nav("装备库")
     first = (
-        "基础数据取自 Bungie manifest，面板属性随 Perk 与阶级实时计算；方括号内为 PvP 数值。"
+        "面板属性随 Perk 与阶级实时计算；方括号内为 PvP 数值。"
         + shell.unsure_note()
     )
     source = (
-        "Bungie manifest、%s（Aegis）与 %s（小棒猪）；异域详情同"
+        "%s（Aegis）与 %s（小棒猪）；异域详情同"
         '<a href="../exotic-weapon/index.html">异域武器</a>与'
         '<a href="../exotic-armor/index.html">异域护甲</a>两页' % (AEGIS_SRC, LGPIG_SRC)
     )

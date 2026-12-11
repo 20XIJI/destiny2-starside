@@ -871,6 +871,25 @@ def scalars(_img):
     )
 
 
+def seasons(_img):
+    all_rows = []
+    for t in tables("seasons"):
+        all_rows.extend(rows("seasons", t))
+    need(len(all_rows) >= 2, "首页预览：历代赛季编年史行数不足")
+    recent = all_rows[-2:][::-1]
+    return pv_table(
+        ["赛季", "名称", "起止日期"],
+        [[r[0][0], r[1][0].split(" / ")[0], r[2][0]] for r in recent],
+    )
+
+
+def guardian_ranks(_img):
+    secs = sections("guardian-ranks")
+    need(len(secs) >= 5, "首页预览：守护者等级分节不足")
+    picks = [secs[0][0], secs[2][0], secs[4][0], secs[7][0], secs[-1][0]]
+    return pv_chips([(n, "") for n in picks])
+
+
 def armor_rng(_img):
     t = tables("armor-rng")[0]
     return pv_table(
@@ -1087,6 +1106,8 @@ PREVIEW = {
     "artifact-mods/index.html": artifact,
     "ability-cooldown/index.html": cooldown,
     "boss-hp/index.html": boss_hp,
+    "seasons/index.html": seasons,
+    "guardian-ranks/index.html": guardian_ranks,
     "pve-farming/index.html": farming,
     "raid-guides/index.html": raids,
     "dps-ranking/index.html": ranking("dps-ranking", "核心 DPS"),

@@ -3,7 +3,7 @@
 描述：238 组技能配置的实测伤害排行——手雷、近战、超能、杂项四类共 219 组按 200 属性下的单次伤害降序，另 19 组没有 200 属性实测、按 100 属性排，含伤害构成与测试条件。
 更新：2026.8.30
 数据源：[Destiny 2: Boss Damage](https://docs.google.com/spreadsheets/u/0/d/1_5wtBjRYHHxuF4oJKDb_iOGZs-wTkzB6RYbnyNLbuz4/htmlview) 的技能分页
-页脚：单次施放伤害（不含充能与施放耗时），100/200 属性为对应实测值。
+页脚：单次施放实测（不含充能与前摇）。
 鸣谢：[両儀式織](https://space.bilibili.com/2135345999) 校对数值与注解
 导航：是
 首屏图标：8

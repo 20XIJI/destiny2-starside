@@ -1,0 +1,73 @@
+:root { --accent: var(--c-term); }
+
+.en {
+  color: var(--bone-mute);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.na { color: var(--bone-mute); }
+
+.gen { table-layout: fixed; }
+
+.gen thead th {
+  padding-top: 11px;
+  padding-bottom: 11px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.gen th,
+.gen td { border-left: 0; }
+
+.gen tbody th,
+.gen tbody td {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  vertical-align: top;
+}
+
+.gen thead th:nth-child(1) { width: 64px; }
+.gen thead th:nth-child(2) { width: 210px; }
+.gen thead th:nth-child(3) { width: 196px; }
+.gen thead th:nth-child(4) { width: 84px; text-align: right; }
+
+.gen tbody th {
+  color: var(--accent);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gen tbody td:nth-of-type(1) {
+  color: var(--bone);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.gen tbody td:nth-of-type(2) {
+  color: var(--bone-dim);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+
+.gen tbody td:nth-of-type(3) {
+  color: var(--bone);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.gen tbody td:nth-of-type(4) {
+  color: var(--bone-dim);
+  font-size: 14px;
+  line-height: 1.65;
+}

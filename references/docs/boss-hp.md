@@ -2,7 +2,7 @@
 
 描述：突袭与地牢全部首领的生命值、交战距离、输出时间与人均 DPS 门槛，按副本归组，含易伤、减伤与护盾数值。
 更新：2026.12.10
-页脚：数值为固定难度实测，不随光等浮动；一波 DPS 为满编人均门槛（突袭 6 人、地牢 3 人），按剔除 RUSH 阶段后的有效生命值计算。
+页脚：固定难度实测；一波 DPS 为满编剔除 RUSH 后人均门槛。
 数据源：[Destiny 2: Boss Damage](https://docs.google.com/spreadsheets/u/0/d/1_5wtBjRYHHxuF4oJKDb_iOGZs-wTkzB6RYbnyNLbuz4/htmlview#gid=1346678363)
 鸣谢：小黑盒用户{buff|“压力一直天满光”}校对首领名称
 

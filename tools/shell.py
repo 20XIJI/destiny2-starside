@@ -121,12 +121,9 @@ COMPENDIUM_URL = (
     "1WaxvbLx7UoSZaBqdFr1u32F2uWVLo-CJunJB4nlGUE4"
 )
 
-SOURCE_TAIL = "。本站统一了简体中文译名、术语着色与版式。"
-
-
 def source_note(html):
     """数据源一段。html 是出处本身，链接与限定语由调用方给。"""
-    return "<p>数据源：%s%s</p>" % (html, SOURCE_TAIL)
+    return "<p>数据源：%s</p>" % html
 
 
 COMPENDIUM_SRC = (
@@ -466,14 +463,8 @@ def page_head(h1, note=None, aside="", attrs=""):
 
 
 def unsure_note(mark="[?]"):
-    """页脚首句：待测值的说明。全站同一句话，只有标记形状按该页实际用的那个填。
-
-    同一句免责语在不同页面换着说法写，读者会以为是不同约定。
-    """
-    return (
-        '数值以游戏内实测为准，标注 <span class="unsure">%s</span> 的条目尚待核实。'
-        % mark
-    )
+    """页脚首句：待测值的说明。全站同一句话，只有标记形状按该页实际用的那个填。"""
+    return '标注 <span class="unsure">%s</span> 尚待核实。' % mark
 
 
 def sync_card(home, href, count=None):
@@ -552,7 +543,7 @@ def foot(stamp, first, source=None, thanks=None):
     """页脚，三段式：本页口径、数据源、特别鸣谢，每段一件事。
 
     stamp 写成 YYYY.M.D，first 是接在更新时间后面的那句本页口径（可省）。
-    source 只给出处，那句二次加工声明由 source_note() 接上。
+    source 只给出处。
     thanks 只写人，且只写在该贡献者实际参与的页面上，不做全站铺开。
     """
     o = [
