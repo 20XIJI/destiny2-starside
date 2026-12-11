@@ -221,11 +221,12 @@ def render_chronicle(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, 
         else:
             era_meta = "%d 赛季" % len(row_items)
 
+        chip_attr = ' data-chip="%s"' % htmllib.escape("%s %s" % (ycode, pill_name), quote=True)
         era_blocks.append(
             '<section class="block ch-era" id="sec-%d">'
             '<header class="ch-era-head">'
             '<span class="ch-era-code" aria-hidden="true">%s</span>'
-            '<h2 class="sect-label"%s>%s</h2>'
+            '<h2 class="sect-label"%s%s>%s</h2>'
             '<span class="ch-era-meta">%s</span>'
             "</header>"
             '<div class="ch-list">%s</div>'
@@ -234,6 +235,7 @@ def render_chronicle(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, 
                 sec_i,
                 ycode,
                 bmark(at),
+                chip_attr,
                 inline(head, rich=True),
                 htmllib.escape(era_meta),
                 "\n".join(cards),

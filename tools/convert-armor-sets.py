@@ -401,10 +401,13 @@ def render(cats: list[Category], md: str, digest: str = '',
         shell.page_head(title, html.escape(meta_of(md, '导语'))),
         '<main data-src="keys/armor-sets" data-src-hash="%s">\n' % digest])]
     n_img = 0
+    chip_short = {'先锋行动': '先锋', '熔炉竞技场行动': '熔炉', '智谋行动': '智谋'}
     for ci, cat in enumerate(cats, 1):
         parts.append('<section class="cat" id="cat-%d">\n' % ci)
-        parts.append('<h2 class="cat-head"><span>%s</span></h2>\n'
-                     % html.escape(cat.name))
+        short = chip_short.get(cat.name)
+        chip_attr = ' data-chip="%s"' % html.escape(short, quote=True) if short else ''
+        parts.append('<h2 class="cat-head"><span%s>%s</span></h2>\n'
+                     % (chip_attr, html.escape(cat.name)))
         for si, st in enumerate(cat.sets, 1):
             anchor = 'set-%d-%d' % (ci, si)
             key = set_key(st.name)
