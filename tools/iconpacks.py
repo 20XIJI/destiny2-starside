@@ -10,14 +10,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 import collections
-import gzip
 import hashlib
 import json
 import os
 import re
 import struct
 from pathlib import Path
+
+import io_util
 
 MAGIC = b"SSIP"
 WEAPONS_BOOT_CARDS = 120
@@ -209,6 +211,74 @@ def weapons_pack_versions(
     }
 
 
+def _iter_builds_catalog_icons(site_root: Path) -> Iterator[str]:
+    cat_json = site_root.parent / "data" / "index" / "builds-catalog.json"
+    cat_gz = site_root / "builds" / "catalog.json.gz"
+    cat_obj = None
+    if cat_json.is_file():
+        cat_obj = json.loads(cat_json.read_text(encoding="utf-8"))
+    elif cat_gz.is_file():
+        cat_obj = io_util.read_json_gz(cat_gz)
+    if cat_obj:
+        for ic in cat_obj.get("icons") or ():
+            if isinstance(ic, str) and ic:
+                yield ic
+
+
+def _iter_vocab_icons(site_root: Path) -> Iterator[str]:
+    vocab_gz = site_root / "builds" / "vocab.json.gz"
+    if not vocab_gz.is_file():
+        return
+    vocab_obj = io_util.read_json_gz(vocab_gz)
+    for rows in (vocab_obj.get("lists") or {}).values():
+        for row in rows:
+            if len(row) > 3 and isinstance(row[3], str) and row[3]:
+                yield row[3]
+
+
+def _iter_rota_icons(site_root: Path) -> Iterator[tuple[str, Path]]:
+    rota_js = site_root / "assets" / "rota.js"
+    if not rota_js.is_file():
+        return
+    rota_txt = rota_js.read_text(encoding="utf-8", errors="ignore")
+    for h in re.findall(r"['\"]([0-9a-f]{10})['\"]", rota_txt):
+        yield f"rotation/icons/{h}.webp", site_root
+    rot_dir = site_root / "rotation"
+    for m in re.findall(
+        r"['\"]((?:(?:\.\./)?[a-z0-9-]+/)?icons/[0-9a-f]{10}\.webp)['\"]", rota_txt
+    ):
+        yield m, rot_dir
+
+
+def _iter_calc_icons(site_root: Path) -> Iterator[str]:
+    calc_dir = site_root / "calc"
+    for name in ("dr.json.gz", "wd.json.gz"):
+        calc_gz = calc_dir / name
+        if not calc_gz.is_file():
+            continue
+        calc_obj = io_util.read_json_gz(calc_gz)
+        for src in calc_obj.get("sources") or ():
+            raw_icon = src.get("icon") if isinstance(src, dict) else None
+            if isinstance(raw_icon, str) and raw_icon:
+                yield raw_icon
+
+
+def _shard_by_bytes(
+    rels: list[str], site_root: Path, prefix: str, *, single_name: str
+) -> dict[str, list[str]]:
+    """按目标字节上限做稳定哈希分片，仅一片时使用 single_name。"""
+    total_b = sum((site_root / rel).stat().st_size for rel in rels)
+    n_shards = max(
+        1, (total_b + DOCS_ASSETS_SHARD_BYTES - 1) // DOCS_ASSETS_SHARD_BYTES
+    )
+    if n_shards == 1:
+        return {single_name: rels}
+    buckets: dict[int, list[str]] = collections.defaultdict(list)
+    for rel in rels:
+        buckets[bucket(rel, n_shards)].append(rel)
+    return {f"{prefix}-{idx}": sorted(buckets[idx]) for idx in sorted(buckets)}
+
+
 def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str], set[str]]:
     """扫描全站 HTML、RecPack 与词表引用的图标：
     返回 (首页与配装用 assets/icons, 填表词表用 assets/icons, 其它页用 assets/icons, 全部本地目录图标)。"""
@@ -217,37 +287,40 @@ def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str], set
     other_assets: set[str] = set()
     local_icons: set[str] = set()
 
+    def _add_icon(
+        raw_src: str,
+        target_assets: set[str],
+        base_dir: Path = site_root,
+        *,
+        check_ext: bool = True,
+    ) -> None:
+        if not isinstance(raw_src, str) or not raw_src:
+            return
+        rel = _norm_site_rel(base_dir, raw_src, site_root)
+        if not rel or rel in SEMANTIC_SKIP:
+            return
+        if check_ext and not rel.endswith((".webp", ".png")):
+            return
+        if rel.startswith("assets/icons/"):
+            target_assets.add(rel)
+        else:
+            local_icons.add(rel)
+
     for html in sorted(site_root.rglob("*.html")):
         rel_html = html.relative_to(site_root).as_posix()
-        is_builds_or_home = rel_html == "index.html" or rel_html.startswith("builds/")
+        target = (
+            builds_assets
+            if rel_html == "index.html" or rel_html.startswith("builds/")
+            else other_assets
+        )
         txt = html.read_text(encoding="utf-8", errors="ignore")
         for src in _IMG_SRC.findall(txt):
-            rel = _norm_site_rel(html.parent, src, site_root)
-            if not rel or rel in SEMANTIC_SKIP:
-                continue
-            if not rel.endswith((".webp", ".png")):
-                continue
-            if rel.startswith("assets/icons/"):
-                if is_builds_or_home:
-                    builds_assets.add(rel)
-                else:
-                    other_assets.add(rel)
-            else:
-                local_icons.add(rel)
+            _add_icon(src, target, html.parent)
 
-    rota_js = site_root / "assets" / "rota.js"
-    if rota_js.is_file():
-        rota_txt = rota_js.read_text(encoding="utf-8", errors="ignore")
-        for m in re.findall(r"['\"]([0-9a-f]{10})['\"]", rota_txt):
-            cand = site_root / "rotation" / "icons" / f"{m}.webp"
-            if cand.is_file():
-                local_icons.add(f"rotation/icons/{m}.webp")
-        for m in re.findall(
-            r"['\"]((?:(?:\.\./)?[a-z0-9-]+/)?icons/[0-9a-f]{10}\.webp)['\"]", rota_txt
-        ):
-            rel = _norm_site_rel(site_root / "rotation", m, site_root)
-            if rel:
-                local_icons.add(rel)
+    for raw_src, base_dir in _iter_rota_icons(site_root):
+        rel = _norm_site_rel(base_dir, raw_src, site_root)
+        if rel:
+            local_icons.add(rel)
 
     home_html = site_root / "index.html"
     if home_html.is_file():
@@ -258,87 +331,34 @@ def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str], set
                 if cand.is_file():
                     local_icons.add(f"rotation/icons/{h}.webp")
 
-    def _add_build_icon(raw_src: str) -> None:
-        if not isinstance(raw_src, str) or not raw_src:
-            return
-        rel = _norm_site_rel(site_root, raw_src, site_root)
-        if not rel or rel in SEMANTIC_SKIP or not rel.endswith((".webp", ".png")):
-            return
-        if rel.startswith("assets/icons/"):
-            builds_assets.add(rel)
-        else:
-            local_icons.add(rel)
-
-    cat_json = site_root.parent / "data" / "index" / "builds-catalog.json"
-    cat_gz = site_root / "builds" / "catalog.json.gz"
-    cat_obj = None
-    if cat_json.is_file():
-        cat_obj = json.loads(cat_json.read_text(encoding="utf-8"))
-    elif cat_gz.is_file():
-        cat_obj = json.loads(gzip.decompress(cat_gz.read_bytes()).decode("utf-8"))
-    if cat_obj:
-        for ic in cat_obj.get("icons") or ():
-            _add_build_icon(ic)
+    for ic in _iter_builds_catalog_icons(site_root):
+        _add_icon(ic, builds_assets)
 
     shards_dir = site_root / "builds" / "shards"
     if shards_dir.is_dir():
         for shard_gz in sorted(shards_dir.glob("*.json.gz")):
-            shard_obj = json.loads(gzip.decompress(shard_gz.read_bytes()).decode("utf-8"))
+            shard_obj = io_util.read_json_gz(shard_gz)
             for entry in (shard_obj.get("pool") or {}).values():
                 if len(entry) > 4:
-                    _add_build_icon(entry[4])
+                    _add_icon(entry[4], builds_assets)
             for ic in (shard_obj.get("moves") or {}).values():
-                _add_build_icon(ic)
+                _add_icon(ic, builds_assets)
             for ic in (shard_obj.get("arts") or {}).values():
-                _add_build_icon(ic)
+                _add_icon(ic, builds_assets)
 
-    vocab_gz = site_root / "builds" / "vocab.json.gz"
-    if vocab_gz.is_file():
-        vocab_obj = json.loads(gzip.decompress(vocab_gz.read_bytes()).decode("utf-8"))
-        for rows in (vocab_obj.get("lists") or {}).values():
-            for row in rows:
-                if len(row) > 3 and isinstance(row[3], str) and row[3]:
-                    rel = _norm_site_rel(site_root, row[3], site_root)
-                    if not rel or rel in SEMANTIC_SKIP:
-                        continue
-                    if rel.startswith("assets/icons/"):
-                        picker_assets.add(rel)
-                    else:
-                        local_icons.add(rel)
+    for ic in _iter_vocab_icons(site_root):
+        _add_icon(ic, picker_assets, check_ext=False)
 
     rec_dir = site_root / "assets" / "rec"
     if rec_dir.is_dir():
         for rec_gz in sorted(rec_dir.glob("*.json.gz")):
-            rec_obj = json.loads(gzip.decompress(rec_gz.read_bytes()).decode("utf-8"))
+            rec_obj = io_util.read_json_gz(rec_gz)
             for entry in rec_obj.get("icons") or ():
                 raw_src = entry[0] if isinstance(entry, list) else entry
-                if not isinstance(raw_src, str) or not raw_src:
-                    continue
-                rel = _norm_site_rel(site_root, raw_src, site_root)
-                if not rel or rel in SEMANTIC_SKIP or not rel.endswith((".webp", ".png")):
-                    continue
-                if rel.startswith("assets/icons/"):
-                    other_assets.add(rel)
-                else:
-                    local_icons.add(rel)
+                _add_icon(raw_src, other_assets)
 
-    calc_dir = site_root / "calc"
-    for name in ("dr.json.gz", "wd.json.gz"):
-        calc_gz = calc_dir / name
-        if not calc_gz.is_file():
-            continue
-        calc_obj = json.loads(gzip.decompress(calc_gz.read_bytes()).decode("utf-8"))
-        for src in calc_obj.get("sources") or ():
-            raw_icon = src.get("icon") if isinstance(src, dict) else None
-            if not isinstance(raw_icon, str) or not raw_icon:
-                continue
-            rel = _norm_site_rel(site_root, raw_icon, site_root)
-            if not rel or rel in SEMANTIC_SKIP or not rel.endswith((".webp", ".png")):
-                continue
-            if rel.startswith("assets/icons/"):
-                other_assets.add(rel)
-            else:
-                local_icons.add(rel)
+    for ic in _iter_calc_icons(site_root):
+        _add_icon(ic, other_assets)
 
     return builds_assets, picker_assets, other_assets, local_icons
 
@@ -348,7 +368,7 @@ def _emblem_icons(site_root: Path) -> tuple[list[str], list[str]]:
     em_gz = site_root / "emblems" / "data.json.gz"
     if not em_gz.is_file():
         return [], []
-    em_obj = json.loads(gzip.decompress(em_gz.read_bytes()).decode("utf-8"))
+    em_obj = io_util.read_json_gz(em_gz)
     boot: list[str] = []
     rest: list[str] = []
     seen: set[str] = set()
@@ -394,18 +414,7 @@ def site_partition(
 
     docs_only = sorted(other_assets - claimed)
     if docs_only:
-        total_b = sum((site_root / rel).stat().st_size for rel in docs_only)
-        n_shards = max(
-            1, (total_b + DOCS_ASSETS_SHARD_BYTES - 1) // DOCS_ASSETS_SHARD_BYTES
-        )
-        if n_shards == 1:
-            packs["docs-assets"] = docs_only
-        else:
-            buckets: dict[int, list[str]] = collections.defaultdict(list)
-            for rel in docs_only:
-                buckets[bucket(rel, n_shards)].append(rel)
-            for idx in sorted(buckets):
-                packs[f"docs-assets-{idx}"] = sorted(buckets[idx])
+        packs.update(_shard_by_bytes(docs_only, site_root, "docs-assets", single_name="docs-assets"))
         claimed.update(docs_only)
 
     by_dir: dict[str, list[str]] = collections.defaultdict(list)
@@ -440,18 +449,7 @@ def site_partition(
         claimed.update(em_boot_only)
     em_rest_only = sorted(set(em_rest) - claimed)
     if em_rest_only:
-        total_b = sum((site_root / rel).stat().st_size for rel in em_rest_only)
-        n_shards = max(
-            1, (total_b + DOCS_ASSETS_SHARD_BYTES - 1) // DOCS_ASSETS_SHARD_BYTES
-        )
-        if n_shards == 1:
-            packs["emblems-0"] = em_rest_only
-        else:
-            em_buckets: dict[int, list[str]] = collections.defaultdict(list)
-            for rel in em_rest_only:
-                em_buckets[bucket(rel, n_shards)].append(rel)
-            for idx in sorted(em_buckets):
-                packs[f"emblems-{idx}"] = sorted(em_buckets[idx])
+        packs.update(_shard_by_bytes(em_rest_only, site_root, "emblems", single_name="emblems-0"))
         claimed.update(em_rest_only)
 
     return packs, dir_map
@@ -508,54 +506,24 @@ def page_cold_packs(
         if m_rec:
             rec_gz = site_root / "assets" / "rec" / f"{m_rec.group(1)}.json.gz"
             if rec_gz.is_file():
-                rec_obj = json.loads(
-                    gzip.decompress(rec_gz.read_bytes()).decode("utf-8")
-                )
+                rec_obj = io_util.read_json_gz(rec_gz)
                 for entry in rec_obj.get("icons") or ():
                     raw_src = entry[0] if isinstance(entry, list) else entry
                     _add(pkey, raw_src, site_root)
 
-    cat_json = site_root.parent / "data" / "index" / "builds-catalog.json"
-    cat_gz = site_root / "builds" / "catalog.json.gz"
-    cat_obj = None
-    if cat_json.is_file():
-        cat_obj = json.loads(cat_json.read_text(encoding="utf-8"))
-    elif cat_gz.is_file():
-        cat_obj = json.loads(gzip.decompress(cat_gz.read_bytes()).decode("utf-8"))
-    if cat_obj:
-        for ic in cat_obj.get("icons") or ():
-            _add("builds/", ic, site_root)
-            _add("builds/sets/", ic, site_root)
+    for ic in _iter_builds_catalog_icons(site_root):
+        _add("builds/", ic, site_root)
+        _add("builds/sets/", ic, site_root)
 
-    vocab_gz = site_root / "builds" / "vocab.json.gz"
-    if vocab_gz.is_file():
-        vocab_obj = json.loads(gzip.decompress(vocab_gz.read_bytes()).decode("utf-8"))
-        for rows in (vocab_obj.get("lists") or {}).values():
-            for row in rows:
-                if len(row) > 3 and isinstance(row[3], str) and row[3]:
-                    _add("builds/new/", row[3], site_root)
-                    _add("builds/new/set/", row[3], site_root)
+    for ic in _iter_vocab_icons(site_root):
+        _add("builds/new/", ic, site_root)
+        _add("builds/new/set/", ic, site_root)
 
-    rota_js = site_root / "assets" / "rota.js"
-    if rota_js.is_file():
-        rota_txt = rota_js.read_text(encoding="utf-8", errors="ignore")
-        for h in re.findall(r"['\"]([0-9a-f]{10})['\"]", rota_txt):
-            _add("rotation/", f"rotation/icons/{h}.webp", site_root)
-        for m in re.findall(
-            r"['\"]((?:(?:\.\./)?[a-z0-9-]+/)?icons/[0-9a-f]{10}\.webp)['\"]", rota_txt
-        ):
-            _add("rotation/", m, site_root / "rotation")
+    for raw_src, base_dir in _iter_rota_icons(site_root):
+        _add("rotation/", raw_src, base_dir)
 
-    calc_dir = site_root / "calc"
-    for name in ("dr.json.gz", "wd.json.gz"):
-        calc_gz = calc_dir / name
-        if not calc_gz.is_file():
-            continue
-        calc_obj = json.loads(gzip.decompress(calc_gz.read_bytes()).decode("utf-8"))
-        for src in calc_obj.get("sources") or ():
-            raw_icon = src.get("icon") if isinstance(src, dict) else None
-            if isinstance(raw_icon, str) and raw_icon:
-                _add("calc/", raw_icon, site_root)
+    for ic in _iter_calc_icons(site_root):
+        _add("calc/", ic, site_root)
 
     em_boot, em_rest = _emblem_icons(site_root)
     for rel in em_boot:

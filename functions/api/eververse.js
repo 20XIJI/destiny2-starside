@@ -4,12 +4,11 @@ const crypto = require('crypto')
 const fs = require('fs')
 const path = require('path')
 
-const BUNGIE_API_ROOT = 'https://www.bungie.net/Platform'
-const BUNGIE_CDN_ROOT = 'https://www.bungie.net'
 const EVERVERSE_FEED_URL = 'https://public-api.wordpress.com/wp/v2/sites/kyberscorner.com/pages/47643?_fields=modified,content'
 const ADA_FEED_URL = 'https://public-api.wordpress.com/wp/v2/sites/kyberscorner.com/pages/235055?_fields=modified,content'
+const UA = 'StarsideCloudEververse/1.0'
 
-const { getApiKey, fetchWithRetry, formatName } = require('./shop-common.js')
+const { getApiKey, formatName, absUrl, isoSec, fetchWpHtml, fetchManifestItem } = require('./shop-common.js')
 
 function mapExpectedType(enType = '', category = '') {
   const t = enType.toLowerCase()
@@ -124,28 +123,12 @@ function parseEververseHtml(html) {
 }
 
 async function fetchLiveFeed() {
-  const res = await fetchWithRetry(EVERVERSE_FEED_URL, {
-    headers: { 'User-Agent': 'StarsideCloudEververse/1.0' }
-  })
-  if (!res.ok) throw new Error(`永恒之诗轮换源 HTTP ${res.status}`)
-  const data = await res.json()
-  const html = data?.content?.rendered || ''
-  if (!html) throw new Error('永恒之诗轮换源 content.rendered 为空')
+  const html = await fetchWpHtml(EVERVERSE_FEED_URL, UA, '永恒之诗轮换源')
   return parseEververseHtml(html)
 }
 
-async function fetchLiveSlots() {
-  const { slots } = await fetchLiveFeed()
-  return slots
-}
-
 async function fetchAdaSlots() {
-  const res = await fetchWithRetry(ADA_FEED_URL, {
-    headers: { 'User-Agent': 'StarsideCloudEververse/1.0' }
-  })
-  if (!res.ok) throw new Error(`艾达-1 轮换源 HTTP ${res.status}`)
-  const data = await res.json()
-  const html = data?.content?.rendered || ''
+  const html = await fetchWpHtml(ADA_FEED_URL, UA, '艾达-1 轮换源')
   const secMatch = /<section[^>]+id=["']kwr-ada["'][\s\S]*?<\/section>/i.exec(html)
   if (!secMatch) throw new Error('艾达-1 轮换源未找到 #kwr-ada 区块')
   const secHtml = secMatch[0]
@@ -190,8 +173,8 @@ function weeklyCycleRange(now = new Date()) {
   }
   const end = new Date(start.getTime() + 7 * 86400e3)
   return {
-    cycleStart: start.toISOString().replace(/\.\d{3}Z$/, 'Z'),
-    resetAt: end.toISOString().replace(/\.\d{3}Z$/, 'Z')
+    cycleStart: isoSec(start),
+    resetAt: isoSec(end)
   }
 }
 
@@ -202,35 +185,24 @@ function eververseWindow(now = new Date()) {
     lastReset.setUTCDate(lastReset.getUTCDate() - 1)
   }
   const reset = new Date(lastReset.getTime() + 86400e3)
-  const cycleStart = lastReset.toISOString().replace(/\.\d{3}Z$/, 'Z')
+  const cycleStart = isoSec(lastReset)
   return {
     cycleStart,
-    resetAt: reset.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    resetAt: isoSec(reset),
     cycleDate: cycleStart.slice(0, 10)
   }
 }
 
 async function fetchItem(slot, idx, apiKey) {
-  const url = `${BUNGIE_API_ROOT}/Destiny2/Manifest/DestinyInventoryItemDefinition/${slot.hash}/?lc=zh-chs`
-  const res = await fetchWithRetry(url, {
-    headers: {
-      'X-API-Key': apiKey,
-      'User-Agent': 'StarsideCloudEververse/1.0'
-    }
-  })
-  if (!res.ok) throw new Error(`槽位 #${idx + 1} (${slot.hash}) HTTP ${res.status}`)
-  const data = await res.json()
-  const r = data?.Response || {}
+  const r = await fetchManifestItem(slot.hash, apiKey, UA, `槽位 #${idx + 1} (${slot.hash})`)
   const dp = r.displayProperties || {}
   const inv = r.inventory || {}
 
   const tierName = inv.tierTypeName || ''
   const tier = tierName.includes('异域') ? 'exotic' : (tierName.includes('稀有') ? 'rare' : 'legendary')
   const type = r.itemTypeDisplayName || ''
-  const rawIcon = dp.icon || ''
-  const icon = rawIcon ? (rawIcon.startsWith('http') ? rawIcon : BUNGIE_CDN_ROOT + rawIcon) : ''
-  const rawShot = r.screenshot || ''
-  const screenshot = rawShot ? (rawShot.startsWith('http') ? rawShot : BUNGIE_CDN_ROOT + rawShot) : null
+  const icon = absUrl(dp.icon)
+  const screenshot = absUrl(r.screenshot) || null
 
   const rawName = dp.name || `物品 ${slot.hash}`
   const name = formatName(rawName)
@@ -267,59 +239,52 @@ async function syncEververse(apiKey, customSlots = null, customAdaSlots = null, 
   if (!apiKey) throw new Error('missing BUNGIE_API_KEY')
   const slots = Array.isArray(options.prefetchedSlots) && options.prefetchedSlots.length
     ? options.prefetchedSlots
-    : (Array.isArray(customSlots) && customSlots.length ? customSlots : await fetchLiveSlots())
+    : (Array.isArray(customSlots) && customSlots.length ? customSlots : (await fetchLiveFeed()).slots)
   if (!Array.isArray(slots) || !slots.length) {
     throw new Error('永恒之诗轮换槽位为空')
   }
-  const validItems = []
   const BATCH = 4
-  for (let i = 0; i < slots.length; i += BATCH) {
-    const chunk = slots.slice(i, i + BATCH)
-    const part = await Promise.all(chunk.map((s, j) => fetchItem(s, i + j, apiKey)))
-    validItems.push(...part)
+  const fetchBatch = async (list, offset = 0) => {
+    const out = []
+    for (let i = 0; i < list.length; i += BATCH) {
+      const part = await Promise.all(list.slice(i, i + BATCH).map((s, j) => fetchItem(s, offset + i + j, apiKey)))
+      out.push(...part)
+    }
+    return out
   }
+  const validItems = await fetchBatch(slots)
   const now = options.now ? new Date(options.now) : new Date()
   const win = eververseWindow(now)
   const wk = weeklyCycleRange(now)
 
-  let adaBlock = null
+  let adaItems = []
+  let adaError = null
   if (options.cachedAda && Array.isArray(options.cachedAda.items) && options.cachedAda.items.length) {
-    adaBlock = {
-      cycleStart: wk.cycleStart,
-      resetAt: wk.resetAt,
-      cycleNote: '每周三 01:00 刷新',
-      total: options.cachedAda.items.length,
-      items: options.cachedAda.items
-    }
+    adaItems = options.cachedAda.items
   } else {
-    const adaItems = []
-    let adaError = options.adaError || null
+    adaError = options.adaError || null
     if (!adaError) {
       try {
         const adaSlots = Array.isArray(options.prefetchedAdaSlots)
           ? options.prefetchedAdaSlots
           : (Array.isArray(customAdaSlots) ? customAdaSlots : await fetchAdaSlots())
-        for (let i = 0; i < adaSlots.length; i += BATCH) {
-          const chunk = adaSlots.slice(i, i + BATCH)
-          const part = await Promise.all(chunk.map((s, j) => fetchItem(s, slots.length + i + j, apiKey)))
-          adaItems.push(...part)
-        }
+        adaItems = await fetchBatch(adaSlots, slots.length)
       } catch (err) {
         adaError = String(err && err.message ? err.message : err)
       }
     }
-    adaBlock = {
-      cycleStart: wk.cycleStart,
-      resetAt: wk.resetAt,
-      cycleNote: '每周三 01:00 刷新',
-      total: adaItems.length,
-      items: adaItems,
-      ...(adaError ? { error: adaError } : {})
-    }
+  }
+  const adaBlock = {
+    cycleStart: wk.cycleStart,
+    resetAt: wk.resetAt,
+    cycleNote: '每周三 01:00 刷新',
+    total: adaItems.length,
+    items: adaItems,
+    ...(adaError ? { error: adaError } : {})
   }
 
   return {
-    updatedAt: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    updatedAt: isoSec(now),
     cycleStart: win.cycleStart,
     resetAt: win.resetAt,
     cycleNote: '每天 01:00 刷新',
@@ -360,7 +325,7 @@ async function run() {
 module.exports = {
   EVERVERSE_FEED_URL, ADA_FEED_URL,
   eververseWindow, weeklyCycleRange, parseInventoryDate, parseEververseHtml,
-  slotsSignature, adaSignature, fetchLiveFeed, fetchLiveSlots, fetchAdaSlots, fetchItem, syncEververse
+  slotsSignature, adaSignature, fetchLiveFeed, fetchAdaSlots, fetchItem, syncEververse
 }
 
 if (require.main === module) {

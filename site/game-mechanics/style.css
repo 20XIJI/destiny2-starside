@@ -54,7 +54,6 @@
 }
 
 .gen tbody th[scope="row"] {
-  color: var(--bone);
   font-family: var(--font-cn);
   font-weight: 600;
   white-space: nowrap;
@@ -66,23 +65,18 @@
   line-height: 1.7;
 }
 
-.gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) tbody td:not(:last-child) {
+.gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) tbody td:not(:last-child),
+.gen:has(thead th:nth-child(12)) thead th,
+.gen:has(thead th:nth-child(12)) tbody td {
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
   text-align: center;
+  white-space: nowrap;
 }
 
 .gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) tbody td:last-child {
   max-width: 27em;
   font-size: 13px;
   line-height: 1.8;
-}
-
-.gen:has(thead th:nth-child(12)) thead th,
-.gen:has(thead th:nth-child(12)) tbody td {
-  font-variant-numeric: tabular-nums;
-  text-align: center;
-  white-space: nowrap;
 }
 
 .gen:has(thead th:nth-child(12)) { table-layout: fixed; }

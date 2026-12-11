@@ -243,7 +243,6 @@ main {
 }
 .class-filter-menu button:hover,
 .class-filter-menu button[aria-pressed="true"] {
-  color: var(--bone);
   background: var(--tint);
 }
 
@@ -317,7 +316,6 @@ main {
   width: max-content;
   min-width: 132px;
   padding: 6px 10px;
-  font-family: var(--font-body);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1.55;

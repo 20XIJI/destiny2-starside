@@ -416,12 +416,6 @@
   const docRarity = (doc, showAll) => (showAll || !doc ? ''
     : /^keys\/(legendary-|shopping-)/.test(doc) ? '5' : String(doc).startsWith('keys/exotic-weapon') ? '6' : '')
 
-  function filterWeaponsByDoc (rows, doc, showAll) {
-    const list = Array.isArray(rows) ? rows : []
-    const rar = docRarity(doc, showAll)
-    return rar ? list.filter(r => String(r[8]) === rar) : list
-  }
-
   const GEAR_SEARCH_CACHE = new WeakMap()
 
   function prepareGearIndex (index) {
@@ -675,7 +669,7 @@
     findReorderBlocks, diffPairHtml, applyTokenInRich, unwrapTokenInRich,
     applyAcHitAt, adjacentLockedChip, rangeContainsLocked, isGroupFirstRow,
     resolveLgpigExplainPath, formatPerkForSimpleInput, normalizePerkSimpleInput,
-    filterWeaponsByDoc, buildCardTitleMap, cardCandidates, formatReorderDiffHtml
+    buildCardTitleMap, cardCandidates, formatReorderDiffHtml
   }
 
   let B = null
@@ -807,8 +801,8 @@
         + '<div class="se-bar-pills"><button type="button" class="se-pill se-pill-draft" id="se-pill-draft"><span class="dot"></span>草稿篮 <b>0</b></button>'
         + '<button type="button" class="se-pill se-pill-wait" id="se-pill-wait" hidden><span class="dot"></span>本页待审 <b>0</b></button>'
         + '<button type="button" class="se-pill se-pill-pass" id="se-pill-pass" hidden><span class="dot"></span>待上线 <b>0</b></button>'
-        + '</div><div class="se-bar-acts"><button type="button" class="se-btn" id="se-btn-xray" aria-pressed="true">可编辑边界</button>'
-        + '<button type="button" class="se-btn se-btn-primary" id="se-btn-submit" disabled>提交审核</button></div></div>'
+        + '</div><div class="se-bar-acts"><button type="button" class="op se-btn" id="se-btn-xray" aria-pressed="true">可编辑边界</button>'
+        + '<button type="button" class="op is-primary se-btn" id="se-btn-submit" disabled>提交审核</button></div></div>'
       const head = document.querySelector('.site-head')
       if (head?.parentNode) head.parentNode.insertBefore(bar, head.nextSibling)
       else document.body.insertBefore(bar, document.body.firstChild)
@@ -827,7 +821,7 @@
       dr.innerHTML = '<div class="se-resizer" title="拖拽调整宽度"></div><div class="se-drawer-head"><div class="se-drawer-tabs" role="tablist">'
         + '<button type="button" class="se-dtab" role="tab" data-dtab="edit" aria-selected="true">当前编辑</button>'
         + '<button type="button" class="se-dtab" role="tab" data-dtab="basket" aria-selected="false">草稿篮 (<span id="se-tab-cnt">0</span>)</button>'
-        + '</div><button type="button" class="se-btn se-btn-ghost se-close-btn" id="se-close-drawer" aria-label="收起工作台">✕</button></div>'
+        + '</div><button type="button" class="op se-btn se-btn-ghost se-close-btn" id="se-close-drawer" aria-label="收起工作台">✕</button></div>'
         + '<div class="se-drawer-body" id="se-drawer-body"></div><div class="se-drawer-foot" id="se-drawer-foot"></div>'
       document.body.appendChild(dr)
       UI.drawer = dr
@@ -905,7 +899,7 @@
         const ctl = mkEl('span', 'se-sect-ctl', null, { 'data-se-ignore': '1' })
         const badge = mkEl('span', 'se-tag')
         badge.hidden = true
-        const btn = mkEl('button', 'se-btn se-sect-btn', blk.group && !grpEl ? '调整排序 · ' + shortGroupLabel(blk.group) : '调整排序 / 管理条目', { type: 'button', 'data-se-ignore': '1' })
+        const btn = mkEl('button', 'op se-btn se-sect-btn', blk.group && !grpEl ? '调整排序 · ' + shortGroupLabel(blk.group) : '调整排序 / 管理条目', { type: 'button', 'data-se-ignore': '1' })
         btn.onclick = ev => { ev.stopPropagation(); openReorderTarget(blk) }
         ctl.appendChild(badge); ctl.appendChild(btn); (grpEl || h2).appendChild(ctl)
         UI.injected.push(ctl); UI.reorderBtns.push({ blk, ctl, badge, btn })
@@ -1505,7 +1499,7 @@
     if (pendRo) {
       html += `<div class="se-ctx-alert"><div>${escHtml((pendMine ? '你' : (pendRo.by || '他人')) + '已提交本分节的排序调整（待审）。')}</div>`
         + `<div class="se-ctx-act-row"><button type="button" class="se-mini" id="se-ro-toggle-pend">${T.previewPend ? '返回编辑列表' : '查看待审新序'}</button>`
-        + (pendMine ? '<button type="button" class="se-btn" id="se-ro-withdraw">撤回我的待审</button><button type="button" class="se-btn" id="se-ro-withdraw-keep">撤回并留回草稿</button>' : '')
+        + (pendMine ? '<button type="button" class="op se-btn" id="se-ro-withdraw">撤回我的待审</button><button type="button" class="op se-btn" id="se-ro-withdraw-keep">撤回并留回草稿</button>' : '')
         + '</div></div>'
     } else if (doneRo) {
       html += `<div class="se-ctx-alert pass"><div>${escHtml(`本分节排序调整已由 ${doneRo.by || '?'} 审核通过（待上线）。`)}</div></div>`
@@ -1696,7 +1690,7 @@
       if (allRar) allRar.onchange = () => { T.showAllRarity = Boolean(allRar.checked); wpnCtrl.flush() }
     }
 
-    foot.innerHTML = '<button type="button" class="se-btn se-btn-primary" id="se-ro-done">完成并查看草稿篮</button><button type="button" class="se-btn" id="se-ro-reset">还原原排序</button>'
+    foot.innerHTML = '<button type="button" class="op is-primary se-btn" id="se-ro-done">完成并查看草稿篮</button><button type="button" class="op se-btn" id="se-ro-reset">还原原排序</button>'
     foot.querySelector('#se-ro-done').onclick = () => { stageReorderDraft(T); openDrawer(null, false, 'basket') }
     foot.querySelector('#se-ro-reset').onclick = () => { T.items = T.origItems.slice(); T.addedWeapon = null; T.previewPend = false; stageReorderDraft(T); renderDrawer(); toast('已还原原始排序') }
   }
@@ -1733,7 +1727,7 @@
         + `<div class="se-ctx-alert${T.isWait ? '' : ' pass'}"><div>${escHtml(statusMsg)}</div></div></div>`
         + `<div class="se-diff-box"><div class="se-diff-title"><span>改动内容</span>`
         + `<span>${escHtml(opLbl)}</span></div>${preview}</div>`
-      foot.innerHTML = T.isMine && p._id ? '<button type="button" class="se-btn" id="se-srv-withdraw">撤回我的待审</button>' : ''
+      foot.innerHTML = T.isMine && p._id ? '<button type="button" class="op se-btn" id="se-srv-withdraw">撤回我的待审</button>' : ''
       const wb = foot.querySelector('#se-srv-withdraw')
       if (wb) wb.onclick = () => withdrawProposal(p._id, wb, () => { closeDrawer(); toast('已撤回你的待审提案') })
       return
@@ -1745,7 +1739,7 @@
       html += `<div class="se-ctx-alert ${escHtml(al.cls || '')}"><div>${escHtml(al.text)}</div>`
         + (al.otherAfter != null ? `<div class="se-other-preview">${showDisplay(al.otherAfter)}</div>` : '')
         + (al.withdrawId
-          ? `<div class="se-ctx-act-row"><button type="button" class="se-btn"`
+          ? `<div class="se-ctx-act-row"><button type="button" class="op se-btn"`
             + ` data-withdraw-id="${escHtml(al.withdrawId)}">撤回我的待审</button></div>`
           : '')
         + '</div>'
@@ -1825,8 +1819,8 @@
     }
     wireFieldWidgets(body, T)
 
-    foot.innerHTML = '<button type="button" class="se-btn se-btn-primary" id="se-stage-next">暂存并下一格</button>'
-      + '<button type="button" class="se-btn" id="se-revert-cur">还原当前改动</button>'
+    foot.innerHTML = '<button type="button" class="op is-primary se-btn" id="se-stage-next">暂存并下一格</button>'
+      + '<button type="button" class="op se-btn" id="se-revert-cur">还原当前改动</button>'
       + `<span class="se-kbd-hint"><kbd>${IS_MAC ? '⌘↵' : 'Ctrl+↵'}</kbd> 下格 · <kbd>Tab</kbd> 切换 · <kbd>Esc</kbd> 收起</span>`
     foot.querySelector('#se-stage-next').onclick = () => stepEditable(1, true)
     foot.querySelector('#se-revert-cur').onclick = () => {
@@ -2508,8 +2502,8 @@
       if (UI.activeTarget?.key === k) UI.activeTarget = null
       B.shade(); renderDrawer(); toast('已撤销该条草稿')
     })
-    foot.innerHTML = `<button type="button" class="se-btn se-btn-primary" id="se-basket-submit">提交审核 (${items.length})</button>`
-      + '<span class="op-sep" aria-hidden="true"></span><button type="button" class="se-btn" id="se-basket-clear">清空本页草稿</button>'
+    foot.innerHTML = `<button type="button" class="op is-primary se-btn" id="se-basket-submit">提交审核 (${items.length})</button>`
+      + '<span class="op-sep" aria-hidden="true"></span><button type="button" class="op se-btn" id="se-basket-clear">清空本页草稿</button>'
     foot.querySelector('#se-basket-submit').onclick = () => { void submitBasket() }
     foot.querySelector('#se-basket-clear').onclick = () => { items.forEach(it => { delete UI.drafts[it.key] }); saveAllDrafts(); B.shade(); renderDrawer(); toast('已清空本页草稿篮') }
   }

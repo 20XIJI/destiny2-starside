@@ -2,9 +2,14 @@
 .rec { background: var(--surf-1); border: 1px solid var(--hair); border-top-color: var(--bd-in);
        border-bottom-color: var(--bd-in); }
 .rec:not(.sp-row):nth-of-type(even) { background: var(--tint); }
-.r-head { margin-top: 12px; background: var(--surf-2); border: 1px solid var(--hair);
-          border-bottom-color: var(--bd-in); border-radius: var(--r-lg) var(--r-lg) 0 0;
-          box-shadow: var(--sh-block); overflow: hidden; }
+.r-head, .sp-head, .mx-head {
+  border: 1px solid var(--hair);
+  border-bottom-color: var(--bd-in);
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  box-shadow: var(--sh-block);
+  overflow: hidden;
+}
+.r-head { margin-top: 12px; background: var(--surf-2); }
 .r-head > div { padding: 10px 14px; white-space: nowrap; font: 600 12px var(--font-cn);
                  color: var(--bone-dim); letter-spacing: .04em; }
 .r-head > .c { text-align: center; }
@@ -60,7 +65,19 @@
 .r-plain.r-c1 { grid-template-columns: 11em minmax(0, 1fr) 13em; }
 .r-plain.r-c1.r-narrow { grid-template-columns: 11em minmax(0, 1fr) 7.5em; }
 .r-plain.r-c2 { grid-template-columns: 11em minmax(0, 1fr) 9em 12em; }
-.r-plain .r-id > img { width: 48px; height: 48px; }
+.r-plain .r-id > img,
+.r-weapon .r-id > img,
+.r-farm-set > .r-id > img { width: 48px; height: 48px; }
+.r-sub-h > img,
+.mem-1 > img,
+.mx-head img { width: 20px; height: 20px; }
+.r-sub-h > img,
+.mem-1 > img { border-radius: var(--r-sm); }
+.xp-1 > img,
+.ci-h > img,
+.mx-row img { width: 28px; height: 28px; }
+.ci-h > img,
+.mx-row img { border-radius: var(--r-sm); }
 .r-plain > .x-au-who { grid-column: 1; }
 .r-plain > .x-au-body { grid-column: 2 / -1; }
 .r-val { font-size: 13px; line-height: 1.75; color: var(--bone-dim); }
@@ -75,7 +92,6 @@
 .r-sub-h { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-bottom: 6px;
          font-size: 12px; color: var(--bone-dim); }
 .r-sub-h > b { font-weight: 600; color: var(--bone); }
-.r-sub-h > img { width: 20px; height: 20px; border-radius: var(--r-sm); }
 .r-sub-h span[class^="el-"] { font-weight: 600; }
 
 .xp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 6px; }
@@ -92,7 +108,7 @@
 }
 
 .xp-of { color: var(--bone-dim); font: 400 12px var(--font-mono); letter-spacing: .06em; }
-.xp-1 > img { width: 28px; height: 28px; border-radius: 50%; }
+.xp-1 > img { border-radius: 50%; }
 .xp-n { font: 600 14px var(--font-cn); color: var(--exotic); }
 
 .r-tags { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -104,7 +120,7 @@
 
 .x-au-who, .x-au-body { padding: 8px 18px; border-top: 1px dashed var(--hair);
                         background: #ffffff04; }
-.rec > .x-au-body { border-left: 0; }
+.rec > .x-au-body,
 .rec > .x-au-who { border-left: 0; }
 .x-au-who { gap: 6px; }
 .x-au-name { display: flex; justify-content: center; align-items: center; gap: 8px;
@@ -130,19 +146,15 @@
 .mem { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 9px;
        font-size: 12px; color: var(--bone-dim); }
 .mem-1 { display: flex; align-items: center; gap: 6px; }
-.mem-1 > img { width: 20px; height: 20px; border-radius: var(--r-sm); }
 
 .ci-grp { padding: 18px 0 6px; }
 .ci-grp + .ci-grp { border-top: 1px solid var(--hair-lit); margin-top: 10px; }
 .ci-h { display: flex; align-items: center; gap: 10px; margin: 0 0 12px;
         font: 600 16px var(--font-cn); color: var(--bone); }
-.ci-h > img { width: 28px; height: 28px; border-radius: var(--r-sm); }
 .ci-h > img + img { margin-left: -4px; }
 .ci-h .dim { font-size: 12px; font-weight: 400; }
 .sp-head, .sp-row { display: grid;
                     grid-template-columns: 9.5em minmax(0, 1fr) 9.5em minmax(0, 1fr); }
-.sp-head { border: 1px solid var(--hair); border-bottom-color: var(--bd-in);
-           border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--sh-block); overflow: hidden; }
 .sp-head h4 { grid-column: span 2; margin: 0; padding: 10px 0; text-align: center;
               font: 600 12px var(--font-cn); color: var(--bone-dim);
               background: var(--surf-2); }
@@ -153,15 +165,11 @@
 .sp-row p, .sp-row .p { font-size: 13px; line-height: 1.7; }
 
 .mx-head, .mx-row { display: grid; grid-template-columns: 9em repeat(5, minmax(0, 1fr)); }
-.mx-head { border: 1px solid var(--hair); border-bottom-color: var(--bd-in);
-           border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--sh-block); overflow: hidden; }
 .mx-head > div { display: flex; align-items: center; justify-content: center; gap: 6px;
                  padding: 10px; font: 600 12px var(--font-cn); color: var(--bone-dim);
                  background: var(--surf-2); }
 .mx-head > div + div, .mx-row > .r-cell + .r-cell { border-left: 1px solid var(--bd-in); }
 .mx-row > .r-cell { padding: 10px 8px; gap: 5px; font-size: 12px; }
-.mx-row img { width: 28px; height: 28px; border-radius: var(--r-sm); }
-.mx-head img { width: 20px; height: 20px; }
 .mx-row > .r-id .r-nm { font-size: 14px; }
 
 .r-weapon { grid-template-columns: 3.5em 9.5em 10.5em repeat(5, minmax(0, 1fr)) 7.5em; }
@@ -169,7 +177,6 @@
 .r-weapon.has-au2 > .r-rank, .r-weapon.has-au2 > .r-id, .r-weapon.has-au2 > .x-facts { grid-row: span 3; }
 .r-weapon > .x-au-who { grid-column: 4; }
 .r-weapon > .x-au-body { grid-column: 5 / -1; }
-.r-weapon .r-id > img { width: 48px; height: 48px; }
 .r-rank { gap: 6px; font: 700 16px var(--font-disp); color: var(--bone-dim); }
 .r-rank-t { font-size: 13px; padding: 2px 6px; min-width: 30px; }
 .r-rank-n { font: 400 12px/1 var(--font-disp); color: var(--bone-dim); }
@@ -252,7 +259,6 @@
 .r-farm-exo, .r-farm-set { grid-template-columns: 12.5em minmax(0, 1fr); }
 .r-farm-exo > .r-id, .r-farm-set > .r-id { position: relative; }
 .r-farm-exo > .r-id > img { width: 56px; height: 56px; }
-.r-farm-set > .r-id > img { width: 48px; height: 48px; }
 .pf-idx { position: absolute; top: 10px; left: 12px; color: var(--bone-dim);
           font: 400 12px/1 var(--font-disp); }
 .pf-piece-tag { margin-top: 4px; padding: 1px 8px; color: var(--bone);
@@ -287,5 +293,5 @@
             border-radius: var(--r-sm); }
 .cat-meta > div { display: grid; grid-template-columns: 4.8em minmax(0, 1fr); gap: 8px;
                   align-items: baseline; font: 400 12px/1.6 var(--font-cn); }
-.cat-meta dt { margin: 0; color: var(--bone-dim); }
+.cat-meta dt,
 .cat-meta dd { margin: 0; color: var(--bone-dim); }

@@ -128,10 +128,9 @@ AUTHOR_FIELDS = {
 }
 
 AMMO_GEN = "1931675084"
-IMPACT = "4043523819"
 
 PERK_SOCKETS = ("intrinsic", "trait")
-PARA = "\\\\ \\\\"
+PARA = markup.PARA
 
 class Problem(NamedTuple):
     page: str
@@ -169,10 +168,6 @@ class RowsState:
 
 _STATE = RowsState()
 PROBLEMS: list[Problem] = _STATE.problems
-
-
-def get_state() -> RowsState:
-    return _STATE
 
 
 def reset_state() -> RowsState:

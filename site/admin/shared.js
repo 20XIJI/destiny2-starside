@@ -19,10 +19,6 @@
   function D () { return window.starsideDialect }
   function B () { return window.starsideSource }
 
-  function inside (span, a, b) {
-    return span.some(function (s) { return a >= s[0] && b <= s[1] })
-  }
-
   var KEY_LINE = /^[\u4e00-\u9fff]{1,6}(（[^）]*）)?：/
   var RULE_LINE = /^\|[-| ]+\|$/
 
@@ -160,7 +156,7 @@
           var at = seen[e[0]]
           if (at < end) return
           var to = at + row[0].length
-          if (within(taken, at, to) || inside(span, at, to - 1)) return
+          if (within(taken, at, to) || within(span, at, to - 1)) return
           matchedWords[row[0]] = 1
           warns.push('「' + row[0] + '」该着 ' + row[1] + '（' + row[2] + '）')
         })
@@ -171,7 +167,7 @@
           if (!word || matchedWords[word]) return
           var pos = 0
           while ((pos = line.indexOf(word, pos)) >= 0) {
-            if (pos >= end && !within(taken, pos, pos + word.length) && !inside(span, pos, pos + word.length - 1)) {
+            if (pos >= end && !within(taken, pos, pos + word.length) && !within(span, pos, pos + word.length - 1)) {
               matchedWords[word] = 1
               warns.push('「' + word + '」该着 ' + row[1] + '（' + (row[2] || '机制') + '）')
               break
@@ -357,19 +353,18 @@
   }
 
   function loadGzJson (url, ver) {
+    var req = ver && String(url).indexOf('?') < 0 ? url + '?v=' + encodeURIComponent(String(ver)) : url
     if (typeof window !== 'undefined' && window.starsideBoot) {
       if (typeof window.starsideBoot.load === 'function') {
         return window.starsideBoot.load(url, ver || '')
       }
       if (typeof window.starsideBoot.loadGz === 'function') {
-        var u = ver && String(url).indexOf('?') < 0 ? url + '?v=' + encodeURIComponent(String(ver)) : url
-        return window.starsideBoot.loadGz(u)
+        return window.starsideBoot.loadGz(req)
       }
     }
     if (typeof fetch !== 'function') {
       return Promise.reject(new Error('fetch unavailable'))
     }
-    var req = ver && String(url).indexOf('?') < 0 ? url + '?v=' + encodeURIComponent(String(ver)) : url
     return fetch(req).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status)
       return r.arrayBuffer()

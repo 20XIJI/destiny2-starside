@@ -7,13 +7,12 @@
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
-import json
 import sys
 from pathlib import Path
 
 import iconpacks
+import io_util
 import shell
 
 
@@ -60,12 +59,8 @@ def write_if_changed(path: Path, data: bytes) -> bool:
 def build(site_dir: str | Path = shell.SITE) -> dict:
     site_root = Path(site_dir).resolve()
     wpn_dir = site_root / "weapons"
-    index_obj = json.loads(
-        gzip.decompress((wpn_dir / "index.json.gz").read_bytes()).decode("utf-8")
-    )
-    pool_obj = json.loads(
-        gzip.decompress((wpn_dir / "pool.json.gz").read_bytes()).decode("utf-8")
-    )
+    index_obj = io_util.read_json_gz(wpn_dir / "index.json.gz")
+    pool_obj = io_util.read_json_gz(wpn_dir / "pool.json.gz")
 
     packs, dir_map = iconpacks.site_partition(index_obj, pool_obj, site_root)
     out_dir = site_root / "assets" / "packs"
@@ -100,10 +95,7 @@ def build(site_dir: str | Path = shell.SITE) -> dict:
     manifest = iconpacks.build_manifest(
         packs, versions, dir_map, page_packs, shell_assets, data_ver
     )
-    manifest_raw = json.dumps(
-        manifest, ensure_ascii=False, separators=(",", ":")
-    ).encode("utf-8")
-    manifest_gz = gzip.compress(manifest_raw, compresslevel=9, mtime=0)
+    manifest_gz = io_util.dump_json_gz(manifest)
     write_if_changed(out_dir / "index.json.gz", manifest_gz)
 
     sw_ver_js = ('self.SS_PACK_VER = "%s";\n' % manifest["ver"]).encode("utf-8")

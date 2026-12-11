@@ -218,7 +218,6 @@ main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
   grid-area: desc;
   align-self: start;
   padding: 12px 22px 24px;
-  font-family: var(--font-body);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   line-height: 1.75;
@@ -230,5 +229,3 @@ main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
 .mod-desc :is(p, .p) + :is(p, .p) { margin-top: .85em; }
 
 .mod-desc b { color: var(--bone); font-weight: 600; }
-
-.mod-desc .cond b { color: var(--bone); }

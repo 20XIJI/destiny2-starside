@@ -14,7 +14,6 @@
 
 import argparse
 import collections
-import gzip
 import hashlib
 import json
 import os
@@ -23,6 +22,7 @@ import sys
 
 import icons
 import iconpacks
+import io_util
 import items
 import markup
 import resolve
@@ -231,30 +231,7 @@ class Build:
         return body
 
     def site_html(self, t):
-        out = []
-        for para in markup.top_split(t.replace(rows.PARA, "\n\n"), "\n\n"):
-            lines = [
-                x.strip()
-                for x in markup.top_split(para.replace(markup.CELL_BREAK, "\n"), "\n")
-                if x.strip()
-            ]
-            if not lines:
-                continue
-            if all(x.startswith("- ") for x in lines):
-                out.append(
-                    "<ul>%s</ul>"
-                    % "".join(
-                        "<li>%s</li>" % markup.bold_numbers(markup.inline(x[2:], rich=True))
-                        for x in lines
-                    )
-                )
-            else:
-                out.append(
-                    markup.format_prose_para(
-                        lines, lambda s: markup.inline(s, rich=True)
-                    )
-                )
-        return "".join(out)
+        return markup.render_prose(t)
 
     def kind(self, entry):
         st = self.f.socket_types.get(str(entry.get("socketTypeHash"))) or {}
@@ -975,6 +952,16 @@ def quick_types(wrows, types):
     return sorted(facets.values(), key=lambda entry: (entry[3], order[entry[0]]))
 
 
+def _intern_sources(srcs, sources, source_idx):
+    src_ids = []
+    for s in srcs:
+        if s not in source_idx:
+            source_idx[s] = len(sources)
+            sources.append(s)
+        src_ids.append(source_idx[s])
+    return src_ids[0] if len(src_ids) == 1 else (src_ids if len(src_ids) > 1 else -1)
+
+
 def build_weapons(b, F, sources, source_idx):
     weapons = {h: r for h, r in F.items.items() if r.get("itemType") == 3}
     info = {}
@@ -1104,16 +1091,7 @@ def build_weapons(b, F, sources, source_idx):
                 ]
             )
         authors = x.get("group_authors") or x["authors"]
-        srcs = sources_of(b, h, authors)
-        src_ids = []
-        for s in srcs:
-            if s not in source_idx:
-                source_idx[s] = len(sources)
-                sources.append(s)
-            src_ids.append(source_idx[s])
-        src_val = (
-            src_ids[0] if len(src_ids) == 1 else (src_ids if len(src_ids) > 1 else -1)
-        )
+        src_val = _intern_sources(sources_of(b, h, authors), sources, source_idx)
         b.stat_group(r["stats"]["statGroupHash"])
         have = {str(s[0]) for s in b.groups[str(r["stats"]["statGroupHash"])]}
         opts = b.masterwork(h, have)
@@ -1297,16 +1275,7 @@ def build_armor(b, F, sources, source_idx, xs):
         r = armor[h]
         authors = aauth.get(arep_of[h]) or {}
         lg = authors.get("LGpig") or {}
-        srcs = sources_of(F, h, authors)
-        src_ids = []
-        for s in srcs:
-            if s not in source_idx:
-                source_idx[s] = len(sources)
-                sources.append(s)
-            src_ids.append(source_idx[s])
-        src_val = (
-            src_ids[0] if len(src_ids) == 1 else (src_ids if len(src_ids) > 1 else -1)
-        )
+        src_val = _intern_sources(sources_of(F, h, authors), sources, source_idx)
         names = rows.exotic_perks(h).names
         perks = []
         for n, k in names.items():
@@ -1573,9 +1542,9 @@ def build(facts):
     }
     pack_vers = iconpacks.weapons_pack_versions(index, pool, shell.SITE)
     out = {
-        "weapons/index.json.gz": gz_json(index),
-        "weapons/pool.json.gz": gz_json(pool),
-        "weapons/text.json.gz": gz_json(text),
+        "weapons/index.json.gz": io_util.dump_json_gz(index),
+        "weapons/pool.json.gz": io_util.dump_json_gz(pool),
+        "weapons/text.json.gz": io_util.dump_json_gz(text),
         "weapons/index.html": page(stats, ver, pack_vers),
     }
     return out, stats
@@ -1696,12 +1665,6 @@ def skeleton():
         '<div class="wpn-body"><ol class="wpn-grid skel" aria-hidden="true">%s</ol></div>'
         % (card * N_SKEL)
     )
-
-
-def gz_json(payload):
-    """把载荷序列化为紧凑 JSON 并确定性 gzip 压缩（mtime=0）。"""
-    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    return gzip.compress(raw, compresslevel=9, mtime=0)
 
 
 def boot_script(ver, pack_vers):

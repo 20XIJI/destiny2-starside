@@ -90,10 +90,6 @@
   word-break: keep-all;
 }
 
-.gen tbody th[scope="row"]:not([class]) { color: var(--bone); }
-
-.gen tbody { color: var(--bone); }
-
 .gen thead th:nth-child(1) { width: 108px; }
 .gen thead th:nth-child(2),
 .gen thead th:nth-child(3) { width: auto; }

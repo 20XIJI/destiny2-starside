@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import html
 import json
@@ -87,6 +86,28 @@ VALID_WD_FORMULAS = frozenset(
 )
 
 
+_FIXED_FORMULA_PEAKS: dict[str, float] = {
+    "weaken": 0.35,
+    "radiant": 0.20,
+    "surge": 0.25,
+    "weaponsStat": 0.15,
+    "primaryHoning": 0.30,
+    "expandingAbyss": 0.35,
+    "torch": 0.10,
+    "wrecker": 0.40,
+    "dmt": 0.20,
+    "nlb": 1.00,
+    "outbreak": 3.50,
+    "resistPoly": 0.50,
+    "frostArmor": 0.36,
+    "modPoly": 0.30,
+    "spark": 0.25,
+    "facetProtection": 0.15,
+    "techeun": 0.15,
+    "yearningEcho": 0.06,
+}
+
+
 def load_s29_artifacts(path: str = ART_MD) -> list[str]:
     """从 references/keys/artifact-mods.md 读取当前赛季（s29）全部神器名。"""
     if not os.path.isfile(path):
@@ -103,8 +124,7 @@ def load_s29_shard_ver(path: str = S29_SHARD) -> str:
     """读取 s29 配装分片版本号，供前端带参导入使用。"""
     if not os.path.isfile(path):
         markup.die("找不到配装分片：%s" % path)
-    with gzip.open(path, "rt", encoding="utf-8") as f:
-        data = json.load(f)
+    data = io_util.read_json_gz(path)
     ver = str(data.get("ver") or "").strip()
     if not ver:
         markup.die("%s 缺少 ver 字段" % path)
@@ -407,40 +427,8 @@ def _peak_value(mode: str, s: dict[str, Any]) -> float:
         val = max(float(f.get("normal") or 0.0), float(f.get("inSuper") or 0.0))
     elif ft == "expDecay":
         val = float(f.get("base") or 0.5)
-    elif ft == "weaken":
-        val = 0.35
-    elif ft == "radiant":
-        val = 0.20
-    elif ft == "surge":
-        val = 0.25
-    elif ft == "weaponsStat":
-        val = 0.15
-    elif ft == "primaryHoning":
-        val = 0.30
-    elif ft == "expandingAbyss":
-        val = 0.35
-    elif ft == "torch":
-        val = 0.10
-    elif ft == "wrecker":
-        val = 0.40
-    elif ft == "dmt":
-        val = 0.20
-    elif ft == "nlb":
-        val = 1.00
-    elif ft == "outbreak":
-        val = 3.50
-    elif ft == "resistPoly":
-        val = 0.50
-    elif ft == "frostArmor":
-        val = 0.36
-    elif ft == "modPoly":
-        val = 0.30
-    elif ft == "spark":
-        val = 0.25
-    elif ft in ("facetProtection", "techeun"):
-        val = 0.15
-    elif ft == "yearningEcho":
-        val = 0.06
+    elif ft in _FIXED_FORMULA_PEAKS:
+        val = _FIXED_FORMULA_PEAKS[ft]
 
     if mode == "dr" and val == 0.0:
         rg = s.get("resistGrant")
@@ -547,8 +535,7 @@ def pack_payload(raw: dict[str, Any]) -> tuple[str, bytes]:
     canon = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     ver = hashlib.md5(canon).hexdigest()[:8]
     with_ver = {"v": ver, **body}
-    payload = json.dumps(with_ver, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    gz = gzip.compress(payload, compresslevel=9, mtime=0)
+    gz = io_util.dump_json_gz(with_ver)
     return ver, gz
 
 

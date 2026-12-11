@@ -18,14 +18,13 @@ async function eds(ctx, body, user) {
   if (old && Number(old.lv) >= user.lv) throw new Error('no permission')
   if (op === 'del') {
     await ctx.eds.doc(uid).remove()
-    for (const [k, v] of ctx.wc) if (v.uid === uid) ctx.wc.delete(k)
-    return { ok: 1 }
+  } else {
+    const lv = Number(body.lv)
+    if (!(lv >= 1 && lv < user.lv)) throw new Error('bad lv')
+    const set = { name: String(body.name || ''), lv, at: new Date().toISOString() }
+    if (old) await ctx.eds.doc(uid).update(set)
+    else await ctx.eds.doc(uid).set(set)
   }
-  const lv = Number(body.lv)
-  if (!(lv >= 1 && lv < user.lv)) throw new Error('bad lv')
-  const set = { name: String(body.name || ''), lv, at: new Date().toISOString() }
-  if (old) await ctx.eds.doc(uid).update(set)
-  else await ctx.eds.doc(uid).set(set)
   for (const [k, v] of ctx.wc) if (v.uid === uid) ctx.wc.delete(k)
   return { ok: 1 }
 }

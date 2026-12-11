@@ -185,27 +185,22 @@
       commitSearch();
     });
 
-    catBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var next = Number(btn.dataset.cat);
-        curCat = curCat === next ? CAT_ALL : next;
-        catBtns.forEach(function (b) {
-          b.setAttribute('aria-pressed', String(Number(b.dataset.cat) === curCat));
+    function bindFilterGroup(btns, dataKey, getCur, setCur, resetVal) {
+      btns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var next = Number(btn.dataset[dataKey]);
+          var cur = getCur() === next ? resetVal : next;
+          setCur(cur);
+          btns.forEach(function (b) {
+            b.setAttribute('aria-pressed', String(Number(b.dataset[dataKey]) === cur));
+          });
+          applyFilter();
         });
-        applyFilter();
       });
-    });
+    }
 
-    hueBtns.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        var next = Number(btn.dataset.hue);
-        curHue = curHue === next ? -1 : next;
-        hueBtns.forEach(function (b) {
-          b.setAttribute('aria-pressed', String(Number(b.dataset.hue) === curHue));
-        });
-        applyFilter();
-      });
-    });
+    bindFilterGroup(catBtns, 'cat', function () { return curCat; }, function (v) { curCat = v; }, CAT_ALL);
+    bindFilterGroup(hueBtns, 'hue', function () { return curHue; }, function (v) { curHue = v; }, -1);
 
     document.addEventListener('keydown', function (ev) {
       if (dlg.open) {
@@ -477,22 +472,17 @@
   }
 
   stage.addEventListener('click', function (ev) {
-    var cd = ev.target.closest('.em-code');
-    if (cd) {
+    var copyBtn = ev.target.closest('.em-code, .em-copy');
+    if (copyBtn) {
       ev.stopPropagation();
-      var cdCard = cd.closest('.em-card');
-      var cdIdx = cdCard ? Number(cdCard.dataset.idx) : -1;
-      var cdRow = filtered[cdIdx];
-      if (cdRow && cdRow[8]) copyText(cdRow[8], cd);
-      return;
-    }
-    var cp = ev.target.closest('.em-copy');
-    if (cp) {
-      ev.stopPropagation();
-      var card = cp.closest('.em-card');
-      var idx = card ? Number(card.dataset.idx) : -1;
-      var row = filtered[idx];
-      if (row) copyText(cp.classList.contains('em-zh') ? row[0] : row[1], cp);
+      var card = copyBtn.closest('.em-card');
+      var row = filtered[card ? Number(card.dataset.idx) : -1];
+      if (!row) return;
+      if (copyBtn.classList.contains('em-code')) {
+        if (row[8]) copyText(row[8], copyBtn);
+      } else {
+        copyText(copyBtn.classList.contains('em-zh') ? row[0] : row[1], copyBtn);
+      }
       return;
     }
     var c = ev.target.closest('.em-card');

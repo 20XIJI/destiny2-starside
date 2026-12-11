@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import colorsys
-import gzip
 import hashlib
 import json
 import os
@@ -276,8 +275,7 @@ def build_data() -> tuple[str, bytes, list[list[Any]]]:
         out_rows.append([*r[:8], code])
     body = {"cats": list(CAT_ORDER), "hues": list(HUES), "items": out_rows}
     ver = hashlib.sha256(json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()[:8]
-    raw = json.dumps({"ver": ver, **body}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    return ver, gzip.compress(raw, compresslevel=9, mtime=0), out_rows
+    return ver, io_util.dump_json_gz({"ver": ver, **body}), out_rows
 
 
 def render_html(ver: str, total: int) -> str:

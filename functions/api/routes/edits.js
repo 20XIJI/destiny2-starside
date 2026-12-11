@@ -4,7 +4,6 @@ const zlib = require('zlib')
 
 const MAX_ONE = 8 * 1024
 const MAX_BATCH = 30
-const EDITS_PAGE = 200
 const REC_ID = /^(inventory-items|sandbox-perks|traits|stats|equipable-item-sets|minted)\/\d+$/
 const SET_REC_ID = /^equipable-item-sets\/\d+$/
 const REC_PATH = /^(i18n\/zh-CN|enhanced|weaponTypes|authors|variants)(\/[^/]+)+$/
@@ -197,32 +196,8 @@ async function hist(ctx, body) {
 }
 
 async function edits(ctx, body = {}) {
-  const cur = ctx.parseCursor(body && body.cursor)
-  let rows
-  if (typeof ctx._.lte === 'function') {
-    rows = []
-    const filter = cur.raw ? { ok: ctx._.neq(0), at: ctx._.lte(cur.at) } : { ok: ctx._.neq(0) }
-    const baseQ = ctx.edits.where(filter).orderBy('at', 'desc').orderBy('_id', 'desc')
-    let skip = 0
-    while (rows.length <= EDITS_PAGE) {
-      const r = await baseQ.skip(skip).limit(EDITS_PAGE + 1).get()
-      for (const row of r.data) {
-        if (ctx.afterCursor(row, cur)) {
-          rows.push(row)
-          if (rows.length > EDITS_PAGE) break
-        }
-      }
-      if (r.data.length < EDITS_PAGE + 1) break
-      skip += r.data.length
-    }
-  } else {
-    const r = await ctx.allDocs(ctx.edits.where({ ok: ctx._.neq(0) }), EDITS_PAGE)
-    rows = r.data.sort(ctx.cmpDesc).filter((row) => ctx.afterCursor(row, cur)).slice(0, EDITS_PAGE + 1)
-  }
-  const more = rows.length > EDITS_PAGE ? 1 : 0
-  const page = more ? rows.slice(0, EDITS_PAGE) : rows
-  const nextCursor = more ? ctx.makeCursor(page[page.length - 1]) : null
-  return { edits: page, more, nextCursor }
+  const { rows, more, nextCursor } = await ctx.closedPage(ctx.edits, body && body.cursor)
+  return { edits: rows, more, nextCursor }
 }
 
 async function chg(ctx, body, me) {
@@ -622,4 +597,4 @@ async function landed(ctx, body) {
   return { ok: 1 }
 }
 
-module.exports = { hist, edits, chg, chgBatch, edrop, pend, emark, pull, push, rpull, rpush, rdrop, rlanded, landed, isNewLeaf, MAX_BATCH }
+module.exports = { hist, edits, chg, chgBatch, edrop, pend, emark, pull, push, rpull, rpush, rdrop, rlanded, landed, isNewLeaf }

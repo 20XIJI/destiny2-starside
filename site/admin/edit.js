@@ -641,21 +641,6 @@
   }
 
   const PROSE_REC = /\/(realgame_details(#\d+)?|效果|说明)$/
-  function toEdit (s, cellBr) {
-    s = String(s || '')
-    return cellBr ? s.replace(/\\\\ ?\\\\/g, '\n\n').replace(/\\\\/g, '\n') : s
-  }
-  function fromEdit (s, mode, orig) {
-    s = String(s || '').replace(/\r\n/g, '\n')
-    if (mode === 'cell') return s.replace(/\n{2,}/g, '\\\\ \\\\').replace(/\n/g, '\\\\')
-    if (mode === 'recPara') {
-      if (typeof orig === 'string' && orig.indexOf('\\\\') >= 0 && orig.indexOf('\n') < 0) {
-        return s.replace(/\n{2,}/g, '\\\\ \\\\').replace(/\n/g, '\\\\')
-      }
-      return s.replace(/\\\\ ?\\\\/g, '\n\n').replace(/\\\\/g, '\n')
-    }
-    return s.replace(/^[ \t]*\\\\[ \t]*$/gm, '').replace(/\\\\/g, '\n')
-  }
 
   function isLocked (node) {
     if (!node || !node.closest) return false
@@ -810,9 +795,15 @@
       DOC, PAGE_HASH, KEYS, HERE, S, ORIG, ORIGIN, PROSE_REC,
       titleOf, call, terms, cellSpans, where, resolve, proposals, anchorFromLines,
       domSectOf, domRowMeta, targets, editable, recNow, recNowByKey, bare, original,
-      show, toEdit, fromEdit, isLocked, decode, shade, unshade, reload,
+      show, isLocked, decode, shade, unshade, reload,
       inTableOf: at => !!(at && at.cell >= 0)
     }
+  }
+
+  function failOpen (chip, e) {
+    S.loading = false
+    chip.textContent = '编辑'
+    void getDialog().then(d => d.alert({ title: '进入编辑失败', message: sayErr(e), okText: '知道了' }))
   }
 
   function toggle (chip) {
@@ -844,16 +835,11 @@
       chip.textContent = '退出编辑'
       chip.setAttribute('aria-current', 'true')
       ;(window.requestIdleCallback || (fn => setTimeout(fn, 1)))(() => { void wantTerms().catch(() => {}) })
-    }, e => {
-      S.loading = false
-      chip.textContent = '编辑'
-      void getDialog().then(d => d.alert({ title: '进入编辑失败', message: sayErr(e), okText: '知道了' }))
-    })
+    }, e => failOpen(chip, e))
   }
 
   var pane = null
   var dlgMod = null
-  var leaving = false
 
   function getDialog () {
     return dlgMod || (dlgMod = import(HERE + 'assets/dialog.js'))
@@ -977,11 +963,7 @@
       if (!got.md) throw new Error('当前页面暂不支持在线编辑（尚未收录），请联系超级管理员')
       S.buildHash = got.hash || ''
       buildPane(chip, got.md)
-    }).catch(e => {
-      S.loading = false
-      chip.textContent = '编辑'
-      void getDialog().then(d => d.alert({ title: '进入编辑失败', message: sayErr(e), okText: '知道了' }))
-    })
+    }).catch(e => failOpen(chip, e))
   }
 
   function boot (me) {
@@ -1018,32 +1000,15 @@
       window.starsideEditStudio?.openNode?.(cell)
     })
 
-    window.addEventListener('beforeunload', e => {
-      if (leaving || !buildDirty()) return
-      e.preventDefault()
-      e.returnValue = ''
-    })
-
-    document.addEventListener('click', ev => {
-      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return
-      const a = ev.target instanceof Element ? ev.target.closest('a[href]') : null
-      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return
-      const raw = a.getAttribute('href') || ''
-      if (!raw || raw.charAt(0) === '#' || /^javascript:/i.test(raw)) return
-      if (!buildDirty()) return
-      ev.preventDefault()
-      void getDialog().then(d => d.confirm({
+    if (KIND === 'build' && window.starsideBoot && window.starsideBoot.guardLeave) {
+      window.starsideBoot.guardLeave(buildDirty, () => getDialog().then(d => d.confirm({
         title: '未保存的修改',
         message: '当前配装尚未保存，关闭后修改将丢失。',
         okText: '放弃修改',
         cancelText: '继续编辑',
         destructive: true
-      })).then(ok => {
-        if (!ok) return
-        leaving = true
-        location.href = a.href
-      })
-    })
+      })))
+    }
 
     document.addEventListener('keydown', ev => {
       if (ev.isComposing || ev.keyCode === 229 || ev.key !== 'Escape') return

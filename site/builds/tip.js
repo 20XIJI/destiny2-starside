@@ -8,8 +8,8 @@
   var LIVE_URL = BASE + 'desc-live.json.gz' + (LIVE_VER ? '?v=' + LIVE_VER : '');
   var FORM_URL = BASE + 'desc-form.json.gz' + (FORM_VER ? '?v=' + FORM_VER : '');
   var box = null, off = 0, now = null, px = -1, py = -1;
-  var liveReady = false, liveLoading = false, liveFailed = false;
-  var formReady = false, formLoading = false, formFailed = false;
+  var live = { url: LIVE_URL, ready: false, loading: false, failed: false };
+  var form = { url: FORM_URL, ready: false, loading: false, failed: false };
 
   function shut() {
     try { return localStorage.getItem('tipoff') === '1'; } catch { return false; }
@@ -23,57 +23,42 @@
     return true;
   }
 
-  function loadForm() {
-    if (!HAS_FORM || formReady || formLoading) return;
+  function statusHtml(ch) {
+    return '<p>' + (ch.failed ? '说明载入失败，移开指针后重新悬停可重试' : '说明载入中…') + '</p>';
+  }
+
+  function loadChannel(ch) {
+    if (ch.ready || ch.loading) return;
     if (!window.starsideBoot) {
-      formFailed = true;
+      ch.failed = true;
       console.error('悬停详情：缺少 assets/boot.js');
       if (now) show(now);
       return;
     }
-    formLoading = true;
-    formFailed = false;
-    window.starsideBoot.loadGz(FORM_URL).then(function (res) {
+    ch.loading = true;
+    ch.failed = false;
+    window.starsideBoot.loadGz(ch.url).then(function (res) {
       mergeDesc(res);
-      formReady = true;
-      formLoading = false;
+      ch.ready = true;
+      ch.loading = false;
       if (now) show(now);
     }).catch(function (err) {
-      formLoading = false;
-      formFailed = true;
-      console.error('悬停详情：取不到 ' + FORM_URL, err);
+      ch.loading = false;
+      ch.failed = true;
+      console.error('悬停详情：取不到 ' + ch.url, err);
       if (now) show(now);
     });
   }
 
   function load() {
-    if (liveReady) {
-      if (now && HAS_FORM && !formReady && !formLoading) {
+    if (live.ready) {
+      if (now && HAS_FORM && !form.ready && !form.loading) {
         var k = now.dataset.d;
-        if (k && !(window.starsideDesc && window.starsideDesc[k])) loadForm();
+        if (k && !(window.starsideDesc && window.starsideDesc[k])) loadChannel(form);
       }
       return;
     }
-    if (liveLoading) return;
-    if (!window.starsideBoot) {
-      liveFailed = true;
-      console.error('悬停详情：缺少 assets/boot.js');
-      if (now) show(now);
-      return;
-    }
-    liveLoading = true;
-    liveFailed = false;
-    window.starsideBoot.loadGz(LIVE_URL).then(function (res) {
-      mergeDesc(res);
-      liveReady = true;
-      liveLoading = false;
-      if (now) show(now);
-    }).catch(function (err) {
-      liveLoading = false;
-      liveFailed = true;
-      console.error('悬停详情：取不到 ' + LIVE_URL, err);
-      if (now) show(now);
-    });
+    loadChannel(live);
   }
 
   function hide() {
@@ -91,13 +76,13 @@
   function show(el) {
     var key = el.dataset.d, t = window.starsideDesc;
     var html = '';
-    if (!liveReady) {
-      html = '<p>' + (liveFailed ? '说明载入失败，移开指针后重新悬停可重试' : '说明载入中…') + '</p>';
+    if (!live.ready) {
+      html = statusHtml(live);
     } else if (key && t && t[key]) {
       html = t[key];
-    } else if (key && HAS_FORM && !formReady) {
-      if (!formLoading && !formFailed) loadForm();
-      html = '<p>' + (formFailed ? '说明载入失败，移开指针后重新悬停可重试' : '说明载入中…') + '</p>';
+    } else if (key && HAS_FORM && !form.ready) {
+      if (!form.loading && !form.failed) loadChannel(form);
+      html = statusHtml(form);
     }
     if (!html) {
       if (box) box.remove();

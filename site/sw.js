@@ -217,14 +217,17 @@ function rememberPack(id, parsed) {
   }
 }
 
-function loadPack(manifest, id) {
+function loadPack(manifest, id, allowNet) {
   if (memPacks[id]) {
     rememberPack(id, memPacks[id]);
     return Promise.resolve(memPacks[id]);
   }
   if (inflightPacks[id]) { return inflightPacks[id]; }
+  var netOk = allowNet !== false;
   var ver = manifest.packs[id];
-  if (!ver) { return Promise.reject(new Error('unknown pack ' + id)); }
+  if (!ver) {
+    return netOk ? Promise.reject(new Error('unknown pack ' + id)) : Promise.resolve(null);
+  }
   var url = scopeUrl() + 'assets/packs/' + id + '.bin?v=' + ver;
   var hit = false;
   var cacheRef = null;
@@ -232,11 +235,13 @@ function loadPack(manifest, id) {
     cacheRef = cache;
     return matchCache(cache, url).then(function (res) {
       if (res) { hit = true; return res.arrayBuffer(); }
+      if (!netOk) { return null; }
       return fetch(url).then(function (net) {
         if (!net.ok) { throw new Error('pack ' + id + ' ' + net.status); }
         return net.arrayBuffer();
       });
     }).then(function (buf) {
+      if (!buf) { return null; }
       var parsed = parsePack(buf);
       rememberPack(id, parsed);
       if (cache && !hit) {
@@ -245,15 +250,18 @@ function loadPack(manifest, id) {
           return pruneCache(cache, function (u) { return u.indexOf(needle) !== -1 && u !== url; });
         }).catch(function () {});
       }
-      delete inflightPacks[id];
+      if (netOk) { delete inflightPacks[id]; }
       return parsed;
     });
   }).catch(function (err) {
     if (cacheRef && hit) { cacheRef.delete(url).catch(function () {}); }
-    delete inflightPacks[id];
-    throw err;
+    if (netOk) {
+      delete inflightPacks[id];
+      throw err;
+    }
+    return null;
   });
-  inflightPacks[id] = p;
+  if (netOk) { inflightPacks[id] = p; }
   return p;
 }
 
@@ -378,31 +386,6 @@ function allowColdPack(manifest, pid, referrer) {
   return !!(allow && allow[pid]);
 }
 
-function loadCachedPack(manifest, id) {
-  if (memPacks[id]) {
-    rememberPack(id, memPacks[id]);
-    return Promise.resolve(memPacks[id]);
-  }
-  if (inflightPacks[id]) { return inflightPacks[id]; }
-  var ver = manifest.packs[id];
-  if (!ver) { return Promise.resolve(null); }
-  var url = scopeUrl() + 'assets/packs/' + id + '.bin?v=' + ver;
-  return openCache(CACHE_PACKS).then(function (cache) {
-    if (!cache) { return null; }
-    return matchCache(cache, url).then(function (res) {
-      if (!res) { return null; }
-      return res.arrayBuffer().then(function (buf) {
-        var parsed = parsePack(buf);
-        rememberPack(id, parsed);
-        return parsed;
-      }).catch(function () {
-        cache.delete(url).catch(function () {});
-        return null;
-      });
-    });
-  });
-}
-
 function packResponse(pack, request, rel) {
   var entry = pack.map[rel];
   if (!entry) { return fallbackIcon(request, rel); }
@@ -420,12 +403,12 @@ function serveIcon(request, rel) {
   return loadManifest().then(function (manifest) {
     var pid = lookupPack(manifest, rel);
     if (!pid) { return fallbackIcon(request, rel); }
-    return loadCachedPack(manifest, pid).then(function (cached) {
+    return loadPack(manifest, pid, false).then(function (cached) {
       if (cached) { return packResponse(cached, request, rel); }
       if (!allowColdPack(manifest, pid, request.referrer)) {
         return fallbackIcon(request, rel);
       }
-      return loadPack(manifest, pid).then(function (pack) {
+      return loadPack(manifest, pid, true).then(function (pack) {
         return packResponse(pack, request, rel);
       });
     }).catch(function () {

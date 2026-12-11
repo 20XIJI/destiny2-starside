@@ -34,7 +34,6 @@
 
 .ch-era-meta {
   margin-left: auto;
-  font-family: var(--font-body);
   font-size: 12px;
   color: var(--bone-dim);
   white-space: nowrap;
@@ -101,7 +100,6 @@
 
 .ch-date,
 .ch-sub {
-  font-family: var(--font-body);
   font-size: 12px;
   color: var(--bone-dim);
 }
@@ -130,7 +128,6 @@
 }
 
 .ch-en {
-  font-family: var(--font-body);
   font-size: 12px;
   color: var(--bone-dim);
   letter-spacing: .02em;
@@ -194,7 +191,6 @@
 }
 
 .ch-act {
-  font-family: var(--font-body);
   font-size: 12px;
   color: var(--bone-dim);
 }

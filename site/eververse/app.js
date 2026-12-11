@@ -137,99 +137,91 @@
 
   function updateStatusBar() {
     var nowMs = Date.now();
-    if (activeTab === 'xur') {
-      if (lblCurEl) lblCurEl.textContent = '抵达时间';
-      if (lblNextEl) lblNextEl.textContent = '离开时间';
-      if (xurLoadErr && !xurData) {
-        if (curCycleEl) curCycleEl.textContent = '更新失败';
-        if (nextResetEl) nextResetEl.textContent = '--';
-        if (lastFetchEl) lastFetchEl.textContent = '--';
-        if (cycleRuleEl) {
-          cycleRuleEl.textContent = '更新失败 · ' + xurLoadErr;
-          cycleRuleEl.title = xurLoadErr;
-        }
-        setProgress(null, null, '仄周货更新失败');
-        return;
-      }
-      var xWin = currentXurWindowMs(nowMs);
-      var xStale = xurData && xurData.stale && Date.parse(xurData.stale.arrival || '') === xWin.start ? xurData.stale : null;
-      var xActiveMissed = xurData && nowMs >= xWin.start + 4 * 60e3 && nowMs < xWin.end && Date.parse(xurData.departure || '') <= xWin.start;
-      var xMsg = xStale ? ('更新失败 · 暂展示上一轮') : (xActiveMissed ? '更新失败 · 暂展示上一轮（本周数据未到）' : '');
-      setProgress(xurData && xurData.arrival, xurData && xurData.departure, xMsg);
-      if (xurData) {
-        if (curCycleEl) curCycleEl.textContent = formatTime(xurData.arrival || xurData.updatedAt);
-        if (nextResetEl) nextResetEl.textContent = formatTime(xurData.departure);
-        if (lastFetchEl) lastFetchEl.textContent = formatShortTime(xurData.updatedAt || xurData.generatedAt);
-        var loc = xurData.location ? xurData.location + ' · ' : '';
-        if (cycleRuleEl) {
-          cycleRuleEl.textContent = xMsg || (loc + (xurData.cycleNote || '每周六 01:00 抵达 · 周三 01:00 离开'));
-          cycleRuleEl.title = (xStale && xStale.reason) || '';
-        }
-      }
-      return;
-    }
+    if (lblCurEl) lblCurEl.textContent = activeTab === 'xur' ? '抵达时间' : '本轮刷新';
+    if (lblNextEl) lblNextEl.textContent = activeTab === 'xur' ? '离开时间' : '下次刷新';
 
-    if (activeTab === 'ada') {
-      if (lblCurEl) lblCurEl.textContent = '本轮刷新';
-      if (lblNextEl) lblNextEl.textContent = '下次刷新';
-      if (evLoadErr && !evData) {
-        if (curCycleEl) curCycleEl.textContent = '更新失败';
-        if (nextResetEl) nextResetEl.textContent = '--';
-        if (lastFetchEl) lastFetchEl.textContent = '--';
-        if (cycleRuleEl) {
-          cycleRuleEl.textContent = '更新失败 · ' + evLoadErr;
-          cycleRuleEl.title = evLoadErr;
-        }
-        setProgress(null, null, '艾达-1 数据更新失败');
-        return;
-      }
-      var adaMeta = (evData && evData.ada) || {};
-      var adaResetMs = Date.parse(adaMeta.resetAt || (evData && evData.resetAt) || '');
-      var adaExpired = !isNaN(adaResetMs) && nowMs >= adaResetMs + 4 * 60e3;
-      var adaMsg = adaMeta.error
-        ? ('更新失败 · ' + (adaMeta.items && adaMeta.items.length ? '暂展示本轮缓存' : '暂未获取本周着色器'))
-        : (adaExpired ? '更新失败 · 暂展示上一轮' : '');
-      setProgress(adaMeta.cycleStart || (evData && evData.cycleStart), adaMeta.resetAt || (evData && evData.resetAt), adaMsg);
-      if (evData) {
-        if (curCycleEl) curCycleEl.textContent = formatTime(adaMeta.cycleStart || evData.cycleStart || evData.updatedAt);
-        if (nextResetEl) nextResetEl.textContent = formatTime(adaMeta.resetAt || evData.resetAt);
-        if (lastFetchEl) lastFetchEl.textContent = formatShortTime(evData.updatedAt);
-        if (cycleRuleEl) {
-          cycleRuleEl.textContent = adaMsg || ('高塔附属建筑 · ' + (adaMeta.cycleNote || '每周三 01:00 刷新'));
-          cycleRuleEl.title = adaMeta.error || '';
-        }
-      }
-      return;
-    }
-
-    if (lblCurEl) lblCurEl.textContent = '本轮刷新';
-    if (lblNextEl) lblNextEl.textContent = '下次刷新';
-    if (evLoadErr && !evData) {
+    function showBarError(err, staleMsg) {
       if (curCycleEl) curCycleEl.textContent = '更新失败';
       if (nextResetEl) nextResetEl.textContent = '--';
       if (lastFetchEl) lastFetchEl.textContent = '--';
       if (cycleRuleEl) {
-        cycleRuleEl.textContent = '更新失败 · ' + evLoadErr;
-        cycleRuleEl.title = evLoadErr;
+        cycleRuleEl.textContent = '更新失败 · ' + err;
+        cycleRuleEl.title = err;
       }
-      setProgress(null, null, '光尘商店数据更新失败');
+      setProgress(null, null, staleMsg);
+    }
+
+    function applyBar(spec) {
+      setProgress(spec.start, spec.end, spec.msg);
+      if (!spec.hasData) return;
+      if (curCycleEl) curCycleEl.textContent = formatTime(spec.cur);
+      if (nextResetEl) nextResetEl.textContent = formatTime(spec.end);
+      if (lastFetchEl) lastFetchEl.textContent = formatShortTime(spec.fetch);
+      if (cycleRuleEl) {
+        cycleRuleEl.textContent = spec.msg || spec.rule;
+        cycleRuleEl.title = spec.title || '';
+      }
+    }
+
+    if (activeTab === 'xur') {
+      if (xurLoadErr && !xurData) { showBarError(xurLoadErr, '仄周货更新失败'); return; }
+      var xWin = currentXurWindowMs(nowMs);
+      var xStale = xurData && xurData.stale && Date.parse(xurData.stale.arrival || '') === xWin.start ? xurData.stale : null;
+      var xActiveMissed = xurData && nowMs >= xWin.start + 4 * 60e3 && nowMs < xWin.end && Date.parse(xurData.departure || '') <= xWin.start;
+      var xMsg = xStale ? ('更新失败 · 暂展示上一轮') : (xActiveMissed ? '更新失败 · 暂展示上一轮（本周数据未到）' : '');
+      var loc = xurData && xurData.location ? xurData.location + ' · ' : '';
+      applyBar({
+        hasData: Boolean(xurData),
+        start: xurData && xurData.arrival,
+        end: xurData && xurData.departure,
+        cur: xurData && (xurData.arrival || xurData.updatedAt),
+        fetch: xurData && (xurData.updatedAt || xurData.generatedAt),
+        msg: xMsg,
+        rule: loc + ((xurData && xurData.cycleNote) || '每周六 01:00 抵达 · 周三 01:00 离开'),
+        title: xStale && xStale.reason
+      });
       return;
     }
+
+    if (activeTab === 'ada') {
+      if (evLoadErr && !evData) { showBarError(evLoadErr, '艾达-1 数据更新失败'); return; }
+      var adaMeta = (evData && evData.ada) || {};
+      var adaStart = adaMeta.cycleStart || (evData && evData.cycleStart);
+      var adaEnd = adaMeta.resetAt || (evData && evData.resetAt);
+      var adaResetMs = Date.parse(adaEnd || '');
+      var adaExpired = !isNaN(adaResetMs) && nowMs >= adaResetMs + 4 * 60e3;
+      var adaMsg = adaMeta.error
+        ? ('更新失败 · ' + (adaMeta.items && adaMeta.items.length ? '暂展示本轮缓存' : '暂未获取本周着色器'))
+        : (adaExpired ? '更新失败 · 暂展示上一轮' : '');
+      applyBar({
+        hasData: Boolean(evData),
+        start: adaStart,
+        end: adaEnd,
+        cur: adaStart || (evData && evData.updatedAt),
+        fetch: evData && evData.updatedAt,
+        msg: adaMsg,
+        rule: '高塔附属建筑 · ' + (adaMeta.cycleNote || '每周三 01:00 刷新'),
+        title: adaMeta.error
+      });
+      return;
+    }
+
+    if (evLoadErr && !evData) { showBarError(evLoadErr, '光尘商店数据更新失败'); return; }
     var evCycleStart = currentEvCycleStartMs(nowMs);
     var evStale = evData && evData.stale && Date.parse(evData.stale.cycleStart || '') === evCycleStart ? evData.stale : null;
     var evResetMs = Date.parse((evData && evData.resetAt) || '');
     var evExpired = !isNaN(evResetMs) && nowMs >= evResetMs + 4 * 60e3;
     var evMsg = evStale ? '更新失败 · 暂展示上一轮（上游尚未刷新）' : (evExpired ? '更新失败 · 暂展示上一轮' : '');
-    setProgress(evData && evData.cycleStart, evData && evData.resetAt, evMsg);
-    if (evData) {
-      if (curCycleEl) curCycleEl.textContent = formatTime(evData.cycleStart || evData.updatedAt);
-      if (nextResetEl) nextResetEl.textContent = formatTime(evData.resetAt);
-      if (lastFetchEl) lastFetchEl.textContent = formatShortTime(evData.updatedAt);
-      if (cycleRuleEl) {
-        cycleRuleEl.textContent = evMsg || (evData.cycleNote || '每天 01:00 刷新');
-        cycleRuleEl.title = (evStale && evStale.reason) || '';
-      }
-    }
+    applyBar({
+      hasData: Boolean(evData),
+      start: evData && evData.cycleStart,
+      end: evData && evData.resetAt,
+      cur: evData && (evData.cycleStart || evData.updatedAt),
+      fetch: evData && evData.updatedAt,
+      msg: evMsg,
+      rule: (evData && evData.cycleNote) || '每天 01:00 刷新',
+      title: evStale && evStale.reason
+    });
   }
 
   function switchTab(tab, pushHash) {
@@ -260,16 +252,18 @@
     return true;
   }
 
+  var CURRENCIES = {
+    coin: ['../assets/icons/coin.webp', '奇异硬币', 'ev-price coin-price'],
+    glimmer: ['../assets/icons/glimmer.webp', '微光', 'ev-price glimmer-price'],
+    silver: ['../assets/icons/silver.webp', '银币', 'ev-price silver-price'],
+    dust: ['../assets/icons/dust.webp', '光尘', 'ev-price']
+  };
+
   function renderCard(item, isWide, idx) {
     var rawTier = item.tier;
     var tier = (rawTier === 'exotic' || rawTier === 'rare' || rawTier === 'basic') ? rawTier : 'legendary';
     var tierText = tier === 'exotic' ? '异域' : (tier === 'rare' ? '稀有' : (tier === 'basic' ? '基础' : '传说'));
-    var isSilver = item.currency === 'silver';
-    var isCoin = item.currency === 'coin';
-    var isGlimmer = item.currency === 'glimmer';
-    var icoSrc = isCoin ? '../assets/icons/coin.webp' : (isGlimmer ? '../assets/icons/glimmer.webp' : (isSilver ? '../assets/icons/silver.webp' : '../assets/icons/dust.webp'));
-    var icoAlt = isCoin ? '奇异硬币' : (isGlimmer ? '微光' : (isSilver ? '银币' : '光尘'));
-    var priceClass = isCoin ? 'ev-price coin-price' : (isGlimmer ? 'ev-price glimmer-price' : (isSilver ? 'ev-price silver-price' : 'ev-price'));
+    var cur = CURRENCIES[item.currency] || CURRENCIES.dust;
     var dispName = esc(formatName(item.name));
     var dispType = esc(item.type || '');
     var iconUrl = esc(item.icon || '');
@@ -283,8 +277,8 @@
     }
 
     var priceHtml = (
-      '<span class="' + priceClass + '">' +
-        '<img class="ev-price-ico" src="' + icoSrc + '" alt="' + icoAlt + '" width="13" height="13">' +
+      '<span class="' + cur[2] + '">' +
+        '<img class="ev-price-ico" src="' + cur[0] + '" alt="' + cur[1] + '" width="13" height="13">' +
         '<span class="ev-price-val">' + priceText + '</span>' +
       '</span>'
     );
@@ -293,6 +287,22 @@
     var titleHtml = item.armoryHref
       ? '<a class="' + nameCls + ' ev-wpn-link" href="' + esc(item.armoryHref) + '" title="' + dispName + '">' + dispName + '</a>'
       : '<span class="' + nameCls + '" title="' + dispName + '">' + dispName + '</span>';
+    var thumbSz = isWide ? '48' : '46';
+    var cardContent = (
+      '<div class="ev-card-content">' +
+        '<div class="ev-thumb ' + tier + '">' +
+          '<img src="' + iconUrl + '" alt="' + dispName + '" width="' + thumbSz + '" height="' + thumbSz + '"' + (imgLoad ? ' ' + imgLoad : '') + ' decoding="async">' +
+        '</div>' +
+        '<div class="ev-body">' +
+          titleHtml +
+          '<span class="ev-meta">' +
+            '<span class="ev-tag ' + tier + '">' + tierText + '</span>' +
+            '<i class="ev-sep" aria-hidden="true"></i>' +
+            '<span class="ev-type">' + dispType + '</span>' +
+          '</span>' +
+        '</div>' +
+      '</div>'
+    );
 
     if (isWide) {
       return (
@@ -300,44 +310,12 @@
           '<div class="ev-wide-bg">' +
             '<img class="ev-wide-img" src="' + shotUrl + '" alt=""' + (imgLoad ? ' ' + imgLoad : '') + ' decoding="async">' +
           '</div>' +
-          '<div class="ev-wide-info">' +
-            '<div class="ev-card-content">' +
-              '<div class="ev-thumb ' + tier + '">' +
-                '<img src="' + iconUrl + '" alt="' + dispName + '" width="48" height="48"' + (imgLoad ? ' ' + imgLoad : '') + ' decoding="async">' +
-              '</div>' +
-              '<div class="ev-body">' +
-                titleHtml +
-                '<span class="ev-meta">' +
-                  '<span class="ev-tag ' + tier + '">' + tierText + '</span>' +
-                  '<i class="ev-sep" aria-hidden="true"></i>' +
-                  '<span class="ev-type">' + dispType + '</span>' +
-                '</span>' +
-              '</div>' +
-            '</div>' +
-            priceHtml +
-          '</div>' +
+          '<div class="ev-wide-info">' + cardContent + priceHtml + '</div>' +
         '</article>'
       );
     }
 
-    return (
-      '<article class="ev-card ev-card-compact ' + tier + '"' + armAttr + '>' +
-        '<div class="ev-card-content">' +
-          '<div class="ev-thumb ' + tier + '">' +
-            '<img src="' + iconUrl + '" alt="' + dispName + '" width="46" height="46"' + (imgLoad ? ' ' + imgLoad : '') + ' decoding="async">' +
-          '</div>' +
-          '<div class="ev-body">' +
-            titleHtml +
-            '<span class="ev-meta">' +
-              '<span class="ev-tag ' + tier + '">' + tierText + '</span>' +
-              '<i class="ev-sep" aria-hidden="true"></i>' +
-              '<span class="ev-type">' + dispType + '</span>' +
-            '</span>' +
-          '</div>' +
-        '</div>' +
-        priceHtml +
-      '</article>'
-    );
+    return '<article class="ev-card ev-card-compact ' + tier + '"' + armAttr + '>' + cardContent + priceHtml + '</article>';
   }
 
   function orderByWide(list) {
@@ -722,20 +700,22 @@
 
     var blocks = [];
 
-    function pushArmorSection(id, title, list) {
+    function pushCoinSection(id, title, list, unitSuffix, gridCls, renderItem) {
       if (!list.length) return;
       blocks.push(
         '<section class="block" id="' + id + '">' +
-          '<h2 class="sect-label"><span>' + title + '</span><span class="ev-section-count"><img class="ev-sect-ico" src="../assets/icons/coin.webp" alt="" width="14" height="14"><b>' + list.length + '</b> 件 · 奇异硬币 · 点击卡片可推算属性</span></h2>' +
-          '<div class="ev-grid">' +
-            list.map(function (it, i) {
-              var mapped = toEvItem(it, Boolean(it.shot));
-              mapped.xurArmorLabel = (it.cls ? it.cls + ' · ' : '') + formatName(it.n);
-              return renderCard(mapped, Boolean(mapped.screenshot), i);
-            }).join('') +
-          '</div>' +
+          '<h2 class="sect-label"><span>' + title + '</span><span class="ev-section-count"><img class="ev-sect-ico" src="../assets/icons/coin.webp" alt="" width="14" height="14"><b>' + list.length + '</b> ' + unitSuffix + '</span></h2>' +
+          '<div class="' + gridCls + '">' + list.map(renderItem).join('') + '</div>' +
         '</section>'
       );
+    }
+
+    function pushArmorSection(id, title, list) {
+      pushCoinSection(id, title, list, '件 · 奇异硬币 · 点击卡片可推算属性', 'ev-grid', function (it, i) {
+        var mapped = toEvItem(it, Boolean(it.shot));
+        mapped.xurArmorLabel = (it.cls ? it.cls + ' · ' : '') + formatName(it.n);
+        return renderCard(mapped, Boolean(mapped.screenshot), i);
+      });
     }
 
     pushArmorSection('xur-sec-titan', '泰坦 · 异域护甲', titanArmor);
@@ -762,42 +742,15 @@
       );
     }
 
-    if (classExotics.length) {
-      blocks.push(
-        '<section class="block" id="xur-sec-class-exo">' +
-          '<h2 class="sect-label"><span>异域职业物品</span><span class="ev-section-count"><img class="ev-sect-ico" src="../assets/icons/coin.webp" alt="" width="14" height="14"><b>' + classExotics.length + '</b> 件 · 奇异硬币</span></h2>' +
-          '<div class="ev-grid-3">' +
-            classExotics.map(function (it, i) {
-              return renderCard(toEvItem(it, false), false, i);
-            }).join('') +
-          '</div>' +
-        '</section>'
-      );
-    }
-
-    if (exoticWpns.length) {
-      blocks.push(
-        '<section class="block" id="xur-sec-exo-wpn">' +
-          '<h2 class="sect-label"><span>异域武器</span><span class="ev-section-count"><img class="ev-sect-ico" src="../assets/icons/coin.webp" alt="" width="14" height="14"><b>' + exoticWpns.length + '</b> 把 · 奇异硬币</span></h2>' +
-          '<div class="ev-grid">' + exoticWpns.map(renderXurExoticWeapon).join('') + '</div>' +
-        '</section>'
-      );
-    }
-
-    if (catalysts.length) {
-      blocks.push(
-        '<section class="block" id="xur-sec-cat">' +
-          '<h2 class="sect-label"><span>异域武器催化</span><span class="ev-section-count"><img class="ev-sect-ico" src="../assets/icons/coin.webp" alt="" width="14" height="14"><b>' + catalysts.length + '</b> 件 · 奇异硬币</span></h2>' +
-          '<div class="ev-grid">' +
-            catalysts.map(function (it, i) {
-              var mapped = toEvItem(it, false);
-              mapped.type = '异域催化';
-              return renderCard(mapped, false, i);
-            }).join('') +
-          '</div>' +
-        '</section>'
-      );
-    }
+    pushCoinSection('xur-sec-class-exo', '异域职业物品', classExotics, '件 · 奇异硬币', 'ev-grid-3', function (it, i) {
+      return renderCard(toEvItem(it, false), false, i);
+    });
+    pushCoinSection('xur-sec-exo-wpn', '异域武器', exoticWpns, '把 · 奇异硬币', 'ev-grid', renderXurExoticWeapon);
+    pushCoinSection('xur-sec-cat', '异域武器催化', catalysts, '件 · 奇异硬币', 'ev-grid', function (it, i) {
+      var mapped = toEvItem(it, false);
+      mapped.type = '异域催化';
+      return renderCard(mapped, false, i);
+    });
 
     if (legWpns.length) {
       blocks.push(renderXurLegendaryWeapons(legWpns));
@@ -807,18 +760,9 @@
       blocks.push(renderXurLegendaryArmor(legArmors, data.armorSetName));
     }
 
-    if (materials.length) {
-      blocks.push(
-        '<section class="block" id="xur-sec-mat">' +
-          '<h2 class="sect-label"><span>奇异材料与记忆水晶</span><span class="ev-section-count"><img class="ev-sect-ico" src="../assets/icons/coin.webp" alt="" width="14" height="14"><b>' + materials.length + '</b> 项 · 奇异硬币</span></h2>' +
-          '<div class="ev-grid">' +
-            materials.map(function (it, i) {
-              return renderCard(toEvItem(it, false), false, i);
-            }).join('') +
-          '</div>' +
-        '</section>'
-      );
-    }
+    pushCoinSection('xur-sec-mat', '奇异材料与记忆水晶', materials, '项 · 奇异硬币', 'ev-grid', function (it, i) {
+      return renderCard(toEvItem(it, false), false, i);
+    });
 
     xurContentEl.innerHTML = blocks.join('');
     mountXurCalc(data);

@@ -18,8 +18,6 @@
   box-shadow: none;
 }
 
-.gen tbody { color: var(--bone); }
-
 .gen thead { display: none; }
 
 .gen tbody { display: contents; }
@@ -78,7 +76,6 @@
   grid-area: name;
   align-self: center;
   padding: 20px 16px 4px 14px;
-  color: var(--bone);
   font-family: var(--font-cn);
   font-size: 16px;
   font-weight: 600;
@@ -142,8 +139,6 @@
 .gen tbody td:last-child p + p { margin-top: .85em; }
 
 .gen tbody td:last-child b { color: var(--bone); font-weight: 600; }
-
-.gen tbody td:last-child .cond b { color: var(--bone); }
 
 /* 屏外的分节不参与布局与绘制：这一页约 15400px 高，一屏只看得到其中一节。
    套在 .block 上而不是 .gen tr 上——content-visibility 对表格内部元素不生效。

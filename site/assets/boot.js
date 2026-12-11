@@ -174,11 +174,37 @@
     }, fail);
   }
 
+  function guardLeave(isDirty, confirmFn, opts) {
+    var leaving = false;
+    window.addEventListener('beforeunload', function (e) {
+      if (leaving || !isDirty()) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
+    if (!(opts && opts.click === false)) {
+      document.addEventListener('click', function (ev) {
+        if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+        var a = ev.target instanceof Element ? ev.target.closest('a[href]') : null;
+        if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+        var raw = a.getAttribute('href') || '';
+        if (!raw || raw.charAt(0) === '#' || /^javascript:/i.test(raw)) return;
+        if (leaving || !isDirty()) return;
+        ev.preventDefault();
+        void Promise.resolve(confirmFn()).then(function (ok) {
+          if (!ok) return;
+          leaving = true;
+          location.href = a.href;
+        });
+      });
+    }
+  }
+
   var api = window.starsideBoot || {};
   api.DATA_CACHE = CACHE_NAME;
   api.CACHE = BUILDS_CACHE;
   api.load = load;
   api.loadGz = loadGz;
   api.ensurePinyin = ensurePinyin;
+  api.guardLeave = guardLeave;
   window.starsideBoot = api;
 })();

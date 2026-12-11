@@ -65,7 +65,6 @@
 /* 榜单画布（外层不设 overflow:hidden，避免裁切右侧色板弹窗） */
 .tier-board-shell { position: relative; --tile-sz: 76px; --tile-gap: 4px; }
 .tier-board-shell[data-size="sm"] { --tile-sz: 64px; }
-.tier-board-shell[data-size="md"] { --tile-sz: 76px; }
 .tier-board-shell[data-size="lg"] { --tile-sz: 92px; }
 .tier-board-shell[data-gap="tight"] { --tile-gap: 3px; }
 .tier-board-shell[data-gap="normal"] { --tile-gap: 6px; }

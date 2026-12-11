@@ -823,7 +823,7 @@ def cheaper(kept):
     return out
 
 
-def trim(kept, plugs, sets, root):
+def trim(kept, plugs, root):
     """裁到站内用得上的那些，并把指向被裁掉那些的引用一并去掉。
 
     **判据是可达性，不是类型名单**：从源稿点名的主键出发，顺 `covers`（同一行写下的
@@ -1481,7 +1481,7 @@ def distill(src):
     sets, perks, traits, stats = _distill_sets_perks(src, items)
     del items
     gc.collect()
-    trim(kept, plugs, sets, shell.ROOT)
+    trim(kept, plugs, shell.ROOT)
     _write_tables((
         ('inventory-items.json', kept, '条'),
         ('sandbox-perks.json', perks, '条'),

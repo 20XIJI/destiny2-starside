@@ -195,13 +195,12 @@ test('a live build whose body did not come back never falls back to the submissi
 
 
 function buildSources() {
-  const zlib = require('zlib')
   const render = require(path.join(site, 'builds/render.js'))
   const shardsDir = path.join(site, 'builds/shards')
   const out = []
   for (const name of fs.readdirSync(shardsDir).sort()) {
     if (!name.endsWith('.json.gz')) continue
-    const shard = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(shardsDir, name))).toString('utf8'))
+    const shard = readGz('builds/shards/' + name)
     for (const [slug, b] of Object.entries(shard.builds || {})) {
       const members = b.members || []
       members.forEach((_, i) => {

@@ -105,16 +105,21 @@ body:has(.site-nav a.home ~ a.home) main table:has(thead th:nth-child(6)):not(:h
   text-align: left;
 }
 
-.rg-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 368px;
-  align-items: stretch;
-  margin-bottom: 40px;
+.rg-hero,
+.rg-boss,
+.rg-loot {
   background: var(--surf-1);
   border: 1px solid var(--hair);
   border-radius: var(--r-lg);
   box-shadow: var(--sh-block);
   overflow: hidden;
+}
+
+.rg-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 368px;
+  align-items: stretch;
+  margin-bottom: 40px;
 }
 
 .rg-hero-panes {
@@ -228,15 +233,19 @@ a.rg-hero-pane:hover .rg-hero-hint {
   gap: 14px;
 }
 
-.rg-hero-exo-img {
-  flex: none;
+.rg-hero-exo-img,
+.rg-boss-img {
   display: block;
   width: 64px;
   height: 64px;
   border-radius: var(--r-md);
+  object-fit: cover;
+}
+
+.rg-hero-exo-img {
+  flex: none;
   background: var(--surf-2);
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c-exotic) 45%, transparent);
-  object-fit: cover;
 }
 
 .rg-hero-exo-meta {
@@ -375,11 +384,6 @@ a.rg-hero-pane:hover .rg-hero-hint {
   min-width: 440px;
   display: flex;
   flex-direction: column;
-  background: var(--surf-1);
-  border: 1px solid var(--hair);
-  border-radius: var(--r-lg);
-  box-shadow: var(--sh-block);
-  overflow: hidden;
 }
 
 .rg-boss:only-child { flex-basis: 560px; }
@@ -395,11 +399,6 @@ a.rg-hero-pane:hover .rg-hero-hint {
 }
 
 .rg-boss-img {
-  display: block;
-  width: 64px;
-  height: 64px;
-  border-radius: var(--r-md);
-  object-fit: cover;
   box-shadow: inset 0 0 0 1px #ffffff1f;
 }
 
@@ -481,7 +480,6 @@ a.rg-hero-pane:hover .rg-hero-hint {
 .rg-boss-stats dd {
   margin: 0;
   color: var(--bone);
-  font-family: var(--font-body);
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
@@ -516,14 +514,6 @@ a.rg-hero-pane:hover .rg-hero-hint {
 .rg-bosses + .rg-loot-note,
 .rg-loot + .rg-loot-note {
   margin: 12px 0 0;
-}
-
-.rg-loot {
-  background: var(--surf-1);
-  border: 1px solid var(--hair);
-  border-radius: var(--r-lg);
-  box-shadow: var(--sh-block);
-  overflow: hidden;
 }
 
 .rg-loot-head,
@@ -639,14 +629,19 @@ a.rg-wpn:hover {
 }
 
 .rg-wpn-img,
-.rg-arm-img {
-  flex: none;
+.rg-arm-img,
+.rg-any-img {
   display: block;
   width: 48px;
   height: 48px;
   border-radius: var(--r-sm);
   background: var(--surf-2);
   object-fit: cover;
+}
+
+.rg-wpn-img,
+.rg-arm-img {
+  flex: none;
 }
 
 .rg-wpn-meta,
@@ -705,15 +700,6 @@ a.rg-wpn:hover {
   align-items: center;
   gap: 5px;
   margin: 0;
-}
-
-.rg-any-img {
-  display: block;
-  width: 48px;
-  height: 48px;
-  border-radius: var(--r-sm);
-  background: var(--surf-2);
-  object-fit: cover;
 }
 
 .rg-any-piece figcaption {
@@ -777,7 +763,6 @@ a.rg-wpn:hover {
 
 .rg-set-body {
   color: var(--bone);
-  font-family: var(--font-body);
   font-size: 13px;
   line-height: 1.7;
 }

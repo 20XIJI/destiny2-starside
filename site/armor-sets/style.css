@@ -150,7 +150,6 @@ span.bonus-icon { display: block; }
 
 .bonus-body {
   padding-left: 58px;
-  font-family: var(--font-body);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   line-height: 1.75;
@@ -159,8 +158,6 @@ span.bonus-icon { display: block; }
 .bonus-body p { margin: 0 0 .75em; }
 
 .bonus-body b { color: var(--bone); font-weight: 600; }
-
-.bonus-body .cond b { color: var(--bone); }
 
 .bonus-body p:last-child { margin-bottom: 0; }
 

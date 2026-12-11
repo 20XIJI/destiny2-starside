@@ -33,12 +33,7 @@ ROTATION_FILES = (
     "rotation/stats.json",
     "rotation/likes.json",
 )
-SKIP = {
-    "site/rotation/eververse.json",
-    "site/rotation/xur.json",
-    "site/rotation/stats.json",
-    "site/rotation/likes.json",
-}
+SKIP = {PREFIX + p for p in ROTATION_FILES}
 DELETE_WORKERS = 6
 
 
@@ -52,7 +47,6 @@ _REGEX_KEYWORDS = frozenset({
     "new", "of", "yield", "await", "do", "else",
 })
 _CONTROL_PAREN_KEYWORDS = frozenset({"if", "while", "for", "with"})
-_REGEX_PREV_CHARS = frozenset("([,{;:?=!&|^~+*%<>-")
 
 
 def _is_ident_start(ch: str) -> bool:
@@ -95,6 +89,19 @@ def uncomment(text: str) -> str:
             pos += 1
         out.append(text[start:n])
         return n, False
+
+    def continue_template(open_ch: str) -> None:
+        nonlocal i, brace_depth, expr_ok, last_word, after_dot
+        out.append(open_ch)
+        i, entered_expr = scan_template(i + 1)
+        if entered_expr:
+            brace_depth += 1
+            tpl_stack.append(brace_depth)
+            expr_ok = True
+        else:
+            expr_ok = False
+        last_word = ""
+        after_dot = False
 
     while i < n:
         ch = text[i]
@@ -182,16 +189,7 @@ def uncomment(text: str) -> str:
             continue
 
         if ch == "`":
-            out.append("`")
-            i, entered_expr = scan_template(i + 1)
-            if entered_expr:
-                brace_depth += 1
-                tpl_stack.append(brace_depth)
-                expr_ok = True
-            else:
-                expr_ok = False
-            last_word = ""
-            after_dot = False
+            continue_template("`")
             continue
 
         if ch == "{":
@@ -206,16 +204,7 @@ def uncomment(text: str) -> str:
             if tpl_stack and brace_depth == tpl_stack[-1]:
                 tpl_stack.pop()
                 brace_depth -= 1
-                out.append("}")
-                i, entered_expr = scan_template(i + 1)
-                if entered_expr:
-                    brace_depth += 1
-                    tpl_stack.append(brace_depth)
-                    expr_ok = True
-                else:
-                    expr_ok = False
-                last_word = ""
-                after_dot = False
+                continue_template("}")
                 continue
             if brace_depth > 0:
                 brace_depth -= 1
@@ -274,9 +263,6 @@ def uncomment(text: str) -> str:
             after_dot = True
         elif ch == "]":
             expr_ok = False
-            after_dot = False
-        elif ch in _REGEX_PREV_CHARS:
-            expr_ok = True
             after_dot = False
         else:
             expr_ok = True

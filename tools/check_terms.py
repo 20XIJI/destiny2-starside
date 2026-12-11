@@ -142,14 +142,8 @@ def sources() -> list[tuple[str, set[str]]]:
         out.append((rel, ok))
 
     build_ok = base | sheet_classes("builds/style.css")
-    if os.path.isdir(shell.BUILD_DIR):
-        for season in sorted(os.listdir(shell.BUILD_DIR)):
-            d = os.path.join(shell.BUILD_DIR, season)
-            if not os.path.isdir(d):
-                continue
-            for name in sorted(os.listdir(d)):
-                if name.endswith(".json"):
-                    out.append(("references/builds/%s/%s" % (season, name), build_ok))
+    for season, name, _ in shell.build_sources():
+        out.append(("references/builds/%s/%s" % (season, name), build_ok))
     return out
 
 

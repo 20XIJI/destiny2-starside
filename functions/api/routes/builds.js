@@ -2,40 +2,18 @@
 
 const crypto = require('crypto')
 
-const SUB_PAGE = 200
+const BUILD_ID_RE = /^builds\/([^/]+)\/([^/]+)$/
 
 function stripSubBody(ctx, s) {
   const { md, ...rest } = s
   return { ...rest, meta: ctx.buildSummary(md || ''), hash: ctx.sha1(String(md || '')) }
 }
 
-async function closedSubsPage(ctx, cursor) {
-  const cur = ctx.parseCursor(cursor)
-  let rows
-  if (typeof ctx._.lte === 'function') {
-    rows = []
-    const filter = cur.raw ? { ok: ctx._.neq(0), at: ctx._.lte(cur.at) } : { ok: ctx._.neq(0) }
-    const baseQ = ctx.subs.where(filter).orderBy('at', 'desc').orderBy('_id', 'desc')
-    let skip = 0
-    while (rows.length <= SUB_PAGE) {
-      const r = await baseQ.skip(skip).limit(SUB_PAGE + 1).get()
-      for (const row of r.data) {
-        if (ctx.afterCursor(row, cur)) {
-          rows.push(row)
-          if (rows.length > SUB_PAGE) break
-        }
-      }
-      if (r.data.length < SUB_PAGE + 1) break
-      skip += r.data.length
-    }
-  } else {
-    const r = await ctx.allDocs(ctx.subs.where({ ok: ctx._.neq(0) }), SUB_PAGE)
-    rows = r.data.sort(ctx.cmpDesc).filter((row) => ctx.afterCursor(row, cur)).slice(0, SUB_PAGE + 1)
+async function syncSubKey(ctx, season, slug, oldMd, newMd) {
+  const newKey = ctx.fingerprint(String(newMd || ''))
+  if (newKey !== ctx.fingerprint(String(oldMd || ''))) {
+    await ctx.subs.where({ season, slug, ok: 1, drop: ctx._.neq(1) }).update({ key: newKey })
   }
-  const more = rows.length > SUB_PAGE ? 1 : 0
-  const page = more ? rows.slice(0, SUB_PAGE) : rows
-  const nextCursor = more ? ctx.makeCursor(page[page.length - 1]) : null
-  return { rows: page, more, nextCursor }
 }
 
 async function applyLike(ctx, id, actor, seq, before, on) {
@@ -70,7 +48,7 @@ async function boot(ctx, body, me) {
   const meOut = { uid: me.uid, name: me.name, lv: me.lv }
   if (me.lv < 1) return { me: meOut }
   if (body && body.cursor) {
-    const page = await closedSubsPage(ctx, String(body.cursor))
+    const page = await ctx.closedPage(ctx.subs, String(body.cursor))
     return {
       me: meOut,
       subs: page.rows.map((s) => stripSubBody(ctx, s)),
@@ -81,7 +59,7 @@ async function boot(ctx, body, me) {
   const [docRes, subWait, subClosed, editWait, stale] = await Promise.all([
     ctx.allDocs(ctx.docs.field({ md: false, prevMd: false }), 500),
     ctx.allDocs(ctx.subs.where({ ok: 0 }), 500),
-    closedSubsPage(ctx, ''),
+    ctx.closedPage(ctx.subs, ''),
     ctx.allDocs(ctx.edits.where({ ok: 0 }), 500),
     me.lv >= 2 && !body.lite ? ctx.shopStale() : Promise.resolve(null),
   ])
@@ -102,7 +80,7 @@ async function getBody(ctx, body) {
   const kind = String(body.kind || '')
   const id = String(body.id || '')
   if (kind === 'doc') {
-    if (!/^builds\/[^/]+\/[^/]+$/.test(id)) throw new Error('bad id')
+    if (!BUILD_ID_RE.test(id)) throw new Error('bad id')
     const cur = (await ctx.docs.doc(id).get()).data[0]
     if (!cur) throw new Error('no doc')
     return { md: cur.md || '', hash: cur.hash || ctx.sha1(String(cur.md || '')) }
@@ -131,7 +109,7 @@ async function ssave(ctx, body, me) {
 
 async function bsave(ctx, body, me) {
   const id = String(body.id || '')
-  const m = /^builds\/([^/]+)\/([^/]+)$/.exec(id)
+  const m = BUILD_ID_RE.exec(id)
   if (!m) throw new Error('bad id')
   const md = String(body.md || '')
   if (!md.startsWith('# ') || md.length > ctx.MAX_MD || ctx.lacking(md).length) throw new Error('bad md')
@@ -148,17 +126,13 @@ async function bsave(ctx, body, me) {
   }
   const r = await q.update(patch)
   if (body.baseHash && r.updated !== 1) throw new Error('conflict')
-  const oldKey = ctx.fingerprint(String(cur.md || ''))
-  const newKey = ctx.fingerprint(md)
-  if (newKey !== oldKey) {
-    await ctx.subs.where({ season: m[1], slug: m[2], ok: 1, drop: ctx._.neq(1) }).update({ key: newKey })
-  }
+  await syncSubKey(ctx, m[1], m[2], cur.md, md)
   return { ok: 1, hash }
 }
 
 async function bdiscard(ctx, body, me) {
   const id = String(body.id || '')
-  const m = /^builds\/([^/]+)\/([^/]+)$/.exec(id)
+  const m = BUILD_ID_RE.exec(id)
   if (!m) throw new Error('bad id')
   const at = new Date().toISOString()
   let restoredHash = ''
@@ -182,9 +156,7 @@ async function bdiscard(ctx, body, me) {
       by: me.name,
     }))
   })
-  if (ctx.fingerprint(prevMd) !== ctx.fingerprint(oldMd)) {
-    await ctx.subs.where({ season: m[1], slug: m[2], ok: 1, drop: ctx._.neq(1) }).update({ key: ctx.fingerprint(prevMd) })
-  }
+  await syncSubKey(ctx, m[1], m[2], oldMd, prevMd)
   return { ok: 1, hash: restoredHash }
 }
 
@@ -204,7 +176,7 @@ async function sdrop(ctx, body, me) {
 
 async function bdrop(ctx, body, me) {
   const id = String(body.id || '')
-  const m = /^builds\/([^/]+)\/([^/]+)$/.exec(id)
+  const m = BUILD_ID_RE.exec(id)
   if (!m) throw new Error('bad id')
   const cur = (await ctx.docs.doc(id).get()).data[0]
   if (!cur) throw new Error('no doc')
@@ -235,27 +207,19 @@ async function smark(ctx, body, me) {
   if (body.md !== undefined && String(body.md) !== cur.md) set.edBy = me.name
 
   const was = Number(cur.ok)
-  if (ok === 0) {
-    if (cur.drop) {
-      if (was === 1) {
-        set.ok = -1
-      } else {
-        throw new Error('bad sub type')
-      }
-    } else {
-      if (was !== 1 && was !== -1) throw new Error('already pending')
-      if (was === 1 && cur.season && cur.slug &&
-          (await ctx.docs.doc(ctx.buildId(cur.season, cur.slug)).get()).data.length) {
-        throw new Error('已上站，请走申请移除')
-      }
-      if (was === -1 && cur.key) {
-        const q = await ctx.subs.where({ key: cur.key, ok: 0, drop: ctx._.neq(1) }).limit(1).get()
-        if (q.data.length) throw new Error('已有新的待审投稿')
-      }
+  if (ok === 0 && cur.drop) {
+    if (was !== 1) throw new Error('bad sub type')
+    set.ok = -1
+  } else if (!cur.drop) {
+    if (ok === 0 && was !== 1 && was !== -1) throw new Error('already pending')
+    if ((ok === 0 || ok === -1) && was === 1 && cur.season && cur.slug &&
+        (await ctx.docs.doc(ctx.buildId(cur.season, cur.slug)).get()).data.length) {
+      throw new Error('已上站，请走申请移除')
     }
-  } else if (!cur.drop && ok === -1 && was === 1 && cur.season && cur.slug &&
-      (await ctx.docs.doc(ctx.buildId(cur.season, cur.slug)).get()).data.length) {
-    throw new Error('已上站，请走申请移除')
+    if (ok === 0 && was === -1 && cur.key) {
+      const q = await ctx.subs.where({ key: cur.key, ok: 0, drop: ctx._.neq(1) }).limit(1).get()
+      if (q.data.length) throw new Error('已有新的待审投稿')
+    }
   }
   if (cur.drop && Object.prototype.hasOwnProperty.call(body, 'md')) throw new Error('bad sub type')
 
@@ -351,7 +315,7 @@ async function sub(ctx, body, me = null) {
   if (body.baseId !== undefined) {
     if (!me || me.lv < 1) throw new Error('no permission')
     const baseId = String(body.baseId || '')
-    const bm = /^builds\/([^/]+)\/([^/]+)$/.exec(baseId)
+    const bm = BUILD_ID_RE.exec(baseId)
     if (!bm) throw new Error('bad id')
     const exist = (await ctx.docs.doc(baseId).get()).data[0]
     if (!exist) throw new Error('no doc')
@@ -365,7 +329,7 @@ async function sub(ctx, body, me = null) {
       const liveDocs = await ctx.allBuildBodies()
       for (const [docId, docMd] of Object.entries(liveDocs)) {
         if (ctx.fingerprint(String(docMd || '')) === key) {
-          const dm = /^builds\/([^/]+)\/([^/]+)$/.exec(docId)
+          const dm = BUILD_ID_RE.exec(docId)
           if (dm) {
             link = { season: dm[1], slug: dm[2], updates: 1 }
             break
@@ -383,11 +347,13 @@ async function sub(ctx, body, me = null) {
       if (r.updated !== 1) throw new Error('conflict')
       return { ok: 1, dup: 1, updates: link.updates ? 1 : 0 }
     }
-    await ctx.subs.add({ md, key, at, ok: 0, drop: 0, by: me.name, uid: me.uid, ...link })
-    return { ok: 1, dup: 0, updates: link.updates ? 1 : 0 }
   }
 
-  await ctx.subs.add({ md, key, at, ok: 0, drop: 0, ...link })
+  await ctx.subs.add({
+    md, key, at, ok: 0, drop: 0,
+    ...(me && me.uid ? { by: me.name, uid: me.uid } : {}),
+    ...link,
+  })
   return { ok: 1, dup: 0, updates: link.updates ? 1 : 0 }
 }
 
@@ -420,7 +386,7 @@ async function drop(ctx, body) {
   } else {
     await ctx.docs.doc(id).remove()
   }
-  const m = /^builds\/([^/]+)\/([^/]+)$/.exec(id)
+  const m = BUILD_ID_RE.exec(id)
   if (m) {
     await ctx.subs.where({ season: m[1], slug: m[2], ok: 1 }).remove()
     await ctx.likes.doc(`${m[1].split('-')[0]}_${m[2]}`).remove()

@@ -12,7 +12,6 @@
 各自赛季分片，手里已有链接的人仍打得开。
 """
 
-import gzip
 import hashlib
 import json
 import os
@@ -23,6 +22,7 @@ from urllib.parse import quote
 
 import dim
 import icons
+import io_util
 import items
 import migrate
 import resolve
@@ -1675,11 +1675,7 @@ def write_gz(path, payload):
         payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True
     ).encode("utf-8")
     ver = hashlib.md5(seed).hexdigest()[:10]
-    full = {"ver": ver, **payload}
-    raw = json.dumps(
-        full, ensure_ascii=False, separators=(",", ":"), sort_keys=True
-    ).encode("utf-8")
-    blob = gzip.compress(raw, compresslevel=9, mtime=0)
+    blob = io_util.dump_json_gz({"ver": ver, **payload}, sort_keys=True)
     with open(path, "wb") as f:
         f.write(blob)
     return ver, len(blob)
@@ -1783,21 +1779,25 @@ def dim_lookup(by_slot):
     f = rows.facts()
     known = {cols[7] for entries in by_slot.values() for cols in entries if cols[7]}
     sub, art, plug = {}, {}, {}
+
+    def _collect_plugs(h, want_kinds):
+        for _, kind, pool in dim.sockets(h):
+            if kind not in want_kinds:
+                continue
+            for p in pool:
+                sp = str(p)
+                if sp in known or sp in plug:
+                    continue
+                name = resolve.text(f.items.get(sp))
+                if name:
+                    plug[sp] = name
+
     skill_kinds = set(dim.SKILLS.values())
     for cls in dim.CLASS_TYPE:
         for branch in BRANCH:
             h = dim.subclass_of(cls, branch)
             sub[str(h)] = [cls, branch]
-            for _, kind, pool in dim.sockets(h):
-                if kind not in skill_kinds:
-                    continue
-                for p in pool:
-                    sp = str(p)
-                    if sp in known or sp in plug:
-                        continue
-                    name = resolve.text(f.items.get(sp))
-                    if name:
-                        plug[sp] = name
+            _collect_plugs(h, skill_kinds)
     art_names = {items.norm(cols[0]): cols[0] for cols in by_slot.get("神器本体", ())}
     for r in f.items.values():
         shadow = (r.get("derived") or {}).get("socketed")
@@ -1807,16 +1807,7 @@ def dim_lookup(by_slot):
         if not name:
             continue
         art[str(shadow)] = name
-        for _, kind, pool in dim.sockets(shadow):
-            if kind != "artifact":
-                continue
-            for p in pool:
-                sp = str(p)
-                if sp in known or sp in plug:
-                    continue
-                pname = resolve.text(f.items.get(sp))
-                if pname:
-                    plug[sp] = pname
+        _collect_plugs(shadow, ("artifact",))
     piece = {}
     for sh, srec in f.sets.items():
         for p in (srec.get("derived") or {}).get("pieces") or ():

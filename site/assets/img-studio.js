@@ -18,6 +18,7 @@ function injectCss() {
   overflow: hidden;
 }
 .ss-studio[open] { display: flex; flex-direction: column; }
+.ss-studio:focus, .ss-studio:focus-visible { outline: none; }
 .ss-studio::backdrop { background: rgba(5, 7, 12, .82); backdrop-filter: blur(4px); }
 .ss-studio-bar {
   flex: none;
@@ -128,6 +129,139 @@ export function canvasToBlob(canvas, type = 'image/png', quality) {
       quality
     );
   });
+}
+
+const dataUriCache = new Map();
+const stylesheetCache = new Map();
+
+export function toBase64(buf) {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
+  const STEP = 0x8000;
+  let s = '';
+  for (let i = 0; i < bytes.length; i += STEP) {
+    s += String.fromCharCode.apply(null, bytes.subarray(i, i + STEP));
+  }
+  return btoa(s);
+}
+
+export function fetchDataUri(url) {
+  let pending = dataUriCache.get(url);
+  if (!pending) {
+    pending = fetch(url)
+      .then((res) => {
+        if (!res.ok) throw new Error(url + ' → HTTP ' + res.status);
+        const type = res.headers.get('content-type') || 'application/octet-stream';
+        return res.arrayBuffer().then((buf) => 'data:' + type + ';base64,' + toBase64(buf));
+      })
+      .catch((err) => {
+        dataUriCache.delete(url);
+        throw err;
+      });
+    dataUriCache.set(url, pending);
+  }
+  return pending;
+}
+
+async function inlineFontsInCss(css, baseHref) {
+  const blocks = [...css.matchAll(/@font-face\s*\{[^}]*\}/g)];
+  if (!blocks.length) return css;
+  const urlPairs = new Map();
+  for (const [block] of blocks) {
+    for (const [whole, raw] of block.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
+      if (raw.startsWith('data:')) continue;
+      const abs = new URL(raw, baseHref).href;
+      urlPairs.set(whole, abs);
+    }
+  }
+  if (!urlPairs.size) return css;
+  const entries = [...urlPairs.entries()];
+  const uris = await Promise.all(entries.map(([, abs]) => fetchDataUri(abs)));
+  let out = css;
+  for (let i = 0; i < entries.length; i++) {
+    out = out.split(entries[i][0]).join('url("' + uris[i] + '")');
+  }
+  return out;
+}
+
+export function inlineStylesheets(rootSelector) {
+  const links = [...document.querySelectorAll('link[rel="stylesheet"]')];
+  if (!links.length) throw new Error('这一页一份样式表都没引，出图必然是白的');
+  const key = links.map((l) => l.href).join('\n') + '\0' + (rootSelector || '');
+  let pending = stylesheetCache.get(key);
+  if (!pending) {
+    pending = Promise.all(
+      links.map(async (link) => {
+        const res = await fetch(link.href);
+        if (!res.ok) throw new Error(link.href + ' → HTTP ' + res.status);
+        return inlineFontsInCss(await res.text(), link.href);
+      })
+    )
+      .then((parts) => {
+        const merged = parts.join('\n');
+        return rootSelector
+          ? merged.replace(/(^|[}\s,])(:root)(?=[\s,{:.#[])/g, '$1$2, ' + rootSelector)
+          : merged;
+      })
+      .catch((err) => {
+        stylesheetCache.delete(key);
+        throw err;
+      });
+    stylesheetCache.set(key, pending);
+  }
+  return pending;
+}
+
+export async function rasterizeForeignObject({
+  width,
+  height,
+  scale = 2,
+  css = '',
+  contentNode,
+  bg,
+  errorMessage,
+}) {
+  const holder = document.createElement('div');
+  holder.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
+  if (css) {
+    const style = document.createElement('style');
+    style.textContent = css;
+    holder.appendChild(style);
+  }
+  if (contentNode) holder.appendChild(contentNode);
+
+  const xhtml = new XMLSerializer().serializeToString(holder);
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+    width +
+    '" height="' +
+    height +
+    '"><foreignObject x="0" y="0" width="100%" height="100%">' +
+    xhtml +
+    '</foreignObject></svg>';
+
+  const bitmap = await new Promise((resolve, reject) => {
+    const im = new Image();
+    im.onload = () => resolve(im);
+    im.onerror = () => reject(new Error(errorMessage || '图片渲染失败'));
+    im.src = 'data:image/svg+xml;base64,' + toBase64(new TextEncoder().encode(svg).buffer);
+  });
+
+  const outW = Math.round(width * scale);
+  const outH = Math.round(height * scale);
+  const canvas = document.createElement('canvas');
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('无法创建 2D 画布上下文');
+  ctx.scale(scale, scale);
+  if (bg) {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+  }
+  ctx.drawImage(bitmap, 0, 0);
+
+  const blob = await canvasToBlob(canvas, 'image/png');
+  return { blob, width: outW, height: outH };
 }
 
 export function truncText(ctx, text, maxW) {

@@ -4,10 +4,9 @@ const crypto = require("crypto")
 const fs = require("fs")
 const path = require("path")
 
-const BUNGIE_API_ROOT = "https://www.bungie.net/Platform"
-const BUNGIE_CDN_ROOT = "https://www.bungie.net"
 const XUR_VENDOR_HASH = 2190858386
 const XUR_FEED_URL = "https://public-api.wordpress.com/wp/v2/sites/kyberscorner.com/pages/6261?_fields=modified,content"
+const UA = "StarsideCloudXur/1.0"
 
 const CLASS_ZH = { "-1": "通用", 0: "泰坦", 1: "猎人", 2: "术士", 3: "通用" }
 const TIER_ZH = {
@@ -52,16 +51,7 @@ const LOCATION_ZH = {
   Tower: "高塔"
 }
 
-const { getApiKey, fetchWithRetry, formatName } = require("./shop-common.js")
-
-function loadRecs() {
-  return JSON.parse(fs.readFileSync(path.resolve(__dirname, "./xur-recs.json"), "utf8"))
-}
-
-function absUrl(p) {
-  if (!p) return ""
-  return p.startsWith("http") ? p : BUNGIE_CDN_ROOT + (p.startsWith("/") ? "" : "/") + p
-}
+const { BUNGIE_API_ROOT, getApiKey, fetchWithRetry, formatName, absUrl, isoSec, fetchWpHtml, fetchManifestItem } = require("./shop-common.js")
 
 function xurSec(tier, ty, name) {
   if (!ty.includes("任务") && (name.endsWith("催化") || ty.includes("催化"))) {
@@ -100,30 +90,25 @@ function currentXurWindow() {
   arrival.setUTCDate(arrival.getUTCDate() - diff)
   const departure = new Date(arrival.getTime() + 4 * 86400e3)
   return {
-    arrival: arrival.toISOString().replace(/\.\d{3}Z$/, "Z"),
-    departure: departure.toISOString().replace(/\.\d{3}Z$/, "Z")
+    arrival: isoSec(arrival),
+    departure: isoSec(departure)
   }
 }
 
 function arrivalStaleReason(input) {
   const norm = normalizeInput(input)
   if (!norm.arrival) return null
+  const expectedArrival = currentXurWindow().arrival
   const feedArrivalMs = Date.parse(norm.arrival)
-  const expectedArrivalMs = Date.parse(currentXurWindow().arrival)
+  const expectedArrivalMs = Date.parse(expectedArrival)
   if (Number.isFinite(feedArrivalMs) && Number.isFinite(expectedArrivalMs) && feedArrivalMs < expectedArrivalMs) {
-    return `仄轮换源尚未刷新至本周周期（源 arrival=${norm.arrival}，期望 >= ${currentXurWindow().arrival}）`
+    return `仄轮换源尚未刷新至本周周期（源 arrival=${norm.arrival}，期望 >= ${expectedArrival}）`
   }
   return null
 }
 
 async function fetchLiveXurInput(opts = {}) {
-  const res = await fetchWithRetry(XUR_FEED_URL, {
-    headers: { "User-Agent": "StarsideCloudXur/1.0" }
-  })
-  if (!res.ok) throw new Error(`仄轮换源 HTTP ${res.status}`)
-  const data = await res.json()
-  const html = data?.content?.rendered || ""
-  if (!html) throw new Error("仄轮换源 content.rendered 为空")
+  const html = await fetchWpHtml(XUR_FEED_URL, UA, "仄轮换源")
   const m = /window\.KYBER_XUR_DATA\s*=\s*(\{[\s\S]*?\})\s*;?\s*<\/script>/i.exec(html)
   if (!m) throw new Error("仄轮换源未找到 KYBER_XUR_DATA 脚本块")
   const parsed = JSON.parse(m[1])
@@ -143,7 +128,7 @@ async function fetchBungieVendorState(apiKey) {
   const res = await fetchWithRetry(url, {
     headers: {
       "X-API-Key": apiKey,
-      "User-Agent": "StarsideCloudXur/1.0"
+      "User-Agent": UA
     }
   })
   if (!res.ok) throw new Error(`Bungie Vendors HTTP ${res.status}`)
@@ -172,16 +157,7 @@ async function fetchDefMap(hashes, apiKey) {
     const slice = unique.slice(i, i + BATCH)
     await Promise.all(
       slice.map(async (h) => {
-        const url = `${BUNGIE_API_ROOT}/Destiny2/Manifest/DestinyInventoryItemDefinition/${h}/?lc=zh-chs`
-        const res = await fetchWithRetry(url, {
-          headers: {
-            "X-API-Key": apiKey,
-            "User-Agent": "StarsideCloudXur/1.0"
-          }
-        })
-        if (!res.ok) throw new Error(`Bungie Manifest Hash ${h} HTTP ${res.status}`)
-        const data = await res.json()
-        const r = data?.Response || {}
+        const r = await fetchManifestItem(h, apiKey, UA, `Bungie Manifest Hash ${h}`)
         const dp = r.displayProperties || {}
         const inv = r.inventory || {}
         const tierRaw = inv.tierTypeName || ""
@@ -366,14 +342,14 @@ function cleanXur(input, defMap, recs, liveCostByHash = null) {
       liveCost = rawQueue
     }
     const rawCosts = liveCost ? [liveCost] : (src.costs || [])
-    for (const cc of rawCosts) {
+    const cc = rawCosts[0]
+    if (cc) {
       const cd = defMap.get(String(cc.hash || "800069450"))
       cost = {
         n: Number(cc.quantity || 0),
         cur: (cd && cd.name) || cc.name || "奇异硬币",
         icon: (cd && cd.icon) || absUrl(cc.icon || "")
       }
-      break
     }
 
     const sec = src.forceSec || xurSec(tier, ty, name)
@@ -431,7 +407,7 @@ function cleanXur(input, defMap, recs, liveCostByHash = null) {
   const locZh = LOCATION_ZH[rawLoc] || rawLoc || "高塔 · 集市"
 
   return {
-    updatedAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+    updatedAt: isoSec(),
     arrival: norm.arrival || win.arrival,
     departure: norm.departure || win.departure,
     location: locZh,
@@ -449,7 +425,7 @@ async function syncXur(apiKey, customData = null) {
   const hashes = collectHashes(input)
   if (!hashes.length) throw new Error("仄周货槽位为空")
   const defMap = await fetchDefMap(hashes, apiKey)
-  const recs = loadRecs()
+  const recs = JSON.parse(fs.readFileSync(path.resolve(__dirname, "./xur-recs.json"), "utf8"))
   const payload = cleanXur(input, defMap, recs, liveCostByHash)
   if (!payload.items || payload.items.length < 10) {
     throw new Error(`清洗后的仄商品数量异常 (${payload.items ? payload.items.length : 0})`)

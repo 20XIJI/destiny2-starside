@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import gzip
+import json
 import os
 import re
 import subprocess
 import tempfile
+from typing import Any
 
 _SUFFIX_ALL = re.compile(r"[（(][^）)]*[）)]$")
 _SUFFIX_ZH = re.compile(r"（[^（）]*）$")
@@ -47,6 +50,20 @@ def atomic_write(
         except OSError:
             pass
         raise
+
+
+def read_json_gz(path: str | os.PathLike[str]) -> Any:
+    """读取 UTF-8 编码的 .json.gz 载荷。"""
+    with open(os.fspath(path), "rb") as f:
+        return json.loads(gzip.decompress(f.read()).decode("utf-8"))
+
+
+def dump_json_gz(obj: Any, *, sort_keys: bool = False) -> bytes:
+    """把对象序列化为紧凑 UTF-8 JSON 并做确定性 gzip 压缩（mtime=0）。"""
+    raw = json.dumps(
+        obj, ensure_ascii=False, separators=(",", ":"), sort_keys=sort_keys
+    ).encode("utf-8")
+    return gzip.compress(raw, compresslevel=9, mtime=0)
 
 
 def to_webp(

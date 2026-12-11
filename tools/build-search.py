@@ -100,22 +100,18 @@ def items_of(chunk, anchor, tables=True):
                 text(set_html),
             )
         )
-    for mod in MOD.findall(chunk):
-        out.append(
-            (
-                anchor,
-                text(markup.must(MOD_NAME.search(mod), "模组取不到名称").group(1)),
-                text(mod),
+    for block_re, name_re, err in (
+        (MOD, MOD_NAME, "模组取不到名称"),
+        (REC, REC_NAME, "记录取不到名称"),
+    ):
+        for blk in block_re.findall(chunk):
+            out.append(
+                (
+                    anchor,
+                    text(markup.must(name_re.search(blk), err).group(1)),
+                    text(blk),
+                )
             )
-        )
-    for rec in REC.findall(chunk):
-        out.append(
-            (
-                anchor,
-                text(markup.must(REC_NAME.search(rec), "记录取不到名称").group(1)),
-                text(rec),
-            )
-        )
     for piece in chunk.split('<div class="r-sub-row"')[1:]:
         got = SUB_NAME.match(piece)
         if got:
@@ -126,18 +122,15 @@ def items_of(chunk, anchor, tables=True):
                     text(piece.split("</article>")[0]),
                 )
             )
-    for rec in REC_DIV.findall(chunk):
-        got = REC_NAME.search(rec)
-        if got:
-            out.append((anchor, text(got.group(1)), text(rec)))
-    for card in RG_CARD.findall(chunk):
-        got = RG_NAME.search(card)
-        if got:
-            out.append((anchor, text(got.group(1)), text(card)))
-    for card in ED_CARD.findall(chunk):
-        got = ED_NAME.search(card)
-        if got:
-            out.append((anchor, text(got.group(1)), text(card)))
+    for block_re, name_re in (
+        (REC_DIV, REC_NAME),
+        (RG_CARD, RG_NAME),
+        (ED_CARD, ED_NAME),
+    ):
+        for blk in block_re.findall(chunk):
+            got = name_re.search(blk)
+            if got:
+                out.append((anchor, text(got.group(1)), text(blk)))
     carry = ""
     for row in ROW.findall(THEAD.sub("", chunk)) if tables else []:
         cells = CELL.findall(row)
@@ -201,52 +194,45 @@ def scan(url):
     title = title_of(url, src)
     desc = markup.must(DESC.search(src), "%s 没有 description" % url).group(1)
 
+    rows = []
+    seen: dict[str, str] | None = None
+
+    def append_row(hold: str, sect: str, name: str, full: str) -> None:
+        nonlocal seen
+        if seen is None:
+            seen = english(url)
+        en = seen.get(name)
+        rows.append(
+            {
+                "u": url,
+                "a": hold,
+                "l": sect,
+                "n": name,
+                "x": "%s %s" % (full, en) if en else full,
+            }
+        )
+
     rp = recpack.detect_pack(src)
     if rp:
         pack_path = recpack.resolve_pack_path(os.path.join(shell.SITE, url), rp[0])
         pack = recpack.load_pack(pack_path)
-        seen = english(url)
-        rows = []
         for anchor, sect, name, full in recpack.iter_search_rows(pack, rp[1]):
-            en = seen.get(name)
-            rows.append(
-                {
-                    "u": url,
-                    "a": anchor,
-                    "l": sect,
-                    "n": name,
-                    "x": "%s %s" % (full, en) if en else full,
-                }
-            )
-        page = {"u": url, "t": title, "d": desc}
-        if not shell.has_search(src, url):
-            page["ns"] = 1
-        return page, rows
+            append_row(anchor, sect, name, full)
+    else:
+        cuts = [(m.start(), m.group(1)) for m in SECTION.finditer(src)]
+        if not cuts:
+            markup.die("%s 一个带 id 的分节都没有，链过去落不到位置" % url)
+        tables = not CHART.search(src)
+        for i, (at, anchor) in enumerate(cuts):
+            chunk = src[at : cuts[i + 1][0] if i + 1 < len(cuts) else len(src)]
+            items = items_of(chunk, anchor, tables)
+            if not items:
+                continue
+            sect = label_of(chunk, url)
+            for hold, name, full in items:
+                append_row(hold, sect, name, full)
 
-    cuts = [(m.start(), m.group(1)) for m in SECTION.finditer(src)]
-    if not cuts:
-        markup.die("%s 一个带 id 的分节都没有，链过去落不到位置" % url)
-    tables = not CHART.search(src)
-    rows = []
-    for i, (at, anchor) in enumerate(cuts):
-        chunk = src[at : cuts[i + 1][0] if i + 1 < len(cuts) else len(src)]
-        items = items_of(chunk, anchor, tables)
-        if not items:
-            continue
-        sect = label_of(chunk, url)
-        seen = english(url)
-        for hold, name, full in items:
-            en = seen.get(name)
-            rows.append(
-                {
-                    "u": url,
-                    "a": hold,
-                    "l": sect,
-                    "n": name,
-                    "x": "%s %s" % (full, en) if en else full,
-                }
-            )
-    page = {"u": url, "t": title, "d": desc}
+    page: dict[str, object] = {"u": url, "t": title, "d": desc}
     if not shell.has_search(src, url):
         page["ns"] = 1
     return page, rows

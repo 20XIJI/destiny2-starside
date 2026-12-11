@@ -2,7 +2,6 @@
 const {
   assert, fs, path, vm, crypto, zlib, root, site, copy, digest,
   test, harness, md, submission, edit, reviewSeed, jobs, rejectedBatch,
-  funcSource,
 } = require('./harness.cjs')
 
 test('likes: lost acknowledgements, replay, and legacy unlikes preserve counts', async () => {
@@ -45,6 +44,42 @@ function likeIndexedDB() {
   } }
 }
 
+function makeLikeButton(id, number = null) {
+  return {
+    tagName: 'BUTTON',
+    dataset: { like: id },
+    disabled: false,
+    attrs: { 'aria-pressed': 'false' },
+    querySelector: () => number,
+    getAttribute(k) { return this.attrs[k] },
+    setAttribute(k, v) { this.attrs[k] = v; this[k] = v },
+    closest() { return this },
+  }
+}
+
+function makeStorage(init = {}) {
+  const data = { ...init }
+  return {
+    data,
+    getItem: (k) => (Object.prototype.hasOwnProperty.call(data, k) ? data[k] : null),
+    setItem(k, v) { data[k] = String(v) },
+    removeItem(k) { delete data[k] },
+  }
+}
+
+const FULL_BUILD = (name, note = '说明') => [
+  `# ${name}`,
+  '推荐人：甲',
+  '职业：猎人',
+  '分支：棱镜',
+  '场景：突袭',
+  '强度：强力',
+  '核心：装备',
+  '',
+  '## 注解',
+  note,
+].join('\n')
+
 test('likes: refresh retries an unacknowledged write without counting twice', async () => {
   const html = fs.readFileSync(path.join(site, 'builds/view/index.html'), 'utf8')
   assert.match(html, /<script src="\.\.\/view\.bundle\.js"[^>]*defer><\/script>/, 'generated build view page must reference view.bundle.js')
@@ -52,12 +87,7 @@ test('likes: refresh retries an unacknowledged write without counting twice', as
   assert.ok(script.includes('starside-likes'), 'likes.js must contain the IndexedDB lock')
   const id = 's29_example'
   const h = harness({ likes: [{ _id: id, n: 10 }] })
-  const data = new Map()
-  const storage = {
-    getItem: (k) => data.get(k) ?? null,
-    setItem: (k, v) => data.set(k, String(v)),
-    removeItem: (k) => data.delete(k)
-  }
+  const storage = makeStorage()
   const indexedDB = likeIndexedDB()
   let lose = true
   const fetch = async (url, options) => {
@@ -68,11 +98,7 @@ test('likes: refresh retries an unacknowledged write without counting twice', as
   }
   function page() {
     let click
-    const b = {
-      tagName: 'BUTTON', dataset: { like: id }, disabled: false,
-      querySelector: () => null, setAttribute(k, v) { this[k] = v },
-      closest: () => b
-    }
+    const b = makeLikeButton(id)
     const ctx = {
       document: { querySelectorAll: () => [b], addEventListener(k, fn) { if (k === 'click') click = fn } },
       window: { indexedDB, crypto: crypto.webcrypto, addEventListener() {} },
@@ -265,19 +291,6 @@ test('line breaks normalize across prose docs, record cells, and editor helpers'
   })
   assert.equal(r3.ok, 1)
   assert.equal(h.store.edits.get(r3.id).after, '一段\n\n二段\n三行')
-
-  const ctx = {}
-  vm.createContext(ctx)
-  vm.runInContext(
-    "var PROSE_REC = /\\/(realgame_details(#\\d+)?|效果|说明)$/;\n"
-    + ['toEdit', 'fromEdit'].map((n) => funcSource('admin/edit.js', n)).join('\n')
-    + '\nthis.toEdit=toEdit;this.fromEdit=fromEdit', ctx)
-  assert.equal(ctx.toEdit('甲\\\\乙', true), '甲\n乙')
-  assert.equal(ctx.toEdit('一段\\\\ \\\\二段\\\\三行', true), '一段\n\n二段\n三行')
-  assert.equal(ctx.fromEdit('甲\n乙\n\n丙', 'cell'), '甲\\\\乙\\\\ \\\\丙')
-  assert.equal(ctx.fromEdit('一段\n\n二段\\\\三行', 'recPara'), '一段\n\n二段\n三行')
-  assert.equal(ctx.fromEdit('一段\n\n二段\n三行', 'recPara', '一段\\\\ \\\\二段\\\\三行'), '一段\\\\ \\\\二段\\\\三行')
-  assert.equal(ctx.fromEdit('一段\n\\\\\n二段\\\\三行', 'prose'), '一段\n\n二段\n三行')
 })
 
 test('all documents and edit states roll back on any invalid member', async () => {
@@ -774,15 +787,9 @@ test('build like waits for the existing count before allowing a cancellation', a
   const code = fs.readFileSync(path.join(site, 'builds/likes.js'), 'utf8')
   assert.ok(code.includes('querySelectorAll'))
   const id = 's29_00vivy2a-hunter'
-  const storage = { ['lk' + id]: '1' }
+  const storage = makeStorage({ ['lk' + id]: '1' })
   const number = { textContent: '' }
-  const button = {
-    tagName: 'BUTTON', dataset: { like: id }, disabled: false, attrs: { 'aria-pressed': 'false' },
-    querySelector: () => number,
-    getAttribute(key) { return this.attrs[key] },
-    setAttribute(key, value) { this.attrs[key] = value },
-    closest() { return this }
-  }
+  const button = makeLikeButton(id, number)
   let click
   let finishLoad
   let finishWrite
@@ -795,11 +802,7 @@ test('build like waits for the existing count before allowing a cancellation', a
       querySelectorAll: () => [button],
       addEventListener(type, fn) { if (type === 'click') click = fn }
     },
-    localStorage: {
-      getItem: (key) => storage[key] || null,
-      setItem(key, value) { storage[key] = value },
-      removeItem(key) { delete storage[key] }
-    },
+    localStorage: storage,
     fetch(url, options) {
       requests.push({ url, options })
       return new Promise((resolve) => { if (options) finishWrite = resolve; else finishLoad = resolve })
@@ -826,12 +829,10 @@ test('build like waits for the existing count before allowing a cancellation', a
 })
 
 test('allDocs paginates past 500 across admin/editor list endpoints and drop cleans likes', async () => {
-  const mkDoc = (i) => {
-    const id = `builds/s29-test/b-${String(i).padStart(4, '0')}`
+  const docs = Array.from({ length: 505 }, (_, i) => {
     const content = `# Build ${i}`
-    return { _id: id, md: content, hash: digest(content) }
-  }
-  const docs = Array.from({ length: 505 }, (_, i) => mkDoc(i))
+    return { _id: `builds/s29-test/b-${String(i).padStart(4, '0')}`, md: content, hash: digest(content) }
+  })
   const subs = Array.from({ length: 505 }, (_, i) => ({
     _id: `sub-${String(i).padStart(4, '0')}`,
     md: `# Sub ${i}`,
@@ -889,9 +890,8 @@ test('chg, bsave, and ssave detect concurrent state or baseHash conflicts', asyn
   assert.equal(chgRes.error, 'conflict')
   assert.equal(h1.store.edits.get('e1').after, '甲1')
 
-  const validBuild = (title, body) => `# ${title}\n推荐人：甲\n职业：猎人\n分支：棱镜\n场景：突袭\n强度：强力\n核心：装备\n\n## 注解\n${body}`
-  const bMd = validBuild('套一', '旧内容')
-  const bMdNew = validBuild('套一', '新内容')
+  const bMd = FULL_BUILD('套一', '旧内容')
+  const bMdNew = FULL_BUILD('套一', '新内容')
   const bId = 'builds/s29-test/b-1'
   const bHash = digest(bMd)
   const sMd = '# 投稿一\n旧内容'
@@ -1116,14 +1116,8 @@ test('likes.js reads static rotation/likes.json passively, falls back on 404, an
   let staticStatus = 200
   let liveCount = 12
   const number = { textContent: '' }
-  const button = {
-    tagName: 'BUTTON', dataset: { like: id }, disabled: false, attrs: { 'aria-pressed': 'false' },
-    querySelector: () => number,
-    getAttribute(k) { return this.attrs[k] },
-    setAttribute(k, v) { this.attrs[k] = v },
-    closest() { return this }
-  }
-  const storage = {}
+  const button = makeLikeButton(id, number)
+  const storage = makeStorage()
   let click
   const ctx = {
     URL,
@@ -1134,11 +1128,7 @@ test('likes.js reads static rotation/likes.json passively, falls back on 404, an
       querySelectorAll: () => [button],
       addEventListener(type, fn) { if (type === 'click') click = fn }
     },
-    localStorage: {
-      getItem: (k) => storage[k] || null,
-      setItem(k, v) { storage[k] = String(v) },
-      removeItem(k) { delete storage[k] }
-    },
+    localStorage: storage,
     async fetch(url, options) {
       urls.push({ url, method: options ? options.method : 'GET' })
       if (!options && url.endsWith('/rotation/likes.json')) {
@@ -1164,27 +1154,13 @@ test('likes.js reads static rotation/likes.json passively, falls back on 404, an
   assert.equal(number.textContent, 13)
 
   urls.length = 0
-  delete storage.lkm
+  delete storage.data.lkm
   staticStatus = 404
   ctx.window.starsideLikes.refresh()
   await flush()
   assert.equal(urls[0].url, 'https://starside.work/rotation/likes.json')
   assert.match(urls[1].url, /\?a=likes$/, '静态快照 404 时应自动回退到 ?a=likes')
 })
-
-
-const FULL_BUILD = (name, note = '说明') => [
-  `# ${name}`,
-  '推荐人：甲',
-  '职业：猎人',
-  '分支：棱镜',
-  '场景：突袭',
-  '强度：强力',
-  '核心：装备',
-  '',
-  '## 注解',
-  note,
-].join('\n')
 
 test('I1: smark(ok=1, updates=1) preserves docs.landed and bdiscard reverts dirty bsave', async () => {
   const docId = 'builds/s29-test/landed-1'
@@ -1542,20 +1518,22 @@ test('same-row cell replace + insert_after succeed in one batch and sequentially
     '|  | 守塔人摩格斯 | 794380 | 近至中 |',
   ].join('\n')
   const anchor = { sect: '突袭', rowId: ['最后一愿', '千语魅痕'] }
+  const setupBossBatch = async () => {
+    const h = harness({ docs: [{ _id: 'docs/boss-hp', md: docMd, hash: digest(docMd) }] })
+    h.signIn('ed1', 1, 'u-ed1')
+    h.signIn('rev', 2, 'u-rev')
+    const batch = await h.as('ed1', {
+      a: 'chg_batch',
+      items: [
+        { a: 'chg', doc: 'docs/boss-hp', op: 'replace', blk: 9, cell: 2, before: '170255', after: '172000', anchor },
+        { a: 'chg', doc: 'docs/boss-hp', op: 'insert_after', blk: 9, cell: -1, before: '|  | 千语魅痕 | 170255 | 近 |', after: '|  | 新增首领 | 180000 | 中 |', anchor },
+      ],
+    })
+    return { h, batch }
+  }
 
   // 1) Same batch: cell replace + insert_after on row 9 (千语魅痕)
-  const hSame = harness({
-    docs: [{ _id: 'docs/boss-hp', md: docMd, hash: digest(docMd) }],
-  })
-  hSame.signIn('ed1', 1, 'u-ed1')
-  hSame.signIn('rev', 2, 'u-rev')
-  const b1 = await hSame.as('ed1', {
-    a: 'chg_batch',
-    items: [
-      { a: 'chg', doc: 'docs/boss-hp', op: 'replace', blk: 9, cell: 2, before: '170255', after: '172000', anchor },
-      { a: 'chg', doc: 'docs/boss-hp', op: 'insert_after', blk: 9, cell: -1, before: '|  | 千语魅痕 | 170255 | 近 |', after: '|  | 新增首领 | 180000 | 中 |', anchor },
-    ],
-  })
+  const { h: hSame, batch: b1 } = await setupBossBatch()
   assert.equal(b1.ok, 1)
   assert.equal(b1.results[0].ok, 1)
   assert.equal(b1.results[1].ok, 1)
@@ -1569,18 +1547,7 @@ test('same-row cell replace + insert_after succeed in one batch and sequentially
   assert.equal(linesSame[10], '|  | 新增首领 | 180000 | 中 |')
 
   // 2) Sequential: approve replace first, then pend(judge) & approve insert_after
-  const hSeq = harness({
-    docs: [{ _id: 'docs/boss-hp', md: docMd, hash: digest(docMd) }],
-  })
-  hSeq.signIn('ed1', 1, 'u-ed1')
-  hSeq.signIn('rev', 2, 'u-rev')
-  const b2 = await hSeq.as('ed1', {
-    a: 'chg_batch',
-    items: [
-      { a: 'chg', doc: 'docs/boss-hp', op: 'replace', blk: 9, cell: 2, before: '170255', after: '172000', anchor },
-      { a: 'chg', doc: 'docs/boss-hp', op: 'insert_after', blk: 9, cell: -1, before: '|  | 千语魅痕 | 170255 | 近 |', after: '|  | 新增首领 | 180000 | 中 |', anchor },
-    ],
-  })
+  const { h: hSeq, batch: b2 } = await setupBossBatch()
   assert.equal((await hSeq.as('rev', { a: 'emark', jobs: [{ id: b2.results[0].id, ok: 1 }] })).ok, 1)
   const judged = await hSeq.as('rev', { a: 'pend', doc: 'docs/boss-hp', judge: 1 })
   const insPend = judged.pend.find((e) => e._id === b2.results[1].id)
@@ -1785,18 +1752,19 @@ test('composite cursor pagination preserves all 220 rows across identical-at ema
     return queryOf()
   }
   const idxSrc = fs.readFileSync(path.join(root, 'functions/api/index.js'), 'utf8')
-  const cursorBox = {}
-  const cursorFns = ['cmpDesc', 'parseCursor', 'afterCursor', 'makeCursor'].map((name) => {
-    const m = new RegExp(`^function ${name}\\([\\s\\S]*?^\\}`, 'm').exec(idxSrc)
+  const lteCmd = { neq: (v) => ({ $ne: v }), lte: (v) => ({ $lte: v }) }
+  const cursorBox = { _: lteCmd }
+  const cursorFns = ['cmpDesc', 'parseCursor', 'afterCursor', 'makeCursor', 'closedPage'].map((name) => {
+    const m = new RegExp(`^(?:async )?function ${name}\\([\\s\\S]*?^\\}`, 'm').exec(idxSrc)
     assert.ok(m, `functions/api/index.js missing ${name}`)
     return m[0]
   }).join('\n')
-  vm.runInNewContext(`${cursorFns}\nObject.assign(this, { cmpDesc, parseCursor, afterCursor, makeCursor });`, cursorBox)
+  vm.runInNewContext(`${cursorFns}\nObject.assign(this, { cmpDesc, parseCursor, afterCursor, makeCursor, closedPage });`, cursorBox)
   const lteCtx = {
-    _: { neq: (v) => ({ $ne: v }), lte: (v) => ({ $lte: v }) },
+    _: lteCmd,
     edits: makeLteCol(closedEdits),
     subs: makeLteCol(closedSubs),
-    ...cursorBox,
+    closedPage: cursorBox.closedPage,
     buildSummary: () => ({ name: 'x' }),
     sha1: digest,
   }

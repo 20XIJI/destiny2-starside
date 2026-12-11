@@ -64,20 +64,10 @@ CHROME = {
 
 OUT_DIR = os.path.join(shell.SITE, 'assets', 'icons')
 
-WIDE = frozenset({'shopping-primary', 'shopping-special', 'shopping-heavy',
-                  'shopping-other', 'legendary-primary', 'legendary-special',
-                  'legendary-heavy'})
-
-SKIP = frozenset({'armor-sets', 'farming-sets'})
-
 
 def file_of(path):
     """官方图路径 → 站内文件名。Bungie 的图名本身是内容哈希，只换扩展名。"""
     return os.path.splitext(os.path.basename(path))[0] + '.webp'
-
-
-def width(page):
-    return 96 if page in WIDE else 64
 
 
 def icon_of(facts, key):

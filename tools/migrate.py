@@ -255,13 +255,8 @@ def write(rec):
 
 
 def sources():
-    for season in sorted(os.listdir(SRC_DIR)):
-        root = os.path.join(SRC_DIR, season)
-        if not os.path.isdir(root):
-            continue
-        for name in sorted(os.listdir(root)):
-            if name.endswith('.json'):
-                yield os.path.join(root, name)
+    for _, _, path in shell.build_sources(SRC_DIR):
+        yield path
 
 
 def check(only=None):

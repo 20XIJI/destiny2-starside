@@ -307,14 +307,10 @@
         continue;
       }
 
-      if (ln.indexOf('## ') === 0) {
-        html += '<h2>' + renderInline(ln.slice(3)) + '</h2>';
-        i++;
-        continue;
-      }
-
-      if (ln.indexOf('### ') === 0) {
-        html += '<h3>' + renderInline(ln.slice(4)) + '</h3>';
+      var hMatch = /^(#{2,3}) (.*)$/.exec(ln);
+      if (hMatch) {
+        var hTag = 'h' + hMatch[1].length;
+        html += '<' + hTag + '>' + renderInline(hMatch[2]) + '</' + hTag + '>';
         i++;
         continue;
       }
@@ -370,23 +366,16 @@
         continue;
       }
 
-      if (/^[-*]\s+/.test(ln)) {
-        var ulItems = [];
-        while (i < lines.length && /^[-*]\s+/.test(lines[i].trim())) {
-          ulItems.push('<li>' + renderInline(lines[i].trim().replace(/^[-*]\s+/, '')) + '</li>');
+      var listSpec = /^[-*]\s+/.test(ln)
+        ? { re: /^[-*]\s+/, tag: 'ul', cls: 'ps-list' }
+        : (/^\d+\.\s+/.test(ln) ? { re: /^\d+\.\s+/, tag: 'ol', cls: 'ps-ol' } : null);
+      if (listSpec) {
+        var listItems = [];
+        while (i < lines.length && listSpec.re.test(lines[i].trim())) {
+          listItems.push('<li>' + renderInline(lines[i].trim().replace(listSpec.re, '')) + '</li>');
           i++;
         }
-        html += '<ul class="ps-list">' + ulItems.join('') + '</ul>';
-        continue;
-      }
-
-      if (/^\d+\.\s+/.test(ln)) {
-        var olItems = [];
-        while (i < lines.length && /^\d+\.\s+/.test(lines[i].trim())) {
-          olItems.push('<li>' + renderInline(lines[i].trim().replace(/^\d+\.\s+/, '')) + '</li>');
-          i++;
-        }
-        html += '<ol class="ps-ol">' + olItems.join('') + '</ol>';
+        html += '<' + listSpec.tag + ' class="' + listSpec.cls + '">' + listItems.join('') + '</' + listSpec.tag + '>';
         continue;
       }
 
@@ -564,80 +553,14 @@
     );
   }
 
-  /* ===== SVG foreignObject -> 2x Canvas Export ===== */
-  var cssBundlePromise = null;
-  var uriCache = new Map();
-
-  function toBase64(buf) {
-    var bytes = new Uint8Array(buf);
-    var step = 0x8000;
-    var s = '';
-    for (var i = 0; i < bytes.length; i += step) {
-      s += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
-    }
-    return btoa(s);
-  }
-
-  function fetchDataUri(url) {
-    var p = uriCache.get(url);
-    if (!p) {
-      p = fetch(url).then(function (res) {
-        if (!res.ok) throw new Error(url + ' -> HTTP ' + res.status);
-        var type = res.headers.get('content-type') || 'application/octet-stream';
-        return res.arrayBuffer().then(function (buf) {
-          return 'data:' + type + ';base64,' + toBase64(buf);
-        });
-      }).catch(function (err) {
-        uriCache.delete(url);
-        throw err;
-      });
-      uriCache.set(url, p);
-    }
-    return p;
-  }
-
-  function inlineFonts(css, baseHref) {
-    var re = /url\(\s*["']?([^"')]+)["']?\s*\)/g;
-    var matches = [];
-    var m;
-    while ((m = re.exec(css)) !== null) {
-      if (m[1].indexOf('data:') !== 0 && /\.woff2(?:$|\?)/i.test(m[1])) {
-        matches.push([m[0], new URL(m[1], baseHref).href]);
-      }
-    }
-    if (!matches.length) return Promise.resolve(css);
-    return Promise.all(matches.map(function (pair) { return fetchDataUri(pair[1]); })).then(function (uris) {
-      var out = css;
-      for (var i = 0; i < matches.length; i++) {
-        out = out.split(matches[i][0]).join('url("' + uris[i] + '")');
-      }
-      return out;
-    });
-  }
-
-  function getExportCss() {
-    if (!cssBundlePromise) {
-      var links = Array.prototype.slice.call(document.querySelectorAll('link[rel="stylesheet"]'));
-      cssBundlePromise = Promise.all(links.map(function (link) {
-        return fetch(link.href).then(function (res) {
-          if (!res.ok) throw new Error(link.href + ' -> HTTP ' + res.status);
-          return res.text().then(function (txt) { return inlineFonts(txt, link.href); });
-        });
-      })).then(function (parts) {
-        return parts.join('\n').replace(/(^|[}\s,])(:root)(?=[\s,{:.#[])/g, '$1$2, .ps-export-root');
-      }).catch(function (err) {
-        cssBundlePromise = null;
-        throw err;
-      });
-    }
-    return cssBundlePromise;
-  }
-
   function renderPosterPng(opts, studio) {
     var pad = EXPORT_PAD;
     var width = state.width + pad * 2;
 
-    return Promise.all([getExportCss(), document.fonts ? document.fonts.ready : Promise.resolve()]).then(function (arr) {
+    return Promise.all([
+      studio.inlineStylesheets('.ps-export-root'),
+      document.fonts ? document.fonts.ready : Promise.resolve()
+    ]).then(function (arr) {
       var css = arr[0];
       var host = document.createElement('div');
       host.style.cssText = 'position:fixed;left:-99999px;top:0;width:' + width + 'px;pointer-events:none;visibility:hidden';
@@ -653,7 +576,7 @@
         var s = im.getAttribute('src') || '';
         var readyP = (!s || s.indexOf('data:') === 0)
           ? Promise.resolve()
-          : fetchDataUri(s).then(function (uri) {
+          : studio.fetchDataUri(s).then(function (uri) {
               im.setAttribute('src', uri);
             }, function () {
               throw new Error('外链图片因跨域限制无法导出，请直接粘贴截图');
@@ -663,42 +586,20 @@
         });
       })).then(function () {
         var height = Math.ceil(root.getBoundingClientRect().height);
-        var holder = document.createElement('div');
-        holder.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
-        var st = document.createElement('style');
-        st.textContent = css + '\n.ps-export-root{color:var(--bone);font:400 14px/1.7 var(--font-body);font-variant-numeric:tabular-nums}';
-        holder.appendChild(st);
-        holder.appendChild(root.cloneNode(true));
+        var clone = root.cloneNode(true);
         host.remove();
-
-        var svg =
-          '<svg xmlns="http://www.w3.org/2000/svg" width="' + width + '" height="' + height + '">' +
-          '<foreignObject width="100%" height="100%">' +
-          new XMLSerializer().serializeToString(holder) +
-          '</foreignObject></svg>';
-
-        return new Promise(function (resolve, reject) {
-          var im = new Image();
-          im.onload = function () { resolve({ im: im, width: width, height: height }); };
-          im.onerror = function () { reject(new Error('公告图 SVG 渲染失败')); };
-          im.src = 'data:image/svg+xml;base64,' + toBase64(new TextEncoder().encode(svg).buffer);
+        return studio.rasterizeForeignObject({
+          width: width,
+          height: height,
+          scale: SCALE,
+          css: css + '\n.ps-export-root{color:var(--bone);font:400 14px/1.7 var(--font-body);font-variant-numeric:tabular-nums}',
+          contentNode: clone,
+          bg: '#0b0d14',
+          errorMessage: '公告图 SVG 渲染失败'
         });
       }).catch(function (err) {
         host.remove();
         throw err;
-      });
-    }).then(function (res) {
-      var canvas = document.createElement('canvas');
-      canvas.width = res.width * SCALE;
-      canvas.height = res.height * SCALE;
-      var ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('无法创建 2D 画布上下文');
-      ctx.scale(SCALE, SCALE);
-      ctx.fillStyle = '#0b0d14';
-      ctx.fillRect(0, 0, res.width, res.height);
-      ctx.drawImage(res.im, 0, 0);
-      return studio.canvasToBlob(canvas, 'image/png').then(function (blob) {
-        return { blob: blob, width: res.width * SCALE, height: res.height * SCALE };
       });
     });
   }
@@ -923,19 +824,17 @@
     var dimEl = document.getElementById('ps-dim');
     var activeTpl = '';
 
+    function syncPressed(sel, pred) {
+      document.querySelectorAll(sel).forEach(function (b) {
+        b.setAttribute('aria-pressed', pred(b) ? 'true' : 'false');
+      });
+    }
+
     function syncControls() {
-      document.querySelectorAll('#ps-seg-v button').forEach(function (b) {
-        b.setAttribute('aria-pressed', b.dataset.v === state.variant ? 'true' : 'false');
-      });
-      document.querySelectorAll('#ps-seg-w button').forEach(function (b) {
-        b.setAttribute('aria-pressed', Number(b.dataset.w) === state.width ? 'true' : 'false');
-      });
-      document.querySelectorAll('#ps-sw button').forEach(function (b) {
-        b.setAttribute('aria-pressed', b.dataset.c === state.accent ? 'true' : 'false');
-      });
-      document.querySelectorAll('#ps-tpl button').forEach(function (b) {
-        b.setAttribute('aria-pressed', b.dataset.tpl === activeTpl ? 'true' : 'false');
-      });
+      syncPressed('#ps-seg-v button', function (b) { return b.dataset.v === state.variant; });
+      syncPressed('#ps-seg-w button', function (b) { return Number(b.dataset.w) === state.width; });
+      syncPressed('#ps-sw button', function (b) { return b.dataset.c === state.accent; });
+      syncPressed('#ps-tpl button', function (b) { return b.dataset.tpl === activeTpl; });
       btnAuto.setAttribute('aria-pressed', state.autoColor ? 'true' : 'false');
       inTag.value = state.tag;
       inDate.value = state.date;

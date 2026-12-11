@@ -81,6 +81,20 @@ def doc_id(path):
     ]
 
 
+def build_sources(root=None):
+    """遍历配装源稿 JSON，按赛季与文件名排序产出 (season, name, path)。"""
+    base = BUILD_DIR if root is None else root
+    if not os.path.isdir(base):
+        return
+    for season in sorted(os.listdir(base)):
+        d = os.path.join(base, season)
+        if not os.path.isdir(d):
+            continue
+        for name in sorted(os.listdir(d)):
+            if name.endswith(".json"):
+                yield season, name, os.path.join(d, name)
+
+
 def pages():
     """站内页面清单，相对站点根。源稿即清单，不另存一份名单。
 
@@ -95,18 +109,13 @@ def pages():
         where = re.search(r"^路径：(.*)$", md, re.M)
         out.append("%s/index.html" % (where.group(1).strip() if where else slug))
     has_set = False
-    for season in sorted(os.listdir(BUILD_DIR)):
+    for season, _, path in build_sources():
         if not season.startswith(SEASON + "-"):
             continue
-        for name in sorted(os.listdir(os.path.join(BUILD_DIR, season))):
-            if not name.endswith(".json"):
-                continue
-            with open(os.path.join(BUILD_DIR, season, name), encoding="utf-8") as f:
-                if json.load(f).get("成员"):
-                    has_set = True
-                    break
-        if has_set:
-            break
+        with open(path, encoding="utf-8") as f:
+            if json.load(f).get("成员"):
+                has_set = True
+                break
     out.append("builds/index.html")
     if has_set:
         out.append("builds/sets/index.html")

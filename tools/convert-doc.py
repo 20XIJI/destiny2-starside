@@ -201,7 +201,6 @@ class BuildContext:
     icons: Icons | None = None
     dex: pagedex.Index | None = None
     row_keys: dict[int, list[str]] = field(default_factory=dict)
-    row_perks: dict[int, dict[str, str]] = field(default_factory=dict)
     row_spots: dict[int, list[tuple[str, str, str] | None]] = field(
         default_factory=dict
     )
@@ -209,7 +208,6 @@ class BuildContext:
     layout_page: layout.Page | None = None
     typeset: bool = False
     section: tuple[str, str] = ("", "")
-    rows_state: rows.RowsState = field(default_factory=rows.get_state)
 
     def raid_hooks(self) -> raid.RaidHooks:
         if self.icons is None:
@@ -670,7 +668,6 @@ def render_table(
     lane = ""
     row_keys = ctx.row_keys if ctx is not None else {}
     row_spots = ctx.row_spots if ctx is not None else {}
-    row_perks = ctx.row_perks if ctx is not None else {}
     origins = ctx.origins if ctx is not None else None
     typeset_on = ctx.typeset if ctx is not None else False
     dex = ctx.dex if ctx is not None else None
@@ -733,7 +730,7 @@ def render_table(
         prev = at
         body = "".join(row)
         if dex is not None and ctx is not None and n:
-            index_row(dex, row[0], stamp, indexed, lane, ctx, row_perks.get(at))
+            index_row(dex, row[0], stamp, indexed, lane, ctx)
         o.append(
             "<tr%s%s%s>%s</tr>"
             % (mark, ' data-band="%d"' % band if banded else "", lock_attr, body)
@@ -777,7 +774,6 @@ def index_row(
     body: str,
     lane: str,
     ctx: BuildContext,
-    perks: dict[str, str] | None = None,
 ) -> None:
     """一行 → 索引里的条目。说明用 vocab 那三个现成的抽法，不另写一份。"""
     anchor, label = ctx.section
@@ -1232,25 +1228,85 @@ def doc_id_of(slug: str) -> str:
     return shell.doc_id(path) if path else "docs/%s" % slug
 
 
+def _parse_page_header(md: str) -> tuple[str, str, str, str, str, str]:
+    """解析资料页标题与公共元信息，校验更新时间格式。"""
+    m = re.match(r"^#\s+(.+)$", md.split("\n")[0])
+    if not m:
+        die("源稿第一行必须是「# 页面标题」")
+    title = m.group(1).strip()
+    desc = meta_of(md, "描述")
+    stamp = meta_of(md, "更新")
+    foot = meta_of(md, "页脚", required=False)
+    thanks = meta_of(md, "鸣谢", required=False)
+    mark = meta_of(md, "待测标记", required=False)
+    if not re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}", stamp):
+        die("「更新：」要写成 YYYY.M.D，源稿写的是 %r" % stamp)
+    return title, desc, stamp, foot, thanks, mark
+
+
+def _apply_chip_break(md: str, toolbar: dict[str, str] | None) -> str:
+    """校验并写入「跳转分行：」到工具条属性，返回分行标题（无则空串）。"""
+    brk = meta_of(md, "跳转分行", required=False)
+    if brk:
+        if toolbar is None or "data-section" not in toolbar:
+            die("「跳转分行：」要配合「导航：是」用，没有 chip 就没有行可分")
+        titles = [IMG.sub("", h).strip() for h in re.findall(r"^## (.+)$", md, re.M)]
+        if brk not in titles:
+            die("「跳转分行：」指的 %r 不是任何一个分节标题" % brk)
+        toolbar["data-chip-break"] = brk
+    return brk
+
+
+def _index_section_head(head_html: str, ctx: BuildContext) -> None:
+    """把分节标题上的图标登记进页面索引。"""
+    dex = ctx.dex
+    if dex is None:
+        return
+    head_icon = pagedex.IMG.search(head_html)
+    if head_icon and ctx.section[1]:
+        dex.add(
+            keys=[rows.minted(ctx.page, "分节/" + ctx.section[1])],
+            anchor=ctx.section[0],
+            kind="分节",
+            name=ctx.section[1],
+            icon=pagedex.site_path(ctx.page, head_icon.group(1)),
+            q="",
+        )
+
+
+def _render_footer(stamp: str, foot: str, mark: str, src: str, thanks: str) -> list[str]:
+    """拼装 </main> 与全站统一页脚。"""
+    first = inline(foot, rich=True) if foot else ""
+    if mark:
+        first += shell.unsure_note(mark)
+    return [
+        "</main>",
+        "",
+        shell.foot(
+            stamp,
+            first,
+            source=(
+                shell.COMPENDIUM_SRC
+                if src == "是"
+                else inline(src, rich=True)
+                if src
+                else None
+            ),
+            thanks=inline(thanks, rich=True) if thanks else None,
+        ),
+    ]
+
+
 def render(
     md: str, slug: str, digest: str, ctx: BuildContext | None = None
 ) -> tuple[str, str]:
     if ctx is None:
         ctx = BuildContext(slug=slug, page=where_of(md, slug))
     md = land(md, slug)
-    m = re.match(r"^#\s+(.+)$", md.split("\n")[0])
-    if not m:
-        die("源稿第一行必须是「# 页面标题」")
-    title = m.group(1).strip()
+    title, desc, stamp, foot, thanks, mark = _parse_page_header(md)
 
     def meta(key: str, required: bool = True) -> str:
         return meta_of(md, key, required)
-
-    desc, stamp, foot = meta("描述"), meta("更新"), meta("页脚", required=False)
-    thanks = meta("鸣谢", required=False)
-    mark = meta("待测标记", required=False)
-    if not re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}", stamp):
-        die("「更新：」要写成 YYYY.M.D，源稿写的是 %r" % stamp)
 
     groups, order = columns_of(md)
     toolbar, default, initial_rules = None, [], []
@@ -1303,18 +1359,9 @@ def render(
             nav["data-chip-label"] = "分节"
         if has_items:
             nav["data-noun"] = "条目"
-        if slug in FARM_FACETS:
-            nav["data-facets"] = FARM_FACETS[slug]
         toolbar = dict(toolbar or {}, **nav)
 
-    brk = meta("跳转分行", required=False)
-    if brk:
-        if toolbar is None or "data-section" not in toolbar:
-            die("「跳转分行：」要配合「导航：是」用，没有 chip 就没有行可分")
-        titles = [IMG.sub("", h).strip() for h in re.findall(r"^## (.+)$", md, re.M)]
-        if brk not in titles:
-            die("「跳转分行：」指的 %r 不是任何一个分节标题" % brk)
-        toolbar["data-chip-break"] = brk
+    brk = _apply_chip_break(md, toolbar)
 
     where = where_of(md, slug)
     up = where.count("/") + 1
@@ -1344,27 +1391,9 @@ def render(
         shell.page_head(title),
         '<main data-src="%s" data-src-hash="%s">' % (doc_id_of(slug), digest),
     ]
-    if slug in FARM_FACETS:
-        o += farm_chrome(slug, up)
 
     body = META_LINE.sub("", md[md.index("\n") :])
-    parts = re.split(r"^## ", body, flags=re.M)
-    if parts[0].strip():
-        die(
-            "第一个 ## 之前有正文，资料页的正文一律归在分节里：%r"
-            % parts[0].strip()[:60]
-        )
-    if len(parts) == 1:
-        die("源稿一个 ## 分节都没有")
-
-    off, offs = 0, []
-    for part in parts:
-        offs.append(off)
-        off += part.count("\n")
-
-    for si, part in enumerate(parts[1:], 1):
-        head, _, chunk = part.partition("\n")
-        at = offs[si]
+    for si, (head, chunk, at) in enumerate(markup.split_sections(body), 1):
         scales = {}
         for hit in SCALE_LINE.finditer(chunk):
             col, bounds = scale_of(hit.group(1).strip())
@@ -1389,9 +1418,7 @@ def render(
         head_html = inline(icon_sub(label, ctx), rich=True)
         sec_title = text_of(head_html, collapse=True)
         chip_attr = ""
-        if ctx.slug.startswith(("legendary-", "shopping-")) and sec_title in SKIP_CHIP_TITLES:
-            chip_attr = " data-chip-skip"
-        elif sec_title in CHIP_SHORT.get(ctx.slug, {}):
+        if sec_title in CHIP_SHORT.get(ctx.slug, {}):
             chip_attr = ' data-chip="%s"' % escape(CHIP_SHORT[ctx.slug][sec_title], quote=True)
         head_locked = (
             bool(brk and IMG.sub("", head.strip()).strip() == brk)
@@ -1405,19 +1432,8 @@ def render(
         if si == 1 and flag_of(md, "推算器"):
             o.append('<div class="armor-calc" data-armor-calc></div>')
         ctx.section = ("sec-%d" % si, sec_title)
-        dex = ctx.dex
-        if dex is not None:
-            head_icon = pagedex.IMG.search(head_html)
-            if head_icon and ctx.section[1]:
-                dex.add(
-                    keys=[rows.minted(ctx.page, "分节/" + ctx.section[1])],
-                    anchor=ctx.section[0],
-                    kind="分节",
-                    name=ctx.section[1],
-                    icon=pagedex.site_path(ctx.page, head_icon.group(1)),
-                    q="",
-                )
-        inner = render_blocks(
+        _index_section_head(head_html, ctx)
+        o += render_blocks(
             chunk,
             scales,
             groups,
@@ -1430,36 +1446,9 @@ def render(
             initial_rules=initial_rules,
             ctx=ctx,
         )
-        if slug in FARM_FACETS and ctx.section[1] in FARM_GUIDE_SECS and not COLS.search(chunk):
-            o.append(
-                '<details class="pf-guide"><summary>展开%s</summary>'
-                '<div class="pf-guide-body">%s</div></details>'
-                % (ctx.section[1], "".join(inner))
-            )
-        else:
-            o += inner
         o.append("</section>")
 
-    src = meta("数据源", required=False)
-    first = inline(foot, rich=True) if foot else ""
-    if mark:
-        first += shell.unsure_note(mark)
-    o += [
-        "</main>",
-        "",
-        shell.foot(
-            stamp,
-            first,
-            source=(
-                shell.COMPENDIUM_SRC
-                if src == "是"
-                else inline(src, rich=True)
-                if src
-                else None
-            ),
-            thanks=inline(thanks, rich=True) if thanks else None,
-        ),
-    ]
+    o += _render_footer(stamp, foot, mark, meta("数据源", required=False), thanks)
     if flag_of(md, "图表"):
         app_script = '<script src="%sassets/app.js" defer></script>' % ("../" * up)
         o[0] = o[0].replace(
@@ -1680,19 +1669,10 @@ def compile_recpack_page(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """编译单个 RecPack 页面的数据结构与薄壳元数据（不落盘，支持多页共包）。"""
     md = land(md, slug)
-    m = re.match(r"^#\s+(.+)$", md.split("\n")[0])
-    if not m:
-        die("源稿第一行必须是「# 页面标题」")
-    title = m.group(1).strip()
+    title, desc, stamp, foot, thanks, mark = _parse_page_header(md)
 
     def meta(key: str, required: bool = True) -> str:
         return meta_of(md, key, required)
-
-    desc, stamp, foot = meta("描述"), meta("更新"), meta("页脚", required=False)
-    thanks = meta("鸣谢", required=False)
-    mark = meta("待测标记", required=False)
-    if not re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}", stamp):
-        die("「更新：」要写成 YYYY.M.D，源稿写的是 %r" % stamp)
 
     toolbar: dict[str, str] | None = None
     if flag_of(md, "导航"):
@@ -1707,37 +1687,14 @@ def compile_recpack_page(
             nav["data-facets"] = FARM_FACETS[slug]
         toolbar = nav
 
-    brk = meta("跳转分行", required=False)
-    if brk:
-        if toolbar is None or "data-section" not in toolbar:
-            die("「跳转分行：」要配合「导航：是」用，没有 chip 就没有行可分")
-        titles = [IMG.sub("", h).strip() for h in re.findall(r"^## (.+)$", md, re.M)]
-        if brk not in titles:
-            die("「跳转分行：」指的 %r 不是任何一个分节标题" % brk)
-        toolbar["data-chip-break"] = brk
+    brk = _apply_chip_break(md, toolbar)
 
     where = where_of(md, slug)
     up = where.count("/") + 1
     body = META_LINE.sub("", md[md.index("\n") :])
-    parts = re.split(r"^## ", body, flags=re.M)
-    if parts[0].strip():
-        die(
-            "第一个 ## 之前有正文，资料页的正文一律归在分节里：%r"
-            % parts[0].strip()[:60]
-        )
-    if len(parts) == 1:
-        die("源稿一个 ## 分节都没有")
-
-    off, offs = 0, []
-    for part in parts:
-        offs.append(off)
-        off += part.count("\n")
-
     secs: list[dict[str, Any]] = []
     got_keys: set[str] = set()
-    for si, part in enumerate(parts[1:], 1):
-        head, _, chunk = part.partition("\n")
-        at = offs[si]
+    for si, (head, chunk, at) in enumerate(markup.split_sections(body), 1):
         label, chip = head.strip(), None
         hit = re.search(r"\s*\[([^\]]+)\]\((https?://[^)]+)\)$", label)
         if hit:
@@ -1746,18 +1703,7 @@ def compile_recpack_page(
         head_html = inline(icon_sub(label, ctx), rich=True)
         sec_title = text_of(head_html, collapse=True)
         ctx.section = ("sec-%d" % si, sec_title)
-        dex = ctx.dex
-        if dex is not None:
-            head_icon = pagedex.IMG.search(head_html)
-            if head_icon and ctx.section[1]:
-                dex.add(
-                    keys=[rows.minted(ctx.page, "分节/" + ctx.section[1])],
-                    anchor=ctx.section[0],
-                    kind="分节",
-                    name=ctx.section[1],
-                    icon=pagedex.site_path(ctx.page, head_icon.group(1)),
-                    q="",
-                )
+        _index_section_head(head_html, ctx)
         label_packed = builder.rewrite_md_imgs(
             label, from_outdir=True, cls="", sized=True
         )
@@ -1890,30 +1836,62 @@ def render_recpack_shell(meta_info: dict[str, Any], ver: str) -> str:
     if slug in FARM_FACETS:
         o += farm_chrome(slug, up)
     o.append('<noscript><p class="rest-wait">本页条目需启用 JavaScript 才能显示。</p></noscript>')
-
-    src = meta_info["src"]
-    first = inline(meta_info["foot"], rich=True) if meta_info["foot"] else ""
-    if meta_info["mark"]:
-        first += shell.unsure_note(meta_info["mark"])
-    o += [
-        "</main>",
-        "",
-        shell.foot(
-            meta_info["stamp"],
-            first,
-            source=(
-                shell.COMPENDIUM_SRC
-                if src == "是"
-                else inline(src, rich=True)
-                if src
-                else None
-            ),
-            thanks=inline(meta_info["thanks"], rich=True)
-            if meta_info["thanks"]
-            else None,
-        ),
-    ]
+    o += _render_footer(
+        meta_info["stamp"],
+        meta_info["foot"],
+        meta_info["mark"],
+        meta_info["src"],
+        meta_info["thanks"],
+    )
     return "\n".join(o)
+
+
+def _prepare_build_context(
+    md: str,
+    slug: str,
+    where: str,
+    origins: editmap.Origins,
+    *,
+    require_eager: bool = False,
+    row_keys: dict[int, list[str]] | None = None,
+    row_spots: dict[int, list[tuple[str, str, str] | None]] | None = None,
+) -> tuple[str, str, Icons, BuildContext]:
+    """校验输出目录与首屏图标配置，并构建单页所需的 Icons / pagedex / BuildContext。"""
+    outdir = os.path.join(shell.SITE, *where.split("/"))
+    if not os.path.isdir(outdir):
+        die("输出目录不存在：%s/（新页面要先建目录并写 style.css）" % where)
+    eager = meta_of(md, "首屏图标", required=False)
+    if require_eager:
+        if not eager or not eager.isdigit():
+            die(
+                "%s 为 RecPack 页面，源稿要写「首屏图标：N」（首屏放不下就写 0）"
+                % slug
+            )
+    elif eager and not eager.isdigit():
+        die("「首屏图标：」要写一个整数，源稿写的是 %r" % eager)
+    icons = Icons(outdir, int(eager) if eager else 0)
+    searchable = (
+        meta_of(md, "导航", required=False) == "是"
+        and not re.search(r"^列组：", md, re.M)
+        and meta_of(md, "图表", required=False) != "是"
+    )
+    dex = (
+        pagedex.Index(where, pagedex.TOKENS[where], searchable)
+        if where in pagedex.TOKENS
+        else None
+    )
+    ctx = BuildContext(
+        slug=slug,
+        page=where,
+        icons=icons,
+        dex=dex,
+        row_keys=row_keys if row_keys is not None else {},
+        row_spots=row_spots if row_spots is not None else {},
+        origins=origins,
+        layout_page=layout.Page(slug, where, icons.html, origins=origins),
+        typeset=flag_of(md, "说明排印"),
+    )
+    return outdir, eager, icons, ctx
 
 
 def build_recpack_page(slug: str) -> None:
@@ -1927,34 +1905,8 @@ def build_recpack_page(slug: str) -> None:
             md = f.read()
         where = where_of(md, slug)
         digest = src_hash(md)
-        outdir = os.path.join(shell.SITE, *where.split("/"))
-        if not os.path.isdir(outdir):
-            die("输出目录不存在：%s/（新页面要先建目录并写 style.css）" % where)
-        eager = meta_of(md, "首屏图标", required=False)
-        if not eager or not eager.isdigit():
-            die(
-                "%s 为 RecPack 页面，源稿要写「首屏图标：N」（首屏放不下就写 0）"
-                % slug
-            )
-        icons = Icons(outdir, int(eager))
-        searchable = (
-            meta_of(md, "导航", required=False) == "是"
-            and not re.search(r"^列组：", md, re.M)
-            and meta_of(md, "图表", required=False) != "是"
-        )
-        dex = (
-            pagedex.Index(where, pagedex.TOKENS[where], searchable)
-            if where in pagedex.TOKENS
-            else None
-        )
-        ctx = BuildContext(
-            slug=slug,
-            page=where,
-            icons=icons,
-            dex=dex,
-            origins=origins,
-            layout_page=layout.Page(slug, where, icons.html, origins=origins),
-            typeset=flag_of(md, "说明排印"),
+        outdir, eager, _, ctx = _prepare_build_context(
+            md, slug, where, origins, require_eager=True
         )
         builder = recpack.PackBuilder(outdir, origins)
         page_obj, meta_info = compile_recpack_page(
@@ -1995,40 +1947,13 @@ def build(slug: str) -> None:
         where = where_of(md, slug)
         digest = src_hash(md)
         row_keys: dict[int, list[str]] = {}
-        row_perks: dict[int, dict[str, str]] = {}
         row_spots: dict[int, list[tuple[str, str, str] | None]] = {}
         origins = editmap.Origins()
         if rows.is_skeleton(md):
-            md, row_keys, row_perks, row_spots = rows.expand(md, slug, where)
+            md, row_keys, _, row_spots = rows.expand(md, slug, where)
 
-        outdir = os.path.join(shell.SITE, *where.split("/"))
-        if not os.path.isdir(outdir):
-            die("输出目录不存在：%s/（新页面要先建目录并写 style.css）" % where)
-        eager = meta_of(md, "首屏图标", required=False)
-        if eager and not eager.isdigit():
-            die("「首屏图标：」要写一个整数，源稿写的是 %r" % eager)
-        icons = Icons(outdir, int(eager) if eager else 0)
-        searchable = (
-            meta_of(md, "导航", required=False) == "是"
-            and not re.search(r"^列组：", md, re.M)
-            and meta_of(md, "图表", required=False) != "是"
-        )
-        dex = (
-            pagedex.Index(where, pagedex.TOKENS[where], searchable)
-            if where in pagedex.TOKENS
-            else None
-        )
-        ctx = BuildContext(
-            slug=slug,
-            page=where,
-            icons=icons,
-            dex=dex,
-            row_keys=row_keys,
-            row_perks=row_perks,
-            row_spots=row_spots,
-            origins=origins,
-            layout_page=layout.Page(slug, where, icons.html, origins=origins),
-            typeset=flag_of(md, "说明排印"),
+        outdir, eager, icons, ctx = _prepare_build_context(
+            md, slug, where, origins, row_keys=row_keys, row_spots=row_spots
         )
 
         layout_mode = meta_of(md, "版式", required=False)

@@ -262,6 +262,11 @@ def xur_recs():
     mark_bit = {"Aegis": 1, "LGpig": 2}
     f = resolve.shared()[0]
     out = {}
+
+    def _cell_parts(block, key):
+        raw = markup.text_of(markup.inline(block.get(key) or ""), collapse=True)
+        return [x.strip() for x in raw.split(markup.CELL_BREAK) if x.strip()]
+
     for h, r in f.items.items():
         zh = (r.get("i18n") or {}).get(resolve.ZH) or {}
         authors = zh.get("site_authors") or {}
@@ -272,12 +277,7 @@ def xur_recs():
             for who, keys in mark_cols.items():
                 block = authors.get(who) or {}
                 for k in keys:
-                    raw = markup.text_of(
-                        markup.inline(block.get(k) or ""), collapse=True
-                    )
-                    for name in (
-                        x.strip() for x in raw.split(markup.CELL_BREAK) if x.strip()
-                    ):
+                    for name in _cell_parts(block, k):
                         got = resolve.perk_key(f, [h], name)
                         if not got:
                             continue
@@ -287,40 +287,18 @@ def xur_recs():
                             key = f.name(base_h).replace(" ", "")
                             if key:
                                 bits[key] = bits.get(key, 0) | mark_bit[who]
-            mw_raw = markup.text_of(
-                markup.inline((authors.get("Aegis") or {}).get("masterwork") or ""),
-                collapse=True,
-            )
-            mw = [x.strip() for x in mw_raw.split(markup.CELL_BREAK) if x.strip()]
+            a_blk = authors.get("Aegis") or {}
+            lg_blk = authors.get("LGpig") or {}
+            mw = _cell_parts(a_blk, "masterwork")
             a_tier = markup.text_of(
-                markup.inline((authors.get("Aegis") or {}).get("aegis_tier") or ""),
+                markup.inline(a_blk.get("aegis_tier") or ""),
                 collapse=True,
             ).strip()
-            lg_raw = markup.text_of(
-                markup.inline((authors.get("LGpig") or {}).get("lgpig_tier") or ""),
-                collapse=True,
-            )
-            lg_tier = (
-                " ".join(
-                    x.strip() for x in lg_raw.split(markup.CELL_BREAK) if x.strip()
-                ).replace("：", "")
-                if lg_raw
-                else ""
-            )
+            lg_tier = " ".join(_cell_parts(lg_blk, "lgpig_tier")).replace("：", "")
             if bits or mw or a_tier or lg_tier:
                 out[h] = [bits, mw, [a_tier, lg_tier]]
         elif r.get("itemType") == 2:
-            lg_raw = markup.text_of(
-                markup.inline((authors.get("LGpig") or {}).get("role") or ""),
-                collapse=True,
-            )
-            role = (
-                " ".join(
-                    x.strip() for x in lg_raw.split(markup.CELL_BREAK) if x.strip()
-                )
-                if lg_raw
-                else ""
-            )
+            role = " ".join(_cell_parts(authors.get("LGpig") or {}, "role"))
             if role:
                 out[h] = [{}, [], ["", role]]
     return j(out)

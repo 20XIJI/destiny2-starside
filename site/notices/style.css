@@ -84,8 +84,6 @@
   cursor: pointer;
 }
 
-.block li:hover { background-color: var(--surf-2); }
-
 .block li:has(a:only-of-type):hover {
   border-color: color-mix(in srgb, var(--accent) 45%, var(--hair-lit));
   transform: translateY(-1px);

@@ -264,7 +264,8 @@
   white-space: nowrap;
 }
 
-.ac-status {
+.ac-status,
+.ac-arch-opt-stats {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -318,36 +319,46 @@
   gap: 6px;
 }
 
-.ac-mod-btn {
+.ac-mod-btn,
+.ac-arch-opt,
+.ac-vbtn {
   display: flex;
+  font-family: var(--font-cn);
+  background-color: var(--surf-2);
+  border: 1px solid var(--bd-in);
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition: background-color .16s var(--ease), border-color .16s var(--ease), box-shadow .16s var(--ease), transform .12s var(--ease);
+}
+
+.ac-mod-btn:hover,
+.ac-arch-opt:hover,
+.ac-vbtn:hover {
+  background-color: var(--surf-2);
+  border-color: var(--bd-ctrl-hi);
+}
+
+.ac-mod-btn:active,
+.ac-vbtn:active {
+  transform: scale(0.985);
+}
+
+.ac-mod-btn.is-on,
+.ac-arch-opt.is-on,
+.ac-vbtn.is-on {
+  background-color: var(--bg-act);
+  border-color: var(--bd-act);
+  box-shadow: inset 2px 0 0 var(--accent), var(--hi-edge);
+}
+
+.ac-mod-btn {
   flex-direction: column;
   align-items: flex-start;
   justify-content: center;
   gap: 3px;
   padding: 8px 11px;
-  font-family: var(--font-cn);
   text-align: left;
-  background-color: var(--surf-2);
-  border: 1px solid var(--bd-in);
-  border-radius: var(--r-sm);
-  cursor: pointer;
   user-select: none;
-  transition: background-color .16s var(--ease), border-color .16s var(--ease), box-shadow .16s var(--ease), transform .12s var(--ease);
-}
-
-.ac-mod-btn:hover {
-  background-color: var(--surf-2);
-  border-color: var(--bd-ctrl-hi);
-}
-
-.ac-mod-btn:active {
-  transform: scale(0.985);
-}
-
-.ac-mod-btn.is-on {
-  background-color: var(--bg-act);
-  border-color: var(--bd-act);
-  box-shadow: inset 2px 0 0 var(--accent), var(--hi-edge);
 }
 
 .ac-mod-unmod {
@@ -397,16 +408,11 @@
   color: var(--bone-dim);
   line-height: 1.2;
   white-space: nowrap;
-  transition: color .15s ease;
 }
 
 .ac-mod-p .ac-ico {
   width: 11px;
   height: 11px;
-}
-
-.ac-mod-btn.is-on .ac-mod-p {
-  color: var(--bone-dim);
 }
 
 .ac-obs {
@@ -451,22 +457,26 @@
   transition: transform .26s var(--ease), width .26s var(--ease);
 }
 
-.ac-seg-btn {
-  position: relative;
-  z-index: 1;
+.ac-seg-btn,
+.ac-th-btn {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 31px;
   padding: 0 4px;
   font-family: var(--font-cn);
   font-size: 12px;
   color: var(--bone-dim);
   background-color: transparent;
   border: 0;
-  border-radius: var(--r-sm);
   cursor: pointer;
+}
+
+.ac-seg-btn {
+  position: relative;
+  z-index: 1;
+  height: 31px;
+  border-radius: var(--r-sm);
   user-select: none;
   transition: color .16s ease;
   white-space: nowrap;
@@ -489,54 +499,22 @@
 }
 
 .ac-arch-opt {
-  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   height: 39px;
   padding: 0 13px;
-  font-family: var(--font-cn);
-  background-color: var(--surf-2);
-  border: 1px solid var(--bd-in);
-  border-radius: var(--r-sm);
-  cursor: pointer;
   user-select: none;
-  transition: background-color .16s var(--ease), border-color .16s var(--ease), box-shadow .16s var(--ease), transform .12s var(--ease);
-}
-
-.ac-arch-opt:hover {
-  background-color: var(--surf-2);
-  border-color: var(--bd-ctrl-hi);
 }
 
 .ac-arch-opt:active {
   transform: scale(0.988);
 }
 
-.ac-arch-opt.is-on {
-  background-color: var(--bg-act);
-  border-color: var(--bd-act);
-  box-shadow: inset 2px 0 0 var(--accent), var(--hi-edge);
-}
-
 .ac-arch-opt-name {
   font-size: 13px;
   font-weight: 600;
   color: var(--bone);
-  transition: color .15s ease;
-}
-
-.ac-arch-opt.is-on .ac-arch-opt-name {
-  color: var(--bone);
-}
-
-.ac-arch-opt-stats {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 12px;
-  color: var(--bone-dim);
-  white-space: nowrap;
 }
 
 .ac-arch-sep {
@@ -610,7 +588,8 @@
   opacity: .82;
 }
 
-.ac-mbar-track {
+.ac-mbar-track,
+.ac-bar {
   width: 100%;
   height: 2px;
   background-color: rgba(255, 255, 255, 0.055);
@@ -646,19 +625,25 @@
   opacity: .9;
 }
 
-.ac-verify {
+.ac-verify,
+.ac-verdict-wrap {
   display: grid;
   grid-template-rows: 0fr;
+}
+
+.ac-verify {
   transition: grid-template-rows .28s var(--ease);
   background-color: var(--surf-2);
 }
 
-.ac-verify.is-open {
+.ac-verify.is-open,
+.ac-verdict-wrap.is-open {
   grid-template-rows: 1fr;
   border-bottom: 1px solid var(--bd-in);
 }
 
-.ac-verify-in {
+.ac-verify-in,
+.ac-verdict-in {
   overflow: hidden;
 }
 
@@ -695,33 +680,13 @@
 }
 
 .ac-vbtn {
-  display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
   padding: 7px 10px;
-  font-family: var(--font-cn);
   text-align: left;
   background-color: var(--surf-1);
-  border: 1px solid var(--bd-in);
-  border-radius: var(--r-sm);
-  cursor: pointer;
   transition: background-color .15s var(--ease), border-color .15s var(--ease), box-shadow .15s var(--ease), transform .12s var(--ease);
-}
-
-.ac-vbtn:hover {
-  background-color: var(--surf-2);
-  border-color: var(--bd-ctrl-hi);
-}
-
-.ac-vbtn:active {
-  transform: scale(0.985);
-}
-
-.ac-vbtn.is-on {
-  background-color: var(--bg-act);
-  border-color: var(--bd-act);
-  box-shadow: inset 2px 0 0 var(--accent), var(--hi-edge);
 }
 
 .ac-vbtn-n {
@@ -752,18 +717,7 @@
 }
 
 .ac-verdict-wrap {
-  display: grid;
-  grid-template-rows: 0fr;
   transition: grid-template-rows .24s var(--ease);
-}
-
-.ac-verdict-wrap.is-open {
-  grid-template-rows: 1fr;
-  border-bottom: 1px solid var(--bd-in);
-}
-
-.ac-verdict-in {
-  overflow: hidden;
 }
 
 .ac-verdict {
@@ -834,20 +788,9 @@
 }
 
 .ac-th-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
   width: 100%;
   height: 36px;
-  padding: 0 4px;
-  font-family: var(--font-cn);
-  font-size: 12px;
   font-weight: 500;
-  color: var(--bone-dim);
-  background-color: transparent;
-  border: 0;
-  cursor: pointer;
   transition: color .15s ease, background-color .15s ease, box-shadow .18s ease;
 }
 
@@ -919,11 +862,7 @@
   background-color: color-mix(in oklab, var(--c-exotic) 3.5%, transparent);
 }
 
-.ac-tbl td:first-child {
-  padding: 11px 20px;
-  text-align: left;
-}
-
+.ac-tbl td:first-child,
 .ac-tbl td:last-child {
   padding: 11px 20px;
   text-align: left;
@@ -985,14 +924,6 @@
 
 .ac-v.is-col-hit {
   color: var(--c-exotic);
-}
-
-.ac-bar {
-  width: 100%;
-  height: 2px;
-  background-color: rgba(255, 255, 255, 0.055);
-  border-radius: 1px;
-  overflow: hidden;
 }
 
 .ac-bar i {

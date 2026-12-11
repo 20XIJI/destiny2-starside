@@ -153,19 +153,23 @@
 .calc-side-acts { display: flex; align-items: center; gap: 4px; }
 
 /* Unified lightweight text action & icon button primitives */
-.calc-act {
+.calc-act,
+.calc-inline-tog {
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 8px;
   color: var(--bone-dim);
   font: 500 12px/1 var(--font-cn);
-  text-decoration: none;
   background: transparent;
-  border: 1px solid transparent;
   border-radius: var(--r-sm);
   cursor: pointer;
   transition: color .14s ease, background-color .14s ease, border-color .14s ease;
+}
+
+.calc-act {
+  height: 24px;
+  padding: 0 8px;
+  text-decoration: none;
+  border: 1px solid transparent;
 }
 
 .calc-act:hover { color: var(--bone); background: var(--surf-3); border-color: var(--hair); }
@@ -242,18 +246,10 @@
 }
 
 .calc-inline-tog {
-  display: inline-flex;
-  align-items: center;
   gap: 5px;
   height: 22px;
   padding: 0 7px;
-  color: var(--bone-dim);
-  font: 500 12px/1 var(--font-cn);
-  background: transparent;
   border: 1px solid var(--hair);
-  border-radius: var(--r-sm);
-  cursor: pointer;
-  transition: color .14s ease, border-color .14s ease, background-color .14s ease;
 }
 
 .calc-inline-tog::before {
@@ -333,7 +329,6 @@
 .calc-hero-preview.is-down b { color: var(--c-enemy); }
 .calc-hero-preview.is-warn { color: var(--c-solar); }
 .calc-hero-preview.is-warn b { color: var(--c-solar); }
-.calc-hero-preview.is-muted { color: var(--bone-dim); }
 
 .calc-hero.has-preview .calc-hero-sub { visibility: hidden; opacity: 0; pointer-events: none; }
 .calc-hero.has-preview .calc-hero-preview { visibility: visible; opacity: 1; }
@@ -418,7 +413,8 @@
 .calc-eff-strip.is-safe b { color: var(--c-health); }
 
 /* Flush 2-col WD Target Table (no nested box, no noisy progress bars) */
-.calc-targets {
+.calc-targets,
+.calc-ehp-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   border-top: 1px solid var(--bd-in);
@@ -491,15 +487,12 @@
 }
 
 .calc-ehp-seg { height: 100%; transition: width .24s var(--ease); }
-.calc-ehp-seg.is-hp { background: var(--c-health); }
-.calc-ehp-seg.is-sh { background: var(--bone); opacity: .78; }
-.calc-ehp-seg.is-os { background: var(--c-void); }
-
-.calc-ehp-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-top: 1px solid var(--bd-in);
-}
+.calc-ehp-seg.is-hp,
+.calc-ehp-dot.is-hp { background: var(--c-health); }
+.calc-ehp-seg.is-sh,
+.calc-ehp-dot.is-sh { background: var(--bone); opacity: .78; }
+.calc-ehp-seg.is-os,
+.calc-ehp-dot.is-os { background: var(--c-void); }
 
 .calc-ehp-card {
   padding: 9px 14px;
@@ -513,9 +506,6 @@
 .calc-ehp-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; color: var(--bone-dim); font-size: 12px; }
 .calc-ehp-lbl { display: inline-flex; align-items: center; gap: 5px; }
 .calc-ehp-dot { width: 5px; height: 5px; border-radius: 50%; flex: none; }
-.calc-ehp-dot.is-hp { background: var(--c-health); }
-.calc-ehp-dot.is-sh { background: var(--bone); opacity: .78; }
-.calc-ehp-dot.is-os { background: var(--c-void); }
 .calc-ehp-dot.is-tot { background: var(--c-health); border-radius: 0; transform: rotate(45deg); }
 .calc-ehp-val { margin-top: 3px; color: var(--bone); font: 700 20px/1.15 var(--font-disp); }
 .calc-ehp-card.is-total .calc-ehp-val { color: var(--c-health); }

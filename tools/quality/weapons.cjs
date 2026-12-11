@@ -8,6 +8,7 @@ const WPN_GZ = readGz('weapons/index.json.gz')
 const POOL_GZ = readGz('weapons/pool.json.gz')
 const TEXT_GZ = readGz('weapons/text.json.gz')
 const APP_RAW = fs.readFileSync(path.join(site, 'weapons/app.js'), 'utf8')
+const PERK_FX = JSON.parse(fs.readFileSync(path.join(site, 'weapons/perk-fx.json'), 'utf8'))
 
 function fakeEl(extra) {
   return Object.assign({
@@ -96,7 +97,7 @@ test('weapons: the query parser keeps DIM precedence and token positions', () =>
 })
 
 test('weapons: launcher subtypes partition the catalog by slot without narrowing the generic type', () => {
-  const { v, w } = readGz('weapons/index.json.gz')
+  const { v, w } = WPN_GZ
   const deps = 'var V=' + JSON.stringify(v) + ',WR=' + JSON.stringify(w) +
     ',TYPE_FACETS={};V.qt.forEach(function(e){(TYPE_FACETS[e[2]]||=[]).push(e)});\n' +
     'var W_H=0,W_SUB=2,W_EL=3,W_AMMO=4,W_SLOT=5,W_BR=6,W_TIER=8,W_FLAG=9;\n' +
@@ -207,7 +208,7 @@ test('weapons: multi-source items match each source independently and format cle
 })
 
 test('weapons: index.json.gz sources list contains no boilerplate or unparsed tags', () => {
-  const srcs = readGz('weapons/index.json.gz').v.src
+  const srcs = WPN_GZ.v.src
   assert.equal(srcs.includes('随机特性：此物品无法从收藏品再次获取。'), false, 'V.src 包含 manifest 占位符')
   for (const s of srcs) {
     assert.equal(s.includes('{src|'), false, 'V.src 未脱出标记: ' + s)
@@ -240,9 +241,8 @@ test('weapons: card grades step in three brightnesses and only the grade itself 
 })
 
 test('weapons: every syntax row parses into known keywords', () => {
-  const text = fs.readFileSync(path.join(site, 'weapons/app.js'), 'utf8')
   const grab = (name) => {
-    const m = new RegExp('var ' + name + ' = (\\[[\\s\\S]*?\\]);').exec(text)
+    const m = new RegExp('var ' + name + ' = (\\[[\\s\\S]*?\\]);').exec(APP_RAW)
     assert.notEqual(m, null, 'app.js 里找不到 ' + name)
     return vm.runInNewContext(m[1])
   }
@@ -310,9 +310,8 @@ test('weapons: perk1/perk2 match fixed trait columns 1 and 2 while col1-col5 mat
 })
 
 test('weapons: Spread Shot HC and Heavy Burst Shotgun use 1.2x ADS scalar and effectiveZoomScale scales Zoom display', () => {
-  const appText = fs.readFileSync(path.join(site, 'weapons/app.js'), 'utf8')
   const grabObj = (name) => {
-    const m = new RegExp('var ' + name + ' = (\\{[\\s\\S]*?\\n  \\});').exec(appText)
+    const m = new RegExp('var ' + name + ' = (\\{[\\s\\S]*?\\n  \\});').exec(APP_RAW)
     assert.notEqual(m, null, 'app.js 里找不到 ' + name)
     return 'var ' + name + ' = ' + m[1] + ';\n'
   }
@@ -389,7 +388,6 @@ test('weapons: group flags match holo/adept reps, mid-token parens stay intact, 
 test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/focusout invariants', () => {
   const appSrc = APP_RAW
     .replace(/\}\(\)\);\s*$/, 'window.__WPN_TEST = { S, card, weaponDetail, armorDetail, setDetail, factsHtml, defaultRoll, sameRoll, rollOf, renderDetail, renderBrowse, poolReady, textReady, getDetailKey: () => detailKey, getHoverRaf: () => hoverRaf, setHoverRaf: (id) => { hoverRaf = id } };\n}());\n')
-  const wpnBox = { window: { WPN: WPN_GZ, WPN_POOL: POOL_GZ, WPN_TEXT: TEXT_GZ } }
   const docListeners = {}
   const canceledRafs = []
   let focusedSel = null
@@ -439,8 +437,8 @@ test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/
   assert.match(T.card(0, 0), /class="wpn-card is-exo"/)
 
   T.S.scope = 'wpn'
-  const rareIdx = wpnBox.window.WPN.w.findIndex((r) => r[8] === 4)
-  const exoIdx = wpnBox.window.WPN.w.findIndex((r) => r[8] === 6)
+  const rareIdx = WPN_GZ.w.findIndex((r) => r[8] === 4)
+  const exoIdx = WPN_GZ.w.findIndex((r) => r[8] === 6)
   assert.ok(rareIdx >= 0 && exoIdx >= 0)
   for (const idx of [0, rareIdx, exoIdx]) {
     const fh = T.factsHtml(idx)
@@ -455,7 +453,7 @@ test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/
   const dirtyHtml = T.weaponDetail(0, true)
   assert.match(dirtyHtml, /<button type="button" class="op" data-act="resetroll">重置配置<\/button>/)
   assert.match(dirtyHtml, /class="wpn-one swap"/)
-  delete T.S.rolls[wpnBox.window.WPN.w[0][0]]
+  delete T.S.rolls[WPN_GZ.w[0][0]]
 
   T.S.scope = 'wpn'
   T.S.sel = 0
@@ -495,13 +493,12 @@ test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/
 })
 
 test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godroll.tv', () => {
-  const perkFx = JSON.parse(fs.readFileSync(path.join(site, 'weapons/perk-fx.json'), 'utf8'))
   const appSrc = APP_RAW
     .replace(/\}\(\)\);\s*$/, 'PERK_FX = __PFX; poolReady(); textReady(); pvpReady(); window.__PVP_TEST = Object.assign({ S, WR, BY_HASH, V, P, HSTAT, SIDX, PIDX, rollOf, defaultRoll, compute, plugButton, plugName, cellsOf, shownPlug, poolRow, fxDmgOf, fxAll, resolvedPerkSpec, basePlugFor, hasPerkBadge, perkSteps, perkStepOf, perkSpec, resolveAmmoSpec }, PVP);\n}());\n')
   const pvpSrc = fs.readFileSync(path.join(site, 'weapons/pvp.js'), 'utf8')
   const ctx = makeAppCtx({
     win: { WPN_TEXT: TEXT_GZ },
-    extra: { __PFX: perkFx, console },
+    extra: { __PFX: PERK_FX, console },
   })
   vm.runInNewContext(pvpSrc, ctx)
   vm.runInContext(appSrc, ctx)
@@ -613,16 +610,19 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
   assert.equal(fusLiq.bodyDmg.toFixed(2), '80.80')
   assert.equal(fusLiq.flatBadges[0].dmgIncrease, true)
 
-  const byEn = (en) => T.P.en.indexOf(en)
-  assert.equal(T.pvpView(byEn('Graviton Lance'), T.compute(byEn('Graviton Lance'), T.rollOf(byEn('Graviton Lance')))).ttk.toFixed(2), '0.90')
-  assert.equal(T.pvpView(byEn('Crimson'), T.compute(byEn('Crimson'), T.rollOf(byEn('Crimson')))).ttk.toFixed(3), '0.867')
-  assert.equal(T.pvpView(byEn('Vex Mythoclast'), T.compute(byEn('Vex Mythoclast'), T.rollOf(byEn('Vex Mythoclast')))).ttk.toFixed(2), '0.75')
-  assert.equal(T.pvpView(byEn('The Chaperone'), T.compute(byEn('The Chaperone'), T.rollOf(byEn('The Chaperone')))).kill, '1 精准')
-  assert.equal(T.pvpView(byEn('Forerunner'), T.compute(byEn('Forerunner'), T.rollOf(byEn('Forerunner')))).ttk.toFixed(2), '0.60')
-  const heirloomV = T.pvpView(byEn('Heirloom'), T.compute(byEn('Heirloom'), T.rollOf(byEn('Heirloom'))))
+  const viewEn = (en) => {
+    const i = T.P.en.indexOf(en)
+    return T.pvpView(i, T.compute(i, T.rollOf(i)))
+  }
+  assert.equal(viewEn('Graviton Lance').ttk.toFixed(2), '0.90')
+  assert.equal(viewEn('Crimson').ttk.toFixed(3), '0.867')
+  assert.equal(viewEn('Vex Mythoclast').ttk.toFixed(2), '0.75')
+  assert.equal(viewEn('The Chaperone').kill, '1 精准')
+  assert.equal(viewEn('Forerunner').ttk.toFixed(2), '0.60')
+  const heirloomV = viewEn('Heirloom')
   assert.equal(heirloomV.ttk, null)
   assert.equal(heirloomV.kill, '2 直击')
-  const lsV = T.pvpView(byEn('Lost Signal'), T.compute(byEn('Lost Signal'), T.rollOf(byEn('Lost Signal'))))
+  const lsV = viewEn('Lost Signal')
   assert.equal(lsV.ttk.toFixed(2), '2.75')
   assert.equal(lsV.kill, '1 次发射 + 领域')
 
@@ -639,6 +639,20 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
   assert.ok(hglV.blastInfo && hglV.bodyDmg > 290)
 
   const iPi = T.BY_HASH.wpn['120706239']
+  const piTtkNoBase = T.getTtkData(iPi, [], null)
+  assert.equal(piTtkNoBase.bodyDmg, 45.32)
+  assert.equal(piTtkNoBase.headDmg, 70.64)
+  const piSub = T.WR[iPi][2]
+  const piRpmMap = T.V.fr[T.WR[iPi][12]][2]
+  const piOrigRpm = piRpmMap[piSub]
+  try {
+    piRpmMap[piSub] = 140
+    const piTtk140 = T.getTtkData(iPi, [], null)
+    assert.equal(piTtk140.bodyDmg, 44.53, 'getTtkData 无 baseRpm 时应通过 r[W_SUB] 命中 rpmOverrides[140]')
+    assert.equal(piTtk140.headDmg, 79.88)
+  } finally {
+    piRpmMap[piSub] = piOrigRpm
+  }
   const rollPi = T.rollOf(iPi)
   rollPi.sel[3] = pickByName(iPi, 3, '精准工具')
   const piPlug = rollPi.sel[3]
@@ -690,8 +704,8 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
   assert.equal(T.pvpView(iBb, T.compute(iBb, rollBb)).headDmg.toFixed(2), '598.15')
 
   assert.equal(T.getPerkDamageModifier({ dmg: 1.5 }, 0, true, '1545231802', 'Pulse Rifle', 'Primary'), null)
-  assert.equal(T.getPerkDamageModifier(perkFx['1954620775'], 0, true, '1954620775', 'Hand Cannon', 'Primary'), null)
-  assert.equal(T.getPerkDamageModifier(perkFx['1954620775'], 0, false, '1954620775', 'Hand Cannon', 'Primary').dmg, 1.3)
+  assert.equal(T.getPerkDamageModifier(PERK_FX['1954620775'], 0, true, '1954620775', 'Hand Cannon', 'Primary'), null)
+  assert.equal(T.getPerkDamageModifier(PERK_FX['1954620775'], 0, false, '1954620775', 'Hand Cannon', 'Primary').dmg, 1.3)
 
   T.S.fx = ['508515818']
   const bakrisFx = T.fxAll().find((f) => f.id === '508515818')
@@ -739,10 +753,9 @@ test('weapons: completing an unused prefetch preserves loaded browse results', a
 })
 
 test('weapons: removing a filter preserves an uncommitted search', () => {
-  const src = fs.readFileSync(path.join(site, 'weapons/app.js'), 'utf8')
-  const query = src.slice(src.indexOf('  function setQuery(q, push)'), src.indexOf('  function addToken(tok)'))
-  const events = src.slice(src.indexOf("  input.addEventListener('beforeinput',"), src.indexOf("  input.addEventListener('click', suggest)"))
-  const remove = src.slice(src.indexOf("      case 'unpill':"), src.indexOf("      case 'open':", src.indexOf("      case 'unpill':")))
+  const query = APP_RAW.slice(APP_RAW.indexOf('  function setQuery(q, push)'), APP_RAW.indexOf('  function addToken(tok)'))
+  const events = APP_RAW.slice(APP_RAW.indexOf("  input.addEventListener('beforeinput',"), APP_RAW.indexOf("  input.addEventListener('click', suggest)"))
+  const remove = APP_RAW.slice(APP_RAW.indexOf("      case 'unpill':"), APP_RAW.indexOf("      case 'open':", APP_RAW.indexOf("      case 'unpill':")))
   function edit(old, next, start, end, tokens, a, b) {
     const listeners = {}
     const timers = new Map()
@@ -784,26 +797,27 @@ test('weapons: pvp module loads only on demand, sets high priority, and surfaces
       head: { appendChild(el) { inserted.push(el) } },
       getElementById: (id) => id === 'find' ? findEl : fakeEl(),
     },
-    extra: { __PFX: JSON.parse(fs.readFileSync(path.join(site, 'weapons/perk-fx.json'), 'utf8')) },
+    extra: { __PFX: PERK_FX },
   })
   const appSrc = APP_RAW
     .replace(/\}\(\)\);\s*$/, 'PERK_FX = __PFX; poolReady(); textReady(); window.__PVP_LAZY = { S, statsBlock, compute, renderDetail, need };\n}());\n')
   vm.runInNewContext(appSrc, ctx)
   const T = ctx.window.__PVP_LAZY
-  const pveHtml = T.statsBlock(0, T.compute(0, { sel: {}, mw: '', lv: 1, t: 1, mod: -1, cat: 0 }), null)
+  const emptyRoll = () => ({ sel: {}, mw: '', lv: 1, t: 1, mod: -1, cat: 0 })
+  const pveHtml = T.statsBlock(0, T.compute(0, emptyRoll()), null)
   assert.equal(inserted.some((el) => String(el.src).endsWith('/weapons/pvp.js')), false, 'PvE 不应加载 pvp.js')
   assert.doesNotMatch(pveHtml, /PvP 模拟器载入中/)
 
   T.S.sel = 0
   T.S.statsMode = 'pvp'
-  const loadingHtml = T.statsBlock(0, T.compute(0, { sel: {}, mw: '', lv: 1, t: 1, mod: -1, cat: 0 }), null)
+  const loadingHtml = T.statsBlock(0, T.compute(0, emptyRoll()), null)
   assert.match(loadingHtml, /PvP 模拟器载入中/)
   const pvpTag = inserted.find((el) => String(el.src).endsWith('/weapons/pvp.js'))
   assert.ok(pvpTag, '切到 PvP 模式时应插入 weapons/pvp.js')
   assert.equal(pvpTag.fetchPriority, 'high')
 
   pvpTag.onerror()
-  const errHtml = T.statsBlock(0, T.compute(0, { sel: {}, mw: '', lv: 1, t: 1, mod: -1, cat: 0 }), null)
+  const errHtml = T.statsBlock(0, T.compute(0, emptyRoll()), null)
   assert.match(errHtml, /data-act="retry-load" data-v="pvp"/)
   const beforeRetryCount = inserted.filter((el) => String(el.src).endsWith('/weapons/pvp.js')).length
   let retried = 0
@@ -814,7 +828,7 @@ test('weapons: pvp module loads only on demand, sets high priority, and surfaces
   vm.runInContext(fs.readFileSync(path.join(site, 'weapons/pvp.js'), 'utf8'), ctx)
   retryTags[retryTags.length - 1].onload()
   assert.ok(retried >= 1, 'retry callback should run after pvp.js finishes loading')
-  const readyHtml = T.statsBlock(0, T.compute(0, { sel: {}, mw: '', lv: 1, t: 1, mod: -1, cat: 0 }), null)
+  const readyHtml = T.statsBlock(0, T.compute(0, emptyRoll()), null)
   assert.match(readyHtml, /class="pvp-stats"/)
 })
 
@@ -1035,35 +1049,32 @@ test('weapons: aegis: and lgpig: query matchers handle tiers, comparisons, paire
   assert.equal(isIncompleteTok(t1[2], ['lgpig', 'aegis']), true)
   assert.equal(isIncompleteTok(t1[0], ['lgpig', 'aegis']), false)
 
-  assert.equal(matchAegis(['S', ''], 's'), true)
-  assert.equal(matchAegis(['A', ''], '>=A'), true)
-  assert.equal(matchAegis(['S', ''], '>=A'), true)
-  assert.equal(matchAegis(['B', ''], '>=A'), false)
-  assert.equal(matchAegis(['C', ''], '<=B'), true)
-  assert.equal(matchAegis(['A', ''], 'any'), true)
-  assert.equal(matchAegis(['', 'T0'], 'any'), false)
+  /** @type {[string[], string, boolean][]} */
+  const aegisCases = [
+    [['S', ''], 's', true], [['A', ''], '>=A', true], [['S', ''], '>=A', true],
+    [['B', ''], '>=A', false], [['C', ''], '<=B', true], [['A', ''], 'any', true], [['', 'T0'], 'any', false],
+  ]
+  for (const [grades, q, want] of aegisCases) {
+    assert.equal(matchAegis(grades, q), want, `aegis ${grades.join('/')} ${q}`)
+  }
 
-  assert.equal(matchLgWpn(['', 'T0'], 'T0'), true)
-  assert.equal(matchLgWpn(['', 'T0.5'], 'T0'), false)
-  assert.equal(matchLgWpn(['', 'T0（旧）'], 'T0'), true)
-  assert.equal(matchLgWpn(['', '独一档'], '>=T0'), true)
-  assert.equal(matchLgWpn(['', '清怪T0 输出T1.5 高难T3'], '输出T0'), false)
-  assert.equal(matchLgWpn(['', '清怪T0 输出T1.5 高难T3'], '清怪T0'), true)
-  assert.equal(matchLgWpn(['', '清怪T0 输出T1.5 高难T3'], '输出:>=T2'), true)
-  assert.equal(matchLgWpn(['', '清怪T0 输出T1.5 高难T3'], '输出:>=T1'), false)
-  assert.equal(matchLgWpn(['', '输出工具枪 清怪T0'], '工具枪'), true)
-  assert.equal(matchLgWpn(['', '输出工具枪 清怪T0'], '输出:工具枪'), true)
-  assert.equal(matchLgWpn(['', '输出T0 高难T0.5'], '输出'), true)
-  assert.equal(matchLgWpn(['', '输出T0 高难T0.5'], '清怪'), false)
-  assert.equal(matchLgWpn(['A', '特殊'], '特殊'), true)
-  assert.equal(matchLgWpn(['', '特殊用途'], '特殊用途'), true)
-  assert.equal(matchLgWpn(['', '输出T0'], 'any'), true)
-  assert.equal(matchLgWpn(['S', ''], 'any'), false)
+  /** @type {[string[], string, boolean][]} */
+  const lgWpnCases = [
+    [['', 'T0'], 'T0', true], [['', 'T0.5'], 'T0', false], [['', 'T0（旧）'], 'T0', true],
+    [['', '独一档'], '>=T0', true], [['', '清怪T0 输出T1.5 高难T3'], '输出T0', false],
+    [['', '清怪T0 输出T1.5 高难T3'], '清怪T0', true], [['', '清怪T0 输出T1.5 高难T3'], '输出:>=T2', true],
+    [['', '清怪T0 输出T1.5 高难T3'], '输出:>=T1', false], [['', '输出工具枪 清怪T0'], '工具枪', true],
+    [['', '输出工具枪 清怪T0'], '输出:工具枪', true], [['', '输出T0 高难T0.5'], '输出', true],
+    [['', '输出T0 高难T0.5'], '清怪', false], [['A', '特殊'], '特殊', true],
+    [['', '特殊用途'], '特殊用途', true], [['', '输出T0'], 'any', true], [['S', ''], 'any', false],
+  ]
+  for (const [grades, q, want] of lgWpnCases) {
+    assert.equal(matchLgWpn(grades, q), want, `lgWpn ${grades.join('/')} ${q}`)
+  }
 
-  assert.equal(matchLgArmor('输出 高难', '输出'), true)
-  assert.equal(matchLgArmor('输出 高难', '清怪'), false)
-  assert.equal(matchLgArmor('输出 高难', 'any'), true)
-  assert.equal(matchLgArmor('', 'any'), false)
+  for (const [role, q, want] of [
+    ['输出 高难', '输出', true], ['输出 高难', '清怪', false], ['输出 高难', 'any', true], ['', 'any', false],
+  ]) assert.equal(matchLgArmor(role, q), want, `lgArmor ${role} ${q}`)
 })
 
 test('weapons: pinyin matches perks, structured fields, and autocomplete across scopes', () => {
@@ -1087,42 +1098,53 @@ test('weapons: pinyin matches perks, structured fields, and autocomplete across 
 
   const yhcZh = query('wpn', 'perk:萤火虫')
   assert.ok(yhcZh.length > 0, '基线：应存在带萤火虫的武器')
-  assert.deepEqual(query('wpn', 'perk:yinghuochong'), yhcZh, 'perk: 全拼应与中文一致')
   assert.ok(yhcZh.every((i) => query('wpn', 'perk:yhc').includes(i)), 'perk: 简拼应包含全部萤火虫武器')
+  assert.ok(yhcZh.every((i) => query('wpn', 'yinghuochong').includes(i)), '裸词拼音应命中带该词条的武器')
 
-  const dualZh = query('wpn', 'perk1:治疗弹匣 perk2:狂乱')
-  assert.ok(dualZh.length > 0, '基线：应存在治疗弹匣+狂乱武器')
-  assert.deepEqual(query('wpn', 'perk1:zhiliaodanxia perk2:kuangluan'), dualZh, 'perk1/perk2 拼音应与中文一致')
-  assert.deepEqual(query('wpn', 'col3:zhiliaodanxia col4:kuangluan'), query('wpn', 'col3:治疗弹匣 col4:狂乱'), 'col1-col5 拼音应与中文一致')
+  for (const [scope, pyQ, zhQ, requireNonEmpty, msg] of [
+    ['wpn', 'perk:yinghuochong', 'perk:萤火虫', false, 'perk: 全拼应与中文一致'],
+    ['wpn', 'perk1:zhiliaodanxia perk2:kuangluan', 'perk1:治疗弹匣 perk2:狂乱', true, 'perk1/perk2 拼音应与中文一致'],
+    ['wpn', 'col3:zhiliaodanxia col4:kuangluan', 'col3:治疗弹匣 col4:狂乱', false, 'col1-col5 拼音应与中文一致'],
+    ['wpn', 'origintrait:jiasutuji', 'origintrait:加速突击', true, 'origintrait: 全拼应与中文一致'],
+    ['wpn', 'frame:shipeikuangjia', 'frame:适配框架', true, '未加引号 frame: 支持拼音'],
+    ['wpn', 'source:boligongding', 'source:玻璃拱顶', true, '未加引号 source: 支持拼音'],
+    ['wpn', 'breaker:fanpingzhang', 'breaker:反屏障', false, 'breaker: 支持拼音'],
+    ['wpn', 'is:shoupao', 'is:手炮', false, 'is: 手炮支持拼音'],
+    ['wpn', 'is:xukong', 'is:虚空', false, 'is: 虚空支持拼音'],
+    ['wpn', 'stat:shecheng:>=60', 'stat:射程:>=60', false, 'stat: 支持拼音'],
+    ['wpn', 'lgpig:shuchu:>=T1', 'lgpig:输出:>=T1', false, 'lgpig: 场景+比较支持拼音'],
+    ['wpn', 'lgpig:shuchut0', 'lgpig:输出T0', false, 'lgpig: 输出T0 支持拼音'],
+    ['wpn', 'lgpig:duyidang', 'lgpig:独一档', false, 'lgpig: 独一档支持拼音'],
+    ['wpn', 'lgpig:gongjuqiang', 'lgpig:工具枪', false, 'lgpig: 工具枪支持拼音'],
+    ['armor', 'perk:changmaojingjie', 'perk:长矛警戒', true, '护甲 perk: 支持拼音'],
+    ['armor', 'is:lieren', 'is:猎人', false, '护甲 is: 支持拼音'],
+    ['armor', 'lgpig:shuchu', 'lgpig:输出', true, '护甲 lgpig: 定位支持拼音'],
+    ['sets', 'source:fashejidi', 'source:发射基地', false, '套装 source: 支持拼音'],
+    ['sets', 'perk:zhuyaoliansuo', 'perk:主要链锁', true, '套装 perk: 效果名支持拼音'],
+    ['wpn', 'source:地窖', 'source:深岩墓室', true, 'source:地窖 应与 source:深岩墓室 一致'],
+    ['wpn', 'source:dsc', 'source:深岩墓室', false, 'source:dsc 应与 source:深岩墓室 一致'],
+    ['wpn', 'source:vog', 'source:玻璃拱顶', false, 'source:vog 应与 source:玻璃拱顶 一致'],
+    ['wpn', 'source:kf', 'source:国王的陨落', false, 'source:kf 应与 source:国王的陨落 一致'],
+    ['wpn', 'source:深坑', 'source:异端深渊', false, 'source:深坑 应与 source:异端深渊 一致'],
+    ['sets', 'is:地窖', 'is:深岩墓室', true, 'sets is:地窖 应与 is:深岩墓室 一致'],
+    ['sets', 'is:dsc', 'is:深岩墓室', false, 'sets is:dsc 应与 is:深岩墓室 一致'],
+    ['sets', 'source:地窖', 'source:深岩墓室', false, 'sets source:地窖 应与 source:深岩墓室 一致'],
+    ['sets', 'source:edp', 'source:永恒沙漠（史诗）', false, 'sets source:edp 应与 source:永恒沙漠（史诗） 一致'],
+  ]) {
+    const zh = query(scope, zhQ)
+    if (requireNonEmpty) assert.ok(zh.length > 0, `基线：${scope} ${zhQ}`)
+    assert.deepEqual(query(scope, pyQ), zh, msg)
+  }
 
-  const origZh = query('wpn', 'origintrait:加速突击')
-  assert.ok(origZh.length > 0, '基线：应存在加速突击起源特性武器')
-  assert.deepEqual(query('wpn', 'origintrait:jiasutuji'), origZh, 'origintrait: 全拼应与中文一致')
+  for (const [q, msg] of [
+    ['"yinghuochong"', '加引号裸词应保持字面搜索，不走拼音'],
+    ['"shoupao"', '加引号裸词不走拼音也不走 is:'],
+    ['perkname:yinghuochong', 'perkname: 精确词条名不走拼音'],
+    ['frame:"shipeikuangjia"', '加引号 frame: 保持字面精确匹配'],
+    ['source:"boligongding"', '加引号 source: 保持字面精确匹配'],
+    ['source:"地窖"', '加引号 source:"地窖" 应保持字面匹配'],
+  ]) assert.deepEqual(query('wpn', q), [], msg)
 
-  const barePy = query('wpn', 'yinghuochong')
-  assert.ok(yhcZh.every((i) => barePy.includes(i)), '裸词拼音应命中带该词条的武器')
-  assert.deepEqual(query('wpn', '"yinghuochong"'), [], '加引号裸词应保持字面搜索，不走拼音')
-  assert.deepEqual(query('wpn', '"shoupao"'), [], '加引号裸词不走拼音也不走 is:')
-
-  assert.deepEqual(query('wpn', 'perkname:yinghuochong'), [], 'perkname: 精确词条名不走拼音')
-  const frZh = query('wpn', 'frame:适配框架')
-  assert.ok(frZh.length > 0)
-  assert.deepEqual(query('wpn', 'frame:shipeikuangjia'), frZh, '未加引号 frame: 支持拼音')
-  assert.deepEqual(query('wpn', 'frame:"shipeikuangjia"'), [], '加引号 frame: 保持字面精确匹配')
-
-  const srcZh = query('wpn', 'source:玻璃拱顶')
-  assert.ok(srcZh.length > 0)
-  assert.deepEqual(query('wpn', 'source:boligongding'), srcZh, '未加引号 source: 支持拼音')
-  assert.deepEqual(query('wpn', 'source:"boligongding"'), [], '加引号 source: 保持字面精确匹配')
-
-  assert.deepEqual(query('wpn', 'breaker:fanpingzhang'), query('wpn', 'breaker:反屏障'))
-  assert.deepEqual(query('wpn', 'is:shoupao'), query('wpn', 'is:手炮'))
-  assert.deepEqual(query('wpn', 'is:xukong'), query('wpn', 'is:虚空'))
-  assert.deepEqual(query('wpn', 'stat:shecheng:>=60'), query('wpn', 'stat:射程:>=60'))
-  assert.deepEqual(query('wpn', 'lgpig:shuchu:>=T1'), query('wpn', 'lgpig:输出:>=T1'))
-  assert.deepEqual(query('wpn', 'lgpig:shuchut0'), query('wpn', 'lgpig:输出T0'))
-  assert.deepEqual(query('wpn', 'lgpig:duyidang'), query('wpn', 'lgpig:独一档'))
-  assert.deepEqual(query('wpn', 'lgpig:gongjuqiang'), query('wpn', 'lgpig:工具枪'))
   const teshuUnion = Array.from(new Set(query('wpn', 'lgpig:特殊').concat(query('wpn', 'lgpig:特殊用途')))).sort((a, b) => a - b)
   assert.deepEqual(query('wpn', 'lgpig:teshu').sort((a, b) => a - b), teshuUnion, 'lgpig:teshu 应同时命中「特殊」与「特殊用途」')
   for (const partial of ['lgpig:shuchu:', 'lgpig:shuchu:>=', 'lgpig:sc>']) {
@@ -1131,54 +1153,31 @@ test('weapons: pinyin matches perks, structured fields, and autocomplete across 
     assert.equal(api.parse(api.tokenize(partial), api.keysOf('wpn')), null, partial + ' 未输完前不应过滤为 0 条')
   }
 
-  const armorPerkZh = query('armor', 'perk:长矛警戒')
-  assert.ok(armorPerkZh.length > 0)
-  assert.deepEqual(query('armor', 'perk:changmaojingjie'), armorPerkZh, '护甲 perk: 支持拼音')
-  assert.deepEqual(query('armor', 'is:lieren'), query('armor', 'is:猎人'), '护甲 is: 支持拼音')
-  assert.ok(query('armor', 'lgpig:shuchu').length > 0, '护甲 lgpig: 定位支持拼音')
-  assert.deepEqual(query('armor', 'lgpig:shuchu'), query('armor', 'lgpig:输出'))
+  assert.ok(wpnBox.window.WPN.t.find((t) => t[3] === '发射基地'))
+  const dscZh = query('wpn', 'source:深岩墓室')
+  assert.ok(dscZh.every((i) => query('wpn', '地窖').includes(i)), '裸词「地窖」应包含全部深岩墓室武器')
 
-  const setWithSrc = wpnBox.window.WPN.t.find((t) => t[3] === '发射基地')
-  assert.ok(setWithSrc)
-  assert.deepEqual(query('sets', 'source:fashejidi'), query('sets', 'source:发射基地'))
-  const setPerkZh = query('sets', 'perk:主要链锁')
-  assert.ok(setPerkZh.length > 0)
-  assert.deepEqual(query('sets', 'perk:zhuyaoliansuo'), setPerkZh, '套装 perk: 效果名支持拼音')
-
-  api.S.scope = 'wpn'
-  const runSuggest = (q) => {
+  const runSuggest = (scope, q) => {
+    api.S.scope = scope
     inputEl.value = q
     inputEl.selectionStart = q.length
     api.suggest()
     return api.ac.items.map((x) => x.label)
   }
-  assert.ok(runSuggest('perk:yhc').includes('萤火虫'), 'perk:yhc 补全应提示萤火虫')
-  assert.ok(runSuggest('frame:shipei').includes('适配框架'), 'frame:shipei 补全应提示适配框架')
-  assert.ok(runSuggest('is:shoupao').includes('手炮'), 'is:shoupao 补全应提示手炮')
-  assert.ok(runSuggest('breaker:fpz').includes('反屏障'), 'breaker:fpz 补全应提示反屏障')
-  assert.ok(runSuggest('stat:sc').includes('射程'), 'stat:sc 补全应提示射程')
-  assert.ok(runSuggest('lgpig:shuchu').includes('输出'), 'lgpig:shuchu 补全应提示输出')
-
-  const dscZh = query('wpn', 'source:深岩墓室')
-  assert.ok(dscZh.length > 0, '基线：应存在深岩墓室武器')
-  assert.deepEqual(query('wpn', 'source:地窖'), dscZh, 'source:地窖 应与 source:深岩墓室 一致')
-  assert.deepEqual(query('wpn', 'source:dsc'), dscZh, 'source:dsc 应与 source:深岩墓室 一致')
-  assert.deepEqual(query('wpn', 'source:"地窖"'), [], '加引号 source:"地窖" 应保持字面匹配')
-  assert.deepEqual(query('wpn', 'source:vog'), query('wpn', 'source:玻璃拱顶'), 'source:vog 应与 source:玻璃拱顶 一致')
-  assert.deepEqual(query('wpn', 'source:kf'), query('wpn', 'source:国王的陨落'), 'source:kf 应与 source:国王的陨落 一致')
-  assert.deepEqual(query('wpn', 'source:深坑'), query('wpn', 'source:异端深渊'), 'source:深坑 应与 source:异端深渊 一致')
-  assert.ok(dscZh.every((i) => query('wpn', '地窖').includes(i)), '裸词「地窖」应包含全部深岩墓室武器')
-  assert.ok(runSuggest('source:地窖').some((s) => s.includes('深岩墓室')), 'source:地窖 补全应提示深岩墓室')
-  assert.ok(runSuggest('source:kf').some((s) => s.includes('国王的陨落')), 'source:kf 补全应提示国王的陨落')
-
-  const setsDsc = query('sets', 'is:深岩墓室')
-  assert.ok(setsDsc.length > 0, '基线：护甲套装应存在深岩墓室条目')
-  assert.deepEqual(query('sets', 'is:地窖'), setsDsc, 'sets is:地窖 应与 is:深岩墓室 一致')
-  assert.deepEqual(query('sets', 'is:dsc'), setsDsc, 'sets is:dsc 应与 is:深岩墓室 一致')
-  assert.deepEqual(query('sets', 'source:地窖'), query('sets', 'source:深岩墓室'), 'sets source:地窖 应与 source:深岩墓室 一致')
-  assert.deepEqual(query('sets', 'source:edp'), query('sets', 'source:永恒沙漠（史诗）'), 'sets source:edp 应与 source:永恒沙漠（史诗） 一致')
-  api.S.scope = 'sets'
-  assert.ok(runSuggest('is:地窖').some((s) => s.includes('深岩墓室')), 'sets is:地窖 补全应提示深岩墓室')
-  assert.ok(runSuggest('is:dsc').some((s) => s.includes('深岩墓室')), 'sets is:dsc 补全应提示深岩墓室')
-  assert.ok(runSuggest('地窖').some((s) => s.includes('深岩墓室')), 'sets 裸词「地窖」补全应提示深岩墓室')
+  for (const [scope, q, want, exact] of [
+    ['wpn', 'perk:yhc', '萤火虫', true],
+    ['wpn', 'frame:shipei', '适配框架', true],
+    ['wpn', 'is:shoupao', '手炮', true],
+    ['wpn', 'breaker:fpz', '反屏障', true],
+    ['wpn', 'stat:sc', '射程', true],
+    ['wpn', 'lgpig:shuchu', '输出', true],
+    ['wpn', 'source:地窖', '深岩墓室', false],
+    ['wpn', 'source:kf', '国王的陨落', false],
+    ['sets', 'is:地窖', '深岩墓室', false],
+    ['sets', 'is:dsc', '深岩墓室', false],
+    ['sets', '地窖', '深岩墓室', false],
+  ]) {
+    const labels = runSuggest(scope, q)
+    assert.ok(exact ? labels.includes(want) : labels.some((s) => s.includes(want)), `${scope} ${q} 补全应提示 ${want}`)
+  }
 })

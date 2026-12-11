@@ -231,6 +231,21 @@
     return defVal;
   }
 
+  function withDefaultStack(data, st, src, ignoreRoom) {
+    var next = Object.assign({}, st);
+    next[sKey(src)] = defaultStackOf(data, st, src, ignoreRoom);
+    return next;
+  }
+
+  function selectedTarget(data, st) {
+    var targets = (data && data.targets) || [];
+    var targetId = (st && st.__target) || (targets[0] ? targets[0].id : '');
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i].id === targetId) return targets[i];
+    }
+    return targets[0] || { id: targetId, name: '首领', short: '首领' };
+  }
+
   function toneOf(src) {
     if (!src) return 'neutral';
     return src.element || src.tone || 'neutral';
@@ -664,15 +679,17 @@
   function activeGrantProviders(data, st, spec) {
     if (!data || !st || !spec) return [];
     var out = [];
-    var superActive = curMode === 'dr' && typeof E.isSuperActive === 'function' ? E.isSuperActive(data, st) : false;
+    var isDR = curMode === 'dr';
+    var inSuper = isDR && E.superActive(data, st);
+    var byId = isDR ? E.sourceMap(data) : null;
     for (var i = 0; i < data.sources.length; i++) {
       var s = data.sources[i];
       if (s.id === spec.baseId || !s[spec.prop] || !E.isActive(s, st)) continue;
       if (E.artifactLocked(data, st, s)) continue;
-      if (curMode === 'dr') {
-        if (superActive && s.disabledInSuper) continue;
-        if (typeof E.isBlocked === 'function' && E.isBlocked(data, st, s)) continue;
-        if (typeof E.isMissingRequired === 'function' && E.isMissingRequired(data, st, s)) continue;
+      if (isDR) {
+        if (inSuper && s.disabledInSuper) continue;
+        if (E.isBlocked(s, st, byId)) continue;
+        if (E.isMissingRequired(s, st, byId)) continue;
       }
       out.push({ src: s, tier: spec.tier(s, st) });
     }
@@ -863,7 +880,7 @@
       return { groups: drGroups, effCount: effCount, mutedCount: mutedCount };
     }
 
-    var targetId = st.__target || (data.targets && data.targets[0] ? data.targets[0].id : '');
+    var targetId = selectedTarget(data, st).id;
     var multMap = computeWDBuckets(res, targetId);
     var groups = [];
     WD_BUCKETS.forEach(function (b) {
@@ -932,12 +949,7 @@
 
     if (curMode === 'wd') {
       var targets = data.targets || [];
-      var defaultTargetId = targets[0] ? targets[0].id : '';
-      var targetId = st.__target || defaultTargetId;
-      var promoted = targets[0] || { id: defaultTargetId, name: '首领', short: '首领' };
-      for (var ti = 0; ti < targets.length; ti++) {
-        if (targets[ti].id === targetId) { promoted = targets[ti]; break; }
-      }
+      var promoted = selectedTarget(data, st);
       var heroRes = (res.perTarget && res.perTarget[promoted.id]) || { increase: 0, multiplier: 1 };
       var heroNumCls = heroRes.increase < 0 ? ' is-neg' : (heroRes.increase === 0 ? ' is-zero' : '');
       var heroLive = ui.liveStatId === 'weapons-stat' ? ' is-live' : '';
@@ -1187,11 +1199,7 @@
     if (curMode !== 'wd' || !data || !src) return null;
     if (src.weakenGrant || src.radiant || src.blessing || src.surgeGrant) return null;
     if (src.formula && (src.formula.type === 'expandingAbyss' || src.formula.type === 'torch')) return null;
-    var probeSt = st;
-    if (src.kind === 'stacks' && !E.isActive(src, st)) {
-      probeSt = Object.assign({}, st);
-      probeSt[sKey(src)] = defaultStackOf(data, st, src);
-    }
+    var probeSt = (src.kind === 'stacks' && !E.isActive(src, st)) ? withDefaultStack(data, st, src, false) : st;
     if (typeof E.valueAt === 'function' && E.valueAt(data, probeSt, src, curTargetId) !== 0) return null;
     var targets = data.targets || [];
     var best = 0;
@@ -1220,30 +1228,27 @@
     if (curMode === 'dr') {
       var inSuper = Boolean(res && res.activeSuper);
       var effRes = (res && res.effectiveResist) || 0;
-      if (src.formula && src.formula.type === 'frostArmor' && active) {
+      var fType = src.formula && src.formula.type;
+      if (fType === 'frostArmor' && active) {
         if (inSuper) return { cls: 'is-warn', text: '超能期间满层上限降至 30%' };
         if (st['woven-mail']) return { cls: 'is-warn', text: '受织造铠甲衰减（满层降至 30%）' };
         if (effRes > 0) return { cls: 'is-warn', text: '受 ' + effRes + ' 层抗性衰减' };
       }
-      if (src.formula && src.formula.type === 'spark' && !inSuper) {
+      if ((fType === 'spark' || fType === 'facetProtection') && !inSuper) {
         if (!active && typeof E.drOf === 'function' && E.drOf(data, st, src) === 0 && effRes > 0) {
           return { cls: 'is-warn', text: '被当前抗性衰减至 0%' };
         }
         if (active) {
-          if (st['woven-mail'] || Number(st['frost-armor']) > 0) return { cls: 'is-warn', text: '受织造/冰霜衰减（降至 15% 起）' };
+          if (fType === 'spark' && (st['woven-mail'] || Number(st['frost-armor']) > 0)) {
+            return { cls: 'is-warn', text: '受织造/冰霜衰减（降至 15% 起）' };
+          }
+          if (fType === 'facetProtection' && st.transcendence) {
+            return { cls: 'is-auto', text: '超凡强化至 25%' };
+          }
           if (effRes > 0) return { cls: 'is-warn', text: '受 ' + effRes + ' 层抗性衰减' };
         }
       }
-      if (src.formula && src.formula.type === 'facetProtection' && !inSuper) {
-        if (!active && typeof E.drOf === 'function' && E.drOf(data, st, src) === 0 && effRes > 0) {
-          return { cls: 'is-warn', text: '被当前抗性衰减至 0%' };
-        }
-        if (active) {
-          if (st.transcendence) return { cls: 'is-auto', text: '超凡强化至 25%' };
-          if (effRes > 0) return { cls: 'is-warn', text: '受 ' + effRes + ' 层抗性衰减' };
-        }
-      }
-      if (src.formula && src.formula.type === 'superSwitch' && active && inSuper) {
+      if (fType === 'superSwitch' && active && inSuper) {
         return { cls: 'is-auto', text: '超能期间切换为超能档位' };
       }
       return null;
@@ -1276,9 +1281,7 @@
       }
       var drVal = row && typeof row.dr === 'number' ? row.dr : 0;
       if (!active && src.kind === 'stacks' && typeof E.drOf === 'function') {
-        var drProbe = Object.assign({}, st);
-        drProbe[sKey(src)] = defaultStackOf(data, st, src, true);
-        drVal = E.drOf(data, drProbe, src);
+        drVal = E.drOf(data, withDefaultStack(data, st, src, true), src);
       } else if (!row && typeof E.drOf === 'function') {
         drVal = E.drOf(data, st, src);
       }
@@ -1286,7 +1289,7 @@
       if (drVal > 0) return fmtPct(drVal, false);
       var gSpec = grantSpecFor(src);
       if (gSpec && gSpec.prop === 'resistGrant') {
-        var rSt = active ? st : Object.assign({}, st, (function () { var o = {}; o[sKey(src)] = defaultStackOf(data, st, src, true); return o; })());
+        var rSt = active ? st : withDefaultStack(data, st, src, true);
         return '抗性 x' + (gSpec.tier(src, rSt) || 1);
       }
       if (src.overshield) {
@@ -1297,23 +1300,19 @@
       return active ? '已启用' : '0%';
     }
     if (row && row.superseded) return fmtPct(row.val || 0, true);
-    var targetId = st.__target || (data.targets && data.targets[0] ? data.targets[0].id : '');
+    var targetId = selectedTarget(data, st).id;
     var val = null;
     if (row && row.perTarget && typeof row.perTarget[targetId] === 'number') val = row.perTarget[targetId];
     else if (row && typeof row.val === 'number') val = row.val;
     else if (!active && src.kind === 'stacks' && typeof E.valueAt === 'function') {
-      var probeSt = Object.assign({}, st);
-      probeSt[sKey(src)] = defaultStackOf(data, st, src);
-      val = E.valueAt(data, probeSt, src, targetId);
+      val = E.valueAt(data, withDefaultStack(data, st, src, false), src, targetId);
     } else if (typeof E.valueAt === 'function') val = E.valueAt(data, st, src, targetId);
     if (typeof val === 'number' && val !== 0) return fmtPct(val, true);
     var wSpec = grantSpecFor(src);
     if (wSpec && src.id !== wSpec.baseId) {
       if (wSpec.prop === 'weakenGrant') return src.weakenGrant + '% 虚弱';
       if (wSpec.prop === 'surgeGrant') {
-        var sgSt = (!active && src.surgeGrant === 'stacks')
-          ? Object.assign({}, st, (function () { var o = {}; o[sKey(src)] = defaultStackOf(data, st, src, true); return o; })())
-          : st;
+        var sgSt = (!active && src.surgeGrant === 'stacks') ? withDefaultStack(data, st, src, true) : st;
         var sg = wSpec.tier(src, sgSt);
         return sg ? sg + ' 层激涌' : '激涌';
       }
@@ -1609,7 +1608,7 @@
     var cats = browseCategories(data);
     var activeCat = ui.cat[curMode] || 'all';
     var activeBucket = curMode === 'wd' ? ui.bucket : null;
-    var targetId = curMode === 'wd' ? (st.__target || (data.targets && data.targets[0] ? data.targets[0].id : '')) : '';
+    var targetId = curMode === 'wd' ? selectedTarget(data, st).id : '';
     var mc = getMatchedSources();
     if (!mc) return;
 
@@ -2026,12 +2025,7 @@
     var html = '';
     var toneCls = '';
     if (curMode === 'wd') {
-      var targets = data.targets || [];
-      var targetId = st.__target || (targets[0] ? targets[0].id : '');
-      var promoted = targets[0] || { id: targetId, short: '首领' };
-      for (var i = 0; i < targets.length; i++) {
-        if (targets[i].id === targetId) { promoted = targets[i]; break; }
-      }
+      var promoted = selectedTarget(data, st);
       var curM = ((curRes.perTarget && curRes.perTarget[promoted.id]) || { multiplier: 1 }).multiplier;
       var simT = (simRes.perTarget && simRes.perTarget[promoted.id]) || { multiplier: 1, increase: 0 };
       var relDelta = curM > 0 ? (simT.multiplier / curM - 1) : 0;
@@ -2230,8 +2224,8 @@
       ctx.stroke();
 
       if (mode === 'wd') {
-        var targetId = st.__target || (data.targets && data.targets[0] ? data.targets[0].id : '');
-        var tObj = (data.targets || []).find(function (t) { return t.id === targetId; }) || { short: '首领' };
+        var tObj = selectedTarget(data, st);
+        var targetId = tObj.id;
         var tRes = (res.perTarget && res.perTarget[targetId]) || { increase: 0 };
 
         ctx.fillStyle = '#facc15';
@@ -2636,18 +2630,25 @@
         renderGroups();
         return;
       }
-      var shBtn = t.closest('[data-shield]');
-      if (shBtn) { ev.stopPropagation(); commitState(Object.assign({}, curState(), { __shield: shBtn.getAttribute('data-shield') }), false); return; }
-      var prom = t.closest('[data-promote]');
-      if (prom) { commitState(Object.assign({}, curState(), { __target: prom.getAttribute('data-promote') }), false); return; }
-      var wdOpt = t.closest('[data-wd-opt]');
-      if (wdOpt) { var stW = curState(); commitState(Object.assign({}, stW, { __enhanced: !stW.__enhanced }), false); return; }
-      var prBtn = t.closest('[data-pressure]');
-      if (prBtn) { commitState(Object.assign({}, curState(), { __pressure: prBtn.getAttribute('data-pressure') }), false); return; }
-      var thBtn = t.closest('[data-threat]');
-      if (thBtn) { commitState(Object.assign({}, curState(), { __threat: thBtn.getAttribute('data-threat') }), false); return; }
-      var drOpt = t.closest('[data-dr-opt="twisted"]');
-      if (drOpt) { var stD = curState(); commitState(Object.assign({}, stD, { __twisted: !stD.__twisted }), false); return; }
+      var sidePatches = [
+        ['[data-shield]', '__shield', 'data-shield', true],
+        ['[data-promote]', '__target', 'data-promote', false],
+        ['[data-wd-opt]', '__enhanced', null, false],
+        ['[data-pressure]', '__pressure', 'data-pressure', false],
+        ['[data-threat]', '__threat', 'data-threat', false],
+        ['[data-dr-opt="twisted"]', '__twisted', null, false]
+      ];
+      for (var pi = 0; pi < sidePatches.length; pi++) {
+        var sp = sidePatches[pi];
+        var hit = t.closest(sp[0]);
+        if (!hit) continue;
+        if (sp[3]) ev.stopPropagation();
+        var stNow = curState();
+        var patch = {};
+        patch[sp[1]] = sp[2] ? hit.getAttribute(sp[2]) : !stNow[sp[1]];
+        commitState(Object.assign({}, stNow, patch), false);
+        return;
+      }
     });
 
     sideEl.addEventListener('keydown', function (ev) {

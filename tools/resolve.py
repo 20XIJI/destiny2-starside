@@ -59,25 +59,9 @@ def icon_path(rec: dict[str, Any] | None) -> str | None:
 FOLD = re.compile(r'[\s.\'"_·“”‘’]')
 
 
-VERSION_TAIL = re.compile(r'^(.+?)([^\s]{2,8})版本$')
-
-
 def norm(name: str) -> str:
     """去汉字与拉丁之间的排版空格，去站内自加的消歧括注。"""
     return io_util.norm_text(name, fold_ascii_parens=False, strip_pct_space=True)
-
-
-def norm_keep(name: str) -> str:
-    """去排版空格，**留着站内自加的括注**。
-
-    norm() 把括注当消歧后缀剥掉，那是为了拿名字去库里查——库里没有那个括注。
-    但括注正是站内用来分开两行的东西，两处要看得见它：建源稿线索表时，按 norm()
-    建键会把「突进」与「突进（巴洛克）」两行的来源与 Perk 混成一条，其中一行拿到
-    的是另一行的来源；判「括注里写的是不是另一件东西」时同理。
-    """
-    return io_util.norm_text(
-        name, fold_ascii_parens=False, strip_pct_space=True, strip_suffix=False
-    )
 
 
 def fold(name: str) -> str:

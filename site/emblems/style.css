@@ -79,7 +79,6 @@
 
 .em-count {
   margin-left: auto;
-  font-family: var(--font-body);
   font-size: 12px;
   color: var(--bone-dim);
   white-space: nowrap;
@@ -412,7 +411,6 @@
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  font-family: var(--font-body);
   font-size: 13px;
   color: var(--bone-dim);
 }

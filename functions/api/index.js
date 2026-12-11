@@ -2,8 +2,7 @@ const crypto = require('crypto')
 const tcb = require('@cloudbase/node-sdk')
 const {
   cellSpans, cells, rowOf, cellSafe, barePipe,
-  isTableRule, firstCellEmpty, isGroupHeaderRow, isNumericCell,
-  sectionNamesAt, anchorRowMatches, locateDocEdit,
+  isTableRule, firstCellEmpty, isGroupHeaderRow, locateDocEdit,
 } = require('./dialect.js')
 const { same, id: buildId, summary: buildSummary, lacking } = require('./source.js')
 const authRoutes = require('./routes/auth.js')
@@ -95,6 +94,35 @@ function afterCursor(item, cur) {
 
 function makeCursor(item) {
   return item ? `${String(item.at || '')}|${String(item._id || '')}` : null
+}
+
+async function closedPage(col, cursor, pageSize = 200) {
+  const cur = parseCursor(cursor)
+  let rows
+  if (typeof _.lte === 'function') {
+    rows = []
+    const filter = cur.raw ? { ok: _.neq(0), at: _.lte(cur.at) } : { ok: _.neq(0) }
+    const baseQ = col.where(filter).orderBy('at', 'desc').orderBy('_id', 'desc')
+    let skip = 0
+    while (rows.length <= pageSize) {
+      const r = await baseQ.skip(skip).limit(pageSize + 1).get()
+      for (const row of r.data) {
+        if (afterCursor(row, cur)) {
+          rows.push(row)
+          if (rows.length > pageSize) break
+        }
+      }
+      if (r.data.length < pageSize + 1) break
+      skip += r.data.length
+    }
+  } else {
+    const r = await allDocs(col.where({ ok: _.neq(0) }), pageSize)
+    rows = r.data.sort(cmpDesc).filter((row) => afterCursor(row, cur)).slice(0, pageSize + 1)
+  }
+  const more = rows.length > pageSize ? 1 : 0
+  const page = more ? rows.slice(0, pageSize) : rows
+  const nextCursor = more ? makeCursor(page[page.length - 1]) : null
+  return { rows: page, more, nextCursor }
 }
 
 async function allDocs(q, pageSize = 500, maxPages = 40) {
@@ -239,9 +267,8 @@ const ctx = {
   ENV, BUNGIE_KEY, MAX_MD, wc, Buffer,
   eververseMod, xurMod,
   cellSpans, cells, rowOf, cellSafe, barePipe,
-  isTableRule, firstCellEmpty, isGroupHeaderRow, isNumericCell,
-  sectionNamesAt, anchorRowMatches, locateDocEdit,
-  parseCursor, cmpDesc, afterCursor, makeCursor,
+  isTableRule, firstCellEmpty, isGroupHeaderRow, locateDocEdit,
+  closedPage,
   buildId, buildSummary, buildMeta, lacking,
   sha1, fingerprint, canon,
   allDocs, allBuildBodies, checked, runTx, invalidateLikes, publishLikes,

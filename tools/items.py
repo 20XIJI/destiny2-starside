@@ -35,8 +35,6 @@ import json
 import os
 import re
 import sys
-import stat
-import tempfile
 
 import io_util
 import markup
@@ -804,16 +802,8 @@ def apply(slug=None):
 
 def build_pages():
     """配装源稿一串。清单现扫，与 check_terms.py 的那一份同形。"""
-    root = shell.BUILD_DIR
-    if not os.path.isdir(root):
-        return
-    for season in sorted(os.listdir(root)):
-        d = os.path.join(root, season)
-        if not os.path.isdir(d):
-            continue
-        for name in sorted(os.listdir(d)):
-            if name.endswith(".json"):
-                yield os.path.join(d, name)
+    for _, _, path in shell.build_sources():
+        yield path
 
 
 def misspelled(text):
@@ -872,27 +862,6 @@ def normalize_text(text, *, terms, names):
     return text[1:], fixed, tinted, colored
 
 
-def atomic_write(path, text):
-    """同目录替换；失败保留旧文件，权限不变。"""
-    mode = stat.S_IMODE(os.stat(path).st_mode)
-    tmp = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            newline="",
-            dir=os.path.dirname(path),
-            delete=False,
-        ) as f:
-            tmp = f.name
-            f.write(text)
-            os.chmod(tmp, mode)
-        os.replace(tmp, path)
-    finally:
-        if tmp and os.path.exists(tmp):
-            os.unlink(tmp)
-
-
 PROSE_FIELDS = ("描述",)
 PROSE_SECTIONS = ("审核意见", "注解", "合集介绍")
 
@@ -944,7 +913,7 @@ def normalize_files(documents, builds):
         counts = normalize_record(rec, terms, names, path, reports)
         if any(counts):
             totals = [a + b for a, b in zip(totals, counts)]
-            atomic_write(path, migrate.dump(rec))
+            io_util.atomic_write(path, migrate.dump(rec))
             changed += 1
             print("\n".join(reports))
     for p in documents:
@@ -985,7 +954,7 @@ def normalize_files(documents, builds):
             )
         result = "".join(lines)
         if result != original:
-            atomic_write(path, result)
+            io_util.atomic_write(path, result)
             changed += 1
             print("\n".join(reports))
     print("自动纠正：正名 %d，纠色 %d，补色 %d；改动 %d 个文件" % (*totals, changed))

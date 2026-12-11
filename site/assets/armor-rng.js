@@ -427,22 +427,8 @@
     for (var i = 0; i < all.length; i++) {
       var c = all[i];
       var r = c.roll;
-      var topIds = [r.primary.id, r.secondary.id, r.tert.id];
-      var allInTop = true;
-      for (var j = 0; j < ids.length; j++) {
-        if (topIds.indexOf(ids[j]) === -1) {
-          allInTop = false;
-          break;
-        }
-      }
-      if (!allInTop) continue;
-      var exact = true;
-      for (var k = 0; k < ids.length; k++) {
-        if (topIds[k] !== ids[k]) {
-          exact = false;
-          break;
-        }
-      }
+      if (!rollMatchesPriority(r, ids, false)) continue;
+      var exact = rollMatchesPriority(r, ids, true);
       var score = 0;
       if (exact) score += 1000;
       for (var m = 0; m < ids.length; m++) {
@@ -762,13 +748,7 @@
       el.style.transform = 'translateX(' + (activeIdx * 100) + '%)';
     }
 
-    function currentObservations() {
-      var list = [{ modId: state.mod1, archId: state.arch1, tertStat: state.tert1 }];
-      if (state.mod2 && state.arch2) {
-        list.push({ modId: state.mod2, archId: state.arch2 });
-      }
-      return list;
-    }
+    var lastXs = [];
 
     function updateRuler(xs) {
       var cells = qa('[data-ruler-x]');
@@ -998,45 +978,37 @@
       var rulerToggle = q('[data-ruler-toggle]');
       if (rulerWrap) rulerWrap.classList.toggle('is-open', state.rulerOpen);
       if (rulerToggle) rulerToggle.textContent = state.rulerOpen ? '收起推算原理 ▴' : '查看推算原理 ▾';
-      updateRuler(res.uniqueXs);
+      lastXs = res.uniqueXs;
+      updateRuler(lastXs);
+    }
+
+    var PICKERS = [
+      { attr: 'data-pick-mod', key: 'mod1', resetArch2: true, save: true, anim: true },
+      { attr: 'data-pick-pri', key: 'pri1', resetArch2: true, save: false, anim: true },
+      { attr: 'data-pick-arch', key: 'arch1', resetArch2: true, save: false, anim: true },
+      { attr: 'data-pick-tert', key: 'tert1', resetArch2: false, save: false, anim: false },
+      { attr: 'data-pick-arch2', key: 'arch2', resetArch2: false, save: false, anim: true }
+    ];
+
+    function setHoverMod(next) {
+      if (next === state.hoverMod) return;
+      state.hoverMod = next;
+      if (state.rulerOpen) updateRuler(lastXs);
     }
 
     host.addEventListener('click', function (ev) {
       var t = ev.target;
       if (!t || !t.closest) return;
-      var modBtn = t.closest('[data-pick-mod]');
-      if (modBtn) {
-        state.mod1 = Number(modBtn.getAttribute('data-pick-mod'));
-        saveMod(state.mod1);
-        state.arch2 = 0;
-        sync(true);
-        return;
-      }
-      var priBtn = t.closest('[data-pick-pri]');
-      if (priBtn) {
-        state.pri1 = Number(priBtn.getAttribute('data-pick-pri'));
-        state.arch2 = 0;
-        sync(true);
-        return;
-      }
-      var archBtn = t.closest('[data-pick-arch]');
-      if (archBtn) {
-        state.arch1 = Number(archBtn.getAttribute('data-pick-arch'));
-        state.arch2 = 0;
-        sync(true);
-        return;
-      }
-      var tertBtn = t.closest('[data-pick-tert]');
-      if (tertBtn) {
-        state.tert1 = Number(tertBtn.getAttribute('data-pick-tert'));
-        sync(false);
-        return;
-      }
-      var arch2Btn = t.closest('[data-pick-arch2]');
-      if (arch2Btn) {
-        state.arch2 = Number(arch2Btn.getAttribute('data-pick-arch2'));
-        sync(true);
-        return;
+      for (var pi = 0; pi < PICKERS.length; pi++) {
+        var pk = PICKERS[pi];
+        var btn = t.closest('[' + pk.attr + ']');
+        if (btn) {
+          state[pk.key] = Number(btn.getAttribute(pk.attr));
+          if (pk.save) saveMod(state[pk.key]);
+          if (pk.resetArch2) state.arch2 = 0;
+          sync(pk.anim);
+          return;
+        }
       }
       var prioBtn = t.closest('[data-prio-stat]');
       if (prioBtn) {
@@ -1063,24 +1035,11 @@
       var t = ev.target;
       if (!t || !t.closest) return;
       var tr = t.closest('tr[data-row-mod]');
-      var next = tr ? Number(tr.getAttribute('data-row-mod')) : 0;
-      if (next !== state.hoverMod) {
-        state.hoverMod = next;
-        if (state.rulerOpen) {
-          var res = solveFromObservations(currentObservations());
-          updateRuler(res.uniqueXs);
-        }
-      }
+      setHoverMod(tr ? Number(tr.getAttribute('data-row-mod')) : 0);
     });
 
     host.addEventListener('mouseleave', function () {
-      if (state.hoverMod !== 0) {
-        state.hoverMod = 0;
-        if (state.rulerOpen) {
-          var res = solveFromObservations(currentObservations());
-          updateRuler(res.uniqueXs);
-        }
-      }
+      setHoverMod(0);
     });
 
     sync(true);

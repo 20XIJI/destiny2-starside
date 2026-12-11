@@ -55,6 +55,16 @@
     'M1.6 6.2h12.8v2.4h-3.1l-1.3 2.6H7.5L7 8.6H5v3.5H3.2V8.6H1.6Z'
   ];
 
+  var CLASS_SLOTS = [
+    ['super', '超能', false],
+    ['aspect', '星相', false],
+    ['fragment', '碎片', false],
+    ['grenade', '手雷', false],
+    ['melee', '近战', false],
+    ['move', '移动', true],
+    ['classAbility', '职业技能', false]
+  ];
+
   var DIM_BASE = 'https://app.destinyitemmanager.com/loadouts?loadout=';
 
   function esc(s) {
@@ -113,34 +123,18 @@
       out.push('', '## 审核意见', '', build.verdictMd);
     }
 
-    var hasCls = m.clsKey || slots.super !== undefined || slots.aspect !== undefined
-      || slots.fragment !== undefined || slots.grenade !== undefined
-      || slots.melee !== undefined || slots.move !== undefined
-      || slots.classAbility !== undefined || emptySects.indexOf('职业') !== -1;
+    var hasCls = m.clsKey || emptySects.indexOf('职业') !== -1 || CLASS_SLOTS.some(function (cs) {
+      return slots[cs[0]] !== undefined;
+    });
     if (hasCls) {
       out.push('', '## 职业', '');
       if (m.clsKey) out.push('职业：' + showOf(p, m.clsKey));
-      if (slots.super !== undefined) {
-        out.push('超能：' + slots.super.map(function (k) { return showOf(p, k); }).join('、'));
-      }
-      if (slots.aspect !== undefined) {
-        out.push('星相：' + slots.aspect.map(function (k) { return showOf(p, k); }).join('、'));
-      }
-      if (slots.fragment !== undefined) {
-        out.push('碎片：' + slots.fragment.map(function (k) { return showOf(p, k); }).join('、'));
-      }
-      if (slots.grenade !== undefined) {
-        out.push('手雷：' + slots.grenade.map(function (k) { return showOf(p, k); }).join('、'));
-      }
-      if (slots.melee !== undefined) {
-        out.push('近战：' + slots.melee.map(function (k) { return showOf(p, k); }).join('、'));
-      }
-      if (slots.move !== undefined) {
-        out.push('移动：' + slots.move.join('、'));
-      }
-      if (slots.classAbility !== undefined) {
-        out.push('职业技能：' + slots.classAbility.map(function (k) { return showOf(p, k); }).join('、'));
-      }
+      CLASS_SLOTS.forEach(function (cs) {
+        var vals = slots[cs[0]];
+        if (vals !== undefined) {
+          out.push(cs[1] + '：' + (cs[2] ? vals : vals.map(function (k) { return showOf(p, k); })).join('、'));
+        }
+      });
     }
 
     var hasWpn = slots.exGun !== undefined || slots.guns !== undefined
@@ -529,6 +523,22 @@
     var tipSw = '<button class="toggle tipsw" type="button" data-tip-sw>详情开关</button>';
     var out = [];
 
+    function buildHeadHtml(coreInner, title, actsHtml, clsHtml, descHtml, tags) {
+      var h = [
+        '<header class="build-head">',
+        '<div class="core"><span class="node">' + coreInner +
+          '</span><p class="by-label">推荐者：</p>' + peopleHtml(build.by) + '</div>',
+        '<div class="build-id">',
+        '<div class="id-row"><h1>' + esc(title) + '</h1><div class="head-acts">' + actsHtml + '</div></div>',
+        '<p class="cls">' + clsHtml +
+          '<span class="season">' + esc(season.toUpperCase()) + ' · ' + esc(seasonCn) + '</span></p>'
+      ];
+      if (descHtml) h.push('<p class="desc">' + descHtml + '</p>');
+      h.push(facetsHtml(build.sc, tags));
+      h.push('</div></header>');
+      return h.join('\n');
+    }
+
     if (build.set > 0) {
       var members = build.members || [];
       var whoSet = {};
@@ -537,18 +547,14 @@
       var badge = who.length === 1
         ? iconTag(pool[shard.clsPool[who[0]]][4], 32, up, false) + esc(who[0])
         : '多职业';
-      out.push('<header class="build-head">');
-      out.push('<div class="core"><span class="node">' +
-        coreMosaicHtml(pool, build.cores, 96, up, true) +
-        '</span><p class="by-label">推荐者：</p>' + peopleHtml(build.by) + '</div>');
-      out.push('<div class="build-id">');
-      out.push('<div class="id-row"><h1>' + esc(build.t) + '</h1><div class="head-acts">' +
-        likeBtnHtml(season, slug) + tipSw + '</div></div>');
-      out.push('<p class="cls">' + badge + ' · ' + members.length + ' 套 · ' + esc(build.tr) +
-        '<span class="season">' + esc(season.toUpperCase()) + ' · ' + esc(seasonCn) + '</span></p>');
-      if (build.descHtml) out.push('<p class="desc">' + build.descHtml + '</p>');
-      out.push(facetsHtml(build.sc, build.tag));
-      out.push('</div></header>');
+      out.push(buildHeadHtml(
+        coreMosaicHtml(pool, build.cores, 96, up, true),
+        build.t,
+        likeBtnHtml(season, slug) + tipSw,
+        badge + ' · ' + members.length + ' 套 · ' + esc(build.tr),
+        build.descHtml,
+        build.tag
+      ));
       if (build.verdictHtml) {
         out.push('<aside class="verdict"><p class="by-label">审核意见</p>\n' + build.verdictHtml + '\n</aside>');
       }
@@ -598,24 +604,21 @@
       var brSlug0 = BRANCH[m0.br] || m0.br;
       var coreE0 = pool[m0.core];
       var clsE0 = pool[shard.clsPool[m0.cls]];
-      out.push('<header class="build-head">');
-      out.push('<div class="core"><span class="node">' +
-        (coreE0 ? iconTag(coreE0[4], 96, up, true) : '') +
-        '</span><p class="by-label">推荐者：</p>' + peopleHtml(build.by) + '</div>');
-      out.push('<div class="build-id">');
-      out.push('<div class="id-row"><h1>' + esc(m0.t) + '</h1><div class="head-acts">' +
+      out.push(buildHeadHtml(
+        coreE0 ? iconTag(coreE0[4], 96, up, true) : '',
+        m0.t,
         likeBtnHtml(season, slug) +
-        '<button class="op copy" type="button" data-member="0">复制配装</button>' +
-        dimBtnHtml(m0) +
-        calcBtnHtml(season, slug, null, up) +
-        '<button class="op shot" type="button" data-shot="main">导出图片</button>' +
-        tipSw + '</div></div>');
-      out.push('<p class="cls">' + (clsE0 ? iconTag(clsE0[4], 32, up, false) : '') +
-        esc(m0.cls) + ' · <span class="el-' + esc(brSlug0) + '">' + esc(m0.br) + '</span> · ' +
-        esc(build.tr) + '<span class="season">' + esc(season.toUpperCase()) + ' · ' + esc(seasonCn) + '</span></p>');
-      if (m0.descHtml) out.push('<p class="desc">' + m0.descHtml + '</p>');
-      out.push(facetsHtml(build.sc, m0.tag));
-      out.push('</div></header>');
+          '<button class="op copy" type="button" data-member="0">复制配装</button>' +
+          dimBtnHtml(m0) +
+          calcBtnHtml(season, slug, null, up) +
+          '<button class="op shot" type="button" data-shot="main">导出图片</button>' +
+          tipSw,
+        (clsE0 ? iconTag(clsE0[4], 32, up, false) : '') +
+          esc(m0.cls) + ' · <span class="el-' + esc(brSlug0) + '">' + esc(m0.br) + '</span> · ' +
+          esc(build.tr),
+        m0.descHtml,
+        m0.tag
+      ));
       if (build.verdictHtml) {
         out.push('<aside class="verdict"><p class="by-label">审核意见</p>\n' + build.verdictHtml + '\n</aside>');
       }

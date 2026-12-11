@@ -30,17 +30,14 @@
     return alert('脚本管理器没给 GM_xmlhttpRequest 权限，跨域的图取不了。\n去油猴里检查这个脚本的权限设置，放行后刷新页面。');
   }
 
-  const STRIP = [];
-
   const PAR = 4;           // 同时取几张。浏览器对单域名本来也就 6 条连接
   const RETRY_MS = 1500;
   const TIMEOUT_MS = 30000;
 
   function textOf(td) {
     const box = td.cloneNode(true);
-    STRIP.forEach((sel) => box.querySelectorAll(sel).forEach((n) => n.remove()));
     box.querySelectorAll('br').forEach((br) => br.replaceWith('\n'));
-    return box.textContent.replace(/ /g, ' ').replace(/[ \t]+\n/g, '\n').trim();
+    return box.textContent.replace(/\u00a0/g, ' ').replace(/[ \t]+\n/g, '\n').trim();
   }
 
   function sleep(ms) {

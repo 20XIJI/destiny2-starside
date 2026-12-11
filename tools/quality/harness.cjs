@@ -17,6 +17,12 @@ const source = fs.readFileSync(process.env.QUALITY_API_SOURCE || path.join(root,
 const copy = (v) => v === undefined ? undefined : JSON.parse(JSON.stringify(v))
 const digest = (md) => crypto.createHash('sha1').update(md).digest('hex')
 const readGz = (rel) => JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, rel))).toString('utf8'))
+function loadPinyin(dict = readGz('assets/pinyin-dict.json.gz')) {
+  const ctx = { Promise, window: {} }
+  vm.createContext(ctx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), ctx, { filename: 'assets/pinyin-match.js' })
+  return ctx.window.starsidePyInit(dict)
+}
 const tests = []
 function test(name, fn) { tests.push([name, fn]) }
 
@@ -333,7 +339,7 @@ async function main() {
 }
 
 module.exports = {
-  assert, fs, path, vm, crypto, zlib, root, site, source, copy, digest,
-  tests, test, harness, md, submission, edit, reviewSeed, jobs, rejectedBatch,
-  funcSource, tableRows, readGz, main,
+  assert, fs, path, vm, crypto, zlib, root, site, copy, digest,
+  test, harness, md, submission, edit, reviewSeed, jobs, rejectedBatch,
+  funcSource, tableRows, readGz, loadPinyin, main,
 }

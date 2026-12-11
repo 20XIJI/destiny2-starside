@@ -1,5 +1,5 @@
 'use strict'
-const { assert, test, readGz } = require('./harness.cjs')
+const { assert, vm, test, funcSource, readGz, loadPinyin } = require('./harness.cjs')
 const eng = require('../../site/calc/engine.js')
 
 const dr = readGz('calc/dr.json.gz')
@@ -8,14 +8,6 @@ const s29 = readGz('builds/shards/s29.json.gz')
 
 const approx = (actual, expected, eps = 1e-4, msg) => {
   assert.ok(Math.abs(actual - expected) <= eps, `${msg || 'approx'}: got ${actual}, expected ${expected} (±${eps})`)
-}
-
-function loadFastCheck() {
-  try {
-    return require('fast-check')
-  } catch {
-    return null
-  }
 }
 
 test('calc I3: empty DR baseline, GM -50 pressure, threat + twisted, and 100% DR Infinity', () => {
@@ -81,40 +73,46 @@ test('calc DR: 11-knot shield curve & overshield EHP (classStat, void, juggernau
 test('calc DR: all 14 formula types evaluate accurately', () => {
   const byId = Object.fromEntries(dr.sources.map((s) => [s.id, s]))
   const base = eng.defaults(dr)
-
-  assert.equal(eng.drOf(dr, base, byId['health-stat']), 0)
-  assert.equal(eng.drOf(dr, { ...base, amplified: true }, byId.amplified), 0.15)
-  assert.equal(eng.drOf(dr, { ...base, wolfsbane: 3 }, byId.wolfsbane), 0.30)
-  approx(eng.drOf(dr, { ...base, 'sword-guard': 0 }, byId['sword-guard']), 0.825, 1e-6)
-  approx(eng.drOf(dr, { ...base, 'sword-guard': 100 }, byId['sword-guard']), 0.95, 1e-6)
-  approx(eng.drOf(dr, { ...base, concussive: 1 }, byId.concussive), 0.15, 1e-6)
-  approx(eng.drOf(dr, { ...base, concussive: 2 }, byId.concussive), 0.25, 1e-6)
-  approx(eng.drOf(dr, { ...base, concussive: 3 }, byId.concussive), 0.30, 1e-6)
-  approx(eng.drOf(dr, { ...base, resist: 1 }, byId.resist), 0.10, 1e-4)
-  approx(eng.drOf(dr, { ...base, resist: 4 }, byId.resist), 0.50, 1e-4)
-  assert.equal(eng.drOf(dr, { ...base, 'woven-mail': true }, byId['woven-mail']), 0.45)
-  assert.equal(eng.drOf(dr, { ...base, 'woven-mail': true, 'golden-gun': true }, byId['woven-mail']), 0)
-  assert.equal(eng.drOf(dr, { ...base, 'juggernaut-overshield': true }, byId['juggernaut-overshield']), 0)
-  assert.equal(eng.drOf(dr, { ...base, 'juggernaut-overshield': true, amplified: true }, byId['juggernaut-overshield']), 0.33)
-  assert.equal(eng.drOf(dr, { ...base, spark: true }, byId.spark), 0.25)
-  assert.equal(eng.drOf(dr, { ...base, spark: true, 'woven-mail': true }, byId.spark), 0.15)
-  assert.equal(eng.drOf(dr, { ...base, spark: true, resist: 1 }, byId.spark), 0.15)
-  assert.equal(eng.drOf(dr, { ...base, spark: true, resist: 1, 'woven-mail': true }, byId.spark), 0.075)
-  assert.equal(eng.drOf(dr, { ...base, spark: true, resist: 2 }, byId.spark), 0)
-  approx(eng.drOf(dr, { ...base, 'frost-armor': 7 }, byId['frost-armor']), 0.50, 1e-6)
-  approx(eng.drOf(dr, { ...base, 'frost-armor': 7, resist: 2 }, byId['frost-armor']), 0.34, 1e-6)
-  approx(eng.drOf(dr, { ...base, 'frost-armor': 7, 'woven-mail': true, resist: 1 }, byId['frost-armor']), 0.28, 1e-6)
-  approx(eng.drOf(dr, { ...base, 'frost-armor': 7, 'golden-gun': true, resist: 2 }, byId['frost-armor']), 0.25, 1e-6)
-  assert.equal(eng.drOf(dr, { ...base, 'facet-of-protection': true }, byId['facet-of-protection']), 0.15)
-  assert.equal(eng.drOf(dr, { ...base, 'facet-of-protection': true, transcendence: true }, byId['facet-of-protection']), 0.25)
-  assert.equal(eng.drOf(dr, { ...base, 'facet-of-protection': true, resist: 1 }, byId['facet-of-protection']), 0.075)
-  assert.equal(eng.drOf(dr, { ...base, 'facet-of-protection': true, transcendence: true, resist: 1 }, byId['facet-of-protection']), 0.15)
-  assert.equal(eng.drOf(dr, { ...base, 'facet-of-protection': true, resist: 2 }, byId['facet-of-protection']), 0)
+  /** @type {[string, Record<string, unknown>, number, number?][]} */
+  const cases = [
+    ['health-stat', {}, 0],
+    ['amplified', { amplified: true }, 0.15],
+    ['wolfsbane', { wolfsbane: 3 }, 0.30],
+    ['sword-guard', { 'sword-guard': 0 }, 0.825, 1e-6],
+    ['sword-guard', { 'sword-guard': 100 }, 0.95, 1e-6],
+    ['concussive', { concussive: 1 }, 0.15, 1e-6],
+    ['concussive', { concussive: 2 }, 0.25, 1e-6],
+    ['concussive', { concussive: 3 }, 0.30, 1e-6],
+    ['resist', { resist: 1 }, 0.10, 1e-4],
+    ['resist', { resist: 4 }, 0.50, 1e-4],
+    ['woven-mail', { 'woven-mail': true }, 0.45],
+    ['woven-mail', { 'woven-mail': true, 'golden-gun': true }, 0],
+    ['juggernaut-overshield', { 'juggernaut-overshield': true }, 0],
+    ['juggernaut-overshield', { 'juggernaut-overshield': true, amplified: true }, 0.33],
+    ['spark', { spark: true }, 0.25],
+    ['spark', { spark: true, 'woven-mail': true }, 0.15],
+    ['spark', { spark: true, resist: 1 }, 0.15],
+    ['spark', { spark: true, resist: 1, 'woven-mail': true }, 0.075],
+    ['spark', { spark: true, resist: 2 }, 0],
+    ['frost-armor', { 'frost-armor': 7 }, 0.50, 1e-6],
+    ['frost-armor', { 'frost-armor': 7, resist: 2 }, 0.34, 1e-6],
+    ['frost-armor', { 'frost-armor': 7, 'woven-mail': true, resist: 1 }, 0.28, 1e-6],
+    ['frost-armor', { 'frost-armor': 7, 'golden-gun': true, resist: 2 }, 0.25, 1e-6],
+    ['facet-of-protection', { 'facet-of-protection': true }, 0.15],
+    ['facet-of-protection', { 'facet-of-protection': true, transcendence: true }, 0.25],
+    ['facet-of-protection', { 'facet-of-protection': true, resist: 1 }, 0.075],
+    ['facet-of-protection', { 'facet-of-protection': true, transcendence: true, resist: 1 }, 0.15],
+    ['facet-of-protection', { 'facet-of-protection': true, resist: 2 }, 0],
+    ['yearning-echo', { 'yearning-echo': 25 }, 0.15, 0.01],
+    ['stunning-emotes', { 'stunning-emotes': 3 }, 0.875],
+  ]
+  for (const [id, patch, want, eps] of cases) {
+    const got = eng.drOf(dr, { ...base, ...patch }, byId[id])
+    if (eps) approx(got, want, eps, id)
+    else assert.equal(got, want, id)
+  }
   const tech999 = eng.drOf(dr, { ...base, 'techeuns-regalia': 999 }, byId['techeuns-regalia'])
   assert.ok(tech999 > 0.14 && tech999 < 0.16, `techeun(999)=${tech999}`)
-  const ye25 = eng.drOf(dr, { ...base, 'yearning-echo': 25 }, byId['yearning-echo'])
-  approx(ye25, 0.15, 0.01, 'yearningEcho(25)')
-  assert.equal(eng.drOf(dr, { ...base, 'stunning-emotes': 3 }, byId['stunning-emotes']), 0.875)
 })
 
 test('calc I4 DR: single-artifact hard lock, chest 3-slot cap, elemental chest max-only, 5-piece set cap, super exclusion', () => {
@@ -252,35 +250,42 @@ test('calc I4 WD: buckets, radiant, construct immunity, weaponsStat, enhanced to
 test('calc WD: remaining formula types (primaryHoning, targetMap, modeTargetMap, modeStackTable, modeStackLinear, dmt, torch, wrecker, inverseLinear, lerp, stepThreshold, nlb, outbreak)', () => {
   const byId = Object.fromEntries(wd.sources.map((s) => [s.id, s]))
   const base = eng.defaults(wd)
-
-  approx(eng.valueAt(wd, { ...base, 'weapons-stat': 200 }, byId['primary-honing'], 'minor'), 0.12, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'weapons-stat': 100 }, byId['primary-honing'], 'minor'), 0.03, 1e-6)
-  assert.equal(eng.valueAt(wd, { ...base, 'weapons-stat': 200 }, byId['primary-honing'], 'boss'), 0)
-  approx(eng.valueAt(wd, { ...base, __enhanced: false }, byId['hakke-breach-armaments'], 'vehicle'), 0.15, 1e-6)
-  approx(eng.valueAt(wd, { ...base, __enhanced: true }, byId['hakke-breach-armaments'], 'vehicle'), 0.20, 1e-6)
-  approx(eng.valueAt(wd, { ...base, __enhanced: true }, byId['hakke-breach-armaments'], 'construct'), 0.35, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'praxic-blade-forms:m': 1 }, byId['praxic-blade-forms'], 'boss'), 0.15, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'elemental-honing': 5, 'elemental-honing:m': 1 }, byId['elemental-honing'], 'boss'), 0.40, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'adaptive-munitions': 5, 'adaptive-munitions:m': 0 }, byId['adaptive-munitions'], 'shield'), 0.70, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'dead-mans-tale': 5, 'dead-mans-tale:m': 1 }, byId['dead-mans-tale'], 'boss'), 0.45, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'dead-mans-tale': 5, 'dead-mans-tale:m': 0 }, byId['dead-mans-tale'], 'boss'), 0.17, 1e-6)
-  assert.equal(eng.valueAt(wd, base, byId.torch, 'minor'), 0)
-  approx(eng.valueAt(wd, { ...base, radiant: true }, byId.torch, 'minor'), 0.05, 1e-6)
-  assert.equal(eng.valueAt(wd, { ...base, radiant: true }, byId.torch, 'boss'), 0)
-  approx(eng.valueAt(wd, { ...base, radiant: true, 'torch:m': 1 }, byId.torch, 'construct'), 0.20, 1e-6)
-  approx(eng.valueAt(wd, { ...base, __shield: 'kinetic' }, byId.wrecker, 'shield'), 2.0, 1e-6)
-  assert.equal(eng.valueAt(wd, { ...base, __shield: 'matching' }, byId.wrecker, 'shield'), 0)
-  approx(eng.valueAt(wd, base, byId.wrecker, 'construct'), 0.15, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'knucklehead-radar': 10 }, byId['knucklehead-radar'], 'boss'), 0.20, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'high-impact-reserves': 50 }, byId['high-impact-reserves'], 'boss'), 0.121, 1e-4)
-  approx(eng.valueAt(wd, { ...base, 'high-impact-reserves': 1 }, byId['high-impact-reserves'], 'boss'), 0.256, 1e-4)
-  approx(eng.valueAt(wd, { ...base, 'eyes-up': 15 }, byId['eyes-up'], 'boss'), 0.05, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'thermal-atomization': 90 }, byId['thermal-atomization'], 'boss'), 0.15, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'thermal-atomization': 50 }, byId['thermal-atomization'], 'boss'), 0.0825, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'new-land-beyond': 20 }, byId['new-land-beyond'], 'boss'), 0.70, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'new-land-beyond': 100 }, byId['new-land-beyond'], 'boss'), 0.73, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'outbreak-perfected': 5 }, byId['outbreak-perfected'], 'boss'), 1.50, 1e-6)
-  approx(eng.valueAt(wd, { ...base, 'outbreak-perfected': 100 }, byId['outbreak-perfected'], 'boss'), 3.0, 1e-6)
+  /** @type {[string, string, Record<string, unknown>, number, number?][]} */
+  const cases = [
+    ['primary-honing', 'minor', { 'weapons-stat': 200 }, 0.12, 1e-6],
+    ['primary-honing', 'minor', { 'weapons-stat': 100 }, 0.03, 1e-6],
+    ['primary-honing', 'boss', { 'weapons-stat': 200 }, 0],
+    ['hakke-breach-armaments', 'vehicle', { __enhanced: false }, 0.15, 1e-6],
+    ['hakke-breach-armaments', 'vehicle', { __enhanced: true }, 0.20, 1e-6],
+    ['hakke-breach-armaments', 'construct', { __enhanced: true }, 0.35, 1e-6],
+    ['praxic-blade-forms', 'boss', { 'praxic-blade-forms:m': 1 }, 0.15, 1e-6],
+    ['elemental-honing', 'boss', { 'elemental-honing': 5, 'elemental-honing:m': 1 }, 0.40, 1e-6],
+    ['adaptive-munitions', 'shield', { 'adaptive-munitions': 5, 'adaptive-munitions:m': 0 }, 0.70, 1e-6],
+    ['dead-mans-tale', 'boss', { 'dead-mans-tale': 5, 'dead-mans-tale:m': 1 }, 0.45, 1e-6],
+    ['dead-mans-tale', 'boss', { 'dead-mans-tale': 5, 'dead-mans-tale:m': 0 }, 0.17, 1e-6],
+    ['torch', 'minor', {}, 0],
+    ['torch', 'minor', { radiant: true }, 0.05, 1e-6],
+    ['torch', 'boss', { radiant: true }, 0],
+    ['torch', 'construct', { radiant: true, 'torch:m': 1 }, 0.20, 1e-6],
+    ['wrecker', 'shield', { __shield: 'kinetic' }, 2.0, 1e-6],
+    ['wrecker', 'shield', { __shield: 'matching' }, 0],
+    ['wrecker', 'construct', {}, 0.15, 1e-6],
+    ['knucklehead-radar', 'boss', { 'knucklehead-radar': 10 }, 0.20, 1e-6],
+    ['high-impact-reserves', 'boss', { 'high-impact-reserves': 50 }, 0.121, 1e-4],
+    ['high-impact-reserves', 'boss', { 'high-impact-reserves': 1 }, 0.256, 1e-4],
+    ['eyes-up', 'boss', { 'eyes-up': 15 }, 0.05, 1e-6],
+    ['thermal-atomization', 'boss', { 'thermal-atomization': 90 }, 0.15, 1e-6],
+    ['thermal-atomization', 'boss', { 'thermal-atomization': 50 }, 0.0825, 1e-6],
+    ['new-land-beyond', 'boss', { 'new-land-beyond': 20 }, 0.70, 1e-6],
+    ['new-land-beyond', 'boss', { 'new-land-beyond': 100 }, 0.73, 1e-6],
+    ['outbreak-perfected', 'boss', { 'outbreak-perfected': 5 }, 1.50, 1e-6],
+    ['outbreak-perfected', 'boss', { 'outbreak-perfected': 100 }, 3.0, 1e-6],
+  ]
+  for (const [id, target, patch, want, eps] of cases) {
+    const got = eng.valueAt(wd, { ...base, ...patch }, byId[id], target)
+    if (eps) approx(got, want, eps, `${id}/${target}`)
+    else assert.equal(got, want, `${id}/${target}`)
+  }
 })
 
 test('calc share codec: round-trip and malformed input -> INVALID_SHARE', () => {
@@ -330,7 +335,8 @@ test('calc share codec: round-trip and malformed input -> INVALID_SHARE', () => 
 })
 
 test('calc property tests: DR & WD invariants + share round-trip (fast-check or 200-trial deterministic)', () => {
-  const fc = loadFastCheck()
+  let fc = null
+  try { fc = require('fast-check') } catch {}
 
   function checkDRState(raw) {
     const clean = eng.sanitizeState(dr, raw)
@@ -481,12 +487,7 @@ test('calc I5: exhaustive importBuild across all s29 builds/members + concrete 0
 })
 
 test('calc/app.js requestPinyin refreshes both cat bar and groups, and pinyin-dict covers all calc chars', () => {
-  const { fs, path, vm, site, funcSource } = require('./harness.cjs')
-  const pGz = readGz('assets/pinyin-dict.json.gz')
-  const pCtx = { Promise, window: {} }
-  vm.createContext(pCtx)
-  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), pCtx)
-  const py = pCtx.window.starsidePyInit(pGz)
+  const py = loadPinyin()
 
   assert.equal(py.match('PvE 基础抗性', 'jckx'), true, '计算器专属字「础」应可拼音匹配')
   assert.equal(py.match('匹配元素', 'ppys'), true, '计算器专属字「匹」应可拼音匹配')
@@ -510,4 +511,51 @@ test('calc/app.js requestPinyin refreshes both cat bar and groups, and pinyin-di
   pyCalls[0].cb()
   assert.equal(catCalls, 1, '拼音字典就绪后应同步刷新分类计数栏')
   assert.equal(groupCalls, 1, '拼音字典就绪后应同步刷新条目列表')
+})
+
+test('calc/app.js activeGrantProviders respects superActive, isBlocked, and isMissingRequired via engine exports', () => {
+  const base = eng.defaults(dr)
+  const byId = eng.sourceMap(dr)
+  assert.equal(eng.isBlocked(byId['healing-rift'], { ...base, 'void-overshield': true }, byId), true)
+  assert.equal(eng.isBlocked(byId['healing-rift'], base, byId), false)
+  assert.equal(eng.isMissingRequired(byId['knock-em-down'], base, byId), true)
+  assert.equal(eng.isMissingRequired(byId['knock-em-down'], { ...base, 'golden-gun': true }, byId), false)
+
+  const ctx = { curMode: 'dr', E: eng }
+  vm.createContext(ctx)
+  vm.runInContext(funcSource('calc/app.js', 'activeGrantProviders'), ctx)
+
+  const spec = {
+    mode: 'dr',
+    baseId: 'resist',
+    prop: 'resistGrant',
+    tier: (s, st) => (s.resistGrant === 'stacks' ? Math.round(Number(st[s.id] || 0)) : (Number(s.resistGrant) || 0)),
+  }
+
+  const activeOnly = ctx.activeGrantProviders(dr, { ...base, omnioculus: true, 'emergency-reinforcement': true }, spec)
+  assert.deepEqual(Array.from(activeOnly, (p) => p.src.id), ['emergency-reinforcement', 'omnioculus'])
+
+  const inSuper = ctx.activeGrantProviders(dr, { ...base, omnioculus: true, 'emergency-reinforcement': true, 'golden-gun': true }, spec)
+  assert.deepEqual(Array.from(inSuper, (p) => p.src.id), ['emergency-reinforcement'], '超能期间应排除 disabledInSuper 的全知之眼')
+
+  const syntheticData = {
+    ...dr,
+    sources: dr.sources.concat([
+      { id: 'syn-blocked-res', name: '受阻抗性', kind: 'toggle', resistGrant: 3, blockedBy: ['void-overshield'] },
+      { id: 'syn-req-res', name: '前置抗性', kind: 'toggle', resistGrant: 2, requires: 'amplified' },
+    ]),
+  }
+  const blockedAndMissing = ctx.activeGrantProviders(
+    syntheticData,
+    { ...base, 'void-overshield': true, 'syn-blocked-res': true, 'syn-req-res': true },
+    spec
+  )
+  assert.deepEqual(Array.from(blockedAndMissing), [], '被 blockedBy 阻断或缺 requires 前置的抗性来源不应计入有效提供者')
+
+  const reqSatisfied = ctx.activeGrantProviders(
+    syntheticData,
+    { ...base, amplified: true, 'syn-blocked-res': true, 'syn-req-res': true },
+    spec
+  )
+  assert.deepEqual(Array.from(reqSatisfied, (p) => p.src.id), ['syn-blocked-res', 'syn-req-res'])
 })

@@ -2,77 +2,131 @@
 const { ROTATION_SLOTS, ADA_SLOTS, XUR_SLOTS } = require('./rotation-slots.cjs')
 const { assert, fs, path, vm, root, site, test, harness } = require('./harness.cjs')
 
+const EN_TYPE = {
+  武器皮肤: 'Weapon Ornament', 泰坦皮肤: 'Titan Ornament', 猎人皮肤: 'Hunter Ornament',
+  术士皮肤: 'Warlock Ornament', 飞船: 'Ship', 载具: 'Vehicle',
+  机灵外壳: 'Ghost Shell', 机灵投影: 'Ghost Projection', 终结技: 'Finisher',
+  着色器: 'Shader', 传送效果: 'Transmat Effect',
+}
+const TIER_EN = { exotic: 'Exotic', rare: 'Rare' }
+const TIER_ZH = { exotic: '异域', rare: '稀有' }
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+
+const okJson = (body, status = 200) => ({ ok: status >= 200 && status < 300, status, async json() { return body } })
+const bungieItemRes = (fields) => okJson({ Response: fields })
+const xurVendorsRes = (saleItems = {}) => okJson({
+  Response: {
+    vendors: { data: { '2190858386': { vendorHash: 2190858386, enabled: true } } },
+    sales: { data: { '2190858386': { saleItems } } }
+  }
+})
+
+function makeEververseFeed(slots, opts = {}) {
+  const cards = slots.map((s, idx) => {
+    const base = {
+      name: 'Item ' + s.hash,
+      itemType: EN_TYPE[s.expectedType] || 'Emote',
+      tier: TIER_EN[s.expectedTier] || 'Legendary',
+      cost: opts.plainCost ? String(s.cost) : s.cost + (s.currency === 'silver' ? ' Silver' : ' Bright Dust'),
+      market: s.currency,
+      link: 'https://www.light.gg/db/items/' + s.hash + '/'
+    }
+    const item = opts.override ? { ...base, ...opts.override(s, idx) } : base
+    return `<div data-ke-item="${JSON.stringify(item).replace(/"/g, '&quot;')}"></div>`
+  }).join('')
+  if (!opts.dateStr) return cards
+  const [y, m, d] = opts.dateStr.split('-').map(Number)
+  return `<div class="ke-current-inv">CURRENT INVENTORY: <strong>${MONTHS[m - 1]} ${d}, ${y}</strong></div>` + cards
+}
+
+const makeAdaHtml = (slots = ADA_SLOTS) =>
+  `<section id="kwr-ada">${slots.map((s) => `<article class="kwr-shader" data-item-hash="${s.hash}"></article>`).join('')}</section>`
+
+function mountRota(opts = {}) {
+  const src = fs.readFileSync(path.join(site, 'assets/rota.js'), 'utf8')
+    .replace('export default function init', 'function init')
+  const stageListeners = {}
+  const boxListeners = {}
+  const cards = []
+  const stage = {
+    classes: new Set(),
+    classList: {
+      add(c) { stage.classes.add(c) },
+      remove(c) { stage.classes.delete(c) },
+    },
+    appendChild(el) { cards.push(el) },
+    setPointerCapture() {},
+    addEventListener(type, fn) { stageListeners[type] = fn },
+  }
+  const box = {
+    className: '',
+    innerHTML: '',
+    querySelector(sel) { return sel === '.rota-stage' ? stage : null },
+    addEventListener(type, fn) { boxListeners[type] = fn },
+  }
+  const table = {
+    dataset: { rota: '2026.1.7 1:00' },
+    parentNode: { insertBefore() {} },
+    querySelectorAll(sel) {
+      if (sel === 'tbody tr') {
+        return ['玻璃拱顶', '最后一愿', '深石地窖', '门徒誓约', '国王的陨落', '克洛塔的末日', '救赎的边缘', '救赎花园']
+          .map((r, i) => ({ children: [{ textContent: String(i + 1) }, { textContent: r }, { textContent: '地牢' + (i + 1) }] }))
+      }
+      return sel === 'thead th' ? [{ textContent: '#' }, { textContent: '突袭' }, { textContent: '地牢' }] : []
+    },
+  }
+  const ctx = {
+    Date: opts.Date || Date, Math, Number, Object, Infinity,
+    performance: { now: opts.now || (() => 0) },
+    matchMedia: () => ({ matches: true }),
+    requestAnimationFrame() {},
+    document: {
+      querySelectorAll: () => [],
+      createElement(tag) {
+        if (box.className === '') return box
+        const classes = new Set()
+        return {
+          tag, className: '', innerHTML: '', hidden: false, style: {},
+          classList: {
+            toggle(c, on) { if (on) classes.add(c); else classes.delete(c) },
+            has(c) { return classes.has(c) },
+          },
+          getBoundingClientRect: () => ({ left: 0, right: 720, top: 189, bottom: 329 }),
+          remove() { const idx = cards.indexOf(this); if (idx >= 0) cards.splice(idx, 1) },
+        }
+      },
+    },
+  }
+  vm.runInNewContext(src, ctx)
+  ctx.init(table, { tuck() {} })
+  return { src, cards, stage, stageListeners, boxListeners }
+}
+
 test('eververse: timer trigger syncs 26 validated items into counters/rotation and publishes rotation/eververse.json to static hosting', async () => {
   const { EVERVERSE_FEED_URL, ADA_FEED_URL } = require(path.join(root, 'functions/api/eververse.js'))
   const allSlots = [...ROTATION_SLOTS, ...ADA_SLOTS]
   const byHash = new Map(allSlots.map((s, i) => [String(s.hash), { s, i }]))
-  const feedHtml = ROTATION_SLOTS.map((s) => {
-    const item = {
-      name: 'Item ' + s.hash,
-      itemType: s.expectedType === '武器皮肤' ? 'Weapon Ornament'
-        : s.expectedType === '泰坦皮肤' ? 'Titan Ornament'
-        : s.expectedType === '猎人皮肤' ? 'Hunter Ornament'
-        : s.expectedType === '术士皮肤' ? 'Warlock Ornament'
-        : s.expectedType === '飞船' ? 'Ship'
-        : s.expectedType === '载具' ? 'Vehicle'
-        : s.expectedType === '机灵外壳' ? 'Ghost Shell'
-        : s.expectedType === '机灵投影' ? 'Ghost Projection'
-        : s.expectedType === '终结技' ? 'Finisher'
-        : s.expectedType === '着色器' ? 'Shader'
-        : s.expectedType === '传送效果' ? 'Transmat Effect'
-        : 'Emote',
-      tier: s.expectedTier === 'exotic' ? 'Exotic' : (s.expectedTier === 'rare' ? 'Rare' : 'Legendary'),
-      cost: s.cost + (s.currency === 'silver' ? ' Silver' : ' Bright Dust'),
-      market: s.currency,
-      link: 'https://www.light.gg/db/items/' + s.hash + '/'
-    }
-    return `<div data-ke-item="${JSON.stringify(item).replace(/"/g, '&quot;')}"></div>`
-  }).join('')
-  const adaHtml = `<section id="kwr-ada">${ADA_SLOTS.map((s) => `<article class="kwr-shader" data-item-hash="${s.hash}"></article>`).join('')}</section>`
+  const feedHtml = makeEververseFeed(ROTATION_SLOTS)
+  const adaHtml = makeAdaHtml(ADA_SLOTS)
   const h = harness({}, {
     async fetch(url) {
-      if (url === EVERVERSE_FEED_URL) {
-        return {
-          ok: true,
-          status: 200,
-          async json() {
-            return { content: { rendered: feedHtml } }
-          }
-        }
-      }
-      if (url === ADA_FEED_URL) {
-        return {
-          ok: true,
-          status: 200,
-          async json() {
-            return { content: { rendered: adaHtml } }
-          }
-        }
-      }
+      if (url === EVERVERSE_FEED_URL) return okJson({ content: { rendered: feedHtml } })
+      if (url === ADA_FEED_URL) return okJson({ content: { rendered: adaHtml } })
       const m = /DestinyInventoryItemDefinition\/(\d+)\//.exec(url)
       assert.ok(m, 'unexpected url: ' + url)
       const entry = byHash.get(m[1])
       assert.ok(entry, 'unknown hash: ' + m[1])
       const { s, i } = entry
-      const tierTypeName = s.expectedTier === 'exotic' ? '异域' : (s.expectedTier === 'rare' ? '稀有' : '传说')
-      return {
-        ok: true,
-        status: 200,
-        async json() {
-          return {
-            Response: {
-              itemType: s.expectedType === '着色器' ? 29 : 19,
-              itemTypeDisplayName: s.expectedType,
-              displayProperties: {
-                name: '测试商品' + (i + 1),
-                icon: '/common/destiny2_content/icons/test_' + (i + 1) + '.jpg'
-              },
-              inventory: { tierTypeName },
-              screenshot: s.isWide ? '/common/destiny2_content/screenshots/' + s.hash + '.jpg' : undefined
-            }
-          }
-        }
-      }
+      return bungieItemRes({
+        itemType: s.expectedType === '着色器' ? 29 : 19,
+        itemTypeDisplayName: s.expectedType,
+        displayProperties: {
+          name: '测试商品' + (i + 1),
+          icon: '/common/destiny2_content/icons/test_' + (i + 1) + '.jpg'
+        },
+        inventory: { tierTypeName: TIER_ZH[s.expectedTier] || '传说' },
+        screenshot: s.isWide ? '/common/destiny2_content/screenshots/' + s.hash + '.jpg' : undefined
+      })
     }
   })
 
@@ -105,34 +159,11 @@ test('eververse: timer trigger syncs 26 validated items into counters/rotation a
 
 test('eververse: Bungie 503 maintenance or subclass mismatch aborts sync without overwriting existing rotation doc', async () => {
   const { EVERVERSE_FEED_URL } = require(path.join(root, 'functions/api/eververse.js'))
-  const feedHtml = ROTATION_SLOTS.map((s) => {
-    const item = {
-      name: 'Item ' + s.hash,
-      itemType: s.expectedType === '武器皮肤' ? 'Weapon Ornament'
-        : s.expectedType === '泰坦皮肤' ? 'Titan Ornament'
-        : s.expectedType === '猎人皮肤' ? 'Hunter Ornament'
-        : s.expectedType === '术士皮肤' ? 'Warlock Ornament'
-        : s.expectedType === '飞船' ? 'Ship'
-        : s.expectedType === '载具' ? 'Vehicle'
-        : s.expectedType === '机灵外壳' ? 'Ghost Shell'
-        : s.expectedType === '机灵投影' ? 'Ghost Projection'
-        : s.expectedType === '终结技' ? 'Finisher'
-        : s.expectedType === '着色器' ? 'Shader'
-        : s.expectedType === '传送效果' ? 'Transmat Effect'
-        : 'Emote',
-      tier: s.expectedTier === 'exotic' ? 'Exotic' : (s.expectedTier === 'rare' ? 'Rare' : 'Legendary'),
-      cost: String(s.cost),
-      market: s.currency,
-      link: 'https://www.light.gg/db/items/' + s.hash + '/'
-    }
-    return `<div data-ke-item="${JSON.stringify(item).replace(/"/g, '&quot;')}"></div>`
-  }).join('')
+  const feedHtml = makeEververseFeed(ROTATION_SLOTS, { plainCost: true })
   const existing = { _id: 'rotation', updatedAt: '2026-10-19T01:30:00Z', total: 26, items: [{ name: '旧有效数据' }] }
   const h503 = harness({ counters: [existing] }, {
     fastTimers: true,
-    async fetch() {
-      return { ok: false, status: 503, async json() { return {} } }
-    }
+    async fetch() { return okJson({}, 503) }
   })
   const res503 = await h503.main({ Type: 'Timer', TriggerName: 'eververse-daily-0130' })
   assert.equal(res503.ok, 0)
@@ -142,23 +173,13 @@ test('eververse: Bungie 503 maintenance or subclass mismatch aborts sync without
 
   const hSub = harness({ counters: [existing] }, {
     async fetch(url) {
-      if (url === EVERVERSE_FEED_URL) {
-        return { ok: true, status: 200, async json() { return { content: { rendered: feedHtml } } } }
-      }
-      return {
-        ok: true,
-        status: 200,
-        async json() {
-          return {
-            Response: {
-              itemType: 20,
-              itemTypeDisplayName: '术士分支职业',
-              displayProperties: { name: '破晓', icon: '/common/destiny2_content/icons/sub.jpg' },
-              inventory: { tierTypeName: '传说' }
-            }
-          }
-        }
-      }
+      if (url === EVERVERSE_FEED_URL) return okJson({ content: { rendered: feedHtml } })
+      return bungieItemRes({
+        itemType: 20,
+        itemTypeDisplayName: '术士分支职业',
+        displayProperties: { name: '破晓', icon: '/common/destiny2_content/icons/sub.jpg' },
+        inventory: { tierTypeName: '传说' }
+      })
     }
   })
   const resSub = await hSub.main({ Type: 'Timer', TriggerName: 'eververse-daily-0130' })
@@ -169,30 +190,16 @@ test('eververse: Bungie 503 maintenance or subclass mismatch aborts sync without
   const { ADA_FEED_URL } = require(path.join(root, 'functions/api/eververse.js'))
   const byHash = new Map(ROTATION_SLOTS.map((s, i) => [String(s.hash), { s, i }]))
   async function hAdaFailFetch(url) {
-      if (url === EVERVERSE_FEED_URL) {
-        return { ok: true, status: 200, async json() { return { content: { rendered: feedHtml } } } }
-      }
-      if (url === ADA_FEED_URL) {
-        return { ok: false, status: 503, async json() { return {} } }
-      }
-      const m = /DestinyInventoryItemDefinition\/(\d+)\//.exec(url)
-      const entry = byHash.get(m[1])
-      const { s, i } = entry
-      const tierTypeName = s.expectedTier === 'exotic' ? '异域' : (s.expectedTier === 'rare' ? '稀有' : '传说')
-      return {
-        ok: true,
-        status: 200,
-        async json() {
-          return {
-            Response: {
-              itemType: 19,
-              itemTypeDisplayName: s.expectedType,
-              displayProperties: { name: '商品' + (i + 1), icon: '/icons/t.jpg' },
-              inventory: { tierTypeName }
-            }
-          }
-        }
-      }
+    if (url === EVERVERSE_FEED_URL) return okJson({ content: { rendered: feedHtml } })
+    if (url === ADA_FEED_URL) return okJson({}, 503)
+    const m = /DestinyInventoryItemDefinition\/(\d+)\//.exec(url)
+    const { s, i } = byHash.get(m[1])
+    return bungieItemRes({
+      itemType: 19,
+      itemTypeDisplayName: s.expectedType,
+      displayProperties: { name: '商品' + (i + 1), icon: '/icons/t.jpg' },
+      inventory: { tierTypeName: TIER_ZH[s.expectedTier] || '传说' }
+    })
   }
   const hAdaFail = harness({}, { fastTimers: true, fetch: hAdaFailFetch })
   const resAdaFail = await hAdaFail.main({ Type: 'Timer', TriggerName: 'eververse-daily-0103' })
@@ -215,32 +222,19 @@ test('eververse: Bungie 503 maintenance or subclass mismatch aborts sync without
 
 test('eververse: universal armor ornaments, class finishers, and data-kdh-preview Ada-1 HTML sync cleanly', async () => {
   const { EVERVERSE_FEED_URL, ADA_FEED_URL } = require(path.join(root, 'functions/api/eververse.js'))
-  const customFeed = ROTATION_SLOTS.map((s, idx) => {
-    let itemType = s.expectedType === '武器皮肤' ? 'Weapon Ornament'
-      : s.expectedType === '泰坦皮肤' ? 'Titan Universal Ornament'
-      : s.expectedType === '猎人皮肤' ? 'Hunter Universal Ornament'
-      : s.expectedType === '术士皮肤' ? 'Warlock Universal Ornament'
-      : s.expectedType === '飞船' ? 'Ship'
-      : s.expectedType === '载具' ? 'Vehicle'
-      : s.expectedType === '机灵外壳' ? 'Ghost Shell'
-      : s.expectedType === '机灵投影' ? 'Ghost Projection'
-      : s.expectedType === '终结技' ? 'Titan Finisher'
-      : s.expectedType === '着色器' ? 'Shader'
-      : s.expectedType === '传送效果' ? 'Transmat Effect'
-      : 'Emote'
-    let tier = s.expectedTier === 'exotic' ? 'Exotic' : (s.expectedTier === 'rare' ? 'Rare' : 'Legendary')
-    if (idx >= 1 && idx <= 3) tier = 'Legendary'
-    const item = {
-      name: 'Item ' + s.hash,
-      itemType,
+  const UNIV_TYPE = {
+    泰坦皮肤: 'Titan Universal Ornament',
+    猎人皮肤: 'Hunter Universal Ornament',
+    术士皮肤: 'Warlock Universal Ornament',
+    终结技: 'Titan Finisher',
+  }
+  const customFeed = makeEververseFeed(ROTATION_SLOTS, {
+    override: (s, idx) => ({
+      itemType: UNIV_TYPE[s.expectedType] || EN_TYPE[s.expectedType] || 'Emote',
+      tier: idx >= 1 && idx <= 3 ? 'Legendary' : (TIER_EN[s.expectedTier] || 'Legendary'),
       category: idx >= 1 && idx <= 3 ? 'armor ornaments' : '',
-      tier,
-      cost: s.cost + (s.currency === 'silver' ? ' Silver' : ' Bright Dust'),
-      market: s.currency,
-      link: 'https://www.light.gg/db/items/' + s.hash + '/'
-    }
-    return `<div data-ke-item="${JSON.stringify(item).replace(/"/g, '&quot;')}"></div>`
-  }).join('')
+    })
+  })
   const adaHtml = `<section class="kwr-section" id="kwr-ada"><div class="kwr-shader-grid">${ADA_SLOTS.map((s) => {
     const preview = JSON.stringify({ hash: s.hash, name: 'Shader ' + s.hash, type: 'Shader', tier: 'Legendary' }).replace(/"/g, '&quot;')
     return `<article class="kwr-shader"><a class="kdh-preview-target" data-kdh-preview="${preview}" href="#kwr-ada"></a><a class="kdh-preview-target" data-kdh-preview="${preview}" href="#kwr-ada"></a></article>`
@@ -249,32 +243,20 @@ test('eververse: universal armor ornaments, class finishers, and data-kdh-previe
   const byHash = new Map(allSlots.map((s, i) => [String(s.hash), { s, i }]))
   const h = harness({}, {
     async fetch(url) {
-      if (url === EVERVERSE_FEED_URL) {
-        return { ok: true, status: 200, async json() { return { content: { rendered: customFeed } } } }
-      }
-      if (url === ADA_FEED_URL) {
-        return { ok: true, status: 200, async json() { return { content: { rendered: adaHtml } } } }
-      }
+      if (url === EVERVERSE_FEED_URL) return okJson({ content: { rendered: customFeed } })
+      if (url === ADA_FEED_URL) return okJson({ content: { rendered: adaHtml } })
       const m = /DestinyInventoryItemDefinition\/(\d+)\//.exec(url)
       const { s, i } = byHash.get(m[1])
       const isUniv = i >= 1 && i <= 3
       const actualType = isUniv ? s.expectedType.replace('皮肤', '通用皮肤')
         : (s.expectedType === '终结技' ? '泰坦终结技' : s.expectedType)
-      const tierTypeName = isUniv ? '传说' : (s.expectedTier === 'exotic' ? '异域' : (s.expectedTier === 'rare' ? '稀有' : '传说'))
-      return {
-        ok: true,
-        status: 200,
-        async json() {
-          return {
-            Response: {
-              itemType: s.expectedType === '着色器' ? 29 : 19,
-              itemTypeDisplayName: actualType,
-              displayProperties: { name: '测试商品' + (i + 1), icon: '/common/destiny2_content/icons/test_' + (i + 1) + '.jpg' },
-              inventory: { tierTypeName }
-            }
-          }
-        }
-      }
+      const tierTypeName = isUniv ? '传说' : (TIER_ZH[s.expectedTier] || '传说')
+      return bungieItemRes({
+        itemType: s.expectedType === '着色器' ? 29 : 19,
+        itemTypeDisplayName: actualType,
+        displayProperties: { name: '测试商品' + (i + 1), icon: '/common/destiny2_content/icons/test_' + (i + 1) + '.jpg' },
+        inventory: { tierTypeName }
+      })
     }
   })
   const res = await h.main({ Type: 'Timer', TriggerName: 'eververse-daily-0103' })
@@ -294,37 +276,6 @@ test('eververse: 7-day history, 4-week ada history, stale upstream detection, an
     eververseWindow, weeklyCycleRange, slotsSignature, adaSignature } = require(path.join(root, 'functions/api/eververse.js'))
   const allSlots = [...ROTATION_SLOTS, ...ADA_SLOTS]
   const byHash = new Map(allSlots.map((s, i) => [String(s.hash), { s, i }]))
-  const months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-  const fmtKyberDate = (ymd) => {
-    const [y, m, d] = ymd.split('-').map(Number)
-    return `${months[m - 1]} ${d}, ${y}`
-  }
-  const makeFeed = (slots, dateStr) => {
-    const cards = slots.map((s) => {
-      const item = {
-        name: 'Item ' + s.hash,
-        itemType: s.expectedType === '武器皮肤' ? 'Weapon Ornament'
-          : s.expectedType === '泰坦皮肤' ? 'Titan Ornament'
-          : s.expectedType === '猎人皮肤' ? 'Hunter Ornament'
-          : s.expectedType === '术士皮肤' ? 'Warlock Ornament'
-          : s.expectedType === '飞船' ? 'Ship'
-          : s.expectedType === '载具' ? 'Vehicle'
-          : s.expectedType === '机灵外壳' ? 'Ghost Shell'
-          : s.expectedType === '机灵投影' ? 'Ghost Projection'
-          : s.expectedType === '终结技' ? 'Finisher'
-          : s.expectedType === '着色器' ? 'Shader'
-          : s.expectedType === '传送效果' ? 'Transmat Effect'
-          : 'Emote',
-        tier: s.expectedTier === 'exotic' ? 'Exotic' : (s.expectedTier === 'rare' ? 'Rare' : 'Legendary'),
-        cost: s.cost + (s.currency === 'silver' ? ' Silver' : ' Bright Dust'),
-        market: s.currency,
-        link: 'https://www.light.gg/db/items/' + s.hash + '/'
-      }
-      return `<div data-ke-item="${JSON.stringify(item).replace(/"/g, '&quot;')}"></div>`
-    }).join('')
-    return (dateStr ? `<div class="ke-current-inv">CURRENT INVENTORY: <strong>${fmtKyberDate(dateStr)}</strong></div>` : '') + cards
-  }
-  const makeAdaHtml = (slots) => `<section id="kwr-ada">${slots.map((s) => `<article class="kwr-shader" data-item-hash="${s.hash}"></article>`).join('')}</section>`
 
   const win = eververseWindow()
   const wk = weeklyCycleRange()
@@ -377,34 +328,25 @@ test('eververse: 7-day history, 4-week ada history, stale upstream detection, an
     async fetch(url) {
       if (url === EVERVERSE_FEED_URL) {
         const html = feedMode === 'oldDate'
-          ? makeFeed(ROTATION_SLOTS, prevCycleDate)
+          ? makeEververseFeed(ROTATION_SLOTS, { dateStr: prevCycleDate })
           : feedMode === 'dupSig'
-            ? makeFeed(altSlots, win.cycleDate)
-            : makeFeed(ROTATION_SLOTS, win.cycleDate)
-        return { ok: true, status: 200, async json() { return { content: { rendered: html } } } }
+            ? makeEververseFeed(altSlots, { dateStr: win.cycleDate })
+            : makeEververseFeed(ROTATION_SLOTS, { dateStr: win.cycleDate })
+        return okJson({ content: { rendered: html } })
       }
       if (url === ADA_FEED_URL) {
         adaCalls++
-        return { ok: true, status: 200, async json() { return { content: { rendered: makeAdaHtml(ADA_SLOTS) } } } }
+        return okJson({ content: { rendered: makeAdaHtml(ADA_SLOTS) } })
       }
       bungieCalls++
       const m = /DestinyInventoryItemDefinition\/(\d+)\//.exec(url)
       const { s, i } = byHash.get(m[1])
-      const tierTypeName = s.expectedTier === 'exotic' ? '异域' : (s.expectedTier === 'rare' ? '稀有' : '传说')
-      return {
-        ok: true,
-        status: 200,
-        async json() {
-          return {
-            Response: {
-              itemType: s.expectedType === '着色器' ? 29 : 19,
-              itemTypeDisplayName: s.expectedType,
-              displayProperties: { name: '测试商品' + (i + 1), icon: '/common/destiny2_content/icons/test_' + (i + 1) + '.jpg' },
-              inventory: { tierTypeName },
-            }
-          }
-        }
-      }
+      return bungieItemRes({
+        itemType: s.expectedType === '着色器' ? 29 : 19,
+        itemTypeDisplayName: s.expectedType,
+        displayProperties: { name: '测试商品' + (i + 1), icon: '/common/destiny2_content/icons/test_' + (i + 1) + '.jpg' },
+        inventory: { tierTypeName: TIER_ZH[s.expectedTier] || '传说' },
+      })
     }
   })
 
@@ -471,98 +413,24 @@ test('xur: timer trigger xur-sat-0103 syncs weekly inventory via Bungie official
   const xurHtml = `<script id="kyber-xur-inline-data">\nwindow.KYBER_XUR_DATA = ${JSON.stringify({ slots: XUR_SLOTS, location: 'Bazaar, Tower' })};\n</script>`
   const h = harness({}, {
     async fetch(url) {
-      if (url === XUR_FEED_URL) {
-        return {
-          ok: true,
-          status: 200,
-          async json() {
-            return { content: { rendered: xurHtml } }
-          }
-        }
-      }
+      if (url === XUR_FEED_URL) return okJson({ content: { rendered: xurHtml } })
       if (url.includes('/Destiny2/Vendors/')) {
-        return {
-          ok: true,
-          status: 200,
-          async json() {
-            return {
-              Response: {
-                vendors: { data: { '2190858386': { vendorHash: 2190858386, enabled: true } } },
-                sales: {
-                  data: {
-                    '2190858386': {
-                      saleItems: {
-                        '8': { vendorItemIndex: 8, itemHash: 2405271937, costs: [{ itemHash: 800069450, quantity: 41 }] }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
+        return xurVendorsRes({ '8': { vendorItemIndex: 8, itemHash: 2405271937, costs: [{ itemHash: 800069450, quantity: 41 }] } })
       }
       const m = /DestinyInventoryItemDefinition\/(\d+)\//.exec(url)
       assert.ok(m, 'unexpected url: ' + url)
       const hash = Number(m[1])
-      if (hash === 800069450) {
-        return {
-          ok: true, status: 200,
-          async json() {
-            return {
-              Response: {
-                itemTypeDisplayName: '货币',
-                displayProperties: { name: '奇异硬币', icon: '/icons/coin.jpg' },
-                inventory: { tierTypeName: '奇异' },
-                classType: 3
-              }
-            }
-          }
-        }
+      const fixed = {
+        800069450: { itemTypeDisplayName: '货币', displayProperties: { name: '奇异硬币', icon: '/icons/coin.jpg' }, inventory: { tierTypeName: '奇异' }, classType: 3 },
+        2779821308: { itemTypeDisplayName: '斥候步枪', displayProperties: { name: '布瑞亚之爱', icon: '/icons/wpn.jpg' }, inventory: { tierTypeName: '传说' }, classType: 3 },
+        2272927194: { itemTypeDisplayName: '特性', displayProperties: { name: '顺畅换弹', icon: '/icons/perk.jpg' }, inventory: { tierTypeName: '普通' }, classType: 3 },
       }
-      if (hash === 2779821308) {
-        return {
-          ok: true, status: 200,
-          async json() {
-            return {
-              Response: {
-                itemTypeDisplayName: '斥候步枪',
-                displayProperties: { name: '布瑞亚之爱', icon: '/icons/wpn.jpg' },
-                inventory: { tierTypeName: '传说' },
-                classType: 3
-              }
-            }
-          }
-        }
-      }
-      if (hash === 2272927194) {
-        return {
-          ok: true, status: 200,
-          async json() {
-            return {
-              Response: {
-                itemTypeDisplayName: '特性',
-                displayProperties: { name: '顺畅换弹', icon: '/icons/perk.jpg' },
-                inventory: { tierTypeName: '普通' },
-                classType: 3
-              }
-            }
-          }
-        }
-      }
-      return {
-        ok: true, status: 200,
-        async json() {
-          return {
-            Response: {
-              itemTypeDisplayName: '头盔',
-              displayProperties: { name: '测试物品' + hash, icon: '/icons/armor.jpg' },
-              inventory: { tierTypeName: '异域' },
-              classType: 0
-            }
-          }
-        }
-      }
+      return bungieItemRes(fixed[hash] || {
+        itemTypeDisplayName: '头盔',
+        displayProperties: { name: '测试物品' + hash, icon: '/icons/armor.jpg' },
+        inventory: { tierTypeName: '异域' },
+        classType: 0
+      })
     }
   })
 
@@ -591,9 +459,7 @@ test('xur: timer trigger xur-sat-0103 syncs weekly inventory via Bungie official
   const staleHtml = `<script id="kyber-xur-inline-data">\nwindow.KYBER_XUR_DATA = ${JSON.stringify({ slots: XUR_SLOTS, location: 'Bazaar, Tower', arrival: '2020-01-03T17:00:00Z' })};\n</script>`
   const hStale = harness({}, {
     async fetch(url) {
-      if (url === XUR_FEED_URL) {
-        return { ok: true, status: 200, async json() { return { content: { rendered: staleHtml } } } }
-      }
+      if (url === XUR_FEED_URL) return okJson({ content: { rendered: staleHtml } })
       throw new Error('unexpected url: ' + url)
     }
   })
@@ -605,37 +471,18 @@ test('xur: timer trigger xur-sat-0103 syncs weekly inventory via Bungie official
   prevXur.arrival = '2026-01-03T17:00:00Z'
   const hStalePrev = harness({ counters: [prevXur] }, {
     async fetch(url) {
-      if (url === XUR_FEED_URL) {
-        return { ok: true, status: 200, async json() { return { content: { rendered: staleHtml } } } }
-      }
+      if (url === XUR_FEED_URL) return okJson({ content: { rendered: staleHtml } })
       if (url.includes('/Destiny2/Vendors/')) {
-        return {
-          ok: true, status: 200,
-          async json() {
-            return {
-              Response: {
-                vendors: { data: { '2190858386': { vendorHash: 2190858386, enabled: true } } },
-                sales: { data: { '2190858386': { saleItems: { '8': { vendorItemIndex: 8, itemHash: 2405271937, costs: [{ itemHash: 800069450, quantity: 41 }] } } } } }
-              }
-            }
-          }
-        }
+        return xurVendorsRes({ '8': { vendorItemIndex: 8, itemHash: 2405271937, costs: [{ itemHash: 800069450, quantity: 41 }] } })
       }
       const m = /DestinyInventoryItemDefinition\/(\d+)\//.exec(url)
       assert.ok(m, 'unexpected url: ' + url)
-      return {
-        ok: true, status: 200,
-        async json() {
-          return {
-            Response: {
-              itemTypeDisplayName: '物品',
-              displayProperties: { name: '测试' + m[1], icon: '/icons/x.jpg' },
-              inventory: { tierTypeName: '传说' },
-              classType: 3
-            }
-          }
-        }
-      }
+      return bungieItemRes({
+        itemTypeDisplayName: '物品',
+        displayProperties: { name: '测试' + m[1], icon: '/icons/x.jpg' },
+        inventory: { tierTypeName: '传说' },
+        classType: 3
+      })
     }
   })
   const stalePrevRes = await hStalePrev.main({ Type: 'Timer', TriggerName: 'xur-sat-0103' })
@@ -698,53 +545,27 @@ test('xur: 4-week history in counters/xur, idempotent retry, and duplicate signa
           ? { slots: altSlots, location: 'Bazaar, Tower', arrival: wk.arrival }
           : { slots: XUR_SLOTS, location: 'Bazaar, Tower', arrival: wk.arrival }
         const html = `<script id="kyber-xur-inline-data">\nwindow.KYBER_XUR_DATA = ${JSON.stringify(payload)};\n</script>`
-        return { ok: true, status: 200, async json() { return { content: { rendered: html } } } }
+        return okJson({ content: { rendered: html } })
       }
       bungieCalls++
-      if (url.includes('/Destiny2/Vendors/')) {
-        return {
-          ok: true, status: 200,
-          async json() {
-            return {
-              Response: {
-                vendors: { data: { '2190858386': { vendorHash: 2190858386, enabled: true } } },
-                sales: { data: { '2190858386': { saleItems: {} } } }
-              }
-            }
-          }
-        }
-      }
+      if (url.includes('/Destiny2/Vendors/')) return xurVendorsRes()
       const m = /DestinyInventoryItemDefinition\/(\d+)\//.exec(url)
       assert.ok(m, 'unexpected url: ' + url)
       const hsh = Number(m[1])
       if (hsh === 2779821308) {
-        return {
-          ok: true, status: 200,
-          async json() {
-            return {
-              Response: {
-                itemTypeDisplayName: '斥候步枪',
-                displayProperties: { name: '测验步枪', icon: '/icons/ar.jpg' },
-                inventory: { tierTypeName: '传说' },
-                classType: 3
-              }
-            }
-          }
-        }
+        return bungieItemRes({
+          itemTypeDisplayName: '斥候步枪',
+          displayProperties: { name: '测验步枪', icon: '/icons/ar.jpg' },
+          inventory: { tierTypeName: '传说' },
+          classType: 3
+        })
       }
-      return {
-        ok: true, status: 200,
-        async json() {
-          return {
-            Response: {
-              itemTypeDisplayName: '物品',
-              displayProperties: { name: 'Xur物品_' + hsh, icon: '/icons/xur_' + hsh + '.jpg' },
-              inventory: { tierTypeName: '异域' },
-              classType: 3
-            }
-          }
-        }
-      }
+      return bungieItemRes({
+        itemTypeDisplayName: '物品',
+        displayProperties: { name: 'Xur物品_' + hsh, icon: '/icons/xur_' + hsh + '.jpg' },
+        inventory: { tierTypeName: '异域' },
+        classType: 3
+      })
     }
   })
 
@@ -891,74 +712,8 @@ test('armor-rng: manifest plugSet alignment, 23-column bijection, and Cuirass em
 })
 
 test('rota: pointer drag tracks continuously and snaps with momentum on release', () => {
-  const src = fs.readFileSync(path.join(site, 'assets/rota.js'), 'utf8')
-    .replace('export default function init', 'function init')
   let now = 1000
-  const stageListeners = {}
-  const boxListeners = {}
-  const cards = []
-  const stage = {
-    classes: new Set(),
-    classList: {
-      add(c) { stage.classes.add(c) },
-      remove(c) { stage.classes.delete(c) },
-    },
-    appendChild(el) { cards.push(el) },
-    setPointerCapture() {},
-    addEventListener(type, fn) { stageListeners[type] = fn },
-  }
-  const box = {
-    className: '',
-    innerHTML: '',
-    querySelector(sel) { return sel === '.rota-stage' ? stage : null },
-    addEventListener(type, fn) { boxListeners[type] = fn },
-  }
-  const table = {
-    dataset: { rota: '2026.1.7 1:00' },
-    parentNode: { insertBefore() {} },
-    querySelectorAll(sel) {
-      if (sel === 'tbody tr') {
-        return ['玻璃拱顶', '最后一愿', '深石地窖', '门徒誓约', '国王的陨落', '克洛塔的末日', '救赎的边缘', '救赎花园']
-          .map((r, i) => ({ children: [{ textContent: String(i + 1) }, { textContent: r }, { textContent: '地牢' + (i + 1) }] }))
-      }
-      if (sel === 'thead th') {
-        return [{ textContent: '#' }, { textContent: '突袭' }, { textContent: '地牢' }]
-      }
-      return []
-    },
-  }
-  const ctx = {
-    Date,
-    Math,
-    Number,
-    Object,
-    Infinity,
-    performance: { now: () => now },
-    matchMedia: () => ({ matches: true }),
-    requestAnimationFrame() {},
-    document: {
-      querySelectorAll: () => [],
-      createElement(tag) {
-        if (box.className === '') return box
-        const classes = new Set()
-        return {
-          tag,
-          className: '',
-          innerHTML: '',
-          hidden: false,
-          style: {},
-          classList: {
-            toggle(c, on) { if (on) classes.add(c); else classes.delete(c) },
-            has(c) { return classes.has(c) },
-          },
-          getBoundingClientRect() { return { left: 0, right: 720, top: 189, bottom: 329 } },
-          remove() { const idx = cards.indexOf(this); if (idx >= 0) cards.splice(idx, 1) },
-        }
-      },
-    },
-  }
-  vm.runInNewContext(src, ctx)
-  ctx.init(table, { tuck() {} })
+  const { src, cards, stage, stageListeners } = mountRota({ now: () => now })
 
   const midCard = () => cards.find((c) => c.classList.has('is-mid'))
   const initialMid = midCard()
@@ -989,27 +744,6 @@ test('rota: pointer drag tracks continuously and snaps with momentum on release'
 })
 
 test('rota: week boundary and card dates stay UTC+8 regardless of local timezone', () => {
-  const src = fs.readFileSync(path.join(site, 'assets/rota.js'), 'utf8')
-    .replace('export default function init', 'function init')
-  const cards = []
-  const stage = {
-    classList: { add() {}, remove() {} },
-    appendChild(el) { cards.push(el) },
-    setPointerCapture() {},
-    addEventListener() {},
-  }
-  const box = { className: '', innerHTML: '', querySelector: () => stage, addEventListener() {} }
-  const table = {
-    dataset: { rota: '2026.1.7 1:00' },
-    parentNode: { insertBefore() {} },
-    querySelectorAll(sel) {
-      if (sel === 'tbody tr') {
-        return ['玻璃拱顶', '最后一愿', '深石地窖', '门徒誓约', '国王的陨落', '克洛塔的末日', '救赎的边缘', '救赎花园']
-          .map((r, i) => ({ children: [{ textContent: String(i + 1) }, { textContent: r }, { textContent: '地牢' + (i + 1) }] }))
-      }
-      return sel === 'thead th' ? [{ textContent: '#' }, { textContent: '突袭' }, { textContent: '地牢' }] : []
-    },
-  }
   const FIXED_NOW = Date.UTC(2026, 0, 13, 17, 5)
   function TzDate(ms) {
     const inner = new Date(ms)
@@ -1022,26 +756,7 @@ test('rota: week boundary and card dates stay UTC+8 regardless of local timezone
   }
   TzDate.UTC = Date.UTC
   TzDate.now = () => FIXED_NOW
-  const ctx = {
-    Date: TzDate, Math, Number, Object, Infinity,
-    performance: { now: () => 0 }, matchMedia: () => ({ matches: true }),
-    requestAnimationFrame() {},
-    document: {
-      querySelectorAll: () => [],
-      createElement(tag) {
-        if (box.className === '') return box
-        const classes = new Set()
-        return {
-          tag, className: '', innerHTML: '', hidden: false, style: {},
-          classList: { toggle(c, on) { if (on) classes.add(c); else classes.delete(c) }, has: (c) => classes.has(c) },
-          getBoundingClientRect: () => ({ left: 0, right: 720, top: 189, bottom: 329 }),
-          remove() { const i = cards.indexOf(this); if (i >= 0) cards.splice(i, 1) },
-        }
-      },
-    },
-  }
-  vm.runInNewContext(src, ctx)
-  ctx.init(table, { tuck() {} })
+  const { cards } = mountRota({ Date: TzDate })
   const nowCard = cards.find((c) => c.className.includes('is-now'))
   assert.ok(nowCard)
   assert.match(nowCard.innerHTML, /1 月 14 日 — 1 月 20 日/)
@@ -1056,18 +771,11 @@ test('eververse & xur: adaError short-circuits Ada fetch, entities decode, and w
   const prevFetch = global.fetch
   global.fetch = async (url) => {
     if (String(url).includes('235055')) { adaFetched++; throw new Error('must not fetch Ada') }
-    return {
-      ok: true, status: 200,
-      async json() {
-        return {
-          Response: {
-            itemType: 19, itemTypeDisplayName: '动作',
-            displayProperties: { name: '测验动作', icon: '/icons/a.jpg' },
-            inventory: { tierTypeName: '异域' }
-          }
-        }
-      }
-    }
+    return bungieItemRes({
+      itemType: 19, itemTypeDisplayName: '动作',
+      displayProperties: { name: '测验动作', icon: '/icons/a.jpg' },
+      inventory: { tierTypeName: '异域' }
+    })
   }
   try {
     const res = await syncEververse('k', [{ hash: 10, vendorHash: 1, group: 'g', currency: 'dust', cost: 100, isWide: false, expectedTier: 'exotic', expectedType: '动作' }], null, {
@@ -1081,9 +789,7 @@ test('eververse & xur: adaError short-circuits Ada fetch, entities decode, and w
     global.fetch = prevFetch
   }
 
-  const h = harness({}, {
-    async fetch() { return { ok: false, status: 503, async json() { return {} } } }
-  })
+  const h = harness({}, { async fetch() { return okJson({}, 503) } })
   const authErr = await h.main({ body: JSON.stringify({ a: 'me' }), headers: { authorization: 'Bearer tok-503' } })
   assert.equal(JSON.parse(authErr.body).error, 'auth unavailable')
 })

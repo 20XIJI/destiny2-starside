@@ -178,7 +178,7 @@
     }
   }
 
-  function boldNumbers(html) {
+  function mapTextTokens(html, allowCond, transform) {
     var parts = String(html).split(HTML_TOK_RE);
     var out = [];
     var stack = [];
@@ -189,20 +189,26 @@
         if (tok.charCodeAt(1) === 47) {
           if (stack.length) stack.pop();
         } else if (tok.slice(0, 3) !== '<br' && tok.slice(-2) !== '/>') {
-          stack.push(tok === '<span class="cond">' ? 'cond' : tok);
+          stack.push(allowCond && tok === '<span class="cond">' ? 'cond' : tok);
         }
         out.push(tok);
       } else {
         var blocked = tok.charCodeAt(0) === 38;
         if (!blocked) {
           for (var si = 0; si < stack.length; si++) {
-            if (stack[si] !== 'cond') { blocked = true; break; }
+            if (!allowCond || stack[si] !== 'cond') { blocked = true; break; }
           }
         }
-        out.push(blocked ? tok : tok.replace(NUMBER_RE, '<b>$&</b>'));
+        out.push(blocked ? tok : transform(tok));
       }
     }
     return out.join('');
+  }
+
+  function boldNumbers(html) {
+    return mapTextTokens(html, true, function (tok) {
+      return tok.replace(NUMBER_RE, '<b>$&</b>');
+    });
   }
 
   function kvPairs(run) {
@@ -219,91 +225,52 @@
   }
 
   function highlightSwitches(html) {
-    var parts = String(html).split(HTML_TOK_RE);
-    var out = [];
-    var depth = 0;
-    for (var i = 0; i < parts.length; i++) {
-      var tok = parts[i];
-      if (!tok) continue;
-      if (tok.charCodeAt(0) === 60) {
-        if (tok.charCodeAt(1) === 47) {
-          if (depth > 0) depth--;
-        } else if (tok.slice(0, 3) !== '<br' && tok.slice(-2) !== '/>') {
-          depth++;
-        }
-        out.push(tok);
-      } else if (tok.charCodeAt(0) === 38 || depth > 0) {
-        out.push(tok);
-      } else {
-        out.push(tok.replace(SWITCH_PHRASE_RE, '<strong class="sw">$&</strong>'));
-      }
-    }
-    return out.join('');
+    return mapTextTokens(html, false, function (tok) {
+      return tok.replace(SWITCH_PHRASE_RE, '<strong class="sw">$&</strong>');
+    });
   }
 
   function splitTrailingFn(ln) {
     if (ln.slice(0, 6) === '{enh|↑' || ln.slice(0, 17) === '<span class="enh"') return null;
     var n = ln.length;
-    var bdepth = 0;
-    var tdepth = 0;
+    function stepDelimiter(pos, st) {
+      var ch = ln.charAt(pos);
+      if (ch === '{') { st.b++; return pos + 1; }
+      if (ch === '}') { if (st.b > 0) st.b--; return pos + 1; }
+      if (ch === '<') {
+        var gt = ln.indexOf('>', pos + 1);
+        if (gt === -1) return pos + 1;
+        var tag = ln.slice(pos, gt + 1);
+        if (tag.slice(0, 2) === '</') {
+          if (st.t > 0) st.t--;
+        } else if (tag.slice(0, 3) !== '<br' && tag.slice(-2) !== '/>') {
+          st.t++;
+        }
+        return gt + 1;
+      }
+      return -1;
+    }
+    var outer = { b: 0, t: 0 };
     var lastParen = null;
     var i = 0;
     while (i < n) {
-      var ch = ln.charAt(i);
-      if (ch === '{') {
-        bdepth++;
-        i++;
-      } else if (ch === '}') {
-        if (bdepth > 0) bdepth--;
-        i++;
-      } else if (ch === '<') {
-        var gt = ln.indexOf('>', i + 1);
-        if (gt === -1) {
-          i++;
-        } else {
-          var tag = ln.slice(i, gt + 1);
-          if (tag.slice(0, 2) === '</') {
-            if (tdepth > 0) tdepth--;
-          } else if (tag.slice(0, 3) !== '<br' && tag.slice(-2) !== '/>') {
-            tdepth++;
-          }
-          i = gt + 1;
-        }
-      } else if (ch === '（' && bdepth === 0 && tdepth === 0) {
+      var next = stepDelimiter(i, outer);
+      if (next !== -1) { i = next; continue; }
+      if (ln.charAt(i) === '（' && outer.b === 0 && outer.t === 0) {
         var pdepth = 1;
         var j = i + 1;
-        var bd2 = 0;
-        var td2 = 0;
+        var inner = { b: 0, t: 0 };
         while (j < n && pdepth > 0) {
-          var c2 = ln.charAt(j);
-          if (c2 === '{') {
-            bd2++;
-            j++;
-          } else if (c2 === '}') {
-            if (bd2 > 0) bd2--;
-            j++;
-          } else if (c2 === '<') {
-            var gt2 = ln.indexOf('>', j + 1);
-            if (gt2 === -1) {
-              j++;
-            } else {
-              var tag2 = ln.slice(j, gt2 + 1);
-              if (tag2.slice(0, 2) === '</') {
-                if (td2 > 0) td2--;
-              } else if (tag2.slice(0, 3) !== '<br' && tag2.slice(-2) !== '/>') {
-                td2++;
-              }
-              j = gt2 + 1;
-            }
-          } else {
-            if (bd2 === 0 && td2 === 0) {
-              if (c2 === '（') pdepth++;
-              else if (c2 === '）') pdepth--;
-            }
-            j++;
+          var next2 = stepDelimiter(j, inner);
+          if (next2 !== -1) { j = next2; continue; }
+          if (inner.b === 0 && inner.t === 0) {
+            var c2 = ln.charAt(j);
+            if (c2 === '（') pdepth++;
+            else if (c2 === '）') pdepth--;
           }
+          j++;
         }
-        if (pdepth === 0 && bd2 === 0 && td2 === 0) {
+        if (pdepth === 0 && inner.b === 0 && inner.t === 0) {
           lastParen = [i, j];
           i = j;
         } else {
@@ -682,6 +649,7 @@
 
   function renderIdCell(id, pack, ctx, nameCls, extra, sized) {
     var ico = renderIcon(pack, id.i, ctx, '', sized);
+    var extraHtml = typeof extra === 'function' ? extra() : (extra || '');
     var nm = line(id.nm || '', ctx.rich, pack, ctx);
     if (id.href) {
       nm = '<a class="r-link" href="' + escAttr(id.href) + '">' + nm + '</a>';
@@ -694,7 +662,7 @@
       + ico
       + '<div class="r-nm ' + (nameCls || '') + '">' + nm + '</div>'
       + subHtml
-      + (extra || '')
+      + extraHtml
       + '</div>';
   }
 
@@ -705,26 +673,19 @@
       : String(rk.n);
 
     var id = item.id || {};
-    var gun = renderIcon(pack, id.i, ctx, '', false);
-    var nm = line(id.nm || '', ctx.rich, pack, ctx);
-    if (id.href) {
-      nm = '<a class="r-link" href="' + escAttr(id.href) + '">' + nm + '</a>';
-    }
-    var mini = '';
-    var miniList = id.mini || [];
-    for (var mi = 0; mi < miniList.length; mi++) {
-      var m = miniList[mi];
-      if (m.t != null) {
-        mini += '<div>' + renderIcon(pack, m.i, ctx, '', false) + '<span class="' + m.c + '">' + escHtml(m.t) + '</span></div>';
-      } else {
-        mini += '<div>' + escHtml(m.k) + ' <b>' + escHtml(m.v) + '</b></div>';
+    var idCell = renderIdCell(id, pack, ctx, '', function () {
+      var mini = '';
+      var miniList = id.mini || [];
+      for (var mi = 0; mi < miniList.length; mi++) {
+        var m = miniList[mi];
+        if (m.t != null) {
+          mini += '<div>' + renderIcon(pack, m.i, ctx, '', false) + '<span class="' + m.c + '">' + escHtml(m.t) + '</span></div>';
+        } else {
+          mini += '<div>' + escHtml(m.k) + ' <b>' + escHtml(m.v) + '</b></div>';
+        }
       }
-    }
-    var idCell = '<div class="r-cell r-id">'
-      + gun
-      + '<div class="r-nm ">' + nm + '</div>'
-      + '<div class="x-mini">' + mini + '</div>'
-      + '</div>';
+      return '<div class="x-mini">' + mini + '</div>';
+    }, false);
 
     var dl = '';
     var facts = item.facts || [];
@@ -783,24 +744,20 @@
   }
 
   function renderExoticId(id, pack, ctx, includeIdx) {
-    var ico = renderIcon(pack, id.i, ctx, '', true);
-    var extra = includeIdx && id.idx != null ? '<span class="pf-idx">#' + id.idx + '</span>' : '';
-    var miniList = id.mini || [];
-    if (miniList.length) {
-      var mb = '';
-      for (var i = 0; i < miniList.length; i++) {
-        var m = miniList[i];
-        mb += '<div>' + renderIcon(pack, m.i, ctx, '', false)
-          + (m.c ? '<span class="' + m.c + '">' + escHtml(m.t) + '</span>' : escHtml(m.t)) + '</div>';
+    return renderIdCell(id, pack, ctx, 'exo', function () {
+      var extra = includeIdx && id.idx != null ? '<span class="pf-idx">#' + id.idx + '</span>' : '';
+      var miniList = id.mini || [];
+      if (miniList.length) {
+        var mb = '';
+        for (var i = 0; i < miniList.length; i++) {
+          var m = miniList[i];
+          mb += '<div>' + renderIcon(pack, m.i, ctx, '', false)
+            + (m.c ? '<span class="' + m.c + '">' + escHtml(m.t) + '</span>' : escHtml(m.t)) + '</div>';
+        }
+        extra += '<div class="x-mini">' + mb + '</div>';
       }
-      extra += '<div class="x-mini">' + mb + '</div>';
-    }
-    var nm = line(id.nm || '', ctx.rich, pack, ctx);
-    if (id.href) nm = '<a class="r-link" href="' + escAttr(id.href) + '">' + nm + '</a>';
-    var subHtml = (id.subs && id.subs.length)
-      ? '<div class="r-sub">' + id.subs.map(function (s) { return '<span>' + escHtml(s) + '</span>'; }).join('') + '</div>'
-      : '';
-    return '<div class="r-cell r-id">' + ico + '<div class="r-nm exo">' + nm + '</div>' + subHtml + extra + '</div>';
+      return extra;
+    }, true);
   }
 
   function renderExoticFarm(item, pack, ctx) {
@@ -1202,18 +1159,24 @@
     return nm ? [nm] : [];
   }
 
+  function pushFieldsAndParas(parts, fs, ps) {
+    var fl = fs || [];
+    for (var i = 0; i < fl.length; i++) {
+      parts.push(fl[i][0] + stripTags(line(fl[i][1], true)));
+    }
+    var pl = ps || [];
+    for (var j = 0; j < pl.length; j++) {
+      if (pl[j].tag) parts.push(stripTags(line(pl[j].tag, true)));
+      parts.push(stripTags(line(pl[j].md, true)));
+    }
+  }
+
   function pushAuBoxText(parts, box) {
     if (!box) return;
     if (box.lbl) parts.push('小棒猪');
     var pills = box.pills || [];
     for (var i = 0; i < pills.length; i++) parts.push(stripTags(line(pills[i][0], true)));
-    var fs = box.f || [];
-    for (var j = 0; j < fs.length; j++) parts.push(fs[j][0] + stripTags(line(fs[j][1], true)));
-    var ps = box.p || [];
-    for (var k = 0; k < ps.length; k++) {
-      if (ps[k].tag) parts.push(stripTags(line(ps[k].tag, true)));
-      parts.push(stripTags(line(ps[k].md, true)));
-    }
+    pushFieldsAndParas(parts, box.f, box.p);
   }
 
   function pushSubsText(parts, subs) {
@@ -1282,10 +1245,7 @@
     pushSubsText(parts, item.subs);
     if (item.src && item.src[0]) parts.push(stripTags(line(item.src[0], true)));
     if (item.ef && item.ef[0]) parts.push(stripTags(line(item.ef[0], true)));
-    var fsTop = item.f || [];
-    for (var fti = 0; fti < fsTop.length; fti++) parts.push(fsTop[fti][0] + stripTags(line(fsTop[fti][1], true)));
-    var psTop = item.p || [];
-    for (var pti2 = 0; pti2 < psTop.length; pti2++) parts.push(stripTags(line(psTop[pti2].md, true)));
+    pushFieldsAndParas(parts, item.f, item.p);
     pushAuBoxText(parts, item.au_box);
 
     var facts = item.facts || [];
@@ -1315,13 +1275,7 @@
       if (au.tg && au.tg.items) {
         for (var ti = 0; ti < au.tg.items.length; ti++) parts.push(stripTags(line(au.tg.items[ti], true)));
       }
-      var fs = au.f || [];
-      for (var afi = 0; afi < fs.length; afi++) parts.push(fs[afi][0] + stripTags(line(fs[afi][1], true)));
-      var psList = au.p || [];
-      for (var api = 0; api < psList.length; api++) {
-        if (psList[api].tag) parts.push(stripTags(line(psList[api].tag, true)));
-        parts.push(stripTags(line(psList[api].md, true)));
-      }
+      pushFieldsAndParas(parts, au.f, au.p);
     }
     return parts.join(' ').toLowerCase();
   }
@@ -1341,9 +1295,7 @@
     records: [],
     hydrateSection: function () {},
     hydrateAll: function () { return Promise.resolve(); },
-    applyFilter: function () { return { hits: 0, total: 0, sectionVisible: [] }; },
-    getPack: function () { return null; },
-    sections: function () { return []; }
+    applyFilter: function () { return { hits: 0, total: 0, sectionVisible: [] }; }
   };
 
   function bootBrowser() {
@@ -1571,8 +1523,6 @@
       });
     };
     api.applyFilter = applyFilter;
-    api.getPack = function () { return pack; };
-    api.sections = function () { return (page && page.secs) || []; };
     api.editMap = function () {
       if (!pack) return null;
       if (!cachedEditMap) cachedEditMap = editMap(pack);
@@ -1601,6 +1551,32 @@
       var secs = page.secs || [];
       var globalIdx = 0;
 
+      function pushGroup(secIdx, grpMetas, items, labelEl, wrapEl, hostEl, endAnchor) {
+        var grpRecs = [];
+        var grpIdx = grpMetas.length;
+        var list = items || [];
+        for (var ii = 0; ii < list.length; ii++) {
+          var item = list[ii];
+          var recObj = {
+            idx: globalIdx++,
+            secIdx: secIdx,
+            grpIdx: grpIdx,
+            itemIdx: ii,
+            item: item,
+            el: null,
+            matched: true,
+            name: itemName(item),
+            names: itemNames(item),
+            text: itemSearchText(item, pack),
+            attrs: item.attrs || {}
+          };
+          grpRecs.push(recObj);
+          records.push(recObj);
+        }
+        grpMetas.push({ labelEl: labelEl, wrapEl: wrapEl, hostEl: hostEl, endAnchor: endAnchor, recs: grpRecs });
+        return list.length;
+      }
+
       for (var si = 0; si < secs.length; si++) {
         var sec = secs[si];
         var hasMx = !!(sec.mx && sec.mx.length);
@@ -1621,30 +1597,7 @@
             var mxEnd = document.createComment('');
             mxEl.appendChild(mxEnd);
             secEl.appendChild(mxEl);
-
-            var mxRecs = [];
-            var mxRows = mx.rows || [];
-            var mxGrpIdx = grpMetas.length;
-            for (var rmi = 0; rmi < mxRows.length; rmi++) {
-              var mItem = mxRows[rmi];
-              var mRec = {
-                idx: globalIdx++,
-                secIdx: si,
-                grpIdx: mxGrpIdx,
-                itemIdx: rmi,
-                item: mItem,
-                el: null,
-                matched: true,
-                name: itemName(mItem),
-                names: itemNames(mItem),
-                text: itemSearchText(mItem, pack),
-                attrs: mItem.attrs || {}
-              };
-              mxRecs.push(mRec);
-              records.push(mRec);
-              secItemCount++;
-            }
-            grpMetas.push({ labelEl: null, wrapEl: mxEl, hostEl: mxEl, endAnchor: mxEnd, recs: mxRecs });
+            secItemCount += pushGroup(si, grpMetas, mx.rows, null, mxEl, mxEl, mxEnd);
           }
           if (sec.head) {
             var hTpl = document.createElement('template');
@@ -1673,30 +1626,7 @@
           }
           var endAnchor = document.createComment('');
           hostEl.appendChild(endAnchor);
-
-          var grpRecs = [];
-          var items = grp.items || [];
-          var thisGrpIdx = grpMetas.length;
-          for (var ii = 0; ii < items.length; ii++) {
-            var item = items[ii];
-            var recObj = {
-              idx: globalIdx++,
-              secIdx: si,
-              grpIdx: thisGrpIdx,
-              itemIdx: ii,
-              item: item,
-              el: null,
-              matched: true,
-              name: itemName(item),
-              names: itemNames(item),
-              text: itemSearchText(item, pack),
-              attrs: item.attrs || {}
-            };
-            grpRecs.push(recObj);
-            records.push(recObj);
-            secItemCount++;
-          }
-          grpMetas.push({ labelEl: labelEl, wrapEl: wrapEl, hostEl: hostEl, endAnchor: endAnchor, recs: grpRecs });
+          secItemCount += pushGroup(si, grpMetas, grp.items, labelEl, wrapEl, hostEl, endAnchor);
         }
         secMeta.push({ id: sec.id, el: secEl, groups: grpMetas, hasItems: secItemCount > 0, sentinel: null });
         frag.appendChild(secEl);

@@ -58,8 +58,16 @@ function publicXur(doc) {
   }
 }
 
-async function saveDoc(ref, data) {
-  await ref.set(data)
+async function recordStale(ctx, ref, filename, toPublic, prev, key, val, reason, now) {
+  if (!prev || !Array.isArray(prev.items) || !prev.items.length || !prev[key]) return
+  const stale = {
+    [key]: val,
+    reason,
+    at: normIsoSec(now),
+    attempts: ((prev.stale && prev.stale[key] === val ? prev.stale.attempts : 0) || 0) + 1
+  }
+  await ref.update({ stale })
+  await publish(ctx, filename, toPublic({ ...prev, stale }))
 }
 
 async function shopStale(ctx) {
@@ -149,16 +157,7 @@ async function syncRotation(ctx, customSlots, customAdaSlots, opts = {}) {
       const reason = dateStale
         ? `光尘轮换源尚未刷新至今日周期（页面日期=${inventoryDate}，期望=${win.cycleDate}）`
         : '光尘轮换源与近 7 日历史重复，疑似尚未刷新'
-      if (prev && Array.isArray(prev.items) && prev.items.length && prev.cycleStart) {
-        const stale = {
-          cycleStart: win.cycleStart,
-          reason,
-          at: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
-          attempts: ((prev.stale && prev.stale.cycleStart === win.cycleStart ? prev.stale.attempts : 0) || 0) + 1
-        }
-        await ctx.rot.update({ stale })
-        await publish(ctx, 'eververse.json', publicEververse({ ...prev, stale }))
-      }
+      await recordStale(ctx, ctx.rot, 'eververse.json', publicEververse, prev, 'cycleStart', win.cycleStart, reason, now)
       throw new Error(reason)
     }
   }
@@ -224,7 +223,7 @@ async function syncRotation(ctx, customSlots, customAdaSlots, opts = {}) {
     : adaHistory
 
   await publish(ctx, 'eververse.json', publicEververse(payload))
-  await saveDoc(ctx.rot, {
+  await ctx.rot.set({
     ...payload,
     fresh: true,
     stale: null,
@@ -256,16 +255,17 @@ async function syncXurInventory(ctx, rawKyberData, opts = {}) {
     return { ok: 1, republished: 1, total: prev.total }
   }
   const history = Array.isArray(prev && prev.history) ? prev.history : []
+  const xurSkipRes = () => ({
+    ok: 1,
+    skipped: 1,
+    total: prev.total,
+    updatedAt: prev.updatedAt,
+    arrival: prev.arrival,
+    departure: prev.departure
+  })
 
   if (!force && !hasCustom && prev && prev.fresh === true && !prev.stale && normIsoSec(prev.arrival) === win.arrival) {
-    return {
-      ok: 1,
-      skipped: 1,
-      total: prev.total,
-      updatedAt: prev.updatedAt,
-      arrival: prev.arrival,
-      departure: prev.departure
-    }
+    return xurSkipRes()
   }
 
   const input = hasCustom ? rawKyberData : await fetchLiveXurInput({ allowStale: true })
@@ -276,28 +276,12 @@ async function syncXurInventory(ctx, rawKyberData, opts = {}) {
     const arrReason = arrivalStaleReason(input)
     const curEntry = history.find((h) => normIsoSec(h.arrival) === inArrival)
     if (!arrReason && curEntry && curEntry.sig === sig && prev && prev.fresh === true && !prev.stale) {
-      return {
-        ok: 1,
-        skipped: 1,
-        total: prev.total,
-        updatedAt: prev.updatedAt,
-        arrival: prev.arrival,
-        departure: prev.departure
-      }
+      return xurSkipRes()
     }
     const dupSig = !curEntry && history.some((h) => h.sig === sig)
     if (arrReason || dupSig) {
       const reason = arrReason || '仄轮换源与前几周重复，疑似尚未刷新'
-      if (prev && Array.isArray(prev.items) && prev.items.length && prev.arrival) {
-        const stale = {
-          arrival: win.arrival,
-          reason,
-          at: now.toISOString().replace(/\.\d{3}Z$/, 'Z'),
-          attempts: ((prev.stale && prev.stale.arrival === win.arrival ? prev.stale.attempts : 0) || 0) + 1
-        }
-        await ctx.xurDoc.update({ stale })
-        await publish(ctx, 'xur.json', publicXur({ ...prev, stale }))
-      }
+      await recordStale(ctx, ctx.xurDoc, 'xur.json', publicXur, prev, 'arrival', win.arrival, reason, now)
       throw new Error(reason)
     }
   }
@@ -312,7 +296,7 @@ async function syncXurInventory(ctx, rawKyberData, opts = {}) {
   }, 'arrival', 4)
 
   await publish(ctx, 'xur.json', publicXur(payload))
-  await saveDoc(ctx.xurDoc, {
+  await ctx.xurDoc.set({
     ...payload,
     fresh: true,
     stale: null,

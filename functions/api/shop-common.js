@@ -3,6 +3,18 @@
 const fs = require('fs')
 const path = require('path')
 
+const BUNGIE_API_ROOT = 'https://www.bungie.net/Platform'
+const BUNGIE_CDN_ROOT = 'https://www.bungie.net'
+
+function absUrl(p) {
+  if (!p) return ''
+  return p.startsWith('http') ? p : BUNGIE_CDN_ROOT + (p.startsWith('/') ? '' : '/') + p
+}
+
+function isoSec(d = new Date()) {
+  return (d instanceof Date ? d : new Date(d)).toISOString().replace(/\.\d{3}Z$/, 'Z')
+}
+
 function getApiKey() {
   if (process.env.BUNGIE_API_KEY) return process.env.BUNGIE_API_KEY
   const envPath = path.resolve(__dirname, '../.env.local')
@@ -51,4 +63,30 @@ function formatName(s) {
     .replace(/([A-Za-z0-9])([\u4e00-\u9fa5])/g, '$1 $2')
 }
 
-module.exports = { getApiKey, sleep, fetchWithRetry, formatName }
+async function fetchWpHtml(url, ua, label) {
+  const res = await fetchWithRetry(url, { headers: { 'User-Agent': ua } })
+  if (!res.ok) throw new Error(`${label} HTTP ${res.status}`)
+  const data = await res.json()
+  const html = data?.content?.rendered || ''
+  if (!html) throw new Error(`${label} content.rendered 为空`)
+  return html
+}
+
+async function fetchManifestItem(hash, apiKey, ua, errLabel) {
+  const url = `${BUNGIE_API_ROOT}/Destiny2/Manifest/DestinyInventoryItemDefinition/${hash}/?lc=zh-chs`
+  const res = await fetchWithRetry(url, {
+    headers: {
+      'X-API-Key': apiKey,
+      'User-Agent': ua
+    }
+  })
+  if (!res.ok) throw new Error(`${errLabel} HTTP ${res.status}`)
+  const data = await res.json()
+  return data?.Response || {}
+}
+
+module.exports = {
+  BUNGIE_API_ROOT, BUNGIE_CDN_ROOT,
+  getApiKey, sleep, fetchWithRetry, formatName,
+  absUrl, isoSec, fetchWpHtml, fetchManifestItem,
+}

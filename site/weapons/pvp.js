@@ -2,7 +2,7 @@ window.WPN_PVP = function (H) {
   'use strict';
 
   var V = H.V, WR = H.WR, S = H.S, body = H.body;
-  var W_H = H.W_H, W_AMMO = H.W_AMMO, P_HASH = H.P_HASH, P_ICON = H.P_ICON;
+  var W_H = H.W_H, W_SUB = H.W_SUB, W_AMMO = H.W_AMMO, P_HASH = H.P_HASH, P_ICON = H.P_ICON;
   var STAT_HASH = H.STAT_HASH, TYPE_EN = H.TYPE_EN;
   var PVP_CHRONO_PERKS = H.PVP_CHRONO_PERKS, AUTO_PERKS = H.AUTO_PERKS;
   var esc = H.esc, imgTag = H.imgTag, typeName = H.typeName, frameOf = H.frameOf, frameKey = H.frameKey;
@@ -136,7 +136,7 @@ window.WPN_PVP = function (H) {
   };
   var PVP_EXOTICS = {
     Centrifuse: { weaponType: 'Auto Rifle', bodyDmg: 20.01, headDmg: 33.94 },
-    'Cerberus+1': { weaponType: 'Auto Rifle', bodyDmg: 18.70380029, headDmg: 33.55681817, pelletsPerShot: 4, modelAssumptions: ['以衰减前基础伤害计算（贴脸伤害低 16.67%），且假定 4 枚弹头全部命中。'] },
+    'Cerberus+1': { weaponType: 'Auto Rifle', bodyDmg: 18.70380029, headDmg: 33.55681817, pelletsPerShot: 4 },
     'Choir of One': { weaponType: 'Auto Rifle', bodyDmg: 41.99, headDmg: 75.33 },
     'Hard Light': { weaponType: 'Auto Rifle', bodyDmg: 15.5, headDmg: 27.21 },
     'Khvostov 7G-0X': { weaponType: 'Auto Rifle', bodyDmg: 15.02, headDmg: 26.36 },
@@ -293,9 +293,7 @@ window.WPN_PVP = function (H) {
     var hash = String(r[W_H]), enName = P && P.en ? P.en[i] : null;
     if (ty === 'Sword') { return { bodyDmg: PVP_HP, headDmg: PVP_HP, assumedOneHit: true }; }
     if (ty === 'Fusion Rifle' && (hash === '2200470033' || enName === "Cull's Shadow")) {
-      return Object.assign({}, PVP_FRAMES['Fusion Rifle']['Rapid Fire'], {
-        modelAssumptions: ['Cull’s Shadow 按面板充能时间（基础 533ms）及速射融合伤害估算，未计腐化附加伤害。']
-      });
+      return PVP_FRAMES['Fusion Rifle']['Rapid Fire'];
     }
     if (ty === 'Shotgun' && (hash === '2699423382' || enName === 'MIDA Macro-Tool')) { return PVP_FRAMES.Shotgun.Precision; }
     if (ty === 'Auto Rifle' && (hash === '2694044463' || enName === 'Jiangshi AR1')) { return PVP_FRAMES['Auto Rifle'].Precision; }
@@ -570,6 +568,7 @@ window.WPN_PVP = function (H) {
     };
   }
   function simStatefulDp(w, mod, hp, acc, forced) {
+    function isLive(until, cur) { return until != null && cur + PVP_EPS < until; }
     var ctx = Object.assign({}, w, (mod && mod.shotContext) || {}), effects = (mod && mod.shotEffects) || [];
     var adjAcc = w.headDmg <= w.bodyDmg && acc != null ? 0 : acc;
     var cap = Number.isFinite(ctx.magazineCapacity) && ctx.magazineCapacity >= 1 ? Math.floor(ctx.magazineCapacity) : null;
@@ -611,14 +610,13 @@ window.WPN_PVP = function (H) {
         for (var a = 0; a < effects.length; a++) {
           if (w.chargeBurstSize && t % unit !== 0) { continue; }
           var eff = effects[a], est = u.states[a];
-          var live = function (until, cur) { return until != null && cur + PVP_EPS < until; };
-          if ((w.isChargeTime || w.isBow) && eff.kind === 'backupPlan' && live(eff.enhanced ? 2.5 : 2, baseT)) { delay *= 0.7; }
+          if ((w.isChargeTime || w.isBow) && eff.kind === 'backupPlan' && isLive(eff.enhanced ? 2.5 : 2, baseT)) { delay *= 0.7; }
           if ((w.isChargeTime || w.isBow) && eff.kind === 'kickstart') { delay *= 0.8; }
-          if ((w.isChargeTime || w.isBow) && eff.kind === 'successfulWarmup' && live(6, baseT)) { delay *= 0.625; }
-          if ((w.isChargeTime || w.isBow) && eff.kind === 'controlledBurst' && live(est.until, baseT)) { delay *= 0.9; }
-          if (w.isBow && eff.kind === 'archersTempo' && live(est.until, baseT)) { delay *= 0.75; }
-          if (w.isBow && eff.kind === 'archersGambit' && live(est.until, baseT)) { delay *= 0.4; }
-          if (eff.kind === 'adagio' && live(eff.enhanced ? 8 : 7, baseT)) { delay *= 1.2; }
+          if ((w.isChargeTime || w.isBow) && eff.kind === 'successfulWarmup' && isLive(6, baseT)) { delay *= 0.625; }
+          if ((w.isChargeTime || w.isBow) && eff.kind === 'controlledBurst' && isLive(est.until, baseT)) { delay *= 0.9; }
+          if (w.isBow && eff.kind === 'archersTempo' && isLive(est.until, baseT)) { delay *= 0.75; }
+          if (w.isBow && eff.kind === 'archersGambit' && isLive(est.until, baseT)) { delay *= 0.4; }
+          if (eff.kind === 'adagio' && isLive(eff.enhanced ? 8 : 7, baseT)) { delay *= 1.2; }
         }
         var hitT = baseT + delay;
         if (best && hitT > best.time + PVP_EPS) { continue; }
@@ -635,7 +633,6 @@ window.WPN_PVP = function (H) {
           }
           for (var ei = 0; ei < effects.length; ei++) {
             var ef = effects[ei], st = nextStates[ei], kd = ef.kind;
-            var isLive = function (until, cur) { return until != null && cur + PVP_EPS < until; };
             if (kd === 'focusedFury') {
               if (needRel) { st.count = 0; }
               if (isLive(st.until, hitT)) { scaleDmg(1.25, true, false); }
@@ -870,7 +867,10 @@ window.WPN_PVP = function (H) {
     if (mod && mod.chargeTimeMod != null && w.isChargeTime) { rpm *= mod.chargeTimeMod; }
     return { bodyDmg: b, headDmg: h, rpm: rpm, impactDmg: imp };
   }
-  function calculateOptimalKill(w, mod, hp, weaponStat) {
+  function fmtOptimal(c, b) {
+    return b === 0 ? c + 'h0b' : c === 0 ? b + 'b' : c + 'h' + b + 'b';
+  }
+  function calcKillCore(w, critAcc, mod, hp, weaponStat) {
     hp = hp == null ? PVP_HP : hp;
     weaponStat = weaponStat == null ? 0 : weaponStat;
     if (!w || !w.bodyDmg) { return null; }
@@ -880,126 +880,91 @@ window.WPN_PVP = function (H) {
     if (w.hitCountOnly) {
       var hcMod = mod ? { dmg: mod.dmg, precDmg: mod.precDmg, blastDmg: mod.blastDmg } : null;
       var hcW = Object.assign({}, w, { hitCountOnly: false, rpm: undefined });
-      var hcRes = calculateOptimalKill(hcW, hcMod, hp, weaponStat);
+      var hcRes = calcKillCore(hcW, critAcc, hcMod, hp, weaponStat);
       return hcRes ? Object.assign({}, hcRes, { hitCountOnly: true, ttk: hcRes.shots === 1 ? 0 : null, shotSequence: [], reloadCount: null }) : null;
     }
-    var m = applyScalarTtkMods(w, mod, weaponStat);
-    var wScaled = Object.assign({}, w, m);
-    if (w.areaDenial) { return simAreaDenial(wScaled, mod, hp); }
-    var hasCtx = !!(mod && ((mod.shotEffects && mod.shotEffects.length) || (mod.shotContext && mod.shotContext.magazineCapacity > 0)));
-    if (w.isFusion && w.boltsPerBurst && (w.fusionTiming || hasCtx)) { return simFusionBolts(wScaled, mod, hp, null); }
-    if (w.isFusion && w.boltsPerBurst) {
-      for (var bu = 1; bu <= 20; bu++) {
-        for (var bo = 1; bo <= w.boltsPerBurst; bo++) {
-          if (bu * bo * m.bodyDmg + PVP_EPS >= hp) {
-            var ttk = m.rpm ? m.rpm / 1000 * bu : null, sh = bu * bo;
-            var cp = bo >= w.boltsPerBurst ? 100 : Math.ceil((bo - 0.5) * 100 / w.boltsPerBurst);
-            return { shots: sh, crits: 0, bodies: sh, ttk: ttk != null ? Math.round(1000 * ttk) / 1000 : null, optimal: bo + 'b', bodyDmg: m.bodyDmg, headDmg: m.headDmg, rpm: m.rpm, critPercent: cp, bursts: bu };
-          }
-        }
-      }
-      return null;
-    }
-    if (w.pelletsPerShot && (!w.isShotgun || hasCtx)) { return simShotSeq(wScaled, mod || {}, hp, null); }
-    if (w.pelletsPerShot) {
-      for (var ps = 1; ps <= 3 * w.pelletsPerShot; ps++) {
-        for (var pc = 0; pc <= ps; pc++) {
-          var pb = ps - pc;
-          if (pc * m.headDmg + pb * m.bodyDmg + PVP_EPS >= hp) {
-            var pBursts = Math.ceil(ps / w.pelletsPerShot);
-            return {
-              shots: ps, crits: pc, bodies: pb, ttk: Math.round(1000 * (pBursts <= 1 ? 0 : 60 / m.rpm * (pBursts - 1))) / 1000,
-              optimal: pb === 0 ? pc + 'h0b' : pc === 0 ? pb + 'b' : pc + 'h' + pb + 'b',
-              bodyDmg: m.bodyDmg, headDmg: m.headDmg, rpm: m.rpm, critPercent: ps > 0 ? Math.round(100 * pc / ps) : 0,
-              isShotgun: !!w.isShotgun, pelletsToKill: ps, pelletsPerShot: w.pelletsPerShot
-            };
-          }
-        }
-      }
-      return null;
-    }
-    if (w.chargeBurstSize || w.ammoPerBurst || hasCtx) { return simShotSeq(wScaled, mod || {}, hp, null); }
-    for (var s = 1; s <= 100; s++) {
-      for (var c = 0; c <= s; c++) {
-        var b = s - c;
-        if (c * m.headDmg + b * m.bodyDmg + PVP_EPS >= hp) {
-          var t = shotTimeAt(s, m.rpm, w);
-          var out = {
-            shots: s, crits: c, bodies: b, ttk: t != null ? Math.round(1000 * t) / 1000 : null,
-            optimal: b === 0 ? c + 'h0b' : c === 0 ? b + 'b' : c + 'h' + b + 'b',
-            bodyDmg: m.bodyDmg, headDmg: m.headDmg, rpm: m.rpm, critPercent: s > 0 ? Math.round(100 * c / s) : 0
-          };
-          if (w.isBow) { out.hits = s; }
-          return out;
-        }
-      }
-    }
-    return null;
-  }
-  function calculateModifiedTTK(w, critAcc, mod, hp, weaponStat) {
-    hp = hp == null ? PVP_HP : hp;
-    weaponStat = weaponStat == null ? 0 : weaponStat;
-    if (!w || !w.bodyDmg) { return null; }
-    if (w.assumedOneHit) { return calculateOptimalKill(w, mod, hp, weaponStat); }
-    if (w.hitCountOnly) {
-      var hcMod = mod ? { dmg: mod.dmg, precDmg: mod.precDmg, blastDmg: mod.blastDmg } : null;
-      var hcW = Object.assign({}, w, { hitCountOnly: false, rpm: undefined });
-      var hcRes = critAcc == null ? calculateOptimalKill(hcW, hcMod, hp, weaponStat) : calculateModifiedTTK(hcW, critAcc, hcMod, hp, weaponStat);
-      return hcRes ? Object.assign({}, hcRes, { hitCountOnly: true, ttk: hcRes.shots === 1 ? 0 : null, shotSequence: [], reloadCount: null }) : null;
-    }
-    if (critAcc == null) { return calculateOptimalKill(w, mod, hp, weaponStat); }
     var m = applyScalarTtkMods(w, mod, weaponStat);
     var wScaled = Object.assign({}, w, m);
     if (w.areaDenial) { return simAreaDenial(wScaled, mod, hp); }
     var hasCtx = !!(mod && ((mod.shotEffects && mod.shotEffects.length) || (mod.shotContext && mod.shotContext.magazineCapacity > 0)));
     if (w.isFusion && w.boltsPerBurst && (w.fusionTiming || hasCtx)) { return simFusionBolts(wScaled, mod, hp, critAcc); }
     if (w.isFusion && w.boltsPerBurst) {
+      if (critAcc == null) {
+        for (var bu = 1; bu <= 20; bu++) {
+          for (var bo = 1; bo <= w.boltsPerBurst; bo++) {
+            if (bu * bo * m.bodyDmg + PVP_EPS >= hp) {
+              var ttk = m.rpm ? m.rpm / 1000 * bu : null, sh = bu * bo;
+              var cp = bo >= w.boltsPerBurst ? 100 : Math.ceil((bo - 0.5) * 100 / w.boltsPerBurst);
+              return { shots: sh, crits: 0, bodies: sh, ttk: ttk != null ? Math.round(1000 * ttk) / 1000 : null, optimal: bo + 'b', bodyDmg: m.bodyDmg, headDmg: m.headDmg, rpm: m.rpm, critPercent: cp, bursts: bu };
+            }
+          }
+        }
+        return null;
+      }
       var bolts = Math.round(critAcc / 100 * w.boltsPerBurst);
       if (bolts <= 0) { return null; }
       var burstDmg = bolts * m.bodyDmg;
-      for (var bu = 1; bu <= 20; bu++) {
-        if (bu * burstDmg + PVP_EPS >= hp) {
-          var ttk = m.rpm ? m.rpm / 1000 * bu : null, sh = bu * bolts;
-          return { shots: sh, crits: 0, bodies: sh, ttk: ttk != null ? Math.round(1000 * ttk) / 1000 : null, optimal: bolts + 'b', bodyDmg: m.bodyDmg, headDmg: m.headDmg, rpm: m.rpm, bursts: bu };
+      for (var mbu = 1; mbu <= 20; mbu++) {
+        if (mbu * burstDmg + PVP_EPS >= hp) {
+          var mttk = m.rpm ? m.rpm / 1000 * mbu : null, msh = mbu * bolts;
+          return { shots: msh, crits: 0, bodies: msh, ttk: mttk != null ? Math.round(1000 * mttk) / 1000 : null, optimal: bolts + 'b', bodyDmg: m.bodyDmg, headDmg: m.headDmg, rpm: m.rpm, bursts: mbu };
         }
       }
       return null;
     }
     if (w.pelletsPerShot && (!w.isShotgun || hasCtx)) { return simShotSeq(wScaled, mod || {}, hp, critAcc); }
-    var frac = critAcc / 100;
-    if (w.pelletsPerShot) {
-      for (var ps = 1; ps <= 3 * w.pelletsPerShot; ps++) {
-        var pc = Math.round(ps * frac), pb = ps - pc;
-        if (pc * m.headDmg + pb * m.bodyDmg + PVP_EPS >= hp) {
-          var pe = pc;
-          while (pe < ps && pc * m.headDmg + (pe - pc) * m.bodyDmg + PVP_EPS < hp) { pe++; }
-          var pB = pe - pc, pBursts = Math.ceil(pe / w.pelletsPerShot);
-          return {
-            shots: pe, crits: pc, bodies: pB, ttk: Math.round(1000 * (pBursts <= 1 ? 0 : 60 / m.rpm * (pBursts - 1))) / 1000,
-            optimal: pB === 0 ? pc + 'h0b' : pc === 0 ? pB + 'b' : pc + 'h' + pB + 'b',
-            bodyDmg: m.bodyDmg, headDmg: m.headDmg, rpm: m.rpm, isShotgun: !!w.isShotgun, pelletsToKill: pe, pelletsPerShot: w.pelletsPerShot
-          };
+    function findShots(maxN) {
+      var s, c, b;
+      if (critAcc == null) {
+        for (s = 1; s <= maxN; s++) {
+          for (c = 0; c <= s; c++) {
+            b = s - c;
+            if (c * m.headDmg + b * m.bodyDmg + PVP_EPS >= hp) {
+              return { shots: s, crits: c, bodies: b, critPercent: s > 0 ? Math.round(100 * c / s) : 0 };
+            }
+          }
+        }
+        return null;
+      }
+      var frac = critAcc / 100;
+      for (s = 1; s <= maxN; s++) {
+        c = Math.round(s * frac);
+        b = s - c;
+        if (c * m.headDmg + b * m.bodyDmg + PVP_EPS >= hp) {
+          var n = c;
+          while (n < s && c * m.headDmg + (n - c) * m.bodyDmg + PVP_EPS < hp) { n++; }
+          return { shots: n, crits: c, bodies: n - c };
         }
       }
       return null;
     }
-    if (w.chargeBurstSize || w.ammoPerBurst || hasCtx) { return simShotSeq(wScaled, mod || {}, hp, critAcc); }
-    for (var s = 1; s <= 100; s++) {
-      var c = Math.round(s * frac), b = s - c;
-      if (c * m.headDmg + b * m.bodyDmg + PVP_EPS >= hp) {
-        var n = c;
-        while (n < s && c * m.headDmg + (n - c) * m.bodyDmg + PVP_EPS < hp) { n++; }
-        var nb = n - c, t = shotTimeAt(n, m.rpm, w);
-        var out = {
-          shots: n, crits: c, bodies: nb, ttk: t != null ? Math.round(1000 * t) / 1000 : null,
-          optimal: nb === 0 ? c + 'h0b' : c === 0 ? nb + 'b' : c + 'h' + nb + 'b',
-          bodyDmg: m.bodyDmg, headDmg: m.headDmg, rpm: m.rpm
-        };
-        if (w.isBow) { out.hits = n; }
-        return out;
-      }
+    if (w.pelletsPerShot) {
+      var pf = findShots(3 * w.pelletsPerShot);
+      if (!pf) { return null; }
+      var pBursts = Math.ceil(pf.shots / w.pelletsPerShot);
+      var pOut = {
+        shots: pf.shots, crits: pf.crits, bodies: pf.bodies,
+        ttk: Math.round(1000 * (pBursts <= 1 ? 0 : 60 / m.rpm * (pBursts - 1))) / 1000,
+        optimal: fmtOptimal(pf.crits, pf.bodies),
+        bodyDmg: m.bodyDmg, headDmg: m.headDmg, rpm: m.rpm,
+        isShotgun: !!w.isShotgun, pelletsToKill: pf.shots, pelletsPerShot: w.pelletsPerShot
+      };
+      if (pf.critPercent != null) { pOut.critPercent = pf.critPercent; }
+      return pOut;
     }
-    return null;
+    if (w.chargeBurstSize || w.ammoPerBurst || hasCtx) { return simShotSeq(wScaled, mod || {}, hp, critAcc); }
+    var sf = findShots(100);
+    if (!sf) { return null; }
+    var t = shotTimeAt(sf.shots, m.rpm, w);
+    var out = {
+      shots: sf.shots, crits: sf.crits, bodies: sf.bodies,
+      ttk: t != null ? Math.round(1000 * t) / 1000 : null,
+      optimal: fmtOptimal(sf.crits, sf.bodies),
+      bodyDmg: m.bodyDmg, headDmg: m.headDmg, rpm: m.rpm
+    };
+    if (sf.critPercent != null) { out.critPercent = sf.critPercent; }
+    if (w.isBow) { out.hits = sf.shots; }
+    return out;
   }
   function formatKillZh(opt, isFusion, hitOnly) {
     if (!opt) { return '—'; }
@@ -1175,7 +1140,6 @@ window.WPN_PVP = function (H) {
       return active && !flatBadgeHashes[row.hash];
     });
     var reloadStat = reloadRow ? effStatVal(res, reloadRow) : null;
-    var baseReloadTime = reloadRow ? reloadSeconds(ty, ammoZh, reloadRow.base, 1, frEn) : null;
     var curReloadRaw = reloadStat != null ? reloadSeconds(ty, ammoZh, reloadStat, 1, frEn) : null;
     var reloadTime = curReloadRaw != null ? curReloadRaw * reloadMul : null;
     var expiredOnslaughtRel = null, afterHitRel = null;
@@ -1223,19 +1187,17 @@ window.WPN_PVP = function (H) {
       chargeTimeMod: ctMod !== 1 ? ctMod : undefined,
       reloadDurationMod: reloadMul !== 1 ? reloadMul : undefined
     } : null;
-    var baseOpt = baseW ? calculateOptimalKill(baseW, null, PVP_HP, 0) : null;
-    var optKill = effW ? calculateOptimalKill(effW, aa, PVP_HP, S.pvpStat) : null;
+    var baseOpt = baseW ? calcKillCore(baseW, null, null, PVP_HP, 0) : null;
+    var optKill = effW ? calcKillCore(effW, null, aa, PVP_HP, S.pvpStat) : null;
     var optAcc = optKill && optKill.critPercent != null ? optKill.critPercent : (baseOpt ? baseOpt.critPercent : 100);
     var isFusion = !!(effW && effW.isFusion);
     var accDirty = S.pvpAcc != null;
     var acc = accDirty ? S.pvpAcc : optAcc;
-    var activeKill = effW ? (accDirty ? calculateModifiedTTK(effW, acc, aa, PVP_HP, S.pvpStat) : optKill) : null;
-    var bodySim = effW ? (isFusion ? activeKill : calculateModifiedTTK(effW, 0, aa, PVP_HP, S.pvpStat)) : null;
-    var headSim = effW ? (isFusion ? activeKill : calculateModifiedTTK(effW, 100, aa, PVP_HP, S.pvpStat)) : null;
+    var activeKill = effW ? (accDirty ? calcKillCore(effW, acc, aa, PVP_HP, S.pvpStat) : optKill) : null;
+    var bodySim = effW ? (isFusion ? activeKill : calcKillCore(effW, 0, aa, PVP_HP, S.pvpStat)) : null;
+    var headSim = effW ? (isFusion ? activeKill : calcKillCore(effW, 100, aa, PVP_HP, S.pvpStat)) : null;
     var bodyDmg = (bodySim && bodySim.bodyDmg != null) ? bodySim.bodyDmg : (activeKill && activeKill.bodyDmg != null ? activeKill.bodyDmg : (effW ? effW.bodyDmg : null));
     var headDmg = (headSim && headSim.headDmg != null) ? headSim.headDmg : (activeKill && activeKill.headDmg != null ? activeKill.headDmg : (effW ? effW.headDmg : null));
-    var baseBodyDmg = baseW ? (baseOpt && baseW.areaDenial ? baseOpt.bodyDmg : baseW.bodyDmg) : null;
-    var baseHeadDmg = baseW ? baseW.headDmg : null;
     var dispRpm = effW ? (rpmRow ? rpmRow.value : effW.rpm) : null;
     if (dispRpm != null && effW) {
       if (!effW.isChargeTime && rpmMul !== 1) { dispRpm /= rpmMul; }
@@ -1246,44 +1208,35 @@ window.WPN_PVP = function (H) {
         dispRpm = Math.round(dispRpm * (1 - dtPcts[dtIdx]));
       }
     }
-    var baseRpm = baseW ? (rpmRow ? rpmRow.base : baseW.rpm) : null;
     var rangeStat = rangeRow ? effStatVal(res, rangeRow) : null;
     var rm = rangeStat != null ? rangeMeters(ty, fr, rangeStat, {
       zoomStat: zoomRow ? zoomRow.value : null, intrinsicHash: res.intrinsicHash,
       bodyDmg: ttkData ? ttkData.bodyDmg : null,
       modifiers: { rangeAllScale: res.rangeAllScale, rangeHipScale: res.rangeHipScale, rangeAdsStatAdd: res.rangeAdsStatAdd }
     }) : null;
-    var baseRm = rangeRow ? rangeMeters(ty, fr, rangeRow.base, {
-      zoomStat: zoomRow ? zoomRow.base : null, intrinsicHash: res.intrinsicHash,
-      bodyDmg: ttkData ? ttkData.bodyDmg : null
-    }) : null;
     var handStat = handRow ? effStatVal(res, handRow) : null;
     var handCur = handStat != null ? handlingTimes(ty, res.intrinsicHash, handStat, handlingMul, res.activeHashes) : null;
-    var handBase = handRow ? handlingTimes(ty, res.intrinsicHash, handRow.base, 1, res.activeHashes) : null;
     var ttkVal = activeKill ? activeKill.ttk : null;
     var optStr = (isFusion ? (optKill && optKill.optimal) : (activeKill && activeKill.optimal)) || (baseOpt && baseOpt.optimal);
     var killStr = activeKill && activeKill.areaDenial
       ? activeKill.triggerPulls + ' 次发射 + 领域'
       : formatKillZh(optStr, isFusion, !!(effW && effW.bodyDmg === effW.headDmg));
     return {
-      ty: ty, tyEn: tyEn, ttkData: ttkData, baseW: baseW, effW: effW, ws: ws,
-      baseOpt: baseOpt, optKill: optKill, activeKill: activeKill,
+      ty: ty, tyEn: tyEn, ttkData: ttkData, effW: effW, ws: ws,
+      activeKill: activeKill,
       optAcc: optAcc, acc: acc, accDirty: accDirty, isFusion: isFusion,
       ttk: ttkVal, kill: killStr, bodyDmg: bodyDmg, headDmg: headDmg,
-      baseBodyDmg: baseBodyDmg, baseHeadDmg: baseHeadDmg,
-      dispRpm: dispRpm, baseRpm: baseRpm, rpmRow: rpmRow,
+      dispRpm: dispRpm,
       blastInfo: blastInfo, aa: aa,
-      rm: rm, baseRm: baseRm, rangeStat: rangeStat, rangeRow: rangeRow,
-      rs: reloadTime, baseRs: baseReloadTime, reloadStat: reloadStat, reloadRow: reloadRow,
-      handCur: handCur, handBase: handBase, handStat: handStat, handRow: handRow,
+      rm: rm,
+      rs: reloadTime,
+      handCur: handCur,
       magMax: magMax, magStart: magStart,
       perks: perks, showPerks: showPerks, flatBadges: flatBadges,
       bursts: activeKill ? activeKill.bursts : null,
       hits: activeKill ? activeKill.hits : null,
       pelletsToKill: activeKill ? activeKill.pelletsToKill : null,
-      pelletsPerShot: (activeKill && activeKill.pelletsPerShot) || (effW && effW.pelletsPerShot) || null,
-      bodyVaries: !!(bodySim && bodySim.shotSequence && bodySim.shotSequence.some(function (s) { return Math.abs(s.bodyDmg - bodySim.shotSequence[0].bodyDmg) > 1e-9; })),
-      headVaries: !!(headSim && headSim.shotSequence && headSim.shotSequence.some(function (s) { return Math.abs(s.headDmg - headSim.shotSequence[0].headDmg) > 1e-9; }))
+      pelletsPerShot: (activeKill && activeKill.pelletsPerShot) || (effW && effW.pelletsPerShot) || null
     };
   }
   function pvpSet(pane, key, text) {
@@ -1306,12 +1259,34 @@ window.WPN_PVP = function (H) {
     var host = n.closest('.pvp-cell, .pvp-ttk-col, .pvp-slider-blk');
     if (host) { host.classList.toggle('is-live', !!live); }
   }
+  var PVP_DIFF_SPECS = [
+    ['ttk', 'ttk', true],
+    ['body', 'body', false],
+    ['crit', 'head', false],
+    ['hip', 'hip', false],
+    ['ads', 'ads', false],
+    ['reload', 'reload', true],
+    ['ready', 'ready', true],
+    ['stow', 'stow', true],
+    ['hads', 'hAds', true]
+  ];
+  function diffDir(a, b, lowerGood) {
+    if (a == null || b == null || Math.abs(b - a) <= 1e-6) { return ''; }
+    return (lowerGood ? b < a : b > a) ? 'better' : 'worse';
+  }
+  function buildDiffCls(from, to, withPelKill) {
+    var cls = {};
+    for (var i = 0; i < PVP_DIFF_SPECS.length; i++) {
+      var sp = PVP_DIFF_SPECS[i];
+      cls[sp[0]] = diffDir(from[sp[1]], to[sp[1]], sp[2]);
+    }
+    if (withPelKill && !cls.ttk) { cls.ttk = diffDir(from.pelKill, to.pelKill, true); }
+    return cls;
+  }
   function clearPvpLive(pane) {
     if (!pane) { return; }
     pane.querySelectorAll('.is-live').forEach(function (el) { el.classList.remove('is-live'); });
-    ['ttk', 'body', 'crit', 'hip', 'ads', 'reload', 'ready', 'stow', 'hads'].forEach(function (k) {
-      pvpCls(pane, k, '');
-    });
+    PVP_DIFF_SPECS.forEach(function (sp) { pvpCls(pane, sp[0], ''); });
   }
   function beginPvpDrag() {
     if (pvpDragTimer) { clearTimeout(pvpDragTimer); pvpDragTimer = null; }
@@ -1358,6 +1333,16 @@ window.WPN_PVP = function (H) {
       pelKill: v.pelletsToKill, pelShot: v.pelletsPerShot
     };
   }
+  function pelletsDots(hit, total) {
+    if (total <= 12) {
+      var h = '';
+      for (var k = 0; k < total; k++) {
+        h += '<i class="pvp-dot sm ' + (k < hit ? 'crit' : 'miss') + '"></i>';
+      }
+      return h;
+    }
+    return '<span class="pvp-ratio"><i class="pvp-ratio-c" style="width:' + Math.round(hit / total * 100) + '%"></i></span>';
+  }
   function pvpDotsHtml(v) {
     var effW = v.effW, ak = v.activeKill;
     if (!ak && !effW) { return ''; }
@@ -1365,26 +1350,10 @@ window.WPN_PVP = function (H) {
       return '<i class="pvp-dot crit"></i>';
     }
     if (v.isFusion && effW && effW.boltsPerBurst) {
-      var totalB = effW.boltsPerBurst, hitB = Math.round(totalB * v.acc / 100);
-      if (totalB <= 12) {
-        var fh = '';
-        for (var fb = 0; fb < totalB; fb++) {
-          fh += '<i class="pvp-dot sm ' + (fb < hitB ? 'crit' : 'miss') + '"></i>';
-        }
-        return fh;
-      }
-      return '<span class="pvp-ratio"><i class="pvp-ratio-c" style="width:' + Math.round(hitB / totalB * 100) + '%"></i></span>';
+      return pelletsDots(Math.round(effW.boltsPerBurst * v.acc / 100), effW.boltsPerBurst);
     }
     if (effW && effW.isShotgun && v.pelletsPerShot) {
-      var ps = v.pelletsPerShot, pk = Math.min(ps, v.pelletsToKill || 0);
-      if (ps <= 12) {
-        var sh = '';
-        for (var sp = 0; sp < ps; sp++) {
-          sh += '<i class="pvp-dot sm ' + (sp < pk ? 'crit' : 'miss') + '"></i>';
-        }
-        return sh;
-      }
-      return '<span class="pvp-ratio"><i class="pvp-ratio-c" style="width:' + Math.round(pk / ps * 100) + '%"></i></span>';
+      return pelletsDots(Math.min(v.pelletsPerShot, v.pelletsToKill || 0), v.pelletsPerShot);
     }
     var crits = ak && ak.crits != null ? ak.crits : 0;
     var bodies = ak && ak.bodies != null ? ak.bodies : 0;
@@ -1454,15 +1423,7 @@ window.WPN_PVP = function (H) {
     if (snap.hAds != null) { pvpSet(pane, 'hads', fmtNum(snap.hAds)); }
     var cMap = cls && typeof cls === 'object' ? cls : null;
     function clsFor(key) { return cMap ? (cMap[key] || '') : (cls || ''); }
-    pvpCls(pane, 'body', clsFor('body'));
-    pvpCls(pane, 'crit', clsFor('crit'));
-    pvpCls(pane, 'ttk', clsFor('ttk'));
-    pvpCls(pane, 'hip', clsFor('hip'));
-    pvpCls(pane, 'ads', clsFor('ads'));
-    pvpCls(pane, 'reload', clsFor('reload'));
-    pvpCls(pane, 'ready', clsFor('ready'));
-    pvpCls(pane, 'stow', clsFor('stow'));
-    pvpCls(pane, 'hads', clsFor('hads'));
+    PVP_DIFF_SPECS.forEach(function (sp) { pvpCls(pane, sp[0], clsFor(sp[0])); });
   }
   function pvpWeaponStatNoteHtml(v) {
     if (S.pvpStat === 0) { return '<span class="pvp-weapon-stat-note">超过 100 提升伤害 · 无加成</span>'; }
@@ -1524,22 +1485,7 @@ window.WPN_PVP = function (H) {
     var cls = '';
     if (liveDrag || pvpDragBase) {
       var base = pvpDragBase || prev;
-      function diffDir(a, b, lowerGood) {
-        if (a == null || b == null || Math.abs(b - a) <= 1e-6) { return ''; }
-        return (lowerGood ? b < a : b > a) ? 'better' : 'worse';
-      }
-      var ttkDiff = diffDir(base.ttk, snap.ttk, true) || diffDir(base.pelKill, snap.pelKill, true);
-      cls = {
-        ttk: ttkDiff,
-        body: diffDir(base.body, snap.body, false),
-        crit: diffDir(base.head, snap.head, false),
-        hip: diffDir(base.hip, snap.hip, false),
-        ads: diffDir(base.ads, snap.ads, false),
-        reload: diffDir(base.reload, snap.reload, true),
-        ready: diffDir(base.ready, snap.ready, true),
-        stow: diffDir(base.stow, snap.stow, true),
-        hads: diffDir(base.hAds, snap.hAds, true)
-      };
+      cls = buildDiffCls(base, snap, true);
       Object.keys(cls).forEach(function (k) { pvpCellLive(pane, k, !!cls[k]); });
       pvpCellLive(pane, 'acc', base.acc != null && base.acc !== snap.acc);
       if (!pvpDragBase) {
@@ -1579,24 +1525,7 @@ window.WPN_PVP = function (H) {
       paintPvpNumbers(pane, v, to, '');
       return;
     }
-    function dirCls(a, b, lowerGood) {
-      if (a == null || b == null || Math.abs(b - a) <= 1e-6) { return ''; }
-      var good = lowerGood ? b < a : b > a;
-      return good ? 'better' : 'worse';
-    }
-    var rpmLower = !!(v.effW && (v.effW.isChargeTime || v.effW.isBow));
-    var cls = {
-      ttk: dirCls(from.ttk, to.ttk, true),
-      body: dirCls(from.body, to.body, false),
-      crit: dirCls(from.head, to.head, false),
-      hip: dirCls(from.hip, to.hip, false),
-      ads: dirCls(from.ads, to.ads, false),
-      reload: dirCls(from.reload, to.reload, true),
-      rpm: dirCls(from.rpm, to.rpm, rpmLower),
-      ready: dirCls(from.ready, to.ready, true),
-      stow: dirCls(from.stow, to.stow, true),
-      hads: dirCls(from.hAds, to.hAds, true)
-    };
+    var cls = buildDiffCls(from, to, false);
     var t0 = performance.now();
     function lerp(a, b, e) { return a == null || b == null ? b : a + (b - a) * e; }
     function frame(now) {
@@ -1814,8 +1743,6 @@ window.WPN_PVP = function (H) {
     getTtkData: getTtkData,
     pvpView: pvpView,
     getPerkDamageModifier: getPerkDamageModifier,
-    PVP_DISABLED: PVP_DISABLED,
-    PVP_STRIP_DMG: PVP_STRIP_DMG,
     PVP_FRAMES: PVP_FRAMES
   };
 };

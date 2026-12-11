@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import gzip
 import hashlib
 import json
 import os
@@ -362,8 +361,7 @@ def build_pool() -> tuple[str, bytes, dict[str, int]]:
 
     body = {"cats": CATS, "dict": pb.dicts, "items": pb.items}
     ver = hashlib.sha256(json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()[:8]
-    raw = json.dumps({"ver": ver, **body}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    return ver, gzip.compress(raw, compresslevel=9, mtime=0), counts
+    return ver, io_util.dump_json_gz({"ver": ver, **body}), counts
 
 
 def render_html(ver: str, total: int) -> str:

@@ -1,86 +1,14 @@
-import { open as openStudio, canvasToBlob } from '../assets/img-studio.js';
+import {
+  open as openStudio,
+  fetchDataUri,
+  inlineStylesheets,
+  rasterizeForeignObject,
+} from '../assets/img-studio.js';
 
 const SCALE = 2;
 const CONTENT_WIDTH = 1060;
 const PAD_X = 24;
 const CANVAS_WIDTH = CONTENT_WIDTH + PAD_X * 2;
-
-const dataUriCache = new Map();
-let cssCacheKey = '';
-let cssCachePromise = null;
-
-function base64(buf) {
-  const bytes = new Uint8Array(buf);
-  const STEP = 0x8000;
-  let s = '';
-  for (let i = 0; i < bytes.length; i += STEP) {
-    s += String.fromCharCode.apply(null, bytes.subarray(i, i + STEP));
-  }
-  return btoa(s);
-}
-
-function dataUri(url) {
-  let pending = dataUriCache.get(url);
-  if (!pending) {
-    pending = fetch(url)
-      .then((res) => {
-        if (!res.ok) throw new Error(url + ' → HTTP ' + res.status);
-        const type = res.headers.get('content-type') || 'application/octet-stream';
-        return res.arrayBuffer().then((buf) => 'data:' + type + ';base64,' + base64(buf));
-      })
-      .catch((err) => {
-        dataUriCache.delete(url);
-        throw err;
-      });
-    dataUriCache.set(url, pending);
-  }
-  return pending;
-}
-
-async function inlineFontsInCss(css, baseHref) {
-  const blocks = [...css.matchAll(/@font-face\s*\{[^}]*\}/g)];
-  if (!blocks.length) return css;
-  const urlPairs = new Map();
-  for (const [block] of blocks) {
-    for (const [whole, raw] of block.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) {
-      if (raw.startsWith('data:')) continue;
-      const abs = new URL(raw, baseHref).href;
-      urlPairs.set(whole, abs);
-    }
-  }
-  if (!urlPairs.size) return css;
-  const entries = [...urlPairs.entries()];
-  const uris = await Promise.all(entries.map(([, abs]) => dataUri(abs)));
-  let out = css;
-  for (let i = 0; i < entries.length; i++) {
-    out = out.split(entries[i][0]).join('url("' + uris[i] + '")');
-  }
-  return out;
-}
-
-function inlineCss() {
-  const links = [...document.querySelectorAll('link[rel="stylesheet"]')];
-  if (!links.length) throw new Error('这一页一份样式表都没引，出图必然是白的');
-  const key = links.map((l) => l.href).join('\n');
-  if (cssCachePromise && cssCacheKey === key) return cssCachePromise;
-  cssCacheKey = key;
-  cssCachePromise = Promise.all(
-    links.map(async (link) => {
-      const res = await fetch(link.href);
-      if (!res.ok) throw new Error(link.href + ' → HTTP ' + res.status);
-      return inlineFontsInCss(await res.text(), link.href);
-    })
-  )
-    .then((parts) => {
-      const merged = parts.join('\n');
-      return merged.replace(/(^|[}\s,])(:root)(?=[\s,{:.#[])/g, '$1$2, .shot-root');
-    })
-    .catch((err) => {
-      cssCachePromise = null;
-      throw err;
-    });
-  return cssCachePromise;
-}
 
 function rootCss(width) {
   return `.shot-root {
@@ -395,8 +323,8 @@ export async function shot(root, opts = {}) {
   const width = CANVAS_WIDTH;
   const imgs = [...clone.querySelectorAll('img')];
   const [css, uris] = await Promise.all([
-    inlineCss(),
-    Promise.all(imgs.map((im) => dataUri(im.src))),
+    inlineStylesheets('.shot-root'),
+    Promise.all(imgs.map((im) => fetchDataUri(im.src))),
     document.fonts.ready,
   ]);
 
@@ -421,49 +349,25 @@ export async function shot(root, opts = {}) {
     height = Math.ceil(host.getBoundingClientRect().height);
     if (!height) throw new Error('量出来高度是 0');
 
-    const holder = document.createElement('div');
-    holder.className = host.className;
-    holder.setAttribute('xmlns', 'http://www.w3.org/1999/xhtml');
-    holder.style.cssText = 'width:' + width + 'px;';
-    const sheet = document.createElement('style');
-    sheet.textContent = css + '\n' + rootCss(width);
-    holder.append(sheet, frame.cloneNode(true));
+    const content = document.createElement('div');
+    content.className = host.className;
+    content.style.cssText = 'width:' + width + 'px;';
+    content.appendChild(frame.cloneNode(true));
 
-    const svg =
-      '<svg xmlns="http://www.w3.org/2000/svg" width="' +
-      width +
-      '" height="' +
-      height +
-      '">' +
-      '<foreignObject x="0" y="0" width="' +
-      width +
-      '" height="' +
-      height +
-      '">' +
-      new XMLSerializer().serializeToString(holder) +
-      '</foreignObject></svg>';
-
-    const bitmap = await new Promise((ok, bad) => {
-      const im = new Image();
-      im.onload = () => ok(im);
-      im.onerror = () => bad(new Error('SVG 渲染失败，可能存在未内联资源或非法标记'));
-      im.src = 'data:image/svg+xml;base64,' + base64(new TextEncoder().encode(svg).buffer);
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#0b0d14';
+    const rendered = await rasterizeForeignObject({
+      width,
+      height,
+      scale: SCALE,
+      css: css + '\n' + rootCss(width),
+      contentNode: content,
+      bg,
+      errorMessage: 'SVG 渲染失败，可能存在未内联资源或非法标记',
     });
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width * SCALE;
-    canvas.height = height * SCALE;
-    const ctx = canvas.getContext('2d');
-    ctx.scale(SCALE, SCALE);
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#0b0d14';
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(bitmap, 0, 0);
-
-    const blob = await canvasToBlob(canvas, 'image/png');
     return {
-      blob,
-      width: width * SCALE,
-      height: height * SCALE,
+      blob: rendered.blob,
+      width: rendered.width,
+      height: rendered.height,
       title: meta.title || meta.setTitle || 'starside-build',
       accentClass: meta.branchClass || '',
       hasNotes,

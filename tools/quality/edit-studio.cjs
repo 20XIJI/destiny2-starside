@@ -1,7 +1,7 @@
 'use strict'
 const {
   assert, fs, path, vm, root, site,
-  test: harnessTest, readGz,
+  test: harnessTest, funcSource, readGz, loadPinyin,
 } = require('./harness.cjs')
 
 const runTest = process.execArgv.includes('--test')
@@ -12,6 +12,16 @@ const dialect = require(path.join(site, 'admin/dialect.js'))
 const dialectSrc = fs.readFileSync(path.join(site, 'admin/dialect.js'), 'utf8')
 const sharedSrc = fs.readFileSync(path.join(site, 'admin/shared.js'), 'utf8')
 const studioSrc = fs.readFileSync(path.join(site, 'admin/edit-studio.js'), 'utf8')
+const STD_GLOBALS = { console, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error, JSON }
+const VOID_TAGS = new Set(['BR', 'IMG', 'HR', 'META', 'LINK', 'INPUT', 'COL', 'AREA', 'BASE', 'SOURCE', 'WBR'])
+const RICH_VOIDS = new Set(['BR', 'IMG'])
+const KEYS_DEMO_HTML = `
+    <link rel="stylesheet" href="../assets/site.css">
+    <div class="site-head"><nav class="site-nav"><span aria-current="page">白弹紫枪</span></nav></div>
+    <main data-src="keys/legendary-primary" data-src-hash="h1">
+      <section class="block"><h2 class="sect-label" data-b="1">自动步枪</h2></section>
+    </main>`
+const KEYS_DEMO_MD = '# 白弹紫枪\n## 自动步枪\n1111111111  枪甲\n2222222222  枪乙'
 
 function loadStudio(sandbox) {
   vm.createContext(sandbox)
@@ -25,10 +35,7 @@ function loadStudio(sandbox) {
   return sandbox.window.starsideEditStudio
 }
 
-const studio = loadStudio({
-  window: { starsideDialect: dialect },
-  console, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error, JSON,
-})
+const studio = loadStudio({ window: { starsideDialect: dialect }, ...STD_GLOBALS })
 const E = studio.engine
 
 function unescHtml(s) {
@@ -40,43 +47,57 @@ function unescHtml(s) {
     .replace(/&amp;/g, '&')
 }
 
-function parseRichHtml(html) {
-  const rootNode = { nodeType: 1, tagName: 'DIV', attrs: {}, childNodes: [], getAttribute: () => null, classList: { contains: () => false } }
+function populateHtml(rootNode, html, opts) {
+  const voids = opts.voids || VOID_TAGS
+  const append = opts.append || ((p, c) => p.childNodes.push(c))
+  const createText = opts.createText || ((v) => ({ nodeType: 3, nodeValue: v }))
+  const cleaned = opts.clean
+    ? html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '').replace(/<!--[\s\S]*?-->/g, '')
+    : html
   const stack = [rootNode]
-  const tagRe = /<(\/?)([a-zA-Z0-9-]+)([^>]*)>|([^<]+)/g
+  const re = /<(\/?)([a-zA-Z0-9-]+)([^>]*)>|([^<]+)/g
   let m
-  while ((m = tagRe.exec(html))) {
+  while ((m = re.exec(cleaned))) {
     const parent = stack[stack.length - 1]
     if (m[4] !== undefined) {
-      parent.childNodes.push({ nodeType: 3, nodeValue: unescHtml(m[4]) })
+      append(parent, createText(unescHtml(m[4])))
       continue
     }
-    const closing = m[1] === '/'
     const tag = m[2].toUpperCase()
-    if (closing) {
+    if (m[1] === '/') {
       while (stack.length > 1 && stack[stack.length - 1].tagName !== tag) stack.pop()
       if (stack.length > 1) stack.pop()
       continue
     }
     const attrs = {}
-    const attrRe = /([\w-]+)(?:="([^"]*)")?/g
+    const attrRe = /([\w-]+)(?:=(?:"([^"]*)"|'([^']*)'))?/g
     let am
     while ((am = attrRe.exec(m[3] || ''))) {
-      attrs[am[1]] = am[2] !== undefined ? unescHtml(am[2]) : ''
+      attrs[am[1]] = am[2] !== undefined ? unescHtml(am[2]) : (am[3] !== undefined ? unescHtml(am[3]) : '')
     }
-    const clsSet = new Set(String(attrs.class || '').split(/\s+/).filter(Boolean))
-    const node = {
-      nodeType: 1,
-      tagName: tag,
-      attrs,
-      childNodes: [],
-      getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null },
-      classList: { contains(c) { return clsSet.has(c) } },
-    }
-    parent.childNodes.push(node)
-    if (tag !== 'BR' && tag !== 'IMG') stack.push(node)
+    const el = opts.createEl(tag, attrs, parent)
+    append(parent, el)
+    if (!voids.has(tag) && !/\/\s*$/.test(m[3] || '')) stack.push(el)
   }
   return rootNode
+}
+
+function parseRichHtml(html) {
+  const rootNode = { nodeType: 1, tagName: 'DIV', attrs: {}, childNodes: [], getAttribute: () => null, classList: { contains: () => false } }
+  return populateHtml(rootNode, html, {
+    voids: RICH_VOIDS,
+    createEl(tag, attrs) {
+      const clsSet = new Set(String(attrs.class || '').split(/\s+/).filter(Boolean))
+      return {
+        nodeType: 1,
+        tagName: tag,
+        attrs,
+        childNodes: [],
+        getAttribute(k) { return Object.prototype.hasOwnProperty.call(attrs, k) ? attrs[k] : null },
+        classList: { contains(c) { return clsSet.has(c) } },
+      }
+    },
+  })
 }
 
 function collectDocStrings(relPath) {
@@ -330,36 +351,39 @@ function parseHtmlDom(html) {
     return true
   }
 
-  const rootDoc = makeEl('DOCUMENT', {}, null)
-  const stack = [rootDoc]
-  const voids = new Set(['BR', 'IMG', 'HR', 'META', 'LINK', 'INPUT', 'COL', 'AREA', 'BASE', 'SOURCE', 'WBR'])
-  const cleaned = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '').replace(/<!--[\s\S]*?-->/g, '')
-  const re = /<(\/?)([a-zA-Z0-9-]+)([^>]*)>|([^<]+)/g
-  let m
-  while ((m = re.exec(cleaned))) {
-    const parent = stack[stack.length - 1]
-    if (m[4] !== undefined) {
-      parent.childNodes.push({ nodeType: 3, nodeValue: unescHtml(m[4]) })
-      continue
-    }
-    const closing = m[1] === '/'
-    const tag = m[2].toUpperCase()
-    if (closing) {
-      while (stack.length > 1 && stack[stack.length - 1].tagName !== tag) stack.pop()
-      if (stack.length > 1) stack.pop()
-      continue
-    }
-    const attrs = {}
-    const attrRe = /([\w-]+)(?:=(?:"([^"]*)"|'([^']*)'))?/g
-    let am
-    while ((am = attrRe.exec(m[3] || ''))) {
-      attrs[am[1]] = am[2] !== undefined ? unescHtml(am[2]) : (am[3] !== undefined ? unescHtml(am[3]) : '')
-    }
-    const el = makeEl(tag, attrs, parent)
-    parent.childNodes.push(el)
-    if (!voids.has(tag) && !/\/\s*$/.test(m[3] || '')) stack.push(el)
+  return populateHtml(makeEl('DOCUMENT', {}, null), html, { clean: true, createEl: makeEl })
+}
+
+function mountStudioDom(dom, bridge, opts = {}) {
+  const store = opts.store || {}
+  const mainEl = dom.querySelector('main')
+  const bodyEl = opts.attachBody === false ? null : (mainEl && mainEl.parentElement)
+  const docObj = {
+    querySelector: (s) => dom.querySelector(s),
+    querySelectorAll: (s) => dom.querySelectorAll(s),
+    createElement: (tag) => parseHtmlDom(`<${tag}></${tag}>`).children[0],
+    body: {
+      classList: { toggle() {}, add() {}, remove() {} },
+      insertBefore(n, ref) { return bodyEl ? bodyEl.insertBefore(n, ref) : undefined },
+      appendChild(n) { return bodyEl ? bodyEl.appendChild(n) : undefined },
+      firstChild: bodyEl ? (bodyEl.childNodes[0] || null) : null,
+    },
+    documentElement: { style: { setProperty() {}, removeProperty() {} }, clientWidth: 1280 },
   }
-  return rootDoc
+  const winObj = { starsideDialect: dialect, innerWidth: 1280, ...opts.win }
+  const stApi = loadStudio({
+    window: winObj,
+    document: docObj,
+    localStorage: {
+      getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
+      setItem: (k, v) => { store[k] = String(v) },
+      removeItem: (k) => { delete store[k] },
+    },
+    setTimeout, clearTimeout,
+    ...STD_GLOBALS,
+  })
+  if (opts.autoMount !== false) stApi.mount(bridge)
+  return { studio: stApi, store, win: winObj }
 }
 
 function loadEditCoreWithDom(html) {
@@ -399,22 +423,8 @@ function loadEditCoreWithDom(html) {
     document,
     localStorage: { getItem: () => '', setItem() {}, removeItem() {} },
     fetch: () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ lv: 0 }) }),
-    atob,
-    console,
-    setTimeout,
-    clearTimeout,
-    Promise,
-    Map,
-    Set,
-    Array,
-    Object,
-    Number,
-    String,
-    RegExp,
-    Boolean,
-    Math,
-    Date,
-    Error,
+    atob, setTimeout, clearTimeout,
+    ...STD_GLOBALS,
   }
   vm.createContext(sandbox)
   vm.runInContext(editSrc, sandbox, { filename: 'site/admin/edit.js' })
@@ -703,51 +713,20 @@ function createRichDomEnv() {
     return node
   }
 
-  function parseInto(root, html) {
-    root.childNodes = []
-    const stack = [root]
-    const re = /<(\/?)([a-zA-Z0-9-]+)([^>]*)>|([^<]+)/g
-    let m
-    while ((m = re.exec(html))) {
-      const parent = stack[stack.length - 1]
-      if (m[4] !== undefined) {
-        parent.appendChild(makeText(unescHtml(m[4])))
-        continue
-      }
-      const closing = m[1] === '/'
-      const tag = m[2].toUpperCase()
-      if (closing) {
-        while (stack.length > 1 && stack[stack.length - 1].tagName !== tag) stack.pop()
-        if (stack.length > 1) stack.pop()
-        continue
-      }
-      const attrs = {}
-      const attrRe = /([\w-]+)(?:="([^"]*)")?/g
-      let am
-      while ((am = attrRe.exec(m[3] || ''))) {
-        attrs[am[1]] = am[2] !== undefined ? unescHtml(am[2]) : ''
-      }
-      const el = makeNode(1, tag, attrs)
-      parent.appendChild(el)
-      if (tag !== 'BR' && tag !== 'IMG') stack.push(el)
-    }
-    return root
-  }
-
-  function ancestorsOf(n) {
-    const list = []
-    let cur = n
-    while (cur) { list.push(cur); cur = cur.parentNode }
-    return list
+  function parseInto(rootNode, html) {
+    rootNode.childNodes = []
+    return populateHtml(rootNode, html, {
+      voids: RICH_VOIDS,
+      createText: makeText,
+      createEl: (tag, attrs) => makeNode(1, tag, attrs),
+      append: (p, c) => p.appendChild(c),
+    })
   }
 
   function commonAncestor(a, b) {
-    const setA = new Set(ancestorsOf(a))
-    let cur = b
-    while (cur) {
-      if (setA.has(cur)) return cur
-      cur = cur.parentNode
-    }
+    const setA = new Set()
+    for (let cur = a; cur; cur = cur.parentNode) setA.add(cur)
+    for (let cur = b; cur; cur = cur.parentNode) if (setA.has(cur)) return cur
     return null
   }
 
@@ -872,21 +851,8 @@ function createRichDomEnv() {
     window: win,
     document,
     localStorage: { getItem: () => '', setItem() {}, removeItem() {} },
-    console,
-    setTimeout,
-    clearTimeout,
-    Promise,
-    Map,
-    Set,
-    Array,
-    Object,
-    Number,
-    String,
-    RegExp,
-    Boolean,
-    Math,
-    Date,
-    Error,
+    setTimeout, clearTimeout,
+    ...STD_GLOBALS,
   }
   loadStudio(sandbox)
   return {
@@ -1014,46 +980,23 @@ runTest('paintDrafts revert restores original DOM without .se-hit, and edit.js r
   b2.S.lines = b2.S.md.split('\n')
   b2.S.hash = 'h0'
   b2.S.on = true
-  const store = {}
-  const docObj = {
-    querySelector: (s) => d2.querySelector(s),
-    querySelectorAll: (s) => d2.querySelectorAll(s),
-    createElement: (tag) => parseHtmlDom(`<${tag}></${tag}>`).children[0],
-    body: {
-      classList: { toggle() {}, add() {}, remove() {} },
-      insertBefore() {},
-      appendChild() {},
-      firstChild: null,
-    },
-    documentElement: { style: { setProperty() {} } },
-  }
-  const win2 = { starsideDialect: dialect }
-  const sb = {
-    window: win2,
-    document: docObj,
-    localStorage: {
-      getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
-      setItem: (k, v) => { store[k] = String(v) },
-      removeItem: (k) => { delete store[k] },
-    },
-    console, setTimeout, clearTimeout, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error,
-  }
-  const stApi = loadStudio(sb)
   const pNode = d2.querySelector('main p')
   const pRes = b2.resolve(pNode)
-  store.sa_studio_drafts_v1 = JSON.stringify({
-    'docs/demo::blk:2:cell:-1': {
-      key: 'docs/demo::blk:2:cell:-1',
-      doc: 'docs/demo',
-      kind: 'doc',
-      op: 'replace',
-      blk: pRes.blk,
-      cell: -1,
-      before: '原值',
-      after: '改动值',
-    },
-  })
-  stApi.mount(b2)
+  const store = {
+    sa_studio_drafts_v1: JSON.stringify({
+      'docs/demo::blk:2:cell:-1': {
+        key: 'docs/demo::blk:2:cell:-1',
+        doc: 'docs/demo',
+        kind: 'doc',
+        op: 'replace',
+        blk: pRes.blk,
+        cell: -1,
+        before: '原值',
+        after: '改动值',
+      },
+    }),
+  }
+  const { studio: stApi } = mountStudioDom(d2, b2, { store, attachBody: false })
   assert.equal(pNode.classList.contains('se-hit'), true)
   assert.equal(pNode.classList.contains('se-draft'), true)
   assert.ok(pNode.textContent.includes('改动值') && pNode.textContent.includes('本地草稿'))
@@ -1082,20 +1025,11 @@ runTest('Studio P1 fixes: merged-group middle row delete, inline icon class, pal
   assert.equal(E.isGroupFirstRow(singleRowLines, 0), false, '单行分组首行允许删除')
 
   // 2. edit.js::show() emits class="se-inline-ico" on images and preserves XSS filtering
-  const editSrc = fs.readFileSync(path.join(site, 'admin/edit.js'), 'utf8')
   const showBox = { window: { starsideDialect: dialect }, HERE: '' }
-  const extractFn = (name) => {
-    const start = editSrc.indexOf('  function ' + name + ' (')
-    assert.ok(start >= 0, '找不到函数 ' + name)
-    let depth = 0
-    let i = editSrc.indexOf('{', start)
-    for (; i < editSrc.length; i++) {
-      if (editSrc[i] === '{') depth++
-      else if (editSrc[i] === '}') { depth--; if (depth === 0) return editSrc.slice(start, i + 1) }
-    }
-    throw new Error('括号未闭合：' + name)
-  }
-  vm.runInNewContext([extractFn('unesc'), extractFn('safeUrl'), extractFn('show'), 'this.show = show;'].join('\n'), showBox)
+  vm.runInNewContext(
+    ['unesc', 'safeUrl', 'show'].map((n) => funcSource('admin/edit.js', n)).join('\n') + '\nthis.show = show;',
+    showBox
+  )
   assert.equal(showBox.show('![](/a/b.webp)'), '<img class="se-inline-ico" src="/a/b.webp" alt="">')
   assert.doesNotMatch(showBox.show('![](x" onerror="alert(1))'), /<img/i)
 
@@ -1121,10 +1055,11 @@ runTest('Studio P1 fixes: merged-group middle row delete, inline icon class, pal
   assert.equal(E.resolveLgpigExplainPath('keys/exotic-weapon', null), 'i18n/zh-CN/site_authors/LGpig/explanation_1')
 
   const wData = readGz('weapons/index.json.gz')
-  const legOnly = E.filterWeaponsByDoc(wData.w, 'keys/legendary-primary', false)
-  assert.ok(legOnly.length > 0 && legOnly.every((r) => String(r[8]) === '5'), '传说武器榜单默认仅显示传说（紫枪）武器')
-  const allRar = E.filterWeaponsByDoc(wData.w, 'keys/legendary-primary', true)
-  assert.ok(allRar.some((r) => String(r[8]) === '6'), '勾选显示全部稀有度时应包含异域武器')
+  const rarByHash = new Map(wData.w.map((r) => [String(r[0]), String(r[8])]))
+  const legOnly = E.searchGearIcons(wData, '', 'weapon', { doc: 'keys/legendary-primary', showAll: false, requireIcon: false, limit: 999 })
+  assert.ok(legOnly.length > 0 && legOnly.every((r) => rarByHash.get(r.hash) === '5'), '传说武器榜单默认仅显示传说（紫枪）武器')
+  const allRar = E.searchGearIcons(wData, '', 'weapon', { doc: 'keys/legendary-primary', showAll: true, requireIcon: false, limit: 999 })
+  assert.ok(allRar.some((r) => rarByHash.get(r.hash) === '6'), '勾选显示全部稀有度时应包含异域武器')
 
   assert.equal(E.formatPerkForSimpleInput('{perk|医治}\\\\{perk|混沌重塑}'), '医治、混沌重塑')
   assert.equal(E.normalizePerkSimpleInput('医治、混沌重塑'), '{perk|医治}\\\\{perk|混沌重塑}')
@@ -1189,33 +1124,7 @@ runTest('Studio P1 fixes: merged-group middle row delete, inline icon class, pal
     { _id: 'p-del', doc: 'docs/demo', op: 'delete', blk: 5, cell: -1, before: '| 乙 | 内容乙 |', after: '', ok: 0, by: '测试者', uid: 'u1' },
   ]
   b3.S.done = []
-  const store3 = {}
-  const bodyEl = d3.querySelector('main').parentElement
-  const doc3 = {
-    querySelector: (s) => d3.querySelector(s),
-    querySelectorAll: (s) => d3.querySelectorAll(s),
-    createElement: (tag) => parseHtmlDom(`<${tag}></${tag}>`).children[0],
-    body: {
-      classList: { toggle() {}, add() {}, remove() {} },
-      insertBefore(n, ref) { return bodyEl.insertBefore(n, ref) },
-      appendChild(n) { return bodyEl.appendChild(n) },
-      firstChild: bodyEl.childNodes[0] || null,
-    },
-    documentElement: { style: { setProperty() {}, removeProperty() {} }, clientWidth: 1280 },
-  }
-  const win3 = { starsideDialect: dialect, innerWidth: 1280 }
-  const sb3 = {
-    window: win3,
-    document: doc3,
-    localStorage: {
-      getItem: (k) => (Object.prototype.hasOwnProperty.call(store3, k) ? store3[k] : null),
-      setItem: (k, v) => { store3[k] = String(v) },
-      removeItem: (k) => { delete store3[k] },
-    },
-    console, setTimeout, clearTimeout, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error,
-  }
-  loadStudio(sb3)
-  win3.starsideEditStudio.mount(b3)
+  mountStudioDom(d3, b3)
 
   const waitPill = d3.querySelector('#se-pill-wait')
   assert.ok(waitPill && !waitPill.hidden, '有结构性待审时应显示本页待审药丸')
@@ -1226,16 +1135,10 @@ runTest('Studio P1 fixes: merged-group middle row delete, inline icon class, pal
   assert.ok(deletedTr && deletedTr.textContent.includes('内容乙'), '待审 delete 应在原行标出删除线与待审态')
 
   // 7. Keys page reorder pending badge & non-overwriting add-weapon drafts
-  const keysHtml = `
-    <link rel="stylesheet" href="../assets/site.css">
-    <div class="site-head"><nav class="site-nav"><span aria-current="page">白弹紫枪</span></nav></div>
-    <main data-src="keys/legendary-primary" data-src-hash="h1">
-      <section class="block"><h2 class="sect-label" data-b="1">自动步枪</h2></section>
-    </main>`
-  const { bridge: b4, dom: d4 } = loadEditCoreWithDom(keysHtml)
+  const { bridge: b4, dom: d4 } = loadEditCoreWithDom(KEYS_DEMO_HTML)
   b4.decode()
   b4.S.me = { uid: 'u1', lv: 1 }
-  b4.S.md = '# 白弹紫枪\n## 自动步枪\n1111111111  枪甲\n2222222222  枪乙'
+  b4.S.md = KEYS_DEMO_MD
   b4.S.lines = b4.S.md.split('\n')
   b4.S.hash = 'h1'
   b4.S.on = true
@@ -1253,37 +1156,7 @@ runTest('Studio P1 fixes: merged-group middle row delete, inline icon class, pal
       by: '原编辑',
     },
   }
-  const store4 = {}
-  const bodyEl4 = d4.querySelector('main').parentElement
-  const doc4 = {
-    querySelector: (s) => d4.querySelector(s),
-    querySelectorAll: (s) => d4.querySelectorAll(s),
-    createElement: (tag) => parseHtmlDom(`<${tag}></${tag}>`).children[0],
-    body: {
-      classList: { toggle() {}, add() {}, remove() {} },
-      insertBefore(n, ref) { return bodyEl4.insertBefore(n, ref) },
-      appendChild(n) { return bodyEl4.appendChild(n) },
-      firstChild: bodyEl4.childNodes[0] || null,
-    },
-    documentElement: { style: { setProperty() {}, removeProperty() {} }, clientWidth: 1280 },
-  }
-  const win4 = {
-    starsideDialect: dialect,
-    starsideBoot: { load: () => Promise.resolve(wData) },
-    innerWidth: 1280,
-  }
-  const sb4 = {
-    window: win4,
-    document: doc4,
-    localStorage: {
-      getItem: (k) => (Object.prototype.hasOwnProperty.call(store4, k) ? store4[k] : null),
-      setItem: (k, v) => { store4[k] = String(v) },
-      removeItem: (k) => { delete store4[k] },
-    },
-    console, setTimeout, clearTimeout, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error,
-  }
-  loadStudio(sb4)
-  win4.starsideEditStudio.mount(b4)
+  const { store: store4 } = mountStudioDom(d4, b4, { win: { starsideBoot: { load: () => Promise.resolve(wData) } } })
 
   const roBadge = d4.querySelector('.se-sect-ctl .se-tag-wait.se-wait')
   assert.ok(roBadge && !roBadge.hidden && roBadge.textContent === '待审', '待审 reorder 应在分节按钮旁挂上待审角标')
@@ -1305,16 +1178,10 @@ runTest('Add-weapon live backfill preserves untouched server values, writes lgpi
   const [wHash, wName] = sampleLeg
   const recId = 'inventory-items/' + wHash
 
-  const keysHtml = `
-    <link rel="stylesheet" href="../assets/site.css">
-    <div class="site-head"><nav class="site-nav"><span aria-current="page">白弹紫枪</span></nav></div>
-    <main data-src="keys/legendary-primary" data-src-hash="h1">
-      <section class="block"><h2 class="sect-label" data-b="1">自动步枪</h2></section>
-    </main>`
-  const { bridge: b, dom: d } = loadEditCoreWithDom(keysHtml)
+  const { bridge: b, dom: d } = loadEditCoreWithDom(KEYS_DEMO_HTML)
   b.decode()
   b.S.me = { uid: 'u1', lv: 1 }
-  b.S.md = '# 白弹紫枪\n## 自动步枪\n1111111111  枪甲\n2222222222  枪乙'
+  b.S.md = KEYS_DEMO_MD
   b.S.lines = b.S.md.split('\n')
   b.S.hash = 'h1'
   b.S.on = true
@@ -1338,37 +1205,7 @@ runTest('Add-weapon live backfill preserves untouched server values, writes lgpi
     return Promise.resolve({})
   }
 
-  const store = {}
-  const bodyEl = d.querySelector('main').parentElement
-  const docObj = {
-    querySelector: (s) => d.querySelector(s),
-    querySelectorAll: (s) => d.querySelectorAll(s),
-    createElement: (tag) => parseHtmlDom(`<${tag}></${tag}>`).children[0],
-    body: {
-      classList: { toggle() {}, add() {}, remove() {} },
-      insertBefore(n, ref) { return bodyEl.insertBefore(n, ref) },
-      appendChild(n) { return bodyEl.appendChild(n) },
-      firstChild: bodyEl.childNodes[0] || null,
-    },
-    documentElement: { style: { setProperty() {}, removeProperty() {} }, clientWidth: 1280 },
-  }
-  const winObj = {
-    starsideDialect: dialect,
-    starsideBoot: { load: () => Promise.resolve(wData) },
-    innerWidth: 1280,
-  }
-  const sb = {
-    window: winObj,
-    document: docObj,
-    localStorage: {
-      getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
-      setItem: (k, v) => { store[k] = String(v) },
-      removeItem: (k) => { delete store[k] },
-    },
-    console, setTimeout, clearTimeout, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error,
-  }
-  loadStudio(sb)
-  winObj.starsideEditStudio.mount(b)
+  const { store } = mountStudioDom(d, b, { win: { starsideBoot: { load: () => Promise.resolve(wData) } } })
 
   d.querySelector('.se-sect-btn').onclick({ stopPropagation() {} })
   await Promise.resolve()
@@ -1478,35 +1315,9 @@ runTest('Stale-hash approved structural batch on real boss-hp.html: delete 守�
     },
   ]
 
-  const store = {}
-  const bodyEl = dom.querySelector('main').parentElement
-  const docObj = {
-    querySelector: (s) => dom.querySelector(s),
-    querySelectorAll: (s) => dom.querySelectorAll(s),
-    createElement: (tag) => parseHtmlDom(`<${tag}></${tag}>`).children[0],
-    body: {
-      classList: { toggle() {}, add() {}, remove() {} },
-      insertBefore(n, ref) { return bodyEl.insertBefore(n, ref) },
-      appendChild(n) { return bodyEl.appendChild(n) },
-      firstChild: bodyEl.childNodes[0] || null,
-    },
-    documentElement: { style: { setProperty() {}, removeProperty() {} }, clientWidth: 1280 },
-  }
-  const winObj = { starsideDialect: dialect, innerWidth: 1280 }
-  const sb = {
-    window: winObj,
-    document: docObj,
-    localStorage: {
-      getItem: (k) => (Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null),
-      setItem: (k, v) => { store[k] = String(v) },
-      removeItem: (k) => { delete store[k] },
-    },
-    console, setTimeout, clearTimeout, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error,
-  }
-  loadStudio(sb)
-
+  const { studio: st5 } = mountStudioDom(dom, bridge, { autoMount: false })
   bridge.shade()
-  winObj.starsideEditStudio.mount(bridge)
+  st5.mount(bridge)
 
   const tbodyRows = dom.querySelectorAll('main table tbody tr')
   const lwMorgethTr = tbodyRows.find((tr) => tr.textContent.includes('守塔人摩格斯') && tr.textContent.includes('125'))
@@ -1582,15 +1393,8 @@ runTest('Plan B: icon classification, lossless round-trip, gear icon search (wea
   assert.equal(E.findGearByIconHash(wData, '00000000000000000000000000000000'), null)
 
   // Pinyin matching in searchGearIcons when window.starsidePy is ready
-  const pGz = readGz('assets/pinyin-dict.json.gz')
-  const pCtx = { Promise, window: {} }
-  vm.createContext(pCtx)
-  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), pCtx)
-  const py = pCtx.window.starsidePyInit(pGz)
-  const pyStudio = loadStudio({
-    window: { starsideDialect: dialect, starsidePy: py },
-    console, Promise, Map, Set, Array, Object, Number, String, RegExp, Boolean, Math, Date, Error, JSON,
-  })
+  const py = loadPinyin()
+  const pyStudio = loadStudio({ window: { starsideDialect: dialect, starsidePy: py }, ...STD_GLOBALS })
   const pySolo = pyStudio.engine.searchGearIcons(wData, 'drhc', 'weapon', { here: '../../', limit: 20 })
   assert.ok(pySolo.some((h) => h.name === '单人合唱'), 'searchGearIcons 应支持武器简拼检索')
   const pyArmor = pyStudio.engine.searchGearIcons(wData, 'xhxy', 'armor', { here: '../../', limit: 20 })

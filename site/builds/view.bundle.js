@@ -174,12 +174,38 @@
     }, fail);
   }
 
+  function guardLeave(isDirty, confirmFn, opts) {
+    var leaving = false;
+    window.addEventListener('beforeunload', function (e) {
+      if (leaving || !isDirty()) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
+    if (!(opts && opts.click === false)) {
+      document.addEventListener('click', function (ev) {
+        if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+        var a = ev.target instanceof Element ? ev.target.closest('a[href]') : null;
+        if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
+        var raw = a.getAttribute('href') || '';
+        if (!raw || raw.charAt(0) === '#' || /^javascript:/i.test(raw)) return;
+        if (leaving || !isDirty()) return;
+        ev.preventDefault();
+        void Promise.resolve(confirmFn()).then(function (ok) {
+          if (!ok) return;
+          leaving = true;
+          location.href = a.href;
+        });
+      });
+    }
+  }
+
   var api = window.starsideBoot || {};
   api.DATA_CACHE = CACHE_NAME;
   api.CACHE = BUILDS_CACHE;
   api.load = load;
   api.loadGz = loadGz;
   api.ensurePinyin = ensurePinyin;
+  api.guardLeave = guardLeave;
   window.starsideBoot = api;
 })();;
 (function () {
@@ -192,8 +218,8 @@
   var LIVE_URL = BASE + 'desc-live.json.gz' + (LIVE_VER ? '?v=' + LIVE_VER : '');
   var FORM_URL = BASE + 'desc-form.json.gz' + (FORM_VER ? '?v=' + FORM_VER : '');
   var box = null, off = 0, now = null, px = -1, py = -1;
-  var liveReady = false, liveLoading = false, liveFailed = false;
-  var formReady = false, formLoading = false, formFailed = false;
+  var live = { url: LIVE_URL, ready: false, loading: false, failed: false };
+  var form = { url: FORM_URL, ready: false, loading: false, failed: false };
 
   function shut() {
     try { return localStorage.getItem('tipoff') === '1'; } catch { return false; }
@@ -207,57 +233,42 @@
     return true;
   }
 
-  function loadForm() {
-    if (!HAS_FORM || formReady || formLoading) return;
+  function statusHtml(ch) {
+    return '<p>' + (ch.failed ? '说明载入失败，移开指针后重新悬停可重试' : '说明载入中…') + '</p>';
+  }
+
+  function loadChannel(ch) {
+    if (ch.ready || ch.loading) return;
     if (!window.starsideBoot) {
-      formFailed = true;
+      ch.failed = true;
       console.error('悬停详情：缺少 assets/boot.js');
       if (now) show(now);
       return;
     }
-    formLoading = true;
-    formFailed = false;
-    window.starsideBoot.loadGz(FORM_URL).then(function (res) {
+    ch.loading = true;
+    ch.failed = false;
+    window.starsideBoot.loadGz(ch.url).then(function (res) {
       mergeDesc(res);
-      formReady = true;
-      formLoading = false;
+      ch.ready = true;
+      ch.loading = false;
       if (now) show(now);
     }).catch(function (err) {
-      formLoading = false;
-      formFailed = true;
-      console.error('悬停详情：取不到 ' + FORM_URL, err);
+      ch.loading = false;
+      ch.failed = true;
+      console.error('悬停详情：取不到 ' + ch.url, err);
       if (now) show(now);
     });
   }
 
   function load() {
-    if (liveReady) {
-      if (now && HAS_FORM && !formReady && !formLoading) {
+    if (live.ready) {
+      if (now && HAS_FORM && !form.ready && !form.loading) {
         var k = now.dataset.d;
-        if (k && !(window.starsideDesc && window.starsideDesc[k])) loadForm();
+        if (k && !(window.starsideDesc && window.starsideDesc[k])) loadChannel(form);
       }
       return;
     }
-    if (liveLoading) return;
-    if (!window.starsideBoot) {
-      liveFailed = true;
-      console.error('悬停详情：缺少 assets/boot.js');
-      if (now) show(now);
-      return;
-    }
-    liveLoading = true;
-    liveFailed = false;
-    window.starsideBoot.loadGz(LIVE_URL).then(function (res) {
-      mergeDesc(res);
-      liveReady = true;
-      liveLoading = false;
-      if (now) show(now);
-    }).catch(function (err) {
-      liveLoading = false;
-      liveFailed = true;
-      console.error('悬停详情：取不到 ' + LIVE_URL, err);
-      if (now) show(now);
-    });
+    loadChannel(live);
   }
 
   function hide() {
@@ -275,13 +286,13 @@
   function show(el) {
     var key = el.dataset.d, t = window.starsideDesc;
     var html = '';
-    if (!liveReady) {
-      html = '<p>' + (liveFailed ? '说明载入失败，移开指针后重新悬停可重试' : '说明载入中…') + '</p>';
+    if (!live.ready) {
+      html = statusHtml(live);
     } else if (key && t && t[key]) {
       html = t[key];
-    } else if (key && HAS_FORM && !formReady) {
-      if (!formLoading && !formFailed) loadForm();
-      html = '<p>' + (formFailed ? '说明载入失败，移开指针后重新悬停可重试' : '说明载入中…') + '</p>';
+    } else if (key && HAS_FORM && !form.ready) {
+      if (!form.loading && !form.failed) loadChannel(form);
+      html = statusHtml(form);
     }
     if (!html) {
       if (box) box.remove();
@@ -817,6 +828,16 @@
     'M1.6 6.2h12.8v2.4h-3.1l-1.3 2.6H7.5L7 8.6H5v3.5H3.2V8.6H1.6Z'
   ];
 
+  var CLASS_SLOTS = [
+    ['super', '超能', false],
+    ['aspect', '星相', false],
+    ['fragment', '碎片', false],
+    ['grenade', '手雷', false],
+    ['melee', '近战', false],
+    ['move', '移动', true],
+    ['classAbility', '职业技能', false]
+  ];
+
   var DIM_BASE = 'https://app.destinyitemmanager.com/loadouts?loadout=';
 
   function esc(s) {
@@ -875,34 +896,18 @@
       out.push('', '## 审核意见', '', build.verdictMd);
     }
 
-    var hasCls = m.clsKey || slots.super !== undefined || slots.aspect !== undefined
-      || slots.fragment !== undefined || slots.grenade !== undefined
-      || slots.melee !== undefined || slots.move !== undefined
-      || slots.classAbility !== undefined || emptySects.indexOf('职业') !== -1;
+    var hasCls = m.clsKey || emptySects.indexOf('职业') !== -1 || CLASS_SLOTS.some(function (cs) {
+      return slots[cs[0]] !== undefined;
+    });
     if (hasCls) {
       out.push('', '## 职业', '');
       if (m.clsKey) out.push('职业：' + showOf(p, m.clsKey));
-      if (slots.super !== undefined) {
-        out.push('超能：' + slots.super.map(function (k) { return showOf(p, k); }).join('、'));
-      }
-      if (slots.aspect !== undefined) {
-        out.push('星相：' + slots.aspect.map(function (k) { return showOf(p, k); }).join('、'));
-      }
-      if (slots.fragment !== undefined) {
-        out.push('碎片：' + slots.fragment.map(function (k) { return showOf(p, k); }).join('、'));
-      }
-      if (slots.grenade !== undefined) {
-        out.push('手雷：' + slots.grenade.map(function (k) { return showOf(p, k); }).join('、'));
-      }
-      if (slots.melee !== undefined) {
-        out.push('近战：' + slots.melee.map(function (k) { return showOf(p, k); }).join('、'));
-      }
-      if (slots.move !== undefined) {
-        out.push('移动：' + slots.move.join('、'));
-      }
-      if (slots.classAbility !== undefined) {
-        out.push('职业技能：' + slots.classAbility.map(function (k) { return showOf(p, k); }).join('、'));
-      }
+      CLASS_SLOTS.forEach(function (cs) {
+        var vals = slots[cs[0]];
+        if (vals !== undefined) {
+          out.push(cs[1] + '：' + (cs[2] ? vals : vals.map(function (k) { return showOf(p, k); })).join('、'));
+        }
+      });
     }
 
     var hasWpn = slots.exGun !== undefined || slots.guns !== undefined
@@ -1291,6 +1296,22 @@
     var tipSw = '<button class="toggle tipsw" type="button" data-tip-sw>详情开关</button>';
     var out = [];
 
+    function buildHeadHtml(coreInner, title, actsHtml, clsHtml, descHtml, tags) {
+      var h = [
+        '<header class="build-head">',
+        '<div class="core"><span class="node">' + coreInner +
+          '</span><p class="by-label">推荐者：</p>' + peopleHtml(build.by) + '</div>',
+        '<div class="build-id">',
+        '<div class="id-row"><h1>' + esc(title) + '</h1><div class="head-acts">' + actsHtml + '</div></div>',
+        '<p class="cls">' + clsHtml +
+          '<span class="season">' + esc(season.toUpperCase()) + ' · ' + esc(seasonCn) + '</span></p>'
+      ];
+      if (descHtml) h.push('<p class="desc">' + descHtml + '</p>');
+      h.push(facetsHtml(build.sc, tags));
+      h.push('</div></header>');
+      return h.join('\n');
+    }
+
     if (build.set > 0) {
       var members = build.members || [];
       var whoSet = {};
@@ -1299,18 +1320,14 @@
       var badge = who.length === 1
         ? iconTag(pool[shard.clsPool[who[0]]][4], 32, up, false) + esc(who[0])
         : '多职业';
-      out.push('<header class="build-head">');
-      out.push('<div class="core"><span class="node">' +
-        coreMosaicHtml(pool, build.cores, 96, up, true) +
-        '</span><p class="by-label">推荐者：</p>' + peopleHtml(build.by) + '</div>');
-      out.push('<div class="build-id">');
-      out.push('<div class="id-row"><h1>' + esc(build.t) + '</h1><div class="head-acts">' +
-        likeBtnHtml(season, slug) + tipSw + '</div></div>');
-      out.push('<p class="cls">' + badge + ' · ' + members.length + ' 套 · ' + esc(build.tr) +
-        '<span class="season">' + esc(season.toUpperCase()) + ' · ' + esc(seasonCn) + '</span></p>');
-      if (build.descHtml) out.push('<p class="desc">' + build.descHtml + '</p>');
-      out.push(facetsHtml(build.sc, build.tag));
-      out.push('</div></header>');
+      out.push(buildHeadHtml(
+        coreMosaicHtml(pool, build.cores, 96, up, true),
+        build.t,
+        likeBtnHtml(season, slug) + tipSw,
+        badge + ' · ' + members.length + ' 套 · ' + esc(build.tr),
+        build.descHtml,
+        build.tag
+      ));
       if (build.verdictHtml) {
         out.push('<aside class="verdict"><p class="by-label">审核意见</p>\n' + build.verdictHtml + '\n</aside>');
       }
@@ -1360,24 +1377,21 @@
       var brSlug0 = BRANCH[m0.br] || m0.br;
       var coreE0 = pool[m0.core];
       var clsE0 = pool[shard.clsPool[m0.cls]];
-      out.push('<header class="build-head">');
-      out.push('<div class="core"><span class="node">' +
-        (coreE0 ? iconTag(coreE0[4], 96, up, true) : '') +
-        '</span><p class="by-label">推荐者：</p>' + peopleHtml(build.by) + '</div>');
-      out.push('<div class="build-id">');
-      out.push('<div class="id-row"><h1>' + esc(m0.t) + '</h1><div class="head-acts">' +
+      out.push(buildHeadHtml(
+        coreE0 ? iconTag(coreE0[4], 96, up, true) : '',
+        m0.t,
         likeBtnHtml(season, slug) +
-        '<button class="op copy" type="button" data-member="0">复制配装</button>' +
-        dimBtnHtml(m0) +
-        calcBtnHtml(season, slug, null, up) +
-        '<button class="op shot" type="button" data-shot="main">导出图片</button>' +
-        tipSw + '</div></div>');
-      out.push('<p class="cls">' + (clsE0 ? iconTag(clsE0[4], 32, up, false) : '') +
-        esc(m0.cls) + ' · <span class="el-' + esc(brSlug0) + '">' + esc(m0.br) + '</span> · ' +
-        esc(build.tr) + '<span class="season">' + esc(season.toUpperCase()) + ' · ' + esc(seasonCn) + '</span></p>');
-      if (m0.descHtml) out.push('<p class="desc">' + m0.descHtml + '</p>');
-      out.push(facetsHtml(build.sc, m0.tag));
-      out.push('</div></header>');
+          '<button class="op copy" type="button" data-member="0">复制配装</button>' +
+          dimBtnHtml(m0) +
+          calcBtnHtml(season, slug, null, up) +
+          '<button class="op shot" type="button" data-shot="main">导出图片</button>' +
+          tipSw,
+        (clsE0 ? iconTag(clsE0[4], 32, up, false) : '') +
+          esc(m0.cls) + ' · <span class="el-' + esc(brSlug0) + '">' + esc(m0.br) + '</span> · ' +
+          esc(build.tr),
+        m0.descHtml,
+        m0.tag
+      ));
       if (build.verdictHtml) {
         out.push('<aside class="verdict"><p class="by-label">审核意见</p>\n' + build.verdictHtml + '\n</aside>');
       }

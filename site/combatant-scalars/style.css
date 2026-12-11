@@ -7,13 +7,11 @@
 }
 
 .gen tbody th[scope="row"] {
-  color: var(--bone);
   font-weight: 400;
   white-space: nowrap;
 }
 
 .gen tbody th[scope="row"].named {
-  color: var(--bone);
   box-shadow: inset 2px 0 0 var(--c-term);
 }
 

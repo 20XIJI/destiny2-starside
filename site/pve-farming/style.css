@@ -8,20 +8,10 @@
   font-size: 13px;
 }
 
-.entries[data-cols="3"] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.entries[data-cols="4"] {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
-}
-
-.entries[data-cols="1"] {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-}
+.entries[data-cols] { gap: 16px; }
+.entries[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.entries[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.entries[data-cols="1"] { grid-template-columns: minmax(0, 1fr); }
 
 .entries > li.k-heavy { --edge: var(--c-ammo); }
 

@@ -88,13 +88,7 @@
     return clamp(n, 0, maxIdx);
   }
 
-  function isActive(a, b, c) {
-    let source = a;
-    let state = b;
-    if (c !== undefined && a && Array.isArray(a.sources)) {
-      source = c;
-      state = b;
-    }
+  function isActive(source, state) {
     if (!source || !state) return false;
     const v = state[source.id];
     if (source.kind === 'toggle') return Boolean(v);
@@ -363,7 +357,6 @@
           }
           chestUsed += val;
         } else {
-          if (avail < 1) continue;
           chestUsed += 1;
         }
       }
@@ -447,16 +440,27 @@
     return 0;
   }
 
-  function poly15(r) {
-    if (r <= 0) return 0;
-    if (r === 1) return 0.075;
-    return 0.15;
+  function resistAttenuatedDR(use25, r) {
+    const base = use25 ? 0.25 : 0.15;
+    if (r <= 0) return base;
+    if (r === 1) return base - (use25 ? 0.10 : 0.075);
+    return 0;
   }
 
-  function poly25(r) {
-    if (r <= 0) return 0;
-    if (r === 1) return 0.10;
-    return 0.25;
+  function evalTable(arr, n, offset) {
+    const off = offset === undefined ? 1 : offset;
+    const idx = clamp(Math.round(n) - off, 0, arr.length - 1);
+    return arr[idx] || 0;
+  }
+
+  function evalLinear(f, n, slope) {
+    let x = n;
+    if (f.min !== undefined) x = Math.max(f.min, x);
+    if (f.max !== undefined) x = Math.min(f.max, x);
+    let y = (f.base || 0) + slope * (x - (f.sub || 0));
+    if (y < 0) y = 0;
+    if (f.cap !== undefined && y > f.cap) y = f.cap;
+    return y;
   }
 
   function evalDRFormula(data, state, source, byId, inSuper, effResist) {
@@ -466,20 +470,10 @@
     switch (f.type) {
       case 'const':
         return f.val;
-      case 'table': {
-        const offset = f.offset === undefined ? 1 : f.offset;
-        const idx = clamp(Math.round(n) - offset, 0, f.vals.length - 1);
-        return f.vals[idx] || 0;
-      }
-      case 'linear': {
-        let x = n;
-        if (f.min !== undefined) x = Math.max(f.min, x);
-        if (f.max !== undefined) x = Math.min(f.max, x);
-        let y = (f.base || 0) + f.slope * (x - (f.sub || 0));
-        if (y < 0) y = 0;
-        if (f.cap !== undefined && y > f.cap) y = f.cap;
-        return y;
-      }
+      case 'table':
+        return evalTable(f.vals, n, f.offset);
+      case 'linear':
+        return evalLinear(f, n, f.slope);
       case 'modPoly': {
         const k = clamp(n, 0, 3);
         return (-2.5 * k * k + 17.5 * k) / 100;
@@ -497,10 +491,8 @@
       }
       case 'spark': {
         if (inSuper) return 0;
-        const r = effResist;
         const w = (Number(state['frost-armor']) > 0) || Boolean(state['woven-mail']);
-        if (!r) return w ? 0.15 : 0.25;
-        return Math.max(0, w ? 0.15 - poly15(r) : 0.25 - poly25(r));
+        return resistAttenuatedDR(!w, effResist);
       }
       case 'frostArmor': {
         const r = effResist;
@@ -509,13 +501,8 @@
           : (state['woven-mail'] ? 30 - 2 * r : 50 - 8 * r);
         return Math.max(0, (n * maxPct) / 7) / 100;
       }
-      case 'facetProtection': {
-        if (inSuper) return 0;
-        const r = effResist;
-        const t = Boolean(state.transcendence);
-        if (!r) return t ? 0.25 : 0.15;
-        return Math.max(0, t ? 0.25 - poly25(r) : 0.15 - poly15(r));
-      }
+      case 'facetProtection':
+        return inSuper ? 0 : resistAttenuatedDR(Boolean(state.transcendence), effResist);
       case 'techeun': {
         const x = n / 999;
         return Math.max(0, (((40.2009555250782 * x - 70.3418050827) * x + 50.1710787) * x - 5.03017) / 100);
@@ -529,15 +516,7 @@
     }
   }
 
-  function drOf(a, b, c) {
-    let data = a;
-    let state = b;
-    let source = c;
-    if (a && a.formula && !Array.isArray(a.sources)) {
-      source = a;
-      state = b;
-      data = c;
-    }
+  function drOf(data, state, source) {
     if (!source) return 0;
     const byId = sourceMap(data);
     const inSuper = superActive(data, state);
@@ -727,25 +706,12 @@
     return w;
   }
 
-  function radiantActive(data, state) {
+  function hasActiveFlag(data, state, prop) {
     const list = (data && data.sources) || [];
     const art = activeArtifact(data, state);
     for (let i = 0; i < list.length; i++) {
       const s = list[i];
-      if (!s.radiant) continue;
-      if (!isActive(s, state)) continue;
-      if (s.artifact && art && art !== s.artifact) continue;
-      return true;
-    }
-    return false;
-  }
-
-  function blessingActive(data, state) {
-    const list = (data && data.sources) || [];
-    const art = activeArtifact(data, state);
-    for (let i = 0; i < list.length; i++) {
-      const s = list[i];
-      if (!s.blessing) continue;
+      if (!s[prop]) continue;
       if (!isActive(s, state)) continue;
       if (s.artifact && art && art !== s.artifact) continue;
       return true;
@@ -794,24 +760,12 @@
       case 'const':
         val = (enhanced && f.enhanced !== undefined) ? f.enhanced : f.val;
         break;
-      case 'table': {
-        const arr = (enhanced && f.enhanced) ? f.enhanced : f.vals;
-        const offset = f.offset === undefined ? 1 : f.offset;
-        const idx = clamp(Math.round(n) - offset, 0, arr.length - 1);
-        val = arr[idx] || 0;
+      case 'table':
+        val = evalTable((enhanced && f.enhanced) ? f.enhanced : f.vals, n, f.offset);
         break;
-      }
-      case 'linear': {
-        let x = n;
-        if (f.min !== undefined) x = Math.max(f.min, x);
-        if (f.max !== undefined) x = Math.min(f.max, x);
-        const slope = (enhanced && f.enhancedSlope !== undefined) ? f.enhancedSlope : f.slope;
-        let y = (f.base || 0) + slope * (x - (f.sub || 0));
-        if (y < 0) y = 0;
-        if (f.cap !== undefined && y > f.cap) y = f.cap;
-        val = y;
+      case 'linear':
+        val = evalLinear(f, n, (enhanced && f.enhancedSlope !== undefined) ? f.enhancedSlope : f.slope);
         break;
-      }
       case 'modeTable': {
         const arr = (enhanced && f.enhanced) ? f.enhanced : f.vals;
         val = arr[modeIdx] !== undefined ? arr[modeIdx] : (arr[0] || 0);
@@ -860,13 +814,9 @@
         val = Object.prototype.hasOwnProperty.call(entry.map, target) ? entry.map[target] : entry.default;
         break;
       }
-      case 'modeStackTable': {
-        const arr = f.modes[modeIdx] || f.modes[0];
-        const offset = f.offset === undefined ? 1 : f.offset;
-        const idx = clamp(Math.round(n) - offset, 0, arr.length - 1);
-        val = arr[idx] || 0;
+      case 'modeStackTable':
+        val = evalTable(f.modes[modeIdx] || f.modes[0], n, f.offset);
         break;
-      }
       case 'modeStackLinear': {
         const entry = f.modes[modeIdx] || f.modes[0];
         let y = Math.max(0, entry.slope * n);
@@ -944,23 +894,13 @@
       shieldTypeId: (state && state.__shield) || 'kinetic',
       baseWeaken: bw,
       expWeaken: expandedWeaken(data, state),
-      radiant: radiantActive(data, state),
-      blessing: blessingActive(data, state),
+      radiant: hasActiveFlag(data, state, 'radiant'),
+      blessing: hasActiveFlag(data, state, 'blessing'),
       surgeTier: surgeTier(data, state),
     };
   }
 
-  function valueAt(a, b, c, d) {
-    let data = a;
-    let state = b;
-    let source = c;
-    let target = d;
-    if (a && a.formula && !Array.isArray(a.sources)) {
-      source = a;
-      state = b;
-      target = c;
-      data = d;
-    }
+  function valueAt(data, state, source, target) {
     if (!source) return 0;
     const tgt = target || (state && state.__target) || 'boss';
     const ctx = makeWDContext(data, state);
@@ -1395,32 +1335,21 @@
       }
 
       const stats = Array.isArray(m.stats) ? m.stats : [];
+      const applyStat = function (statIdx, id) {
+        const val = parseStatText(stats[statIdx]);
+        if (val > 0) {
+          raw[id] = val;
+          if (!seen[id]) {
+            seen[id] = true;
+            matched.push(id);
+          }
+        }
+      };
       if (isDR) {
-        const healthVal = parseStatText(stats[0]);
-        if (healthVal > 0) {
-          raw['health-stat'] = healthVal;
-          if (!seen['health-stat']) {
-            seen['health-stat'] = true;
-            matched.push('health-stat');
-          }
-        }
-        const classVal = parseStatText(stats[4]);
-        if (classVal > 0) {
-          raw['class-stat-overshield'] = classVal;
-          if (!seen['class-stat-overshield']) {
-            seen['class-stat-overshield'] = true;
-            matched.push('class-stat-overshield');
-          }
-        }
+        applyStat(0, 'health-stat');
+        applyStat(4, 'class-stat-overshield');
       } else {
-        const weaponVal = parseStatText(stats[5]);
-        if (weaponVal > 0) {
-          raw['weapons-stat'] = weaponVal;
-          if (!seen['weapons-stat']) {
-            seen['weapons-stat'] = true;
-            matched.push('weapons-stat');
-          }
-        }
+        applyStat(5, 'weapons-stat');
       }
 
       const clean = sanitizeState(data, raw);
@@ -1448,6 +1377,21 @@
       }
     };
 
+    const matchGunEntry = function (wdIds, drIds, hash, name, wdFilter, drFilter) {
+      if (hash) {
+        pushGunIds(wdIds, wdIdx.byHash[hash], wdFilter);
+        pushGunIds(drIds, drIdx.byHash[hash], drFilter);
+      }
+      if (name) {
+        pushGunIds(wdIds, wdIdx.byName[name], wdFilter);
+        pushGunIds(drIds, drIdx.byName[name], drFilter);
+      }
+    };
+    const isExoticWpn = function (s) { return s.sub === '异域武器'; };
+    const isDrWpn = function (s) { return s.cat === 'weapons'; };
+    const isWdPerk = function (s) { return s.cat === 'perks'; };
+    const isDrPerk = function (s) { return s.cat === 'origin' || s.cat === 'weapons'; };
+
     const rawGuns = Array.isArray(slots.guns) ? slots.guns : [];
     for (let i = 0; i < rawGuns.length; i++) {
       const g = rawGuns[i];
@@ -1457,28 +1401,12 @@
       const gHash = poolHashOf(gEntry);
       const wdIds = [];
       const drIds = [];
-      if (gHash) {
-        pushGunIds(wdIds, wdIdx.byHash[gHash], function (s) { return s.sub === '异域武器'; });
-        pushGunIds(drIds, drIdx.byHash[gHash], function (s) { return s.cat === 'weapons'; });
-      }
-      if (gName) {
-        pushGunIds(wdIds, wdIdx.byName[gName], function (s) { return s.sub === '异域武器'; });
-        pushGunIds(drIds, drIdx.byName[gName], function (s) { return s.cat === 'weapons'; });
-      }
+      matchGunEntry(wdIds, drIds, gHash, gName, isExoticWpn, isDrWpn);
       const pKeys = Array.isArray(g[1]) ? g[1] : [];
       for (let j = 0; j < pKeys.length; j++) {
         const pEntry = pool[pKeys[j]];
         if (!Array.isArray(pEntry)) continue;
-        const pHash = poolHashOf(pEntry);
-        const pName = pEntry[0] ? String(pEntry[0]) : '';
-        if (pHash) {
-          pushGunIds(wdIds, wdIdx.byHash[pHash], function (s) { return s.cat === 'perks'; });
-          pushGunIds(drIds, drIdx.byHash[pHash], function (s) { return s.cat === 'origin' || s.cat === 'weapons'; });
-        }
-        if (pName) {
-          pushGunIds(wdIds, wdIdx.byName[pName], function (s) { return s.cat === 'perks'; });
-          pushGunIds(drIds, drIdx.byName[pName], function (s) { return s.cat === 'origin' || s.cat === 'weapons'; });
-        }
+        matchGunEntry(wdIds, drIds, poolHashOf(pEntry), pEntry[0] ? String(pEntry[0]) : '', isWdPerk, isDrPerk);
       }
       if (wdIds.length || drIds.length) {
         const label = gName || ('武器 ' + (buildGuns.length + 1));
@@ -1543,6 +1471,9 @@
     decodeShare,
     importBuild,
     isActive,
+    sourceMap,
+    isBlocked,
+    isMissingRequired,
     valueAt,
     drOf,
     modRoom,

@@ -455,26 +455,37 @@ def main() -> int:
     )
 
     facts_loaded = False
-    if art_dirty or sets_dirty:
-        import resolve
 
-        resolve.shared()
-        facts_loaded = True
+    def ensure_facts() -> None:
+        nonlocal facts_loaded
+        if not facts_loaded:
+            import resolve
 
-    if art_dirty:
-        invoke(load_tool("convert-artifact-mods.py"))
+            resolve.shared()
+            facts_loaded = True
+
+    def run_step(
+        is_dirty: bool,
+        filename: str,
+        extra_args: tuple[str, ...] = (),
+        *,
+        needs_facts: bool = False,
+    ) -> bool:
+        nonlocal ran, executed, skipped
+        if not is_dirty:
+            skipped += 1
+            return False
+        if needs_facts:
+            ensure_facts()
+        invoke(load_tool(filename), extra_args)
         ran = True
         executed += 1
-    else:
-        skipped += 1
-    if sets_dirty:
-        invoke(load_tool("convert-armor-sets.py"))
+        return True
+
+    run_step(art_dirty, "convert-artifact-mods.py", needs_facts=True)
+    if run_step(sets_dirty, "convert-armor-sets.py", needs_facts=True):
         file_cache.pop(str(ROOT / "data" / "index" / "armor-sets.json"), None)
         stat_cache.pop("data/index/armor-sets.json", None)
-        ran = True
-        executed += 1
-    else:
-        skipped += 1
 
     slugs = doc_slugs(shell)
     page_gen = shared + under(
@@ -493,10 +504,7 @@ def main() -> int:
             page_dirty.append(slug)
 
     if page_dirty:
-        if not facts_loaded:
-            import resolve
-
-            resolve.shared()
+        ensure_facts()
         cdoc = load_tool("convert-doc.py")
         t = time.perf_counter()
         if len(page_dirty) > 3:
@@ -523,12 +531,7 @@ def main() -> int:
             "tools/shell.py",
         ),
     )
-    if notices_dirty:
-        invoke(load_tool("build-notices.py"))
-        ran = True
-        executed += 1
-    else:
-        skipped += 1
+    run_step(notices_dirty, "build-notices.py")
 
     index_files = sorted((ROOT / "data" / "index").glob("*.json"))
     index_files += sorted((ROOT / "data" / "index").glob("*/*.json"))
@@ -555,12 +558,7 @@ def main() -> int:
         + all_facts,
         extra=notice_id,
     )
-    if builds_dirty:
-        invoke(load_tool("convert-build.py"))
-        ran = True
-        executed += 1
-    else:
-        skipped += 1
+    run_step(builds_dirty, "convert-build.py")
 
     icon_files, css_files, pack_shell_files = _scan_site(ROOT / "site")
     wpn_icon_dirs = {
@@ -593,12 +591,7 @@ def main() -> int:
         )
         or builds_dirty
     )
-    if weapons_dirty:
-        invoke(load_tool("build-weapons.py"))
-        ran = True
-        executed += 1
-    else:
-        skipped += 1
+    run_step(weapons_dirty, "build-weapons.py")
 
     shard_gz_files = sorted((ROOT / "site" / "builds" / "shards").glob("*.json.gz"))
     calc_icon_files = [
@@ -627,17 +620,7 @@ def main() -> int:
         or not (ROOT / "site" / "calc" / "dr.json.gz").is_file()
         or not (ROOT / "site" / "calc" / "wd.json.gz").is_file()
     )
-    if calc_dirty:
-        if not facts_loaded:
-            import resolve
-
-            resolve.shared()
-            facts_loaded = True
-        invoke(load_tool("build-calc.py"))
-        ran = True
-        executed += 1
-    else:
-        skipped += 1
+    run_step(calc_dirty, "build-calc.py", needs_facts=True)
 
     tier_key_files = [
         p
@@ -665,28 +648,13 @@ def main() -> int:
         or not (ROOT / "site" / "tier" / "index.html").is_file()
         or not (ROOT / "site" / "tier" / "pool.json.gz").is_file()
     )
-    if tier_dirty:
-        if not facts_loaded:
-            import resolve
-
-            resolve.shared()
-            facts_loaded = True
-        invoke(load_tool("build-tier.py"))
-        ran = True
-        executed += 1
-    else:
-        skipped += 1
+    run_step(tier_dirty, "build-tier.py", needs_facts=True)
 
     poster_dirty = (
         dirty("poster", under("tools/build-poster.py") + shared, extra=notice_id)
         or not (ROOT / "site" / "poster" / "index.html").is_file()
     )
-    if poster_dirty:
-        invoke(load_tool("build-poster.py"))
-        ran = True
-        executed += 1
-    else:
-        skipped += 1
+    run_step(poster_dirty, "build-poster.py")
 
     emblems_inputs = [
         p for p in under("tools/build-emblems.py", "data/emblems.json") if p.is_file()
@@ -697,12 +665,7 @@ def main() -> int:
         or not (ROOT / "site" / "emblems" / "index.html").is_file()
         or not (ROOT / "site" / "emblems" / "data.json.gz").is_file()
     )
-    if emblems_dirty:
-        invoke(load_tool("build-emblems.py"))
-        ran = True
-        executed += 1
-    else:
-        skipped += 1
+    run_step(emblems_dirty, "build-emblems.py")
 
     home_inputs = under("tools/build-home.py", "site/assets/rota.js") + [
         ROOT / "site" / "index.html",
@@ -720,10 +683,7 @@ def main() -> int:
         or poster_dirty
         or emblems_dirty
     )
-    if home_dirty:
-        invoke(load_tool("build-home.py"))
-        ran = True
-        executed += 1
+    if run_step(home_dirty, "build-home.py"):
         for p in home_inputs:
             file_cache.pop(str(p), None)
             try:
@@ -731,8 +691,6 @@ def main() -> int:
             except ValueError:
                 pass
         next_stamp["home"] = digest_files(home_inputs, file_cache, next_stat=next_stat)
-    else:
-        skipped += 1
 
     search_inputs = entity_facts + under(
         "tools/build-search.py",
@@ -754,17 +712,12 @@ def main() -> int:
         or poster_dirty
         or emblems_dirty
     )
-    if search_dirty:
-        invoke(load_tool("build-search.py"))
-        ran = True
-        executed += 1
+    if run_step(search_dirty, "build-search.py"):
         for rel_out in ("site/index.html", "site/assets/pinyin-match.js"):
             file_cache.pop(str(ROOT / rel_out), None)
             stat_cache.pop(rel_out, None)
         next_stamp["home"] = digest_files(home_inputs, file_cache, next_stat=next_stat)
         next_stamp["search"] = digest_files(search_inputs, file_cache, next_stat=next_stat)
-    else:
-        skipped += 1
 
     rec_gz_files = sorted((ROOT / "site" / "assets" / "rec").glob("*.json.gz"))
     packs_dirty = (
@@ -804,12 +757,7 @@ def main() -> int:
         or search_dirty
         or not (ROOT / "site" / "assets" / "packs" / "index.json.gz").is_file()
     )
-    if packs_dirty:
-        invoke(load_tool("build-icon-packs.py"))
-        ran = True
-        executed += 1
-    else:
-        skipped += 1
+    run_step(packs_dirty, "build-icon-packs.py")
 
     terms_dirty = dirty(
         "terms",
@@ -826,12 +774,7 @@ def main() -> int:
         )
         + sources,
     )
-    if terms_dirty:
-        invoke(load_tool("build-terms.py"))
-        ran = True
-        executed += 1
-    else:
-        skipped += 1
+    run_step(terms_dirty, "build-terms.py")
 
     gates_dirty = dirty(
         "gates",

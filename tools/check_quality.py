@@ -34,8 +34,10 @@ import urllib.error
 import urllib.request
 
 import check_terms
+import check_type
 import ddc
 import facts
+import io_util
 import items
 import markup
 import rows
@@ -608,7 +610,7 @@ class EditAnchors(unittest.TestCase):
         for season, dirname in sorted(seasons_map.items()):
             shard_gz = self.SITE / "builds" / "shards" / ("%s.json.gz" % season)
             self.assertTrue(shard_gz.is_file(), "缺少赛季分片 %s" % shard_gz)
-            shard = json.loads(gzip.decompress(shard_gz.read_bytes()).decode("utf-8"))
+            shard = io_util.read_json_gz(shard_gz)
             self.assertEqual(shard.get("seasonDir"), dirname)
             for slug in sorted(shard.get("builds") or ()):
                 seen += 1
@@ -912,10 +914,8 @@ class DimExport(unittest.TestCase):
         )
         skipped = self.dim.skipped_mods(rec)
         self.assertIn("武器激涌", skipped)
-        shard = json.loads(
-            gzip.decompress(
-                (TOOLS.parent / "site" / "builds" / "shards" / "s29.json.gz").read_bytes()
-            ).decode("utf-8")
+        shard = io_util.read_json_gz(
+            TOOLS.parent / "site" / "builds" / "shards" / "s29.json.gz"
         )
         self.assertIn(
             "武器激涌",
@@ -934,9 +934,7 @@ class WeaponsExtras(unittest.TestCase):
 
     def load(self, name):
         gz_name = name.removesuffix(".js") + ".json.gz"
-        return json.loads(
-            gzip.decompress((self.SITE / "weapons" / gz_name).read_bytes()).decode("utf-8")
-        )
+        return io_util.read_json_gz(self.SITE / "weapons" / gz_name)
 
     def test_every_armor_set_is_there_with_both_effects(self):
         got = self.load("index")["t"]
@@ -964,7 +962,7 @@ class WeaponsExtras(unittest.TestCase):
         self.assertTrue(text.get("bdv"), "weapons/text.json.gz 缺少配装目录版本 bdv")
         cat_gz = self.SITE / "builds" / "catalog.json.gz"
         self.assertTrue(cat_gz.is_file(), "缺少 site/builds/catalog.json.gz")
-        cat = json.loads(gzip.decompress(cat_gz.read_bytes()).decode("utf-8"))
+        cat = io_util.read_json_gz(cat_gz)
         self.assertEqual(cat.get("ver"), text["bdv"], "weapons/text.json.gz 的 bdv 与 catalog.json.gz 版本不一致")
         builds = cat.get("builds") or []
         self.assertGreater(len(builds), 100, "配装目录只有 %d 套" % len(builds))
@@ -1023,9 +1021,6 @@ class BuildKeys(unittest.TestCase):
 
     @staticmethod
     def lines():
-        sys.path.insert(0, str(TOOLS))
-        import migrate
-
         for path in sorted(TOOLS.parent.glob("references/builds/*/*.json")):
             for line in migrate.write(migrate.load(str(path))).split("\n"):
                 key, sep, val = line.partition("：")
@@ -1034,9 +1029,6 @@ class BuildKeys(unittest.TestCase):
 
     def test_every_slot_value_carries_a_key(self):
         """一格一个主键。缺了就是旧格式混进来了，而两种写法并存时改一处就漏一处。"""
-        sys.path.insert(0, str(TOOLS))
-        import migrate
-
         bad = []
         for name, key, val in self.lines():
             if key not in self.SLOT_OF:
@@ -1054,9 +1046,6 @@ class BuildKeys(unittest.TestCase):
         只按主键取第一条时，74 篇配装的神器模组链到了别的神器上，「埃希恩记忆
         2 件 × 4 件」画成了两个 2 件。
         """
-        sys.path.insert(0, str(TOOLS))
-        import migrate
-
         wrong_art, wrong_set = [], []
         for path in sorted(TOOLS.parent.glob("references/builds/*/*.json")):
             page = self.SITE / "builds" / "s29" / path.stem / "index.html"
@@ -1096,9 +1085,6 @@ class BuildKeys(unittest.TestCase):
 
     def test_every_key_lands_on_a_row_the_form_can_pick(self):
         """主键查得到。查不到说明那一页删了那一行，或者主键抄错了。"""
-        sys.path.insert(0, str(TOOLS))
-        import migrate
-
         vocab = ArtifactPicker.load_vocab()
         slots = vocab["slots"]
         keys = {
@@ -1243,7 +1229,7 @@ class ArtifactPicker(unittest.TestCase):
 
     @classmethod
     def load_vocab(cls):
-        return json.loads(gzip.decompress(cls.VOCAB.read_bytes()).decode("utf-8"))
+        return io_util.read_json_gz(cls.VOCAB)
 
     def test_every_artifact_collects_its_own_mods(self):
         vocab = self.load_vocab()
@@ -1316,7 +1302,7 @@ class Generated(unittest.TestCase):
 
     def test_exotic_weapon_perks_and_form_scripts_match_preview_dom(self):
         shard_gz = TOOLS.parent / "site" / "builds" / "shards" / "s29.json.gz"
-        shard = json.loads(gzip.decompress(shard_gz.read_bytes()).decode("utf-8"))
+        shard = io_util.read_json_gz(shard_gz)
         b_ex = shard["builds"]["bjokie7g-hunter"]
         ex_gun = b_ex["members"][0]["slots"].get("exGun")
         self.assertIsNotNone(ex_gun)
@@ -1343,9 +1329,7 @@ class Generated(unittest.TestCase):
         site = TOOLS.parent / "site"
         full = {}
         for gz_name in ("desc-live.json.gz", "desc-form.json.gz"):
-            full.update(
-                json.loads(gzip.decompress((site / "builds" / gz_name).read_bytes()).decode("utf-8"))["d"]
-            )
+            full.update(io_util.read_json_gz(site / "builds" / gz_name)["d"])
         for v in full.values():
             self.assertNotIn("每分钟发射数 +", v)
             self.assertNotIn('<p class="v">碎片槽</p>', v)
@@ -1405,12 +1389,8 @@ class Generated(unittest.TestCase):
     def test_each_build_page_carries_the_hover_text_of_its_own_cells(self):
         """desc-live.json.gz 与 desc-form.json.gz 严格互斥，且 desc-live 覆盖全部赛季分片 pool 中带悬停说明的 data-d 键。"""
         site = TOOLS.parent / "site"
-        live_obj = json.loads(
-            gzip.decompress((site / "builds" / "desc-live.json.gz").read_bytes()).decode("utf-8")
-        )
-        form_obj = json.loads(
-            gzip.decompress((site / "builds" / "desc-form.json.gz").read_bytes()).decode("utf-8")
-        )
+        live_obj = io_util.read_json_gz(site / "builds" / "desc-live.json.gz")
+        form_obj = io_util.read_json_gz(site / "builds" / "desc-form.json.gz")
         live = live_obj["d"]
         form = form_obj["d"]
         self.assertEqual(set(live) & set(form), set(), "desc-live 与 desc-form 存在重复键")
@@ -1420,7 +1400,7 @@ class Generated(unittest.TestCase):
         self.assertGreaterEqual(len(shard_files), 1, "未找到赛季分片 .json.gz")
         shard_keys = set()
         for sf in shard_files:
-            shard = json.loads(gzip.decompress(sf.read_bytes()).decode("utf-8"))
+            shard = io_util.read_json_gz(sf)
             for e in (shard.get("pool") or {}).values():
                 if len(e) > 7 and e[7] is not None:
                     shard_keys.add("%s\t%s\t%s" % (e[1], e[0], e[7]))
@@ -4121,13 +4101,9 @@ class Generation(Isolated):
             "builds/desc-form.json.gz",
         ):
             self.assertTrue((self.site / path).is_file(), path)
-        s29 = json.loads(
-            gzip.decompress((self.site / "builds/shards/s29.json.gz").read_bytes()).decode("utf-8")
-        )
+        s29 = io_util.read_json_gz(self.site / "builds/shards/s29.json.gz")
         self.assertEqual(sorted(s29["builds"]), ["alpha-hunter", "beta-hunter"])
-        s28 = json.loads(
-            gzip.decompress((self.site / "builds/shards/s28.json.gz").read_bytes()).decode("utf-8")
-        )
+        s28 = io_util.read_json_gz(self.site / "builds/shards/s28.json.gz")
         self.assertEqual(sorted(s28["builds"]), ["history-hunter"])
         self.assertIn(
             'href="sets/index.html"', (self.site / "builds/index.html").read_text()
@@ -4140,9 +4116,7 @@ class Generation(Isolated):
             encoding="utf-8",
         )
         build.main()
-        s29 = json.loads(
-            gzip.decompress((self.site / "builds/shards/s29.json.gz").read_bytes()).decode("utf-8")
-        )
+        s29 = io_util.read_json_gz(self.site / "builds/shards/s29.json.gz")
         self.assertNotIn("art", s29["builds"]["beta-hunter"]["members"][0]["slots"])
 
         self.beta.write_text(
@@ -4191,9 +4165,7 @@ class Generation(Isolated):
     def test_old_season_set_stays_without_creating_current_set_entry(self):
         self.build_file("references/builds/s28-history/history-hunter.json", self.SET)
         build.main()
-        s28 = json.loads(
-            gzip.decompress((self.site / "builds/shards/s28.json.gz").read_bytes()).decode("utf-8")
-        )
+        s28 = io_util.read_json_gz(self.site / "builds/shards/s28.json.gz")
         self.assertIn("history-hunter", s28["builds"])
         self.assertFalse((self.site / "builds/sets/index.html").exists())
         self.assertNotIn(
@@ -4404,15 +4376,7 @@ class IncrementalBuild(Isolated):
 
         mapping = {"target-a": str(target_a), "target-b": str(target_b)}
         self.replace(real_shell, "source_path", lambda slug: mapping.get(slug))
-        card_re = re.compile(r"^卡片：(.*)$", re.M)
-        link_re = re.compile(r"\[[^\]]+\]\((?!http)([^)#?]+/index\.html)\)")
-        text = consumer.read_text(encoding="utf-8")
-        refs = []
-        for m in card_re.finditer(text):
-            refs.extend(s.strip() for s in m.group(1).split("、") if s.strip())
-        for m in link_re.finditer(text):
-            refs.append(Path(m.group(1)).parent.name)
-        deps = sorted({Path(p) for s in refs if (p := real_shell.source_path(s)) is not None})
+        deps = self.bld.doc_refs(consumer, "consumer", real_shell)
         before = self.bld.digest_files([consumer, *deps])
         target_a.write_text("# A2\n", encoding="utf-8")
         self.assertNotEqual(before, self.bld.digest_files([consumer, *deps]))
@@ -4666,15 +4630,11 @@ class TypeGate(unittest.TestCase):
     """T3 认的是一份 HTML 字符串，不爬整站。"""
 
     def test_a_duplicated_open_tag_is_reported(self):
-        import check_type
-
         html = '<main><a href="x"<a class="entry" href="x">x</a></main>'
         bad = check_type.check_html(html, "index.html")
         self.assertTrue(any("属性" in line for line in bad), bad)
 
     def test_an_unclosed_section_is_reported(self):
-        import check_type
-
         html = '<main><section id="a">x</main>'
         bad = check_type.check_html(html, "x.html")
         self.assertTrue(
@@ -4682,14 +4642,10 @@ class TypeGate(unittest.TestCase):
         )
 
     def test_a_balanced_page_is_clean(self):
-        import check_type
-
         html = '<main><section id="a"><p>x</p></section></main>'
         self.assertEqual(check_type.check_html(html, "x.html"), [])
 
     def test_a_nested_has_selector_is_reported(self):
-        import check_type
-
         self.assertEqual(
             check_type.nested_has(".a:has(.b):not(:has(.c)) { display: none; }"),
             [],
@@ -4700,8 +4656,6 @@ class TypeGate(unittest.TestCase):
         )
 
     def test_fractional_font_sizes_are_reported(self):
-        import check_type
-
         self.assertEqual(
             check_type.fractional_font_sizes(
                 ".a { font-size: 13px; margin-top: 1.5px; } /* font-size: 12.5px; */"
@@ -4716,8 +4670,6 @@ class TypeGate(unittest.TestCase):
         )
 
     def test_narrow_prose_widths_are_reported(self):
-        import check_type
-
         self.assertEqual(
             check_type.narrow_prose_widths(
                 ".block > p { max-width: calc(var(--wrap) - 44px); } "
@@ -4741,8 +4693,6 @@ class TypeGate(unittest.TestCase):
         )
 
     def test_invalid_wrap_values_are_reported(self):
-        import check_type
-
         self.assertEqual(
             check_type.invalid_wrap_values(
                 ":root { --wrap: var(--wrap-wide); } body { --wrap: 1060px } /* --wrap: 900px; */"
@@ -4827,12 +4777,11 @@ class IconPacks(unittest.TestCase):
                 iconpacks.decode_pack(bad)
 
     def test_disk_packs_are_disjoint_consistent_and_synced_with_weapons_and_sw(self):
-        import gzip
         import iconpacks
 
         site_root = TOOLS.parent / "site"
         packs_dir = site_root / "assets" / "packs"
-        manifest = json.loads(gzip.decompress((packs_dir / "index.json.gz").read_bytes()).decode("utf-8"))
+        manifest = io_util.read_json_gz(packs_dir / "index.json.gz")
         sw_ver = (packs_dir / "sw-ver.js").read_text(encoding="utf-8").strip()
         self.assertEqual(sw_ver, 'self.SS_PACK_VER = "%s";' % manifest["ver"])
 
@@ -4900,52 +4849,13 @@ class IconPacks(unittest.TestCase):
 class PerkProseGate(unittest.TestCase):
     """武器 Perk 说明静态规范闸门与双端 .fn 附注渲染等价性。"""
 
-    def test_weapon_perks_prose_lint(self):
-        root = TOOLS.parent
-        md = (root / "references" / "keys" / "weapon-perks.md").read_text(encoding="utf-8")
+    @staticmethod
+    def _iter_weapon_perk_prose():
+        md = (TOOLS.parent / "references" / "keys" / "weapon-perks.md").read_text(
+            encoding="utf-8"
+        )
         items_data = rows.facts().items
         sec = None
-        checked = 0
-        bad: list[str] = []
-        cjk_space = re.compile(r"[\u4e00-\u9fff]\s+[\u4e00-\u9fff]")
-        strip_unsure = re.compile(r"\{unsure\|[^{}]*\}")
-        for line in md.splitlines():
-            if line.startswith("## "):
-                sec = line[3:].strip()
-                continue
-            if not sec or not line.strip() or line.startswith(("列：", ">", "-", "#", "注：")):
-                continue
-            m = re.match(r"^((?:[a-z]+:)?\d+(?:\s+(?:[a-z]+:)?\d+)*)\s+(.+)$", line.strip())
-            if not m:
-                continue
-            head = m.group(1).split()[0]
-            rec = items_data.get(head)
-            if not rec:
-                continue
-            raw = ((rec.get("i18n") or {}).get("zh-CN") or {}).get("realgame_details") or ""
-            if not raw.strip():
-                continue
-            checked += 1
-            plain = markup.uncolor(raw)
-            if cjk_space.search(plain):
-                bad.append(
-                    f"{head} {m.group(2).strip()}: 汉字间多余空格（含跨着色标签空格，按 design.md 三节清理）"
-                )
-            no_unsure = markup.uncolor(strip_unsure.sub("", raw))
-            if "?" in no_unsure:
-                bad.append(
-                    f"{head} {m.group(2).strip()}: 存在未包 {{unsure|?}} 的裸问号（含 {{pvp|...}} 内问号）"
-                )
-        self.assertGreaterEqual(checked, 386)
-        self.assertFalse(bad, "\n".join(bad))
-
-    def test_trailing_footnote_and_switch_highlight_parity(self):
-        root = TOOLS.parent
-        md = (root / "references" / "keys" / "weapon-perks.md").read_text(encoding="utf-8")
-        items_data = rows.facts().items
-        sec = None
-        all_ids: list[str] = []
-        all_texts: list[str] = []
         for line in md.splitlines():
             if line.startswith("## "):
                 sec = line[3:].strip()
@@ -4961,36 +4871,41 @@ class PerkProseGate(unittest.TestCase):
                 continue
             raw = ((rec.get("i18n") or {}).get("zh-CN") or {}).get("realgame_details") or ""
             if raw.strip():
-                all_ids.append(head)
-                all_texts.append(raw)
+                yield head, m.group(2).strip(), raw
+
+    def test_weapon_perks_prose_lint(self):
+        checked = 0
+        bad: list[str] = []
+        cjk_space = re.compile(r"[\u4e00-\u9fff]\s+[\u4e00-\u9fff]")
+        strip_unsure = re.compile(r"\{unsure\|[^{}]*\}")
+        for head, label, raw in self._iter_weapon_perk_prose():
+            checked += 1
+            plain = markup.uncolor(raw)
+            if cjk_space.search(plain):
+                bad.append(
+                    f"{head} {label}: 汉字间多余空格（含跨着色标签空格，按 design.md 三节清理）"
+                )
+            no_unsure = markup.uncolor(strip_unsure.sub("", raw))
+            if "?" in no_unsure:
+                bad.append(
+                    f"{head} {label}: 存在未包 {{unsure|?}} 的裸问号（含 {{pvp|...}} 内问号）"
+                )
+        self.assertGreaterEqual(checked, 386)
+        self.assertFalse(bad, "\n".join(bad))
+
+    def test_trailing_footnote_and_switch_highlight_parity(self):
+        root = TOOLS.parent
+        all_ids: list[str] = []
+        all_texts: list[str] = []
+        for head, _, raw in self._iter_weapon_perk_prose():
+            all_ids.append(head)
+            all_texts.append(raw)
         self.assertGreaterEqual(len(all_ids), 386)
 
         def py_prose(text: str) -> str:
-            out = []
-            for para in markup.top_split(text.replace(rows.PARA, "\n\n"), "\n\n"):
-                lines = [
-                    x.strip()
-                    for x in markup.top_split(para.replace(markup.CELL_BREAK, "\n"), "\n")
-                    if x.strip()
-                ]
-                if not lines:
-                    continue
-                if all(x.startswith("- ") for x in lines):
-                    out.append(
-                        "<ul>%s</ul>"
-                        % "".join(
-                            "<li>%s</li>"
-                            % markup.bold_numbers(markup.inline(x[2:].strip(), rich=True))
-                            for x in lines
-                        )
-                    )
-                else:
-                    out.append(
-                        markup.format_prose_para(
-                            lines, lambda s: markup.inline(s.strip(), rich=True)
-                        )
-                    )
-            return "".join(out)
+            return markup.render_prose(
+                text, lambda s: markup.inline(s.strip(), rich=True)
+            )
 
         py_out = [py_prose(t) for t in all_texts]
         by_id = dict(zip(all_ids, py_out))

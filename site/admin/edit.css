@@ -138,7 +138,7 @@ td > .se-was .se-by, th > .se-was .se-by {
   flex: none; letter-spacing: 0; text-transform: none;
 }
 .sect-label > :is(.se-sect-ctl, .se-sect-btn) { order: 1; margin-left: 0; }
-.sect-label > .se-sect-btn, .se-sect-ctl .se-sect-btn { height: 24px; padding: 0 10px; margin-left: 0; }
+.sect-label > .op.se-sect-btn, .se-sect-ctl .op.se-sect-btn { height: 24px; padding: 0 10px; margin-left: 0; }
 .sect-label > .se-sect-btn { flex: none; }
 body.se-on .r-grp { display: flex; align-items: center; gap: 10px; }
 .r-grp > :is(.se-sect-ctl, .se-sect-btn) { margin-left: auto; }
@@ -182,46 +182,10 @@ body.se-on .r-grp { display: flex; align-items: center; gap: 10px; }
 .se-pill-wait .dot { background: var(--c-solar); }
 .se-pill-pass .dot { background: var(--c-strand); }
 
-.se-btn {
-  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  height: 28px; padding: 0 11px; border-radius: var(--r-sm);
-  color: color-mix(in oklab, var(--bone) 84%, var(--bone-dim));
-  font-family: var(--font-cn); font-size: 12px; font-weight: 500;
-  letter-spacing: .02em; line-height: 1; white-space: nowrap;
-  background: linear-gradient(180deg, var(--surf-2), var(--surf-1));
-  border: 1px solid rgba(255, 255, 255, .085);
-  border-top-color: rgba(255, 255, 255, .14); border-bottom-color: rgba(0, 0, 0, .42);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .07), 0 1px 2px rgba(0, 0, 0, .34);
-  cursor: pointer; user-select: none;
-  transition: color .14s ease, border-color .14s ease, background .14s ease,
-    box-shadow .14s ease, transform .1s ease;
-}
-.se-btn:hover:not(:disabled) {
-  color: var(--bone); background: linear-gradient(180deg, var(--surf-3), var(--surf-2));
-  border-color: rgba(255, 255, 255, .15); border-top-color: rgba(255, 255, 255, .22);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .11), 0 2px 6px rgba(0, 0, 0, .42);
-}
-.se-btn:active:not(:disabled) { transform: scale(.98); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .45); }
-.se-btn:disabled {
-  color: var(--bone-ghost); background: transparent; border-color: var(--bd-in);
-  box-shadow: none; opacity: .68; cursor: not-allowed; transform: none;
-}
-.se-btn[aria-pressed="true"] {
-  color: var(--bone);
-  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 13%, var(--surf-2)), var(--surf-1));
-  border-color: color-mix(in oklab, var(--accent) 36%, var(--hair-lit));
-  border-top-color: color-mix(in oklab, var(--accent) 72%, var(--hair-lit));
-  box-shadow: inset 0 1px 0 color-mix(in oklab, var(--accent) 24%, transparent), 0 1px 2px rgba(0, 0, 0, .34);
-}
-.se-btn-primary {
-  color: var(--ink); font-weight: 600;
-  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 92%, white), var(--accent));
-  border-color: color-mix(in oklab, var(--accent) 80%, white);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .36), 0 1px 3px rgba(0, 0, 0, .4);
-}
-.se-btn-primary:hover:not(:disabled) { color: var(--ink); background: var(--bone); border-color: var(--bone); }
-.se-btn-ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--bone-dim); }
-.se-btn-ghost:hover:not(:disabled) {
+.op.se-btn { height: 28px; padding: 0 11px; }
+.op.se-btn:disabled { cursor: not-allowed; }
+.op.se-btn-ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--bone-dim); }
+.op.se-btn-ghost:hover:not([disabled]) {
   background: var(--tint); color: var(--bone); border-color: var(--hair); box-shadow: none;
 }
 
@@ -363,7 +327,7 @@ body.se-drawer-open .se-drawer { transform: translateX(0); }
 .se-wysiwyg, .se-src-ta { padding: 10px 12px; color: var(--bone); outline: none; }
 .se-wysiwyg {
   min-height: 84px; max-height: 280px; overflow-y: auto;
-  font-family: var(--font-body); font-size: 14px; line-height: 1.8; word-break: break-word;
+  font-size: 14px; line-height: 1.8; word-break: break-word;
 }
 .se-wysiwyg:empty::before { content: attr(data-placeholder); color: var(--bone-dim); opacity: .72; pointer-events: none; }
 .se-wysiwyg .se-tok { padding: 0 3px; border-radius: 2px; background: color-mix(in oklab, currentcolor 10%, transparent); }

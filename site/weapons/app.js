@@ -106,19 +106,21 @@
     }
     return false;
   }
+  function wirePackPromise(id, p) {
+    PACK_WIRED[id] = 1;
+    p.then(function (parsed) {
+      packIngest(id, parsed);
+    }, function () {
+      WP.failed[id] = 1;
+      hydrateIcons(false);
+    });
+  }
   function ensureIconPacks(ids, high) {
     if (!WP || !WP.load || !WP.ver) { return; }
     for (var i = 0; i < ids.length; i++) {
-      (function (id) {
-        if (!WP.ver[id] || WP.loaded[id] || WP.failed[id] || PACK_WIRED[id]) { return; }
-        PACK_WIRED[id] = 1;
-        WP.load(id, !!high).then(function (parsed) {
-          packIngest(id, parsed);
-        }, function () {
-          WP.failed[id] = 1;
-          hydrateIcons(false);
-        });
-      }(ids[i]));
+      var id = ids[i];
+      if (!WP.ver[id] || WP.loaded[id] || WP.failed[id] || PACK_WIRED[id]) { continue; }
+      wirePackPromise(id, WP.load(id, !!high));
     }
   }
   function warmScopePack(sc, high) {
@@ -215,15 +217,7 @@
     }
     if (WP.inflight) {
       for (var _iid in WP.inflight) {
-        (function (id) {
-          PACK_WIRED[id] = 1;
-          WP.inflight[id].then(function (parsed) {
-            packIngest(id, parsed);
-          }, function () {
-            WP.failed[id] = 1;
-            hydrateIcons(false);
-          });
-        }(_iid));
+        wirePackPromise(_iid, WP.inflight[_iid]);
       }
     }
   }
@@ -529,13 +523,6 @@
     });
   }
   function need(name, cb, retry) {
-    function validLoaded(loaded, wpnVer) {
-      if (!loaded) { return false; }
-      if ((name === 'pool' || name === 'text') && wpnVer && loaded.ver !== wpnVer) { return false; }
-      if (name === 'pool') { return Array.isArray(loaded.p) && Array.isArray(loaded.s); }
-      if (name === 'text') { return Array.isArray(loaded.pd) && Array.isArray(loaded.ps); }
-      return true;
-    }
     var ready = name === 'pool' ? window.WPN_POOL : name === 'text' ? window.WPN_TEXT : window.WPN_PVP;
     if (ready) {
       if (name === 'pvp') { pvpReady(); }
@@ -569,7 +556,7 @@
         if (cb) { s.fetchPriority = 'high'; }
         s.src = new URL('pvp.js', HERE).href;
         s.onload = function () {
-          if (!validLoaded(window.WPN_PVP, wpnVer)) { fail(); return; }
+          if (!window.WPN_PVP) { fail(); return; }
           finish();
         };
         s.onerror = fail;
@@ -688,12 +675,11 @@
   function pvpReady() {
     if (PVP || !window.WPN_PVP) { return; }
     PVP = window.WPN_PVP({
-      D: D, V: V, WR: WR, S: S, body: body,
-      W_H: W_H, W_AMMO: W_AMMO, P_HASH: P_HASH, P_ICON: P_ICON,
-      STAT_HASH: STAT_HASH, TYPE_EN: TYPE_EN, RANGE: RANGE, RELOAD: RELOAD,
+      V: V, WR: WR, S: S, body: body,
+      W_H: W_H, W_SUB: W_SUB, W_AMMO: W_AMMO, P_HASH: P_HASH, P_ICON: P_ICON,
+      STAT_HASH: STAT_HASH, TYPE_EN: TYPE_EN,
       PVP_CHRONO_PERKS: PVP_CHRONO_PERKS, AUTO_PERKS: AUTO_PERKS,
       getP: function () { return P; },
-      getPIDX: function () { return PIDX; },
       getSIDX: function () { return SIDX; },
       getHSTAT: function () { return HSTAT; },
       getPERK_FX: function () { return PERK_FX; },
@@ -702,8 +688,8 @@
       isExotic: isExotic, ammoEn: ammoEn, poolRow: poolRow, cellsOf: cellsOf,
       isEnhancedPlug: isEnhancedPlug, plugName: plugName, rollOf: rollOf, compute: compute,
       effStatVal: effStatVal, rangeMeters: rangeMeters, reloadSeconds: reloadSeconds,
-      handlingTimes: handlingTimes, fmtM: fmtM, fmtS: fmtS,
-      ensurePerkFx: ensurePerkFx, perkSpec: perkSpec, resolvedPerkSpec: resolvedPerkSpec,
+      handlingTimes: handlingTimes,
+      ensurePerkFx: ensurePerkFx, resolvedPerkSpec: resolvedPerkSpec,
       resolveAmmoSpec: resolveAmmoSpec, fxAll: fxAll, fxDmgOf: fxDmgOf, fxMulOf: fxMulOf,
       perkStepOf: perkStepOf, perkSteps: perkSteps, pickStep: pickStep,
       calculateOverflowSteps: calculateOverflowSteps, renderDetail: renderDetail
@@ -966,10 +952,6 @@
   var SCALED_STAT_HASHES = {};
   [STAT_HASH.MAGAZINE, STAT_HASH.AMMO_CAP, STAT_HASH.IMPACT, STAT_HASH.RPM, STAT_HASH.HEAT, STAT_HASH.COOLING]
     .forEach(function (h) { SCALED_STAT_HASHES[h] = 1; });
-  var SPECIAL_STAT_HASHES = {};
-  [STAT_HASH.RPM, STAT_HASH.CHARGE_TIME, STAT_HASH.DRAW_TIME, STAT_HASH.MAGAZINE,
-    STAT_HASH.AMMO_CAP, STAT_HASH.HEAT, STAT_HASH.COOLING, STAT_HASH.RECOIL]
-    .forEach(function (h) { SPECIAL_STAT_HASHES[h] = 1; });
   var PERK_STAT_OVERRIDES = {
     3779301690: [[STAT_HASH.CHARGE_TIME, 10]],
     744770875: [[STAT_HASH.CHARGE_TIME, 10]]
@@ -1010,10 +992,6 @@
     2551157718: { kind: 'boxBreathing', enhanced: false }, 23371658: { kind: 'boxBreathing', enhanced: true },
     365154968: { kind: 'targetLock', enhanced: false }, 2939589096: { kind: 'targetLock', enhanced: true },
     555281244: { kind: 'precisionInstrument', enhanced: false }, 332733060: { kind: 'precisionInstrument', enhanced: true }
-  };
-  var PERK_FX_NON_STEP_KEYS = {
-    h: 1, overflow: 1, baseMagazineRamp: 1, rangeAllScale: 1, rangeHipScale: 1,
-    rangeAdsStatAdd: 1, effectiveZoomScale: 1, projectileVelocityScale: 1, projectileVelocityWeaponTypes: 1
   };
   function ammoEn(zh) {
     return zh === '威能' ? 'Heavy' : zh === '特殊' ? 'Special' : 'Primary';
@@ -2005,7 +1983,7 @@
   var S = {
     scope: 'wpn', q: '', view: recall('wpn.view') || 'grid', sel: null,
     rail: recall('wpn.rail') || 240, railOff: !!recall('wpn.railOff'), rolls: recall('wpn.rolls') || {},
-    syntax: false, pop: null, tip: null, hoverPlug: null, hoverRow: null, slotHover: false,
+    syntax: false, pop: null, hoverPlug: null, hoverRow: null,
     statsMode: 'pve', pvpAcc: null, pvpStat: 0, pvpMag: null, pvpMagBlank: false,
     fx: [], fxOpen: false, fxg: '', perkStep: {}, fxStep: {},
     hideAegis: !!recall('wpn.hideAegis')
@@ -2240,9 +2218,9 @@
       return resList;
     }
     function sumList(list, isMod) {
-      var out = {}, isEnh = isEnhancedPlug(null);
+      var out = {};
       list.forEach(function (p) {
-        isEnh = isEnhancedPlug(p, cols);
+        var isEnh = isEnhancedPlug(p, cols);
         plugEntries(p, isMod, !!catMap[p]).forEach(function (entry) {
           var si = entry[0], val = entry[1];
           if (si === magIdx && val > 0 && isEnh) {
@@ -2277,7 +2255,7 @@
     var stages = [['s-part', partSum], ['s-perk', perkSum], ['s-mw', mw.mw], ['s-tier', mw.tier]];
     var perkInv = {}, flat = {}, fxInv = {};
     var rpmMod = 1, chargeTimeMod = 1, reloadDurationMod = 1, handlingDurationMod = 1;
-    var rangeAllScale = 1, rangeHipScale = 1, rangeAdsStatAdd = 0, projectileVelocityScale = 1;
+    var rangeAllScale = 1, rangeHipScale = 1, rangeAdsStatAdd = 0;
     var effectiveZoomScale = 1, zoomScaleSources = [];
     var overflowPerks = [], baseMagazineRamps = [], magMultSources = [];
     fxAll().forEach(function (f) {
@@ -2333,10 +2311,6 @@
           zoomScaleSources.push([plugName(p), ezs]);
         }
       }
-      if (spec.projectileVelocityScale != null && (!spec.projectileVelocityWeaponTypes || has(spec.projectileVelocityWeaponTypes, tyEn))) {
-        var pvs = pickStep(spec.projectileVelocityScale, step, ammo);
-        if (pvs != null) { projectileVelocityScale *= pvs; }
-      }
       if (ELEMENTAL_CAPACITOR_HASHES[ph]) { return; }
       var bIdx = basePlugFor(p);
       var baseFx = bIdx != null ? PERK_FX && PERK_FX[String(P.p[bIdx][P_HASH])] : null;
@@ -2346,7 +2320,7 @@
       plugSt.forEach(function (x) { nativeInv[P.s[x[0]][0]] = (nativeInv[P.s[x[0]][0]] || 0) + x[1]; });
       var key;
       for (key in spec) {
-        if (!Object.prototype.hasOwnProperty.call(spec, key) || PERK_FX_NON_STEP_KEYS[key] || !/^\d+$/.test(key)) { continue; }
+        if (!Object.prototype.hasOwnProperty.call(spec, key) || !/^\d+$/.test(key)) { continue; }
         var statHashNum = +key, si = HSTAT[key];
         if (si == null) { continue; }
         var raw = spec[key], isFlat = !!(raw && typeof raw === 'object' && raw.f);
@@ -2380,17 +2354,17 @@
     for (var g = 0; g < group.length; g++) {
       if (base[g] == null) { continue; }
       var row = group[g], s = row[0], statHash = P.s[s][0], acc = base[g];
-      var v0 = shown(acc, row), prev = v0, neg = 0, segs = [];
+      var v0 = shown(acc, row), prev = v0, segs = [];
       if (statHash === STAT_HASH.CHARGE_TIME) {
         if (ctMods.length) {
           var ctMax = Math.max.apply(null, ctMods);
           if (ctMax !== 0) {
             var ctDiff = ctMax > 0 ? -Math.floor(3.35 * ctMax) : Math.floor(3.35 * -ctMax);
             prev = Math.max(0, v0 + ctDiff);
-            if (prev > v0) { segs.push(['s-part', prev - v0]); } else if (prev < v0) { neg = v0 - prev; }
+            if (prev > v0) { segs.push(['s-part', prev - v0]); }
           }
         }
-        var ctItem = { s: s, row: row, name: P.s[s][1], numeric: row[3], value: prev, base: v0, cond: 0, neg: neg, segs: segs, acc: acc, unclamped: prev, unclampedInCol: prev, withCond: prev };
+        var ctItem = { s: s, row: row, name: P.s[s][1], numeric: row[3], value: prev, base: v0, segs: segs, unclampedInCol: prev };
         rows.push(ctItem); byStat[s] = ctItem; continue;
       }
       if (statHash === STAT_HASH.DRAW_TIME) {
@@ -2406,9 +2380,9 @@
             dtVal += drawModInv > 0 ? -Math.floor(ma) : Math.floor(ma);
           }
           prev = Math.max(0, dtVal);
-          if (prev > v0) { segs.push(['s-part', prev - v0]); } else if (prev < v0) { neg = v0 - prev; }
+          if (prev > v0) { segs.push(['s-part', prev - v0]); }
         }
-        var dtItem = { s: s, row: row, name: P.s[s][1], numeric: row[3], value: prev, base: v0, cond: 0, neg: neg, segs: segs, acc: acc, unclamped: prev, unclampedInCol: prev, withCond: prev };
+        var dtItem = { s: s, row: row, name: P.s[s][1], numeric: row[3], value: prev, base: v0, segs: segs, unclampedInCol: prev };
         rows.push(dtItem); byStat[s] = dtItem; continue;
       }
       var accInCol = acc, inColVal = v0;
@@ -2418,7 +2392,7 @@
         if (k < 4) { accInCol += stages[k][1][s]; }
         var v = shown(acc, row);
         if (k < 4) { inColVal = shown(accInCol, row); }
-        if (v > prev) { segs.push([stages[k][0], v - prev]); } else if (v < prev) { neg += prev - v; }
+        if (v > prev) { segs.push([stages[k][0], v - prev]); }
         prev = v;
       }
       var inColMag = inColVal;
@@ -2439,11 +2413,10 @@
           }
         }
       }
-      var unclamped = SCALED_STAT_HASHES[statHash] ? prev : acc;
       var unclampedInCol = SCALED_STAT_HASHES[statHash] ? inColVal : accInCol;
       var item = {
         s: s, row: row, name: P.s[s][1], numeric: row[3], value: prev, base: v0, inCol: inColMag,
-        cond: 0, neg: neg, segs: segs, acc: acc, unclamped: unclamped, unclampedInCol: unclampedInCol, withCond: prev
+        segs: segs, unclampedInCol: unclampedInCol
       };
       rows.push(item);
       byStat[s] = item;
@@ -2463,7 +2436,7 @@
       rpmMod: rpmMod, chargeTimeMod: chargeTimeMod,
       reloadDurationMod: reloadDurationMod, handlingDurationMod: handlingDurationMod,
       rangeAllScale: rangeAllScale, rangeHipScale: rangeHipScale,
-      rangeAdsStatAdd: rangeAdsStatAdd, projectileVelocityScale: projectileVelocityScale,
+      rangeAdsStatAdd: rangeAdsStatAdd,
       effectiveZoomScale: effectiveZoomScale, zoomScaleSources: zoomScaleSources,
       overflowPerks: overflowPerks, baseMagazineRamps: baseMagazineRamps,
       magMultSources: magMultSources, magBaseCap: magBaseCap
@@ -3247,17 +3220,10 @@
     }
     var i = S.sel, nextKey = S.scope + ':' + i;
     var swap = detailKey !== '' && detailKey !== nextKey;
-    if (S.scope === 'sets') {
+    if (S.scope === 'sets' || S.scope === 'armor') {
       if (!T) { box.innerHTML = loads.text && loads.text.failed ? '<p class="empty">说明载入失败。</p>' : '<p class="loading">说明载入中…</p>'; need('text', renderDetail); return; }
       detailKey = nextKey;
-      box.innerHTML = setDetail(i, swap);
-      restoreDetailFocus(box, f);
-      return;
-    }
-    if (S.scope === 'armor') {
-      if (!T) { box.innerHTML = loads.text && loads.text.failed ? '<p class="empty">说明载入失败。</p>' : '<p class="loading">说明载入中…</p>'; need('text', renderDetail); return; }
-      detailKey = nextKey;
-      box.innerHTML = armorDetail(i, swap);
+      box.innerHTML = S.scope === 'sets' ? setDetail(i, swap) : armorDetail(i, swap);
       restoreDetailFocus(box, f);
       return;
     }
@@ -4226,31 +4192,24 @@
     var row = x.row, g = P.g[pr[0]], base = null;
     for (var k = 0; k < g.length; k++) { if (g[k][0] == s) { base = pr[1][k]; } }
     var acc = base, prev = shown(acc, row), out = ['<tr><td>基础</td><td class="n">' + prev + '</td></tr>'];
+    function pushStep(label, add) {
+      if (!add) { return; }
+      acc += add;
+      var v = shown(acc, row);
+      if (v !== prev) { out.push('<tr><td>' + label + '</td><td class="n">' + (v > prev ? '+' : '') + (v - prev) + '</td></tr>'); }
+      prev = v;
+    }
     res.parts.concat(res.perks).forEach(function (p) {
       var add = 0;
       P.p[p][P_ST].forEach(function (y) { if (y[0] == s) { add += y[1]; } });
-      if (!add) { return; }
-      acc += add;
-      var v = shown(acc, row);
-      if (v !== prev) { out.push('<tr><td>' + esc(plugName(p)) + '</td><td class="n">' + (v > prev ? '+' : '') + (v - prev) + '</td></tr>'); }
-      prev = v;
+      pushStep(esc(plugName(p)), add);
     });
-    [{ label: '大师杰作', map: res.mw.mw }, { label: 'T' + roll.t, map: res.mw.tier }].forEach(function (st) {
-      if (!st.map[s]) { return; }
-      acc += st.map[s];
-      var v = shown(acc, row);
-      if (v !== prev) { out.push('<tr><td>' + st.label + '</td><td class="n">' + (v > prev ? '+' : '') + (v - prev) + '</td></tr>'); }
-      prev = v;
-    });
+    pushStep('大师杰作', res.mw.mw[s]);
+    pushStep('T' + roll.t, res.mw.tier[s]);
     var ammo = V && V.am && WR[i][W_AMMO] != null ? ammoEn(V.am[WR[i][W_AMMO]][0]) : 'Primary';
     fxAll().forEach(function (f) {
       if (!fxApplies(i, f)) { return; }
-      var add = fxStatVal(f, x.name);
-      if (!add) { return; }
-      acc += add;
-      var v = shown(acc, row);
-      if (v !== prev) { out.push('<tr><td>' + esc(f.name) + '</td><td class="n">' + (v > prev ? '+' : '') + (v - prev) + '</td></tr>'); }
-      prev = v;
+      pushStep(esc(f.name), fxStatVal(f, x.name));
     });
     res.perks.forEach(function (p) {
       var spec = resolveAmmoSpec(perkSpec(p), ammo);
@@ -4272,11 +4231,7 @@
           }
         }
       }
-      if (!add) { return; }
-      acc += add;
-      var v = shown(acc, row);
-      if (v !== prev) { out.push('<tr><td>' + esc(plugName(p)) + '</td><td class="n">' + (v > prev ? '+' : '') + (v - prev) + '</td></tr>'); }
-      prev = v;
+      pushStep(esc(plugName(p)), add);
     });
     if (x.name === '变焦' && res.zoomScaleSources && res.zoomScaleSources.length) {
       res.zoomScaleSources.forEach(function (src) {
@@ -4377,6 +4332,18 @@
       return { text: k + ':', label: m.title, badge: k + ':', hint: m.hint, n: -1, keep: true, icon: '' };
     }
     function count(fn) { var n = 0; for (var k = 0; k < pool.length; k++) { if (fn(pool[k])) { n++; } } return n; }
+    function pushGradeOpts(opts, usePy, matchFn, title, key, anyLabel) {
+      var rows = opts.filter(function (v) {
+        return !f || fold(v).indexOf(f) !== -1 || (usePy && pyMatch(v, t.v));
+      }).map(function (v) {
+        return [v, count(function (i) { return matchFn(i, v); })];
+      }).filter(function (x) { return x[1] > 0; });
+      if (rows.length) {
+        groups.push([title, rows.map(function (x) {
+          return { text: key + ':' + x[0], label: x[0] === 'any' ? anyLabel : x[0], badge: x[0] === 'any' ? 'any' : '', n: x[1], icon: '' };
+        })]);
+      }
+    }
     if (t.t === 'empty') {
       var pri = KEY_PRIMARY.filter(function (k) { return has(keys, k); }).map(kwItem);
       var adv = keys.filter(function (k) { return !has(KEY_PRIMARY, k); }).map(kwItem);
@@ -4446,35 +4413,26 @@
           }
         });
       } else if (t.k === 'aegis' && S.scope === 'wpn') {
-        var aOpts = ['S', 'A', 'B', 'C', 'D', 'E', 'F', '>=A', '>=B', 'any'];
-        var aRows = aOpts.filter(function (v) { return !f || fold(v).indexOf(f) !== -1; }).map(function (v) {
-          return [v, count(function (i) { return matchAegis(WR[i][W_GRADE], v); })];
-        }).filter(function (x) { return x[1] > 0; });
-        if (aRows.length) {
-          groups.push(['Aegis 评级', aRows.map(function (x) {
-            return { text: 'aegis:' + x[0], label: x[0] === 'any' ? '有 Aegis 评级' : x[0], badge: x[0] === 'any' ? 'any' : '', n: x[1], icon: '' };
-          })]);
-        }
+        pushGradeOpts(
+          ['S', 'A', 'B', 'C', 'D', 'E', 'F', '>=A', '>=B', 'any'],
+          false,
+          function (i, v) { return matchAegis(WR[i][W_GRADE], v); },
+          'Aegis 评级', 'aegis', '有 Aegis 评级'
+        );
       } else if (t.k === 'lgpig' && S.scope === 'wpn') {
-        var lOpts = ['独一档', 'T0', 'T0.5', 'T1', 'T1.5', 'T2', 'T2.5', 'T3', 'T4', '工具枪', '输出T0', '高难T0', '清怪T0', '>=T1', '输出', '高难', '清怪', 'any'];
-        var lRows = lOpts.filter(function (v) { return !f || fold(v).indexOf(f) !== -1 || pyMatch(v, t.v); }).map(function (v) {
-          return [v, count(function (i) { return matchLgWpn(WR[i][W_GRADE], v); })];
-        }).filter(function (x) { return x[1] > 0; });
-        if (lRows.length) {
-          groups.push(['小棒猪评级', lRows.map(function (x) {
-            return { text: 'lgpig:' + x[0], label: x[0] === 'any' ? '有小棒猪评级' : x[0], badge: x[0] === 'any' ? 'any' : '', n: x[1], icon: '' };
-          })]);
-        }
+        pushGradeOpts(
+          ['独一档', 'T0', 'T0.5', 'T1', 'T1.5', 'T2', 'T2.5', 'T3', 'T4', '工具枪', '输出T0', '高难T0', '清怪T0', '>=T1', '输出', '高难', '清怪', 'any'],
+          true,
+          function (i, v) { return matchLgWpn(WR[i][W_GRADE], v); },
+          '小棒猪评级', 'lgpig', '有小棒猪评级'
+        );
       } else if (t.k === 'lgpig' && S.scope === 'armor') {
-        var arOpts = ['输出', '高难', '清怪', '割草', '跑图', 'any'];
-        var arRows = arOpts.filter(function (v) { return !f || fold(v).indexOf(f) !== -1 || pyMatch(v, t.v); }).map(function (v) {
-          return [v, count(function (i) { return matchLgArmor(AR[i][A_ROLE], v); })];
-        }).filter(function (x) { return x[1] > 0; });
-        if (arRows.length) {
-          groups.push(['小棒猪定位', arRows.map(function (x) {
-            return { text: 'lgpig:' + x[0], label: x[0] === 'any' ? '有小棒猪定位' : x[0], badge: x[0] === 'any' ? 'any' : '', n: x[1], icon: '' };
-          })]);
-        }
+        pushGradeOpts(
+          ['输出', '高难', '清怪', '割草', '跑图', 'any'],
+          true,
+          function (i, v) { return matchLgArmor(AR[i][A_ROLE], v); },
+          '小棒猪定位', 'lgpig', '有小棒猪定位'
+        );
       } else if (t.k === 'breaker') {
         Object.keys(V.br).forEach(function (b) {
           if (fold(V.br[b][0]).indexOf(f) !== -1 || pyMatch(V.br[b][0], t.v)) { vals.push([V.br[b][0], count(function (i) { return WR[i][W_BR] === +b; })]); }
@@ -4943,39 +4901,30 @@
         var curRes = compute(i, roll);
         var hasBadge = hasPerkBadge(plug, ammoStr, curRes && curRes.magBaseCap, isFixedCol);
         var ph = String(P.p[plug][P_HASH]);
-        if (isFixedCol) {
-          if (!hasBadge) { return; }
-          var fSpec = resolveAmmoSpec(perkSpec(plug), ammoStr);
-          var fTot = perkSteps(fSpec, plug, ammoStr, curRes && curRes.magBaseCap);
-          var fCur = perkStepOf(plug, ammoStr, false, true);
-          if (fCur < 0) { S.perkStep[ph] = fTot > 0 ? 0 : -1; }
-          else if (fCur + 1 < fTot) { S.perkStep[ph] = fCur + 1; }
-          else { S.perkStep[ph] = -1; }
-          S.hoverPlug = null; hideTip(); renderDetail(); return;
-        }
-        if (roll.sel[col] === plug) {
+        var tot = hasBadge ? perkSteps(resolveAmmoSpec(perkSpec(plug), ammoStr), plug, ammoStr, curRes && curRes.magBaseCap) : 0;
+        if (isFixedCol || roll.sel[col] === plug) {
           if (hasBadge) {
-            var spec = resolveAmmoSpec(perkSpec(plug), ammoStr);
-            var tot = perkSteps(spec, plug, ammoStr, curRes && curRes.magBaseCap);
-            var cur = perkStepOf(plug, ammoStr, false, false);
+            var cur = perkStepOf(plug, ammoStr, false, isFixedCol);
             if (cur < 0) {
               S.perkStep[ph] = tot > 0 ? 0 : -1;
             } else if (cur + 1 < tot) {
               S.perkStep[ph] = cur + 1;
+            } else if (isFixedCol) {
+              S.perkStep[ph] = -1;
             } else {
               delete roll.sel[col];
               delete S.perkStep[ph];
             }
           } else {
+            if (isFixedCol) { return; }
             delete roll.sel[col];
           }
+          if (isFixedCol) { S.hoverPlug = null; hideTip(); renderDetail(); return; }
         } else {
           roll.sel[col] = plug;
           if (hasBadge) {
-            var nSpec = resolveAmmoSpec(perkSpec(plug), ammoStr);
-            var nTot = perkSteps(nSpec, plug, ammoStr, curRes && curRes.magBaseCap);
             var isPiSel = !!(PVP_CHRONO_PERKS[ph] && PVP_CHRONO_PERKS[ph].kind === 'precisionInstrument');
-            S.perkStep[ph] = isPiSel ? -1 : (nTot > 0 ? 0 : -1);
+            S.perkStep[ph] = isPiSel ? -1 : (tot > 0 ? 0 : -1);
           }
         }
         saveRoll(i); S.hoverPlug = null; hideTip(); patchWeaponDetail(i); return;
@@ -5142,37 +5091,31 @@
      显示着。mouseover 总是发给指针下现在那个节点，落到别的种类上（或没有 data-act 的
      地方）就关掉。同一枚词条只重画一次：已选中的那一枚预览为空，按 hoverPlug 判会在
      每次 mouseover 都重画。 */
-  document.addEventListener('mouseover', function (e) {
-    var el = e.target.closest('[data-act]');
-    var act = el ? el.getAttribute('data-act') : '';
-    /* 指针下的节点已被重画替换时，等下一个 mouseover：指针一动，浏览器就发给新换上的那个节点。 */
-    if (hoverAct && act !== hoverAct) {
-      leaveHover();
-      if (el && !el.isConnected) { return; }
-    }
-    if (!el || S.sel == null || S.scope !== 'wpn' || !P) { return; }
-    var i = S.sel;
+  var focusEl = null;
+  function previewAct(act, el, i, isFocus) {
     if (act === 'perk') {
       var col = +el.getAttribute('data-col'), plug = +el.getAttribute('data-plug'), key = col + ':' + plug;
-      if (hoverKey !== key) {
+      if (isFocus || hoverKey !== key) {
         var roll = rollOf(i);
         S.hoverPlug = roll.sel[col] === plug ? null : { col: col, plug: plug };
         renderHover();
         showTip(perkTip(i, col, plug), el);
         hoverAct = act;
         hoverKey = key;
+        if (isFocus) { focusEl = el; }
       }
     } else if (act === 'cat') {
       var ck = +el.getAttribute('data-v'), cp = +el.getAttribute('data-plug'), ckey = 'cat:' + ck;
-      if (hoverKey !== ckey) {
+      if (isFocus || hoverKey !== ckey) {
         var croll = rollOf(i);
         S.hoverPlug = croll.cat === ck ? null : { cat: ck };
         renderHover();
         showTip(catTip(i, cp), el);
         hoverAct = act;
         hoverKey = ckey;
+        if (isFocus) { focusEl = el; }
       }
-    } else if (act === 'statrow') {
+    } else if (act === 'statrow' && !isFocus) {
       var s = +el.getAttribute('data-s');
       if (hoverKey !== 's' + s) {
         S.hoverRow = s;
@@ -5188,52 +5131,36 @@
     } else if (act === 'mwslot' && !S.pop) {
       showTip(mwTip(i), el);
       hoverAct = act;
+      if (isFocus) { focusEl = el; }
     } else if (act === 'artmod') {
       showTip(amodTip(+el.getAttribute('data-v')), el);
       hoverAct = act;
+      if (isFocus) { focusEl = el; }
     } else if (act === 'modpick') {
       var p = +el.getAttribute('data-v');
-      if (p >= 0) { showTip(modTip(p), el); hoverAct = act; } else { leaveHover(); }
+      if (p >= 0) { showTip(modTip(p), el); hoverAct = act; if (isFocus) { focusEl = el; } }
+      else if (!isFocus) { leaveHover(); }
     }
+  }
+  document.addEventListener('mouseover', function (e) {
+    var el = e.target.closest('[data-act]');
+    var act = el ? el.getAttribute('data-act') : '';
+    /* 指针下的节点已被重画替换时，等下一个 mouseover：指针一动，浏览器就发给新换上的那个节点。 */
+    if (hoverAct && act !== hoverAct) {
+      leaveHover();
+      if (el && !el.isConnected) { return; }
+    }
+    if (!el || S.sel == null || S.scope !== 'wpn' || !P) { return; }
+    previewAct(act, el, S.sel, false);
   });
   /* 指针移出窗口时没有下一个 mouseover，只能在这里关掉。 */
   document.addEventListener('mouseout', function (e) {
     if (!e.relatedTarget && hoverAct) { leaveHover(); }
   });
-  var focusEl = null;
   document.addEventListener('focusin', function (e) {
     var el = e.target.closest && e.target.closest('[data-act]');
     if (!el || !el.matches || !el.matches(':focus-visible') || S.sel == null || S.scope !== 'wpn' || !P) { return; }
-    var act = el.getAttribute('data-act'), i = S.sel;
-    if (act === 'perk') {
-      var col = +el.getAttribute('data-col'), plug = +el.getAttribute('data-plug');
-      var roll = rollOf(i);
-      S.hoverPlug = roll.sel[col] === plug ? null : { col: col, plug: plug };
-      renderHover();
-      showTip(perkTip(i, col, plug), el);
-      hoverAct = act;
-      hoverKey = col + ':' + plug;
-      focusEl = el;
-    } else if (act === 'cat') {
-      var ck2 = +el.getAttribute('data-v'), cp2 = +el.getAttribute('data-plug'), croll2 = rollOf(i);
-      S.hoverPlug = croll2.cat === ck2 ? null : { cat: ck2 };
-      renderHover();
-      showTip(catTip(i, cp2), el);
-      hoverAct = act;
-      hoverKey = 'cat:' + ck2;
-      focusEl = el;
-    } else if (act === 'mwslot' && !S.pop) {
-      showTip(mwTip(i), el);
-      hoverAct = act;
-      focusEl = el;
-    } else if (act === 'artmod') {
-      showTip(amodTip(+el.getAttribute('data-v')), el);
-      hoverAct = act;
-      focusEl = el;
-    } else if (act === 'modpick') {
-      var p = +el.getAttribute('data-v');
-      if (p >= 0) { showTip(modTip(p), el); hoverAct = act; focusEl = el; }
-    }
+    previewAct(el.getAttribute('data-act'), el, S.sel, true);
   });
   document.addEventListener('focusout', function (e) {
     if (focusEl && e.target === focusEl) {
@@ -5259,14 +5186,9 @@
     document.addEventListener('mouseup', up);
   });
 
-  window.addEventListener('popstate', function () {
-    clearTimeout(typing);
-    typing = 0;
-    draft = null;
-    inputEdit = null;
-    closeAc();
-    var wasSel = (S.sel != null);
+  function syncFromUrl(fromBoot) {
     readUrl();
+    if (fromBoot && !S.q && input.value) { S.q = input.value; writeUrl(false); }
     if (S.q) { loadPinyin(); }
     input.value = S.q;
     evaluate();
@@ -5280,23 +5202,18 @@
       });
     }
     render();
+  }
+  window.addEventListener('popstate', function () {
+    clearTimeout(typing);
+    typing = 0;
+    draft = null;
+    inputEdit = null;
+    closeAc();
+    var wasSel = (S.sel != null);
+    syncFromUrl(false);
     if (wasSel && S.sel == null) { window.scrollTo(0, S.savedScrollY || 0); }
   });
 
-  readUrl();
-  if (!S.q && input.value) { S.q = input.value; writeUrl(false); }
-  if (S.q) { loadPinyin(); }
-  input.value = S.q;
-  evaluate();
-  if (S.sel != null && S.scope === 'wpn' && S.urlRoll) {
-    need('pool', function () {
-      if (S.scope === 'wpn' && S.sel != null && S.urlRoll) {
-        S.rolls[WR[S.sel][W_H]] = decodeRoll(S.sel, S.urlRoll);
-        S.urlRoll = null;
-        renderDetail();
-      }
-    });
-  }
-  render();
+  syncFromUrl(true);
 
 }());

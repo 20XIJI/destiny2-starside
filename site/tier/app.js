@@ -9,7 +9,6 @@
   var LIB_PAGE = 160;
   var DEFAULT_TITLE = 'Destiny 2 T 级表';
   var dlgMod = null;
-  var leaving = false;
 
   function getDialog() {
     return dlgMod || (dlgMod = import('../assets/dialog.js'));
@@ -1011,37 +1010,33 @@
         syncBoardAttrs();
       }));
     });
-    var rowTintBtn = el('button', {
-      type: 'button', cls: 'toggle', text: '行染', 'aria-pressed': state.style.rowTint ? 'true' : 'false',
-      on: {
-        click: function () {
-          state.style.rowTint = !state.style.rowTint;
-          rowTintBtn.setAttribute('aria-pressed', state.style.rowTint ? 'true' : 'false');
-          syncBoardAttrs();
+    function makeToggle(text, pressed, onToggle) {
+      var btn = el('button', {
+        type: 'button', cls: 'toggle', text: text, 'aria-pressed': pressed ? 'true' : 'false',
+        on: {
+          click: function () {
+            btn.setAttribute('aria-pressed', onToggle() ? 'true' : 'false');
+          }
         }
-      }
+      });
+      return btn;
+    }
+    var rowTintBtn = makeToggle('行染', state.style.rowTint, function () {
+      state.style.rowTint = !state.style.rowTint;
+      syncBoardAttrs();
+      return state.style.rowTint;
     });
-    var subBtn = el('button', {
-      type: 'button', cls: 'toggle', text: '副标题', 'aria-pressed': state.style.showSub ? 'true' : 'false',
-      on: {
-        click: function () {
-          state.style.showSub = !state.style.showSub;
-          subBtn.setAttribute('aria-pressed', state.style.showSub ? 'true' : 'false');
-          syncBoardAttrs();
-        }
-      }
+    var subBtn = makeToggle('副标题', state.style.showSub, function () {
+      state.style.showSub = !state.style.showSub;
+      syncBoardAttrs();
+      return state.style.showSub;
     });
-    var titleBtn = el('button', {
-      type: 'button', cls: 'toggle', text: '标题栏', 'aria-pressed': state.showTitle ? 'true' : 'false',
-      on: {
-        click: function () {
-          state.showTitle = !state.showTitle;
-          titleBtn.setAttribute('aria-pressed', state.showTitle ? 'true' : 'false');
-          titleBarEl.hidden = !state.showTitle;
-          syncRowControls();
-          closeSwatch();
-        }
-      }
+    var titleBtn = makeToggle('标题栏', state.showTitle, function () {
+      state.showTitle = !state.showTitle;
+      titleBarEl.hidden = !state.showTitle;
+      syncRowControls();
+      closeSwatch();
+      return state.showTitle;
     });
 
     barEl.appendChild(el('div', { cls: 'tier-bar-row' }, [r1L, r1R]));
@@ -1389,24 +1384,22 @@
       else ctx.drawImage(img, x, y, sz, sz);
     }
 
-    if (labelMode === 'overlay') {
-      var ov = ctx.createLinearGradient(x, y + sz - 28, x, y + sz);
-      ov.addColorStop(0, 'rgba(9,11,18,0)'); ov.addColorStop(0.45, 'rgba(9,11,18,0.72)'); ov.addColorStop(1, 'rgba(9,11,18,0.95)');
-      ctx.fillStyle = ov;
-      ctx.fillRect(x, y + sz - 28, sz, 28);
+    if (labelMode === 'overlay' || labelMode === 'below') {
+      var isOverlay = labelMode === 'overlay';
+      if (isOverlay) {
+        var ov = ctx.createLinearGradient(x, y + sz - 28, x, y + sz);
+        ov.addColorStop(0, 'rgba(9,11,18,0)'); ov.addColorStop(0.45, 'rgba(9,11,18,0.72)'); ov.addColorStop(1, 'rgba(9,11,18,0.95)');
+        ctx.fillStyle = ov;
+        ctx.fillRect(x, y + sz - 28, sz, 28);
+      } else {
+        ctx.fillStyle = '#161c2b';
+        ctx.fillRect(x, y + sz, sz, belowH);
+      }
       ctx.fillStyle = '#ebe7dc';
-      ctx.font = '500 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif';
+      ctx.font = (isOverlay ? '500' : '400') + ' 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif';
       ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      ctx.fillText(truncText(ctx, item.n, sz - 6), x + sz / 2, y + sz - 3);
-    } else if (labelMode === 'below') {
-      ctx.fillStyle = '#161c2b';
-      ctx.fillRect(x, y + sz, sz, belowH);
-      ctx.fillStyle = '#ebe7dc';
-      ctx.font = '400 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(truncText(ctx, item.n, sz - 6), x + sz / 2, y + sz + belowH / 2);
+      ctx.textBaseline = isOverlay ? 'bottom' : 'middle';
+      ctx.fillText(truncText(ctx, item.n, sz - 6), x + sz / 2, isOverlay ? y + sz - 3 : y + sz + belowH / 2);
     }
     ctx.restore();
   }
@@ -1546,33 +1539,21 @@
       (itemsByCat[catId] || (itemsByCat[catId] = [])).push(obj);
     });
     mountShell();
-    window.addEventListener('beforeunload', function (e) {
-      if (leaving || !hasWork()) return;
-      e.preventDefault();
-      e.returnValue = '';
-    });
-    document.addEventListener('click', function (ev) {
-      if (openSwatchRowId) closeSwatch();
-      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-      var a = ev.target instanceof Element ? ev.target.closest('a[href]') : null;
-      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
-      var raw = a.getAttribute('href') || '';
-      if (!raw || raw.charAt(0) === '#' || /^javascript:/i.test(raw)) return;
-      if (!hasWork()) return;
-      ev.preventDefault();
-      void getDialog().then(function (d) {
-        return d.confirm({
-          title: '离开当前页面',
-          message: '当前 T 级表尚未导出，离开后内容将清空。',
-          okText: '确认离开',
-          cancelText: '留在当前页',
-          destructive: true
+    if (typeof BOOT.guardLeave === 'function') {
+      BOOT.guardLeave(hasWork, function () {
+        return getDialog().then(function (d) {
+          return d.confirm({
+            title: '离开当前页面',
+            message: '当前 T 级表尚未导出，离开后内容将清空。',
+            okText: '确认离开',
+            cancelText: '留在当前页',
+            destructive: true
+          });
         });
-      }).then(function (ok) {
-        if (!ok) return;
-        leaving = true;
-        location.href = a.href;
       });
+    }
+    document.addEventListener('click', function () {
+      if (openSwatchRowId) closeSwatch();
     });
     document.addEventListener('keydown', function (ev) {
       if (document.querySelector('dialog[open]')) return;

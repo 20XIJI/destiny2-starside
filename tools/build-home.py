@@ -10,12 +10,12 @@
                                      它读的是那些生成器刚写出的页面。
 """
 
-import gzip
 import html
 import json
 import os
 import re
 
+import io_util
 import markup
 import recpack
 import shell
@@ -348,9 +348,7 @@ def lg_list(slug):
 
 
 def weapons_index():
-    gz_path = os.path.join(shell.SITE, "weapons", "index.json.gz")
-    with open(gz_path, "rb") as f:
-        return json.loads(gzip.decompress(f.read()).decode("utf-8"))
+    return io_util.read_json_gz(os.path.join(shell.SITE, "weapons", "index.json.gz"))
 
 
 def weapons(img):
@@ -431,24 +429,9 @@ def build_sets(img):
 
 def perks(img):
     pool = {}
-    html_path = os.path.join(shell.SITE, "weapon-perks", "index.html")
-    rp = recpack.detect_pack(read("weapon-perks/index.html"))
-    if rp:
-        pack = recpack.load_pack(recpack.resolve_pack_path(html_path, rp[0]))
-        for _, _, items in recpack.iter_page_sections(pack, rp[1]):
-            for it in items:
-                nm = recpack.item_display_name(it)
-                ico = recpack.item_primary_icon(it, pack)
-                if nm and ico:
-                    pool.setdefault(nm, ico)
-    else:
-        for _, sec in sections("weapon-perks"):
-            for m in REC.finditer(sec):
-                name, icon = REC_NAME.search(m.group(1)), REC_ICON.search(m.group(1))
-                if name and icon:
-                    pool.setdefault(
-                        text(name.group(1)), re.sub(r"^(\.\./)+", "", icon.group(1))
-                    )
+    for sec in lg_list("weapon-perks"):
+        for n, p, _ in sec:
+            pool.setdefault(n, p)
     return pv_items(
         img, [([find("武器 PERK 页", pool, n)], n, "", "") for n in PICK_PERKS]
     )
@@ -1018,8 +1001,7 @@ def calc_payload(mode):
         os.path.isfile(gz_path),
         "首页预览：找不到 site/calc/%s.json.gz，先跑 build-calc.py" % mode,
     )
-    with open(gz_path, "rb") as f:
-        return json.loads(gzip.decompress(f.read()).decode("utf-8"))
+    return io_util.read_json_gz(gz_path)
 
 
 def calc_mode_pv(mode, picks):
@@ -1038,8 +1020,7 @@ def calc_mode_pv(mode, picks):
 def tier_pool():
     p = os.path.join(shell.SITE, "tier", "pool.json.gz")
     need(os.path.isfile(p), "首页预览：找不到 site/tier/pool.json.gz，先跑 tools/build-tier.py")
-    with open(p, "rb") as f:
-        return json.loads(gzip.decompress(f.read()).decode("utf-8"))
+    return io_util.read_json_gz(p)
 
 
 def tier_pv(img):
@@ -1172,8 +1153,7 @@ def render(home):
         out = shell.sync_card(out, "tier/index.html", ("素材", tier_n))
     emblems_gz = os.path.join(shell.SITE, "emblems", "data.json.gz")
     if os.path.isfile(emblems_gz) and "emblems/index.html" in seen:
-        with open(emblems_gz, "rb") as f:
-            emblems_n = len(json.loads(gzip.decompress(f.read()).decode("utf-8")).get("items") or ())
+        emblems_n = len(io_util.read_json_gz(emblems_gz).get("items") or ())
         out = shell.sync_card(out, "emblems/index.html", ("名片", emblems_n))
     return out
 

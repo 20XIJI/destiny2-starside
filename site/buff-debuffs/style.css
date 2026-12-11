@@ -20,7 +20,6 @@
 }
 
 .gen tbody th[scope="row"] {
-  color: var(--bone);
   font-family: var(--font-cn);
   font-weight: 600;
   white-space: nowrap;
@@ -37,8 +36,6 @@
   white-space: nowrap;
 }
 
-.gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) tbody td:nth-child(5):not([class]) { color: var(--bone); }
-
 .gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) tbody td:last-child {
   font-size: 13px;
   line-height: 1.8;
@@ -50,7 +47,6 @@
 
 .rules dt {
   margin-top: 1.05em;
-  color: var(--bone);
   font-family: var(--font-cn);
   font-size: 14px;
   font-weight: 600;

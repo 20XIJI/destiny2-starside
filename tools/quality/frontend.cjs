@@ -1,7 +1,7 @@
 'use strict'
 const {
   assert, fs, path, vm, zlib, site,
-  test, funcSource, readGz,
+  test, funcSource, readGz, loadPinyin,
 } = require('./harness.cjs')
 
 test('app.js and the page-specific modules it lazy-loads stay in step', () => {
@@ -43,36 +43,42 @@ test('the site search index unpacks into full records that carry the English nam
   assert.ok(withEn > 1500, `只有 ${withEn} 个条目带英文名，英文没接进来`)
 })
 
-test('homepage search ranks Compendium pages first and jumps to the weapons library', () => {
-  const ctx = {}
+function loadHomeSearch(extra = {}) {
+  const ctx = { ...extra }
   ctx.window = ctx
   vm.createContext(ctx)
   vm.runInContext(
     ['unpack', 'isDdc', 'libJump', 'ranked'].map((n) => funcSource('assets/home.js', n)).join('\n')
     + '\nthis.unpack=unpack;this.isDdc=isDdc;this.libJump=libJump;this.ranked=ranked',
-    ctx)
+    ctx
+  )
   const packed = readGz('assets/search.json.gz').data
+  const index = ctx.unpack(packed)
+  const pages = {}
+  index.forEach((r) => {
+    if (!r.n) {
+      r._title = (r.t || '').toLowerCase()
+      r._desc = (r.d || '').toLowerCase()
+      r._t = (r._title + ' ' + r._desc).trim()
+      pages[r.u] = r
+    } else {
+      r._n = r.n.toLowerCase()
+      r._x = (r.x || '').toLowerCase()
+    }
+  })
+  const hit = (hay, terms) => terms.every((t) => hay.includes(t))
+  const run = (q, scope) => ctx.ranked(index, pages, q.toLowerCase().split(/\s+/).filter(Boolean), hit, q, scope)
+  return { ctx, packed, index, pages, hit, run }
+}
+
+test('homepage search ranks Compendium pages first and jumps to the weapons library', () => {
+  const { packed, run } = loadHomeSearch()
   const flag = (url) => packed.some((r) => r && r.u === url && r.c === 1)
   assert.equal(flag('exotic-weapon/index.html'), true, '异域武器详解该标 c:1')
   assert.equal(flag('exotic-armor/index.html'), true, '异域护甲详解该标 c:1')
   assert.equal(flag('weapon-perks/index.html'), true, '武器 PERK 该标 c:1')
   assert.equal(flag('exotic-weapons/index.html'), false, '刷取清单-异域武器不该标 c')
   assert.equal(flag('shopping-primary/index.html'), false, '购物清单不该标 c')
-
-  const index = ctx.unpack(packed)
-  const pages = {}
-  index.forEach((r) => {
-    if (!r.n) r._t = ((r.t || '') + ' ' + (r.d || '')).toLowerCase()
-    else { r._n = r.n.toLowerCase(); r._x = (r.x || '').toLowerCase() }
-    if (r.d) pages[r.u] = r
-  })
-  function hit(hay, terms) {
-    for (let i = 0; i < terms.length; i++) if (hay.indexOf(terms[i]) === -1) return false
-    return true
-  }
-  function run(q) {
-    return ctx.ranked(index, pages, [q.toLowerCase()], hit, q)
-  }
 
   const gun = run('枯萎囤积')
   const same = gun.filter((r) => r.n === '枯萎囤积' && !r.jump)
@@ -100,9 +106,9 @@ test('homepage search ranks Compendium pages first and jumps to the weapons libr
 
   assert.ok(!run('卡鲁斯大帝').some((r) => r.jump), '搜首领不该跳出装备库')
 
-  const nameOnly = ctx.ranked(index, pages, ['悬停爆破'], hit, '悬停爆破', 'name')
-  const bodyOnly = ctx.ranked(index, pages, ['悬停爆破'], hit, '悬停爆破', 'body')
-  const allRows = ctx.ranked(index, pages, ['悬停爆破'], hit, '悬停爆破', 'all')
+  const nameOnly = run('悬停爆破', 'name')
+  const bodyOnly = run('悬停爆破', 'body')
+  const allRows = run('悬停爆破', 'all')
   assert.equal(nameOnly.length, 0, '按名称搜正文词不该命中')
   assert.ok(bodyOnly.length > 0, '按详情搜正文词应当命中')
   assert.ok(allRows.length >= bodyOnly.length, '全部搜索应包含详情命中')
@@ -116,58 +122,33 @@ test('item names match full pinyin, initials, and mixed input, descriptions do n
     { filename: 'assets/pinyin-match.js' })
   const py = ctx.starsidePyInit(readGz('assets/pinyin-dict.json.gz'))
   assert.ok(py && typeof py.match === 'function', 'pinyin-match.js 没挂上 starsidePy')
-  assert.equal(py.isItem('故我在'), true)
-  assert.equal(py.isItem('故我在（电弧元素）'), true, '站内消歧括注剥掉后仍是物品名')
-  assert.equal(py.isItem('虹吸'), true)
-  assert.equal(py.isItem('埃希恩记忆'), true)
-  assert.equal(py.isItem('卡鲁斯大帝'), false)
-  assert.equal(py.isItem('最后一愿'), false)
-  assert.equal(py.enOf('枯萎囤积'), 'Witherhoard')
-  assert.equal(py.enOf('故我在'), 'Ergo Sum')
-  assert.equal(py.enOf('故我在（电弧元素）'), 'Ergo Sum')
-  assert.equal(py.enOf('虹吸'), '')
-  assert.equal(py.hit('故我在', ['gwz']), true)
-  assert.equal(py.hit('虹吸', ['hx']), true)
-  assert.equal(py.hit('枯萎囤积', ['witherhoard']), true)
-  assert.equal(py.hit('雪上加霜', ['one-two']), true)
-  assert.equal(py.hit('雪上加霜', ['onetwopunch']), true)
-  assert.equal(py.hit('旅行者的选择', ['travelers']), true)
-  assert.equal(py.hit('卡鲁斯大帝', ['kalusidadi']), false)
-  assert.equal(py.hit('卡鲁斯大帝', ['calus']), false)
-  assert.equal(py.match('故我在', 'guwozai'), true)
-  assert.equal(py.match('故我在', 'gwz'), true)
-  assert.equal(py.match('故我在', '故wo'), true)
-  assert.equal(py.match('故我在', 'gwozai'), true)
-  assert.equal(py.match('雪上加霜', 'xsjs'), true)
-  assert.equal(py.match('雪上加霜', 'xueshangjiashuang'), true)
-  assert.equal(py.match('行者', 'xingzhe'), true)
-  assert.equal(py.match('行者', 'hangzhe'), true)
-  assert.equal(py.match('侏罗纪绿', 'lv'), true)
-  assert.equal(py.match('侏罗纪绿', 'lu'), true)
-  assert.equal(py.match('旅行者的选择', 'lvxingzhe'), true)
-  assert.equal(py.match('旅行者的选择', 'luxingzhe'), true)
-  assert.equal(py.match('故我在', 'wz'), true, '从名字中间连着匹配（我在）')
-  assert.equal(py.match('故我在', 'gz'), false, '简拼不能跳过中间的字')
-  assert.equal(py.match('故我在', 'daojian'), false, '介绍里的字不该靠拼音命中名字')
+  for (const [name, want, msg] of [
+    ['故我在', true], ['故我在（电弧元素）', true, '站内消歧括注剥掉后仍是物品名'],
+    ['虹吸', true], ['埃希恩记忆', true], ['卡鲁斯大帝', false], ['最后一愿', false],
+  ]) assert.equal(py.isItem(name), want, msg || name)
 
-  vm.runInContext(
-    ['unpack', 'isDdc', 'libJump', 'ranked'].map((n) => funcSource('assets/home.js', n)).join('\n')
-    + '\nthis.unpack=unpack;this.ranked=ranked',
-    ctx)
-  const index = ctx.unpack(readGz('assets/search.json.gz').data)
-  const pages = {}
-  index.forEach((r) => {
-    if (!r.n) r._t = ((r.t || '') + ' ' + (r.d || '')).toLowerCase()
-    else { r._n = r.n.toLowerCase(); r._x = (r.x || '').toLowerCase() }
-    if (r.d) pages[r.u] = r
-  })
-  function hit(hay, terms) {
-    for (let i = 0; i < terms.length; i++) if (hay.indexOf(terms[i]) === -1) return false
-    return true
-  }
-  function run(q) {
-    return ctx.ranked(index, pages, q.toLowerCase().split(/\s+/).filter(Boolean), hit, q)
-  }
+  for (const [name, want] of [
+    ['枯萎囤积', 'Witherhoard'], ['故我在', 'Ergo Sum'], ['故我在（电弧元素）', 'Ergo Sum'], ['虹吸', ''],
+  ]) assert.equal(py.enOf(name), want, name)
+
+  for (const [name, q, want] of [
+    ['故我在', 'gwz', true], ['虹吸', 'hx', true], ['枯萎囤积', 'witherhoard', true],
+    ['雪上加霜', 'one-two', true], ['雪上加霜', 'onetwopunch', true], ['旅行者的选择', 'travelers', true],
+    ['卡鲁斯大帝', 'kalusidadi', false], ['卡鲁斯大帝', 'calus', false],
+  ]) assert.equal(py.hit(name, [q]), want, `${name}/${q}`)
+
+  for (const [name, q, want, msg] of [
+    ['故我在', 'guwozai', true], ['故我在', 'gwz', true], ['故我在', '故wo', true], ['故我在', 'gwozai', true],
+    ['雪上加霜', 'xsjs', true], ['雪上加霜', 'xueshangjiashuang', true],
+    ['行者', 'xingzhe', true], ['行者', 'hangzhe', true],
+    ['侏罗纪绿', 'lv', true], ['侏罗纪绿', 'lu', true],
+    ['旅行者的选择', 'lvxingzhe', true], ['旅行者的选择', 'luxingzhe', true],
+    ['故我在', 'wz', true, '从名字中间连着匹配（我在）'],
+    ['故我在', 'gz', false, '简拼不能跳过中间的字'],
+    ['故我在', 'daojian', false, '介绍里的字不该靠拼音命中名字'],
+  ]) assert.equal(py.match(name, q), want, msg || `${name}/${q}`)
+
+  const { run } = loadHomeSearch({ starsidePy: py })
   const named = (q) => run(q).filter((r) => r.n && !r.jump)
   const gwz = named('gwz')
   assert.ok(gwz.some((r) => r.n === '故我在' || r.n.startsWith('故我在')),
@@ -648,12 +629,7 @@ test('a footer count cached as bare text is read again, not shown', async () => 
 })
 
 test('pinyin-match accepts literal separators as well as skipping them', () => {
-  const ctx = { window: {} }
-  ctx.window = ctx
-  vm.createContext(ctx)
-  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), ctx,
-    { filename: 'assets/pinyin-match.js' })
-  const py = ctx.starsidePyInit(readGz('assets/pinyin-dict.json.gz'))
+  const py = loadPinyin()
   assert.equal(py.hit('雪上加霜', ['one-two']), true, '英文别名命中支持连字符')
   assert.equal(py.hit('雪上加霜', ['onetwo']), true, '英文别名命中可跳过连字符')
   assert.equal(py.match('故我在（电弧）', 'gwz（dh'), true, '中文非字母分隔符亦可字面匹配')
@@ -1122,10 +1098,7 @@ test('generated search.json.gz and pinyin-dict.json.gz carry deterministic hashe
 
   const pGz = readGz('assets/pinyin-dict.json.gz')
   assert.match(pGz.v, /^[0-9a-f]{8}$/)
-  const pCtx = { Promise, window: {} }
-  vm.createContext(pCtx)
-  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), pCtx)
-  const py = pCtx.window.starsidePyInit(pGz)
+  const py = loadPinyin(pGz)
   assert.ok(py.hit('枯萎囤积', ['kwtj']), 'pinyin-dict.json.gz 简拼应命中枯萎囤积')
   assert.ok(py.hit('雪上加霜', ['onetwopunch']), 'pinyin-dict.json.gz 英文名应命中雪上加霜')
   assert.ok(py.hit('雪上加霜', ['xsjs']), 'pinyin-dict.json.gz 简拼应命中雪上加霜')
@@ -1134,11 +1107,7 @@ test('generated search.json.gz and pinyin-dict.json.gz carry deterministic hashe
 })
 
 test('tier/app.js ensurePinyin uses callback contract and matches pinyin + folded English', () => {
-  const pGz = readGz('assets/pinyin-dict.json.gz')
-  const pCtx = { Promise, window: {} }
-  vm.createContext(pCtx)
-  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), pCtx)
-  const py = pCtx.window.starsidePyInit(pGz)
+  const py = loadPinyin()
 
   let pyMatchCalls = 0
   const calls = []
@@ -1364,7 +1333,7 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   assert.ok(sw.PACK_VER && sw.PACK_VER.length === 10, 'sw-ver.js 应当提供 10 位清单版本')
   assert.ok(listeners.install && listeners.activate && listeners.fetch, 'sw.js 应注册 install/activate/fetch')
 
-  const rawManifest = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'assets/packs/index.json.gz'))).toString('utf8'))
+  const rawManifest = readGz('assets/packs/index.json.gz')
   assert.equal(rawManifest.ver, sw.PACK_VER)
   const manifest = sw.expandManifest(rawManifest)
 
@@ -1763,7 +1732,7 @@ test('weapons boot_script fails loud without DecompressionStream and avoids null
 })
 
 test('builds/card.js renders real catalog.json.gz into solo and set index grids with drop targets', () => {
-  const cat = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'builds/catalog.json.gz'))).toString('utf8'))
+  const cat = readGz('builds/catalog.json.gz')
   const cardCtx = { window: {} }
   vm.createContext(cardCtx)
   vm.runInContext(fs.readFileSync(path.join(site, 'builds/card.js'), 'utf8'), cardCtx)
@@ -1792,7 +1761,7 @@ test('builds/card.js renders real catalog.json.gz into solo and set index grids 
 
 test('exotic-armor sp-row exposes individual spirit names for pinyin matching (ckzl -> 刺客之灵)', () => {
   const engine = require(path.join(site, 'assets/engine.js'))
-  const pack = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'assets/rec/exotic-armor.json.gz'))).toString('utf8'))
+  const pack = readGz('assets/rec/exotic-armor.json.gz')
   const page = pack.pages['exotic-armor']
   const spRows = []
   for (const sec of page.secs || []) {
@@ -1804,11 +1773,7 @@ test('exotic-armor sp-row exposes individual spirit names for pinyin matching (c
   }
   assert.ok(spRows.length > 0, 'exotic-armor 应包含 sp-row 条目')
 
-  const dict = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(site, 'assets/pinyin-dict.json.gz'))).toString('utf8'))
-  const pyCtx = { window: {} }
-  vm.createContext(pyCtx)
-  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), pyCtx)
-  const py = pyCtx.window.starsidePyInit(dict)
+  const py = loadPinyin()
   assert.ok(py && typeof py.hit === 'function', 'pinyin-match.js 应通过 starsidePyInit 初始化 starsidePy')
 
   let ckzlHits = 0
@@ -1823,56 +1788,27 @@ test('exotic-armor sp-row exposes individual spirit names for pinyin matching (c
 test('raid/dungeon search aliases expand cleanly in pinyin-match, home.js, and app.js without short-token false positives', () => {
   const dict = readGz('assets/pinyin-dict.json.gz')
   assert.ok(dict.a && typeof dict.a === 'object', 'pinyin-dict.json.gz 应包含副本别名表 a')
-  const pyCtx = { window: {} }
-  vm.createContext(pyCtx)
-  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), pyCtx)
-  const py = pyCtx.window.starsidePyInit(dict)
+  const py = loadPinyin(dict)
 
-  assert.deepEqual(Array.from(py.expand('地窖')), ['深岩墓室'])
-  assert.deepEqual(Array.from(py.expand('dsc')), ['深岩墓室'])
-  assert.deepEqual(Array.from(py.expand('深坑')), ['异端深渊'])
-  assert.deepEqual(Array.from(py.expand('poh')), ['异端深渊'])
-  assert.deepEqual(Array.from(py.expand('kf')), ['国王的陨落'])
-  assert.deepEqual(Array.from(py.expand('vog')), ['玻璃拱顶'])
-  assert.deepEqual(Array.from(py.expand('se')), ['救赎的边缘'])
-  assert.deepEqual(Array.from(py.expand('duali')), ['二象性'])
-  assert.deepEqual(Array.from(py.expand('e')), [], '单字母不应误触发短英文缩写别名')
-  assert.deepEqual(Array.from(py.expand('s')), [], '单字母 s 不应误触发 se/st/sd')
-  assert.deepEqual(Array.from(py.expand('地')), [], '单汉字不应误触发中文别名')
-  assert.deepEqual(Array.from(py.expand('dss')), [], '已移除的 dss 不应再命中')
-  assert.deepEqual(Array.from(py.expand('瓜园')), [], '已移除的瓜园不应再命中')
+  for (const [alias, want, msg] of [
+    ['地窖', ['深岩墓室']], ['dsc', ['深岩墓室']], ['深坑', ['异端深渊']], ['poh', ['异端深渊']],
+    ['kf', ['国王的陨落']], ['vog', ['玻璃拱顶']], ['se', ['救赎的边缘']], ['duali', ['二象性']],
+    ['e', [], '单字母不应误触发短英文缩写别名'],
+    ['s', [], '单字母 s 不应误触发 se/st/sd'],
+    ['地', [], '单汉字不应误触发中文别名'],
+    ['dss', [], '已移除的 dss 不应再命中'],
+    ['瓜园', [], '已移除的瓜园不应再命中'],
+  ]) assert.deepEqual(Array.from(py.expand(alias)), want, msg || alias)
 
-  const rawSearch = readGz('assets/search.json.gz').data
-  const homeCode = fs.readFileSync(path.join(site, 'assets/home.js'), 'utf8')
-    .replace(/export\s+default\s+/, 'window.__homeInit = ')
-  const hCtx = { window: { starsidePy: py } }
-  hCtx.window = hCtx
-  hCtx.starsidePy = py
-  vm.createContext(hCtx)
-  vm.runInContext(homeCode + '\nwindow.__api = { unpack, ranked };', hCtx)
-  const index = hCtx.__api.unpack(rawSearch)
-  const pages = {}
-  index.forEach((r) => {
-    if (!r.n) {
-      r._title = (r.t || '').toLowerCase()
-      r._desc = (r.d || '').toLowerCase()
-      r._t = (r._title + ' ' + r._desc).trim()
-      pages[r.u] = r
-    } else {
-      r._n = r.n.toLowerCase()
-      r._x = (r.x || '').toLowerCase()
-    }
-  })
-  const hit = (hay, terms) => terms.every((t) => hay.includes(t))
-
-  const dscHits = hCtx.__api.ranked(index, pages, ['地窖'], hit, '地窖', 'name')
+  const { run } = loadHomeSearch({ starsidePy: py })
+  const dscHits = run('地窖', 'name')
   assert.ok(dscHits.some((r) => !r.n && r.u === 'raid-guides/deep-stone-crypt/index.html'), '首页搜「地窖」应命中深岩墓室整页')
   assert.ok(dscHits.some((r) => r.n === '深岩墓室' && r.u === 'boss-hp/index.html'), '首页搜「地窖」应命中首领生命值中的深岩墓室条目')
 
-  const pohHits = hCtx.__api.ranked(index, pages, ['深坑'], hit, '深坑', 'name')
+  const pohHits = run('深坑', 'name')
   assert.ok(pohHits.some((r) => !r.n && r.u === 'raid-guides/pit-of-heresy/index.html'), '首页搜「深坑」应命中异端深渊整页')
 
-  const kfHits = hCtx.__api.ranked(index, pages, ['kf'], hit, 'kf', 'name')
+  const kfHits = run('kf', 'name')
   assert.ok(kfHits.some((r) => !r.n && r.u === 'raid-guides/kings-fall/index.html'), '首页搜 kf 应命中国王的陨落整页')
 
   const t = toolbar({

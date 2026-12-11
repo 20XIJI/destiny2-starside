@@ -1,4 +1,4 @@
-(function (root) {
+(function () {
   'use strict';
 
   var MARK = '#';
@@ -171,17 +171,19 @@
         else skip.push('词条 #' + ph);
       });
     }
+    var pushSet = function (sh, n, trackSkip) {
+      if (!n) return;
+      var hit = pickKey('套装', 'set:' + sh);
+      if (hit) {
+        sets.push(stamp(hit) + ' ' + n + ' 件');
+        if (n >= 4) sets.push(stamp(hit) + ' 2 件');
+      } else if (trackSkip) {
+        skip.push('套装 #' + sh);
+      }
+    };
     if (params.setBonuses && typeof params.setBonuses === 'object') {
       Object.keys(params.setBonuses).forEach(function (sh) {
-        var n = params.setBonuses[sh];
-        if (!n) return;
-        var hit = pickKey('套装', 'set:' + sh);
-        if (hit) {
-          sets.push(stamp(hit) + ' ' + n + ' 件');
-          if (n >= 4) sets.push(stamp(hit) + ' 2 件');
-        } else {
-          skip.push('套装 #' + sh);
-        }
+        pushSet(sh, params.setBonuses[sh], true);
       });
     } else if (D.piece) {
       var counts = {};
@@ -190,13 +192,7 @@
         if (sh) counts[sh] = (counts[sh] || 0) + 1;
       });
       Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; }).forEach(function (sh) {
-        var n = counts[sh] >= 4 ? 4 : (counts[sh] >= 2 ? 2 : 0);
-        if (!n) return;
-        var hit = pickKey('套装', 'set:' + sh);
-        if (hit) {
-          sets.push(stamp(hit) + ' ' + n + ' 件');
-          if (n >= 4) sets.push(stamp(hit) + ' 2 件');
-        }
+        pushSet(sh, counts[sh] >= 4 ? 4 : (counts[sh] >= 2 ? 2 : 0), false);
       });
     }
     if (Array.isArray(params.mods)) {
@@ -245,23 +241,6 @@
     }
     return { md: lines.join('\n'), skip: skip, hasLegGuns: legGuns.length > 0 };
   }
-
-  var api = {
-    DIM_SHARE_RE: DIM_SHARE_RE,
-    DIM_CLASS: DIM_CLASS,
-    DIM_ARMOR_SLOTS: DIM_ARMOR_SLOTS,
-    DIM_SKILL_SLOTS: DIM_SKILL_SLOTS,
-    DIM_KIND_TO_SLOT: DIM_KIND_TO_SLOT,
-    dimSkillSlot: dimSkillSlot,
-    parseDimInput: parseDimInput,
-    dimToMd: dimToMd,
-  };
-  if (root) {
-    root.__starsideDimImport = api;
-  }
-}(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : null)));
-(function () {
-  'use strict';
 
   var node = typeof module !== 'undefined' && module.exports;
   var B = node ? require('../source.js') : window.starsideSource;
@@ -412,22 +391,18 @@
     });
   }
 
-  var dimImport = (typeof globalThis !== 'undefined' && globalThis.__starsideDimImport)
-    || (typeof window !== 'undefined' && window.__starsideDimImport)
-    || null;
-
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
       tidy: tidy, unmark: unmark, remark: remark, shiftSpans: shiftSpans, copyTitle: copyTitle,
       syncPreviewRoot: syncPreviewRoot, PREVIEW_SLOT_SEL: PREVIEW_SLOT_SEL,
-      DIM_SHARE_RE: dimImport.DIM_SHARE_RE,
-      DIM_CLASS: dimImport.DIM_CLASS,
-      DIM_ARMOR_SLOTS: dimImport.DIM_ARMOR_SLOTS,
-      DIM_SKILL_SLOTS: dimImport.DIM_SKILL_SLOTS,
-      DIM_KIND_TO_SLOT: dimImport.DIM_KIND_TO_SLOT,
-      dimSkillSlot: dimImport.dimSkillSlot,
-      parseDimInput: dimImport.parseDimInput,
-      dimToMd: dimImport.dimToMd
+      DIM_SHARE_RE: DIM_SHARE_RE,
+      DIM_CLASS: DIM_CLASS,
+      DIM_ARMOR_SLOTS: DIM_ARMOR_SLOTS,
+      DIM_SKILL_SLOTS: DIM_SKILL_SLOTS,
+      DIM_KIND_TO_SLOT: DIM_KIND_TO_SLOT,
+      dimSkillSlot: dimSkillSlot,
+      parseDimInput: parseDimInput,
+      dimToMd: dimToMd
     };
   }
   if (typeof document === 'undefined') return;
@@ -612,35 +587,11 @@
   });
 
   var picker = null;
-  var bootLoading = null;
   function loadPinyin(cb) {
     if (window.starsidePy) return;
     if (window.starsideBoot && typeof window.starsideBoot.ensurePinyin === 'function') {
       window.starsideBoot.ensurePinyin(cb);
-      return;
     }
-    var l = document.querySelector('link[href$="assets/site.css"]');
-    var bootUrl = l ? l.href.replace('assets/site.css', 'assets/boot.js') : UP + 'assets/boot.js';
-    if (!bootLoading) {
-      bootLoading = new Promise(function (resolve, reject) {
-        var s = document.createElement('script');
-        s.src = bootUrl;
-        s.onload = resolve;
-        s.onerror = function () {
-          if (s.parentNode) s.parentNode.removeChild(s);
-          bootLoading = null;
-          reject(new Error('载入失败：' + bootUrl));
-        };
-        document.head.appendChild(s);
-      });
-    }
-    bootLoading.then(function () {
-      if (window.starsideBoot && typeof window.starsideBoot.ensurePinyin === 'function') {
-        window.starsideBoot.ensurePinyin(cb);
-      }
-    }).catch(function (err) {
-      console.error('拼音引导器载入失败', err);
-    });
   }
 
   var ELEM_CN = { arc: '电弧', solar: '烈日', void: '虚空',
@@ -659,8 +610,6 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
-
-  var MARK = '#';
 
   function sizeExRig(rig) {
     if (!rig) return;
@@ -2341,15 +2290,6 @@
     if (on) window.scrollTo(0, 0);
   });
 
-  function parseDimInput(raw) {
-    if (!dimImport) throw new Error('缺少 DIM 导入模块');
-    return dimImport.parseDimInput(raw);
-  }
-  function dimToMd(loadout) {
-    if (!dimImport) throw new Error('缺少 DIM 导入模块');
-    return dimImport.dimToMd(loadout, V);
-  }
-
   var impDlg = document.getElementById('imp-dlg');
   var impOpen = document.getElementById('open-import');
   var impIn = document.getElementById('in');
@@ -2407,7 +2347,7 @@
     }
     if (dimReq && dimReq.kind === 'json') {
       try {
-        var res = dimToMd(dimReq.loadout);
+        var res = dimToMd(dimReq.loadout, V);
         var skip = importMd(res.md).concat(res.skip);
         finishImport(skip, true, res.hasLegGuns);
       } catch (e) {
@@ -2430,7 +2370,7 @@
         })
         .then(function (data) {
           var loadout = (data && data.loadout) || data;
-          var res = dimToMd(loadout);
+          var res = dimToMd(loadout, V);
           var skip = importMd(res.md).concat(res.skip);
           finishImport(skip, true, res.hasLegGuns);
         })
@@ -2459,13 +2399,27 @@
   }
 
   if (impOpen && impDlg) {
+    var impDownOut = false;
+    var impOutside = function (e) {
+      var r = impDlg.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
     impOpen.addEventListener('click', function () {
       if (impTip) impTip.textContent = '';
       impDlg.showModal();
       if (impIn) impIn.focus();
     });
+    impDlg.addEventListener('pointerdown', function (e) {
+      impDownOut = e.target === impDlg && impOutside(e);
+    });
     impDlg.addEventListener('click', function (e) {
-      if (e.target.closest('[data-imp-close]')) impDlg.close();
+      if (e.target.closest('[data-imp-close]')) {
+        impDownOut = false;
+        impDlg.close();
+        return;
+      }
+      if (impDownOut && e.target === impDlg && impOutside(e)) impDlg.close();
+      impDownOut = false;
     });
   }
   if (doImp) doImp.addEventListener('click', runImport);
@@ -2481,7 +2435,6 @@
   }
 
   var blank = '';
-  var leaving = false;
   var dlgMod = null;
   function getDialog() {
     if (dlgMod) return dlgMod;
@@ -2490,39 +2443,27 @@
     dlgMod = import(url);
     return dlgMod;
   }
-  window.addEventListener('beforeunload', function (e) {
-    if (leaving || out.value === blank) return;
-    e.preventDefault();
-    e.returnValue = '';
-  });
-  if (window === window.top) {
-    document.addEventListener('click', function (ev) {
-      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-      var a = ev.target instanceof Element ? ev.target.closest('a[href]') : null;
-      if (!a || (a.target && a.target !== '_self') || a.hasAttribute('download')) return;
-      var raw = a.getAttribute('href') || '';
-      if (!raw || raw.charAt(0) === '#' || /^javascript:/i.test(raw)) return;
-      if (out.value === blank) return;
-      ev.preventDefault();
-      void getDialog().then(function (d) {
-        return d.confirm({
-          title: '离开当前页面',
-          message: '当前填写内容尚未提交，离开后将丢失。',
-          okText: '确认离开',
-          cancelText: '留在当前页',
-          destructive: true
+  if (window.starsideBoot && window.starsideBoot.guardLeave) {
+    window.starsideBoot.guardLeave(
+      function () { return out.value !== blank; },
+      function () {
+        return getDialog().then(function (d) {
+          return d.confirm({
+            title: '离开当前页面',
+            message: '当前填写内容尚未提交，离开后将丢失。',
+            okText: '确认离开',
+            cancelText: '留在当前页',
+            destructive: true
+          });
         });
-      }).then(function (ok) {
-        if (!ok) return;
-        leaving = true;
-        location.href = a.href;
-      });
-    });
+      },
+      { click: window === window.top }
+    );
   }
 
   window.starsideForm = {
     parseDimInput: parseDimInput,
-    dimToMd: dimToMd,
+    dimToMd: function (loadout) { return dimToMd(loadout, V); },
     load: function (md) {
       if (sheet.classList.contains('preview')) preview.click();
       var skip = SETS ? importSet(md) : importMd(md);

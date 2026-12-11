@@ -12,8 +12,6 @@ import markup
 import rows
 from markup import CELL_BREAK as BR
 
-PARA = rows.PARA
-
 BREAKER_SHORT = {1: "屏障", 2: "过载", 3: "势不"}
 
 ABILITY_PLUGS = ("grenades", "melee", "class_abilities", "supers")
@@ -90,31 +88,10 @@ class Page:
             return markup.text_of(self.line(got), collapse=True)
         return markup.spaced(markup.strip_pua(rows.name_of(key) or "").strip())
 
-    def title_html(self, key):
-        if (rows.facts().at(key) or {}).get("onSets"):
-            return self.line(self.name(key))
-        got = self.titles.get(key)
-        return self.line(got) if got else self.name_html(key)
-
-    def name_html(self, key):
-        return self.line(
-            markup.spaced(markup.strip_pua(rows.name_of(key) or "").strip())
-        )
-
-    def icon(self, key, size="", sized=True):
-        got = rows.icon_file(key)
-        if not got or not os.path.exists(os.path.join(rows.shell.SITE, got)):
-            rows.PROBLEMS.append(rows.Problem(self.page, self.name(key), "图标", "%s 没有图" % key))
-            return ""
-        return self.img(rows.rel(got, self.where), size, sized)
-
     def path_icon(self, path, size="", sized=True):
         if not path or not os.path.exists(os.path.join(rows.shell.SITE, path)):
             return ""
         return self.img(rows.rel(path, self.where), size, sized)
-
-    def mark(self, *spots):
-        return self.origins.attr(*spots) if self.origins else ""
 
     def spot(self, key, path, what):
         return (key, path, "%s · %s" % (self.name(key), what))
@@ -136,27 +113,9 @@ class Page:
         )
         return out.replace(BR, "<br>")
 
-    def prose(self, text, attr=""):
+    def prose(self, text):
         """正文 → 段落，只在着色标记之外切分段落与列表。"""
-        if not text:
-            return ""
-        out = []
-        for para in markup.top_split(text.replace(PARA, "\n\n"), "\n\n"):
-            lines = [
-                x.strip()
-                for x in markup.top_split(para.replace(BR, "\n"), "\n")
-                if x.strip()
-            ]
-            if not lines:
-                continue
-            if all(x.startswith("- ") for x in lines):
-                out.append(
-                    "<ul%s>%s</ul>"
-                    % (attr, "".join("<li>%s</li>" % markup.bold_numbers(self.line(x[2:])) for x in lines))
-                )
-            else:
-                out.append(markup.format_prose_para(lines, self.line, attr))
-        return "".join(out)
+        return markup.render_prose(text, self.line)
 
 
 def kind(key):
@@ -201,85 +160,89 @@ def elem_token(key):
     return ELEM_OF_PCI.get(parts[1] if len(parts) > 2 else parts[0], "")
 
 
-def stats_of(p, key, mark=False):
-    """数值格 HTML，用于悬停面板与 RecPack 纯文本数值判定。"""
+def iter_stats(p, key):
+    """产出记录的数值条目元组，供 stats_of() 与 RecPack._compile_stats() 共用。"""
     rec = rows.facts().at(key) or {}
     if kind(key) in ("plug", "exotic", "weapon", "armor"):
-        return ""
-    out = []
+        return
     cost = (rec.get("plug") or {}).get("energyCost")
     if cost is None and p.zh(key).get("费用"):
-        out.append(
-            "<div%s>费用 %s</div>"
-            % (
-                p.mark(p.spot(key, "i18n/zh-CN/费用", "费用")) if mark else "",
-                p.line(p.zh(key)["费用"]),
-            )
-        )
+        yield ("cost_md", p.zh(key)["费用"])
     elif cost is not None:
-        out.append(
-            '<div>%s <b class="cost">%s</b></div>'
-            % ("碎片消耗" if kind(key) == "fragment" else "费用", cost)
-        )
+        yield ("cost", "碎片消耗" if kind(key) == "fragment" else "费用", cost)
     if rec.get("onSets"):
         got = rows.set_count(key)
         if got:
-            out.append("<div><b>%s</b></div>" % got)
+            yield ("set", got)
     if rec.get("site_superTier"):
-        out.append("<div><b>T%s</b> 级超能</div>" % rec["site_superTier"])
+        yield ("super", rec["site_superTier"])
     if rec.get("site_cooldownSeconds") is not None:
-        pvp = rec.get("site_cooldownSecondsPvp")
-        out.append(
-            "<div>基础冷却 <b>%s</b>%s 秒</div>"
-            % (
-                rec["site_cooldownSeconds"],
-                ' <span class="pvp">[%s]</span>' % pvp if pvp is not None else "",
-            )
-        )
+        yield ("cd", rec["site_cooldownSeconds"], rec.get("site_cooldownSecondsPvp"))
     if rec.get("site_recoveryMultiplier") is not None:
-        out.append("<div>回复倍率 <b>%s×</b></div>" % rec["site_recoveryMultiplier"])
+        yield ("rec", rec["site_recoveryMultiplier"])
     attributes = p.zh(key).get("属性变化")
     if attributes:
-        out.append(
-            p.prose(
-                attributes,
-                p.mark(p.spot(key, "i18n/zh-CN/属性变化", "属性变化")) if mark else "",
-            )
-        )
+        yield ("attr", attributes)
     for s in rec.get("investmentStats") or ():
         name = rows.zh(rows.facts().stats.get(str(s["statTypeHash"])) or {}).get(
             "name", ""
         )
         if name == "星相能量容量":
+            yield ("slots", int(s["value"]))
+        elif not attributes and name and "消耗" not in name and s["value"]:
+            yield ("stat", name, int(s["value"]))
+
+
+def stats_of(p, key):
+    """数值格 HTML，用于悬停面板与 RecPack 纯文本数值判定。"""
+    out = []
+    for item in iter_stats(p, key):
+        if item[0] == "cost_md":
+            out.append("<div>费用 %s</div>" % p.line(item[1]))
+        elif item[0] == "cost":
+            out.append('<div>%s <b class="cost">%s</b></div>' % (item[1], item[2]))
+        elif item[0] == "set":
+            out.append("<div><b>%s</b></div>" % item[1])
+        elif item[0] == "super":
+            out.append("<div><b>T%s</b> 级超能</div>" % item[1])
+        elif item[0] == "cd":
+            pvp = item[2]
+            out.append(
+                "<div>基础冷却 <b>%s</b>%s 秒</div>"
+                % (item[1], ' <span class="pvp">[%s]</span>' % pvp if pvp is not None else "")
+            )
+        elif item[0] == "rec":
+            out.append("<div>回复倍率 <b>%s×</b></div>" % item[1])
+        elif item[0] == "attr":
+            out.append(p.prose(item[1]))
+        elif item[0] == "slots":
             out.append(
                 '<div class="r-slots">碎片槽 %s</div>'
-                % "".join("<i></i>" for _ in range(s["value"]))
+                % "".join("<i></i>" for _ in range(item[1]))
             )
-        elif not attributes and name and "消耗" not in name and s["value"]:
-            out.append("<div>%s <b>%+d</b></div>" % (html.escape(name), s["value"]))
+        elif item[0] == "stat":
+            out.append("<div>%s <b>%+d</b></div>" % (html.escape(item[1]), item[2]))
     return "".join(out)
 
 
-def member_text(p, key, mark=False):
-    """组合行的正文：跳过第一位、本页已有行与重复正文，仅画在 BODY 页面。"""
+def iter_member_text(p, key):
+    """组合行的正文迭代：跳过第一位、本页已有行与重复正文，仅在 BODY 页面产出 (member_key, text)。"""
     rec = rows.facts().at(key) or {}
     if not rows.combo(rec) or p.page not in rows.BODY:
-        return ""
+        return
     own = set(rows.heads(p.page))
-    out, seen = [], set()
+    seen = set()
     for m in (rec.get("members") or ())[1:]:
-        got = rows.zh(rows.facts().at(str(m))).get("realgame_details", "").strip()
-        if got and str(m) not in own and got not in seen:
+        ms = str(m)
+        got = rows.zh(rows.facts().at(ms)).get("realgame_details", "").strip()
+        if got and ms not in own and got not in seen:
             seen.add(got)
-            out.append(
-                p.prose(
-                    got,
-                    p.mark(p.spot(str(m), "i18n/zh-CN/realgame_details", "说明"))
-                    if mark
-                    else "",
-                )
-            )
-    return "".join(out)
+            yield ms, got
+
+
+def member_text(p, key):
+    """组合行的正文：跳过第一位、本页已有行与重复正文，仅画在 BODY 页面。"""
+    return "".join(p.prose(got) for _, got in iter_member_text(p, key))
 
 
 def au_label(who, k):

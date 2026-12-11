@@ -267,6 +267,7 @@ REC_ROW = re.compile(r'^(%s(?: %s)*)  (.+)$' % (KEY, KEY))
 
 
 CELL_BREAK = '\\\\'
+PARA = CELL_BREAK + ' ' + CELL_BREAK
 
 
 def cells(line):
@@ -516,55 +517,44 @@ def _split_trailing_fn(ln):
     if ln.startswith(('{enh|↑', '<span class="enh"')):
         return None
     n = len(ln)
+
+    def _step_markup(pos, bd, td):
+        ch = ln[pos]
+        if ch == '{':
+            return pos + 1, bd + 1, td
+        if ch == '}':
+            return pos + 1, max(0, bd - 1), td
+        if ch == '<':
+            gt = ln.find('>', pos + 1)
+            if gt == -1:
+                return pos + 1, bd, td
+            tag = ln[pos:gt + 1]
+            if tag.startswith('</'):
+                td = max(0, td - 1)
+            elif not tag.startswith('<br') and not tag.endswith('/>'):
+                td += 1
+            return gt + 1, bd, td
+        return None
+
     bdepth = 0
     tdepth = 0
     last_paren = None
     i = 0
     while i < n:
-        ch = ln[i]
-        if ch == '{':
-            bdepth += 1
-            i += 1
-        elif ch == '}':
-            bdepth = max(0, bdepth - 1)
-            i += 1
-        elif ch == '<':
-            gt = ln.find('>', i + 1)
-            if gt == -1:
-                i += 1
-            else:
-                tag = ln[i:gt + 1]
-                if tag.startswith('</'):
-                    tdepth = max(0, tdepth - 1)
-                elif not tag.startswith('<br') and not tag.endswith('/>'):
-                    tdepth += 1
-                i = gt + 1
-        elif ch == '（' and bdepth == 0 and tdepth == 0:
+        step = _step_markup(i, bdepth, tdepth)
+        if step is not None:
+            i, bdepth, tdepth = step
+        elif ln[i] == '（' and bdepth == 0 and tdepth == 0:
             pdepth, j, bd2, td2 = 1, i + 1, 0, 0
             while j < n and pdepth > 0:
-                c2 = ln[j]
-                if c2 == '{':
-                    bd2 += 1
-                    j += 1
-                elif c2 == '}':
-                    bd2 = max(0, bd2 - 1)
-                    j += 1
-                elif c2 == '<':
-                    gt2 = ln.find('>', j + 1)
-                    if gt2 == -1:
-                        j += 1
-                    else:
-                        tag2 = ln[j:gt2 + 1]
-                        if tag2.startswith('</'):
-                            td2 = max(0, td2 - 1)
-                        elif not tag2.startswith('<br') and not tag2.endswith('/>'):
-                            td2 += 1
-                        j = gt2 + 1
+                step2 = _step_markup(j, bd2, td2)
+                if step2 is not None:
+                    j, bd2, td2 = step2
                 else:
                     if bd2 == 0 and td2 == 0:
-                        if c2 == '（':
+                        if ln[j] == '（':
                             pdepth += 1
-                        elif c2 == '）':
+                        elif ln[j] == '）':
                             pdepth -= 1
                     j += 1
             if pdepth == 0 and bd2 == 0 and td2 == 0:
@@ -676,6 +666,63 @@ def format_prose_para(lines, line_fn, attr='', block=True):
     if not block:
         return inner, has_block
     return ('<div class="p"%s>%s</div>' if has_block else '<p%s>%s</p>') % (attr, inner)
+
+
+def _default_prose_line(s):
+    return inline(s, rich=True)
+
+
+def iter_prose_blocks(text):
+    """把正文按双换行（含 PARA）与单换行（含 CELL_BREAK）切分为 (is_list, lines) 块。"""
+    if not text:
+        return
+    for para in top_split(text.replace(PARA, '\n\n'), '\n\n'):
+        lines = [
+            x.strip()
+            for x in top_split(para.replace(CELL_BREAK, '\n'), '\n')
+            if x.strip()
+        ]
+        if not lines:
+            continue
+        yield all(x.startswith('- ') for x in lines), lines
+
+
+def render_prose(text, line_fn=_default_prose_line, attr=''):
+    """正文 → 段落与列表 HTML，只在着色标记之外切分段落与列表。"""
+    if not text:
+        return ''
+    out = []
+    for is_list, lines in iter_prose_blocks(text):
+        if is_list:
+            out.append(
+                '<ul%s>%s</ul>'
+                % (attr, ''.join('<li>%s</li>' % bold_numbers(line_fn(x[2:])) for x in lines))
+            )
+        else:
+            out.append(format_prose_para(lines, line_fn, attr))
+    return ''.join(out)
+
+
+def split_sections(body: str) -> list[tuple[str, str, int]]:
+    """把去掉元信息头部的资料页正文按 `## ` 切分为 [(分节标题, 正文块, 0 基行号)]。"""
+    parts = re.split(r'^## ', body, flags=re.M)
+    if parts[0].strip():
+        die(
+            '第一个 ## 之前有正文，资料页的正文一律归在分节里：%r'
+            % parts[0].strip()[:60]
+        )
+    if len(parts) == 1:
+        die('源稿一个 ## 分节都没有')
+    off = 0
+    offs: list[int] = []
+    for p in parts:
+        offs.append(off)
+        off += p.count('\n')
+    out: list[tuple[str, str, int]] = []
+    for si, part in enumerate(parts[1:], 1):
+        head, _, chunk = part.partition('\n')
+        out.append((head.strip(), chunk, offs[si]))
+    return out
 
 
 

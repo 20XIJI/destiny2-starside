@@ -8,7 +8,6 @@ RecPack 只保存预解好的语义结构、去重表（icons/plugs/paths/lbls/r
 from __future__ import annotations
 
 from dataclasses import dataclass
-import gzip
 import hashlib
 import json
 import os
@@ -17,6 +16,7 @@ from typing import Any, Callable, Iterator
 
 import editmap
 import icons as icons_mod
+import io_util
 import markup
 import render as layout
 import rows
@@ -71,12 +71,30 @@ def detect_pack(html_text: str) -> tuple[str, str] | None:
 
 
 def load_pack(path: str) -> dict[str, Any]:
-    with open(path, "rb") as f:
-        return json.loads(gzip.decompress(f.read()).decode("utf-8"))
+    return io_util.read_json_gz(path)
 
 
 def resolve_pack_path(page_html_path: str, pack_attr: str) -> str:
     return os.path.normpath(os.path.join(os.path.dirname(page_html_path), pack_attr))
+
+
+def _lgpig_tier_role_keys(au: dict[str, Any]) -> tuple[str, str]:
+    tier_k = (
+        "lgpig_tier"
+        if "lgpig_tier" in au
+        else ("评级" if "评级" in au else "lgpig_tier")
+    )
+    role_k = "role" if "role" in au else ("定位" if "定位" in au else "role")
+    return tier_k, role_k
+
+
+def _exotic_slot_attr(key: str, z: dict[str, Any]) -> list[str] | None:
+    slot = z.get("itemTypeDisplayName") or ""
+    if slot == "固有":
+        return ["职业金"]
+    if key in ("796577360", "859709617", "2615220262"):
+        return [slot, "永劫教派"] if slot else ["永劫教派"]
+    return [slot] if slot else None
 
 
 class PackBuilder:
@@ -222,7 +240,6 @@ class PackBuilder:
         who: str,
         paired: list[str] | tuple[str, ...] = (),
         role_k: str = "role",
-        role_raw: str | None = None,
     ) -> list[dict[str, Any]]:
         paras_raw = [
             (k, a[k]) for k in layout.AU_PARAS if a.get(k) and str(a[k]).strip()
@@ -284,7 +301,7 @@ class PackBuilder:
                 if x.strip()
             ]
             fields = self._compile_author_fields(p, a, key, who)
-            paras = self._compile_author_paras(p, a, key, who, role, role_k, role_raw)
+            paras = self._compile_author_paras(p, a, key, who, role, role_k)
             paired = bool(paras and "tag" in paras[0])
 
             tags_obj = None
@@ -340,12 +357,7 @@ class PackBuilder:
     ) -> dict[str, Any] | None:
         if not au:
             return None
-        tier_k = (
-            "lgpig_tier"
-            if "lgpig_tier" in au
-            else ("评级" if "评级" in au else "lgpig_tier")
-        )
-        role_k = "role" if "role" in au else ("定位" if "定位" in au else "role")
+        tier_k, role_k = _lgpig_tier_role_keys(au)
         tier_raw = au.get(tier_k) or ""
         role_raw = au.get(role_k) or ""
         role_list = [x.strip() for x in role_raw.split(markup.CELL_BREAK) if x.strip()]
@@ -359,7 +371,7 @@ class PackBuilder:
                     pills.append([self.rewrite_md_imgs(seg), t_mark])
         f_row = self._compile_author_fields(p, au, key, "LGpig")
         verdict = self._compile_author_paras(
-            p, au, key, "LGpig", role_list, role_k, role_raw
+            p, au, key, "LGpig", role_list, role_k
         )
         has_why = bool(verdict and "tag" in verdict[0])
         if not pills and role_list and not has_why:
@@ -380,51 +392,33 @@ class PackBuilder:
         return box
 
     def _compile_stats(self, p: layout.Page, key: str) -> list[list[Any]]:
-        rec = rows.facts().at(key) or {}
-        if layout.kind(key) in ("plug", "exotic", "weapon", "armor"):
-            return []
         out: list[list[Any]] = []
-        cost = (rec.get("plug") or {}).get("energyCost")
-        if cost is None and p.zh(key).get("费用"):
-            md = self.rewrite_md_imgs(str(p.zh(key)["费用"]))
-            e_ids = self.spots(p.spot(key, "i18n/zh-CN/费用", "费用"), inline_text=md)
-            out.append(["cost_md", md, e_ids])
-        elif cost is not None:
-            out.append(
-                ["cost", "碎片消耗" if layout.kind(key) == "fragment" else "费用", cost]
-            )
-        if rec.get("onSets"):
-            got = rows.set_count(key)
-            if got:
-                out.append(["set", got])
-        if rec.get("site_superTier"):
-            out.append(["super", rec["site_superTier"]])
-        if rec.get("site_cooldownSeconds") is not None:
-            pvp = rec.get("site_cooldownSecondsPvp")
-            out.append(
-                [
-                    "cd",
-                    str(rec["site_cooldownSeconds"]),
-                    str(pvp) if pvp is not None else None,
-                ]
-            )
-        if rec.get("site_recoveryMultiplier") is not None:
-            out.append(["rec", str(rec["site_recoveryMultiplier"])])
-        attributes = p.zh(key).get("属性变化")
-        if attributes:
-            md = self.rewrite_md_imgs(str(attributes))
-            e_ids = self.spots(
-                p.spot(key, "i18n/zh-CN/属性变化", "属性变化"), inline_text=md
-            )
-            out.append(["attr", md, e_ids])
-        for s in rec.get("investmentStats") or ():
-            name = rows.zh(rows.facts().stats.get(str(s["statTypeHash"])) or {}).get(
-                "name", ""
-            )
-            if name == "星相能量容量":
-                out.append(["slots", int(s["value"])])
-            elif not attributes and name and "消耗" not in name and s["value"]:
-                out.append(["stat", name, int(s["value"])])
+        for item in layout.iter_stats(p, key):
+            if item[0] == "cost_md":
+                md = self.rewrite_md_imgs(str(item[1]))
+                e_ids = self.spots(p.spot(key, "i18n/zh-CN/费用", "费用"), inline_text=md)
+                out.append(["cost_md", md, e_ids])
+            elif item[0] == "cost":
+                out.append(["cost", item[1], item[2]])
+            elif item[0] == "set":
+                out.append(["set", item[1]])
+            elif item[0] == "super":
+                out.append(["super", item[1]])
+            elif item[0] == "cd":
+                pvp = item[2]
+                out.append(["cd", str(item[1]), str(pvp) if pvp is not None else None])
+            elif item[0] == "rec":
+                out.append(["rec", str(item[1])])
+            elif item[0] == "attr":
+                md = self.rewrite_md_imgs(str(item[1]))
+                e_ids = self.spots(
+                    p.spot(key, "i18n/zh-CN/属性变化", "属性变化"), inline_text=md
+                )
+                out.append(["attr", md, e_ids])
+            elif item[0] == "slots":
+                out.append(["slots", item[1]])
+            elif item[0] == "stat":
+                out.append(["stat", item[1], item[2]])
         return out
 
     def _compile_members(self, p: layout.Page, key: str) -> list[list[Any]]:
@@ -432,22 +426,14 @@ class PackBuilder:
         return [[self.icon_for_key(p, m, sized=True), self.name_md(m)] for m in got]
 
     def _compile_member_text(self, p: layout.Page, key: str) -> list[list[Any]]:
-        rec = rows.facts().at(key) or {}
-        if not rows.combo(rec) or p.page not in rows.BODY:
-            return []
-        own = set(rows.heads(p.page))
         out: list[list[Any]] = []
-        seen: set[str] = set()
-        for m in (rec.get("members") or ())[1:]:
-            got = rows.zh(rows.facts().at(str(m))).get("realgame_details", "").strip()
-            if got and str(m) not in own and got not in seen:
-                seen.add(got)
-                md = self.rewrite_md_imgs(got)
-                e_ids = self.spots(
-                    p.spot(str(m), "i18n/zh-CN/realgame_details", "说明"),
-                    inline_text=md,
-                )
-                out.append([md, e_ids])
+        for ms, got in layout.iter_member_text(p, key):
+            md = self.rewrite_md_imgs(got)
+            e_ids = self.spots(
+                p.spot(ms, "i18n/zh-CN/realgame_details", "说明"),
+                inline_text=md,
+            )
+            out.append([md, e_ids])
         return out
 
     def _compile_subs(
@@ -759,6 +745,99 @@ class PackBuilder:
             res["au_e"] = au_empty
         return res
 
+    def _compile_plain_body(
+        self,
+        p: layout.Page,
+        key: str,
+        z: dict[str, Any],
+        *,
+        require_nonempty: bool = False,
+    ) -> tuple[str, Any]:
+        field = (
+            "realgame_details"
+            if z.get("realgame_details") or not z.get("效果")
+            else "效果"
+        )
+        raw = markup.strip_pua(
+            z.get("realgame_details") or z.get("效果") or z.get("database_details", "")
+        )
+        if require_nonempty and not raw:
+            return "", None
+        md_s = self.rewrite_md_imgs(raw)
+        e_ids = self.spots(
+            p.spot(key, "i18n/zh-CN/" + field, "说明"), inline_text=md_s
+        )
+        return md_s, e_ids
+
+    def _compile_exotic_id(
+        self,
+        p: layout.Page,
+        key: str,
+        rec: dict[str, Any],
+        z: dict[str, Any],
+        is_armor: bool,
+        *,
+        rank: int | None = None,
+    ) -> dict[str, Any]:
+        d = rec.get("derived") or {}
+        season = d.get("season")
+        el = rows.ELEMENT.get(rec.get("defaultDamageType") or 0)
+        href = (
+            (
+                "../weapons/index.html?s=armor&w=%s" % key
+                if is_armor
+                else "../weapons/index.html?w=%s" % key
+            )
+            if key.isdigit()
+            else None
+        )
+        gun_ico = self.icon_for_key(p, key, sized=True)
+        id_subs = [
+            x
+            for x in (z.get("itemTypeDisplayName"), "赛季 %s" % season if season else "")
+            if x
+        ]
+        mini: list[dict[str, Any]] = []
+        if el and not is_armor:
+            mini.append(
+                {
+                    "i": self.add_icon(
+                        layout.stem(icons_mod.ELEM[rec["defaultDamageType"]])
+                    ),
+                    "c": el[0],
+                    "t": el[1],
+                }
+            )
+        if d.get("breakerType"):
+            mini.append(
+                {
+                    "i": self.add_icon(rows.champ_path(d["breakerType"])),
+                    "t": layout.BREAKER_SHORT[d["breakerType"]],
+                }
+            )
+        id_obj: dict[str, Any] = {"i": gun_ico, "nm": self.title_md(p, key)}
+        if rank is not None:
+            id_obj["idx"] = rank
+        if id_subs:
+            id_obj["subs"] = id_subs
+        if mini:
+            id_obj["mini"] = mini
+        if href:
+            id_obj["href"] = href
+        return id_obj
+
+    def _compile_exotic_parts(
+        self, p: layout.Page, key: str, z: dict[str, Any]
+    ) -> list[list[Any]]:
+        parts: list[list[Any]] = []
+        for k, t in rows.exotic_parts(key, z.get("realgame_details", "")):
+            md_s = self.rewrite_md_imgs(str(t))
+            e_ids = self.spots(
+                p.spot(k, "i18n/zh-CN/realgame_details", "说明"), inline_text=md_s
+            )
+            parts.append([md_s, e_ids])
+        return parts
+
     def compile_plain(
         self,
         p: layout.Page,
@@ -768,18 +847,7 @@ class PackBuilder:
         fam: str,
     ) -> dict[str, Any]:
         z = p.zh(key)
-        field = (
-            "realgame_details"
-            if z.get("realgame_details") or not z.get("效果")
-            else "效果"
-        )
-        raw_body = markup.strip_pua(
-            z.get("realgame_details") or z.get("效果") or z.get("database_details", "")
-        )
-        body_md = self.rewrite_md_imgs(raw_body)
-        body_e = self.spots(
-            p.spot(key, "i18n/zh-CN/" + field, "说明"), inline_text=body_md
-        )
+        body_md, body_e = self._compile_plain_body(p, key, z)
         mem = self._compile_members(p, key)
         mtxt = self._compile_member_text(p, key)
         subs = self._compile_subs(p, key, include_enh_wt=True)
@@ -860,90 +928,25 @@ class PackBuilder:
         z = p.zh(key)
         au = (rows.authors_of(rec) or {}).get("LGpig") or {}
         d = rec.get("derived") or {}
-        season = d.get("season")
         el = rows.ELEMENT.get(rec.get("defaultDamageType") or 0)
         is_armor = rec.get("itemType") == 2 or p.page == "exotic-armors"
-        href = (
-            (
-                "../weapons/index.html?s=armor&w=%s" % key
-                if is_armor
-                else "../weapons/index.html?w=%s" % key
-            )
-            if key.isdigit()
-            else None
-        )
-        gun_ico = self.icon_for_key(p, key, sized=True)
-        id_subs = [x for x in (z.get("itemTypeDisplayName"), "赛季 %s" % season if season else "") if x]
-        mini: list[dict[str, Any]] = []
-        if el and not is_armor:
-            mini.append(
-                {
-                    "i": self.add_icon(
-                        layout.stem(icons_mod.ELEM[rec["defaultDamageType"]])
-                    ),
-                    "c": el[0],
-                    "t": el[1],
-                }
-            )
-        if d.get("breakerType"):
-            mini.append(
-                {
-                    "i": self.add_icon(rows.champ_path(d["breakerType"])),
-                    "t": layout.BREAKER_SHORT[d["breakerType"]],
-                }
-            )
-        id_obj: dict[str, Any] = {
-            "i": gun_ico,
-            "nm": self.title_md(p, key),
-            "idx": rank,
-        }
-        if id_subs:
-            id_obj["subs"] = id_subs
-        if mini:
-            id_obj["mini"] = mini
-        if href:
-            id_obj["href"] = href
+        id_obj = self._compile_exotic_id(p, key, rec, z, is_armor, rank=rank)
 
         au_box = self._compile_exotic_au_box(p, key, au, with_label=False)
         perk = (
             self._compile_perk_chips(p, key) if layout.kind(key) == "exotic" else None
         )
 
-        parts: list[list[Any]] = []
         if layout.kind(key) == "exotic":
-            for k, t in rows.exotic_parts(key, z.get("realgame_details", "")):
-                md_s = self.rewrite_md_imgs(str(t))
-                e_ids = self.spots(
-                    p.spot(k, "i18n/zh-CN/realgame_details", "说明"), inline_text=md_s
-                )
-                parts.append([md_s, e_ids])
+            parts = self._compile_exotic_parts(p, key, z)
         else:
-            field = (
-                "realgame_details"
-                if z.get("realgame_details") or not z.get("效果")
-                else "效果"
-            )
-            raw_t = markup.strip_pua(
-                z.get("realgame_details")
-                or z.get("效果")
-                or z.get("database_details", "")
-            )
-            if raw_t:
-                md_s = self.rewrite_md_imgs(raw_t)
-                e_ids = self.spots(
-                    p.spot(key, "i18n/zh-CN/" + field, "说明"), inline_text=md_s
-                )
-                parts.append([md_s, e_ids])
+            md_s, e_ids = self._compile_plain_body(p, key, z, require_nonempty=True)
+            parts = [[md_s, e_ids]] if md_s else []
 
         subs = self._compile_subs(p, key, include_enh_wt=False)
         cat = self._compile_catalyst_meta(key)
 
-        tier_k = (
-            "lgpig_tier"
-            if "lgpig_tier" in au
-            else ("评级" if "评级" in au else "lgpig_tier")
-        )
-        role_k = "role" if "role" in au else ("定位" if "定位" in au else "role")
+        tier_k, role_k = _lgpig_tier_role_keys(au)
         tiers, scenes, pairs = layout._farm_tiers_scenes(
             au.get(tier_k) or "", au.get(role_k) or ""
         )
@@ -951,13 +954,9 @@ class PackBuilder:
         if scenes:
             attrs["scene"] = scenes
         if is_armor:
-            slot = z.get("itemTypeDisplayName") or ""
-            if slot == "固有":
-                attrs["slot"] = ["职业金"]
-            elif key in ("796577360", "859709617", "2615220262"):
-                attrs["slot"] = [slot, "永劫教派"] if slot else ["永劫教派"]
-            elif slot:
-                attrs["slot"] = [slot]
+            slot_attr = _exotic_slot_attr(key, z)
+            if slot_attr:
+                attrs["slot"] = slot_attr
         else:
             if tiers:
                 attrs["tier"] = tiers
@@ -993,76 +992,25 @@ class PackBuilder:
         z = p.zh(key)
         au = (rows.authors_of(rec) or {}).get("LGpig") or {}
         d = rec.get("derived") or {}
-        season = d.get("season")
         el = rows.ELEMENT.get(rec.get("defaultDamageType") or 0)
         is_armor = rec.get("itemType") == 2 or p.page == "exotic-armor"
-        href = (
-            (
-                "../weapons/index.html?s=armor&w=%s" % key
-                if is_armor
-                else "../weapons/index.html?w=%s" % key
-            )
-            if key.isdigit()
-            else None
-        )
-        gun_ico = self.icon_for_key(p, key, sized=True)
-        id_subs = [x for x in (z.get("itemTypeDisplayName"), "赛季 %s" % season if season else "") if x]
-        mini: list[dict[str, Any]] = []
-        if el and not is_armor:
-            mini.append(
-                {
-                    "i": self.add_icon(
-                        layout.stem(icons_mod.ELEM[rec["defaultDamageType"]])
-                    ),
-                    "c": el[0],
-                    "t": el[1],
-                }
-            )
-        if d.get("breakerType"):
-            mini.append(
-                {
-                    "i": self.add_icon(rows.champ_path(d["breakerType"])),
-                    "t": layout.BREAKER_SHORT[d["breakerType"]],
-                }
-            )
-        id_obj: dict[str, Any] = {"i": gun_ico, "nm": self.title_md(p, key)}
-        if id_subs:
-            id_obj["subs"] = id_subs
-        if mini:
-            id_obj["mini"] = mini
-        if href:
-            id_obj["href"] = href
+        id_obj = self._compile_exotic_id(p, key, rec, z, is_armor)
 
         perk = self._compile_perk_chips(p, key)
-        parts: list[list[Any]] = []
-        for k, t in rows.exotic_parts(key, z.get("realgame_details", "")):
-            md_s = self.rewrite_md_imgs(str(t))
-            e_ids = self.spots(
-                p.spot(k, "i18n/zh-CN/realgame_details", "说明"), inline_text=md_s
-            )
-            parts.append([md_s, e_ids])
+        parts = self._compile_exotic_parts(p, key, z)
         subs = self._compile_subs(p, key, include_enh_wt=False)
         cat = self._compile_catalyst_meta(key)
         au_box = self._compile_exotic_au_box(p, key, au, with_label=True)
 
-        tier_k = (
-            "lgpig_tier"
-            if "lgpig_tier" in au
-            else ("评级" if "评级" in au else "lgpig_tier")
-        )
-        role_k = "role" if "role" in au else ("定位" if "定位" in au else "role")
+        tier_k, role_k = _lgpig_tier_role_keys(au)
         tiers, scenes, pairs = layout._farm_tiers_scenes(
             au.get(tier_k) or "", au.get(role_k) or ""
         )
         attrs: dict[str, list[str]] = {}
         if is_armor:
-            slot = z.get("itemTypeDisplayName") or ""
-            if slot == "固有":
-                attrs["slot"] = ["职业金"]
-            elif key in ("796577360", "859709617", "2615220262"):
-                attrs["slot"] = [slot, "永劫教派"] if slot else ["永劫教派"]
-            elif slot:
-                attrs["slot"] = [slot]
+            slot_attr = _exotic_slot_attr(key, z)
+            if slot_attr:
+                attrs["slot"] = slot_attr
             if scenes:
                 attrs["scene"] = scenes
         else:
@@ -1112,22 +1060,7 @@ class PackBuilder:
 
         f_row = self._compile_author_fields(p, au, key, "LGpig")
         verdict = self._compile_author_paras(p, au, key, "LGpig")
-        field = (
-            "realgame_details"
-            if z.get("realgame_details") or not z.get("效果")
-            else "效果"
-        )
-        raw_ef = markup.strip_pua(
-            z.get("realgame_details") or z.get("效果") or z.get("database_details", "")
-        )
-        ef_md = self.rewrite_md_imgs(raw_ef)
-        ef_e = (
-            self.spots(
-                p.spot(key, "i18n/zh-CN/" + field, "说明"), inline_text=ef_md
-            )
-            if raw_ef
-            else None
-        )
+        ef_md, ef_e = self._compile_plain_body(p, key, z, require_nonempty=True)
 
         obj: dict[str, Any] = {
             "kind": "r-farm-set",
@@ -1385,10 +1318,7 @@ class PackBuilder:
             "utf-8"
         )
         ver = hashlib.md5(raw).hexdigest()[:8]
-        final = json.dumps(
-            {"v": ver, **body}, ensure_ascii=False, separators=(",", ":")
-        ).encode("utf-8")
-        gz = gzip.compress(final, compresslevel=9, mtime=0)
+        gz = io_util.dump_json_gz({"v": ver, **body})
         return gz, ver
 
 
@@ -1417,15 +1347,8 @@ def _plain_prose(md: str) -> str:
     if not md:
         return ""
     parts: list[str] = []
-    for para in markup.top_split(md.replace(rows.PARA, "\n\n"), "\n\n"):
-        lines = [
-            x.strip()
-            for x in markup.top_split(para.replace(markup.CELL_BREAK, "\n"), "\n")
-            if x.strip()
-        ]
-        if not lines:
-            continue
-        if all(x.startswith("- ") for x in lines):
+    for is_list, lines in markup.iter_prose_blocks(md):
+        if is_list:
             parts.extend(_plain_inline(x[2:]) for x in lines)
         else:
             parts.extend(_plain_inline(x) for x in lines)
@@ -1891,6 +1814,18 @@ _F_SRC = FieldDesc("src", _plain_src, _dialect_src)
 _F_AU_SPACED = FieldDesc("au_spaced", lambda it, _p: _plain_au(it, spaced=True), _dialect_au)
 _F_AU_COMPACT = FieldDesc("au_compact", lambda it, _p: _plain_au(it, spaced=False), _dialect_au)
 
+_PLAIN_FIELDS: tuple[FieldDesc, ...] = (
+    _F_ID_FULL,
+    _F_MEM,
+    _F_BODY,
+    _F_MTXT,
+    _F_SUBS,
+    _F_ST,
+    _F_SRC,
+    _F_AU_BOX,
+    _F_AU_COMPACT,
+)
+
 RECORD_FIELDS: dict[str, tuple[FieldDesc, ...]] = {
     "sp-row": (_F_SP_SIDES,),
     "mx-row": (_F_ID_NM, _F_MX_CELLS),
@@ -1923,28 +1858,8 @@ RECORD_FIELDS: dict[str, tuple[FieldDesc, ...]] = {
         _F_FARM_P,
         _F_EF,
     ),
-    "r-plain": (
-        _F_ID_FULL,
-        _F_MEM,
-        _F_BODY,
-        _F_MTXT,
-        _F_SUBS,
-        _F_ST,
-        _F_SRC,
-        _F_AU_BOX,
-        _F_AU_COMPACT,
-    ),
-    "r-farm-plain": (
-        _F_ID_FULL,
-        _F_MEM,
-        _F_BODY,
-        _F_MTXT,
-        _F_SUBS,
-        _F_ST,
-        _F_SRC,
-        _F_AU_BOX,
-        _F_AU_COMPACT,
-    ),
+    "r-plain": _PLAIN_FIELDS,
+    "r-farm-plain": _PLAIN_FIELDS,
 }
 
 

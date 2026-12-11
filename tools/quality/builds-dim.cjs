@@ -2,15 +2,10 @@
 const { execFileSync } = require('child_process')
 const os = require('node:os')
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads')
-const { assert, fs, path, zlib, root, site, test } = require('./harness.cjs')
+const { assert, fs, path, vm, root, site, test, readGz } = require('./harness.cjs')
 
 const dimImport = require(path.join(site, 'builds/new/form.js'))
 const source = require(path.join(site, 'builds/source.js'))
-
-function loadVocab() {
-  const gz = fs.readFileSync(path.join(site, 'builds/vocab.json.gz'))
-  return JSON.parse(zlib.gunzipSync(gz).toString('utf8'))
-}
 
 function realDimLoadoutFromPython() {
   const py = `
@@ -59,7 +54,7 @@ function fieldOf(md, key) {
 
 if (isMainThread) {
 test('builds-dim: dim.py::loadout -> dimToMd -> source.js round-trip', () => {
-  const V = loadVocab()
+  const V = readGz('builds/vocab.json.gz')
   const { title, cls, branch, loadout } = realDimLoadoutFromPython()
 
   const url = 'https://app.destinyitemmanager.com/loadouts?loadout=' + encodeURIComponent(JSON.stringify(loadout))
@@ -85,7 +80,7 @@ test('builds-dim: dim.py::loadout -> dimToMd -> source.js round-trip', () => {
 })
 
 test('builds-dim: 4-piece armor set expansion and params.mods overflow/unknown skip', () => {
-  const V = loadVocab()
+  const V = readGz('builds/vocab.json.gz')
   const setRow = (V.lists[V.slots['套装']] || []).find((r) => typeof r[7] === 'string' && r[7].startsWith('set:'))
   assert.ok(setRow, 'vocab must contain at least one set: armor set entry')
   const setHash = setRow[7].slice(4)
@@ -733,7 +728,6 @@ async function bootRealForm(isSet, V) {
     URL,
   }
   box.globalThis = box
-  const vm = require('node:vm')
   vm.createContext(box)
   vm.runInContext(formSrc, box, { filename: 'site/builds/new/form.js' })
   await win.starsideFormReady
@@ -764,15 +758,15 @@ async function runBuildBatch(builds, V, forms) {
 }
 
 if (!isMainThread && workerData && workerData.buildsDimWorker) {
-  runBuildBatch(workerData.builds, loadVocab(), null)
+  runBuildBatch(workerData.builds, readGz('builds/vocab.json.gz'), null)
     .then((res) => parentPort.postMessage(res))
     .catch((err) => { throw err })
 }
 
 if (isMainThread) {
 test('I4: form.js loads all real s29 builds with 0 dropped guns/#key misses and preserves 更新 date', async () => {
-  const V = loadVocab()
-  const catalog = JSON.parse(zlib.gunzipSync(fs.readFileSync(path.join(root, 'site/builds/catalog.json.gz'))).toString('utf8'))
+  const V = readGz('builds/vocab.json.gz')
+  const catalog = readGz('builds/catalog.json.gz')
   const wantS29 = (catalog.builds || []).filter((b) => (b.season || catalog.season) === 's29').length
   const allBuilds = JSON.parse(execFileSync('python3', ['-c', `
 import glob, json, os, sys
@@ -861,7 +855,6 @@ sys.stdout.write(json.dumps(out, ensure_ascii=False))
 })
 
 test('shared.js mountForm exposes skip warnings and lint checks T.mech when enabled', async () => {
-  const vm = require('node:vm')
   const sandbox = { console, module: { exports: {} }, window: {} }
   sandbox.window.starsideTerms = {
     terms: [], tokens: {}, classes: ['buff', 'deb-solar'], pageClasses: {},

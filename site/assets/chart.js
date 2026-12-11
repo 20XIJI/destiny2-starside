@@ -186,58 +186,47 @@ export default function init(deps) {
     var ctls = document.createElement('div');
     ctls.className = 'chart-ctls';
 
+    function makeToggle(cls, label, pressed, onClick, isHtml) {
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = cls ? 'chart-tog ' + cls : 'chart-tog';
+      if (isHtml) btn.innerHTML = label;
+      else btn.textContent = label;
+      btn.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+      if (onClick) btn.addEventListener('click', onClick);
+      ctls.appendChild(btn);
+      return btn;
+    }
+
     var zoomBtn = null;
     if (canZoom) {
-      zoomBtn = document.createElement('button');
-      zoomBtn.type = 'button';
-      zoomBtn.className = 'chart-tog zoom';
-      zoomBtn.textContent = '实战区 -50~+20';
-      zoomBtn.setAttribute('aria-pressed', 'false');
-      zoomBtn.addEventListener('click', function () {
+      zoomBtn = makeToggle('zoom', '实战区 -50~+20', false, function () {
         zoomed = !zoomed;
         zoomBtn.setAttribute('aria-pressed', zoomed ? 'true' : 'false');
         if (zoomed && (curX < -50 || curX > 20)) curX = -30;
         render();
       });
-      ctls.appendChild(zoomBtn);
     }
 
     cols.slice(1).forEach(function (_, idx) {
       var si = idx + 1;
-      var btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'chart-tog s' + si;
-      btn.setAttribute('aria-pressed', extraOn[si] ? 'true' : 'false');
-      btn.innerHTML = '<span class="sw" aria-hidden="true"></span>' + heads[si + 1];
-      btn.addEventListener('click', function () {
+      var btn = makeToggle('s' + si, '<span class="sw" aria-hidden="true"></span>' + heads[si + 1], extraOn[si], function () {
         extraOn[si] = !extraOn[si];
         btn.setAttribute('aria-pressed', extraOn[si] ? 'true' : 'false');
         render();
-      });
-      ctls.appendChild(btn);
+      }, true);
     });
 
     var markBtn = null;
     if (marks.length) {
-      markBtn = document.createElement('button');
-      markBtn.type = 'button';
-      markBtn.className = 'chart-tog';
-      markBtn.textContent = '标注';
-      markBtn.setAttribute('aria-pressed', 'true');
-      markBtn.addEventListener('click', function () {
+      markBtn = makeToggle('', '标注', true, function () {
         showMarks = !showMarks;
         markBtn.setAttribute('aria-pressed', showMarks ? 'true' : 'false');
         render();
       });
-      ctls.appendChild(markBtn);
     }
 
-    var tblBtn = document.createElement('button');
-    tblBtn.type = 'button';
-    tblBtn.className = 'chart-tog';
-    tblBtn.textContent = '数据表';
-    tblBtn.setAttribute('aria-pressed', 'false');
-    ctls.appendChild(tblBtn);
+    var tblBtn = makeToggle('', '数据表', false);
 
     topbar.appendChild(ctls);
     fig.appendChild(topbar);

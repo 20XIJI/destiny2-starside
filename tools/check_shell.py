@@ -193,10 +193,26 @@ def check_home_accents(home_src: str, bad: list[str]) -> None:
             )
 
 
+_PINYIN_PAGE_GUARDS: dict[str, tuple[str, str]] = {
+    "weapons/index.html": ("weapons/app.js", "装备库未按需加载 pinyin-match.js，武器名的拼音检索会失效"),
+    "calc/index.html": ("calc/app.js", "计算器未按需加载 pinyin-match.js，条目名的拼音检索会失效"),
+    "tier/index.html": ("tier/app.js", "T 级表未按需加载 pinyin-match.js，素材名的拼音检索会失效"),
+    "emblems/index.html": ("emblems/app.js", "名片图鉴未按需加载 pinyin-match.js，名片的拼音检索会失效"),
+}
+
+
 def main() -> int:
     listed = shell.pages()
     bad: list[str] = []
     home_src = ""
+    js_cache: dict[str, str] = {}
+
+    def read_js(rel_js: str) -> str:
+        if rel_js not in js_cache:
+            with open(os.path.join(shell.SITE, rel_js), encoding="utf-8") as f:
+                js_cache[rel_js] = f.read()
+        return js_cache[rel_js]
+
     with open(os.path.join(shell.SITE, "assets", "search.json.gz"), "rb") as f:
         index = gzip.decompress(f.read()).decode("utf-8")
     for rel in listed:
@@ -244,36 +260,22 @@ def main() -> int:
         has_search = shell.has_search(src)
         if "assets/pinyin.js" in src or "assets/pinyin-match.js" in src:
             bad.append("%s：pinyin 已改为交互按需加载，不应在 HTML 中首屏硬引" % rel)
-        if rel == "weapons/index.html":
-            with open(os.path.join(shell.SITE, "weapons/app.js"), encoding="utf-8") as f:
-                wpn_app = f.read()
-            if "assets/pinyin-match.js" not in wpn_app and "ensurePinyin" not in wpn_app:
-                bad.append("%s：装备库未按需加载 pinyin-match.js，武器名的拼音检索会失效" % rel)
-        if rel == "calc/index.html":
-            with open(os.path.join(shell.SITE, "calc/app.js"), encoding="utf-8") as f:
-                calc_app = f.read()
-            if "assets/pinyin-match.js" not in calc_app and "ensurePinyin" not in calc_app:
-                bad.append("%s：计算器未按需加载 pinyin-match.js，条目名的拼音检索会失效" % rel)
-        if rel == "tier/index.html":
-            with open(os.path.join(shell.SITE, "tier/app.js"), encoding="utf-8") as f:
-                tier_app = f.read()
-            if "assets/pinyin-match.js" not in tier_app and "ensurePinyin" not in tier_app:
-                bad.append("%s：T 级表未按需加载 pinyin-match.js，素材名的拼音检索会失效" % rel)
-        if rel == "emblems/index.html":
-            with open(os.path.join(shell.SITE, "emblems/app.js"), encoding="utf-8") as f:
-                emblems_app = f.read()
-            if "assets/pinyin-match.js" not in emblems_app and "ensurePinyin" not in emblems_app:
-                bad.append("%s：名片图鉴未按需加载 pinyin-match.js，名片的拼音检索会失效" % rel)
+        pinyin_checks: list[tuple[str, tuple[str, ...], str]] = []
+        if rel in _PINYIN_PAGE_GUARDS:
+            js_rel, err_msg = _PINYIN_PAGE_GUARDS[rel]
+            pinyin_checks.append((js_rel, ("assets/pinyin-match.js", "ensurePinyin"), err_msg))
         if "assets/app.js" in src and has_search:
-            with open(os.path.join(shell.SITE, "assets/app.js"), encoding="utf-8") as f:
-                app_js_src = f.read()
-            if "pinyin-match.js" not in app_js_src and "ensurePinyin" not in app_js_src:
-                bad.append("%s：app.js 未按需加载 pinyin-match.js，条目名的拼音检索会失效" % rel)
+            pinyin_checks.append(
+                ("assets/app.js", ("pinyin-match.js", "ensurePinyin"), "app.js 未按需加载 pinyin-match.js，条目名的拼音检索会失效")
+            )
         if "form.js" in src:
-            with open(os.path.join(shell.SITE, "builds/new/form.js"), encoding="utf-8") as f:
-                form_js_src = f.read()
-            if "assets/pinyin-match.js" not in form_js_src and "ensurePinyin" not in form_js_src:
-                bad.append("%s：form.js 未按需加载 pinyin-match.js，候选的拼音检索会失效" % rel)
+            pinyin_checks.append(
+                ("builds/new/form.js", ("assets/pinyin-match.js", "ensurePinyin"), "form.js 未按需加载 pinyin-match.js，候选的拼音检索会失效")
+            )
+        for js_rel, needles, err_msg in pinyin_checks:
+            js_src = read_js(js_rel)
+            if not any(n in js_src for n in needles):
+                bad.append("%s：%s" % (rel, err_msg))
 
         if rel not in (shell.HOME, "builds/view/index.html") and '"%s"' % rel not in index:
             bad.append("%s：不在全站搜索索引里，跑一次 tools/build-search.py" % rel)

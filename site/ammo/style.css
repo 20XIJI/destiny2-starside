@@ -14,26 +14,20 @@
 .gen thead th:first-child { letter-spacing: .12em; }
 
 .gen tbody th {
-  color: var(--bone);
   font-weight: 400;
   white-space: nowrap;
 }
 
 .gen tbody td {
-  color: var(--bone);
   text-align: center;
   white-space: nowrap;
 }
-
-.gen tbody + tbody td { color: var(--bone); }
 
 .rules {
   margin: 0 0 1.2em;
   padding: 0;
   border-top: 1px solid var(--hair);
 }
-
-.rules dt:not([class]) { color: var(--bone); }
 
 .rules dt {
   padding: 11px 0 0;

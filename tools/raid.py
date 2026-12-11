@@ -203,27 +203,6 @@ def _strip_img_and_link(text: str) -> str:
     return LINK.sub(r"\1", IMG.sub("", text)).strip()
 
 
-def _split_sections(body: str) -> list[tuple[str, str, int]]:
-    parts = re.split(r"^## ", body, flags=re.M)
-    if parts[0].strip():
-        die(
-            "第一个 ## 之前有正文，资料页的正文一律归在分节里：%r"
-            % parts[0].strip()[:60]
-        )
-    if len(parts) == 1:
-        die("源稿一个 ## 分节都没有")
-    off = 0
-    offs: list[int] = []
-    for p in parts:
-        offs.append(off)
-        off += p.count("\n")
-    out: list[tuple[str, str, int]] = []
-    for si, part in enumerate(parts[1:], 1):
-        head, _, chunk = part.partition("\n")
-        out.append((head.strip(), chunk, offs[si]))
-    return out
-
-
 def _parse_table(
     lines: list[str],
     split_cells: Callable[[str], list[str]],
@@ -638,7 +617,7 @@ def render(
     at_root = "../" * up
 
     body = hooks.meta_line.sub("", md[md.index("\n") :])
-    sections = _split_sections(body)
+    sections = markup.split_sections(body)
 
     guide_section: tuple[str, list[tuple[int, str, str, str, str]], int] | None = None
     boss_section: tuple[str, str, int] | None = None

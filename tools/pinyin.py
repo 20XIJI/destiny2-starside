@@ -17,13 +17,13 @@ from __future__ import annotations
 
 import argparse
 import base64
-import gzip
 import hashlib
 import json
 import os
 import re
 import subprocess
 
+import io_util
 import markup
 import shell
 from resolve import EN, norm, shared, text
@@ -105,8 +105,7 @@ def weapon_extra_texts() -> list[str]:
     wpn_dir = os.path.join(shell.SITE, 'weapons')
     idx_path = os.path.join(wpn_dir, 'index.json.gz')
     if os.path.isfile(idx_path):
-        with open(idx_path, 'rb') as f:
-            idx = json.loads(gzip.decompress(f.read()).decode('utf-8'))
+        idx = io_util.read_json_gz(idx_path)
         v = idx.get('v') or {}
         out.extend(v.get('src') or ())
         out.extend(v.get('slot') or ())
@@ -132,8 +131,7 @@ def weapon_extra_texts() -> list[str]:
                         out.append(str(fx[0]))
     pool_path = os.path.join(wpn_dir, 'pool.json.gz')
     if os.path.isfile(pool_path):
-        with open(pool_path, 'rb') as f:
-            pool = json.loads(gzip.decompress(f.read()).decode('utf-8'))
+        pool = io_util.read_json_gz(pool_path)
         for stat in pool.get('s') or ():
             if len(stat) > 1:
                 out.append(str(stat[1]))
@@ -148,8 +146,7 @@ def calc_extra_texts() -> list[str]:
         path = os.path.join(calc_dir, fname)
         if not os.path.isfile(path):
             continue
-        with open(path, 'rb') as f:
-            data = json.loads(gzip.decompress(f.read()).decode('utf-8'))
+        data = io_util.read_json_gz(path)
         for val in data.values():
             if not isinstance(val, list):
                 continue
@@ -168,8 +165,7 @@ def emblems_extra_texts() -> list[str]:
     path = os.path.join(shell.SITE, 'emblems', 'data.json.gz')
     if not os.path.isfile(path):
         return []
-    with open(path, 'rb') as f:
-        data = json.loads(gzip.decompress(f.read()).decode('utf-8'))
+    data = io_util.read_json_gz(path)
     out: list[str] = list(data.get('cats') or ())
     for row in data.get('items') or ():
         if isinstance(row, list) and len(row) > 4:
@@ -257,12 +253,7 @@ def build_split() -> tuple[bytes, str, str]:
         separators=(',', ':'),
     ).encode('utf-8')
     ver = hashlib.md5(raw_inner).hexdigest()[:8]
-    payload = json.dumps(
-        {'v': ver, 'd': data, 'w': names, 'e': ens, 'a': aliases},
-        ensure_ascii=False,
-        separators=(',', ':'),
-    ).encode('utf-8')
-    gz = gzip.compress(payload, compresslevel=9, mtime=0)
+    gz = io_util.dump_json_gz({'v': ver, 'd': data, 'w': names, 'e': ens, 'a': aliases})
     match_out = 'window.starsidePyVer = %s;\n%s' % (json.dumps(ver), match)
     return gz, match_out, ver
 

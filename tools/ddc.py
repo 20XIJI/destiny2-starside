@@ -7,10 +7,8 @@ Google's generated classes, coordinates, image tokens, or presentation geometry.
 
 import argparse
 import json
-import os
 import re
 import sys
-import tempfile
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
@@ -21,6 +19,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 
+import io_util
 import shell
 
 BOOK = 'https://docs.google.com/spreadsheets/d/1WaxvbLx7UoSZaBqdFr1u32F2uWVLo-CJunJB4nlGUE4'
@@ -520,17 +519,6 @@ def baseline(directory: Path, update: bool) -> tuple[dict[str, str], list[dict[s
     return old, entries
 
 
-def atomic_write(path: Path, text: str) -> None:
-    descriptor, temporary = tempfile.mkstemp(prefix='.' + path.name + '.', dir=path.parent)
-    try:
-        with os.fdopen(descriptor, 'w', encoding='utf-8', newline='\n') as stream:
-            stream.write(text)
-        os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
-
-
 def refresh(directory: Path, *, update: bool = False,
             fetch: Callable[[str], str] = download) -> bool:
     """Fetch/normalize all tabs before comparing or explicitly updating files."""
@@ -571,9 +559,9 @@ def refresh(directory: Path, *, update: bool = False,
     directory.mkdir(parents=True, exist_ok=True)
     for filename in changed:
         if filename != 'index.json' and filename in current:
-            atomic_write(directory / filename, current[filename])
+            io_util.atomic_write(directory / filename, current[filename])
     if 'index.json' in changed:
-        atomic_write(directory / 'index.json', current['index.json'])
+        io_util.atomic_write(directory / 'index.json', current['index.json'])
     for filename in old.keys() - current.keys():
         (directory / filename).unlink()
     altered = {filename for filename in changed if filename != 'index.json'}
