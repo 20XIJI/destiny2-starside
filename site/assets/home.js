@@ -37,8 +37,24 @@ function ranked(index, pages, terms, hit, q, mode) {
   var wantName = scope !== 'body';
   var wantBody = scope !== 'name';
   var top = [], named = [], rest = [];
+  var py = typeof window !== 'undefined' && window.starsidePy;
+  var hasExpand = !!(py && typeof py.expand === 'function');
+  function hitText(hay, list) {
+    if (hit(hay, list)) return true;
+    if (!hasExpand) return false;
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (hay.indexOf(t) !== -1) continue;
+      var alts = py.expand(t);
+      var ok = false;
+      for (var j = 0; j < alts.length; j++) {
+        if (hay.indexOf(alts[j].toLowerCase()) !== -1) { ok = true; break; }
+      }
+      if (!ok) return false;
+    }
+    return true;
+  }
   function nameOk(r) {
-    var py = typeof window !== 'undefined' && window.starsidePy;
     if (py) return py.hit(r.n, terms);
     return hit(r._n, terms);
   }
@@ -46,12 +62,12 @@ function ranked(index, pages, terms, hit, q, mode) {
     if (!r.n) {
       var titleHay = r._title != null ? r._title : r._t;
       var descHay = r._desc != null ? r._desc : r._t;
-      if (scope === 'name') { if (hit(titleHay, terms)) top.push(r); }
-      else if (scope === 'body') { if (hit(descHay, terms)) rest.push(r); }
-      else if (hit(r._t, terms)) top.push(r);
+      if (scope === 'name') { if (hitText(titleHay, terms)) top.push(r); }
+      else if (scope === 'body') { if (hitText(descHay, terms)) rest.push(r); }
+      else if (hitText(r._t, terms)) top.push(r);
     } else if (wantName && nameOk(r)) {
       named.push(r);
-    } else if (wantBody && hit(r._x, terms)) {
+    } else if (wantBody && hitText(r._x, terms)) {
       rest.push(r);
     }
   });
@@ -246,14 +262,40 @@ export default function init(box, deps) {
       a.className = 'hit';
       var noSearch = r.ns || (pages[r.u] && pages[r.u].ns);
       var py = typeof window !== 'undefined' && window.starsidePy;
-      var qStr = r.n && !r.jump && py && py.hit(r.n, terms) && !hit(r._n, terms) ? r.n : q;
+      var hasExpand = !!(py && typeof py.expand === 'function');
+      var qStr = q;
+      if (r.n && !r.jump) {
+        if (py && py.hit(r.n, terms) && !hit(r._n, terms)) {
+          qStr = r.n;
+        } else if (hasExpand && !hit(r._x, terms)) {
+          qStr = terms.map(function (t) {
+            if (r._x.indexOf(t) !== -1) return t;
+            var alts = py.expand(t);
+            for (var k = 0; k < alts.length; k++) {
+              if (r._x.indexOf(alts[k].toLowerCase()) !== -1) return alts[k];
+            }
+            return t;
+          }).join(' ');
+        }
+      }
+      var hlTerms = terms;
+      if (hasExpand) {
+        var extra = [];
+        terms.forEach(function (t) {
+          py.expand(t).forEach(function (c) {
+            var low = c.toLowerCase();
+            if (terms.indexOf(low) === -1 && extra.indexOf(low) === -1) extra.push(low);
+          });
+        });
+        if (extra.length) hlTerms = terms.concat(extra);
+      }
       a.href = r.jump
         ? r.u + '?q=' + encodeURIComponent(q)
         : r.n ? r.u + (noSearch ? '' : '?q=' + encodeURIComponent(qStr)) + '#' + r.a
         : r.u;
 
       var name = document.createElement('b');
-      light(name, r.n || r.t, terms);
+      light(name, r.n || r.t, hlTerms);
 
       var at = document.createElement('span');
       at.className = 'hit-at';
@@ -263,7 +305,7 @@ export default function init(box, deps) {
 
       var body = document.createElement('span');
       body.className = 'hit-x';
-      light(body, r.n ? snip(r.x, terms) : r.d, terms);
+      light(body, r.n ? snip(r.x, hlTerms) : r.d, hlTerms);
 
       a.appendChild(name);
       a.appendChild(at);

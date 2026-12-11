@@ -1699,10 +1699,11 @@
   function isIn(scope, v, i) {
     var k = isKey(scope, v);
     if (k) { return IS[scope][k](i); }
-    if (!window.starsidePy || !v || !/[a-z]/i.test(v)) { return false; }
+    if (!window.starsidePy || !v) { return false; }
+    var hasAscii = /[a-z]/i.test(v);
     var keys = Object.keys(IS[scope]);
     for (var j = 0; j < keys.length; j++) {
-      if (pyMatch(keys[j], v) && IS[scope][keys[j]](i)) { return true; }
+      if ((aliasMatch(keys[j], v) || (hasAscii && pyMatch(keys[j], v))) && IS[scope][keys[j]](i)) { return true; }
     }
     return false;
   }
@@ -1710,7 +1711,7 @@
   function isMatches(scope, v) {
     var f = fold(v), ef = enFold(v), got = [];
     Object.keys(IS[scope]).forEach(function (k) {
-      if (fold(k).indexOf(f) !== -1 || pyMatch(k, v)) { got.push(k); }
+      if (fold(k).indexOf(f) !== -1 || aliasMatch(k, v) || pyMatch(k, v)) { got.push(k); }
     });
     if (ef) {
       Object.keys(ISEN[scope]).forEach(function (e) {
@@ -1735,6 +1736,17 @@
     var hit = bucket[text];
     if (hit !== undefined) { return hit; }
     return (bucket[text] = window.starsidePy.match(text, fq));
+  }
+  function aliasHit(foldedHay, q) {
+    if (!window.starsidePy || typeof window.starsidePy.expand !== 'function' || !q) { return false; }
+    var alts = window.starsidePy.expand(q);
+    for (var k = 0; k < alts.length; k++) {
+      if (foldedHay.indexOf(fold(alts[k])) !== -1) { return true; }
+    }
+    return false;
+  }
+  function aliasMatch(text, q) {
+    return !!(text && aliasHit(fold(text), q));
   }
   function anyPyMatch(list, q) {
     if (!window.starsidePy || !q || !/[a-z]/i.test(q)) { return false; }
@@ -1845,8 +1857,10 @@
       case 'w': {
         var hit = bareIs(scope, node.v, node.tok.q);
         if (hit) { return hit(i); }
-        if (hay(scope, i).indexOf(fold(node.v)) !== -1) { return true; }
-        return node.tok.q ? false : pyItem(scope, i, node.v);
+        var h = hay(scope, i);
+        if (h.indexOf(fold(node.v)) !== -1) { return true; }
+        if (node.tok.q) { return false; }
+        return aliasHit(h, node.v) || pyItem(scope, i, node.v);
       }
       default: return kw(scope, node.k, node.v, i, node.q);
     }
@@ -1862,7 +1876,9 @@
     source: function (t, v, _i, _f, q) {
       return q
         ? stripQueryDelimiters(setSrc(t)) === stripQueryDelimiters(v)
-        : (stripQueryDelimiters(t[T_SRC] + ' ' + t[T_KIND]).indexOf(stripQueryDelimiters(v)) !== -1 || pyMatch(t[T_SRC], v) || pyMatch(t[T_KIND], v));
+        : (stripQueryDelimiters(t[T_SRC] + ' ' + t[T_KIND]).indexOf(stripQueryDelimiters(v)) !== -1
+          || aliasMatch(t[T_SRC] + ' ' + t[T_KIND], v)
+          || pyMatch(t[T_SRC], v) || pyMatch(t[T_KIND], v));
     }
   };
   function kw(scope, k, v, i, q) {
@@ -1890,7 +1906,7 @@
           return false;
         }
         case 'season': return cmp(v, r[A_SSN]);
-        case 'source': return srcsOf(r, A_SRC).some(function (s) { return matchesName(q, stripQueryDelimiters(s), stripQueryDelimiters(v)) || (!q && pyMatch(s, v)); });
+        case 'source': return srcsOf(r, A_SRC).some(function (s) { return matchesName(q, stripQueryDelimiters(s), stripQueryDelimiters(v)) || (!q && (aliasMatch(s, v) || pyMatch(s, v))); });
         case 'lgpig': return matchLgArmor(r[A_ROLE], v);
       }
       return false;
@@ -1903,7 +1919,7 @@
       case 'lgpig': return matchLgWpn(r[W_GRADE], v);
       case 'frame': return matchesName(q, fold(frameOf(r)[0]), f) || (!q && pyMatch(frameOf(r)[0], v));
       case 'season': return cmp(v, r[W_SSN]);
-      case 'source': return srcsOf(r, W_SRC).some(function (s) { return matchesName(q, stripQueryDelimiters(s), stripQueryDelimiters(v)) || (!q && pyMatch(s, v)); });
+      case 'source': return srcsOf(r, W_SRC).some(function (s) { return matchesName(q, stripQueryDelimiters(s), stripQueryDelimiters(v)) || (!q && (aliasMatch(s, v) || pyMatch(s, v))); });
       case 'breaker': return r[W_BR] > 0 && (fold(V.br[r[W_BR]][0]).indexOf(f) !== -1 || pyMatch(V.br[r[W_BR]][0], v));
     }
     if (!P) { return false; }
@@ -4352,7 +4368,7 @@
         var seenSrc = {};
         SR.forEach(function (row) {
           [row[T_SRC], row[T_KIND]].forEach(function (s) {
-            if (!s || seenSrc[s] || (stripQueryDelimiters(s).indexOf(stripQueryDelimiters(t.v)) === -1 && !pyMatch(s, t.v))) { return; }
+            if (!s || seenSrc[s] || (stripQueryDelimiters(s).indexOf(stripQueryDelimiters(t.v)) === -1 && !aliasMatch(s, t.v) && !pyMatch(s, t.v))) { return; }
             seenSrc[s] = 1;
             vals.push([s, count(function (i) {
               return stripQueryDelimiters(SR[i][T_SRC] + ' ' + SR[i][T_KIND]).indexOf(stripQueryDelimiters(s)) !== -1;
@@ -4361,7 +4377,7 @@
         });
       } else if (t.k === 'source') {
         V.src.forEach(function (s, k) {
-          if (fold(s).indexOf(f) !== -1 || pyMatch(s, t.v)) {
+          if (fold(s).indexOf(f) !== -1 || aliasMatch(s, t.v) || pyMatch(s, t.v)) {
             vals.push([s, count(function (i) {
               var v = (S.scope === 'armor' ? AR[i][A_SRC] : WR[i][W_SRC]);
               return Array.isArray(v) ? v.indexOf(k) !== -1 : v === k;

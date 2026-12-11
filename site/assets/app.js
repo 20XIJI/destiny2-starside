@@ -852,10 +852,18 @@
     if (!py) return false;
     var nm = names[i];
     var list = gear[i];
-    if (!nm && !list.length) return false;
+    var hasExpand = typeof py.expand === 'function';
+    if (!nm && !list.length && !hasExpand) return false;
     for (var k = 0; k < terms.length; k++) {
       var t = terms[k];
       if (text[i].indexOf(t) !== -1) continue;
+      if (hasExpand) {
+        var alts = py.expand(t), aliasOk = false;
+        for (var a = 0; a < alts.length; a++) {
+          if (text[i].indexOf(alts[a].toLowerCase()) !== -1) { aliasOk = true; break; }
+        }
+        if (aliasOk) continue;
+      }
       if (nm && py.hit(nm, [t])) continue;
       var ok = false;
       for (var g = 0; g < list.length; g++) {

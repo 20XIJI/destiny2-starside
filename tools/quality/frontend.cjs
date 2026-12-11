@@ -1819,3 +1819,70 @@ test('exotic-armor sp-row exposes individual spirit names for pinyin matching (c
   }
   assert.ok(ckzlHits > 0, 'sp-row 拆分后的独立名应能被拼音 ckzl 命中「刺客之灵」')
 })
+
+test('raid/dungeon search aliases expand cleanly in pinyin-match, home.js, and app.js without short-token false positives', () => {
+  const dict = readGz('assets/pinyin-dict.json.gz')
+  assert.ok(dict.a && typeof dict.a === 'object', 'pinyin-dict.json.gz 应包含副本别名表 a')
+  const pyCtx = { window: {} }
+  vm.createContext(pyCtx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), pyCtx)
+  const py = pyCtx.window.starsidePyInit(dict)
+
+  assert.deepEqual(Array.from(py.expand('地窖')), ['深岩墓室'])
+  assert.deepEqual(Array.from(py.expand('dsc')), ['深岩墓室'])
+  assert.deepEqual(Array.from(py.expand('深坑')), ['异端深渊'])
+  assert.deepEqual(Array.from(py.expand('poh')), ['异端深渊'])
+  assert.deepEqual(Array.from(py.expand('kf')), ['国王的陨落'])
+  assert.deepEqual(Array.from(py.expand('vog')), ['玻璃拱顶'])
+  assert.deepEqual(Array.from(py.expand('se')), ['救赎的边缘'])
+  assert.deepEqual(Array.from(py.expand('duali')), ['二象性'])
+  assert.deepEqual(Array.from(py.expand('e')), [], '单字母不应误触发短英文缩写别名')
+  assert.deepEqual(Array.from(py.expand('s')), [], '单字母 s 不应误触发 se/st/sd')
+  assert.deepEqual(Array.from(py.expand('地')), [], '单汉字不应误触发中文别名')
+  assert.deepEqual(Array.from(py.expand('dss')), [], '已移除的 dss 不应再命中')
+  assert.deepEqual(Array.from(py.expand('瓜园')), [], '已移除的瓜园不应再命中')
+
+  const rawSearch = readGz('assets/search.json.gz').data
+  const homeCode = fs.readFileSync(path.join(site, 'assets/home.js'), 'utf8')
+    .replace(/export\s+default\s+/, 'window.__homeInit = ')
+  const hCtx = { window: { starsidePy: py } }
+  hCtx.window = hCtx
+  hCtx.starsidePy = py
+  vm.createContext(hCtx)
+  vm.runInContext(homeCode + '\nwindow.__api = { unpack, ranked };', hCtx)
+  const index = hCtx.__api.unpack(rawSearch)
+  const pages = {}
+  index.forEach((r) => {
+    if (!r.n) {
+      r._title = (r.t || '').toLowerCase()
+      r._desc = (r.d || '').toLowerCase()
+      r._t = (r._title + ' ' + r._desc).trim()
+      pages[r.u] = r
+    } else {
+      r._n = r.n.toLowerCase()
+      r._x = (r.x || '').toLowerCase()
+    }
+  })
+  const hit = (hay, terms) => terms.every((t) => hay.includes(t))
+
+  const dscHits = hCtx.__api.ranked(index, pages, ['地窖'], hit, '地窖', 'name')
+  assert.ok(dscHits.some((r) => !r.n && r.u === 'raid-guides/deep-stone-crypt/index.html'), '首页搜「地窖」应命中深岩墓室整页')
+  assert.ok(dscHits.some((r) => r.n === '深岩墓室' && r.u === 'boss-hp/index.html'), '首页搜「地窖」应命中首领生命值中的深岩墓室条目')
+
+  const pohHits = hCtx.__api.ranked(index, pages, ['深坑'], hit, '深坑', 'name')
+  assert.ok(pohHits.some((r) => !r.n && r.u === 'raid-guides/pit-of-heresy/index.html'), '首页搜「深坑」应命中异端深渊整页')
+
+  const kfHits = hCtx.__api.ranked(index, pages, ['kf'], hit, 'kf', 'name')
+  assert.ok(kfHits.some((r) => !r.n && r.u === 'raid-guides/kings-fall/index.html'), '首页搜 kf 应命中国王的陨落整页')
+
+  const t = toolbar({
+    cards: [
+      { scene: '突袭', cls: '猎人', tier: 'meta', branch: '棱镜', tag: '输出', q: '深岩墓室' },
+      { scene: '地牢', cls: '术士', tier: '强力', branch: '烈日', tag: '机制', q: '异端深渊' },
+    ],
+  })
+  t.sandbox.window.starsidePy = py
+  assert.equal(t.sandbox.window.starsideFilter('地窖'), 1, '资料页工具条搜「地窖」应命中深岩墓室条目')
+  assert.equal(t.sandbox.window.starsideFilter('深坑'), 1, '资料页工具条搜「深坑」应命中异端深渊条目')
+  assert.equal(t.sandbox.window.starsideFilter('dsc'), 1, '资料页工具条搜 dsc 应命中深岩墓室条目')
+})

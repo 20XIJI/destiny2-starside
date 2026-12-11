@@ -1,8 +1,8 @@
-window.starsidePyVer = "eeb95135";
+window.starsidePyVer = "44db71dc";
 (function () {
   'use strict';
 
-  function create(D, ITEMS, EN) {
+  function create(D, ITEMS, EN, ALIASES) {
     if (!D) return null;
 
     var SET = null;
@@ -105,6 +105,42 @@ window.starsidePyVer = "eeb95135";
       return false;
     }
 
+    var ALIAS_ROWS = [];
+    if (ALIASES && typeof ALIASES === 'object') {
+      var aKeys = Object.keys(ALIASES);
+      for (var ak = 0; ak < aKeys.length; ak++) {
+        var target = aKeys[ak];
+        var list = ALIASES[target];
+        if (!Array.isArray(list)) continue;
+        for (var ai = 0; ai < list.length; ai++) {
+          var alias = String(list[ai] || '').trim().toLowerCase();
+          if (!alias) continue;
+          ALIAS_ROWS.push({
+            target: target,
+            alias: alias,
+            ascii: /^[a-z0-9]+$/.test(alias),
+          });
+        }
+      }
+    }
+
+    function expand(term) {
+      var q = String(term || '').trim().toLowerCase();
+      if (!q || !ALIAS_ROWS.length) return [];
+      var out = [], seen = Object.create(null);
+      for (var i = 0; i < ALIAS_ROWS.length; i++) {
+        var row = ALIAS_ROWS[i];
+        var ok = row.ascii
+          ? (row.alias.length <= 4 ? row.alias === q : (q.length >= 3 && row.alias.indexOf(q) === 0))
+          : (q.length >= 2 && row.alias.indexOf(q) === 0);
+        if (ok && !seen[row.target]) {
+          seen[row.target] = 1;
+          out.push(row.target);
+        }
+      }
+      return out;
+    }
+
     function hit(name, terms) {
       var low = String(name || '').toLowerCase();
       var py = isItem(name);
@@ -118,13 +154,19 @@ window.starsidePyVer = "eeb95135";
         if (enLow && enLow.indexOf(t) !== -1) continue;
         var tf = foldEn(t);
         if (tf && enFolded && enFolded.indexOf(tf) !== -1) continue;
+        var alts = expand(t);
+        var aliasOk = false;
+        for (var j = 0; j < alts.length; j++) {
+          if (low.indexOf(alts[j].toLowerCase()) !== -1) { aliasOk = true; break; }
+        }
+        if (aliasOk) continue;
         if (py && /[a-z]/.test(t) && match(name, t)) continue;
         return false;
       }
       return true;
     }
 
-    window.starsidePy = { match: match, hit: hit, isItem: isItem, enOf: enOf };
+    window.starsidePy = { match: match, hit: hit, isItem: isItem, enOf: enOf, expand: expand };
     return window.starsidePy;
   }
 
@@ -133,11 +175,12 @@ window.starsidePyVer = "eeb95135";
     window.starsidePinyin = pack.d;
     window.starsidePyItems = pack.w;
     window.starsidePyEn = pack.e;
-    return create(pack.d, pack.w, pack.e);
+    window.starsidePyAliases = pack.a || null;
+    return create(pack.d, pack.w, pack.e, pack.a);
   };
 
   if (window.starsidePinyin) {
-    create(window.starsidePinyin, window.starsidePyItems, window.starsidePyEn);
+    create(window.starsidePinyin, window.starsidePyItems, window.starsidePyEn, window.starsidePyAliases);
     window.starsidePyReady = Promise.resolve(window.starsidePy);
     return;
   }

@@ -2,9 +2,10 @@
 """data/ 物品名 → 拼音与英文检索表。
 
 构建时按物品、套装、护甲模组族的中文名里出现过的汉字，从 tools/pinyin.json
-裁出一份，写成 site/assets/pinyin-dict.json.gz（词典 + 中文白名单 + 英文名），
+裁出一份，写成 site/assets/pinyin-dict.json.gz（词典 d + 物品白名单 w + 英文名 e + 副本别名表 a），
 并同步刷新 site/assets/pinyin-match.js 顶部的版本戳。
-介绍、正文、首领名、副本名不进表。全表来自 mozillazg/pinyin-data（MIT），
+介绍、正文、首领名不进表；副本名不进物品拼音白名单 w，仅通过独立别名表 a 供
+首页、资料页工具条与装备库展开检索。全表来自 mozillazg/pinyin-data（MIT），
 换表才跑 --distill。
 
 用法：
@@ -65,6 +66,33 @@ WEAPON_UI_LABELS = (
     '异域传说稀有罕见普通可锻造可强化可升阶专家全息复刻已钉选'
     '独一档工具枪特殊用途输出高难清怪割草跑图'
 )
+
+SEARCH_ALIASES: dict[str, tuple[str, ...]] = {
+    '突袭': ('raid',),
+    '最后一愿': ('遗愿', '最后遗愿', 'lw'),
+    '救赎花园': ('花园', 'gos'),
+    '深岩墓室': ('墓室', '地窖', '深石地窖', 'dsc'),
+    '玻璃拱顶': ('宝库', '玻璃宝库', '拱顶', 'vog'),
+    '门徒誓约': ('门徒', 'vow', 'votd'),
+    '国王的陨落': ('王陨', 'kf'),
+    '梦魇根源': ('梦魇', '根源', 'ron'),
+    '克洛塔的末日': ('克罗塔', 'ce'),
+    '救赎的边缘': ('救赎边缘', 'se'),
+    '永恒沙漠': ('沙漠', 'dp'),
+    '永恒沙漠（史诗）': ('史诗沙漠', 'edp'),
+    '众神殿': ('万神殿', 'pantheon'),
+    '破碎王座': ('王座', 'st'),
+    '异端深渊': ('深渊', '深坑', '异端深坑', 'poh'),
+    '预言': ('prophecy',),
+    '贪婪之握': ('贪婪', 'goa'),
+    '二象性': ('duality',),
+    '守望者尖塔': ('尖塔', 'sotw', 'spire'),
+    '深渊机灵': ('机灵', 'gotd'),
+    '战争领主的废墟': ('废墟',),
+    '晚星之主': ('晚星', 'vh'),
+    '分离教义': ('分离', '教义', 'sd'),
+    '平衡': ('equilibrium', 'eq'),
+}
 
 
 def weapon_extra_texts() -> list[str]:
@@ -203,12 +231,15 @@ def _parts() -> tuple[dict[str, str], list[str], list[str], str]:
 def build_split() -> tuple[bytes, str, str]:
     """拆分产出：pinyin-dict.json.gz（确定性 gzip）与 pinyin-match.js。"""
     data, names, ens, match = _parts()
+    aliases = {k: list(v) for k, v in SEARCH_ALIASES.items()}
     raw_inner = json.dumps(
-        {'d': data, 'w': names, 'e': ens}, ensure_ascii=False, separators=(',', ':')
+        {'d': data, 'w': names, 'e': ens, 'a': aliases},
+        ensure_ascii=False,
+        separators=(',', ':'),
     ).encode('utf-8')
     ver = hashlib.md5(raw_inner).hexdigest()[:8]
     payload = json.dumps(
-        {'v': ver, 'd': data, 'w': names, 'e': ens},
+        {'v': ver, 'd': data, 'w': names, 'e': ens, 'a': aliases},
         ensure_ascii=False,
         separators=(',', ':'),
     ).encode('utf-8')
