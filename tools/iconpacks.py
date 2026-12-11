@@ -21,6 +21,7 @@ from pathlib import Path
 
 MAGIC = b"SSIP"
 WEAPONS_BOOT_CARDS = 120
+EMBLEMS_BOOT_CARDS = 90
 WEAPONS_POOL_SHARDS = 2
 WEAPONS_REST_SHARDS = 3
 DOCS_ASSETS_SHARD_BYTES = 750 * 1024
@@ -342,6 +343,29 @@ def _scan_html_icons(site_root: Path) -> tuple[set[str], set[str], set[str], set
     return builds_assets, picker_assets, other_assets, local_icons
 
 
+def _emblem_icons(site_root: Path) -> tuple[list[str], list[str]]:
+    """读取 emblems/data.json.gz 中引用的本地名片图，按首屏批次与余量分两组。"""
+    em_gz = site_root / "emblems" / "data.json.gz"
+    if not em_gz.is_file():
+        return [], []
+    em_obj = json.loads(gzip.decompress(em_gz.read_bytes()).decode("utf-8"))
+    boot: list[str] = []
+    rest: list[str] = []
+    seen: set[str] = set()
+    for idx, row in enumerate(em_obj.get("items") or ()):
+        if not isinstance(row, list) or len(row) <= 6 or not isinstance(row[6], str):
+            continue
+        rel = _norm_site_rel(site_root, f"emblems/icons/{row[6]}", site_root)
+        if not rel or rel in seen:
+            continue
+        seen.add(rel)
+        if idx < EMBLEMS_BOOT_CARDS:
+            boot.append(rel)
+        else:
+            rest.append(rel)
+    return boot, rest
+
+
 def site_partition(
     index_obj: dict, pool_obj: dict, site_dir: str | Path
 ) -> tuple[dict[str, list[str]], dict[str, str]]:
@@ -408,6 +432,27 @@ def site_partition(
     if misc:
         packs["site-misc"] = misc
         claimed.update(misc)
+
+    em_boot, em_rest = _emblem_icons(site_root)
+    em_boot_only = sorted(set(em_boot) - claimed)
+    if em_boot_only:
+        packs["emblems-boot"] = em_boot_only
+        claimed.update(em_boot_only)
+    em_rest_only = sorted(set(em_rest) - claimed)
+    if em_rest_only:
+        total_b = sum((site_root / rel).stat().st_size for rel in em_rest_only)
+        n_shards = max(
+            1, (total_b + DOCS_ASSETS_SHARD_BYTES - 1) // DOCS_ASSETS_SHARD_BYTES
+        )
+        if n_shards == 1:
+            packs["emblems-0"] = em_rest_only
+        else:
+            em_buckets: dict[int, list[str]] = collections.defaultdict(list)
+            for rel in em_rest_only:
+                em_buckets[bucket(rel, n_shards)].append(rel)
+            for idx in sorted(em_buckets):
+                packs[f"emblems-{idx}"] = sorted(em_buckets[idx])
+        claimed.update(em_rest_only)
 
     return packs, dir_map
 
@@ -511,6 +556,12 @@ def page_cold_packs(
             raw_icon = src.get("icon") if isinstance(src, dict) else None
             if isinstance(raw_icon, str) and raw_icon:
                 _add("calc/", raw_icon, site_root)
+
+    em_boot, em_rest = _emblem_icons(site_root)
+    for rel in em_boot:
+        _add("emblems/", rel, site_root)
+    for rel in em_rest:
+        _add("emblems/", rel, site_root)
 
     allow: dict[str, list[str]] = {}
     for pkey, rels in sorted(page_icons.items()):
