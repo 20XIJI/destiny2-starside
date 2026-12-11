@@ -25,6 +25,7 @@ from urllib.parse import quote
 import editmap
 import markup
 import pagedex
+import editorial
 import raid
 import recpack
 import render as layout
@@ -2020,6 +2021,10 @@ def build(slug: str) -> None:
             hooks = ctx.raid_hooks()
             out, title = raid.render(md, slug, digest, hooks)
             raid.check(md, out, slug, hooks)
+        elif layout_mode == "编年史":
+            hooks = ctx.raid_hooks()
+            out, title = editorial.render_chronicle(md, slug, digest, hooks)
+            editorial.check(md, out, slug, hooks)
         else:
             out, title = render(md, slug, digest, ctx=ctx)
             check(md, out, slug)

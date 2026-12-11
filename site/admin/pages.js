@@ -44,7 +44,6 @@ window.starsidePages = [
   ["docs/ability-cooldown","技能冷却","ability-cooldown/index.html","图鉴与数据","","2026.11.25"],
   ["docs/boss-hp","首领生命值","boss-hp/index.html","图鉴与数据","","2026.12.10"],
   ["docs/elements","职业分支详解","elements/index.html","图鉴与数据","","2026.12.10"],
-  ["docs/guardian-ranks","守护者等级","guardian-ranks/index.html","图鉴与数据","","2026.12.11"],
   ["docs/seasons","历代赛季编年史","seasons/index.html","图鉴与数据","","2026.12.11"],
   ["docs/weapon-frames","武器框架","weapon-frames/index.html","图鉴与数据","","2026.8.22"],
   ["keys/armor-mods","护甲模组","armor-mods/index.html","图鉴与数据","","2026.12.10"],
@@ -73,4 +72,4 @@ window.starsidePages = [
   ["docs/sources","数据源与鸣谢","sources/index.html","站务","","2026.11.25"],
 ]
 window.starsideBuilds = {"classes":["猎人","泰坦","术士"],"scenes":["突袭","地牢","宗师/终极","日常","功能性","PVP"],"tiers":["meta","强力","创意"],"sceneTags":{"突袭":["输出","机制","五壮举"],"地牢":["输出","机制","五壮举"],"PVP":["3V3","6V6"],"宗师/终极":[],"日常":[],"功能性":[]},"branch":{"电弧":"arc","烈日":"solar","虚空":"void","冰影":"stasis","缚丝":"strand","棱镜":"prismatic"},"season":"s29-凯旋纪念碑"}
-window.starsideTermsVer = "dab5b104"
+window.starsideTermsVer = "11eeeb99"

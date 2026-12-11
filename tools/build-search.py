@@ -67,6 +67,8 @@ RG_CARD = re.compile(
     r'<article class="(?:rg-boss|rg-loot-row)"[^>]*>(.*?)</article>', re.S
 )
 RG_NAME = re.compile(r'<h3 class="rg-(?:boss|enc)-name"[^>]*>(.*?)</h3>', re.S)
+ED_CARD = re.compile(r'<article class="ch-row[^"]*"[^>]*>(.*?)</article>', re.S)
+ED_NAME = re.compile(r'<h3 class="ch-name"[^>]*>(.*?)</h3>', re.S)
 SUB_NAME = re.compile(r'^ data-name="([^"]+)"')
 TITLE = re.compile(r"<title>(.*?)</title>", re.S)
 DESC = re.compile(r'<meta name="description" content="([^"]*)"')
@@ -130,6 +132,10 @@ def items_of(chunk, anchor, tables=True):
             out.append((anchor, text(got.group(1)), text(rec)))
     for card in RG_CARD.findall(chunk):
         got = RG_NAME.search(card)
+        if got:
+            out.append((anchor, text(got.group(1)), text(card)))
+    for card in ED_CARD.findall(chunk):
+        got = ED_NAME.search(card)
         if got:
             out.append((anchor, text(got.group(1)), text(card)))
     carry = ""

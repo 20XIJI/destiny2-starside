@@ -68,6 +68,7 @@ SHARED = (
     "tools/io_util.py",
     "tools/markup.py",
     "tools/shell.py",
+    "tools/editorial.py",
     "tools/raid.py",
     "tools/recpack.py",
     "tools/rows.py",
