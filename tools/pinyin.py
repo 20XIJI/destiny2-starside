@@ -163,6 +163,23 @@ def calc_extra_texts() -> list[str]:
     return out
 
 
+def emblems_extra_texts() -> list[str]:
+    """名片图鉴中英名与获取来源中的中文词，仅补进拼音字典。"""
+    path = os.path.join(shell.SITE, 'emblems', 'data.json.gz')
+    if not os.path.isfile(path):
+        return []
+    with open(path, 'rb') as f:
+        data = json.loads(gzip.decompress(f.read()).decode('utf-8'))
+    out: list[str] = list(data.get('cats') or ())
+    for row in data.get('items') or ():
+        if isinstance(row, list) and len(row) > 4:
+            if row[0]:
+                out.append(str(row[0]))
+            if row[4]:
+                out.append(str(row[4]))
+    return out
+
+
 _CATALOG: tuple[list[str], list[str]] | None = None
 
 
@@ -208,8 +225,10 @@ def item_catalog() -> tuple[list[str], list[str]]:
 
 
 def dict_chars() -> list[str]:
-    """写入 window.starsidePinyin 字典的全部汉字（物品名 + 装备库与计算器结构化中文词）。"""
-    return used_chars(item_catalog()[0] + weapon_extra_texts() + calc_extra_texts())
+    """写入 window.starsidePinyin 字典的全部汉字（物品名 + 装备库、计算器与名片图鉴中文词）。"""
+    return used_chars(
+        item_catalog()[0] + weapon_extra_texts() + calc_extra_texts() + emblems_extra_texts()
+    )
 
 
 def _parts() -> tuple[dict[str, str], list[str], list[str], str]:

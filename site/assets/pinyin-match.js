@@ -1,4 +1,4 @@
-window.starsidePyVer = "44db71dc";
+window.starsidePyVer = "6e11c3e7";
 (function () {
   'use strict';
 

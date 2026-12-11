@@ -8,8 +8,8 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 
 | 目录 / 文件 | 职责与改法 |
 |---|---|
-| `site/` | 唯一部署目录。手写文件仅包括：`index.html`、`404.html`、`sw.js`、全部 52 份页面 `*/style.css`（含共享样式全站共 57 份 `.css`）、`assets/`（含手写 `boot.js`、`engine.js`、`img-studio.js`、`test-notice.js`；不含生成物 `search.json.gz`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.json.gz`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含构建拼接物 `builds/view.bundle.js`）、`weapons/{app,pvp}.js`、`weapons/perk-fx.json`、`calc/{engine,app}.js`（不含生成物 `calc/index.html`、`calc/{dr,wd}.json.gz`）与 `tier/{style.css,app.js}`（不含生成物 `tier/index.html`、`tier/pool.json.gz`）与 `poster/{style.css,app.js}`（不含生成物 `poster/index.html`）；其余 HTML、`site/{armor-mods,armor-sets,artifact-mods}/edit.json`（由 `tools/editmap.py` 生成）、数据载荷与拼接脚本均由生成器产出 |
-| `references/docs/` | 散文与表资料页源稿（45 篇），改文案直接改 `.md` |
+| `site/` | 唯一部署目录。手写文件仅包括：`index.html`、`404.html`、`sw.js`、全部页面 `*/style.css`（含共享样式全站共 60 份 `.css`）、`assets/`（含手写 `boot.js`、`engine.js`、`dialog.js`、`img-studio.js`、`test-notice.js`；不含生成物 `search.json.gz`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.json.gz`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含构建拼接物 `builds/view.bundle.js`）、`weapons/{app,pvp}.js`、`weapons/perk-fx.json`、`calc/{engine,app}.js`（不含生成物 `calc/index.html`、`calc/{dr,wd}.json.gz`）、`tier/{style.css,app.js}`（不含生成物 `tier/index.html`、`tier/pool.json.gz`）、`poster/{style.css,app.js}`（不含生成物 `poster/index.html`）与 `emblems/{style.css,app.js}`（不含生成物 `emblems/index.html`、`emblems/data.json.gz`）；其余 HTML、`site/{armor-mods,armor-sets,artifact-mods}/edit.json`（由 `tools/editmap.py` 生成）、数据载荷与拼接脚本均由生成器产出 |
+| `references/docs/` | 散文与表资料页源稿（46 篇），改文案直接改 `.md` |
 | `references/keys/` | 主键骨架源稿（23 篇，含 `artifact-mods.md`、`armor-sets.md`），改行文案改 `data/` 记录 |
 | `references/builds/` | 按赛季存放配装源稿 JSON；`references/pages/` 存矩阵映射 |
 | `data/` | 构建输入层（不上线）：五张实体 JSON + `minted.json` + `lookup/` + `index/`（每次构建重写，不入库）+ `ddc/`。读取统一走 `resolve.Facts`、`resolve.text()`、`resolve.icon_path()` |
@@ -33,7 +33,10 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 ### 站点与数据约定
 
 - **静态路由**：`serve.json` 禁用 `cleanUrls`，站内链接写全 `xxx/index.html`；新增资料页须同步在首页 `site/index.html` 加 `.entry` 卡片及 `tools/build-home.py` 的 `PREVIEW` 登记。
+- **新增独立工具 / 图鉴页必接清单**：除首页卡片与 `build-home.py`（`PREVIEW` + `sync_card`）外，须同步接齐：① `shell.FIXED` 与 `shell.has_search()`（外壳与搜索索引）；② `check_terms.HANDWRITTEN_G1`（手写脚本术语闸门）；③ `build-icon-packs.py::_data_payload_version()`（SW 数据载荷版本）；④ 若含独立图片目录，在 `iconpacks.py` 按首屏批次 + ~750 KB 稳定哈希分片入 SSIP 包并接入 `page_cold_packs()`（禁止留散图跑 HTTP/1.1）；⑤ 若含独立中文检索数据，在 `pinyin.py` 纳入字符集并在 `check_shell.py` 补按需拼音守卫。
 - **仅面向桌面端**：无视移动端适配，新页面、工具与交互只按桌面端设计、样式与验证，不为窄屏/触屏做响应式降级或额外维护。
+- **界面减法与信息克制**：优先复用 `assets/site.css` 既有外壳与控件（`main`、`.tool-search`、`.tool-empty`、`.toggle`、`.op`），不重复造页面私有容器或按钮；工具/图鉴页不写操作说明书式页首简介；同一数字不上下重复报数；卡片与弹窗不暴露内部工程字段（色值、提取实现）；无内容直接省略，不写「暂无说明」或空横杠占位；全站仅保留必要页脚，不声明数据来自 Bungie / Manifest。
+- **模态框交互底线**：所有 `<dialog>` 外部点击关闭必须要求 `pointerdown` 与 `click`/`pointerup` 同落在遮罩外侧（防弹窗内按下拖出误关），且模态框容器自身禁用 `:focus-visible` 整框焦圈。
 - **样式层**：先引 `assets/site.css`（全部语义配色、版心 `--wrap`/`--min`、外壳叠色与 UI 强调色 `--accent` 只在此定义），再引页面 `style.css`。
 - **数据层读写**：换 manifest 跑 `python3 tools/facts.py --distill`；改完 `data/*.json` 站内字段跑 `python3 tools/facts.py --link`；`sameAs` 只跳一层且正文只在行首记录上；`minted.json` 自发主键从 `2^32`（`4294967296`）起。
 - **公共辅助一处定义**：文本剥离、归一化、计数断言、标记解析与图标登记统一调用 `tools/markup.py`（`inline()` 默认关闭 `rich=True` 富文本，按需开启）；外壳与弹窗检查标签唯一定义在 `tools/shell.py`。
@@ -52,6 +55,7 @@ python3 tools/convert-build.py                # 推荐配装页、合集与词�
 python3 tools/build-weapons.py                # 装备库载荷与页壳
 python3 tools/build-calc.py                   # 增伤与减伤计算器载荷与页壳
 python3 tools/build-tier.py                   # T 级表生成器素材池与页壳
+python3 tools/build-emblems.py                # 名片图鉴载荷与页壳
 python3 tools/build-home.py                   # 首页预览与 rota.js 攻略映射
 python3 tools/build-search.py                 # 全站搜索索引 search.json.gz 与裁切版 pinyin-dict.json.gz / pinyin-match.js
 python3 tools/build-terms.py                  # 编辑台词表 terms.json.gz、页面树与复制共享模块到 functions/api/
@@ -74,7 +78,7 @@ oxlint --type-aware --type-check --deny-warnings site/ functions/ tools/
 
 ## 构建闸门（`npm run build` 自动执行）
 
-1. **`check_terms.py`（G1–G5）**：以 `tools/items.py`、`tools/items.json`、`tools/perks.json` 为唯一术语真相。覆盖全部源稿（G1–G5）、`data/*.json` `facts.site_text` 与 `assets/rec/*.json.gz`（G1/G2/G3 反查/G4）及 16 份手写页面/脚本（`index.html`、`eververse/{index.html,app.js}`、`assets/{armor-rng,app,home,chart,notice,img-studio}.js`、`weapons/{app,pvp}.js`、`builds/new/form.js`、`dps-ranking/filter.js`、`calc/app.js`、`tier/app.js`、`poster/app.js` 的 G1）；任何禁用词、错色 token、未定义 class 或色板不一致直接中止。
+1. **`check_terms.py`（G1–G5）**：以 `tools/items.py`、`tools/items.json`、`tools/perks.json` 为唯一术语真相。覆盖全部源稿（G1–G5）、`data/*.json` `facts.site_text` 与 `assets/rec/*.json.gz`（G1/G2/G3 反查/G4）及 18 份手写页面/脚本（`index.html`、`eververse/{index.html,app.js}`、`assets/{armor-rng,app,home,chart,notice,img-studio,dialog}.js`、`weapons/{app,pvp}.js`、`builds/new/form.js`、`dps-ranking/filter.js`、`calc/app.js`、`tier/app.js`、`poster/app.js`、`emblems/app.js` 的 G1）；任何禁用词、错色 token、未定义 class 或色板不一致直接中止。
 2. **`check_type.py`（T1–T6）**：禁止中文吃进宽字距（`>.2em`）、禁用非法 `background` 简写颜色层与嵌套 `:has()`、检查 HTML 开闭标签、禁止小数像素字号与越出五档字号表、禁止资料页正文块加窄 `max-width`、锁定 `--wrap` 两档白名单（`--wrap-std`/`--wrap-wide`）。
 3. **`check_shell.py`**：校验 `shell.py` 外壳（含 `shell.SW`、`shell.NOTICE`、`shell.ANNOUNCE`、`shell.HIT`、`shell.EDIT`）全站逐字一致、首页卡片时间戳/配色/配装数与磁盘产出一致、首屏关键外壳 gzip 体积不超过 `SHELL_BUDGET`（34 KB），以及所有资料页进入搜索索引。改共享外壳片段需同步手写页面。
 
