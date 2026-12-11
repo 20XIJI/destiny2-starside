@@ -972,7 +972,6 @@
     const css = document.createElement('link')
     css.rel = 'stylesheet'
     css.href = HERE + 'admin/edit.css'
-    document.head.appendChild(css)
 
     const chip = el('button', 'toggle se-chip', '编辑')
     chip.type = 'button'
@@ -980,7 +979,38 @@
     const desk = el('a', 'chip se-desk', '编辑台')
     desk.href = HERE + 'admin/index.html'
     const nav = document.querySelector('.site-nav')
-    if (nav) { nav.appendChild(chip); nav.appendChild(desk) }
+    const mountNav = () => {
+      if (!nav || chip.isConnected) return
+      const wrap = nav.querySelector('.tool-search-wrap')
+      const bridge = nav.querySelector('.nav-bridge')
+      const prevLeft = wrap ? wrap.getBoundingClientRect().left : 0
+      const prevBridgeW = bridge ? bridge.getBoundingClientRect().width : 0
+      chip.classList.add('se-in')
+      desk.classList.add('se-in')
+      nav.appendChild(chip)
+      nav.appendChild(desk)
+      const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (!reduced && wrap && typeof wrap.animate === 'function') {
+        const dx = prevLeft - wrap.getBoundingClientRect().left
+        if (Math.abs(dx) > 1) {
+          const opt = { duration: 240, easing: 'cubic-bezier(.22, 1, .36, 1)' }
+          wrap.animate([{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }], opt)
+          if (bridge && prevBridgeW > 0 && typeof bridge.animate === 'function') {
+            const nextBridgeW = bridge.getBoundingClientRect().width
+            if (nextBridgeW > 0) {
+              bridge.animate([
+                { transformOrigin: 'left center', transform: `scaleX(${prevBridgeW / nextBridgeW})` },
+                { transformOrigin: 'left center', transform: 'scaleX(1)' }
+              ], opt)
+            }
+          }
+        }
+      }
+    }
+    css.onload = mountNav
+    css.onerror = mountNav
+    document.head.appendChild(css)
+    if (css.sheet) mountNav()
     S.desk = desk
     S.chip = chip
 

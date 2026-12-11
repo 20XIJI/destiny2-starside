@@ -19,6 +19,18 @@
   border-radius: var(--r-sm); text-decoration: none;
 }
 .site-nav .se-desk::after { inset: 0; }
+@keyframes se-nav-in {
+  from { opacity: 0; transform: translateX(8px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.site-nav .se-chip.se-in,
+.site-nav .se-desk.se-in {
+  animation: se-nav-in .24s cubic-bezier(.22, 1, .36, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-nav .se-chip.se-in,
+  .site-nav .se-desk.se-in { animation: none; }
+}
 
 body.se-on :is(.site-nav, .se-bar-inner, .site-head > .toolbar) {
   max-width: min(var(--wrap-wide), var(--se-vw, 100vw));

@@ -188,21 +188,20 @@ def render_chronicle(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, 
         sky=True,
         sheets=["style.css"],
     )
-    nav_attrs = [
-        'data-section=".block"',
-        'data-label=".sect-label"',
-        'data-chip-label="分节"',
-        'data-noun="赛季"',
-        'data-item=".ch-row"',
-    ]
+    toolbar: dict[str, str] = {
+        "data-section": ".block",
+        "data-label": ".sect-label",
+        "data-chip-label": "分节",
+        "data-noun": "赛季",
+        "data-item": ".ch-row",
+    }
     if chip_break:
-        nav_attrs.append('data-chip-break="%s"' % htmllib.escape(chip_break, quote=True))
+        toolbar["data-chip-break"] = htmllib.escape(chip_break, quote=True)
 
     note = "2017 — 2026 · %d 个赛季 · %d 个纪元" % (total_seasons, len(secs))
     o = [
         head,
-        shell.nav(title),
-        '<div class="toolbar" %s></div>' % " ".join(nav_attrs),
+        shell.nav(title, toolbar=toolbar),
         shell.page_head(title, note=note),
         '<main data-src="%s" data-hash="%s">' % (shell.doc_id(shell.source_path(slug)), digest),
         *era_blocks,
