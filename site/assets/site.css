@@ -241,7 +241,8 @@ a { color: var(--bone); }
   position: sticky;
   top: 0;
   z-index: 20;
-  background: var(--surf-1);
+  background: rgba(13, 17, 26, .84);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--hair);
 }
 
@@ -314,9 +315,248 @@ a { color: var(--bone); }
 
 .site-nav a.nav-aside:hover { color: var(--bone); }
 
-.toolbar:empty { min-height: 46.5px; }
+.site-nav:has(.tool-search-wrap) {
+  padding: 8px 22px;
+  min-height: 48px;
+}
+
+.nav-bridge {
+  position: relative;
+  flex: 1 1 28px;
+  height: 1px;
+  margin: 0 12px 0 16px;
+  background: linear-gradient(90deg, transparent 0%, var(--hair) 22%, var(--hair-lit) 90%, var(--bone-ghost) 100%);
+  opacity: .72;
+  transition: opacity .18s ease, background .18s ease;
+}
+
+.nav-bridge::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  background: var(--surf-1);
+  border: 1px solid var(--hair-lit);
+  transform: translateY(-50%) rotate(45deg);
+  transition: background-color .18s ease, border-color .18s ease;
+}
+
+.site-nav:has(:where(.tool-search-wrap:hover)) .nav-bridge {
+  opacity: .92;
+}
+
+.site-nav:has(:where(.tool-search-wrap:hover)) .nav-bridge::after {
+  border-color: var(--bone-dim);
+}
+
+.site-nav:has(:where(.tool-search-wrap:focus-within, .tool-search-wrap.has-val)) .nav-bridge {
+  opacity: 1;
+  background: linear-gradient(90deg, transparent 0%, var(--hair) 20%, color-mix(in oklab, var(--accent) 55%, var(--hair-lit)) 82%, var(--accent) 100%);
+}
+
+.site-nav:has(:where(.tool-search-wrap:focus-within, .tool-search-wrap.has-val)) .nav-bridge::after {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.site-head[data-miss] .nav-bridge {
+  opacity: 1;
+  background: linear-gradient(90deg, transparent 0%, var(--hair) 20%, color-mix(in oklab, var(--c-enemy) 55%, var(--hair-lit)) 82%, var(--c-enemy) 100%);
+}
+
+.site-head[data-miss] .nav-bridge::after {
+  background: var(--c-enemy);
+  border-color: var(--c-enemy);
+}
+
+.tool-search-wrap {
+  --rc: var(--hair-lit);
+  --vt: color-mix(in oklab, var(--bone) 55%, var(--hair-lit));
+  --rl: var(--hair);
+  --rx: 9px;
+  --ry: 8px;
+  --bg-t: rgba(11, 13, 20, .14);
+  --bg-b: rgba(11, 13, 20, .54);
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 380px;
+  height: 32px;
+  background:
+    linear-gradient(var(--vt), var(--vt)) left top / 2px 2px no-repeat,
+    linear-gradient(var(--vt), var(--vt)) right top / 2px 2px no-repeat,
+    linear-gradient(var(--vt), var(--vt)) left bottom / 2px 2px no-repeat,
+    linear-gradient(var(--vt), var(--vt)) right bottom / 2px 2px no-repeat,
+    linear-gradient(90deg, var(--rc) 0 var(--rx), transparent var(--rx)) left top / 100% 1px no-repeat,
+    linear-gradient(180deg, var(--rc) 0 var(--ry), transparent var(--ry)) left top / 1px 100% no-repeat,
+    linear-gradient(270deg, var(--rc) 0 var(--rx), transparent var(--rx)) right top / 100% 1px no-repeat,
+    linear-gradient(180deg, var(--rc) 0 var(--ry), transparent var(--ry)) right top / 1px 100% no-repeat,
+    linear-gradient(90deg, var(--rc) 0 var(--rx), transparent var(--rx)) left bottom / 100% 1px no-repeat,
+    linear-gradient(0deg, var(--rc) 0 var(--ry), transparent var(--ry)) left bottom / 1px 100% no-repeat,
+    linear-gradient(270deg, var(--rc) 0 var(--rx), transparent var(--rx)) right bottom / 100% 1px no-repeat,
+    linear-gradient(0deg, var(--rc) 0 var(--ry), transparent var(--ry)) right bottom / 1px 100% no-repeat,
+    linear-gradient(90deg, transparent var(--rx), var(--rl) var(--rx), var(--rl) calc(100% - var(--rx)), transparent calc(100% - var(--rx))) left bottom / 100% 1px no-repeat,
+    linear-gradient(180deg, var(--bg-t), var(--bg-b));
+}
+
+.tool-search-wrap:hover {
+  --rc: var(--bone-dim);
+  --vt: var(--bone);
+  --bg-t: rgba(11, 13, 20, .26);
+  --bg-b: rgba(11, 13, 20, .66);
+}
+
+.tool-search-wrap:focus-within,
+.tool-search-wrap.has-val {
+  --rc: var(--accent);
+  --vt: var(--bone);
+  --rl: color-mix(in oklab, var(--accent) 55%, transparent);
+  --rx: 12px;
+  --ry: 10px;
+  --bg-t: rgba(11, 13, 20, .38);
+  --bg-b: rgba(11, 13, 20, .82);
+}
+
+.site-head[data-miss] .tool-search-wrap {
+  --rc: var(--c-enemy);
+  --vt: var(--bone);
+  --rl: color-mix(in oklab, var(--c-enemy) 55%, transparent);
+}
+
+.tool-search-ico {
+  position: absolute;
+  left: 11px;
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  color: var(--bone-dim);
+  pointer-events: none;
+  transition: color .15s ease;
+}
+
+.tool-search-wrap:hover .tool-search-ico {
+  color: var(--bone);
+}
+
+.tool-search-ico svg {
+  width: 100%;
+  height: 100%;
+}
+
+.tool-search-wrap:focus-within .tool-search-ico,
+.tool-search-wrap.has-val .tool-search-ico {
+  color: var(--accent);
+}
+
+.site-head[data-miss] .tool-search-ico {
+  color: var(--c-enemy);
+}
+
+.tool-search-wrap .tool-search {
+  width: 100%;
+  height: 100%;
+  padding: 0 60px 0 33px;
+  color: var(--bone);
+  font: 400 13px/1 var(--font-body);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+}
+
+.tool-search-wrap .tool-search:focus {
+  background: transparent;
+  border-color: transparent;
+}
+
+.tool-search-wrap.has-count .tool-search {
+  padding-right: 92px;
+}
+
+.tool-search-wrap.has-val .tool-search {
+  padding-right: 112px;
+}
+
+.tool-search-kbd {
+  position: absolute;
+  right: 8px;
+  padding: 3px 6px;
+  color: var(--bone-ghost);
+  font: 600 12px/1 var(--font-disp);
+  letter-spacing: .06em;
+  background: rgba(255, 255, 255, .035);
+  border: 1px solid var(--hair);
+  border-radius: 2px;
+  pointer-events: none;
+  transition: color .15s ease, border-color .15s ease;
+}
+
+.tool-search-wrap:hover .tool-search-kbd {
+  color: var(--bone-dim);
+  border-color: var(--hair-lit);
+}
+
+.tool-search-wrap:focus-within .tool-search-kbd,
+.tool-search-wrap.has-val .tool-search-kbd,
+.tool-search-wrap.has-count .tool-search-kbd {
+  display: none;
+}
+
+.tool-search-wrap .tool-count {
+  position: absolute;
+  right: 12px;
+  min-width: 0;
+  margin: 0;
+  font: 600 12px/1 var(--font-disp);
+  letter-spacing: .08em;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tool-search-wrap.has-val .tool-count {
+  right: 32px;
+}
+
+.tool-search-wrap .tool-count em {
+  font-style: normal;
+  color: var(--accent);
+}
+
+.site-head[data-miss] .tool-search-wrap .tool-count,
+.site-head[data-miss] .tool-search-wrap .tool-count em {
+  color: var(--c-enemy);
+}
+
+.tool-search-clear {
+  position: absolute;
+  right: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--bone-dim);
+  font: 400 16px/1 var(--font-body);
+  background: none;
+  border: 0;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: color .14s ease, background-color .14s ease;
+}
+
+.tool-search-clear:hover {
+  color: var(--bone);
+  background: var(--tint);
+}
+
+.toolbar:empty { min-height: 34px; }
+.site-head > .toolbar[data-label=""]:empty { display: none; min-height: 0; }
 .toolbar[data-cols]:empty, .toolbar[data-chart]:empty { min-height: 40px; }
-.toolbar[data-chip-break]:empty { min-height: 46.5px; }
+.toolbar[data-chip-break]:empty { min-height: 34px; }
 .toolbar[data-clock]:empty { display: none; }
 
 .toolbar {
@@ -328,12 +568,21 @@ a { color: var(--bone); }
   padding: 0 22px 11px;
 }
 
+.site-head > .toolbar:not(:empty) {
+  border-top: 1px solid var(--bd-in);
+}
+
+.site-head > .toolbar[data-chart] {
+  padding-top: 8px;
+}
+
 .toolbar:has(.tool-chips):not(.is-tworow) {
   padding-bottom: 0;
 }
 
 .toolbar.is-tworow {
-  padding-bottom: 8px;
+  padding-top: 4px;
+  padding-bottom: 6px;
 }
 
 .tool-search {

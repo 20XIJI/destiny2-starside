@@ -377,6 +377,7 @@
   var search = document.createElement('input');
   search.type = 'search';
   search.className = 'tool-search';
+  search.autocomplete = 'off';
   search.placeholder = searchPlaceholder();
   search.setAttribute('aria-label', '搜索' + NOUN);
   function onPyReady() { if (search.value) filter(search.value); }
@@ -393,7 +394,10 @@
     else { search.blur(); }
   });
 
-  var count = document.createElement('p');
+  var headNav = (head && slot.parentNode === head) ? head.querySelector('.site-nav') : null;
+  var searchWrap = null;
+  var clearBtn = null;
+  var count = document.createElement(headNav ? 'span' : 'p');
   count.className = 'tool-count';
   count.setAttribute('role', 'status');
 
@@ -500,8 +504,62 @@
   });
 
   if (ITEM) {
-    slot.appendChild(search);
-    slot.appendChild(count);
+    if (headNav) {
+      var bridge = document.createElement('span');
+      bridge.className = 'nav-bridge';
+      bridge.setAttribute('aria-hidden', 'true');
+      searchWrap = document.createElement('div');
+      searchWrap.className = 'tool-search-wrap';
+      var ico = document.createElement('span');
+      ico.className = 'tool-search-ico';
+      ico.setAttribute('aria-hidden', 'true');
+      ico.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5L14 14" stroke-linecap="round"/></svg>';
+      var kbd = document.createElement('kbd');
+      kbd.className = 'tool-search-kbd';
+      kbd.setAttribute('aria-hidden', 'true');
+      kbd.textContent = 'Enter';
+      clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'tool-search-clear';
+      clearBtn.setAttribute('aria-label', '清空搜索');
+      clearBtn.textContent = '×';
+      clearBtn.hidden = true;
+      clearBtn.addEventListener('click', function () {
+        search.value = '';
+        filter('');
+        if (search.focus) search.focus();
+      });
+      searchWrap.appendChild(ico);
+      searchWrap.appendChild(search);
+      searchWrap.appendChild(count);
+      searchWrap.appendChild(kbd);
+      searchWrap.appendChild(clearBtn);
+      var before = headNav.querySelector('.se-chip, .se-desk');
+      if (before && headNav.insertBefore) {
+        headNav.insertBefore(bridge, before);
+        headNav.insertBefore(searchWrap, before);
+      } else {
+        headNav.appendChild(bridge);
+        headNav.appendChild(searchWrap);
+      }
+      document.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+        var a = document.activeElement;
+        if (a && a !== document.body && a !== document.documentElement) {
+          var tag = a.tagName;
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON'
+            || tag === 'A' || tag === 'SUMMARY' || tag === 'DETAILS' || a.isContentEditable) return;
+          if (a.closest && a.closest('a,button,summary,input,textarea,select,[role="button"],[role="link"],[role="tab"],[tabindex]')) return;
+        }
+        if (document.querySelector('dialog[open]')) return;
+        e.preventDefault();
+        if (search.focus) search.focus();
+        if (search.select) search.select();
+      });
+    } else {
+      slot.appendChild(search);
+      slot.appendChild(count);
+    }
   }
   if (hasChips) slot.appendChild(chipNav);
 
@@ -853,7 +911,23 @@
     });
     }
     if (resetBtn) resetBtn.disabled = !active;
-    count.textContent = active ? hits + ' / ' + poolSize() + (hiddenHits > 0 ? '（另有 ' + hiddenHits + ' 个已隐藏）' : '') : '';
+    if (searchWrap) {
+      var hasVal = !!search.value;
+      count.textContent = '';
+      if (active) {
+        var hitEm = document.createElement('em');
+        hitEm.textContent = String(hits);
+        count.appendChild(hitEm);
+        count.appendChild(document.createTextNode(' / ' + poolSize()
+          + (hiddenHits > 0 ? '（另有 ' + hiddenHits + ' 个已隐藏）' : '')));
+      }
+      if (clearBtn) clearBtn.hidden = !hasVal;
+      searchWrap.classList.toggle('has-val', hasVal);
+      searchWrap.classList.toggle('has-count', active);
+      head.toggleAttribute('data-miss', active && !hits);
+    } else {
+      count.textContent = active ? hits + ' / ' + poolSize() + (hiddenHits > 0 ? '（另有 ' + hiddenHits + ' 个已隐藏）' : '') : '';
+    }
     slot.toggleAttribute('data-miss', active && !hits);
     syncEmpty(active && !hits, hiddenHits);
     syncWrap();
@@ -956,6 +1030,9 @@
     filter('');
   }
 
+  if (headNav && !hasChips && !tuckBox) {
+    slot.hidden = true;
+  }
   syncWrap();
   measure();
   if (came && ITEM) scrollToHash();

@@ -89,20 +89,19 @@ def _page_shell(
         sky=True,
         sheets=["style.css"],
     )
-    nav_attrs = [
-        'data-section=".block"',
-        'data-label=".sect-label"',
-        'data-chip-label="分节"',
-        'data-noun="%s"' % noun,
-        'data-item="%s"' % item_sel,
-    ]
+    toolbar = {
+        "data-section": ".block",
+        "data-label": ".sect-label",
+        "data-chip-label": "分节",
+        "data-noun": noun,
+        "data-item": item_sel,
+    }
     if chip_break:
-        nav_attrs.append('data-chip-break="%s"' % htmllib.escape(chip_break, quote=True))
+        toolbar["data-chip-break"] = htmllib.escape(chip_break, quote=True)
 
     o = [
         head,
-        shell.nav(title),
-        '<div class="toolbar" %s></div>' % " ".join(nav_attrs),
+        shell.nav(title, toolbar=toolbar),
         shell.page_head(title, note=page_note),
         '<main data-src="%s" data-hash="%s">' % (shell.doc_id(shell.source_path(slug)), digest),
         top_strip,

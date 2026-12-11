@@ -796,6 +796,123 @@ test('facet bars support data-no-all, data-order, and data-icons for icon-only f
   assert.equal(resetBtn.disabled, true, '重置后无激活筛选时重置按钮应当回到禁用态')
 })
 
+test('site-head toolbar docks reticle search into site-nav before admin chips, supports Enter and clear, and hides chipless toolbar', () => {
+  function runNavCase (withChips) {
+    const El = domStub()
+    const listeners = { doc: {}, el: new Map() }
+    El.prototype.addEventListener = function (ev, fn) {
+      const m = listeners.el.get(this) || {}
+      ;(m[ev] = m[ev] || []).push(fn)
+      listeners.el.set(this, m)
+    }
+    const body = new El('body')
+    const head = body.appendChild(new El('div', 'site-head'))
+    const nav = head.appendChild(new El('nav', 'site-nav'))
+    nav.appendChild(new El('a', 'home')).textContent = 'Starside'
+    const seChip = nav.appendChild(new El('button', 'toggle se-chip'))
+    const slot = head.appendChild(new El('div', 'toolbar'))
+    slot.dataset = {
+      section: '.block',
+      item: '.ch-row',
+      label: withChips ? '.sect-label' : '',
+      noun: '赛季'
+    }
+    const main = body.appendChild(new El('main'))
+    const sec = main.appendChild(new El('section', 'block'))
+    sec.id = 'sec-1'
+    sec.appendChild(new El('h2', 'sect-label')).textContent = '第 1 年'
+    ;['猩红战争', '冥王诅咒'].forEach((t) => {
+      sec.appendChild(new El('article', 'ch-row')).textContent = t
+    })
+    const doc = {
+      currentScript: null,
+      documentElement: new El('html'),
+      body,
+      activeElement: body,
+      querySelector: (s) => {
+        if (s === 'dialog[open]') return doc._openDialog || null
+        return body.querySelector(s)
+      },
+      querySelectorAll: (s) => body.querySelectorAll(s),
+      createElement: (t) => new El(t),
+      createTextNode: (t) => Object.assign(new El('#text'), { _text: t }),
+      addEventListener (ev, fn) { (listeners.doc[ev] = listeners.doc[ev] || []).push(fn) }
+    }
+    const sandbox = {
+      document: doc,
+      location: { href: 'http://x/seasons/index.html', search: '' },
+      history: { replaceState () {} },
+      matchMedia: () => ({ matches: false }),
+      addEventListener () {},
+      requestAnimationFrame: (f) => f(),
+      IntersectionObserver: function () { this.observe = this.disconnect = () => {} },
+      URL,
+      URLSearchParams,
+      console
+    }
+    sandbox.window = sandbox
+    vm.runInNewContext(fs.readFileSync(path.join(site, 'assets/app.js'), 'utf8'), sandbox)
+    return { head, nav, slot, seChip, doc, listeners, filter: sandbox.window.starsideFilter }
+  }
+
+  const a = runNavCase(true)
+  assert.equal(a.slot.hidden, false, '有分节 chip 时 toolbar 保持可见')
+  assert.equal(a.slot.querySelector('.tool-search'), null, '搜索框已并入 site-nav，不再留在 toolbar')
+  const bridge = a.nav.querySelector('.nav-bridge')
+  const wrap = a.nav.querySelector('.tool-search-wrap')
+  assert.ok(bridge && wrap, 'site-nav 应挂入星桥与准星搜索槽')
+  assert.ok(a.nav.children.indexOf(wrap) < a.nav.children.indexOf(a.seChip),
+    '搜索槽必须插在管理员编辑按钮之前')
+
+  const input = wrap.querySelector('.tool-search')
+  const clearBtn = wrap.querySelector('.tool-search-clear')
+  const countEl = wrap.querySelector('.tool-count')
+  let focused = 0
+  input.focus = () => { focused++ }
+  input.select = () => {}
+
+  // Enter shortcut focuses search when idle, ignores when on interactive control or dialog open
+  assert.equal(wrap.querySelector('.tool-search-kbd').textContent, 'Enter')
+  let prevented = false
+  a.listeners.doc.keydown.forEach((fn) => fn({ key: 'Enter', preventDefault () { prevented = true } }))
+  assert.equal(prevented, true)
+  assert.equal(focused, 1, '按回车应聚焦顶栏搜索框')
+
+  a.doc.activeElement = input
+  a.listeners.doc.keydown.forEach((fn) => fn({ key: 'Enter', preventDefault () {} }))
+  assert.equal(focused, 1, '输入框内按回车不应劫持')
+
+  a.doc.activeElement = a.nav.querySelector('.home')
+  a.listeners.doc.keydown.forEach((fn) => fn({ key: 'Enter', preventDefault () {} }))
+  assert.equal(focused, 1, '链接聚焦时按回车不应劫持导航')
+
+  a.doc.activeElement = a.doc.body
+  a.doc._openDialog = {}
+  a.listeners.doc.keydown.forEach((fn) => fn({ key: 'Enter', preventDefault () {} }))
+  assert.equal(focused, 1, '弹窗打开时按回车不应抢焦点')
+  a.doc._openDialog = null
+
+  // Filter hit, miss, and clear button
+  input.value = '猩红'
+  assert.equal(a.filter('猩红'), 1)
+  assert.equal(clearBtn.hidden, false, '有输入时清空按钮应显示')
+  assert.equal(countEl.textContent, '1 / 2')
+  assert.equal(a.head.hasAttribute('data-miss'), false)
+
+  input.value = '不存在'
+  assert.equal(a.filter('不存在'), 0)
+  assert.equal(a.head.hasAttribute('data-miss'), true, '0 命中时 site-head 应标 data-miss')
+
+  ;(a.listeners.el.get(clearBtn).click || []).forEach((fn) => fn())
+  assert.equal(input.value, '', '点击清空应清掉搜索词')
+  assert.equal(clearBtn.hidden, true)
+  assert.equal(a.head.hasAttribute('data-miss'), false)
+
+  const b = runNavCase(false)
+  assert.equal(b.slot.hidden, true, '无分节 chip 的纯搜索页应折叠空的 toolbar')
+  assert.ok(b.nav.querySelector('.tool-search-wrap'), '无 chip 页的搜索框照样并入 site-nav')
+})
+
 test('home search defers index load until interaction, sets role=presentation, and rewrites alias ?q= targets', async () => {
   const homeCode = fs.readFileSync(path.join(site, 'assets/home.js'), 'utf8')
     .replace('export default function init', 'function initHome')

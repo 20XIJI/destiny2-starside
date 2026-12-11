@@ -12,6 +12,7 @@
 
 .site-nav .se-chip, .site-nav .se-desk { flex: none; height: 24px; }
 .site-nav .se-chip { padding: 0 10px; margin: -2px 0 -2px auto; line-height: 1; }
+.site-nav .tool-search-wrap ~ .se-chip { margin-left: 0; }
 .site-nav .se-desk {
   display: inline-flex; align-items: center;
   margin: -2px 0 -2px 6px; padding: 0 8px;
@@ -29,6 +30,7 @@ body.se-on .site-nav [aria-current="page"] {
 }
 body.se-on main .toolbar { top: var(--se-drawer-top, calc(var(--stick, 45px) + 44px)); }
 body.se-drawer-open :is(.site-nav, .se-bar-inner, .site-head > .toolbar) { position: sticky; left: 0; }
+body.se-drawer-open .tool-search-wrap { width: 240px; }
 body.se-resizing { user-select: none; cursor: col-resize; }
 
 @media (min-width: 961px) {
