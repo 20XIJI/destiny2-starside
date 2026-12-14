@@ -31,12 +31,20 @@ var STRICT_HTML = {
 var HASHED_WEBP = /^(?:assets\/icons\/[A-Za-z0-9_-]{16,}\.webp|(?:[a-z0-9-]+\/)+icons\/[0-9a-f]{10}\.webp|assets\/[0-9a-f]{10}\.webp)$/;
 var FONT_WOFF2 = /^assets\/fonts\/[^/]+\.woff2$/;
 var MAX_MEM_PACKS = 5;
+var MAX_FRESH_CLIENTS = 32;
+var VER_RE = /SS_PACK_VER\s*=\s*["']([0-9A-Za-z_-]{6,32})["']/;
 
 var manifestMem = null;
 var manifestPromise = null;
 var memPacks = Object.create(null);
 var memOrder = [];
 var inflightPacks = Object.create(null);
+var remoteNewVer = '';
+var updatePending = false;
+var freshClients = Object.create(null);
+var freshClientOrder = [];
+var fallbackFreshVer = '';
+var verProbeSeq = 0;
 
 function scopeUrl() {
   return new URL('./', self.registration.scope).href;
@@ -280,18 +288,79 @@ function canonicalHtmlRel(rel) {
   return rel;
 }
 
+function markFreshClient(event, ver) {
+  var cid = event && event.resultingClientId;
+  if (cid) {
+    if (!freshClients[cid]) {
+      freshClientOrder.push(cid);
+      while (freshClientOrder.length > MAX_FRESH_CLIENTS) {
+        delete freshClients[freshClientOrder.shift()];
+      }
+    }
+    freshClients[cid] = ver;
+  } else {
+    fallbackFreshVer = ver;
+  }
+}
+
+function triggerUpdate() {
+  if (updatePending || !self.registration || typeof self.registration.update !== 'function') {
+    return Promise.resolve();
+  }
+  updatePending = true;
+  return Promise.resolve(self.registration.update()).catch(function () {
+    updatePending = false;
+  });
+}
+
+function checkRemoteVer() {
+  if (remoteNewVer) { return Promise.resolve(remoteNewVer); }
+  var probeUrl = scopeUrl() + 'assets/packs/sw-ver.js?_=' + Date.now() + '_' + (++verProbeSeq);
+  return fetch(probeUrl, { cache: 'no-store' }).then(function (res) {
+    if (!res || !res.ok || res.type !== 'basic' || res.redirected) { return null; }
+    return res.text();
+  }).then(function (txt) {
+    if (!txt) { return null; }
+    var m = VER_RE.exec(txt);
+    return m ? m[1] : null;
+  }).catch(function () {
+    return null;
+  });
+}
+
+function withNoCache(res) {
+  if (!res || !res.ok || res.type !== 'basic' || res.redirected || typeof Headers !== 'function') {
+    return res;
+  }
+  var h = new Headers(res.headers);
+  h.set('Cache-Control', 'no-cache');
+  return new Response(res.body, {
+    status: res.status,
+    statusText: res.statusText || '',
+    headers: h
+  });
+}
+
 function serveShellAsset(event, request, rel) {
+  var cid = event && event.clientId;
+  var skewVer = (cid && freshClients[cid]) || fallbackFreshVer;
+  if (skewVer) {
+    var bypassUrl = skewVer === '__bypass__'
+      ? request.url
+      : scopeUrl() + rel + '?v=' + skewVer;
+    return fetch(bypassUrl, { cache: 'no-cache' }).then(withNoCache);
+  }
   return withBg(event, function (bg) {
     return loadManifest().then(function (manifest) {
       var ver = manifest && manifest.shell && manifest.shell[rel];
-      if (!ver) { return fetch(request); }
+      if (!ver) { return fetch(request).then(withNoCache); }
       var prefix = scopeUrl() + rel + '?__ssv=';
       var key = prefix + ver;
       var fetchUrl = scopeUrl() + rel + '?v=' + ver;
       return openCache(CACHE_SHELL).then(function (cache) {
-        if (!cache) { return fetch(fetchUrl, { cache: 'no-cache' }); }
+        if (!cache) { return fetch(fetchUrl, { cache: 'no-cache' }).then(withNoCache); }
         return matchCache(cache, key).then(function (hit) {
-          if (hit) { return hit; }
+          if (hit) { return withNoCache(hit); }
           return fetch(fetchUrl, { cache: 'no-cache' }).then(function (net) {
             var put = putIfBasic(cache, key, net);
             if (put) {
@@ -299,11 +368,34 @@ function serveShellAsset(event, request, rel) {
                 return pruneCache(cache, function (u) { return u.indexOf(prefix) === 0 && u !== key; });
               }));
             }
-            return net;
+            return withNoCache(net);
           });
         });
       });
     });
+  });
+}
+
+function fetchHtmlCoherent(event, request, key, bg, onOffline) {
+  var verP = checkRemoteVer();
+  return fetch(request.url, { cache: 'no-cache' }).then(function (net) {
+    return verP.then(function (remoteVer) {
+      if (remoteVer === PACK_VER) {
+        if (fallbackFreshVer === '__bypass__') { fallbackFreshVer = ''; }
+        var put = putIfBasic(CACHE_SHELL, key, net);
+        if (put) { bg(put); }
+      } else if (remoteVer) {
+        remoteNewVer = remoteVer;
+        markFreshClient(event, remoteVer);
+        bg(triggerUpdate());
+      } else {
+        markFreshClient(event, '__bypass__');
+      }
+      return net;
+    });
+  }, function (err) {
+    if (onOffline) { return onOffline(err); }
+    throw err;
   });
 }
 
@@ -313,11 +405,7 @@ function serveHtml(event, request, rel) {
   var key = scopeUrl() + canon + '?__ssv=' + PACK_VER;
   return withBg(event, function (bg) {
     if (STRICT_HTML[canon]) {
-      return fetch(request.url, { cache: 'no-cache' }).then(function (net) {
-        var put = putIfBasic(CACHE_SHELL, key, net);
-        if (put) { bg(put); }
-        return net;
-      }, function (err) {
+      return fetchHtmlCoherent(event, request, key, bg, function (err) {
         return openCache(CACHE_SHELL).then(function (c) { return matchCache(c, key); }).then(function (hit) {
           if (hit) { return hit; }
           throw err;
@@ -325,18 +413,23 @@ function serveHtml(event, request, rel) {
       });
     }
     return openCache(CACHE_SHELL).then(function (cache) {
-      if (!cache) { return fetch(request.url, { cache: 'no-cache' }); }
+      if (!cache) { return fetchHtmlCoherent(event, request, key, bg, null); }
       return matchCache(cache, key).then(function (hit) {
-        var netP = fetch(request.url, { cache: 'no-cache' });
-        if (hit) {
-          bg(netP.then(function (net) { return putIfBasic(cache, key, net); }));
+        if (hit && !remoteNewVer) {
+          bg(checkRemoteVer().then(function (remoteVer) {
+            if (remoteVer === PACK_VER) {
+              return fetch(request.url, { cache: 'no-cache' }).then(function (net) {
+                return putIfBasic(cache, key, net);
+              });
+            }
+            if (remoteVer) {
+              remoteNewVer = remoteVer;
+              return triggerUpdate();
+            }
+          }));
           return hit;
         }
-        return netP.then(function (net) {
-          var put = putIfBasic(cache, key, net);
-          if (put) { bg(put); }
-          return net;
-        });
+        return fetchHtmlCoherent(event, request, key, bg, hit ? function () { return hit; } : null);
       });
     });
   });

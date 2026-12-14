@@ -1174,15 +1174,18 @@ function createSwEnv(origin = 'https://starside.work') {
           : body instanceof ArrayBuffer
             ? Buffer.from(new Uint8Array(body))
             : Buffer.from(String(body || ''))
+      this.body = this._buf
       this.status = init.status || 200
+      this.statusText = init.statusText || ''
       this.ok = this.status >= 200 && this.status < 300
       this.type = init.type || 'basic'
       this.redirected = !!init.redirected
-      this.headers = init.headers || {}
+      this.headers = init.headers instanceof Headers ? new Headers(init.headers) : new Headers(init.headers || {})
     }
     clone() {
       return new FakeResponse(Buffer.from(this._buf), {
         status: this.status,
+        statusText: this.statusText,
         type: this.type,
         redirected: this.redirected,
         headers: this.headers,
@@ -1226,7 +1229,7 @@ function createSwEnv(origin = 'https://starside.work') {
 
   function mount({ packVer, fetchImpl, exposeInternals = false }) {
     const listeners = {}
-    const state = { claimed: false, skipWaitingCalls: 0 }
+    const state = { claimed: false, skipWaitingCalls: 0, updateCalls: 0 }
     const ctx = {
       self: null,
       URL,
@@ -1236,11 +1239,15 @@ function createSwEnv(origin = 'https://starside.work') {
       JSON,
       Promise,
       Error,
+      Headers,
       Response: FakeResponse,
       caches: fakeCaches,
       fetch: fetchImpl,
       location: { origin },
-      registration: { scope: origin + '/' },
+      registration: {
+        scope: origin + '/',
+        async update() { state.updateCalls += 1 },
+      },
       clients: { async claim() { state.claimed = true } },
       async skipWaiting() { state.skipWaitingCalls += 1 },
       importScripts(p) {
@@ -1269,6 +1276,8 @@ function createSwEnv(origin = 'https://starside.work') {
           referrer: opts.referrer || '',
           mode: opts.mode || 'cors',
         },
+        clientId: opts.clientId || '',
+        resultingClientId: opts.resultingClientId || '',
         respondWith(p) { responded = p },
         waitUntil(p) { bg.push(p) },
       })
@@ -1505,6 +1514,9 @@ test('service worker v2 busts HTTP cache on shell assets, uses network-first for
     netLog.push({ url, init, isStr })
     const u = new URL(url)
     const rel = u.pathname.replace(/^\//, '')
+    if (rel === 'assets/packs/sw-ver.js') {
+      return new FakeResponse(`self.SS_PACK_VER = "${VER1}";\n`)
+    }
     if (rel === 'assets/packs/index.json.gz') {
       const v = u.searchParams.get('v')
       const body = v === VER1 ? manifest1 : v === VER2 ? manifest2 : null
@@ -1600,9 +1612,10 @@ test('service worker v2 busts HTTP cache on shell assets, uses network-first for
     const first = await sw1.fetchSw(reqRel, { mode: 'navigate' })
     assert.equal(await first.res.text(), originHtml[canonRel])
     await first.waitBg()
-    assert.equal(netLog.length, 1)
-    assert.equal(netLog[0].isStr, true, 'serveHtml 必须传 URL 字符串避免 navigate Request TypeError')
-    assert.equal(netLog[0].init && netLog[0].init.cache, 'no-cache', `${canonRel} Network-First 应携带 cache: no-cache`)
+    const htmlReq1 = netLog.find((x) => x.url === ORIGIN + '/' + reqRel)
+    assert.ok(htmlReq1, `${canonRel} 应回源拉取 HTML`)
+    assert.equal(htmlReq1.isStr, true, 'serveHtml 必须传 URL 字符串避免 navigate Request TypeError')
+    assert.equal(htmlReq1.init && htmlReq1.init.cache, 'no-cache', `${canonRel} Network-First 应携带 cache: no-cache`)
     assert.ok(shellBucket.has(ORIGIN + '/' + canonRel + '?__ssv=' + VER1), `${canonRel} 应按规范键回写缓存`)
 
     originHtml[canonRel] = `<html>${canonRel}-v2</html>`
@@ -1610,7 +1623,9 @@ test('service worker v2 busts HTTP cache on shell assets, uses network-first for
     const fresh = await sw1.fetchSw(reqRel, { mode: 'navigate' })
     assert.equal(await fresh.res.text(), `<html>${canonRel}-v2</html>`, `${canonRel} 在线时必须 Network-First 立即返回新 HTML`)
     await fresh.waitBg()
-    assert.equal(netLog[0].init && netLog[0].init.cache, 'no-cache')
+    const htmlReq2 = netLog.find((x) => x.url === ORIGIN + '/' + reqRel)
+    assert.ok(htmlReq2)
+    assert.equal(htmlReq2.init && htmlReq2.init.cache, 'no-cache')
 
     offlineStrict = true
     const cached = await sw1.fetchSw(reqRel, { mode: 'navigate' })
@@ -1623,8 +1638,10 @@ test('service worker v2 busts HTTP cache on shell assets, uses network-first for
   const docMiss = await sw1.fetchSw('exotic-weapon/index.html?q=alpha', { mode: 'navigate' })
   assert.equal(await docMiss.res.text(), '<html>doc-v1</html>')
   await docMiss.waitBg()
-  assert.equal(netLog[0].isStr, true)
-  assert.equal(netLog[0].init && netLog[0].init.cache, 'no-cache', 'SWR HTML 未命中回源应携带 cache: no-cache')
+  const docMissReq = netLog.find((x) => x.url === ORIGIN + '/exotic-weapon/index.html?q=alpha')
+  assert.ok(docMissReq)
+  assert.equal(docMissReq.isStr, true)
+  assert.equal(docMissReq.init && docMissReq.init.cache, 'no-cache', 'SWR HTML 未命中回源应携带 cache: no-cache')
   const canonicalDocKey = ORIGIN + '/exotic-weapon/index.html?__ssv=' + VER1
   assert.ok(shellBucket.has(canonicalDocKey), '普通资料页 HTML 应按规范路径 + PACK_VER 落桶')
 
@@ -1633,9 +1650,9 @@ test('service worker v2 busts HTTP cache on shell assets, uses network-first for
   const docSwr = await sw1.fetchSw('exotic-weapon/index.html?q=beta', { mode: 'navigate' })
   assert.equal(await docSwr.res.text(), '<html>doc-v1</html>', '普通页面不同查询串应命中同一 SWR 缓存立即返回旧内容')
   await docSwr.waitBg()
-  assert.equal(netLog.length, 1)
-  assert.equal(netLog[0].url, ORIGIN + '/exotic-weapon/index.html?q=beta')
-  assert.equal(netLog[0].init && netLog[0].init.cache, 'no-cache', 'SWR 后台刷新应携带 cache: no-cache')
+  const docSwrReq = netLog.find((x) => x.url === ORIGIN + '/exotic-weapon/index.html?q=beta')
+  assert.ok(docSwrReq)
+  assert.equal(docSwrReq.init && docSwrReq.init.cache, 'no-cache', 'SWR 后台刷新应携带 cache: no-cache')
 
   const docRefreshed = await sw1.fetchSw('exotic-weapon/index.html?q=gamma', { mode: 'navigate' })
   assert.equal(await docRefreshed.res.text(), '<html>doc-v2</html>', '后续访问应拿到后台刷新的 v2 HTML')
@@ -1706,6 +1723,187 @@ test('service worker v2 busts HTTP cache on shell assets, uses network-first for
   assert.equal(shellBucket.has(canonicalDocKey), false, '旧 PACK_VER 的资料页 HTML 应被 activate 驱逐')
   assert.equal(shellBucket.has(ORIGIN + '/builds/view/index.html?__ssv=' + VER1), false, '旧 PACK_VER 的详情页 HTML 应被 activate 驱逐')
   assert.equal(shellBucket.has(ORIGIN + '/index.html?__ssv=' + VER2), true, '当前 PACK_VER 的 HTML 应保留')
+})
+
+test('service worker prevents HTML/CSS/JS version skew across deploy boundaries (cache miss, SWR hit, strict HTML, multi-tab isolation, probe failure)', async () => {
+  const VER1 = 'f62218acc7'
+  const VER2 = 'cbaa649769'
+  const manifest1 = {
+    ver: VER1,
+    packs: {},
+    dirs: {},
+    a: {},
+    m: {},
+    s: {
+      'assets/home.css': '0e667c68',
+      'assets/app.js': '1111aaaa',
+    },
+  }
+
+  function makeScenario() {
+    const env = createSwEnv()
+    const { origin: ORIGIN, store, FakeResponse, makeCache } = env
+    const netLog = []
+    const server = {
+      packVer: VER1,
+      verStatus: 200,
+      offlineHtml: false,
+      homeHtml: '<html>home-v1</html>',
+      weaponsHtml: '<html>weapons-v1</html>',
+      homeCss: '.old-home{}',
+      appJs: '/*app-v1*/',
+    }
+    async function fakeNet(req, init) {
+      const url = typeof req === 'string' ? req : req.url
+      netLog.push({ url, init })
+      const u = new URL(url)
+      const rel = u.pathname.replace(/^\//, '')
+      if (rel === 'assets/packs/sw-ver.js') {
+        if (server.verStatus !== 200) return new FakeResponse('err', { status: server.verStatus })
+        return new FakeResponse(`self.SS_PACK_VER="${server.packVer}";`)
+      }
+      if (rel === 'assets/packs/index.json.gz') {
+        return new FakeResponse(JSON.stringify(manifest1))
+      }
+      if (rel === '' || rel === 'index.html') {
+        if (server.offlineHtml) throw new Error('offline')
+        return new FakeResponse(server.homeHtml)
+      }
+      if (rel === 'weapons/index.html') {
+        if (server.offlineHtml) throw new Error('offline')
+        return new FakeResponse(server.weaponsHtml)
+      }
+      if (rel === 'assets/home.css') {
+        return new FakeResponse(server.homeCss, { headers: { 'Cache-Control': 'public, max-age=300, s-maxage=600' } })
+      }
+      if (rel === 'assets/app.js') {
+        return new FakeResponse(server.appJs, { headers: { 'Cache-Control': 'public, max-age=300, s-maxage=600' } })
+      }
+      return new FakeResponse('not found', { status: 404 })
+    }
+    const sw = env.mount({ packVer: VER1, fetchImpl: fakeNet })
+    return { env, ORIGIN, store, FakeResponse, makeCache, netLog, server, sw }
+  }
+
+  // Case 1: Cache-miss skew (old home.css cached in starside-shell-v1, index.html?__ssv=VER1 absent)
+  {
+    const { ORIGIN, store, FakeResponse, makeCache, netLog, server, sw } = makeScenario()
+    await sw.runInstall()
+    await makeCache('starside-shell-v1').put(
+      ORIGIN + '/assets/home.css?__ssv=0e667c68',
+      new FakeResponse('.old-home{}')
+    )
+    server.packVer = VER2
+    server.homeHtml = '<html>home-v2</html>'
+    server.homeCss = '.arm-stage{}'
+
+    netLog.length = 0
+    const nav = await sw.fetchSw('', { mode: 'navigate', resultingClientId: 'tab-miss' })
+    assert.equal(await nav.res.text(), '<html>home-v2</html>')
+    await nav.waitBg()
+    assert.equal(sw.state.updateCalls, 1, '检测到远端新 PACK_VER 后应主动触发 registration.update()')
+    assert.equal(
+      store.get('starside-shell-v1').has(ORIGIN + '/index.html?__ssv=' + VER1),
+      false,
+      '远端新版 HTML 不得写入旧 PACK_VER 缓存槽'
+    )
+
+    netLog.length = 0
+    const css = await sw.fetchSw('assets/home.css', { clientId: 'tab-miss' })
+    assert.equal(await css.res.text(), '.arm-stage{}', '下发新版 HTML 的文档必须拿到配套新版 home.css')
+    assert.equal(css.res.headers.get('cache-control'), 'no-cache', 'serveShellAsset 必须剥离 max-age 防止 Blink MemoryCache 绕过 SW')
+    await css.waitBg()
+    assert.ok(
+      netLog.some((x) => x.url === ORIGIN + '/assets/home.css?v=' + VER2 && x.init && x.init.cache === 'no-cache'),
+      '偏斜客户端的 CSS 应带新版本号 ?v=<VER2> + no-cache 回源穿透'
+    )
+  }
+
+  // Case 2: SWR hit skew + multi-tab isolation + offline fallback coherence
+  {
+    const { ORIGIN, FakeResponse, makeCache, server, sw } = makeScenario()
+    await sw.runInstall()
+    const shellCache = makeCache('starside-shell-v1')
+    await shellCache.put(ORIGIN + '/index.html?__ssv=' + VER1, new FakeResponse('<html>home-v1</html>'))
+    await shellCache.put(ORIGIN + '/assets/home.css?__ssv=0e667c68', new FakeResponse('.old-home{}'))
+    await shellCache.put(ORIGIN + '/assets/app.js?__ssv=1111aaaa', new FakeResponse('/*app-v1*/'))
+
+    server.packVer = VER2
+    server.homeHtml = '<html>home-v2</html>'
+    server.homeCss = '.arm-stage{}'
+    server.appJs = '/*app-v2*/'
+
+    const tab1Nav = await sw.fetchSw('index.html', { mode: 'navigate', resultingClientId: 'tab-1' })
+    assert.equal(await tab1Nav.res.text(), '<html>home-v1</html>', 'SWR 首访返回旧版 HTML')
+    await tab1Nav.waitBg()
+    assert.equal(sw.state.updateCalls, 1, 'SWR 后台发现新版本应触发 registration.update()')
+    const stillV1 = await shellCache.match(ORIGIN + '/index.html?__ssv=' + VER1)
+    assert.equal(await stillV1.text(), '<html>home-v1</html>', 'SWR 后台发现新版本时不得用新版 HTML 覆写旧缓存槽')
+
+    const tab1Css = await sw.fetchSw('assets/home.css', { clientId: 'tab-1' })
+    assert.equal(await tab1Css.res.text(), '.old-home{}', '拿到 v1 HTML 的 Tab 1 必须继续拿到一致的 v1 CSS')
+    assert.equal(tab1Css.res.headers.get('cache-control'), 'no-cache', 'Cache-First 命中也必须输出 Cache-Control: no-cache 防止 MemoryCache 绕过 SW')
+    const tab1Js = await sw.fetchSw('assets/app.js', { clientId: 'tab-1' })
+    assert.equal(await tab1Js.res.text(), '/*app-v1*/', '拿到 v1 HTML 的 Tab 1 必须继续拿到一致的 v1 JS')
+
+    const tab2Nav = await sw.fetchSw('index.html', { mode: 'navigate', resultingClientId: 'tab-2' })
+    assert.equal(await tab2Nav.res.text(), '<html>home-v2</html>', '新 SW 尚未激活前的二次导航应直接下发新版 HTML')
+    await tab2Nav.waitBg()
+    const tab2Css = await sw.fetchSw('assets/home.css', { clientId: 'tab-2' })
+    assert.equal(await tab2Css.res.text(), '.arm-stage{}', 'Tab 2 应拿到与新版 HTML 配套的新版 CSS')
+    assert.equal(
+      await (await sw.fetchSw('assets/home.css', { clientId: 'tab-1' })).res.text(),
+      '.old-home{}',
+      'Tab 2 升级不得反向污染仍在运行 v1 DOM 的 Tab 1'
+    )
+
+    server.offlineHtml = true
+    const tab3Nav = await sw.fetchSw('index.html', { mode: 'navigate', resultingClientId: 'tab-3' })
+    assert.equal(await tab3Nav.res.text(), '<html>home-v1</html>', '断网时应回退到旧版缓存 HTML')
+    await tab3Nav.waitBg()
+    const tab3Css = await sw.fetchSw('assets/home.css', { clientId: 'tab-3' })
+    assert.equal(await tab3Css.res.text(), '.old-home{}', '离线回退到 v1 HTML 的 Tab 3 应匹配 v1 CSS')
+  }
+
+  // Case 3: STRICT_HTML (weapons/) first-visit skew
+  {
+    const { ORIGIN, store, FakeResponse, makeCache, server, sw } = makeScenario()
+    await sw.runInstall()
+    await makeCache('starside-shell-v1').put(
+      ORIGIN + '/assets/app.js?__ssv=1111aaaa',
+      new FakeResponse('/*app-v1*/')
+    )
+    server.packVer = VER2
+    server.weaponsHtml = '<html>weapons-v2</html>'
+    server.appJs = '/*app-v2*/'
+
+    const wpnNav = await sw.fetchSw('weapons/index.html', { mode: 'navigate', resultingClientId: 'tab-wpn' })
+    assert.equal(await wpnNav.res.text(), '<html>weapons-v2</html>')
+    await wpnNav.waitBg()
+    assert.equal(store.get('starside-shell-v1').has(ORIGIN + '/weapons/index.html?__ssv=' + VER1), false)
+    const wpnJs = await sw.fetchSw('assets/app.js', { clientId: 'tab-wpn' })
+    assert.equal(await wpnJs.res.text(), '/*app-v2*/', 'STRICT_HTML 跨版首访不得混配旧 JS')
+  }
+
+  // Case 4: sw-ver.js probe failure fails safe (no cache write, bypass stale shell assets)
+  {
+    const { ORIGIN, store, FakeResponse, makeCache, server, sw } = makeScenario()
+    await sw.runInstall()
+    await makeCache('starside-shell-v1').put(
+      ORIGIN + '/assets/home.css?__ssv=0e667c68',
+      new FakeResponse('.old-home{}')
+    )
+    server.verStatus = 503
+    server.homeHtml = '<html>home-v2</html>'
+    server.homeCss = '.arm-stage{}'
+
+    const nav = await sw.fetchSw('index.html', { mode: 'navigate', resultingClientId: 'tab-err' })
+    assert.equal(await nav.res.text(), '<html>home-v2</html>')
+    await nav.waitBg()
+    assert.equal(store.get('starside-shell-v1').has(ORIGIN + '/index.html?__ssv=' + VER1), false)
+    const css = await sw.fetchSw('assets/home.css', { clientId: 'tab-err' })
+    assert.equal(await css.res.text(), '.arm-stage{}', 'sw-ver.js 探测失败时应保守回源，避免旧 CSS 破坏新版 HTML')
+  }
 })
 
 test('weapons boot_script fails loud without DecompressionStream and avoids null-fetch', () => {
