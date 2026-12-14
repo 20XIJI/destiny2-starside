@@ -220,15 +220,54 @@ export default function init(table, deps) {
     /* 舞台按住上下拖拽：位移 > 5px 进入跟手转动（往下拉看上周、往上推看下周，
        1 周 ≈ PITCH 122px），松手按最近 100ms 内的脱手速度外推并吸附到整周；
        位移 ≤ 5px 视为点击卡片。 */
-    var drag = null, suppressClick = false;
+    function guideCard(target) {
+      var a = target && target.closest && target.closest('a.rota-guide');
+      return a ? a.closest('.rota-card') : null;
+    }
+
+    function cardIdx(el) {
+      var keys = Object.keys(pool);
+      for (var i = 0; i < keys.length; i++) {
+        if (pool[keys[i]] === el) return +keys[i];
+      }
+      return null;
+    }
+
+    function isMidCard(el) {
+      if (!el) return false;
+      if (el.classList && typeof el.classList.contains === 'function') {
+        return el.classList.contains('is-mid');
+      }
+      var idx = cardIdx(el);
+      return idx !== null && Math.abs(idx - cur) < 0.5;
+    }
+
+    var drag = null, suppressClick = false, suppressTimer = 0;
+    function clearSuppress() {
+      if (suppressTimer) {
+        if (typeof clearTimeout === 'function') clearTimeout(suppressTimer);
+        suppressTimer = 0;
+      }
+      suppressClick = false;
+    }
+    function armSuppress() {
+      clearSuppress();
+      suppressClick = true;
+      if (typeof setTimeout === 'function') {
+        suppressTimer = setTimeout(clearSuppress, 0);
+      }
+    }
     stage.addEventListener('pointerdown', function (e) {
       if (e.button && e.button !== 0) return;
+      clearSuppress();
+      var gc = guideCard(e.target);
       drag = {
         id: e.pointerId,
         y0: e.clientY,
         cur0: cur,
         moved: false,
-        onGuide: !!(e.target && e.target.closest && e.target.closest('a.rota-guide')),
+        guideCard: gc,
+        onMidGuide: isMidCard(gc),
         pts: [{ y: e.clientY, t: performance.now() }]
       };
     });
@@ -256,16 +295,17 @@ export default function init(table, deps) {
       drag = null;
       stage.classList.remove('is-dragging');
       if (!d.moved) {
-        if (!cancel && !d.onGuide) {
-          var hit = hitCard(e.clientX, e.clientY);
+        if (!cancel && !d.onMidGuide) {
+          var hit = d.guideCard ? cardIdx(d.guideCard) : null;
+          if (hit === null) hit = hitCard(e.clientX, e.clientY);
           if (hit !== null) {
-            suppressClick = true;
+            armSuppress();
             go(hit);
           }
         }
         return;
       }
-      suppressClick = true;
+      armSuppress();
       var now = performance.now();
       while (d.pts.length > 1 && now - d.pts[0].t > 120) d.pts.shift();
       var p0 = d.pts[0], p1 = d.pts[d.pts.length - 1];
@@ -280,8 +320,15 @@ export default function init(table, deps) {
     stage.addEventListener('lostpointercapture', function (e) { endDrag(e, false); });
 
     box.addEventListener('click', function (e) {
-      if (suppressClick) { e.preventDefault(); suppressClick = false; return; }
-      if (e.target && e.target.closest && e.target.closest('a.rota-guide')) return;
+      if (suppressClick) { e.preventDefault(); clearSuppress(); return; }
+      var gc = guideCard(e.target);
+      if (gc) {
+        if (isMidCard(gc)) return;
+        e.preventDefault();
+        var idx = cardIdx(gc);
+        if (idx !== null) go(idx);
+        return;
+      }
       var best = hitCard(e.clientX, e.clientY);
       if (best !== null) go(best);
     });

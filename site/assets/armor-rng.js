@@ -1045,8 +1045,16 @@
     sync(true);
     return {
       setItemName: function (name) {
-        state.itemName = name || '';
-        sync(false);
+        var next = name || '';
+        if (next === state.itemName) return;
+        state.itemName = next;
+        state.pri1 = 1;
+        state.arch1 = 5;
+        state.tert1 = 4;
+        state.mod2 = 0;
+        state.arch2 = 0;
+        state.hoverMod = 0;
+        sync(true);
       }
     };
   }

@@ -23,24 +23,72 @@
     return fallback;
   }
 
-  function parseDimInput(raw) {
-    var text = (raw || '').trim();
-    if (!text) return null;
-    var m = text.match(DIM_SHARE_RE);
-    if (m) return { kind: 'share', id: m[1] };
-    if (/^https?:\/\//i.test(text)) {
+  function tryLoadoutUrl(rawUrl) {
+    var cand = rawUrl;
+    for (var attempt = 0; attempt < 2; attempt++) {
       try {
-        var u = new URL(text);
+        var u = new URL(cand);
         var rawJson = u.searchParams.get('loadout');
         if (rawJson) {
           var parsed = JSON.parse(rawJson);
           if (parsed && typeof parsed === 'object') return { kind: 'json', loadout: parsed };
         }
+        if (/destinyitemmanager\.com/i.test(cand)) {
+          return { kind: 'error', message: '未在 DIM 链接中找到 loadout 参数' };
+        }
+        return null;
+      } catch (e) {
+        if (attempt === 0) {
+          var trimmed = cand.replace(/[)\]>。，,.;；）」】'"]+$/, '');
+          if (trimmed && trimmed !== cand) { cand = trimmed; continue; }
+        }
+        if (/loadout=/i.test(cand)) {
+          return { kind: 'error', message: 'DIM 链接里的配装 JSON 解析失败：' + e.message };
+        }
+        return null;
+      }
+    }
+    return null;
+  }
+
+  function parseDimInput(raw) {
+    var text = (raw || '').trim();
+    if (!text) return null;
+    if (/^#[ \t]+/m.test(text) && /^##[ \t]+/m.test(text)) return null;
+    var m = text.match(DIM_SHARE_RE);
+    if (m) return { kind: 'share', id: m[1] };
+    var firstErr = null;
+    if (/^https?:\/\/\S+$/i.test(text)) {
+      var direct = tryLoadoutUrl(text);
+      if (direct) {
+        if (direct.kind !== 'error') return direct;
+        firstErr = direct;
+      }
+    }
+    var urls = text.match(/https?:\/\/[^\s\u3000-\u303f\u4e00-\u9fff\uff00-\uffef<>]+/gi);
+    if (urls) {
+      for (var i = 0; i < urls.length; i++) {
+        var shareUrl = urls[i].match(/(?:^|[^\w.-])dim\.gg\/([a-z0-9]{7,})(?:\/|$|[?#)\]>.,;'"\]])/i);
+        if (shareUrl) return { kind: 'share', id: shareUrl[1] };
+        var res = tryLoadoutUrl(urls[i]);
+        if (res) {
+          if (res.kind !== 'error') return res;
+          if (!firstErr) firstErr = res;
+        }
+      }
+    }
+    var share = text.match(/(?:^|[^\w.-])dim\.gg\/([a-z0-9]{7,})(?:\/|$|[\s?#)\]>.,;'"\u3000-\u303f\u4e00-\u9fff\uff00-\uffef])/i);
+    if (share) return { kind: 'share', id: share[1] };
+    var bareLoadout = text.match(/(?:^|[?&\s])loadout=([^\s&#\u3000-\u303f\u4e00-\u9fff\uff00-\uffef<>]+)/i);
+    if (bareLoadout) {
+      try {
+        var rawParam = bareLoadout[1].replace(/[)\]>。，,.;；）」】'"]+$/, '');
+        var parsedParam = JSON.parse(decodeURIComponent(rawParam));
+        if (parsedParam && typeof parsedParam === 'object') {
+          return { kind: 'json', loadout: parsedParam };
+        }
       } catch (e) {
         return { kind: 'error', message: 'DIM 链接里的配装 JSON 解析失败：' + e.message };
-      }
-      if (/destinyitemmanager\.com/i.test(text)) {
-        return { kind: 'error', message: '未在 DIM 链接中找到 loadout 参数' };
       }
     }
     if (text[0] === '{') {
@@ -53,7 +101,7 @@
         return { kind: 'error', message: 'JSON 格式有误：' + e.message };
       }
     }
-    return null;
+    return firstErr;
   }
 
   function dimToMd(loadout, V) {
@@ -699,14 +747,27 @@
       return list.filter(function (r) { return want.indexOf(r[0]) > -1; });
     }
     if (slot === '传说武器') {
-      var used = {};
-      var ex = pen.querySelector('[data-slot="异域武器"]');
-      used[bucketOf(ex && ex.row)] = 1;
+      var rigEl = btn.closest('.rig');
+      var isExtra = !!(rigEl && rigEl.dataset.extraRig);
+      var dup = Object.create(null);
+      var used = Object.create(null);
+      if (!isExtra) {
+        var ex = pen.querySelector('[data-slot="异域武器"]');
+        var exB = bucketOf(ex && ex.row);
+        if (exB) used[exB] = 1;
+      }
       [].forEach.call(pen.querySelectorAll('[data-slot="传说武器"]'), function (c) {
-        if (c !== btn && c.row) used[bucketOf(c.row)] = 1;
+        if (c === btn || !c.row) return;
+        dup[c.row[7] || c.row[0]] = 1;
+        if (!isExtra && !(c.closest('.rig') && c.closest('.rig').dataset.extraRig)) {
+          var b = bucketOf(c.row);
+          if (b) used[b] = 1;
+        }
       });
-      delete used[''];
-      return list.filter(function (r) { return !used[bucketOf(r)]; });
+      return list.filter(function (r) {
+        if (dup[r[7] || r[0]]) return false;
+        return isExtra || !used[bucketOf(r)];
+      });
     }
     if (slot === '套装') {
       var mate = [].filter.call(pen.querySelectorAll('[data-slot="套装"]'),
@@ -890,7 +951,10 @@
   var hayCache = new WeakMap();
   function searchHay(r) {
     var hay = hayCache.get(r);
-    if (hay === undefined) { hay = (r[0] + ' ' + r[1]).toLowerCase(); hayCache.set(r, hay); }
+    if (hay === undefined) {
+      hay = ((r[0] || '') + ' ' + (r[1] || '') + ' ' + (r[5] || '') + ' ' + tag(r)).toLowerCase();
+      hayCache.set(r, hay);
+    }
     return hay;
   }
 
@@ -972,9 +1036,13 @@
       var hits = list.filter(function (r) {
         if (!terms.length) return true;
         var hay = searchHay(r);
+        var tg = tag(r);
         for (var i = 0; i < terms.length; i++) {
           if (hay.indexOf(terms[i]) === -1
-              && !(py && (py.hit(r[0], [terms[i]]) || (r[5] && py.hit(r[5], [terms[i]]))))) {
+              && !(py && (py.hit(r[0], [terms[i]])
+                || (r[1] && py.hit(r[1], [terms[i]]))
+                || (r[5] && py.hit(r[5], [terms[i]]))
+                || (tg && py.hit(tg, [terms[i]]))))) {
             return false;
           }
         }
@@ -1068,6 +1136,10 @@
         [].forEach.call(pen.querySelectorAll(
           '[data-slot="职业技能"],[data-slot="异域护甲"]'), function (c) {
           if (c.row) fill(c, null);
+        });
+        [].forEach.call(pen.querySelectorAll('.spirits'), function (box) {
+          box.hidden = true;
+          sizeArmor(box.parentNode);
         });
       }
       mirror();
@@ -1444,8 +1516,24 @@
     mirror();
   }
 
-  function importMd(text) {
+  var BUILD_MD_KEYS = {
+    推荐人: 1, 描述: 1, 更新: 1, 场景: 1, 标签: 1, 分支: 1, 强度: 1, 核心: 1,
+    职业: 1, 超能: 1, 手雷: 1, 近战: 1, 移动: 1, 职业技能: 1, 星相: 1, 碎片: 1,
+    异域武器: 1, 传说武器: 1, 异域护甲: 1, 套装: 1,
+    头盔: 1, 护臂: 1, 胸甲: 1, 腿部: 1, 职业物品: 1,
+    神器: 1, 模组: 1, 六维: 1
+  };
+
+  function hasBuildFields(got) {
+    if (got.notes || got.verdict) return true;
+    return Object.keys(got.head).some(function (k) { return !!BUILD_MD_KEYS[k]; });
+  }
+
+  function importMd(text, allowDraft) {
     var got = parseMd(text), skip = [];
+    if (!hasBuildFields(got) && !(allowDraft && got.name)) {
+      throw new Error('未识别到有效的配装内容');
+    }
     var one = function (k) { return (got.head[k] || [''])[0].trim(); };
     var many = function (k) {
       return one(k).split('、').map(function (x) { return x.trim(); }).filter(Boolean);
@@ -1641,10 +1729,22 @@
   }
 
   function importSet(text) {
-    var parts = text.replace(/\r\n/g, '\n').trim().split(/\n(?=# )/);
+    var norm = text.replace(/\r\n/g, '\n').trim();
+    var parts = norm.split(/\n(?=# )/);
     var skip = [];
     var got = parseMd(parts[0].split('\n## ')[0]);
     var one = function (k) { return (got.head[k] || [''])[0].trim(); };
+    var isMarkedSet = one('合集') === '是';
+    if (parts.length === 1 && !isMarkedSet) {
+      return importMd(norm);
+    }
+    var members = parts.slice(1);
+    var validSet = isMarkedSet
+      ? members.every(function (p) { var g = parseMd(p); return !!g.name || hasBuildFields(g); })
+      : (members.length > 0 && members.every(function (p) { return hasBuildFields(parseMd(p)); }));
+    if (!validSet) {
+      throw new Error('未识别到有效的合集或配装内容');
+    }
     function put(key, v) {
       var el = hd.querySelector('[data-key="' + key + '"]');
       if (el) setField(el, v || '');
@@ -1667,13 +1767,13 @@
     });
     scopeTags();
 
-    sets = parts.slice(1);
+    sets = members.slice();
     if (!sets.length) sets = [''];
     coreOf = [];
     var per = [];
     for (var i = sets.length - 1; i >= 0; i--) {
       cur = i;
-      per[i] = loadOne(sets[i]);
+      per[i] = loadOne(sets[i], isMarkedSet);
     }
     per.forEach(function (list, n) {
       (list || []).forEach(function (t) { skip.push('第 ' + (n + 1) + ' 套 · ' + t); });
@@ -1917,11 +2017,11 @@
     });
   }
 
-  function loadOne(md) {
+  function loadOne(md, allowDraft) {
     var inPrev = sheet.classList.contains('preview');
     if (inPrev) syncPreviewCols(false);
     var res = [];
-    if (md) res = importMd(md);
+    if (md) res = importMd(md, allowDraft);
     else {
       resetAll();
       write();
@@ -2199,14 +2299,21 @@
 
   document.getElementById('copy').addEventListener('click', function () {
     var tip = document.getElementById('copy-tip');
-    out.select();
-    // file:// 与非安全上下文下 navigator.clipboard 是 undefined。
-    // 不吞掉：文本已经选中了，把「自己按一下」说出来，别让人以为复制成功了。
-    if (!navigator.clipboard) { tip.textContent = '已选中，按 ⌘C 复制'; return; }
+    var src = document.getElementById('src');
+    if (!navigator.clipboard) {
+      if (src) src.open = true;
+      out.focus();
+      out.select();
+      tip.textContent = '已选中，按 ⌘C 复制';
+      return;
+    }
     navigator.clipboard.writeText(out.value).then(function () {
       tip.textContent = '已复制';
       setTimeout(function () { tip.textContent = ''; }, 1600);
     }, function (err) {
+      if (src) src.open = true;
+      out.focus();
+      out.select();
       tip.textContent = '复制失败（' + err.name + '），已选中，按 ⌘C';
     });
   });
@@ -2244,19 +2351,24 @@
     var md = out.value;
     var lack = B.lacking(md);
     if (lack.length) {
-      tip.textContent = '尚未填写：' + lack.join('、') + '，补齐后再投稿';
+      showFormNotice('尚未填写：' + lack.join('、') + '，补齐后再投稿');
       focusMissing(lack);
       return;
     }
+    if (toastEl) toastEl.hidden = true;
     send.disabled = true;
     tip.textContent = '投稿中…';
     fetch(send.dataset.api, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ a: 'sub', md: md })
-    }).then(function (r) { return r.json(); }).then(function (s) {
+    }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (s) {
       send.disabled = false;
-      if (s.error) { tip.textContent = '投稿失败：' + s.error; return; }
+      if (!s || s.error) { tip.textContent = '投稿失败：' + ((s && s.error) || '响应格式错误'); return; }
+      blank = out.value;
       tip.textContent = s.dup ? '已更新此前投稿的同一套配装' : '投稿成功，等待审核';
     }, function (err) {
       send.disabled = false;

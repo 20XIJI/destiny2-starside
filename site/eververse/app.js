@@ -780,8 +780,11 @@
     var allExoArmors = data.items.filter(function (it) { return it.sec === '异域护甲'; });
     var hasLegArmor = data.items.some(function (it) { return it.sec === '传说护甲'; });
     if (!allExoArmors.length && !hasLegArmor) return;
+    var firstPick = xurContentEl.querySelector('.xur-rng-pick.is-on');
     var firstArmor = allExoArmors[0];
-    var initLabel = firstArmor ? ((firstArmor.cls ? firstArmor.cls + ' · ' : '') + formatName(firstArmor.n)) : '';
+    var initLabel = firstPick
+      ? (firstPick.getAttribute('data-xur-armor') || '')
+      : (firstArmor ? ((firstArmor.cls ? firstArmor.cls + ' · ' : '') + formatName(firstArmor.n)) : '');
     xurCalcApi = window.ArmorRng.mount(xurCalcHost, { itemName: initLabel });
     if (!xurContentEl.dataset.rngBound) {
       xurContentEl.dataset.rngBound = '1';
@@ -873,7 +876,7 @@
         (kind === 'eververse' && (!cached.ada || !Array.isArray(cached.ada.items) || Boolean(data.ada && data.ada.error) !== Boolean(cached.ada && cached.ada.error)));
       if (needRender) onRender(data);
     }).catch(function (err) {
-      if (onErr && !isValidPayload(cached)) onErr(err);
+      if (onErr) onErr(err);
     });
   }
 
@@ -908,7 +911,7 @@
     xurRequested = true;
     var cachedXur = null;
     try { cachedXur = JSON.parse(localStorage.getItem(XUR_CACHE_KEY)); } catch {}
-    if (isValidPayload(cachedXur)) renderXurData(cachedXur);
+    if (!hasRenderedXur && isValidPayload(cachedXur)) renderXurData(cachedXur);
     if (!xurAssetsPromise) {
       xurAssetsPromise = Promise.all([
         ensureStyle('../armor-rng/style.css'),
@@ -921,6 +924,7 @@
       console.error(err);
     });
     fetchCloudJson(XUR_API_URL, 'xur', XUR_CACHE_KEY, renderXurData, cachedXur, function (err) {
+      xurRequested = false;
       if (!hasRenderedXur) renderXurError(err && err.message ? err.message : String(err));
     });
   }

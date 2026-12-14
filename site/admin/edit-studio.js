@@ -872,6 +872,7 @@
 
   function closeDrawer () {
     clearDrawerTasks()
+    closeAcMenu()
     closeIconPicker(false)
     commitActiveDraftSilent()
     UI.drawerOpen = false
@@ -1344,7 +1345,7 @@
       key, kind: 'reorder', op: 'reorder', blk: blk.start, blockRef: blk, sect: blk.sect, group: blk.group || '', rKind: blk.kind, origText,
       origItems: splitReorderVal(isCards ? blk.lines[0] : origText, isCards),
       items: splitReorderVal(UI.drafts[key] ? UI.drafts[key].after : (isCards ? blk.lines[0] : origText), isCards),
-      addedWeapon: null, showAllRarity: false, previewPend: false,
+      addedWeapons: [], activeAddedHash: '', showAllRarity: false, previewPend: false,
       title: `${blk.sect || B.titleOf()}${grpShort ? ' · ' + grpShort : ''} · 调整排序与管理条目`,
       sub: isCards ? '拖拽或使用上下箭头调整卡片顺序，底部可添加站内卡片' : '拖拽调整名次、移出条目，或从武器库加入新武器'
     }, false)
@@ -1492,7 +1493,7 @@
         B.S.recNow[recId] = { flat: entry?.json ? JSON.parse(entry.json) : {}, by: entry?.by || '' }
         aw.loading = false
       }, e => { aw.loading = false; aw.error = '读取该武器当前站内字段失败：' + sayErr(e) })
-        .finally(() => { if (UI.activeTarget === T && T.addedWeapon === aw) renderDrawer() })
+        .finally(() => { if (UI.activeTarget === T && T.activeAddedHash === aw.hash) renderDrawer() })
     }
 
     let html = `<div class="se-ctx"><div class="se-ctx-title">${escHtml(T.title)}</div><div class="se-ctx-sub">${escHtml(T.sub)}</div>`
@@ -1513,10 +1514,19 @@
         + '<input type="search" id="se-wpn-q" class="se-input" placeholder="搜索武器名称或编号"><div class="se-wpn-hits" id="se-wpn-hits" hidden></div></div>'
     }
 
-    if (T.addedWeapon && !T.previewPend) {
-      const aw = T.addedWeapon
+    const addedList = Array.isArray(T.addedWeapons) ? T.addedWeapons : (T.addedWeapons = [])
+    const activeAw = addedList.find(x => x.hash === T.activeAddedHash) || addedList[addedList.length - 1] || null
+    if (activeAw && T.activeAddedHash !== activeAw.hash) T.activeAddedHash = activeAw.hash
+
+    if (activeAw && !T.previewPend) {
+      const aw = activeAw
       const recId = 'inventory-items/' + aw.hash
-      html += `<div class="se-new-wpn-card"><div class="se-ctx-title">已加入「${escHtml(aw.name)}」· 可选补录站内评价</div>`
+      const nwTabs = addedList.length > 1
+        ? '<div class="se-ctx-act-row" role="group" aria-label="切换新增武器补录">'
+          + addedList.map(w => `<button type="button" class="se-mode-btn" data-nw-pick="${escHtml(w.hash)}" aria-pressed="${w.hash === aw.hash}">${escHtml(w.name)}</button>`).join('')
+          + '</div>'
+        : ''
+      html += `<div class="se-new-wpn-card"><div class="se-ctx-title">已加入「${escHtml(aw.name)}」· 可选补录站内评价</div>${nwTabs}`
         + (aw.loading ? '<div class="se-ctx-sub">正在读取该武器当前站内字段…</div>'
           : aw.error ? `<div class="se-basket-err">${escHtml(aw.error)}</div><button type="button" class="se-mini" id="se-nw-retry">重试读取</button>` : '')
         + '<div class="se-new-wpn-grid">' + nwDefs.map(([p, lbl, ph, isPerk], di) => {
@@ -1536,10 +1546,11 @@
       const parts = line.split('  ')
       const name = isCards ? (cardMap[line] || line) : (parts.length > 1 ? parts.slice(1).join('  ') : line)
       const isNew = !T.origItems.includes(line)
+      const nwAttr = !isCards && isNew && !T.previewPend ? ` data-nw-hash="${escHtml(parts[0])}" data-nw-name="${escHtml(name)}"` : ''
       const ops = T.previewPend ? '' : '<span class="se-ro-ops">'
         + [['top', '置顶', '顶', idx === 0], ['up', '上移', '↑', idx === 0], ['down', '下移', '↓', idx === displayItems.length - 1], ['del', '移出本清单', '移出', displayItems.length <= 1]]
           .map(([a, t, l, dis]) => `<button type="button" class="se-mini" data-ro-act="${a}" title="${t}"${dis ? ' disabled' : ''}>${l}</button>`).join('') + '</span>'
-      return `<li class="se-ro-item${isNew ? ' is-new' : ''}">`
+      return `<li class="se-ro-item${isNew ? ' is-new' : ''}"${nwAttr}>`
         + `<span class="se-ro-drag" aria-hidden="true">${GRIP_SVG}</span><span class="se-ro-num">#${idx + 1}</span>`
         + `<span class="se-ro-name" title="${escHtml(line)}">${escHtml(name)}${isNew ? ' <span class="se-tag se-tag-add">新增</span>' : ''}</span>${ops}</li>`
     }).join('') + '</ul>'
@@ -1642,15 +1653,45 @@
         if (act === 'top' && i > 0) { T.items.unshift(T.items.splice(i, 1)[0]); list.insertBefore(li, list.firstElementChild) }
         else if (act === 'up' && i > 0) { [T.items[i - 1], T.items[i]] = [T.items[i], T.items[i - 1]]; list.insertBefore(li, li.previousElementSibling) }
         else if (act === 'down' && i < T.items.length - 1) { [T.items[i], T.items[i + 1]] = [T.items[i + 1], T.items[i]]; list.insertBefore(li.nextElementSibling, li) }
-        else if (act === 'del' && T.items.length > 1) { T.items.splice(i, 1); li.remove(); syncCardRestore?.() }
+        else if (act === 'del' && T.items.length > 1) {
+          const [removed] = T.items.splice(i, 1)
+          li.remove(); syncCardRestore?.()
+          const rHash = !isCards ? String(removed || '').split('  ')[0] : ''
+          const ai = rHash ? addedList.findIndex(x => x.hash === rHash) : -1
+          if (ai >= 0) {
+            addedList.splice(ai, 1)
+            if (T.activeAddedHash === rHash) T.activeAddedHash = addedList[addedList.length - 1]?.hash || ''
+            stageReorderDraft(T); renderDrawer(); return
+          }
+        }
         else return
         syncRoIndices(); stageReorderDraft(T)
       })
+      if (!isCards) {
+        list.onclick = ev => {
+          if (ev.target?.closest?.('[data-ro-act]')) return
+          const li = ev.target?.closest?.('.se-ro-item[data-nw-hash]')
+          if (!li) return
+          const hash = li.getAttribute('data-nw-hash')
+          const name = li.getAttribute('data-nw-name') || hash
+          let entry = addedList.find(x => x.hash === hash)
+          let needFetch = false
+          if (!entry) {
+            needFetch = !B.S.recNow['inventory-items/' + hash]
+            entry = { hash, name, loading: needFetch, error: '' }
+            addedList.push(entry)
+          }
+          T.activeAddedHash = hash
+          renderDrawer()
+          if (needFetch) prefetchRec(entry)
+        }
+      }
     }
 
-    if (T.addedWeapon && !T.previewPend) {
-      const awRec = 'inventory-items/' + T.addedWeapon.hash
-      bindClick(body, '#se-nw-retry', () => { prefetchRec(T.addedWeapon); renderDrawer() })
+    if (activeAw && !T.previewPend) {
+      const awRec = 'inventory-items/' + activeAw.hash
+      bindClick(body, '[data-nw-pick]', btn => { T.activeAddedHash = btn.getAttribute('data-nw-pick'); renderDrawer() })
+      bindClick(body, '#se-nw-retry', () => { prefetchRec(activeAw); renderDrawer() })
       body.querySelectorAll('[data-nw-path]').forEach(inp => {
         inp.oninput = () => {
           const def = nwDefs[Number(inp.getAttribute('data-nw-idx'))]
@@ -1659,7 +1700,7 @@
           const before = B.recNowByKey(awRec, p, '')
           const v = def?.[3] ? normalizePerkSimpleInput(inp.value) : inp.value.trim()
           if (v === before) delete UI.drafts[dk]
-          else UI.drafts[dk] = { key: dk, doc: B.DOC, kind: 'rec', op: 'replace', rec: awRec, path: p, label: `${T.addedWeapon.name} · ${def ? def[1] : p.split('/').pop()}`, before, after: v }
+          else UI.drafts[dk] = { key: dk, doc: B.DOC, kind: 'rec', op: 'replace', rec: awRec, path: p, label: `${activeAw.name} · ${def ? def[1] : p.split('/').pop()}`, before, after: v }
           saveAllDrafts(); updateBar()
         }
       })
@@ -1679,8 +1720,11 @@
           'data-whash', btn => {
             const [hash, name] = [btn.getAttribute('data-whash'), btn.getAttribute('data-wname')]
             if (T.items.some(l => l.startsWith(hash + ' '))) { toast(`「${name}」已在本清单中`); return }
-            T.items.push(`${hash}  ${name}`); T.addedWeapon = { hash, name, loading: true, error: '' }
-            stageReorderDraft(T); renderDrawer(); toast(`已加入「${name}」到清单末尾`); prefetchRec(T.addedWeapon)
+            T.items.push(`${hash}  ${name}`)
+            let entry = addedList.find(x => x.hash === hash)
+            if (!entry) { entry = { hash, name, loading: true, error: '' }; addedList.push(entry) }
+            T.activeAddedHash = hash
+            stageReorderDraft(T); renderDrawer(); toast(`已加入「${name}」到清单末尾`); prefetchRec(entry)
           })
       }
       const onWpnPy = () => { if (wq.value.trim()) runWpn() }
@@ -1692,14 +1736,16 @@
 
     foot.innerHTML = '<button type="button" class="op is-primary se-btn" id="se-ro-done">完成并查看草稿篮</button><button type="button" class="op se-btn" id="se-ro-reset">还原原排序</button>'
     foot.querySelector('#se-ro-done').onclick = () => { stageReorderDraft(T); openDrawer(null, false, 'basket') }
-    foot.querySelector('#se-ro-reset').onclick = () => { T.items = T.origItems.slice(); T.addedWeapon = null; T.previewPend = false; stageReorderDraft(T); renderDrawer(); toast('已还原原始排序') }
+    foot.querySelector('#se-ro-reset').onclick = () => { T.items = T.origItems.slice(); T.addedWeapons = []; T.activeAddedHash = ''; T.previewPend = false; stageReorderDraft(T); renderDrawer(); toast('已还原原始排序') }
   }
 
   const perkChipsHtml = chips => chips.map((c, ci) => `<span class="se-pchip${c.strike ? ' is-strike' : ''}"><span class="${escHtml(c.tok || 'perk')}">${escHtml(c.name)}</span><button type="button" class="se-pchip-x" data-pdel="${ci}" aria-label="移除 ${escHtml(c.name)}">×</button></span>`).join('')
+  const renderPalGridHtml = grp => grp.items.map(it => `<button type="button" class="se-tok-chip ${escHtml(it[0])}" data-tok-btn="${escHtml(it[0])}" title="{${escHtml(it[0])}|…} · ${escHtml(it[2] || '')}"><span class="se-tok-dot"></span>${escHtml(it[1])}</button>`).join('')
 
   function renderDrawer () {
     if (!UI.drawer || !B) return
     clearDrawerTasks()
+    closeAcMenu()
     closeIconPicker(false)
     const body = UI.drawer.querySelector('#se-drawer-body')
     const foot = UI.drawer.querySelector('#se-drawer-foot')
@@ -1762,7 +1808,7 @@
     const activeGrp = groups.find(g => g.id === UI.palGroup) || groups[0]
     const focusedIdx = T.kind === 'row-add' ? (Number.isInteger(T.focusedColIdx) ? T.focusedColIdx : 0) : -1
     const palTabsHtml = groups.map(g => `<button type="button" class="se-pal-tab" role="tab" data-pg="${escHtml(g.id)}" aria-selected="${g.id === activeGrp.id}">${escHtml(g.label)}</button>`).join('')
-    const palGridHtml = activeGrp.items.map(it => `<button type="button" class="se-tok-chip ${escHtml(it[0])}" data-tok-btn="${escHtml(it[0])}" title="{${escHtml(it[0])}|…} · ${escHtml(it[2] || '')}"><span class="se-tok-dot"></span>${escHtml(it[1])}</button>`).join('')
+    const palGridHtml = renderPalGridHtml(activeGrp)
 
     const FMT_BTNS = [
       ['bold', '加粗', '<b>B</b>'], ['strike', '删除线', '<s>S</s>'], ['link', '插入链接', '链接'],
@@ -1817,7 +1863,7 @@
         f.value = next; stageFieldDraft(T, f); renderDrawer()
       }
     }
-    wireFieldWidgets(body, T)
+    wireFieldWidgets(body, T, groups)
 
     foot.innerHTML = '<button type="button" class="op is-primary se-btn" id="se-stage-next">暂存并下一格</button>'
       + '<button type="button" class="op se-btn" id="se-revert-cur">还原当前改动</button>'
@@ -1838,7 +1884,35 @@
     if (next) { next.scrollIntoView({ behavior: 'smooth', block: 'center' }); openNode(next) }
   }
 
-  function wireFieldWidgets (container, T) {
+  function wireFieldWidgets (container, T, groups) {
+    const palGroups = Array.isArray(groups) && groups.length ? groups : buildPaletteGroups(B.terms(), B.DOC)
+    const fieldBlocks = Array.from(container.querySelectorAll('.se-field'))
+    const palUpdaters = []
+    const focusFieldAt = nextIdx => {
+      const targetBlk = fieldBlocks[nextIdx]
+      if (!targetBlk) return
+      if (T.kind === 'row-add') {
+        T.focusedColIdx = nextIdx
+        fieldBlocks.forEach(el => el.classList.toggle('is-focused', el === targetBlk))
+      }
+      const targetInput = targetBlk.querySelector('.se-rich-area:not([hidden]) .se-wysiwyg:not([hidden]), .se-rich-area:not([hidden]) .se-src-ta:not([hidden]), .se-perk-box:not([hidden]) .se-perk-in')
+      if (!targetInput) return
+      targetInput.scrollIntoView?.({ block: 'nearest' })
+      targetInput.focus()
+      if (targetInput.classList.contains('se-wysiwyg')) setCollapsedCaret(targetInput, 0, 'end')
+    }
+    const handleFieldTab = (ev, curIdx) => {
+      if (ev.key !== 'Tab' || ev.isComposing || ev.metaKey || ev.ctrlKey || ev.altKey) return false
+      ev.preventDefault()
+      closeAcMenu()
+      if (fieldBlocks.length > 1) {
+        const nextIdx = (curIdx + (ev.shiftKey ? -1 : 1) + fieldBlocks.length) % fieldBlocks.length
+        focusFieldAt(nextIdx)
+      } else {
+        stepEditable(ev.shiftKey ? -1 : 1, false)
+      }
+      return true
+    }
     const guardLocked = (rich, ev) => {
       const sel = window.getSelection()
       if (!sel?.rangeCount || sel.isCollapsed || !rich.contains(sel.anchorNode) || !rangeContainsLocked(rich, sel.getRangeAt(0))) return false
@@ -1846,7 +1920,7 @@
       return true
     }
 
-    container.querySelectorAll('.se-field').forEach(blk => {
+    fieldBlocks.forEach(blk => {
       const idx = Number(blk.getAttribute('data-fidx'))
       const f = T.fields[idx]
       const rich = blk.querySelector('.se-wysiwyg')
@@ -1914,10 +1988,16 @@
         renderPerks()
         const inp = perkBox.querySelector('.se-perk-in')
         const ac = perkBox.querySelector('.se-perk-ac')
+        let perkComposing = false
         const addOne = (name, tok) => {
           const clean = String(name || '').trim()
           if (!clean) return
           const list = parsePerkChips(f.value)
+          if (list.some(c => c.name.toLowerCase() === clean.toLowerCase())) {
+            inp.value = ''; ac.hidden = true
+            toast(`「${clean}」已在列表中`)
+            return
+          }
           list.push({ name: clean, tok: tok !== undefined ? tok : (f.isMw ? '' : 'perk'), strike: false })
           inp.value = ''; ac.hidden = true
           syncToDom(serializePerkChips(list, f.isMw ? '' : 'perk'))
@@ -1931,10 +2011,26 @@
           positionPop(ac, 160, null)
           ac.querySelectorAll('[data-pname]').forEach(b => { b.onmousedown = ev => { ev.preventDefault(); addOne(b.getAttribute('data-pname'), 'perk') } })
         }
+        const onPerkDocDown = ev => {
+          if (ac.hidden) return
+          if (inp.contains(ev.target) || ac.contains(ev.target)) return
+          ac.hidden = true
+        }
+        if (typeof document !== 'undefined' && document.addEventListener) {
+          document.addEventListener('mousedown', onPerkDocDown)
+          UI.drawerCleanups.push(() => document.removeEventListener('mousedown', onPerkDocDown))
+        }
         const onPerkPy = () => { if (inp.value.trim()) runPerkAc() }
         inp.onfocus = () => ensurePinyin(onPerkPy)
-        inp.oninput = () => { ensurePinyin(onPerkPy); runPerkAc() }
-        inp.onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); addOne(inp.value, f.isMw ? '' : 'perk') } }
+        inp.oncompositionstart = () => { perkComposing = true }
+        inp.oncompositionend = () => { perkComposing = false; ensurePinyin(onPerkPy); runPerkAc() }
+        inp.oninput = () => { if (!perkComposing) { ensurePinyin(onPerkPy); runPerkAc() } }
+        inp.onkeydown = ev => {
+          if (perkComposing || ev.isComposing || ev.keyCode === 229) return
+          if (ev.key === 'Escape' && !ac.hidden) { ev.preventDefault(); ev.stopPropagation(); ac.hidden = true; return }
+          if (ev.key === 'Enter') { ev.preventDefault(); addOne(inp.value, f.isMw ? '' : 'perk'); return }
+          handleFieldTab(ev, idx)
+        }
       }
 
       rich.addEventListener('compositionstart', () => { composing = true })
@@ -1973,8 +2069,8 @@
         const ac = UI.acState
         if (ac && !acMenu.hidden) {
           if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); ac.idx = (ac.idx + (ev.key === 'ArrowDown' ? 1 : ac.hits.length - 1)) % ac.hits.length; renderAcMenu(); return }
-          if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); applyAcHitAt(ac, ac.idx); ac.acMenu.hidden = true; UI.acState = null; ac.onDone(); return }
-          if (ev.key === 'Escape') { ev.preventDefault(); acMenu.hidden = true; UI.acState = null; return }
+          if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); applyAcHitAt(ac, ac.idx); closeAcMenu(); ac.onDone(); return }
+          if (ev.key === 'Escape') { ev.preventDefault(); closeAcMenu(); return }
         }
         if ((ev.key === 'Backspace' || ev.key === 'Delete') && !ev.isComposing) {
           const sel = window.getSelection()
@@ -1990,14 +2086,18 @@
           }
         }
         if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); stepEditable(1, true); return }
-        if (ev.key === 'Tab' && !ev.isComposing) { ev.preventDefault(); stepEditable(ev.shiftKey ? -1 : 1, false) }
+        handleFieldTab(ev, idx)
       })
       ta.addEventListener('input', syncFromSrc)
-      ta.addEventListener('keydown', ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); stepEditable(1, true) } })
+      ta.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); stepEditable(1, true); return }
+        handleFieldTab(ev, idx)
+      })
 
       bindClick(blk, '.se-mode-btn', btn => {
         const m = btn.getAttribute('data-mode')
         if (f.mode === m) return
+        closeAcMenu()
         closeIconPicker(false)
         if (f.mode === 'rich') f.value = richElToDialect(rich, { lineBreak: lb })
         else if (f.mode === 'src') f.value = ta.value
@@ -2009,18 +2109,35 @@
         else if (m === 'rich') { rich.innerHTML = dialectToRichHtml(f.value, { here: B.HERE }); rich.focus() }
         else renderPerks()
       })
-      bindClick(blk, '.se-pal-tab', tab => { UI.palGroup = tab.getAttribute('data-pg'); commitActiveDraftSilent(); renderDrawer() })
-      blk.querySelectorAll('[data-tok-btn], [data-cmd]').forEach(btn => { btn.onmousedown = ev => ev.preventDefault() })
-      bindClick(blk, '[data-tok-btn]', btn => {
-        const tok = btn.getAttribute('data-tok-btn')
-        if (f.mode === 'src') {
-          const [a, b] = [ta.selectionStart, ta.selectionEnd]
-          const put = `{${tok}|${ta.value.slice(a, b)}}`
-          ta.value = ta.value.slice(0, a) + put + ta.value.slice(b)
-          const pos = b > a ? a + put.length : a + tok.length + 2
-          ta.setSelectionRange(pos, pos); ta.focus(); syncFromSrc()
-        } else { applyTokenInRich(rich, tok); syncFromRich(); syncActiveChips() }
+      const bindTokBtns = () => {
+        blk.querySelectorAll('[data-tok-btn]').forEach(btn => { btn.onmousedown = ev => ev.preventDefault() })
+        bindClick(blk, '[data-tok-btn]', btn => {
+          const tok = btn.getAttribute('data-tok-btn')
+          if (f.mode === 'src') {
+            const [a, b] = [ta.selectionStart, ta.selectionEnd]
+            const put = `{${tok}|${ta.value.slice(a, b)}}`
+            ta.value = ta.value.slice(0, a) + put + ta.value.slice(b)
+            const pos = b > a ? a + put.length : a + tok.length + 2
+            ta.setSelectionRange(pos, pos); ta.focus(); syncFromSrc()
+          } else { applyTokenInRich(rich, tok); syncFromRich(); syncActiveChips() }
+        })
+      }
+      const updatePal = (pg, gridHtml) => {
+        blk.querySelectorAll('.se-pal-tab').forEach(t => t.setAttribute('aria-selected', String(t.getAttribute('data-pg') === pg)))
+        const grid = blk.querySelector('.se-pal-grid')
+        if (grid) { grid.innerHTML = gridHtml; bindTokBtns(); syncActiveChips() }
+      }
+      palUpdaters.push(updatePal)
+      blk.querySelectorAll('.se-pal-tab, [data-cmd]').forEach(btn => { btn.onmousedown = ev => ev.preventDefault() })
+      bindClick(blk, '.se-pal-tab', tab => {
+        const pg = tab.getAttribute('data-pg')
+        const grp = palGroups.find(g => g.id === pg) || palGroups[0]
+        if (!grp) return
+        UI.palGroup = grp.id
+        const gridHtml = renderPalGridHtml(grp)
+        palUpdaters.forEach(fn => fn(grp.id, gridHtml))
       })
+      bindTokBtns()
       bindClick(blk, '[data-cmd]', btn => {
         const cmd = btn.getAttribute('data-cmd')
         if (cmd === 'autofix') {
@@ -2029,21 +2146,34 @@
           if (fixed === cur) { toast('已符合全站术语与着色规范，无需修改'); return }
           syncToDom(fixed); toast('已完成规范纠错与术语着色'); return
         }
-        if (cmd === 'uncolor' && f.mode === 'rich') { unwrapTokenInRich(rich); syncFromRich(); syncActiveChips(); return }
         if (cmd === 'icon' && icoPop) {
           if (UI.icoState?.pop === icoPop && UI.icoState.mode === 'insert') closeIconPicker(true)
           else openIconPicker({ pop: icoPop, mode: 'insert', fieldMode: f.mode, rich, ta, chip: null, syncFromRich, syncFromSrc })
           return
         }
-        if (f.mode !== 'rich') return
-        const sel = window.getSelection()
-        if (!sel?.rangeCount || !rich.contains(sel.anchorNode)) return
-        const r = sel.getRangeAt(0)
-        if ((cmd === 'bold' || cmd === 'strike') && !r.collapsed) {
-          const wrap = document.createElement(cmd === 'bold' ? 'strong' : 's')
-          wrap.appendChild(r.extractContents()); r.insertNode(wrap); syncFromRich()
-        } else if (cmd === 'link') {
-          const savedRange = r.cloneRange()
+        if (cmd === 'uncolor') {
+          if (f.mode === 'src') { if (stripTokensInSrc(ta)) syncFromSrc(); return }
+          if (f.mode === 'rich') { unwrapTokenInRich(rich); syncFromRich(); syncActiveChips() }
+          return
+        }
+        if (cmd === 'bold' || cmd === 'strike') {
+          if (f.mode === 'src') { toggleWrapInSrc(ta, cmd === 'bold' ? '**' : '~~'); syncFromSrc(); return }
+          if (f.mode === 'rich' && toggleFormatInRich(rich, cmd)) syncFromRich()
+          return
+        }
+        if (cmd === 'link') {
+          if (f.mode !== 'rich' && f.mode !== 'src') return
+          let savedRange = null
+          let savedA = 0
+          let savedB = 0
+          if (f.mode === 'rich') {
+            const sel = window.getSelection()
+            if (!sel?.rangeCount || !rich.contains(sel.anchorNode)) return
+            savedRange = sel.getRangeAt(0).cloneRange()
+          } else {
+            savedA = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length
+            savedB = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : savedA
+          }
           const cssLink = document.querySelector('link[href$="assets/site.css"]')
           const dlgUrl = cssLink ? cssLink.href.replace('assets/site.css', 'assets/dialog.js') : '../assets/dialog.js'
           void import(dlgUrl).then(d => d.prompt({
@@ -2057,10 +2187,17 @@
           })).then(url => {
             const safe = url && safeUrl(url)
             if (!safe) return
-            const a = mkEl('a', null, savedRange.toString() || '链接文字', {
-              href: safe, 'data-href': url, target: '_blank', rel: 'noopener'
-            })
-            savedRange.deleteContents(); savedRange.insertNode(a); syncFromRich()
+            if (savedRange) {
+              const a = mkEl('a', null, savedRange.toString() || '链接文字', {
+                href: safe, 'data-href': url, target: '_blank', rel: 'noopener'
+              })
+              savedRange.deleteContents(); savedRange.insertNode(a); syncFromRich()
+            } else {
+              const label = ta.value.slice(savedA, savedB) || '链接文字'
+              const put = `[${label}](${url})`
+              ta.value = ta.value.slice(0, savedA) + put + ta.value.slice(savedB)
+              ta.focus?.(); ta.setSelectionRange?.(savedA + put.length, savedA + put.length); syncFromSrc()
+            }
           })
         }
       })
@@ -2144,10 +2281,294 @@
     nr.selectNodeContents(sp); sel.removeAllRanges(); sel.addRange(nr)
   }
 
+  function toggleWrapInSrc (ta, mark) {
+    const val = ta.value
+    const a = typeof ta.selectionStart === 'number' ? ta.selectionStart : val.length
+    const b = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : a
+    const mLen = mark.length
+    const sel = val.slice(a, b)
+    let nextA
+    let nextB
+    if (sel.length >= mLen * 2 && sel.startsWith(mark) && sel.endsWith(mark)) {
+      const inner = sel.slice(mLen, -mLen)
+      ta.value = val.slice(0, a) + inner + val.slice(b)
+      nextA = a
+      nextB = a + inner.length
+    } else if (a >= mLen && val.slice(a - mLen, a) === mark && val.slice(b, b + mLen) === mark) {
+      ta.value = val.slice(0, a - mLen) + sel + val.slice(b + mLen)
+      nextA = a - mLen
+      nextB = b - mLen
+    } else {
+      ta.value = val.slice(0, a) + mark + sel + mark + val.slice(b)
+      nextA = a + mLen
+      nextB = b + mLen
+    }
+    ta.focus?.()
+    ta.setSelectionRange?.(nextA, nextB)
+  }
+
+  function stripTokensInSrc (ta) {
+    const val = ta.value
+    const a = typeof ta.selectionStart === 'number' ? ta.selectionStart : val.length
+    const b = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : a
+    const spans = []
+    const stack = []
+    scanMarks(val).forEach(k => {
+      if (k.kind === 'open') stack.push(k)
+      else if (k.kind === 'close' && stack.length) {
+        const op = stack.pop()
+        spans.push({ openAt: op.at, openEnd: op.end, closeAt: k.at, closeEnd: k.end })
+      }
+    })
+    if (!spans.length) return false
+    let hits = b > a ? spans.filter(sp => sp.openAt < b && sp.closeEnd > a && !(sp.openAt < a && sp.closeEnd > b)) : []
+    if (!hits.length) {
+      const enclosing = spans.filter(sp => sp.openAt <= a && sp.closeEnd >= b)
+        .sort((x, y) => (x.closeEnd - x.openAt) - (y.closeEnd - y.openAt))
+      if (enclosing.length) hits = [enclosing[0]]
+    }
+    if (!hits.length) return false
+    const cuts = []
+    hits.forEach(sp => { cuts.push([sp.openAt, sp.openEnd], [sp.closeAt, sp.closeEnd]) })
+    cuts.sort((x, y) => y[0] - x[0])
+    let next = val
+    let shiftA = 0
+    let shiftB = 0
+    cuts.forEach(([s, e]) => {
+      next = next.slice(0, s) + next.slice(e)
+      if (e <= a) shiftA += e - s
+      else if (s < a) shiftA += a - s
+      if (e <= b) shiftB += e - s
+      else if (s < b) shiftB += b - s
+    })
+    ta.value = next
+    ta.focus?.()
+    ta.setSelectionRange?.(Math.max(0, a - shiftA), Math.max(0, b - shiftB))
+    return true
+  }
+
+  const closestFormat = (node, root, isMatch) => {
+    for (let cur = node && node.nodeType === 3 ? node.parentElement : node; cur && cur !== root; cur = cur.parentElement) {
+      if (isMatch(cur)) return cur
+    }
+    return null
+  }
+
+  function hasUnformattedContent (node, isMatch) {
+    for (const c of (node?.childNodes || [])) {
+      if (c.nodeType === 3 && String(c.nodeValue || '').replace(/\u200B/g, '').length > 0) return true
+      if (c.nodeType === 1) {
+        if (isMatch(c)) continue
+        if (/^(?:BR|IMG)$/i.test(c.tagName || '') || c.classList?.contains('se-img-chip')) return true
+        if (hasUnformattedContent(c, isMatch)) return true
+      }
+    }
+    return false
+  }
+
+  function unwrapMatchingDescendants (root, isMatch) {
+    for (const c of Array.from(root.childNodes || [])) {
+      if (c.nodeType !== 1) continue
+      unwrapMatchingDescendants(c, isMatch)
+      if (isMatch(c)) unwrapNodeKeepChildren(c)
+    }
+  }
+
+  function selectNodes (sel, first, last) {
+    if (!first || !last) return
+    try {
+      const nr = document.createRange()
+      nr.setStartBefore(first)
+      nr.setEndAfter(last)
+      sel.removeAllRanges()
+      sel.addRange(nr)
+    } catch {}
+  }
+
+  function shallowCloneEl (el) {
+    if (typeof el.cloneNode === 'function') {
+      const c = el.cloneNode(false)
+      c.removeAttribute?.('data-whole')
+      return c
+    }
+    const attrs = el.attrs ? Object.assign({}, el.attrs) : null
+    if (attrs) delete attrs['data-whole']
+    return mkEl(String(el.tagName || 'span').toLowerCase(), el.className || null, null, attrs)
+  }
+
+  function pruneEmptyWrappers (root) {
+    if (!root) return
+    for (const c of Array.from(root.childNodes || [])) {
+      if (c.nodeType !== 1) continue
+      const tag = String(c.tagName || '').toUpperCase()
+      if (tag === 'BR' || tag === 'IMG' || c.classList?.contains('se-img-chip')) continue
+      pruneEmptyWrappers(c)
+      if (!hasMeaningfulContent(c) && c.parentNode) c.parentNode.removeChild(c)
+    }
+  }
+
+  function toggleFormatInRich (rich, cmd) {
+    const sel = window.getSelection()
+    if (!sel?.rangeCount || !rich.contains(sel.anchorNode)) return false
+    const isMatch = cmd === 'bold'
+      ? el => /^(?:STRONG|B)$/i.test(el.tagName || '')
+      : el => /^(?:S|DEL|STRIKE)$/i.test(el.tagName || '')
+    const tag = cmd === 'bold' ? 'strong' : 's'
+    const range = sel.getRangeAt(0)
+    const anc = closestFormat(range.commonAncestorContainer, rich, isMatch)
+
+    if (range.collapsed) {
+      if (!anc) return false
+      const last = unwrapNodeKeepChildren(anc)
+      if (last) setCollapsedCaret(last, 0, 'after')
+      return true
+    }
+
+    if (anc && anc.parentNode) {
+      const wrappers = []
+      const base = range.commonAncestorContainer.nodeType === 3 ? range.commonAncestorContainer.parentElement : range.commonAncestorContainer
+      for (let cur = base; cur && cur !== anc; cur = cur.parentElement) {
+        if (!isMatch(cur)) wrappers.push(cur)
+      }
+      const midFrag = range.extractContents()
+      if (!hasMeaningfulContent(midFrag)) return false
+      unwrapMatchingDescendants(midFrag, isMatch)
+      let midNode = midFrag
+      for (const w of wrappers) {
+        const clone = shallowCloneEl(w)
+        clone.appendChild(midNode)
+        midNode = clone
+      }
+      const preRange = document.createRange()
+      preRange.setStart(anc, 0)
+      preRange.setEnd(range.startContainer, range.startOffset)
+      const preFrag = preRange.extractContents()
+      pruneEmptyWrappers(preFrag)
+      pruneEmptyWrappers(anc)
+      const parent = anc.parentNode
+      if (hasMeaningfulContent(preFrag)) {
+        const preEl = document.createElement(tag)
+        preEl.appendChild(preFrag)
+        parent.insertBefore(preEl, anc)
+      }
+      const first = midNode.nodeType === 11 ? midNode.firstChild : midNode
+      const last = midNode.nodeType === 11 ? midNode.lastChild : midNode
+      parent.insertBefore(midNode, anc)
+      if (!hasMeaningfulContent(anc)) parent.removeChild(anc)
+      selectNodes(sel, first, last)
+      return true
+    }
+
+    const midFrag = range.extractContents()
+    if (!hasMeaningfulContent(midFrag)) return false
+    const allFormatted = !hasUnformattedContent(midFrag, isMatch)
+    unwrapMatchingDescendants(midFrag, isMatch)
+
+    if (allFormatted) {
+      const first = midFrag.firstChild
+      const last = midFrag.lastChild
+      range.insertNode(midFrag)
+      selectNodes(sel, first, last)
+    } else {
+      const wrap = document.createElement(tag)
+      wrap.appendChild(midFrag)
+      range.insertNode(wrap)
+      const dropEmptyText = side => {
+        for (let sib = wrap[side]; sib && sib.nodeType === 3 && !String(sib.nodeValue || '').replace(/\u200B/g, ''); sib = wrap[side]) {
+          if (!sib.parentNode) break
+          sib.parentNode.removeChild(sib)
+        }
+      }
+      dropEmptyText('previousSibling')
+      while (wrap.previousSibling?.nodeType === 1 && isMatch(wrap.previousSibling)) {
+        const prev = wrap.previousSibling
+        while (prev.lastChild) wrap.insertBefore(prev.lastChild, wrap.firstChild)
+        prev.parentNode.removeChild(prev)
+        dropEmptyText('previousSibling')
+      }
+      dropEmptyText('nextSibling')
+      while (wrap.nextSibling?.nodeType === 1 && isMatch(wrap.nextSibling)) {
+        const next = wrap.nextSibling
+        while (next.firstChild) wrap.appendChild(next.firstChild)
+        next.parentNode.removeChild(next)
+        dropEmptyText('nextSibling')
+      }
+      try {
+        const nr = document.createRange()
+        nr.selectNodeContents(wrap)
+        sel.removeAllRanges()
+        sel.addRange(nr)
+      } catch {}
+    }
+
+    Array.from(rich.querySelectorAll('strong, b, s, del, strike')).forEach(el => {
+      if (isMatch(el) && !hasMeaningfulContent(el) && el.parentNode) el.parentNode.removeChild(el)
+    })
+    return true
+  }
+
+  function nodeIntersectsRange (el, range) {
+    if (!el || !range) return false
+    if (typeof range.intersectsNode === 'function') return range.intersectsNode(el)
+    if (el.contains?.(range.startContainer) || el.contains?.(range.endContainer)) return true
+    if (range.startContainer === range.endContainer && range.startContainer.nodeType === 1) {
+      const kids = Array.prototype.slice.call(range.startContainer.childNodes || [], range.startOffset, range.endOffset)
+      return kids.some(k => k === el || k.contains?.(el))
+    }
+    return Boolean(range.commonAncestorContainer?.contains?.(el))
+  }
+
   function unwrapTokenInRich (rich) {
     const sel = window.getSelection()
-    const last = sel?.rangeCount && rich.contains(sel.anchorNode) && unwrapNodeKeepChildren(closestTok(sel.anchorNode, rich))
+    if (!sel?.rangeCount || !rich.contains(sel.anchorNode)) return
+    const range = sel.getRangeAt(0)
+    if (range.collapsed) {
+      const last = unwrapNodeKeepChildren(closestTok(range.startContainer, rich))
+      if (last) setCollapsedCaret(last, 0, 'after')
+      return
+    }
+    const targets = Array.from(rich.querySelectorAll('[data-tok]')).filter(el => nodeIntersectsRange(el, range))
+    for (const endNode of [range.startContainer, range.endContainer]) {
+      const anc = closestTok(endNode, rich)
+      if (anc && !targets.includes(anc)) targets.push(anc)
+    }
+    let last = null
+    targets.forEach(el => { const n = unwrapNodeKeepChildren(el); if (n) last = n })
     if (last) setCollapsedCaret(last, 0, 'after')
+  }
+
+  const AC_BOUND_RE = /[\s\u200B,.;!?()[\]{}<>'"，。；：！？（）【】《》「」『』、·—–]/
+
+  function closeAcMenu () {
+    const st = UI.acState
+    if (!st) return
+    if (st.onDocMousedown && typeof document !== 'undefined') document.removeEventListener?.('mousedown', st.onDocMousedown)
+    if (st.acMenu) st.acMenu.hidden = true
+    UI.acState = null
+  }
+
+  function canTriggerAc (rich, node, trigIdx) {
+    if (trigIdx > 0) return AC_BOUND_RE.test(String(node.nodeValue || '').charAt(trigIdx - 1))
+    let cur = node
+    while (cur && cur !== rich) {
+      let prev = cur.previousSibling
+      while (prev) {
+        if (prev.nodeType === 3) {
+          const clean = String(prev.nodeValue || '').replace(/\u200B/g, '')
+          if (clean) return AC_BOUND_RE.test(clean.charAt(clean.length - 1))
+        } else if (prev.nodeType === 1) {
+          const tag = String(prev.tagName || '').toUpperCase()
+          if (tag === 'BR' || tag === 'DIV' || tag === 'P') return true
+          if (prev.classList?.contains('se-img-chip')) return true
+          const txt = String(prev.textContent || '').replace(/\u200B/g, '')
+          if (txt) return AC_BOUND_RE.test(txt.charAt(txt.length - 1))
+        }
+        prev = prev.previousSibling
+      }
+      cur = cur.parentNode
+      if (cur && cur.nodeType === 1 && /^(?:DIV|P)$/i.test(cur.tagName || '')) return true
+    }
+    return true
   }
 
   function positionPop (pop, minSpace, listSel) {
@@ -2165,11 +2586,11 @@
 
   function checkAutocomplete (rich, acMenu, onDone) {
     const sel = window.getSelection()
-    const hide = () => { acMenu.hidden = true; UI.acState = null }
+    const hide = () => { if (UI.acState?.acMenu === acMenu) closeAcMenu(); else acMenu.hidden = true }
     if (!sel?.rangeCount || !sel.isCollapsed || !rich.contains(sel.anchorNode) || sel.anchorNode.nodeType !== 3) { hide(); return }
     const node = sel.anchorNode
     const m = /([/@])([\u4e00-\u9fff\w-]{0,12})$/.exec(node.nodeValue.slice(0, sel.anchorOffset))
-    if (!m) { hide(); return }
+    if (!m || !canTriggerAc(rich, node, m.index)) { hide(); return }
     const q = m[2].toLowerCase()
     const T = B.terms()
     const seen = new Set()
@@ -2179,7 +2600,16 @@
     ;(T.mech || []).forEach(r => push(r[0], r[1], r[2] || '机制'))
     ;(T.items || []).forEach(r => { if (hits.length < 24) push(r[0], r[1], r[2]) })
     if (!hits.length) { hide(); return }
-    UI.acState = { rich, node, start: sel.anchorOffset - m[0].length, end: sel.anchorOffset, hits: hits.slice(0, 8), idx: 0, onDone, acMenu }
+    closeAcMenu()
+    const st = { rich, node, start: sel.anchorOffset - m[0].length, end: sel.anchorOffset, hits: hits.slice(0, 8), idx: 0, onDone, acMenu, onDocMousedown: null }
+    st.onDocMousedown = ev => {
+      if (UI.acState !== st) return
+      const t = ev.target
+      if (rich.contains(t) || acMenu.contains(t)) return
+      closeAcMenu()
+    }
+    if (typeof document !== 'undefined') document.addEventListener?.('mousedown', st.onDocMousedown)
+    UI.acState = st
     renderAcMenu()
   }
 
@@ -2195,7 +2625,7 @@
         if (!UI.acState) return
         const cur = UI.acState
         applyAcHitAt(cur, Number(b.getAttribute('data-aci')))
-        cur.acMenu.hidden = true; UI.acState = null; cur.onDone()
+        closeAcMenu(); cur.onDone()
       }
     })
   }
@@ -2268,7 +2698,7 @@
 
   function openIconPicker (cfg) {
     closeIconPicker(false)
-    if (UI.acState?.acMenu) { UI.acState.acMenu.hidden = true; UI.acState = null }
+    closeAcMenu()
     const sel0 = cfg.mode === 'insert' && cfg.fieldMode === 'rich' && typeof window !== 'undefined' && window.getSelection?.()
     const r0 = sel0?.rangeCount && cfg.rich?.contains(sel0.anchorNode) ? sel0.getRangeAt(0) : null
     const savedRange = r0 ? (r0.cloneRange ? r0.cloneRange() : r0) : null
@@ -2399,12 +2829,40 @@
     const imgUrl = resolveImgUrl(rawSrc, here)
 
     if (st.mode === 'replace' && st.chip) {
+      const oldHash = st.chip.getAttribute('data-ico-hash') || classifyImgSrc(st.chip.getAttribute('data-src')).hash
+      const oldGear = UI.weaponsCache && oldHash ? findGearByIconHash(UI.weaponsCache, oldHash) : null
+      const oldName = oldGear?.name || ''
       st.chip.setAttribute('data-src', rawSrc); st.chip.setAttribute('data-ico-hash', item.iconHash); st.chip.setAttribute('title', '点击替换装备图标')
       const img = st.chip.querySelector('img') || st.chip.appendChild(mkEl('img', null, null, { alt: '' }))
       img.setAttribute('src', imgUrl)
       let afterNode = st.chip
-      if (st.withName && st.chip.parentNode) { afterNode = document.createTextNode(' ' + item.name); st.chip.parentNode.insertBefore(afterNode, st.chip.nextSibling) }
-      finishRich(afterNode, 0, 'after')
+      let caretOff = 0
+      let caretMode = 'after'
+      if (st.withName && st.chip.parentNode) {
+        let replaced = false
+        if (oldName) {
+          const sib = st.chip.nextSibling
+          if (sib && sib.nodeType === 3) {
+            const m = /^([ \t\u00a0\u200B]*)([\s\S]*)$/.exec(String(sib.nodeValue || ''))
+            if (m && m[2].startsWith(oldName)) {
+              const lead = m[1].replace(/\u200B/g, '')
+              sib.nodeValue = lead + item.name + m[2].slice(oldName.length)
+              afterNode = sib; caretOff = lead.length + item.name.length; caretMode = null; replaced = true
+            } else if (m && !m[2] && sib.nextSibling?.nodeType === 1 && sib.nextSibling.hasAttribute?.('data-tok') && sib.nextSibling.textContent.replace(/\u200B/g, '') === oldName) {
+              sib.nextSibling.textContent = item.name
+              afterNode = sib.nextSibling; replaced = true
+            }
+          } else if (sib && sib.nodeType === 1 && sib.hasAttribute?.('data-tok') && sib.textContent.replace(/\u200B/g, '') === oldName) {
+            sib.textContent = item.name
+            afterNode = sib; replaced = true
+          }
+        }
+        if (!replaced) {
+          afterNode = document.createTextNode(' ' + item.name)
+          st.chip.parentNode.insertBefore(afterNode, st.chip.nextSibling)
+        }
+      }
+      finishRich(afterNode, caretOff, caretMode)
       return
     }
     if (st.fieldMode === 'src' && st.ta) {
@@ -2569,7 +3027,7 @@
   function onEscape () {
     if (UI.cancelRoDrag) { UI.cancelRoDrag(); return }
     if (UI.icoState) { closeIconPicker(true); return }
-    if (UI.acState?.acMenu) { UI.acState.acMenu.hidden = true; UI.acState = null; return }
+    if (UI.acState) { closeAcMenu(); return }
     if (UI.drawerOpen) { closeDrawer(); toast('工作台已收起，草稿已自动保留') }
   }
 

@@ -1717,7 +1717,18 @@
     }
     var hit = bucket[text];
     if (hit !== undefined) { return hit; }
+    var en = typeof window.starsidePy.enOf === 'function' ? window.starsidePy.enOf(text) : '';
+    if ((en && fold(en).indexOf(fq) !== -1) || (FRAME_EN[text] && fold(FRAME_EN[text]).indexOf(fq) !== -1)) {
+      return (bucket[text] = true);
+    }
     return (bucket[text] = window.starsidePy.match(text, fq));
+  }
+  function enExactMatch(text, f) {
+    if (!text || !f) { return false; }
+    if (FRAME_EN[text] && fold(FRAME_EN[text]) === f) { return true; }
+    if (!window.starsidePy || typeof window.starsidePy.enOf !== 'function') { return false; }
+    var en = window.starsidePy.enOf(text);
+    return !!(en && fold(en) === f);
   }
   function aliasHit(foldedHay, q) {
     if (!window.starsidePy || typeof window.starsidePy.expand !== 'function' || !q) { return false; }
@@ -1888,7 +1899,7 @@
           return false;
         }
         case 'season': return cmp(v, r[A_SSN]);
-        case 'source': return srcsOf(r, A_SRC).some(function (s) { return matchesName(q, stripQueryDelimiters(s), stripQueryDelimiters(v)) || (!q && (aliasMatch(s, v) || pyMatch(s, v))); });
+        case 'source': return srcsOf(r, A_SRC).some(function (s) { return matchesName(q, stripQueryDelimiters(s), stripQueryDelimiters(v)) || (q ? enExactMatch(s, stripQueryDelimiters(v)) : (aliasMatch(s, v) || pyMatch(s, v))); });
         case 'lgpig': return matchLgArmor(r[A_ROLE], v);
       }
       return false;
@@ -1899,9 +1910,9 @@
       case 'name': return fold(r[W_NAME] + ' ' + enOf('wpn', i)).indexOf(f) !== -1 || pyName('wpn', i, v);
       case 'aegis': return matchAegis(r[W_GRADE], v);
       case 'lgpig': return matchLgWpn(r[W_GRADE], v);
-      case 'frame': return matchesName(q, fold(frameOf(r)[0]), f) || (!q && pyMatch(frameOf(r)[0], v));
+      case 'frame': return matchesName(q, fold(frameOf(r)[0]), f) || (q ? enExactMatch(frameOf(r)[0], f) : pyMatch(frameOf(r)[0], v));
       case 'season': return cmp(v, r[W_SSN]);
-      case 'source': return srcsOf(r, W_SRC).some(function (s) { return matchesName(q, stripQueryDelimiters(s), stripQueryDelimiters(v)) || (!q && (aliasMatch(s, v) || pyMatch(s, v))); });
+      case 'source': return srcsOf(r, W_SRC).some(function (s) { return matchesName(q, stripQueryDelimiters(s), stripQueryDelimiters(v)) || (q ? enExactMatch(s, stripQueryDelimiters(v)) : (aliasMatch(s, v) || pyMatch(s, v))); });
       case 'breaker': return r[W_BR] > 0 && (fold(V.br[r[W_BR]][0]).indexOf(f) !== -1 || pyMatch(V.br[r[W_BR]][0], v));
     }
     if (!P) { return false; }
@@ -2443,7 +2454,11 @@
     };
   }
 
+  var boxEl = bar.querySelector('.wpn-box');
+  var chipsBox = bar.querySelector('.wpn-chips');
   var input = bar.querySelector('.wpn-input');
+  var clearBtn = bar.querySelector('.wpn-clear');
+  var DEFAULT_PLACEHOLDER = input.getAttribute('placeholder') || '';
   var acBox = bar.querySelector('.wpn-suggest');
   var acList = acBox.querySelector('.wpn-suggest-list');
   var acHint = acBox.querySelector('.hint');
@@ -2488,7 +2503,186 @@
   new ResizeObserver(measureTop).observe(head);
   new ResizeObserver(measureTop).observe(bar);
 
-  var tokens = [], tree = null, results = [], pending = '';
+  var tokens = [], tree = null, results = [], pending = '', committed = '', editAt = null;
+  function joinQuery(a, b) {
+    a = (a || '').trim();
+    b = (b || '').trim();
+    return a && b ? a + ' ' + b : (a || b);
+  }
+  function spliceQuery(before, mid, after) {
+    var parts = [];
+    before = (before || '').trim();
+    mid = (mid || '').trim();
+    after = (after || '').trim();
+    if (before) { parts.push(before); }
+    if (mid) { parts.push(mid); }
+    if (after) { parts.push(after); }
+    return parts.join(' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')');
+  }
+  function hasUnclosedQuote(s) {
+    var m = normQ(s).match(/"/g);
+    return !!(m && (m.length & 1));
+  }
+  var candCache = Object.create(null);
+  function fieldCandidates(scope, k) {
+    var pyReady = !!(window.starsidePy && typeof window.starsidePy.enOf === 'function');
+    var key = scope + '|' + k + '|' + (P ? 1 : 0) + '|' + (pyReady ? 1 : 0);
+    if (candCache[key] !== undefined) { return candCache[key]; }
+    var exact = Object.create(null), spaced = [], seenSpaced = Object.create(null), pendingAscii = false;
+    function addVal(s) {
+      if (!s) { return; }
+      var v = String(s).trim().replace(/\s+/g, ' ').toLowerCase();
+      if (!v) { return; }
+      exact[v] = true;
+      if (v.indexOf(' ') !== -1 && !seenSpaced[v]) { seenSpaced[v] = true; spaced.push(v); }
+    }
+    function addWithEn(s) {
+      addVal(s);
+      if (pyReady && s) { addVal(window.starsidePy.enOf(s)); }
+    }
+    if (k === 'is') {
+      Object.keys(IS[scope]).forEach(addWithEn);
+      Object.keys(ISEN[scope]).forEach(addVal);
+      if (scope === 'wpn') { Object.keys(TYPE_EN).forEach(function (zh) { addVal(TYPE_EN[zh]); }); }
+    } else if (isPerkKey(k) && scope === 'wpn') {
+      if (P) { Object.keys(perkRows(k)).forEach(addWithEn); }
+      if (!P || !pyReady) { pendingAscii = true; }
+    } else if (k === 'perk' && scope === 'armor') {
+      AR.forEach(function (a) { String(a[A_PERKS] || '').split('、').forEach(addWithEn); });
+    } else if (k === 'perk' && scope === 'sets') {
+      SR.forEach(function (t) { t[T_FX].forEach(function (fx) { addWithEn(fx[0]); }); });
+    } else if (k === 'name') {
+      if (scope === 'sets') {
+        SR.forEach(function (t) { addVal(t[T_NAME]); addVal(t[T_EN]); });
+      } else if (scope === 'armor') {
+        AR.forEach(function (a, i) { addVal(a[A_NAME]); if (P) { addVal(P.aen[i]); } });
+        if (!P) { pendingAscii = true; }
+      } else {
+        WR.forEach(function (r, i) { addVal(r[W_NAME]); if (P) { addVal(P.en[i]); } });
+        if (!P) { pendingAscii = true; }
+      }
+    } else if (k === 'frame' && scope === 'wpn') {
+      V.fr.forEach(function (fr) { addWithEn(fr[0]); if (FRAME_EN[fr[0]]) { addVal(FRAME_EN[fr[0]]); } });
+    } else if (k === 'source') {
+      if (scope === 'sets') {
+        SR.forEach(function (t) { addWithEn(t[T_SRC]); addWithEn(t[T_KIND]); });
+      } else {
+        V.src.forEach(addWithEn);
+      }
+    } else {
+      return (candCache[key] = null);
+    }
+    return (candCache[key] = { exact: exact, spaced: spaced, pendingAscii: pendingAscii });
+  }
+  function spanKwToken(norm, list, idx, keys) {
+    var t = list[idx];
+    if (!t || t.t !== 'kw' || t.q || !has(keys, t.k)) {
+      return { endIdx: idx, endPos: t ? t.b : 0, phrase: '', rawVal: '', cand: null, multi: false };
+    }
+    var cand = fieldCandidates(S.scope, t.k);
+    var valStart = t.b - t.v.length;
+    var endIdx = idx, endPos = t.b, phrase = t.v.toLowerCase().replace(/\s+/g, ' ');
+    var lastNonOpIdx = endIdx, lastNonOpPos = endPos, lastNonOpJoined = phrase;
+    if (cand && (cand.spaced.length || cand.pendingAscii)) {
+      while (endIdx + 1 < list.length) {
+        var nxt = list[endIdx + 1];
+        var isOpWord = nxt.t === 'and' || nxt.t === 'or' || nxt.t === 'not';
+        if ((nxt.t !== 'w' && !isOpWord) || nxt.q || nxt.neg) { break; }
+        var joined = norm.slice(valStart, nxt.b).replace(/\s+/g, ' ').toLowerCase();
+        var opPrefixOk = !isOpWord || nxt.b === norm.length;
+        var ok = !!cand.exact[joined] || cand.spaced.some(function (s) {
+          return opPrefixOk ? s.indexOf(joined) === 0 : s.indexOf(joined + ' ') === 0;
+        });
+        if (!ok && !isOpWord && cand.pendingAscii && /^[a-z0-9]/.test(phrase) && /^[a-z0-9'-]+$/i.test(nxt.v) && !bareIs(S.scope, nxt.v, false)) {
+          ok = true;
+        }
+        if (!ok) { break; }
+        endIdx++;
+        endPos = nxt.b;
+        phrase = joined;
+        if (!isOpWord || cand.exact[joined]) {
+          lastNonOpIdx = endIdx;
+          lastNonOpPos = endPos;
+          lastNonOpJoined = phrase;
+        }
+      }
+      var endTok = list[endIdx];
+      if ((endTok.t === 'and' || endTok.t === 'or' || endTok.t === 'not') && /\S/.test(norm.slice(endPos))) {
+        endIdx = lastNonOpIdx;
+        endPos = lastNonOpPos;
+        phrase = lastNonOpJoined;
+      }
+    }
+    return {
+      endIdx: endIdx,
+      endPos: endPos,
+      phrase: phrase,
+      rawVal: norm.slice(valStart, endPos).replace(/\s+/g, ' ').trim(),
+      cand: cand,
+      multi: endIdx > idx
+    };
+  }
+  function shouldHoldSpaceSplit(sp) {
+    if (!sp || !sp.cand || !sp.phrase) { return false; }
+    if (sp.cand.exact[sp.phrase]) { return false; }
+    var pfx = sp.phrase + ' ';
+    if (sp.cand.spaced.some(function (s) { return s.indexOf(pfx) === 0; })) { return true; }
+    return !!(sp.cand.pendingAscii && /^[a-z0-9]/.test(sp.phrase));
+  }
+  function normalizeDraftForQuery(raw) {
+    if (!raw || !raw.trim()) { return ''; }
+    var norm = normQ(raw), list = tokenize(raw), keys = keysOf(S.scope);
+    if (!list.length) { return raw.trim(); }
+    var out = '', prev = 0;
+    for (var i = 0; i < list.length; i++) {
+      var sp = spanKwToken(norm, list, i, keys);
+      if (sp.multi) {
+        out += raw.slice(prev, list[i].a) + (list[i].neg ? '-' : '') + list[i].k + ':"' + sp.rawVal + '"';
+        prev = sp.endPos;
+        i = sp.endIdx;
+      }
+    }
+    return (out + raw.slice(prev)).trim();
+  }
+  function composeQuery(draft) {
+    var mid = normalizeDraftForQuery(draft);
+    if (editAt != null) {
+      return spliceQuery(committed.slice(0, editAt), mid, committed.slice(editAt));
+    }
+    return joinQuery(committed, mid);
+  }
+  function splitCommittable(raw, keys, forceAll) {
+    if (!raw || !raw.trim()) { return { commit: '', rest: '' }; }
+    var norm = normQ(raw), list = tokenize(raw);
+    if (!list.length) { return { commit: '', rest: '' }; }
+    var cut = 0, out = '', buf = '', prev = 0;
+    for (var i = 0; i < list.length; i++) {
+      var t = list[i];
+      if (isIncompleteTok(t, keys)) { break; }
+      if (hasUnclosedQuote(norm.slice(0, t.b))) { break; }
+      var sp = spanKwToken(norm, list, i, keys);
+      var hasSpaceAfter = sp.endPos < norm.length && /\s/.test(norm[sp.endPos]);
+      if (!forceAll && hasSpaceAfter && sp.endIdx === list.length - 1 && shouldHoldSpaceSplit(sp)) { break; }
+      if (sp.multi) {
+        buf += raw.slice(prev, t.a) + (t.neg ? '-' : '') + t.k + ':"' + sp.rawVal + '"';
+        prev = sp.endPos;
+      }
+      if (forceAll || hasSpaceAfter) {
+        if (!sp.multi) {
+          buf += raw.slice(prev, sp.endPos);
+          prev = sp.endPos;
+        }
+        out = buf;
+        cut = sp.endPos;
+      }
+      i = sp.endIdx;
+    }
+    if (!cut) { return { commit: '', rest: raw }; }
+    return {
+      commit: out.trim(),
+      rest: raw.slice(cut).replace(/^[\s\u3000]+/, '')
+    };
+  }
   function acGlyph(key, cls) {
     return '<span class="ac-ic' + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + glyph(key) + '</span>';
   }
@@ -2532,6 +2726,38 @@
     }
     return perkIconCache[name] || '';
   }
+  var prevBoxPills = null;
+  function boxPillKey(t) {
+    return t.t === 'kw' || t.t === 'w' ? pillKey(t) : 'op:' + t.t + ':' + t.a;
+  }
+  function boxPillHtml(t, fresh) {
+    var isOp = t.t !== 'kw' && t.t !== 'w';
+    var wait = !isOp && pending && t.t === 'kw' && (t.k === 'perktext' || (!P && has(POOL_KEYS, t.k)));
+    var label = isOp
+      ? esc(t.t === '(' || t.t === ')' ? t.t : t.t.toUpperCase())
+      : pillIcon(t) + (t.t === 'kw' ? '<span class="k">' + esc(t.k) + ':</span>' + esc(t.v) : esc(t.v));
+    return '<span class="wpn-pill' + (isOp ? ' is-op' : '') + (wait ? ' is-wait' : '') +
+      (t.neg ? ' is-not' : '') + (fresh ? ' is-new' : '') + '">' +
+      (isOp
+        ? '<span class="wpn-pill-body">' + label + '</span>'
+        : '<button type="button" class="wpn-pill-body" data-act="editpill" data-a="' + t.a + '" data-b="' + t.b + '" title="点击编辑">' + label + '</button>') +
+      '<button type="button" class="wpn-pill-x" data-act="unpill" data-src="box" data-a="' + t.a + '" data-b="' + t.b +
+      '" aria-label="去掉这一条">×</button></span>';
+  }
+  function renderBoxChips() {
+    var keys = keysOf(S.scope);
+    var list = tokenize(committed).filter(function (t) { return !isIncompleteTok(t, keys); });
+    var seen = {}, animate = prevBoxPills != null;
+    setHtml(chipsBox, list.map(function (t) {
+      var k = boxPillKey(t);
+      seen[k] = true;
+      return boxPillHtml(t, animate && !prevBoxPills[k]);
+    }).join(''));
+    prevBoxPills = seen;
+    boxEl.classList.toggle('has-chips', list.length > 0);
+    input.setAttribute('placeholder', list.length ? '继续添加条件…' : DEFAULT_PLACEHOLDER);
+    clearBtn.hidden = !(list.length || input.value);
+  }
   function renderBar() {
     scopeBox.querySelectorAll('[data-act="scope"]').forEach(function (b) {
       b.setAttribute('aria-pressed', b.getAttribute('data-v') === S.scope ? 'true' : 'false');
@@ -2541,12 +2767,18 @@
     });
     bar.querySelector('[data-act="syntax"]').setAttribute('aria-expanded', S.syntax ? 'true' : 'false');
     syntaxBox.hidden = !S.syntax;
-    if (!typing && input.value !== S.q && document.activeElement !== input) { input.value = S.q; }
+    renderBoxChips();
     var total = REPS[S.scope].length;
     var unit = S.scope === 'armor' ? '件' : S.scope === 'sets' ? '套' : '把';
     countBox.innerHTML = !tree ? '<b>' + total + '</b> ' + unit
       : '<b>' + (pending ? (loads[pending] && loads[pending].failed ? '—' : '…') : results.length) + '</b> / ' + total + ' ' + unit;
-    if (S.syntax) { renderSyntax(); }
+    if (S.syntax) {
+      renderSyntax();
+      var sxTop = syntaxBox.getBoundingClientRect().top;
+      if (sxTop > 0) {
+        syntaxBox.style.setProperty('--sx-max', Math.max(240, Math.floor(window.innerHeight - sxTop - 24)) + 'px');
+      }
+    }
   }
 
   function tokKey(t) {
@@ -2554,7 +2786,7 @@
     return t.t === 'w' && bareIs(S.scope, t.v, t.q) ? 'is:' + isKey(S.scope, t.v) : '';
   }
   function hasToken(tok) {
-    return tokens.some(function (t) { return !t.neg && tokKey(t) === tok; });
+    return tokens.some(function (t, i) { return !t.neg && !(i > 0 && tokens[i - 1].t === 'not') && tokKey(t) === tok; });
   }
 
   function isToks(names) { return names.map(function (n) { return 'is:' + n; }); }
@@ -2580,23 +2812,34 @@
     var prev;
     do {
       prev = q;
-      q = q.replace(/\(\s*(?:(?:or|and)\s*)*\)/gi, ' ').replace(/\s+/g, ' ').trim()
-        .replace(/^(?:(?:or|and)(?:\s+|$))+/i, '').replace(/(?:^|\s+)(?:or|and)$/i, '')
+      q = q.replace(/\(\s*(?:(?:or|and|not)\s*)*\)/gi, ' ').replace(/\s+/g, ' ').trim()
+        .replace(/^(?:(?:or|and)(?:\s+|$))+/i, '').replace(/(?:^|\s+)(?:or|and|not)$/i, '')
+        .replace(/(^|[\s(])not(?=\s+(?:or|and)(?:[\s)]|$))/gi, '$1')
         .replace(/\b(or|and)\s+(?:or|and)(?=\s|$)/gi, '$1')
-        .replace(/\(\s+(?:or|and)\s+/gi, '(').replace(/\s+(?:or|and)\s+\)/gi, ')').trim();
+        .replace(/\(\s*(?:or|and)\s+/gi, '(').replace(/\s+(?:or|and|not)\s*\)/gi, ')').trim();
     } while (q !== prev);
     return q;
   }
-  function toggled(q, tok, group) {
-    var all = tokenize(q), toks = all.filter(function (t) { return !t.neg; });
-    var same = toks.filter(function (t) { return tokKey(t) === tok; });
-    if (same.length) { return cutQuery(q, same); }
-    var out = all.filter(function (t) { return t.neg ? tokKey(t) === tok : group && inGroup(group, t); });
+  function toggled(q, tok, group, keepOn) {
+    var all = tokenize(q), same = [], out = [];
+    for (var i = 0; i < all.length; i++) {
+      var t = all[i];
+      if (t.t !== 'kw' && t.t !== 'w') { continue; }
+      var isNeg = !!(t.neg || (i > 0 && all[i - 1].t === 'not'));
+      var key = tokKey(t);
+      if (!isNeg && key === tok) { same.push(t); }
+      if (isNeg ? key === tok : group && inGroup(group, t)) {
+        for (var j = i - 1; j >= 0 && all[j].t === 'not'; j--) { out.push(all[j]); }
+        out.push(t);
+      }
+    }
+    if (same.length && !keepOn) { return cutQuery(q, same); }
+    if (keepOn && same.length && !out.some(function (t) { return t.t === 'not' || t.neg || tokKey(t) !== tok; })) { return q; }
     var rest = cutQuery(q, out);
     return (rest ? rest + ' ' : '') + tok;
   }
   function resultsWithout(g) {
-    var drop = tokens.filter(function (t) { return inGroup(g, t); });
+    var drop = tokens.filter(function (t, i) { return !(i > 0 && tokens[i - 1].t === 'not') && inGroup(g, t); });
     if (!drop.length) { return results; }
     return run(S.scope, parse(tokenize(cutQuery(S.q, drop)), keysOf(S.scope)));
   }
@@ -2708,7 +2951,7 @@
         label[tok] = t.v;
       }
     });
-    var min = S.scope === 'sets' ? 0 : REFINE_MIN;
+    var min = S.scope === 'sets' || base.length < REPS[S.scope].length ? 0 : REFINE_MIN;
     return Object.keys(n).filter(function (tok) { return n[tok] > min || hasToken(tok); })
       .sort(function (a, b) { return n[b] - n[a]; })
       .map(function (tok) { return { tok: tok, label: label[tok], n: n[tok], on: hasToken(tok) }; });
@@ -3477,19 +3720,19 @@
   function isPinned(scope, i) { return has(pins, pinKey(scope, i)); }
   function factsHtml(i) {
     var r = WR[i], fr = frameOf(r), out = [];
-    function chip(q, icon, text) {
-      out.push('<button type="button" class="toggle" data-act="addq" data-v="' + esc(q) + '">' + icon + esc(text) + '</button>');
+    function chip(q, icon, text, g) {
+      out.push('<button type="button" class="toggle" data-act="addq"' + (g ? ' data-g="' + g + '"' : '') + ' data-v="' + esc(q) + '">' + icon + esc(text) + '</button>');
     }
-    chip('is:' + elName(r), imgTag(V.el[r[W_EL]][2], '', '', true), elName(r));
-    if (r[W_BR]) { chip('is:' + V.br[r[W_BR]][0], imgTag(V.br[r[W_BR]][1], '', '', true), V.br[r[W_BR]][0]); }
-    chip('is:' + typeName(r), typeGlyph(r), typeName(r));
-    chip('is:' + V.am[r[W_AMMO]][0], '<span class="ammo-' + r[W_AMMO] + '">' + glyph(V.am[r[W_AMMO]][1]) + '</span>', V.am[r[W_AMMO]][0]);
-    if (!intrinsicCol(i)) { chip('frame:' + fr[0], imgTag(fr[1], '', '', true), fr[0]); }
-    chip('is:' + rarity(r), '', rarity(r));
-    chip('season:' + r[W_SSN], '', 'S' + r[W_SSN]);
-    srcsOf(r, W_SRC).forEach(function (s) { chip('source:' + s, '', s); });
-    if (r[W_FLAG] & F_CRAFT) { chip('is:可锻造', '', '可锻造'); }
-    if (r[W_FLAG] & F_TIER) { chip('is:可升阶', '', '可升阶'); }
+    chip('is:' + elName(r), imgTag(V.el[r[W_EL]][2], '', '', true), elName(r), 'el');
+    if (r[W_BR]) { chip('is:' + V.br[r[W_BR]][0], imgTag(V.br[r[W_BR]][1], '', '', true), V.br[r[W_BR]][0], 'br'); }
+    chip('is:' + typeName(r), typeGlyph(r), typeName(r), 'ty');
+    chip('is:' + V.am[r[W_AMMO]][0], '<span class="ammo-' + r[W_AMMO] + '">' + glyph(V.am[r[W_AMMO]][1]) + '</span>', V.am[r[W_AMMO]][0], 'ammo');
+    if (!intrinsicCol(i)) { chip('frame:' + fr[0], imgTag(fr[1], '', '', true), fr[0], 'k:frame'); }
+    chip('is:' + rarity(r), '', rarity(r), 'rar');
+    chip('season:' + r[W_SSN], '', 'S' + r[W_SSN], 'k:season');
+    srcsOf(r, W_SRC).forEach(function (s) { chip('source:' + s, '', s, 'k:source'); });
+    if (r[W_FLAG] & F_CRAFT) { chip('is:可锻造', '', '可锻造', ''); }
+    if (r[W_FLAG] & F_TIER) { chip('is:可升阶', '', '可升阶', ''); }
     return out.join('');
   }
   function frameStatsHtml(i) {
@@ -3575,16 +3818,8 @@
         '" aria-pressed="' + (o[0] === roll.mw ? 'true' : 'false') + '"><span class="sq">' + imgTag(P.p[o[2]][P_ICON], '', '', true) +
         '</span><span>' + esc(o[0]) + '</span></button>';
     }).join('');
-    var lv = '';
-    if (!pr[4]) {
-      var b = '';
-      for (var k = 1; k <= 10; k++) {
-        b += '<button type="button" class="' + (k <= roll.lv ? 'on' : '') + '" data-act="level" data-v="' + k + '" aria-label="' + k + ' 级"></button>';
-      }
-      lv = '<div class="pk-lv"><span class="k">等级</span><div class="lv">' + b + '<span class="v">Lv' + roll.lv + ' / 10</span></div></div>';
-    }
     return '<div class="picker" role="dialog" aria-label="大师杰作"><div class="pk-head"><b>大师杰作</b>' +
-      '<button type="button" class="op" data-act="mwpick" data-v="">卸下</button></div><div class="pk-grid">' + cells + '</div>' + lv + '</div>';
+      '<button type="button" class="op" data-act="mwpick" data-v="">卸下</button></div><div class="pk-grid">' + cells + '</div></div>';
   }
   function modPicker(i, roll) {
     var cells = modsOf(i).map(function (p) {
@@ -4086,6 +4321,7 @@
     var qs = facts.map(function (v) {
       return (v === t[T_SSN] ? 'season:' : 'source:') + (/\s/.test(v) ? '"' + v + '"' : v);
     });
+    var gs = facts.map(function (v) { return v === t[T_SSN] ? 'k:season' : 'k:source'; });
     return '<article class="wpn-one' + (anim ? ' swap' : '') + '"><header class="one-head">' +
       '<span class="set-fx lg">' + t[T_FX].map(function (f) {
         return pathImg(f[2], 2);
@@ -4102,7 +4338,7 @@
           '</div></div>';
       }).join('') + '</section>' + usedByHtml(t[T_H]) + '</div>' +
       '<aside class="one-side"><section><div class="facts">' + facts.map(function (f, k) {
-        return '<button type="button" class="toggle" data-act="addq" data-v="' + esc(qs[k]) + '">' + esc(f) + '</button>';
+        return '<button type="button" class="toggle" data-act="addq" data-g="' + gs[k] + '" data-v="' + esc(qs[k]) + '">' + esc(f) + '</button>';
       }).join('') + '</div></section></aside></article>';
   }
 
@@ -4110,7 +4346,8 @@
     var a = AR[i], rep = a[A_REP];
     var facts = [V.cls[a[A_CLS]], V.part[a[A_PART]], '异域', 'S' + a[A_SSN]];
     var qs = ['is:' + V.cls[a[A_CLS]], 'is:' + V.part[a[A_PART]], 'is:异域', 'season:' + a[A_SSN]];
-    srcsOf(a, A_SRC).forEach(function (s) { facts.push(s); qs.push('source:' + s); });
+    var gs = ['cls', 'part', '', 'k:season'];
+    srcsOf(a, A_SRC).forEach(function (s) { facts.push(s); qs.push('source:' + s); gs.push('k:source'); });
     var perks = (T.ap[rep] || []).map(function (p) {
       return '<div class="frame">' + (p[1] ? imgTag(p[1], '', '', true, 'direct') : '<span></span>') + '<div><b>' + esc(p[0]) + '</b><p>' + esc(p[2]) + '</p></div></div>';
     }).join('');
@@ -4124,7 +4361,7 @@
       (perks ? '<section><h3 class="sub-label">异域特性</h3>' + perks + '</section>' : '') +
       usedByHtml(a[A_H]) + '</div>' +
       '<aside class="one-side"><section><div class="facts">' + facts.map(function (f, k) {
-        return '<button type="button" class="toggle" data-act="addq" data-v="' + esc(qs[k]) + '">' + esc(f) + '</button>';
+        return '<button type="button" class="toggle" data-act="addq"' + (gs[k] ? ' data-g="' + gs[k] + '"' : '') + ' data-v="' + esc(qs[k]) + '">' + esc(f) + '</button>';
       }).join('') + '</div></section><section><h3 class="sub-label">属性</h3><p class="src">护甲属性随掉落随机生成，定义里没有固定值。</p></section>' +
       versionsHtml('armor', i) + '</aside></article>';
   }
@@ -4281,10 +4518,26 @@
 
   var ac = { items: [], at: -1, tok: null, px: -1, py: -1 };
   function currentToken() {
-    var pos = input.selectionStart == null ? input.value.length : input.selectionStart;
-    var list = tokenize(input.value);
+    var val = input.value;
+    var pos = input.selectionStart == null ? val.length : input.selectionStart;
+    var norm = normQ(val), list = tokenize(val), keys = keysOf(S.scope);
     for (var k = 0; k < list.length; k++) {
+      var sp = spanKwToken(norm, list, k, keys);
+      if (sp.multi) {
+        if (list[k].a < pos && pos <= sp.endPos) {
+          return { t: 'kw', k: list[k].k, v: sp.rawVal, q: false, neg: list[k].neg, a: list[k].a, b: sp.endPos };
+        }
+        if (pos > sp.endPos && sp.endIdx === list.length - 1 && /^\s+$/.test(norm.slice(sp.endPos, pos)) && shouldHoldSpaceSplit(sp)) {
+          return { t: 'kw', k: list[k].k, v: sp.rawVal + ' ', q: false, neg: list[k].neg, a: list[k].a, b: pos };
+        }
+        k = sp.endIdx;
+        continue;
+      }
       if ((list[k].t === 'kw' || list[k].t === 'w') && list[k].a < pos && pos <= list[k].b) { return list[k]; }
+      if (list[k].t === 'kw' && !list[k].q && pos > list[k].b && k === list.length - 1 &&
+          /^\s+$/.test(norm.slice(list[k].b, pos)) && shouldHoldSpaceSplit(sp)) {
+        return { t: 'kw', k: list[k].k, v: sp.rawVal + ' ', q: false, neg: list[k].neg, a: list[k].a, b: pos };
+      }
     }
     return null;
   }
@@ -4320,8 +4573,8 @@
     }
     ac.tok = t;
     ac.items = [];
-    if (!t || t.neg) { closeAc(); return; }
-    var q = input.value, rest = q.slice(0, t.a) + q.slice(t.b);
+    if (!t) { closeAc(); return; }
+    var q = input.value, rest = composeQuery(q.slice(0, t.a) + q.slice(t.b));
     var restTree = parse(tokenize(rest), keysOf(S.scope));
     var pool = run(S.scope, restTree), mark = {};
     pool.forEach(function (i) { mark[i] = 1; });
@@ -4570,7 +4823,7 @@
     acHint.textContent = '点击或 ↑↓ 选择 · Tab / 回车补全 · Esc 收起';
     acBox.hidden = false;
     input.setAttribute('aria-expanded', 'true');
-    ac.at = 0;
+    ac.at = -1;
     ac.px = -1;
     ac.py = -1;
     markAc(false);
@@ -4597,11 +4850,20 @@
     var q = input.value;
     var text = (t.neg ? '-' : '') + it.text;
     var next = q.slice(0, t.a) + text + (it.keep ? '' : ' ') + q.slice(t.b).replace(/^\s+/, '');
-    input.value = next;
-    var pos = t.a + text.length + (it.keep ? 0 : 1);
-    input.setSelectionRange(pos, pos);
-    setQuery(next, false);
-    if (it.keep) { suggest(); } else { closeAc(); }
+    if (it.keep) {
+      input.value = next;
+      var pos = t.a + text.length;
+      input.setSelectionRange(pos, pos);
+      syncQueryFromParts(false);
+      suggest();
+    } else {
+      var sp = splitCommittable(next, keysOf(S.scope), false);
+      if (sp.commit) { insertCommitted(sp.commit, !!sp.rest); }
+      input.value = sp.rest;
+      input.setSelectionRange(sp.rest.length, sp.rest.length);
+      syncQueryFromParts(false);
+      if (sp.rest) { suggest(); } else { closeAc(); }
+    }
   }
 
   function hasNot(node) {
@@ -4645,22 +4907,77 @@
     renderConds();
     if (S.sel != null) { renderSplit(); } else { renderBrowse(); }
   }
-  var typing = 0, waiting = {}, draft = null, inputEdit = null;
+  var typing = 0, waiting = {}, composing = false, blurTimer = 0;
   function setQuery(q, push) {
     clearTimeout(typing);
     typing = 0;
-    draft = null;
-    inputEdit = null;
     S.q = q;
     evaluate();
     writeUrl(push);
     render();
   }
+  function syncQueryFromParts(push) {
+    setQuery(composeQuery(input.value), push);
+  }
+  function insertCommitted(piece, keepSlot) {
+    if (editAt != null) {
+      var left = committed.slice(0, editAt).trim();
+      var right = committed.slice(editAt).trim();
+      var mergedLeft = spliceQuery(left, piece, '');
+      if (keepSlot && right) {
+        committed = mergedLeft ? mergedLeft + ' ' + right : right;
+        editAt = mergedLeft.length;
+      } else {
+        committed = spliceQuery(mergedLeft, '', right);
+        editAt = null;
+      }
+    } else {
+      committed = joinQuery(committed, piece);
+    }
+  }
+  function finishEmptyEdit() {
+    if (editAt == null) { return; }
+    committed = cutQuery(committed, []);
+    editAt = null;
+    syncQueryFromParts(false);
+  }
+  function setFullQuery(q, push) {
+    editAt = null;
+    var sp = splitCommittable(q, keysOf(S.scope), true);
+    committed = sp.commit;
+    input.value = sp.rest;
+    syncQueryFromParts(push);
+  }
+  function commitDraft(forceAll) {
+    var sp = splitCommittable(input.value, keysOf(S.scope), forceAll);
+    if (sp.commit) {
+      insertCommitted(sp.commit, !forceAll && !!sp.rest);
+      input.value = sp.rest;
+      syncQueryFromParts(false);
+      return true;
+    }
+    if (!input.value.trim() && input.value) {
+      input.value = '';
+      clearBtn.hidden = !committed;
+    }
+    if (forceAll && editAt != null) { finishEmptyEdit(); }
+    return false;
+  }
   function addToken(tok) {
-    var q = S.q.trim();
-    if (tokens.some(function (t) { return S.q.slice(t.a, t.b) === tok; })) { return; }
-    setQuery((q ? q + ' ' : '') + tok, false);
-    input.value = S.q;
+    commitDraft(true);
+    var list = tokenize(committed);
+    if (list.some(function (t) { return committed.slice(t.a, t.b) === tok; })) { return; }
+    committed = joinQuery(committed, tok);
+    syncQueryFromParts(false);
+  }
+  function removeCommittedRange(a, b) {
+    var list = tokenize(committed);
+    var hit = list.filter(function (t) { return t.a === a && t.b === b; })[0];
+    if (hit && (hit.t === 'kw' || hit.t === 'w')) {
+      committed = cutQuery(committed, [hit]);
+    } else {
+      committed = (committed.slice(0, a) + ' ' + committed.slice(b)).replace(/\s+/g, ' ').trim();
+    }
   }
   function queryFlags() {
     var f = 0;
@@ -4675,10 +4992,10 @@
     return f;
   }
   function open(scope, i) {
-    if (typing) { setQuery(input.value, false); }
+    if (typing) { syncQueryFromParts(false); }
     var wasBrowse = (S.sel == null);
     if (wasBrowse) { S.savedScrollY = window.scrollY; }
-    if (scope !== S.scope) { S.scope = scope; S.q = ''; input.value = ''; evaluate(); }
+    if (scope !== S.scope) { S.scope = scope; editAt = null; committed = ''; S.q = ''; input.value = ''; evaluate(); }
     if (wasBrowse && scope === 'wpn') {
       var wf = queryFlags();
       if (wf && (WR[i][W_FLAG] & wf) !== wf) {
@@ -4710,55 +5027,106 @@
     if (wasBrowse) { window.scrollTo(0, 0); }
   }
 
-  input.addEventListener('beforeinput', function (e) {
-    inputEdit = { value: input.value, a: input.selectionStart, b: input.selectionEnd, type: e.inputType || '' };
+  boxEl.addEventListener('mousedown', function (e) {
+    if (e.target === boxEl || e.target === chipsBox) {
+      e.preventDefault();
+      clearTimeout(blurTimer);
+      input.focus();
+      suggest();
+    }
   });
-  input.addEventListener('input', function () {
-    var prev = draft ? draft.value : S.q, next = input.value;
-    if (!draft) {
-      draft = { value: prev, spans: tokens.map(function (t) { return { a: t.a, b: t.b, oldA: t.a, oldB: t.b }; }) };
+  function onDraftInput() {
+    clearBtn.hidden = !(committed || input.value);
+    if (!input.value.trim()) {
+      if (input.value) { input.value = ''; }
+      clearBtn.hidden = !committed;
+      closeAc();
+      clearTimeout(typing);
+      typing = 0;
+      if (S.q !== composeQuery('')) { syncQueryFromParts(false); }
+      return;
     }
-    var start = 0, end = prev.length, nextEnd = next.length;
-    var maxStart = prev.length, maxSuffix = prev.length;
-    if (inputEdit && inputEdit.value === prev && inputEdit.a != null && inputEdit.b != null) {
-      var a = inputEdit.a, b = inputEdit.b, removed = Math.max(0, prev.length - next.length);
-      if (a === b && inputEdit.type.indexOf('delete') === 0) {
-        if (inputEdit.type.indexOf('Backward') !== -1) { a = Math.max(0, a - removed); }
-        else { b = Math.min(prev.length, b + removed); }
-      }
-      maxStart = a;
-      maxSuffix = prev.length - b;
+    if (commitDraft(false)) {
+      if (input.value) { suggest(); } else { closeAc(); }
+      return;
     }
-    while (start < maxStart && start < next.length && prev[start] === next[start]) { start++; }
-    while (end > start && nextEnd > start && prev.length - end < maxSuffix && prev[end - 1] === next[nextEnd - 1]) {
-      end--; nextEnd--;
-    }
-    var shift = nextEnd - end;
-    draft.spans.forEach(function (span) {
-      if (span.a == null) { return; }
-      if (end <= span.a) { span.a += shift; span.b += shift; }
-      else if (start < span.b) { span.a = null; span.b = null; }
-    });
-    draft.value = next;
-    inputEdit = null;
     closeAc();
     clearTimeout(typing);
-    typing = setTimeout(function () { typing = 0; setQuery(input.value, false); suggest(); }, 120);
+    typing = setTimeout(function () { typing = 0; syncQueryFromParts(false); suggest(); }, 120);
+  }
+  input.addEventListener('compositionstart', function () { composing = true; });
+  input.addEventListener('compositionend', function () { composing = false; onDraftInput(); });
+  input.addEventListener('input', function () {
+    loadPinyin();
+    if (!composing) { onDraftInput(); }
   });
   input.addEventListener('click', suggest);
-  input.addEventListener('focus', loadPinyin);
-  input.addEventListener('input', loadPinyin);
+  input.addEventListener('focus', function () {
+    clearTimeout(blurTimer);
+    loadPinyin();
+  });
   input.addEventListener('keydown', function (e) {
+    if (e.isComposing || e.keyCode === 229) { return; }
+    if (e.key === 'Backspace' && !e.repeat && !input.value && committed) {
+      if (editAt != null) {
+        e.preventDefault();
+        finishEmptyEdit();
+        suggest();
+        return;
+      }
+      var cl = tokenize(committed);
+      if (cl.length) {
+        e.preventDefault();
+        var last = cl[cl.length - 1];
+        var raw = committed.slice(last.a, last.b);
+        committed = committed.slice(0, last.a).trim();
+        input.value = raw;
+        input.setSelectionRange(raw.length, raw.length);
+        syncQueryFromParts(false);
+        suggest();
+        return;
+      }
+    }
     if (acBox.hidden) {
-      if (e.key === 'Escape') { input.blur(); }
+      if (e.key === 'Enter') {
+        if (input.value.trim()) {
+          e.preventDefault();
+          commitDraft(true);
+          closeAc();
+        } else if (editAt != null) {
+          e.preventDefault();
+          finishEmptyEdit();
+        }
+      } else if (e.key === 'Escape') {
+        input.blur();
+      }
       return;
     }
     if (e.key === 'ArrowDown') { e.preventDefault(); ac.at = Math.min(ac.items.length - 1, ac.at + 1); markAc(true); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); ac.at = Math.max(0, ac.at - 1); markAc(true); }
-    else if (e.key === 'Tab' || e.key === 'Enter') { if (ac.at >= 0) { e.preventDefault(); acceptAc(ac.at); } }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); ac.at = ac.at < 0 ? ac.items.length - 1 : Math.max(0, ac.at - 1); markAc(true); }
+    else if (e.key === 'Tab') { if (ac.items.length) { e.preventDefault(); acceptAc(ac.at >= 0 ? ac.at : 0); } }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (ac.at >= 0) {
+        acceptAc(ac.at);
+      } else {
+        if (input.value.trim()) { commitDraft(true); }
+        else if (editAt != null) { finishEmptyEdit(); }
+        closeAc();
+      }
+    }
     else if (e.key === 'Escape') { e.preventDefault(); closeAc(); }
   });
-  input.addEventListener('blur', function () { setTimeout(closeAc, 150); });
+  input.addEventListener('blur', function () {
+    clearTimeout(blurTimer);
+    blurTimer = setTimeout(function () {
+      blurTimer = 0;
+      if (document.activeElement !== input) {
+        closeAc();
+        if (input.value.trim() || editAt != null) { commitDraft(true); }
+      }
+    }, 150);
+  });
   acBox.addEventListener('pointermove', function (e) {
     if (e.pointerType === 'touch') { return; }
     if (e.clientX === ac.px && e.clientY === ac.py) { return; }
@@ -4802,9 +5170,6 @@
     var i = S.sel;
     if (S.fxOpen && !e.target.closest('.fx-side')) { S.fxOpen = false; S.fxg = ''; }
     if (act !== 'drop' && !el.closest('.grp')) { closePops(); }
-    if (typing && (act === 'preset' || act === 'facet' || act === 'sxval' || act === 'refine' || act === 'addq')) {
-      setQuery(input.value, false);
-    }
     switch (act) {
       case 'retry-load':
         if (v === 'perk-fx') {
@@ -4843,7 +5208,7 @@
         return;
       }
       case 'scope':
-        if (v !== S.scope) { warmScopePack(v, true); S.scope = v; S.q = ''; S.sel = null; S.savedScrollY = 0; input.value = ''; setQuery('', true); }
+        if (v !== S.scope) { warmScopePack(v, true); S.scope = v; editAt = null; committed = ''; S.q = ''; S.sel = null; S.savedScrollY = 0; input.value = ''; setQuery('', true); }
         return;
       case 'view':
         S.view = v; store('wpn.view', v); S.sel = null; writeUrl(true); render(); return;
@@ -4852,26 +5217,127 @@
       case 'syntax':
         e.stopPropagation(); S.syntax = !S.syntax; renderBar(); return;
       case 'setq':
-        S.syntax = false; S.sel = null; S.savedScrollY = 0; input.value = v; setQuery(v, true); return;
+        S.syntax = false; S.sel = null; S.savedScrollY = 0; setFullQuery(v, true); return;
       case 'preset':
       case 'facet':
       case 'sxval':
       case 'refine':
-        if (e.shiftKey && (act === 'facet' || act === 'refine')) { addToken('-' + v); return; }
-        input.value = toggled(S.q, v, el.getAttribute('data-g'));
-        setQuery(input.value, false);
+        commitDraft(true);
+        if (e.shiftKey) { addToken('-' + v); return; }
+        committed = toggled(committed, v, el.getAttribute('data-g'));
+        syncQueryFromParts(false);
         return;
       case 'clear':
-        S.savedScrollY = 0; input.value = ''; setQuery('', false); return;
+        clearTimeout(blurTimer);
+        editAt = null; S.savedScrollY = 0; committed = ''; input.value = ''; closeAc(); setQuery('', false); return;
       case 'addq':
-        S.sel = null; S.savedScrollY = 0; addToken(v); writeUrl(true); render(); window.scrollTo(0, 0); return;
+        commitDraft(true);
+        S.sel = null; S.savedScrollY = 0;
+        committed = toggled(committed, v, el.getAttribute('data-g'), true);
+        syncQueryFromParts(true);
+        window.scrollTo(0, 0);
+        return;
+      case 'editpill': {
+        clearTimeout(blurTimer);
+        var ea = +el.getAttribute('data-a'), eb = +el.getAttribute('data-b');
+        var eAll = tokenize(committed);
+        var ehit = eAll.filter(function (t) { return t.a === ea && t.b === eb; })[0];
+        if (!ehit || (ehit.t !== 'kw' && ehit.t !== 'w')) { return; }
+        var eraw = committed.slice(ea, eb);
+        if (!eraw) { return; }
+        var prevDraft = input.value.trim();
+        var esp = prevDraft ? splitCommittable(prevDraft, keysOf(S.scope), true) : null;
+        var prevCommit = esp && esp.commit ? esp.commit : '';
+        var eLeft, eRight;
+        if (editAt != null && !prevCommit) {
+          var eNonOps = eAll.filter(function (t) { return t.t === 'kw' || t.t === 'w'; });
+          var eNth = eNonOps.indexOf(ehit);
+          var cleaned = cutQuery(committed, []);
+          var cNonOps = tokenize(cleaned).filter(function (t) { return t.t === 'kw' || t.t === 'w'; });
+          var cHit = cNonOps[eNth];
+          if (!cHit) { return; }
+          eraw = cleaned.slice(cHit.a, cHit.b);
+          eLeft = cleaned.slice(0, cHit.a).trim();
+          eRight = cleaned.slice(cHit.b).trim();
+        } else if (editAt != null) {
+          if (editAt <= ea) {
+            eLeft = spliceQuery(committed.slice(0, editAt), prevCommit, committed.slice(editAt, ea));
+            eRight = committed.slice(eb).trim();
+          } else {
+            eLeft = committed.slice(0, ea).trim();
+            eRight = spliceQuery(committed.slice(eb, editAt), prevCommit, committed.slice(editAt));
+          }
+        } else {
+          eLeft = committed.slice(0, ea).trim();
+          eRight = prevCommit ? joinQuery(committed.slice(eb).trim(), prevCommit) : committed.slice(eb).trim();
+        }
+        committed = eLeft && eRight ? eLeft + ' ' + eRight : (eLeft || eRight);
+        editAt = eRight ? eLeft.length : null;
+        input.value = eraw;
+        input.focus();
+        input.setSelectionRange(eraw.length, eraw.length);
+        syncQueryFromParts(false);
+        suggest();
+        return;
+      }
       case 'unpill': {
+        clearTimeout(blurTimer);
         var a = +el.getAttribute('data-a'), b = +el.getAttribute('data-b');
-        var span = draft && draft.spans.filter(function (s) { return s.oldA === a && s.oldB === b; })[0];
-        var q = draft ? draft.value : S.q;
-        var nq = span ? (span.a == null ? q : q.slice(0, span.a) + q.slice(span.b)) : (draft ? q : q.slice(0, a) + q.slice(b));
-        if (!draft) { nq = nq.replace(/\s+/g, ' ').trim(); }
-        input.value = nq; setQuery(nq, false); return;
+        var fromBox = el.getAttribute('data-src') === 'box';
+        if (fromBox) {
+          if (editAt != null) {
+            var uLeft = committed.slice(0, editAt), uRight = committed.slice(editAt);
+            if (b <= editAt) {
+              var uLHit = tokenize(uLeft).filter(function (t) { return t.a === a && t.b === b; })[0];
+              uLeft = uLHit && (uLHit.t === 'kw' || uLHit.t === 'w')
+                ? cutQuery(uLeft, [uLHit])
+                : (uLeft.slice(0, a) + ' ' + uLeft.slice(b)).replace(/\s+/g, ' ').trim();
+            } else if (a >= editAt) {
+              var ra = a - editAt, rb = b - editAt;
+              var uRHit = tokenize(uRight).filter(function (t) { return t.a === ra && t.b === rb; })[0];
+              uRight = uRHit && (uRHit.t === 'kw' || uRHit.t === 'w')
+                ? cutQuery(uRight, [uRHit])
+                : (uRight.slice(0, ra) + ' ' + uRight.slice(rb)).replace(/\s+/g, ' ').trim();
+            }
+            uLeft = uLeft.trim();
+            uRight = uRight.trim();
+            committed = uLeft && uRight ? uLeft + ' ' + uRight : (uLeft || uRight);
+            editAt = uRight ? uLeft.length : null;
+          } else {
+            removeCommittedRange(a, b);
+          }
+        } else if (editAt != null) {
+          var qHit = tokenize(S.q).filter(function (t) { return t.a === a && t.b === b; })[0];
+          var nextFull = qHit && (qHit.t === 'kw' || qHit.t === 'w')
+            ? cutQuery(S.q, [qHit])
+            : (S.q.slice(0, a) + ' ' + S.q.slice(b)).replace(/\s+/g, ' ').trim();
+          setFullQuery(nextFull, false);
+          if (document.activeElement === input) { suggest(); }
+          return;
+        } else if (b <= committed.length) {
+          removeCommittedRange(a, b);
+        } else {
+          var prefixLen = committed ? committed.length + 1 : 0;
+          var trimmed = input.value.trim();
+          var da = Math.max(0, a - prefixLen), db = Math.min(trimmed.length, b - prefixLen);
+          if (db > da && (!typing || S.q.slice(a, b) === trimmed.slice(da, db))) {
+            var dlist = tokenize(trimmed);
+            var dhit = dlist.filter(function (t) { return t.a === da && t.b === db; })[0];
+            input.value = dhit && (dhit.t === 'kw' || dhit.t === 'w')
+              ? cutQuery(trimmed, [dhit])
+              : (trimmed.slice(0, da) + ' ' + trimmed.slice(db)).replace(/\s+/g, ' ').trim();
+          } else {
+            var sqHit = tokenize(S.q).filter(function (t) { return t.a === a && t.b === b; })[0];
+            if (sqHit) {
+              setFullQuery(cutQuery(S.q, [sqHit]), false);
+              if (document.activeElement === input) { suggest(); }
+              return;
+            }
+          }
+        }
+        syncQueryFromParts(false);
+        if (document.activeElement === input) { suggest(); }
+        return;
       }
       case 'open':
         if (e.metaKey || e.ctrlKey || e.shiftKey) { return; }
@@ -4929,8 +5395,20 @@
         }
         saveRoll(i); S.hoverPlug = null; hideTip(); patchWeaponDetail(i); return;
       }
-      case 'resetroll':
+      case 'resetroll': {
         delete S.rolls[WR[i][W_H]];
+        var rpr = P ? poolRow(i) : null;
+        if (rpr) {
+          rpr[2].forEach(function (col) {
+            cellsOf(col).forEach(function (cell) {
+              if (cell[0] >= 0 && P.p[cell[0]]) { delete S.perkStep[String(P.p[cell[0]][P_HASH])]; }
+              if (cell[1] >= 0 && P.p[cell[1]]) { delete S.perkStep[String(P.p[cell[1]][P_HASH])]; }
+            });
+          });
+          (rpr[8] || []).forEach(function (cp) {
+            if (cp >= 0 && P.p[cp]) { delete S.perkStep[String(P.p[cp][P_HASH])]; }
+          });
+        }
         store('wpn.rolls', S.rolls);
         S.pop = null;
         S.hoverPlug = null;
@@ -4938,12 +5416,13 @@
         writeUrl(false);
         patchWeaponDetail(i);
         return;
+      }
       case 'mwslot':
         e.stopPropagation(); S.pop = S.pop === 'mw' ? null : 'mw'; hideTip(); patchWeaponDetail(i); return;
       case 'modslot':
         e.stopPropagation(); S.pop = S.pop === 'mod' ? null : 'mod'; hideTip(); patchWeaponDetail(i); return;
       case 'mwpick': {
-        var r1 = rollOf(i); r1.mw = v || ''; if (!v) { S.pop = null; }
+        var r1 = rollOf(i); r1.mw = v || ''; S.pop = null; hideTip();
         saveRoll(i); patchWeaponDetail(i); return;
       }
       case 'level': {
@@ -4991,7 +5470,14 @@
       }
       case 'fxstep': {
         var ns = +el.getAttribute('data-n') || 1;
-        S.fxStep[v] = ((S.fxStep[v] || 0) + 1) % ns;
+        var curFx = S.fxStep[v] || 0;
+        if (curFx + 1 < ns) {
+          S.fxStep[v] = curFx + 1;
+        } else {
+          var fxi = S.fx.indexOf(v);
+          if (fxi >= 0) { S.fx.splice(fxi, 1); }
+          delete S.fxStep[v];
+        }
         patchWeaponDetail(i); return;
       }
       case 'perkstep': {
@@ -5071,7 +5557,7 @@
   });
   document.addEventListener('wheel', function (e) {
     var el = e.target;
-    if (!el.classList || !el.classList.contains('pvp-crit-range')) { return; }
+    if (!el.classList || !el.classList.contains('pvp-crit-range') || document.activeElement !== el) { return; }
     e.preventDefault();
     var min = +el.min, max = +el.max, n = Math.max(min, Math.min(max, +el.value + (e.deltaY > 0 ? -1 : 1)));
     if (n === +el.value) { return; }
@@ -5188,9 +5674,18 @@
 
   function syncFromUrl(fromBoot) {
     readUrl();
-    if (fromBoot && !S.q && input.value) { S.q = input.value; writeUrl(false); }
+    editAt = null;
+    if (fromBoot && !S.q && input.value) {
+      committed = '';
+      S.q = input.value.trim();
+      writeUrl(false);
+    } else {
+      var sp = splitCommittable(S.q, keysOf(S.scope), true);
+      committed = sp.commit;
+      input.value = sp.rest;
+      S.q = joinQuery(committed, input.value);
+    }
     if (S.q) { loadPinyin(); }
-    input.value = S.q;
     evaluate();
     if (S.sel != null && S.scope === 'wpn' && S.urlRoll) {
       need('pool', function () {
@@ -5205,9 +5700,9 @@
   }
   window.addEventListener('popstate', function () {
     clearTimeout(typing);
+    clearTimeout(blurTimer);
     typing = 0;
-    draft = null;
-    inputEdit = null;
+    blurTimer = 0;
     closeAc();
     var wasSel = (S.sel != null);
     syncFromUrl(false);

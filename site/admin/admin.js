@@ -123,9 +123,38 @@
     })
   }
 
-  var IMG = /!\[[^\]]*\]\([^)]*\)/g
-  function paintCell (t) {
-    return D().paint(String(t || '').replace(IMG, '')).replace(/\\\\|\r?\n/g, '<span class="br"></span>')
+  function unescHtml (s) {
+    return String(s).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&gt;/g, '>')
+      .replace(/&lt;/g, '<').replace(/&amp;/g, '&')
+  }
+  function resolveDiffImg (raw, doc) {
+    var safe = D().safeUrl(unescHtml(raw))
+    if (!safe || /^[a-z][a-z0-9+.-]*:/i.test(safe)) return ''
+    var parts
+    if (safe.charAt(0) === '/') {
+      parts = []
+      safe = safe.slice(1)
+    } else {
+      var pageUrl = doc ? pageOf(doc).url : ''
+      parts = pageUrl ? pageUrl.split('/').slice(0, -1) : []
+    }
+    safe.split('/').forEach(function (seg) {
+      if (!seg || seg === '.') return
+      if (seg === '..') { if (parts.length) parts.pop() }
+      else parts.push(seg)
+    })
+    return parts.length ? '../' + parts.join('/') : ''
+  }
+  var IMG = /!\[[^\]]*\]\(([^)]*)\)/g
+  function paintCell (t, doc) {
+    return D().paint(String(t || ''))
+      .replace(IMG, function (all, u) {
+        var src = resolveDiffImg(u, doc)
+        if (!src) return all
+        return '<img class="se-diff-img" src="' + D().esc(src)
+          + '" alt="" width="18" height="18" loading="lazy" style="width:18px;height:18px;vertical-align:-3px;margin-right:3px;object-fit:contain;border-radius:2px">'
+      })
+      .replace(/\\\\|\r?\n/g, '<span class="br"></span>')
   }
   function plain (t) {
     return D().paint(String(t || '').replace(IMG, '').replace(/\\\\|\r?\n/g, ' '))
@@ -261,8 +290,8 @@
   }
 
   function pair (e, tagA, tagB) {
-    var was = h('span', { html: paintCell(e.before) })
-    var now = h('span', { html: paintCell(e.after) })
+    var was = h('span', { html: paintCell(e.before, e.doc) })
+    var now = h('span', { html: paintCell(e.after, e.doc) })
     var ps = changed(was.textContent, now.textContent)
     if (ps[0] || ps[1]) {
       highlight(was, ps[0], was.textContent.length - ps[1])
@@ -275,12 +304,12 @@
     if (op === 'reorder') return reorderView(e)
     if (op === 'insert_after') {
       return h('div', { class: 'x-diff' },
-        e.before ? h('div', { class: 'ctx' }, h('span', { html: '锚点：' + paintCell(e.before) })) : null,
-        h('div', { class: 'add' }, h('span', { html: paintCell(e.after) })))
+        e.before ? h('div', { class: 'ctx' }, h('span', { html: '锚点：' + paintCell(e.before, e.doc) })) : null,
+        h('div', { class: 'add' }, h('span', { html: paintCell(e.after, e.doc) })))
     }
     if (op === 'delete') {
       return h('div', { class: 'x-diff' },
-        h('div', { class: 'del' }, h('s', { html: paintCell(e.before) })))
+        h('div', { class: 'del' }, h('s', { html: paintCell(e.before, e.doc) })))
     }
     return h('div', { class: 'x-diff' }, pair(e))
   }
@@ -335,10 +364,10 @@
         head ? h('thead', null, h('tr', null, head.map(function (t) { return h('th', { text: plain(t) }) }))) : null,
         h('tbody', null,
           bCells && bCells.length === aCells.length
-            ? h('tr', { class: 'ctx-row' }, bCells.map(function (t) { return h('td', { class: 'x-mute', html: paintCell(t) }) }))
+            ? h('tr', { class: 'ctx-row' }, bCells.map(function (t) { return h('td', { class: 'x-mute', html: paintCell(t, e.doc) }) }))
             : null,
           h('tr', { class: 'add-row' }, aCells.map(function (t, i) {
-            return h('td', { class: i === 0 ? 'id' : null, html: paintCell(t) })
+            return h('td', { class: i === 0 ? 'id' : null, html: paintCell(t, e.doc) })
           })))))
     }
     if (op === 'delete') {
@@ -348,7 +377,7 @@
       return h('div', { class: 'x-row x-row-del' }, h('table', null,
         dHead ? h('thead', null, h('tr', null, dHead.map(function (t) { return h('th', { text: plain(t) }) }))) : null,
         h('tbody', null, h('tr', { class: 'del-row' }, dCells.map(function (t, i) {
-          return h('td', { class: i === 0 ? 'id' : null }, t ? h('s', { html: paintCell(t) }) : null)
+          return h('td', { class: i === 0 ? 'id' : null }, t ? h('s', { html: paintCell(t, e.doc) }) : null)
         })))))
     }
     var c = Number(e.cell)
@@ -363,7 +392,7 @@
       h('tbody', null, h('tr', null, ctx.cells.map(function (t, i) {
         if (i === c) return h('td', { class: 'hit' }, ab)
         if (i === 0 && merged && !String(t).trim()) return h('td', { class: 'id x-mute', text: plain(ctx.id[0]) })
-        return h('td', { class: i < ctx.id.length ? 'id' : null, html: paintCell(t) })
+        return h('td', { class: i < ctx.id.length ? 'id' : null, html: paintCell(t, e.doc) })
       })))))
   }
 
@@ -680,7 +709,7 @@
     })
   }
   function pagesIn (st, pages) {
-    if (st !== 'wait' || V.scene || V.cls) return []
+    if (st !== 'wait') return []
     var q = findQ()
     return (pages || pendPages()).filter(function (p) {
       return !q || [p.page.title].concat(p.people).some(function (x) { return textHit(x, q) })
@@ -1664,7 +1693,7 @@
               h('div', { class: 'x-cross-info' },
                 h('b', { text: pageOf(o.doc).title }),
                 h('span', { class: 'x-dim', text: ' · ' + (o.by || '?') + ' · ' + when(o.at).slice(5) }),
-                h('div', { class: 'x-cross-val', html: paintCell(o.after) })),
+                h('div', { class: 'x-cross-val', html: paintCell(o.after, o.doc) })),
               h('div', { class: 'x-acts' },
                 btn('查看对方页面', 'quiet sm', { onclick: function () { open('p:' + o.doc) } }),
                 S.me && S.me.lv >= 2 ? btn('驳回对方', 'sm', { onclick: function () { void mark(p, [[o._id, -1]]) } }) : null))
@@ -2082,6 +2111,11 @@
     if (!groups.length) list.appendChild(h('p', { class: 'q-none', text: '没有符合条件的记录。' }))
     q.appendChild(list)
     refocus(q)
+    var on = list.querySelector('.item.on')
+    if (on) {
+      if (on.scrollIntoViewIfNeeded) on.scrollIntoViewIfNeeded(false)
+      else if (on.scrollIntoView) on.scrollIntoView({ block: 'nearest' })
+    }
   }
 
   function histBody (e) {
@@ -2414,15 +2448,23 @@
       if (document.querySelector('dialog[open]')) return
       if (t.closest && t.closest('input, textarea, select, [contenteditable]')) return
       if (ev.key === 'Escape') return toList()
-      if (ev.key !== 'j' && ev.key !== 'k') return
+      var key = ev.key && ev.key.toLowerCase()
+      if (key !== 'j' && key !== 'k') return
       var ids = V.view === 'hist' ? histList().map(function (e) { return e._id }) : queueIds()
       var cur = V.view === 'hist' ? V.hsel : V.sel
-      var i = ids.indexOf(cur) + (ev.key === 'j' ? 1 : -1)
+      var i = ids.indexOf(cur) + (key === 'j' ? 1 : -1)
       if (i < 0 || i >= ids.length) return
       if (V.view === 'hist') openHist(ids[i])
       else open(ids[i])
     })
-    $('out').onclick = function () { tok(null); location.reload() }
+    $('out').onclick = function () {
+      var go = function () { formBase = null; tok(null); location.reload() }
+      if (formDirty()) {
+        void confirmLeave().then(function (ok) { if (ok) go() })
+        return
+      }
+      go()
+    }
     $('sync-shop').onclick = function () {
       var b = $('sync-shop')
       var t = $('sync-tip')

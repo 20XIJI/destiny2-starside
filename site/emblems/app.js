@@ -89,14 +89,20 @@
     }, { onError: function () { pyLoading = false; } });
   }
 
-  function matchesQuery(row, q) {
-    if (!q) return true;
-    if (row._zl.indexOf(q) >= 0 || row._el.indexOf(q) >= 0 || row._sl.indexOf(q) >= 0) return true;
-    if (curCat === CAT_FREE && row._cl.indexOf(q) >= 0) return true;
+  function matchesTerm(row, term) {
+    if (row._zl.indexOf(term) >= 0 || row._el.indexOf(term) >= 0 || row._sl.indexOf(term) >= 0 || row._cl.indexOf(term) >= 0) return true;
     if (window.starsidePy && typeof window.starsidePy.match === 'function') {
-      return !!(window.starsidePy.match(row[0], q) || window.starsidePy.match(row[4], q));
+      return !!(window.starsidePy.match(row[0], term) || window.starsidePy.match(row[4], term));
     }
     return false;
+  }
+
+  function matchesQuery(row, terms) {
+    if (!terms || !terms.length) return true;
+    for (var i = 0; i < terms.length; i++) {
+      if (!matchesTerm(row, terms[i])) return false;
+    }
+    return true;
   }
 
   function isSpecialOffer(row) { return row._sp; }
@@ -225,7 +231,7 @@
     var tagHtml = showTag
       ? '<span class="em-tag">' + esc(data.cats[row[2]] || '') + '</span>'
       : '';
-    var code = curCat === CAT_FREE ? (row[8] || '') : '';
+    var code = row[8] || '';
     var codeHtml = code
       ? '<button type="button" class="em-code" title="点击复制免费兑换码">' + esc(code) + '</button>'
       : '';
@@ -277,9 +283,20 @@
       if (rst) rst.addEventListener('click', resetAll);
       return;
     }
-    var redeemBar = curCat === CAT_FREE
+    var uniqCodes = [];
+    if (curCat === CAT_FREE) {
+      var seen = Object.create(null);
+      for (var i = 0; i < filtered.length; i++) {
+        var c = filtered[i][8];
+        if (c && !seen[c]) {
+          seen[c] = true;
+          uniqCodes.push(c);
+        }
+      }
+    }
+    var redeemBar = curCat === CAT_FREE && uniqCodes.length
       ? '<div class="em-redeem-acts">' +
-          '<button type="button" class="op" id="em-cp-all-codes">复制全部 ' + filtered.length + ' 个兑换码</button>' +
+          '<button type="button" class="op" id="em-cp-all-codes">复制全部 ' + uniqCodes.length + ' 个兑换码</button>' +
           '<a class="op" href="' + REDEEM_URL + '" target="_blank" rel="noopener">前往 Bungie 兑换 →</a>' +
         '</div>'
       : '';
@@ -287,16 +304,7 @@
     var cpAll = document.getElementById('em-cp-all-codes');
     if (cpAll) {
       cpAll.addEventListener('click', function (ev) {
-        var seen = Object.create(null);
-        var uniq = [];
-        for (var i = 0; i < filtered.length; i++) {
-          var c = filtered[i][8];
-          if (c && !seen[c]) {
-            seen[c] = true;
-            uniq.push(c);
-          }
-        }
-        copyText(uniq.join('\n'), ev.currentTarget);
+        copyText(uniqCodes.join('\n'), ev.currentTarget);
       });
     }
     gridEl = document.getElementById('em-grid');
@@ -333,10 +341,11 @@
     var freeCount = 0;
     var specialCount = 0;
     var baseMatches = [];
+    var terms = curQuery ? curQuery.split(/\s+/).filter(Boolean) : null;
     for (var i = 0; i < items.length; i++) {
       var row = items[i];
       if (curHue >= 0 && row[3] !== curHue) continue;
-      if (!matchesQuery(row, curQuery)) continue;
+      if (!matchesQuery(row, terms)) continue;
       catCounts[row[2]]++;
       if (row[8]) freeCount++;
       if (isSpecialOffer(row)) specialCount++;
@@ -387,7 +396,7 @@
     var row = filtered[curDlgIdx];
     var catName = data.cats[row[2]] || '';
     var srcHtml = row[4] ? '<p class="em-dlg-src">' + esc(row[4]) + '</p>' : '';
-    var code = curCat === CAT_FREE ? (row[8] || '') : '';
+    var code = row[8] || '';
     var codeBtns = code
       ? '<button type="button" class="op em-code-btn" id="em-dlg-code" title="点击复制免费兑换码">' + esc(code) + '</button>' +
         '<a class="op" href="' + REDEEM_URL + '?code=' + encodeURIComponent(code) + '" target="_blank" rel="noopener">去 Bungie 兑换 →</a>'

@@ -752,40 +752,94 @@ test('weapons: completing an unused prefetch preserves loaded browse results', a
   assert.equal(cards.length, 240)
 })
 
-test('weapons: removing a filter preserves an uncommitted search', () => {
-  const query = APP_RAW.slice(APP_RAW.indexOf('  function setQuery(q, push)'), APP_RAW.indexOf('  function addToken(tok)'))
-  const events = APP_RAW.slice(APP_RAW.indexOf("  input.addEventListener('beforeinput',"), APP_RAW.indexOf("  input.addEventListener('click', suggest)"))
-  const remove = APP_RAW.slice(APP_RAW.indexOf("      case 'unpill':"), APP_RAW.indexOf("      case 'open':", APP_RAW.indexOf("      case 'unpill':")))
-  function edit(old, next, start, end, tokens, a, b) {
-    const listeners = {}
-    const timers = new Map()
-    let timer = 0
-    const ctx = {
-      S: { q: old },
-      input: { value: old, selectionStart: start, selectionEnd: end, addEventListener(k, fn) { listeners[k] = fn } },
-      tokens, typing: 0, draft: null, inputEdit: null,
-      el: { getAttribute(k) { return { 'data-a': String(a), 'data-b': String(b) }[k] } },
-      clearTimeout(id) { timers.delete(id) },
-      setTimeout(fn) { timers.set(++timer, fn); return timer },
-      evaluate() {}, writeUrl() {}, render() {}, closeAc() {}, suggest() {}
-    }
-    vm.createContext(ctx)
-    vm.runInContext(query + events, ctx)
-    listeners.beforeinput({ inputType: 'insertText' })
-    ctx.input.value = next
-    listeners.input()
-    vm.runInContext('(function(){switch("unpill"){' + remove + '}})()', ctx)
-    for (const fn of timers.values()) fn()
-    return ctx.S.q
+test('weapons: tokenized search box commits on space, preserves draft on unpill, and pops chip on backspace', () => {
+  const inputListeners = {}
+  const docListeners = {}
+  let focused = false
+  let selStart = 0
+  let selEnd = 0
+  const inputEl = fakeEl({
+    value: '',
+    get selectionStart() { return selStart },
+    set selectionStart(v) { selStart = v },
+    get selectionEnd() { return selEnd },
+    set selectionEnd(v) { selEnd = v },
+    focus() { focused = true },
+    setSelectionRange(a, b) { selStart = a; selEnd = b },
+    addEventListener(k, fn) { (inputListeners[k] ||= []).push(fn) },
+  })
+  const chipsEl = fakeEl()
+  const clearEl = fakeEl({ hidden: true })
+  const boxEl = fakeEl()
+  const acListEl = fakeEl({ scrollTop: 0 })
+  const acBoxEl = fakeEl({ hidden: true, querySelector: (sel) => sel === '.wpn-suggest-list' ? acListEl : fakeEl() })
+  const barEl = fakeEl({
+    querySelector: (sel) => ({
+      '.wpn-box': boxEl,
+      '.wpn-chips': chipsEl,
+      '.wpn-input': inputEl,
+      '.wpn-clear': clearEl,
+      '.wpn-suggest': acBoxEl,
+    }[sel] || fakeEl()),
+  })
+  const ctx = makeAppCtx({
+    doc: {
+      get activeElement() { return focused ? inputEl : null },
+      querySelector: (sel) => sel === '.wpn-bar' ? barEl : fakeEl(),
+      addEventListener(k, fn) { (docListeners[k] ||= []).push(fn) },
+    },
+  })
+  const appSrc = APP_RAW
+    .replace(/\}\(\)\);\s*$/, 'poolReady(); window.__CHIP = { S, getCommitted: () => committed, splitCommittable, keysOf, acceptAc, suggest, ac };\n}());\n')
+  vm.runInNewContext(appSrc, ctx)
+  const api = ctx.window.__CHIP
+  const keys = api.keysOf('wpn')
+
+  const split = (s, force) => {
+    const r = api.splitCommittable(s, keys, force)
+    return { commit: r.commit, rest: r.rest }
   }
-  const filter = 'perk:火'
-  const token = [{ a: 0, b: filter.length }]
-  assert.equal(edit(filter, filter + ' 冰', filter.length, filter.length, token, 0, filter.length).trim(), '冰')
-  assert.equal(edit(filter, '冰 ' + filter, 0, 0, token, 0, filter.length).trim(), '冰')
-  assert.equal(edit(filter, 'perk:水', 5, 6, token, 0, filter.length), 'perk:水')
-  const repeated = filter + ' ' + filter
-  const tokens = [{ a: 0, b: filter.length }, { a: filter.length + 1, b: repeated.length }]
-  assert.equal(edit(repeated, repeated + ' 冰', repeated.length, repeated.length, tokens, filter.length + 1, repeated.length).trim().replace(/\s+/g, ' '), filter + ' 冰')
+  assert.deepEqual(split('is:微型冲锋枪', false), { commit: '', rest: 'is:微型冲锋枪' }, '无尾空格时不提前卡片化')
+  assert.deepEqual(split('is:微型冲锋枪 ', false), { commit: 'is:微型冲锋枪', rest: '' }, '输入空格立即卡片化')
+  assert.deepEqual(split('is: ', false), { commit: '', rest: 'is: ' }, '未完成关键字不卡片化')
+  assert.deepEqual(split('stat:射程:>= ', false), { commit: '', rest: 'stat:射程:>= ' }, '未完成属性比较不卡片化')
+  assert.deepEqual(split('name:"苍白 ', false), { commit: '', rest: 'name:"苍白 ' }, '未闭合引号内空格不拆卡')
+  assert.deepEqual(split('name:"苍白之心" ', false), { commit: 'name:"苍白之心"', rest: '' }, '引号闭合后空格正常成卡')
+  assert.deepEqual(split('(is:手炮 ', false), { commit: '(is:手炮', rest: '' }, '括号与条件一起成卡')
+  assert.deepEqual(split('is:手炮 perk:', false), { commit: 'is:手炮', rest: 'perk:' }, '仅卡片化已完成前缀')
+  assert.deepEqual(split('is:手炮 perk:', true), { commit: 'is:手炮', rest: 'perk:' }, '强制提交也不吞未完成尾项')
+
+  const clickAct = (attrs) => {
+    const el = { getAttribute: (k) => attrs[k] || '', closest: () => null }
+    for (const fn of docListeners.click || []) fn({ target: { closest: () => el }, shiftKey: false, stopPropagation() {} })
+  }
+  const fireInput = (val) => {
+    inputEl.value = val
+    selStart = selEnd = val.length
+    for (const fn of inputListeners.input || []) fn({})
+  }
+
+  clickAct({ 'data-act': 'preset', 'data-g': 'ty', 'data-v': 'is:微型冲锋枪' })
+  assert.equal(api.getCommitted(), 'is:微型冲锋枪', '点图标直接成卡')
+  assert.equal(inputEl.value, '', '点图标后输入框留空，可直接继续输入下一条')
+  assert.match(chipsEl.innerHTML, /data-act="editpill"/)
+
+  focused = true
+  fireInput('aegis:A ')
+  assert.equal(api.getCommitted(), 'is:微型冲锋枪 aegis:A', '手动敲空格成卡并拼接到已有卡片后')
+  assert.equal(inputEl.value, '')
+
+  fireInput('冰')
+  clickAct({ 'data-act': 'unpill', 'data-src': 'box', 'data-a': '0', 'data-b': '8' })
+  assert.equal(api.getCommitted(), 'aegis:A')
+  assert.equal(inputEl.value, '冰', '删除已有卡片时保留输入框未提交草稿')
+
+  fireInput('')
+  let prevented = false
+  for (const fn of inputListeners.keydown || []) fn({ key: 'Backspace', repeat: false, isComposing: false, preventDefault() { prevented = true } })
+  assert.equal(prevented, true)
+  assert.equal(api.getCommitted(), '', '空输入按一次 Backspace 弹出最后一张卡片')
+  assert.equal(inputEl.value, 'aegis:A', '弹出卡片回到输入框供直接编辑')
 })
 
 test('weapons: pvp module loads only on demand, sets high priority, and surfaces load errors', () => {

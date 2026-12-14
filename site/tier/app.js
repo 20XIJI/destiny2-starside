@@ -799,6 +799,7 @@
     var id = tileEl && tileEl.getAttribute('data-id');
     var item = id && getItem(id);
     if (!item) return;
+    if (libGridEl && libGridEl.contains(tileEl) && placedMap[id]) return;
     pendingDrag = { pointerId: ev.pointerId, startX: ev.clientX, startY: ev.clientY, tileEl: tileEl, id: id, item: item };
     bindEvs(PTR_EVS, true);
   }
@@ -1196,17 +1197,34 @@
     });
     libFiltersEl.appendChild(catRow);
 
+    var ime = false;
+    var applySearch = function (val, immediate) {
+      ensurePinyin();
+      queryText = val.trim();
+      libLimit = LIB_PAGE;
+      if (searchRaf) { window.cancelAnimationFrame(searchRaf); searchRaf = 0; }
+      if (immediate) renderLibrary();
+      else searchRaf = window.requestAnimationFrame(function () { searchRaf = 0; renderLibrary(); });
+    };
     var subRow = el('div', { cls: 'sub-filters' }, [
       el('input', {
         type: 'search', cls: 'f-search', value: queryText, autocomplete: 'off',
         placeholder: '搜索中文、拼音或英文名…', 'aria-label': '搜索素材',
         on: {
           focus: ensurePinyin,
+          compositionstart: function () {
+            ime = true;
+            if (searchRaf) { window.cancelAnimationFrame(searchRaf); searchRaf = 0; }
+          },
+          compositionend: function (ev) {
+            ime = false;
+            applySearch(ev.currentTarget.value, true);
+          },
+          blur: function () { ime = false; },
           input: function (ev) {
             ensurePinyin();
-            queryText = ev.currentTarget.value.trim();
-            libLimit = LIB_PAGE;
-            if (!searchRaf) searchRaf = window.requestAnimationFrame(function () { searchRaf = 0; renderLibrary(); });
+            if (ime || ev.isComposing) return;
+            applySearch(ev.currentTarget.value, false);
           }
         }
       })

@@ -26,6 +26,7 @@ export default function init(deps) {
     var cols = [];
     var loAll = 0;
     var hiAll = 0;
+    var hiPerCol = [];
     var xToIdx = {};
     var topMult = 0;
     var ymaxMult = 1.2;
@@ -66,6 +67,12 @@ export default function init(deps) {
       cols = nextCols;
       loAll = xs[0];
       hiAll = xs[xs.length - 1];
+      hiPerCol = cols.map(function (col) {
+        for (var i = col.length - 1; i >= 0; i--) {
+          if (col[i] !== null) return xs[i];
+        }
+        return hiAll;
+      });
       xToIdx = {};
       xs.forEach(function (x, i) { xToIdx[x] = i; });
       topMult = 0;
@@ -203,7 +210,11 @@ export default function init(deps) {
       zoomBtn = makeToggle('zoom', '实战区 -50~+20', false, function () {
         zoomed = !zoomed;
         zoomBtn.setAttribute('aria-pressed', zoomed ? 'true' : 'false');
-        if (zoomed && (curX < -50 || curX > 20)) curX = -30;
+        if (zoomed) {
+          var d = domain();
+          if (curX < d[0] || curX > d[1]) curX = -30;
+          pins = pins.filter(function (p) { return p >= d[0] && p <= d[1]; });
+        }
         render();
       });
     }
@@ -366,6 +377,14 @@ export default function init(deps) {
       applySliderVal(+elSlider.value);
     });
     if (elNum) {
+      var commitNum = function () {
+        var raw = String(elNum.value || '').trim();
+        if (raw !== '' && raw !== '-' && raw !== '+') {
+          var n = Number(raw);
+          if (Number.isFinite(n)) applySliderVal(n);
+        }
+        elNum.value = String(curX);
+      };
       elNum.addEventListener('input', function () {
         var raw = String(elNum.value || '').trim();
         if (raw === '' || raw === '-' || raw === '+') return;
@@ -374,7 +393,8 @@ export default function init(deps) {
         if (n < loAll || n > hiAll) return;
         applySliderVal(n);
       });
-      elNum.addEventListener('blur', function () { elNum.value = String(curX); });
+      elNum.addEventListener('change', commitNum);
+      elNum.addEventListener('blur', commitNum);
     }
 
     elClear.addEventListener('click', function () {
@@ -432,12 +452,15 @@ export default function init(deps) {
       if (pins.length === 2) {
         var a = Math.min(pins[0], pins[1]);
         var b = Math.max(pins[0], pins[1]);
-        var va = valAt(0, a);
-        var vb = valAt(0, b);
+        var va1 = cols.length > 1 ? valAt(1, a) : null;
+        var vb1 = cols.length > 1 ? valAt(1, b) : null;
+        var pinS1 = cols.length > 1 && extraOn[1] && va1 !== null && vb1 !== null;
+        var va = pinS1 ? va1 : valAt(0, a);
+        var vb = pinS1 ? vb1 : valAt(0, b);
         var rel = va > 0 ? (vb / va - 1) * 100 : Infinity;
-        elCmpTitle.textContent = '两点对比（标准）';
+        elCmpTitle.textContent = '两点对比（' + (pinS1 ? heads[2] : '标准') + '）';
         elClear.hidden = false;
-        elCmpNum.textContent = isFinite(rel) ? '+' + rel.toFixed(1) + '%' : '∞';
+        elCmpNum.textContent = isFinite(rel) ? (rel >= 0 ? '+' : '') + rel.toFixed(1) + '%' : '∞';
         elCmpNum.className = 'cd-cmp-num hi';
         elCmpRange.textContent = signed(a) + ' → ' + signed(b) + ' (+' + (b - a) + ' 光)';
         var ea = va > 0 ? (1 / va).toFixed(2) + '×' : '∞';
@@ -445,22 +468,32 @@ export default function init(deps) {
         elCmpDesc.textContent = va.toFixed(3) + '× → ' + vb.toFixed(3) + '× · 等效血量 ' + ea + ' → ' + eb;
       } else {
         elClear.hidden = pins.length === 0;
-        var target = Math.min(hiAll, x + 10);
+        var si = useS1 ? 1 : 0;
+        var maxX = hiPerCol[si] !== undefined ? hiPerCol[si] : hiAll;
+        var target = Math.min(maxX, x + 10);
         var step = target - x;
-        if (step === 0) {
-          elCmpTitle.textContent = '已达压光上限';
-          elCmpNum.textContent = '+' + ((v0 - 1) * 100).toFixed(1) + '%';
+        var vt = step > 0 ? valAt(si, target) : null;
+        if (step > 0 && vt === null && si === 1) {
+          si = 0;
+          target = Math.min(hiAll, x + 10);
+          step = target - x;
+          vt = valAt(0, target);
+        }
+        var vCur = si === 1 ? activeVal : v0;
+        if (step <= 0) {
+          elCmpTitle.textContent = '已达压光上限' + (si === 1 ? '（' + heads[2] + '）' : '');
+          var capPct = (vCur - 1) * 100;
+          elCmpNum.textContent = (capPct >= 0 ? '+' : '') + capPct.toFixed(1) + '%';
           elCmpNum.className = 'cd-cmp-num';
           elCmpRange.textContent = '相对 0 光等';
           elCmpDesc.textContent = '再往上的压光收益已封顶 · 点击图面可钉住两点对比';
         } else {
-          var vt = valAt(0, target);
-          var gain = v0 > 0 ? (vt / v0 - 1) * 100 : Infinity;
-          elCmpTitle.textContent = '再升 +' + step + ' 光相对增伤';
-          elCmpNum.textContent = isFinite(gain) ? '+' + gain.toFixed(1) + '%' : '破免疫';
+          var gain = vCur > 0 ? (vt / vCur - 1) * 100 : Infinity;
+          elCmpTitle.textContent = '再升 +' + step + ' 光相对增伤' + (si === 1 ? '（' + heads[2] + '）' : '');
+          elCmpNum.textContent = isFinite(gain) ? (gain >= 0 ? '+' : '') + gain.toFixed(1) + '%' : '破免疫';
           elCmpNum.className = 'cd-cmp-num' + (gain >= 20 ? ' hi' : '');
           elCmpRange.textContent = signed(x) + ' → ' + signed(target);
-          elCmpDesc.textContent = v0.toFixed(3) + '× → ' + vt.toFixed(3) + '× · ' +
+          elCmpDesc.textContent = vCur.toFixed(3) + '× → ' + vt.toFixed(3) + '× · ' +
             (pins.length === 1 ? '已钉住 ' + signed(pins[0]) + '，再点一处对比' : '点击图面可钉住两点对比');
         }
       }
@@ -774,6 +807,7 @@ export default function init(deps) {
     function redraw() {
       if (!readData()) return;
       if (curX < loAll || curX > hiAll) curX = loAll;
+      pins = pins.filter(function (p) { return p >= loAll && p <= hiAll; });
       render();
     }
 

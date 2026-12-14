@@ -65,7 +65,8 @@ function injectCss() {
   transition: opacity .15s ease;
 }
 .ss-studio-stage.is-fit img { max-width: 100%; max-height: calc(92vh - 96px); object-fit: contain; cursor: zoom-in; }
-.ss-studio-stage.is-actual img { max-width: none; max-height: none; cursor: zoom-out; }
+.ss-studio-stage.is-actual img { max-width: none; max-height: none; cursor: grab; }
+.ss-studio-stage.is-panning img { cursor: grabbing; user-select: none; }
 .ss-studio-stage.is-busy img { opacity: .42; }
 .ss-studio-stage img[hidden], .ss-studio-overlay[hidden] { display: none; }
 .ss-studio-overlay {
@@ -324,6 +325,14 @@ let copyTimer = 0;
 let saveTimer = 0;
 let busy = false;
 let ctrlEntries = new Map();
+let pan = null;
+let suppressImgClick = false;
+
+function cancelPan() {
+  pan = null;
+  suppressImgClick = false;
+  if (stageEl) stageEl.classList.remove('is-panning');
+}
 
 function setMeta(text, warn = false) {
   metaEl.textContent = text;
@@ -340,6 +349,7 @@ function clearTimers() {
 function resetState() {
   curSeq += 1;
   busy = false;
+  cancelPan();
   clearTimers();
   if (curUrl) {
     URL.revokeObjectURL(curUrl);
@@ -355,6 +365,7 @@ function resetState() {
 }
 
 function setZoom(mode) {
+  cancelPan();
   curZoom = mode === 'actual' ? 'actual' : 'fit';
   stageEl.classList.toggle('is-fit', curZoom === 'fit');
   stageEl.classList.toggle('is-actual', curZoom === 'actual');
@@ -588,7 +599,52 @@ function ensureDialog() {
   btnCopy.addEventListener('click', doCopy);
   btnSave.addEventListener('click', doSave);
   dlg.querySelector('[data-act="close"]').addEventListener('click', () => dlg.close());
+  imgEl.draggable = false;
+  imgEl.addEventListener('pointerdown', (e) => {
+    if (curZoom !== 'actual' || busy || !curBlob || (e.button && e.button !== 0)) return;
+    pan = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      sl: stageEl.scrollLeft,
+      st: stageEl.scrollTop,
+      moved: false,
+    };
+    e.preventDefault();
+  });
+  window.addEventListener('pointermove', (e) => {
+    if (!pan || e.pointerId !== pan.id) return;
+    const dx = e.clientX - pan.x;
+    const dy = e.clientY - pan.y;
+    if (!pan.moved && Math.hypot(dx, dy) > 4) {
+      pan.moved = true;
+      stageEl.classList.add('is-panning');
+      if (imgEl.setPointerCapture) {
+        try { imgEl.setPointerCapture(pan.id); } catch {}
+      }
+    }
+    if (!pan.moved) return;
+    stageEl.scrollLeft = pan.sl - dx;
+    stageEl.scrollTop = pan.st - dy;
+  });
+  const endPan = (e) => {
+    if (!pan || e.pointerId !== pan.id) return;
+    const moved = pan.moved;
+    pan = null;
+    stageEl.classList.remove('is-panning');
+    if (moved) {
+      suppressImgClick = true;
+      setTimeout(() => { suppressImgClick = false; }, 0);
+    }
+  };
+  window.addEventListener('pointerup', endPan);
+  window.addEventListener('pointercancel', endPan);
+  imgEl.addEventListener('lostpointercapture', endPan);
   imgEl.addEventListener('click', () => {
+    if (suppressImgClick) {
+      suppressImgClick = false;
+      return;
+    }
     if (!busy && curBlob) setZoom(curZoom === 'fit' ? 'actual' : 'fit');
   });
   let downOnBackdrop = false;

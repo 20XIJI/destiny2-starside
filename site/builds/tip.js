@@ -96,16 +96,40 @@
     box.innerHTML = '<p class="dp-name">' + esc(at[1])
       + (at[2] ? '<span class="sub">' + esc(at[2]) + '</span>' : '')
       + '</p><div class="dp-body">' + html + '</div>';
+    box.classList.remove('is-above');
+    box.style.top = '';
+    box.style.maxHeight = '';
     var pick = el.closest('.picker');
     if (pick) {
       if (box.parentNode !== pick) pick.appendChild(box);
     } else {
-      var host = el.closest('.slot-row') || el.closest('.block')
+      var anchor = el.closest('.slot-row') || el.closest('.block')
         || el.closest('.one-head') || el.closest('.build-head');
-      if (!host) return;
+      if (!anchor) return;
+      var host = anchor;
       var next = host.nextElementSibling;
       if (next && next.classList.contains('picker')) host = next;
       host.insertAdjacentElement('afterend', box);
+      var rect = box.getBoundingClientRect();
+      var anchorRect = anchor.getBoundingClientRect();
+      var hostRect = host.getBoundingClientRect();
+      if (rect.height > 0
+          && rect.bottom > window.innerHeight - 12
+          && anchorRect.top > window.innerHeight - hostRect.bottom
+          && anchorRect.top > 24) {
+        box.classList.add('is-above');
+        var avail = anchorRect.top - 18;
+        var boxH = rect.height;
+        if (boxH > avail) {
+          box.style.maxHeight = Math.floor(avail) + 'px';
+          boxH = box.getBoundingClientRect().height;
+        }
+        var parent = box.offsetParent || host.parentNode;
+        var pRect = parent.getBoundingClientRect();
+        box.style.top = Math.round(
+          anchorRect.top - pRect.top - (parent.clientTop || 0) + (parent.scrollTop || 0) - boxH - 6
+        ) + 'px';
+      }
     }
   }
 

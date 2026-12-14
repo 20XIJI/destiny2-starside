@@ -30,7 +30,7 @@ function injectStyle() {
     "box-shadow:0 28px 72px rgba(0,0,0,.78),inset 0 1px 0 color-mix(in srgb,var(--accent) 32%,rgba(255,255,255,.06));" +
     "font-family:var(--font-body);display:flex;flex-direction:column;" +
     "animation:ss-n-in .2s cubic-bezier(.22,.68,.3,1) both}" +
-    "dialog.ss-notice:focus{outline:none}" +
+    "dialog.ss-notice:focus,dialog.ss-notice:focus-visible{outline:none}" +
     "@keyframes ss-n-in{from{opacity:0;transform:translateY(8px) scale(.99)}}" +
     "@media(prefers-reduced-motion:reduce){dialog.ss-notice{animation:none}}" +
     "dialog.ss-notice::backdrop{background:rgba(7,9,15,.78);backdrop-filter:blur(8px)}" +
@@ -220,10 +220,25 @@ function show() {
 
   dlg.append(hd, main, ft);
 
+  function outside(e) {
+    var r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  }
   function closeAndAck() {
     markSeen();
     if (dlg.open) dlg.close();
   }
+  var downOut = false;
+  dlg.addEventListener("pointerdown", function (e) {
+    downOut = e.target === dlg && outside(e);
+  });
+  dlg.addEventListener("pointercancel", function () {
+    downOut = false;
+  });
+  dlg.addEventListener("click", function (e) {
+    if (downOut && e.target === dlg && outside(e)) closeAndAck();
+    downOut = false;
+  });
   btnX.onclick = closeAndAck;
   btnOk.onclick = closeAndAck;
   dlg.addEventListener("cancel", markSeen);

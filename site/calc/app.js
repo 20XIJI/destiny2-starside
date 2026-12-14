@@ -218,7 +218,7 @@
       defVal = 1;
     } else if (stk.options && stk.options.length) {
       defVal = Number(stk.options[stk.options.length - 1]);
-    } else if (stk.input && stk.input.max > 0) {
+    } else if (stk.input && typeof stk.input.max === 'number' && Number.isFinite(stk.input.max) && stk.input.max > 0) {
       defVal = stk.input.max;
     } else {
       defVal = 1;
@@ -275,6 +275,34 @@
     }, { base: ASSETS_BASE });
   }
 
+  function stripHtml(html) {
+    if (!html) return '';
+    return String(html)
+      .replace(/<\/?(?:p|div|li|br)\b[^>]*>/gi, ' ')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&(?:gt|lt|amp|quot|#39|nbsp);/g, function (m) {
+        return { '&gt;': '>', '&lt;': '<', '&amp;': '&', '&quot;': '"', '&#39;': "'", '&nbsp;': ' ' }[m] || ' ';
+      })
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function matchesQuery(it, tokens, py) {
+    if (!tokens.length) return true;
+    var src = it.src;
+    for (var j = 0; j < tokens.length; j++) {
+      var tk = tokens[j];
+      if (it.hay.indexOf(tk) >= 0) continue;
+      if (!py || !/[a-z]/.test(tk) || !(
+        py.match(src.name || '', tk) ||
+        (src.artifact && py.match(src.artifact, tk)) ||
+        (it.catName && py.match(it.catName, tk)) ||
+        (it.bucketName && py.match(it.bucketName, tk))
+      )) return false;
+    }
+    return true;
+  }
+
   function getModeMeta(mode, data) {
     if (!data) return null;
     var cached = modeMeta[mode];
@@ -293,7 +321,8 @@
       var catName = catNameMap[bc] || '';
       var bucket = mode === 'wd' ? wdBucketOf(src) : '';
       var bucketName = mode === 'wd' ? wdBucketInfo(bucket).name : '';
-      var hay = [src.name || '', src.en || '', src.artifact || '', src.sub || '', catName, bucketName].join(' ').toLowerCase();
+      var infoText = stripHtml(src.info);
+      var hay = [src.name || '', src.en || '', src.artifact || '', src.sub || '', catName, bucketName, infoText].join(' ').toLowerCase();
       items.push({ src: src, bc: bc, catName: catName, bucket: bucket, bucketName: bucketName, hay: hay });
       if (mode === 'wd' && src.sub) {
         if (!seenSub[bc]) seenSub[bc] = src.sub;
@@ -314,21 +343,15 @@
 
     var meta = getModeMeta(curMode, data);
     var ql = q.toLowerCase();
-    var py = (ql && hasPy && /[a-z]/.test(ql)) ? window.starsidePy : null;
+    var tokens = ql ? ql.split(/\s+/).filter(Boolean) : [];
+    var py = (tokens.length && hasPy && /[a-z]/.test(ql)) ? window.starsidePy : null;
     var matched = [];
     var counts = Object.create(null);
     for (var i = 0; i < meta.items.length; i++) {
       var it = meta.items[i];
       var src = it.src;
       if (!matchesClass(src) || (activeBucket && it.bucket !== activeBucket)) continue;
-      if (ql && it.hay.indexOf(ql) < 0) {
-        if (!py || !(
-          py.match(src.name || '', ql) ||
-          (src.artifact && py.match(src.artifact, ql)) ||
-          (it.catName && py.match(it.catName, ql)) ||
-          (it.bucketName && py.match(it.bucketName, ql))
-        )) continue;
-      }
+      if (!matchesQuery(it, tokens, py)) continue;
       matched.push(it);
       counts[it.bc] = (counts[it.bc] || 0) + 1;
     }
@@ -803,6 +826,7 @@
       var valStr = '';
       var bucketId = curMode === 'dr' ? 'dr' : (src ? wdBucketOf(src) : 'independent');
       var immuneMuted = false;
+      var zeroMuted = false;
 
       if (curMode === 'dr') {
         if (r.blocked) valStr = '冲突';
@@ -838,10 +862,17 @@
           valStr = fmtPct(gVal, true);
           if (!dupTag && !isSup) dupTag = spec.baseId === 'weapon-surge' ? (tier + '层激涌') : spec.label;
         }
-        if (!valStr) valStr = (r.superseded || r.val) ? fmtPct(r.val, true) : '生效';
+        if (!valStr) {
+          if (r.superseded || r.val) {
+            valStr = fmtPct(r.val, true);
+          } else {
+            valStr = '+0%';
+            zeroMuted = true;
+          }
+        }
       }
 
-      var muted = Boolean(isSup || immuneMuted || r.blocked || r.missing || r.disabledInSuper);
+      var muted = Boolean(isSup || immuneMuted || zeroMuted || r.blocked || r.missing || r.disabledInSuper);
       if (muted) mutedCount++;
       else effCount++;
 
@@ -927,6 +958,10 @@
     '</div>';
   }
 
+  function hasDREnv(st) {
+    return Boolean(st && ((st.__pressure && st.__pressure !== 'std') || (st.__threat && st.__threat !== 'none') || st.__twisted));
+  }
+
   function renderSide(res) {
     var data = curData();
     var st = curState();
@@ -1007,7 +1042,7 @@
       return;
     }
 
-    var hasEnv = (st.__pressure && st.__pressure !== 'std') || (st.__threat && st.__threat !== 'none') || Boolean(st.__twisted);
+    var hasEnv = hasDREnv(st);
     var effCls = res.incomingMult > 1 ? ' is-danger' : ' is-safe';
     var ehp = res.ehp || { health: 0, shields: 0, overshield: 0, total: 0 };
     var liveH = ui.liveStatId === 'health-stat';
@@ -1099,7 +1134,7 @@
     var capsHtml =
       '<div class="calc-cap-grid">' +
         '<div class="calc-cap-cell' + (chestUsed >= 3 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>胸甲</span><b>' + chestUsed + '/3</b></div>' + renderPips(chestUsed, 3) + '</div>' +
-        '<div class="calc-cap-cell' + (setPieces >= 4 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>套装</span><b>' + Math.min(4, setPieces) + '/4</b></div>' + renderPips(Math.min(4, setPieces), 4) + '</div>' +
+        '<div class="calc-cap-cell' + (setPieces >= 5 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>套装</span><b>' + Math.min(5, setPieces) + '/5</b></div>' + renderPips(Math.min(5, setPieces), 5) + '</div>' +
         '<div class="calc-cap-cell' + (effRes >= 4 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>抗性</span><b>' + effRes + '/4</b></div>' + renderPips(effRes, 4) + '</div>' +
       '</div>';
 
@@ -1358,6 +1393,43 @@
       }).join('') + '</div>';
   }
 
+  function stackLayout(src) {
+    var stk = src.stacks;
+    var opts = (stk.options || []).slice();
+    var labels = stk.labels ? stk.labels.slice() : null;
+    var unit = stk.unit || '';
+    var hasInput = Boolean(stk.input);
+    if (!opts.length && hasInput && !stk.zeroActive) {
+      var si0 = stk.input;
+      var aMin = Math.max(1, si0.min !== undefined ? si0.min : 1);
+      var aMax = (typeof si0.max === 'number' && Number.isFinite(si0.max)) ? si0.max : Infinity;
+      var aStep = si0.step || 1;
+      if (Number.isFinite(aMax) && Math.floor(aStep) === aStep && aStep >= 1 && aMax >= aMin) {
+        var cnt = Math.floor((aMax - aMin) / aStep) + 1;
+        if (cnt >= 2 && cnt <= 7) {
+          opts = [];
+          labels = [];
+          for (var v0 = aMin; v0 <= aMax; v0 += aStep) {
+            opts.push(v0);
+            labels.push(unit ? (v0 + unit) : ('x' + v0));
+          }
+          hasInput = false;
+        }
+      }
+    }
+    var si = hasInput ? stk.input : null;
+    var sMin = si && si.min !== undefined ? si.min : 0;
+    var hasMax = Boolean(si && typeof si.max === 'number' && Number.isFinite(si.max));
+    var sMax = hasMax ? si.max : Infinity;
+    var sStep = (si && si.step) || 1;
+    var hasStrip = Boolean(opts.length && (!hasInput || opts.length <= 6));
+    return {
+      stk: stk, opts: opts, labels: labels, unit: unit,
+      hasStrip: hasStrip, hasInput: hasInput,
+      sMin: sMin, hasMax: hasMax, sMax: sMax, sStep: sStep
+    };
+  }
+
   function renderCardControls(data, st, src, locked) {
     var sk = sKey(src);
     var curVal = st[sk];
@@ -1393,60 +1465,33 @@
         '</div>'
       );
     } else if (src.kind === 'stacks' && src.stacks) {
-      var stk = src.stacks;
-      var opts = (stk.options || []).slice();
-      var labels = stk.labels ? stk.labels.slice() : null;
-      var unit = stk.unit || '';
-      var hasInput = Boolean(stk.input);
+      var sl = stackLayout(src);
       var room = (curMode === 'dr' && src.chestMod && typeof E.modRoom === 'function') ? E.modRoom(data, st, src.id) : Infinity;
 
-      if (!opts.length && hasInput && !stk.zeroActive) {
-        var si0 = stk.input;
-        var aMin = Math.max(1, si0.min !== undefined ? si0.min : 1);
-        var aMax = si0.max !== undefined ? si0.max : 100;
-        var aStep = si0.step || 1;
-        if (Math.floor(aStep) === aStep && aStep >= 1 && aMax >= aMin) {
-          var cnt = Math.floor((aMax - aMin) / aStep) + 1;
-          if (cnt >= 2 && cnt <= 7) {
-            opts = [];
-            labels = [];
-            for (var v0 = aMin; v0 <= aMax; v0 += aStep) {
-              opts.push(v0);
-              labels.push(unit ? (v0 + unit) : ('x' + v0));
-            }
-            hasInput = false;
-          }
-        }
-      }
-
-      if (opts.length && (!hasInput || opts.length <= 6)) {
-        parts.push('<div class="calc-ctrl-row"><div class="calc-strip">' + opts.map(function (optVal, idx) {
+      if (sl.hasStrip) {
+        parts.push('<div class="calc-ctrl-row"><div class="calc-strip">' + sl.opts.map(function (optVal, idx) {
           var activeOpt = Number(curVal) === Number(optVal) && E.isActive(src, st);
           var optDis = locked || (src.chestMod && optVal > room);
-          var lbl = labels && labels[idx] ? labels[idx] : (optVal + unit);
+          var lbl = sl.labels && sl.labels[idx] ? sl.labels[idx] : (optVal + sl.unit);
           if (/^x\d+$/i.test(lbl)) lbl = lbl.slice(1) + '层';
           return '<button type="button" class="calc-step-btn" data-stack-opt="' + esc(src.id) + '" data-val="' + optVal + '" aria-pressed="' + (activeOpt ? 'true' : 'false') + '"' + (optDis ? ' disabled' : '') + '>' + esc(lbl) + '</button>';
         }).join('') + '</div></div>');
       }
-      if (hasInput) {
-        var si = stk.input;
-        var sMin = si.min !== undefined ? si.min : 0;
-        var sMax = si.max !== undefined ? si.max : 100;
-        var sStep = si.step || 1;
+      if (sl.hasInput) {
         var isAct = E.isActive(src, st);
         var shown = isAct ? Number(curVal) : 0;
         parts.push(
           '<div class="calc-ctrl-row">' +
             '<div class="calc-stepper">' +
-              '<button type="button" class="calc-step-btn" data-stack-delta="' + esc(src.id) + '" data-delta="' + (-sStep) + '" aria-label="减少"' + (locked ? ' disabled' : '') + '>−</button>' +
-              '<input type="number" class="calc-num" data-stack-num="' + esc(src.id) + '" min="0" max="' + sMax + '" step="' + sStep + '" value="' + shown + '" aria-label="' + esc(src.name) + '层数"' + (locked ? ' disabled' : '') + '>' +
-              '<button type="button" class="calc-step-btn" data-stack-delta="' + esc(src.id) + '" data-delta="' + sStep + '" aria-label="增加"' + (locked ? ' disabled' : '') + '>+</button>' +
+              '<button type="button" class="calc-step-btn" data-stack-delta="' + esc(src.id) + '" data-delta="' + (-sl.sStep) + '" aria-label="减少"' + (locked ? ' disabled' : '') + '>−</button>' +
+              '<input type="number" class="calc-num" data-stack-num="' + esc(src.id) + '" min="0"' + (sl.hasMax ? (' max="' + sl.sMax + '"') : '') + ' step="' + sl.sStep + '" value="' + shown + '" aria-label="' + esc(src.name) + '层数"' + (locked ? ' disabled' : '') + '>' +
+              '<button type="button" class="calc-step-btn" data-stack-delta="' + esc(src.id) + '" data-delta="' + sl.sStep + '" aria-label="增加"' + (locked ? ' disabled' : '') + '>+</button>' +
             '</div>' +
-            '<span class="calc-stack-cap">/ ' + sMax + '</span>' +
-            '<button type="button" class="calc-seg-btn" data-stack-opt="' + esc(src.id) + '" data-val="' + sMax + '" aria-pressed="' + (isAct && shown === sMax ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>满层</button>' +
-            (stk.zeroActive
+            (sl.hasMax ? ('<span class="calc-stack-cap">/ ' + sl.sMax + '</span>') : '') +
+            (sl.hasMax ? ('<button type="button" class="calc-seg-btn" data-stack-opt="' + esc(src.id) + '" data-val="' + sl.sMax + '" data-stack-keep="1" aria-pressed="' + (isAct && shown === sl.sMax ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>满层</button>') : '') +
+            (sl.stk.zeroActive
               ? '<button type="button" class="calc-inline-tog" data-toggle-id="' + esc(src.id) + '" aria-pressed="' + (isAct ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + (isAct ? '已启用' : '启用') + '</button>'
-              : (sMin > 0 && isAct ? '<button type="button" class="calc-act" data-stack-clear="' + esc(src.id) + '">清除</button>' : '')) +
+              : (sl.sMin > 0 && isAct ? '<button type="button" class="calc-act" data-stack-clear="' + esc(src.id) + '">清除</button>' : '')) +
           '</div>'
         );
       }
@@ -1511,6 +1556,112 @@
     });
   }
 
+  function syncModeButtons(ctrlEl, src, st, locked) {
+    var modeBtns = ctrlEl.querySelectorAll('[data-mode-btn]');
+    if (!modeBtns.length) return;
+    var curIdx = Number(st[mKey(src)]);
+    if (isNaN(curIdx)) curIdx = src.mode.initial || 0;
+    modeBtns.forEach(function (b) {
+      b.setAttribute('aria-pressed', Number(b.getAttribute('data-idx')) === curIdx ? 'true' : 'false');
+      b.disabled = locked;
+    });
+  }
+
+  function syncCardControls(ctrlEl, data, st, src, locked, active) {
+    var hasMode = Boolean(src.mode && Array.isArray(src.mode.options) && src.mode.options.length);
+    var modeBtns = ctrlEl.querySelectorAll('[data-mode-btn]');
+    var badMode = false;
+    modeBtns.forEach(function (b) {
+      if (b.getAttribute('data-mode-btn') !== src.id) badMode = true;
+    });
+    if (badMode || modeBtns.length !== (hasMode ? src.mode.options.length : 0)) return false;
+
+    if (src.kind === 'stat') {
+      var range = ctrlEl.querySelector('[data-stat-range]');
+      var num = ctrlEl.querySelector('[data-stat-num]');
+      if (!range || !num || range.getAttribute('data-stat-range') !== src.id || num.getAttribute('data-stat-num') !== src.id) return false;
+      if (!ctrlEl.querySelector('.calc-stat-blk') || ctrlEl.querySelectorAll('[data-stat-preset]').length !== 4) return false;
+      var sInp = (src.stat && src.stat.input) || { min: 0, max: 200 };
+      syncStatDom(ctrlEl, Number(st[sKey(src)] || 0), sInp.min !== undefined ? sInp.min : 0, sInp.max !== undefined ? sInp.max : 200, locked, '');
+      syncModeButtons(ctrlEl, src, st, locked);
+      return true;
+    }
+
+    if (src.kind === 'stacks' && src.stacks) {
+      if (ctrlEl.querySelector('[data-stat-range], [data-stat-num]')) return false;
+      var sl = stackLayout(src);
+      var optBtns = ctrlEl.querySelectorAll('[data-stack-opt]');
+      var stripCnt = 0;
+      var keepCnt = 0;
+      var badOpt = false;
+      optBtns.forEach(function (b) {
+        if (b.getAttribute('data-stack-opt') !== src.id) badOpt = true;
+        if (b.hasAttribute('data-stack-keep')) keepCnt++;
+        else stripCnt++;
+      });
+      if (badOpt || stripCnt !== (sl.hasStrip ? sl.opts.length : 0) || keepCnt !== (sl.hasInput && sl.hasMax ? 1 : 0)) return false;
+
+      var numEl = ctrlEl.querySelector('[data-stack-num]');
+      var deltas = ctrlEl.querySelectorAll('[data-stack-delta]');
+      var togEl = ctrlEl.querySelector('[data-toggle-id]');
+      var clearEl = ctrlEl.querySelector('[data-stack-clear]');
+      var wantClear = false;
+      var inputRow = null;
+      if (sl.hasInput) {
+        if (!numEl || numEl.getAttribute('data-stack-num') !== src.id || deltas.length !== 2) return false;
+        if (sl.stk.zeroActive ? (!togEl || clearEl) : Boolean(togEl)) return false;
+        wantClear = !sl.stk.zeroActive && sl.sMin > 0 && active;
+        if (wantClear && !clearEl) {
+          inputRow = numEl.closest('.calc-ctrl-row');
+          if (!inputRow) return false;
+        }
+      } else if (numEl || deltas.length || togEl || clearEl) {
+        return false;
+      }
+
+      var curVal = st[sKey(src)];
+      var shown = active ? Number(curVal) : 0;
+      var room = (curMode === 'dr' && src.chestMod && typeof E.modRoom === 'function') ? E.modRoom(data, st, src.id) : Infinity;
+      optBtns.forEach(function (b) {
+        var bv = Number(b.getAttribute('data-val'));
+        var isKeep = b.hasAttribute('data-stack-keep');
+        b.setAttribute('aria-pressed', (active && shown === bv) ? 'true' : 'false');
+        b.disabled = locked || (!isKeep && Boolean(src.chestMod) && bv > room);
+      });
+      if (sl.hasInput) {
+        if (numEl.value !== String(shown)) numEl.value = String(shown);
+        numEl.disabled = locked;
+        deltas.forEach(function (b) { b.disabled = locked; });
+        if (sl.stk.zeroActive) {
+          togEl.setAttribute('aria-pressed', active ? 'true' : 'false');
+          togEl.disabled = locked;
+          togEl.textContent = active ? '已启用' : '启用';
+        } else if (wantClear && !clearEl) {
+          clearEl = document.createElement('button');
+          clearEl.type = 'button';
+          clearEl.className = 'calc-act';
+          clearEl.setAttribute('data-stack-clear', src.id);
+          clearEl.textContent = '清除';
+          inputRow.appendChild(clearEl);
+        } else if (!wantClear && clearEl) {
+          clearEl.remove();
+        }
+      }
+      syncModeButtons(ctrlEl, src, st, locked);
+      return true;
+    }
+
+    if (hasMode) {
+      if (ctrlEl.querySelector('[data-stat-range], [data-stat-num], [data-stack-num], [data-stack-opt], [data-stack-delta], [data-toggle-id], [data-stack-clear]')) {
+        return false;
+      }
+      syncModeButtons(ctrlEl, src, st, locked);
+      return true;
+    }
+
+    return false;
+  }
+
   function setGroupCollapsed(g, isCol) {
     g.isCollapsed = isCol;
     g.sectionEl.classList.toggle('is-collapsed', isCol);
@@ -1560,35 +1711,19 @@
       } else if (!ctrlEl) {
         var html = renderCardControls(data, st, src, cs.locked);
         if (html) el.insertAdjacentHTML('beforeend', html);
-      } else {
+      } else if (!syncCardControls(ctrlEl, data, st, src, cs.locked, cs.active)) {
         var act = document.activeElement && ctrlEl.contains(document.activeElement) ? document.activeElement : null;
-        if (act && act.tagName === 'INPUT' && src.kind === 'stat') {
-          var sInp = (src.stat && src.stat.input) || { min: 0, max: 200 };
-          syncStatDom(ctrlEl, Number(st[sKey(src)] || 0), sInp.min !== undefined ? sInp.min : 0, sInp.max !== undefined ? sInp.max : 200, cs.locked, '');
-        } else if (act && act.hasAttribute('data-stack-num')) {
-          var shown = cs.active ? Number(st[sKey(src)]) : 0;
-          if (act.value !== String(shown)) act.value = String(shown);
-          act.disabled = cs.locked;
-          ctrlEl.querySelectorAll('[data-stack-opt]').forEach(function (b) {
-            b.setAttribute('aria-pressed', cs.active && shown === Number(b.getAttribute('data-val')) ? 'true' : 'false');
-            b.disabled = cs.locked;
+        var refocusSel = '';
+        if (act && act.tagName === 'BUTTON') {
+          [['data-mode-btn', 'data-idx'], ['data-stack-opt', 'data-val'], ['data-stack-delta', 'data-delta'], ['data-stat-preset', 'data-val'], ['data-toggle-id', '']].some(function (sp) {
+            if (!act.hasAttribute(sp[0])) return false;
+            refocusSel = '[' + sp[0] + ']' + (sp[1] ? '[' + sp[1] + '="' + act.getAttribute(sp[1]) + '"]' : '');
+            return true;
           });
-          ctrlEl.querySelectorAll('[data-stack-delta]').forEach(function (b) { b.disabled = cs.locked; });
-          var tog = ctrlEl.querySelector('[data-toggle-id]');
-          if (tog) { tog.setAttribute('aria-pressed', cs.active ? 'true' : 'false'); tog.disabled = cs.locked; tog.textContent = cs.active ? '已启用' : '启用'; }
-        } else {
-          var refocusSel = '';
-          if (act && act.tagName === 'BUTTON') {
-            [['data-mode-btn', 'data-idx'], ['data-stack-opt', 'data-val'], ['data-stack-delta', 'data-delta'], ['data-stat-preset', 'data-val'], ['data-toggle-id', '']].some(function (sp) {
-              if (!act.hasAttribute(sp[0])) return false;
-              refocusSel = '[' + sp[0] + ']' + (sp[1] ? '[' + sp[1] + '="' + act.getAttribute(sp[1]) + '"]' : '');
-              return true;
-            });
-          }
-          ctrlEl.outerHTML = renderCardControls(data, st, src, cs.locked);
-          var nextBtn = refocusSel && el.querySelector('.calc-ctrl ' + refocusSel);
-          if (nextBtn && !nextBtn.disabled) nextBtn.focus({ preventScroll: true });
         }
+        ctrlEl.outerHTML = renderCardControls(data, st, src, cs.locked);
+        var nextBtn = refocusSel && el.querySelector('.calc-ctrl ' + refocusSel);
+        if (nextBtn && !nextBtn.disabled) nextBtn.focus({ preventScroll: true });
       }
     }
 
@@ -2099,6 +2234,55 @@
     renderGroups(res);
   }
 
+  function commitStackNum(inputEl, finalize) {
+    if (!inputEl || (finalize && !inputEl.isConnected)) return;
+    var src = findSource(curData(), inputEl.getAttribute('data-stack-num'));
+    if (!src || !src.stacks) return;
+    var stk = src.stacks;
+    var si = stk.input || {};
+    var sMin = si.min !== undefined ? si.min : (stk.zeroActive ? 0 : 1);
+    var sMax = (typeof si.max === 'number' && Number.isFinite(si.max)) ? si.max : Infinity;
+    var st = curState();
+    var sk = sKey(src);
+    var curActive = E.isActive(src, st);
+    var curShown = curActive ? Number(st[sk]) : 0;
+    var raw = String(inputEl.value || '').trim();
+    var cachedStk = renderedGroupsCache && renderedGroupsCache.cardById[src.id];
+
+    if (!finalize) {
+      if (!raw) return;
+      var num = Number(raw);
+      if (!Number.isFinite(num) || (stk.zeroActive ? num < 0 : num <= 0)) return;
+      var next = Object.assign({}, st);
+      next[sk] = Math.max(sMin, Math.min(sMax, Math.round(num)));
+      var liveRes = commitState(next, true);
+      if (cachedStk) cachedStk.prev = null;
+      var badge = cachedStk ? cachedStk.badgeEl : (groupsEl ? groupsEl.querySelector('.calc-card[data-id="' + src.id + '"] .calc-val-badge') : null);
+      if (badge) {
+        var liveRow = getRowMap(liveRes)[src.id];
+        badge.textContent = formatCardBadge(curData(), curState(), src, liveRow);
+      }
+      return;
+    }
+
+    if (!raw || !Number.isFinite(Number(raw))) {
+      inputEl.value = String(curShown);
+      if (cachedStk && !cachedStk.prev) renderGroups();
+      return;
+    }
+    var nFinal = Number(raw);
+    var nextVal = (!stk.zeroActive && nFinal <= 0) ? 0 : Math.max(sMin, Math.min(sMax, Math.round(nFinal)));
+    if (nextVal === curShown) {
+      if (inputEl.value !== String(curShown)) inputEl.value = String(curShown);
+      if (cachedStk && !cachedStk.prev) renderGroups();
+      return;
+    }
+    var nextFinal = Object.assign({}, st);
+    nextFinal[sk] = nextVal;
+    inputEl.value = String(nextVal);
+    commitState(nextFinal, false);
+  }
+
   function resetCurrentMode() {
     var data = curData();
     if (!data) return;
@@ -2301,7 +2485,7 @@
         });
       } else {
         var ehpObj = res.ehp || { health: 70, shields: 130, overshield: 0, total: 200 };
-        var hasEnv = (res.incomingMult || 1) !== 1;
+        var hasEnv = hasDREnv(st);
         ctx.fillStyle = '#9ca3af';
         ctx.font = '500 13px "Noto Sans SC", sans-serif';
         ctx.fillText(hasEnv ? ('综合伤害抗性（等效 ' + fmtPct(res.effectiveDR || 0, false) + '）') : '综合伤害抗性 & 有效生命（EHP）', PAD + 20, heroY + 27);
@@ -2682,10 +2866,11 @@
       if (infoBtn) { ev.stopPropagation(); openDetailDialog(infoBtn.getAttribute('data-info')); return; }
       var colBtn = t.closest('[data-collapse]');
       if (colBtn) {
+        if (ui.query[curMode] || (curMode === 'wd' && ui.bucket)) return;
         var gid = colBtn.getAttribute('data-collapse');
         ui.collapsed[curMode][gid] = !ui.collapsed[curMode][gid];
         var grpEntry = renderedGroupsCache && renderedGroupsCache.groups[gid];
-        if (grpEntry) setGroupCollapsed(grpEntry, Boolean(ui.collapsed[curMode][gid]) && !ui.query[curMode] && !(curMode === 'wd' && ui.bucket));
+        if (grpEntry) setGroupCollapsed(grpEntry, Boolean(ui.collapsed[curMode][gid]));
         else renderGroups();
         return;
       }
@@ -2721,7 +2906,8 @@
         var stS = curState();
         var nextS = Object.assign({}, stS);
         var sk = sKey(srcS);
-        nextS[sk] = (E.isActive(srcS, stS) && Number(stS[sk]) === v) ? 0 : v;
+        var keep = stkOpt.hasAttribute('data-stack-keep');
+        nextS[sk] = (!keep && E.isActive(srcS, stS) && Number(stS[sk]) === v) ? 0 : v;
         commitState(nextS, false);
         return;
       }
@@ -2735,7 +2921,8 @@
         var curN = E.isActive(srcD, stD) ? Number(stD[skD] || 0) : 0;
         var delta = Number(stkDelta.getAttribute('data-delta'));
         var si = srcD.stacks.input;
-        var nv = Math.max(0, Math.min(si.max || 100, curN + delta));
+        var maxV = (typeof si.max === 'number' && Number.isFinite(si.max)) ? si.max : Infinity;
+        var nv = Math.max(0, Math.min(maxV, curN + delta));
         var nextD = Object.assign({}, stD);
         nextD[skD] = (nv < (si.min || 0) && !srcD.stacks.zeroActive) ? 0 : nv;
         commitState(nextD, false);
@@ -2753,7 +2940,7 @@
       }
       var togBtn = t.closest('[data-toggle-id]');
       if (togBtn) { ev.stopPropagation(); toggleSource(togBtn.getAttribute('data-toggle-id')); return; }
-      if (t.closest('input, select, button, a')) return;
+      if (t.closest('input, select, button, a, .calc-ctrl')) return;
       var card = t.closest('.calc-card.is-clickable');
       if (card) toggleSource(card.getAttribute('data-id'));
     });
@@ -2768,20 +2955,7 @@
       var t = ev.target;
       if (t.hasAttribute('data-stat-range')) updateStatLive(t.getAttribute('data-stat-range'), t.value, 'range');
       else if (t.hasAttribute('data-stat-num')) updateStatLive(t.getAttribute('data-stat-num'), t.value, 'num');
-      else if (t.hasAttribute('data-stack-num')) {
-        var src = findSource(curData(), t.getAttribute('data-stack-num'));
-        if (!src) return;
-        var next = Object.assign({}, curState());
-        next[sKey(src)] = Number(t.value || 0);
-        var liveRes = commitState(next, true);
-        var cachedStk = renderedGroupsCache && renderedGroupsCache.cardById[src.id];
-        if (cachedStk) cachedStk.prev = null;
-        var badge = cachedStk ? cachedStk.badgeEl : (groupsEl ? groupsEl.querySelector('.calc-card[data-id="' + src.id + '"] .calc-val-badge') : null);
-        if (badge) {
-          var liveRow = getRowMap(liveRes)[src.id];
-          badge.textContent = formatCardBadge(curData(), curState(), src, liveRow);
-        }
-      }
+      else if (t.hasAttribute('data-stack-num')) commitStackNum(t, false);
     });
 
     groupsEl.addEventListener('change', function (ev) {
@@ -2789,7 +2963,7 @@
       if (t.hasAttribute('data-stat-range') || t.hasAttribute('data-stat-num')) {
         endStatLive();
       } else if (t.hasAttribute('data-stack-num')) {
-        renderAll();
+        commitStackNum(t, true);
       }
     });
 
@@ -2806,7 +2980,10 @@
 
     groupsEl.addEventListener('pointerup', endStatLive);
     groupsEl.addEventListener('focusout', function (ev) {
-      if (ev.target && (ev.target.hasAttribute('data-stat-range') || ev.target.hasAttribute('data-stat-num'))) endStatLive();
+      var t = ev.target;
+      if (!t) return;
+      if (t.hasAttribute('data-stat-range') || t.hasAttribute('data-stat-num')) endStatLive();
+      else if (t.hasAttribute('data-stack-num')) commitStackNum(t, true);
     });
   }
 
@@ -2844,10 +3021,15 @@
     }
     wireEvents();
     var sp = new URLSearchParams(location.search);
-    curMode = sp.get('m') === 'dr' ? 'dr' : 'wd';
+    var mParam = sp.get('m');
     var fromParam = sp.get('from');
     var miParam = sp.get('mi');
     var sParam = sp.get('s');
+    if (mParam === 'dr' || mParam === 'wd') {
+      curMode = mParam;
+    } else {
+      curMode = (sParam && typeof E.peekShareMode === 'function' && E.peekShareMode(sParam)) || 'wd';
+    }
     updateModeButtons();
     if (fromParam) { runBuildImport(fromParam, miParam); return; }
     loadInitial(sParam);

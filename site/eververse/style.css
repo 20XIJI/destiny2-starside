@@ -443,6 +443,12 @@ body[data-vendor="ada"] .ev-prog i {
   pointer-events: none;
 }
 
+.ev-wide-info .ev-wpn-link,
+.ev-wide-info .ev-name,
+.ev-wide-info .xur-grades {
+  pointer-events: auto;
+}
+
 .ev-card-wide .ev-wide-bg {
   position: absolute;
   top: 0;

@@ -1089,29 +1089,44 @@
     return toBase64Url(JSON.stringify(payload));
   }
 
-  function decodeShare(data, encoded) {
-    const fail = { ok: false, error: 'INVALID_SHARE' };
+  const SHARE_CODE_RE = /^[a-z0-9]{1,3}$/;
+
+  function parseSharePayload(encoded) {
     if (typeof encoded !== 'string' || !encoded || !/^[A-Za-z0-9_-]+$/.test(encoded)) {
-      return fail;
+      return null;
     }
     let parsed;
     try {
       const jsonStr = fromBase64Url(encoded);
-      if (jsonStr === null) return fail;
+      if (jsonStr === null) return null;
       parsed = JSON.parse(jsonStr);
     } catch {
-      return fail;
+      return null;
     }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fail;
-    const isDR = data && data.mode === 'dr';
-    const expectedMode = isDR ? 'dr' : 'wd';
-    if (parsed.v !== 1 || parsed.m !== expectedMode) return fail;
-    if (!parsed.s || typeof parsed.s !== 'object' || Array.isArray(parsed.s)) return fail;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    if (parsed.v !== 1 || (parsed.m !== 'dr' && parsed.m !== 'wd')) return null;
+    if (!parsed.s || typeof parsed.s !== 'object' || Array.isArray(parsed.s)) return null;
+    return parsed;
+  }
 
-    const raw = defaults(data);
+  function peekShareMode(encoded) {
+    const parsed = parseSharePayload(encoded);
+    return parsed ? parsed.m : null;
+  }
+
+  function decodeShare(data, encoded) {
+    const fail = { ok: false, error: 'INVALID_SHARE' };
+    const parsed = parseSharePayload(encoded);
+    if (!parsed) return fail;
+    const targetData = (data && !data.mode && data[parsed.m]) ? data[parsed.m] : data;
+    const isDR = targetData && targetData.mode === 'dr';
+    const expectedMode = isDR ? 'dr' : 'wd';
+    if (parsed.m !== expectedMode) return fail;
+
+    const raw = defaults(targetData);
     if (isDR) {
-      const pressures = (data.constants && data.constants.pressures) || [];
-      const threats = (data.constants && data.constants.threats) || [];
+      const pressures = (targetData.constants && targetData.constants.pressures) || [];
+      const threats = (targetData.constants && targetData.constants.threats) || [];
       if (parsed.p !== undefined) {
         if (typeof parsed.p !== 'string' || !pressures.some(function (p) { return p.id === parsed.p; })) return fail;
         raw.__pressure = parsed.p;
@@ -1125,8 +1140,8 @@
         raw.__twisted = Boolean(parsed.w);
       }
     } else {
-      const targets = (data && data.targets) || [];
-      const shields = (data && data.shieldTypes) || [];
+      const targets = (targetData && targetData.targets) || [];
+      const shields = (targetData && targetData.shieldTypes) || [];
       if (parsed.e !== undefined) {
         if (parsed.e !== 0 && parsed.e !== 1 && typeof parsed.e !== 'boolean') return fail;
         raw.__enhanced = Boolean(parsed.e);
@@ -1142,7 +1157,7 @@
     }
 
     const byCode = Object.create(null);
-    const list = (data && data.sources) || [];
+    const list = (targetData && targetData.sources) || [];
     for (let i = 0; i < list.length; i++) byCode[list[i].code] = list[i];
 
     const keys = Object.keys(parsed.s);
@@ -1151,12 +1166,17 @@
       const v = parsed.s[k];
       if (k.endsWith(':m')) {
         const base = k.slice(0, -2);
+        if (!SHARE_CODE_RE.test(base) || typeof v !== 'number' || !Number.isFinite(v)) return fail;
         const src = byCode[base];
-        if (!src || !src.mode || typeof v !== 'number' || !Number.isFinite(v)) return fail;
+        if (!src || !src.mode) continue;
         raw[modeKey(src)] = v;
       } else {
+        if (!SHARE_CODE_RE.test(k)) return fail;
         const src = byCode[k];
-        if (!src) return fail;
+        if (!src) {
+          if (v !== true && (typeof v !== 'number' || !Number.isFinite(v))) return fail;
+          continue;
+        }
         if (src.kind === 'toggle') {
           if (v !== 1 && v !== true) return fail;
           raw[src.id] = true;
@@ -1167,7 +1187,7 @@
       }
     }
 
-    return { ok: true, state: sanitizeState(data, raw) };
+    return { ok: true, mode: parsed.m, state: sanitizeState(targetData, raw) };
   }
 
   function parseStatText(text) {
@@ -1469,6 +1489,7 @@
     computeWD,
     encodeShare,
     decodeShare,
+    peekShareMode,
     importBuild,
     isActive,
     sourceMap,

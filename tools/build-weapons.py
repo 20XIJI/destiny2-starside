@@ -1623,9 +1623,11 @@ def toolbar():
     return (
         '<div class="wpn-bar"><div class="wpn-q">'
         '<p class="wpn-count" aria-live="polite"></p>'
-        '<div class="wpn-field"><input class="wpn-input" type="search" autocomplete="off" spellcheck="false" '
+        '<div class="wpn-field"><div class="wpn-box"><span class="wpn-chips"></span>'
+        '<input class="wpn-input" type="text" autocomplete="off" spellcheck="false" '
         'role="combobox" aria-expanded="false" aria-controls="wpn-ac" aria-label="搜索装备" '
         'placeholder="名字、Perk，或 is:手炮 perk:萤火虫 breaker:反屏障 stat:射程:&gt;=60">'
+        '<button type="button" class="wpn-clear" data-act="clear" aria-label="清空搜索" hidden>×</button></div>'
         '<div class="wpn-suggest" hidden><ul class="wpn-suggest-list" id="wpn-ac" role="listbox"></ul>'
         '<div class="hint" role="presentation"></div></div></div>'
         '<div class="wpn-views">'

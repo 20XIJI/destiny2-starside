@@ -482,7 +482,13 @@
   }
 
   var pinned = -1;
-  function unpin() { pinned = -1; }
+  var pinToken = 0;
+  var pinY = 0;
+  var pinArmed = false;
+  function unpin() {
+    pinned = -1;
+    pinArmed = false;
+  }
   function setCurrent(idx) {
     chips.forEach(function (chip, i) {
       if (!chip) return;
@@ -499,21 +505,41 @@
     if (!sec) return;
     ev.preventDefault();
     if (eng) eng.hydrateSection(sec.id);
+    var tok = ++pinToken;
+    pinArmed = false;
     pinned = chips.indexOf(a);
     setCurrent(pinned);
     sec.scrollIntoView({ behavior: 'instant' });
+    var armPin = function () {
+      if (tok !== pinToken || pinned < 0) return;
+      pinY = window.scrollY || 0;
+      pinArmed = true;
+    };
     if (typeof requestAnimationFrame === 'function' && sec.getBoundingClientRect) {
       requestAnimationFrame(function () {
+        if (tok !== pinToken || pinned < 0) return;
         if (Math.abs(sec.getBoundingClientRect().top - (stick + 16)) > 24) {
           sec.scrollIntoView({ behavior: 'instant' });
         }
+        requestAnimationFrame(armPin);
       });
+    } else {
+      armPin();
     }
     ['wheel', 'touchstart', 'keydown'].forEach(function (t) {
       addEventListener(t, unpin, { once: true, passive: true });
     });
     try { history.replaceState(history.state, '', a.getAttribute('href')); } catch {}
   });
+  if (hasChips) {
+    addEventListener('scroll', function () {
+      if (pinned < 0 || !pinArmed) return;
+      if (Math.abs((window.scrollY || 0) - pinY) > 40) {
+        unpin();
+        mark();
+      }
+    }, { passive: true });
+  }
 
   if (ITEM) {
     if (headNav) {
@@ -644,6 +670,16 @@
     }
     document.addEventListener('click', function (ev) {
       if (tuckBox && tuckBox.open && !tuckBox.contains(ev.target)) tuckBox.open = false;
+    });
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape' || !tuckBox || !tuckBox.open) return;
+      if (document.querySelector('dialog[open]')) return;
+      var inside = tuckBox.contains(document.activeElement);
+      tuckBox.open = false;
+      if (inside) {
+        var sum = tuckBox.querySelector('summary');
+        if (sum && sum.focus) sum.focus();
+      }
     });
   }
 
@@ -806,7 +842,14 @@
 
   var emptyBox = null;
   var emptyMsg = null;
+  var lastHiddenHits = 0;
   var resetBtn = document.querySelector('[data-facet-reset]');
+  function disableHide() {
+    hideOn = false;
+    hideBtn.setAttribute('aria-pressed', 'false');
+    search.placeholder = searchPlaceholder();
+    syncShare('');
+  }
   function clearFilters() {
     search.value = '';
     if (DIMS) {
@@ -816,22 +859,21 @@
         if (d.groups) regroup('');
       });
     }
-    filter('');
+    if (filter('') === 0 && hideBtn && hideOn && mods.length > 0) {
+      disableHide();
+      filter('');
+    }
   }
   if (resetBtn) {
     resetBtn.onclick = clearFilters;
     resetBtn.disabled = true;
   }
   function resetAll() {
-    if (hideBtn && hideOn) {
-      hideOn = false;
-      hideBtn.setAttribute('aria-pressed', 'false');
-      search.placeholder = searchPlaceholder();
-      syncShare('');
-    }
+    if (hideBtn && hideOn && lastHiddenHits > 0) disableHide();
     clearFilters();
   }
   function syncEmpty(miss, hiddenHits) {
+    lastHiddenHits = miss ? hiddenHits : 0;
     if (!miss) {
       if (emptyBox) emptyBox.hidden = true;
       return;
@@ -968,14 +1010,25 @@
   }
   window.starsideFilter = filter;
 
-  /* 搜索词与各维的选中记在这一格历史的 state 上：点进一套配装再按返回，页面若没从
-     bfcache 回来（脚本重跑、控件回到初始态），按它恢复，见文末。只改 state 不改
-     地址，不攒历史。file:// 下 replaceState 抛 SecurityError，那时只是不记。 */
   function remember(query) {
     try {
       var st = { q: query, facets: picked };
       if (hideBtn) st.hideBy = hideOn;
-      history.replaceState(Object.assign({}, history.state, st), '');
+      var url = null;
+      if (location.search) {
+        var sp = new URLSearchParams(location.search);
+        if (sp.has('q')) {
+          var trimmed = query.trim();
+          if (!trimmed || sp.get('q') !== trimmed) {
+            if (trimmed) sp.set('q', trimmed);
+            else sp.delete('q');
+            var qs = sp.toString();
+            url = (location.pathname || '') + (qs ? '?' + qs : '') + (location.hash || '');
+          }
+        }
+      }
+      if (url !== null) history.replaceState(Object.assign({}, history.state, st), '', url);
+      else history.replaceState(Object.assign({}, history.state, st), '');
     } catch {}
   }
 

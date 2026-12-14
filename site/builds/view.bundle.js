@@ -306,16 +306,40 @@
     box.innerHTML = '<p class="dp-name">' + esc(at[1])
       + (at[2] ? '<span class="sub">' + esc(at[2]) + '</span>' : '')
       + '</p><div class="dp-body">' + html + '</div>';
+    box.classList.remove('is-above');
+    box.style.top = '';
+    box.style.maxHeight = '';
     var pick = el.closest('.picker');
     if (pick) {
       if (box.parentNode !== pick) pick.appendChild(box);
     } else {
-      var host = el.closest('.slot-row') || el.closest('.block')
+      var anchor = el.closest('.slot-row') || el.closest('.block')
         || el.closest('.one-head') || el.closest('.build-head');
-      if (!host) return;
+      if (!anchor) return;
+      var host = anchor;
       var next = host.nextElementSibling;
       if (next && next.classList.contains('picker')) host = next;
       host.insertAdjacentElement('afterend', box);
+      var rect = box.getBoundingClientRect();
+      var anchorRect = anchor.getBoundingClientRect();
+      var hostRect = host.getBoundingClientRect();
+      if (rect.height > 0
+          && rect.bottom > window.innerHeight - 12
+          && anchorRect.top > window.innerHeight - hostRect.bottom
+          && anchorRect.top > 24) {
+        box.classList.add('is-above');
+        var avail = anchorRect.top - 18;
+        var boxH = rect.height;
+        if (boxH > avail) {
+          box.style.maxHeight = Math.floor(avail) + 'px';
+          boxH = box.getBoundingClientRect().height;
+        }
+        var parent = box.offsetParent || host.parentNode;
+        var pRect = parent.getBoundingClientRect();
+        box.style.top = Math.round(
+          anchorRect.top - pRect.top - (parent.clientTop || 0) + (parent.scrollTop || 0) - boxH - 6
+        ) + 'px';
+      }
     }
   }
 
@@ -537,6 +561,7 @@
   var M = null;
   var loadError = null;
   var loading = false;
+  var inFlight = Object.create(null);
 
   function show(el, v) {
     (el.querySelector('b') || el).textContent = v;
@@ -571,7 +596,8 @@
   function render(el) {
     if (el.dataset.likeError) return;
     try {
-      var s = state(el.dataset.like);
+      var id = el.dataset.like;
+      var s = state(id);
       if (el.tagName === 'BUTTON') {
         el.setAttribute('aria-pressed', s.on ? 'true' : 'false');
         if (!canLike()) {
@@ -580,10 +606,10 @@
           return;
         }
       }
-      show(el, s.pending
+      show(el, s.pending && !inFlight[id]
         ? (el.tagName === 'BUTTON' ? '结果未知（点击重试确认）' : '结果未知')
         : M
-          ? (M[el.dataset.like] || 0)
+          ? (M[id] || 0)
           : loadError
             ? '取不到：' + loadError + (el.tagName === 'BUTTON' ? '（点击重试）' : '')
             : '载入中');
@@ -601,7 +627,7 @@
   function buttons(disabled) {
     C.forEach(function (el) {
       if (el.tagName === 'BUTTON' && !el.dataset.likeError && canLike()) {
-        el.disabled = disabled;
+        el.disabled = disabled || !!inFlight[el.dataset.like];
       }
     });
   }
@@ -711,9 +737,12 @@
     var same = C.filter(function (el) { return el.dataset.like === id; });
     var bs = same.filter(function (el) { return el.tagName === 'BUTTON'; });
     bs.forEach(function (el) { el.disabled = true; });
+    inFlight[id] = true;
     var s;
+    var wasPending = false;
     sync(function () {
       var v = state(id);
+      wasPending = !!v.pending;
       if (!v.pending) {
         if (!M) return null;
         if (!v.actor) {
@@ -731,7 +760,7 @@
       return v;
     }).then(function (v) {
       s = v;
-      if (!s) { load(); return null; }
+      if (!s) { delete inFlight[id]; load(); return null; }
       same.forEach(render);
       return fetch(API, {
         method: 'POST',
@@ -752,19 +781,29 @@
         }));
         return true;
       }).then(function (changed) {
-        if (changed) { M = null; load(true); }
-        else same.forEach(render);
+        delete inFlight[id];
+        if (changed) {
+          if (M && !wasPending) M[id] = Math.max(0, (M[id] || 0) + (s.on ? -1 : 1));
+          same.forEach(render);
+          load(true);
+        } else {
+          same.forEach(render);
+        }
       });
     }).catch(function (x) {
+      delete inFlight[id];
       same.forEach(function (el) {
         show(el, s
           ? '结果未知，点击重试确认：' + x
           : '本地事务失败，请刷新检查待确认状态：' + x);
       });
     }).finally(function () {
-      bs.forEach(function (el) {
-        if (!el.dataset.likeError) el.disabled = false;
-      });
+      delete inFlight[id];
+      if (!loading) {
+        bs.forEach(function (el) {
+          if (!el.dataset.likeError) el.disabled = false;
+        });
+      }
     });
   });
 

@@ -222,11 +222,22 @@
     'server error': '服务端异常，请稍后重试'
   }
 
+  function isAdminPage () {
+    if (typeof document !== 'undefined' && document.getElementById && document.getElementById('gate')) return true
+    if (typeof location !== 'undefined' && location && typeof location.pathname === 'string'
+      && /(?:^|\/)admin(?:\/|$)/.test(location.pathname)) return true
+    return false
+  }
+
   function say (e) {
     var m = (e && e.message) || ''
     if (m === 'forbidden') {
       tok(null)
-      setTimeout(function () { location.reload() }, 1500)
+      if (isAdminPage()) {
+        setTimeout(function () { location.reload() }, 1500)
+        return MSG.forbidden
+      }
+      return '登录已过期，请在新标签页前往编辑台重新登录后重试'
     }
     return MSG[m] || m || '未知错误'
   }

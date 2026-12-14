@@ -506,7 +506,7 @@
     var sky = opts && typeof opts.sky === 'boolean' ? opts.sky : true;
     var isDispatch = state.variant === 'dispatch';
     var parsed = renderMarkdown(state.md, isDispatch, previewImgs);
-    var tag = state.tag.trim() || '公告';
+    var tag = state.tag.trim();
     var date = state.date.trim();
     var pub = state.pub.trim();
     var cls = 'ps-card v-' + state.variant + (grid ? ' has-grid' : '');
@@ -519,7 +519,7 @@
         '<div class="ps-hero">' +
         '<div class="ps-hero-kicker">' +
         '<span class="ps-mark" aria-hidden="true"><i></i><i></i><i></i></span>' +
-        '<span class="ps-hero-badge">' + esc(tag) + '</span>' +
+        (tag ? '<span class="ps-hero-badge">' + esc(tag) + '</span>' : '') +
         (date ? '<span class="ps-date">' + esc(date) + '</span>' : '') +
         '<span class="ps-rule" aria-hidden="true"></span>' +
         (pub ? '<span class="ps-pub">' + esc(pub) + '</span>' : '') +
@@ -531,8 +531,9 @@
       header =
         '<div class="ps-hd">' +
         '<span class="ps-mark" aria-hidden="true"><i></i><i></i><i></i></span>' +
-        '<span class="ps-tag">' + esc(tag) + '</span>' +
-        (date ? '<span class="ps-sep"></span><span class="ps-date">' + esc(date) + '</span>' : '') +
+        (tag ? '<span class="ps-tag">' + esc(tag) + '</span>' : '') +
+        (tag && date ? '<span class="ps-sep"></span>' : '') +
+        (date ? '<span class="ps-date">' + esc(date) + '</span>' : '') +
         '<span class="ps-rule" aria-hidden="true"></span>' +
         (pub ? '<span class="ps-pub">' + esc(pub) + '</span>' : '') +
         '</div>';
@@ -626,10 +627,31 @@
   }
 
   /* ===== Workspace UI ===== */
-  function applyEdit(ta, nextVal, s, e) {
-    ta.value = nextVal;
+  function applyEdit(ta, replaceStart, replaceEnd, inserted, selStart, selEnd) {
+    var prev = ta.value;
+    var expected = prev.slice(0, replaceStart) + inserted + prev.slice(replaceEnd);
     ta.focus();
-    ta.setSelectionRange(s, e);
+    ta.setSelectionRange(replaceStart, replaceEnd);
+    var ok = false;
+    try {
+      if (inserted) {
+        ok = document.execCommand('insertText', false, inserted);
+      } else if (replaceStart !== replaceEnd) {
+        ok = document.execCommand('delete', false);
+      } else {
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok || ta.value !== expected) {
+      if (typeof ta.setRangeText === 'function') {
+        ta.setRangeText(inserted, replaceStart, replaceEnd, 'end');
+      } else {
+        ta.value = expected;
+      }
+    }
+    ta.setSelectionRange(selStart, selEnd);
     ta.dispatchEvent(new Event('input'));
   }
 
@@ -642,46 +664,46 @@
     var post = val.slice(end);
 
     if (pre.endsWith(before) && post.startsWith(after)) {
-      applyEdit(ta, pre.slice(0, pre.length - before.length) + sel + post.slice(after.length), start - before.length, end - before.length);
+      applyEdit(ta, start - before.length, end + after.length, sel, start - before.length, end - before.length);
       return;
     }
 
     if (sel.length >= before.length + after.length && sel.startsWith(before) && sel.endsWith(after)) {
       var inner = sel.slice(before.length, sel.length - after.length);
-      applyEdit(ta, pre + inner + post, start, start + inner.length);
+      applyEdit(ta, start, end, inner, start, start + inner.length);
       return;
     }
 
     if (isColor) {
       var outerM = /\{([a-z]+)\|$/.exec(pre);
       if (outerM && VALID_TOKENS[outerM[1]] && post.startsWith('}')) {
-        var preClean = pre.slice(0, pre.length - outerM[0].length);
-        applyEdit(ta, preClean + before + sel + after + post.slice(1), preClean.length + before.length, preClean.length + before.length + sel.length);
+        var rStart = start - outerM[0].length;
+        applyEdit(ta, rStart, end + 1, before + sel + after, rStart + before.length, rStart + before.length + sel.length);
         return;
       }
       var innerM = /^\{([a-z]+)\|([^}]+)\}$/.exec(sel);
       if (innerM && VALID_TOKENS[innerM[1]]) {
-        applyEdit(ta, pre + before + innerM[2] + after + post, start + before.length, start + before.length + innerM[2].length);
+        applyEdit(ta, start, end, before + innerM[2] + after, start + before.length, start + before.length + innerM[2].length);
         return;
       }
     }
 
     var body = sel || placeholder;
-    applyEdit(ta, pre + before + body + after + post, start + before.length, start + before.length + body.length);
+    applyEdit(ta, start, end, before + body + after, start + before.length, start + before.length + body.length);
   }
 
   function toggleQuote(ta) {
     var val = ta.value;
     var start = ta.selectionStart;
     var end = ta.selectionEnd;
-    var lineStart = val.lastIndexOf('\n', start - 1) + 1;
+    var lineStart = start > 0 ? val.lastIndexOf('\n', start - 1) + 1 : 0;
     var lineEnd = val.indexOf('\n', end);
     if (lineEnd === -1) lineEnd = val.length;
     var block = val.slice(lineStart, lineEnd);
 
     if (!block.trim()) {
       var text = '> 提示内容';
-      applyEdit(ta, val.slice(0, lineStart) + text + val.slice(lineEnd), lineStart + 2, lineStart + text.length);
+      applyEdit(ta, lineStart, lineEnd, text, lineStart + 2, lineStart + text.length);
       return;
     }
 
@@ -692,12 +714,60 @@
       return allQuoted ? l.replace(/^(\s*)>\s?/, '$1') : '> ' + l;
     }).join('\n');
 
-    applyEdit(ta, val.slice(0, lineStart) + next + val.slice(lineEnd), lineStart, lineStart + next.length);
+    applyEdit(ta, lineStart, lineEnd, next, lineStart, lineStart + next.length);
   }
 
   function insertText(ta, text) {
     var start = ta.selectionStart;
-    applyEdit(ta, ta.value.slice(0, start) + text + ta.value.slice(ta.selectionEnd), start + text.length, start + text.length);
+    applyEdit(ta, start, ta.selectionEnd, text, start + text.length, start + text.length);
+  }
+
+  function indentLines(ta, outdent) {
+    var val = ta.value;
+    var start = ta.selectionStart;
+    var end = ta.selectionEnd;
+    var lineStart = start > 0 ? val.lastIndexOf('\n', start - 1) + 1 : 0;
+    var effEnd = end > start && val[end - 1] === '\n' ? end - 1 : end;
+    var lineEnd = val.indexOf('\n', effEnd);
+    if (lineEnd === -1) lineEnd = val.length;
+    var block = val.slice(lineStart, lineEnd);
+    var lines = block.split('\n');
+    var firstDelta = 0;
+    var lastDelta = 0;
+    var totalDelta = 0;
+    var nextLines = lines.map(function (l, idx) {
+      var delta;
+      var res;
+      if (outdent) {
+        var m = /^(?: {1,2}|\t)/.exec(l);
+        var rm = m ? m[0].length : 0;
+        delta = -rm;
+        res = l.slice(rm);
+      } else {
+        delta = 2;
+        res = '  ' + l;
+      }
+      if (idx === 0) firstDelta = delta;
+      if (idx === lines.length - 1) lastDelta = delta;
+      totalDelta += delta;
+      return res;
+    });
+    var next = nextLines.join('\n');
+    if (next === block) return;
+    var nextStart = start === end
+      ? Math.max(lineStart, start + firstDelta)
+      : (start === lineStart ? lineStart : Math.max(lineStart, start + firstDelta));
+    var nextEnd;
+    if (start === end) {
+      nextEnd = nextStart;
+    } else if (outdent && end <= lineEnd) {
+      var lastLineStart = lineEnd - lines[lines.length - 1].length;
+      var endShift = (totalDelta - lastDelta) - Math.min(-lastDelta, Math.max(0, end - lastLineStart));
+      nextEnd = Math.max(nextStart, end + endShift);
+    } else {
+      nextEnd = Math.max(nextStart, end + totalDelta);
+    }
+    applyEdit(ta, lineStart, lineEnd, next, nextStart, nextEnd);
   }
 
   function handlePasteImage(ta, file) {
@@ -800,7 +870,7 @@
     btnClear.textContent = '清空正文';
     btnClear.addEventListener('click', function () {
       if (!ta.value) return;
-      applyEdit(ta, '', 0, 0);
+      applyEdit(ta, 0, ta.value.length, '', 0, 0);
     });
     fmtRow.appendChild(btnClear);
     var fmtColors = document.createElement('div');
@@ -836,10 +906,10 @@
       syncPressed('#ps-sw button', function (b) { return b.dataset.c === state.accent; });
       syncPressed('#ps-tpl button', function (b) { return b.dataset.tpl === activeTpl; });
       btnAuto.setAttribute('aria-pressed', state.autoColor ? 'true' : 'false');
-      inTag.value = state.tag;
-      inDate.value = state.date;
-      inPub.value = state.pub;
-      ta.value = state.md;
+      if (inTag.value !== state.tag) inTag.value = state.tag;
+      if (inDate.value !== state.date) inDate.value = state.date;
+      if (inPub.value !== state.pub) inPub.value = state.pub;
+      if (ta.value !== state.md) ta.value = state.md;
     }
 
     function fitStage() {
@@ -952,9 +1022,25 @@
     bindTextInput(ta, function (v) { activeTpl = ''; state.md = v; });
 
     ta.addEventListener('keydown', function (e) {
-      if (e.key === 'Tab') {
+      if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
-        insertText(ta, '  ');
+        if (e.shiftKey) {
+          indentLines(ta, true);
+        } else if (ta.selectionStart !== ta.selectionEnd) {
+          var val = ta.value;
+          var s = ta.selectionStart;
+          var end = ta.selectionEnd;
+          var lineStart = s > 0 ? val.lastIndexOf('\n', s - 1) + 1 : 0;
+          var lineEnd = val.indexOf('\n', end);
+          if (lineEnd === -1) lineEnd = val.length;
+          if (val.slice(s, end).indexOf('\n') !== -1 || (s === lineStart && end === lineEnd)) {
+            indentLines(ta, false);
+          } else {
+            insertText(ta, '  ');
+          }
+        } else {
+          insertText(ta, '  ');
+        }
       }
     });
 

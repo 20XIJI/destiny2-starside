@@ -1275,6 +1275,12 @@ main, .block, .set-one, .set-body { position: relative; }
   box-shadow: 0 12px 28px rgba(0, 0, 0, .55);
 }
 
+:not(.picker) > .dpanel.is-above {
+  margin: 0;
+  overflow-y: auto;
+  box-shadow: 0 -12px 28px rgba(0, 0, 0, .55);
+}
+
 main > .dpanel { left: 22px; right: 22px; }
 
 .dp-name {

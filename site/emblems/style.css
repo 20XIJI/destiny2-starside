@@ -1,5 +1,6 @@
 :root {
   --wrap: var(--wrap-wide);
+  --min: 1104px;
   --accent: var(--c-term);
 }
 
