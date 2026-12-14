@@ -351,14 +351,158 @@ def weapons_index():
     return io_util.read_json_gz(os.path.join(shell.SITE, "weapons", "index.json.gz"))
 
 
+def weapons_pool():
+    return io_util.read_json_gz(os.path.join(shell.SITE, "weapons", "pool.json.gz"))
+
+
+def type_icons():
+    with open(os.path.join(shell.ROOT, "tools", "type-icons.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _interp_stat(raw: int, cap: int, curve: list[int]) -> int:
+    v = max(0, min(cap, raw))
+    if not curve or len(curve) < 4:
+        return v
+    pts = [(curve[i], curve[i + 1]) for i in range(0, len(curve), 2)]
+    if v <= pts[0][0]:
+        return pts[0][1]
+    if v >= pts[-1][0]:
+        return pts[-1][1]
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        if x0 <= v <= x1:
+            t = (v - x0) / (x1 - x0) if x1 != x0 else 0.0
+            return round(y0 + t * (y1 - y0))
+    return v
+
+
+def _pick_armory_specimen(idx, pool):
+    """选 1 把当前版本双作者共推的传说代表枪，用于首页星链检视台。"""
+    v = idx["v"]
+    qt_by_st = {q[2]: (q[0], q[1]) for q in v["qt"]}
+    stat_idx = {s[1]: i for i, s in enumerate(pool["s"])}
+    want_stats = ("射程", "稳定性", "操控性", "填装速度")
+    want_si = [stat_idx[s] for s in want_stats if s in stat_idx]
+    best = None
+    for i, w in enumerate(idx["w"]):
+        if w[15] != i or w[8] != 5:
+            continue
+        if not (w[14] and w[14][0] == "S" and "T0" in w[14][1].split()):
+            continue
+        if w[12] < 0 or w[2] not in qt_by_st:
+            continue
+        pw = pool["w"][i]
+        if len(pw[2]) < 4:
+            continue
+        g = pool["g"][pw[0]]
+        g_map = {e[0]: (k, e) for k, e in enumerate(g)}
+        if not all(si in g_map and g_map[si][0] < len(pw[1]) and pw[1][g_map[si][0]] is not None for si in want_si):
+            continue
+        rec_map = {r[0]: r[1] for r in pw[3]}
+        # 检查前 4 栏均至少 3 枚词条且至少 2 栏含双推词条
+        col_both = 0
+        col_rec = 0
+        valid_cols = True
+        for col in pw[2][:4]:
+            plugs = pool["L"][col[2]]
+            if len(plugs) < 3:
+                valid_cols = False
+                break
+            recs = [rec_map.get(b, 0) | (rec_map.get(e, 0) if e >= 0 else 0) for b, e in plugs]
+            if any(r == 3 for r in recs):
+                col_both += 1
+            if any(r > 0 for r in recs):
+                col_rec += 1
+        if not valid_cols or col_both < 2:
+            continue
+        both_n = sum(1 for r in pw[3] if r[1] == 3)
+        score = (col_rec, col_both, both_n, len(pw[3]), -i)
+        if best is None or score > best[0]:
+            best = (score, i)
+    need(best is not None, "首页预览：找不到可用于装备库星链检视台的 S/T0 传说武器")
+    assert best is not None
+    i = best[1]
+    w = idx["w"][i]
+    pw = pool["w"][i]
+    rec_map = {r[0]: r[1] for r in pw[3]}
+    el_info = v["el"][str(w[3])]
+    wt_name, wt_ico = qt_by_st[w[2]]
+    fr_name = v["fr"][w[12]][0]
+    target_rows = (1, 0, 2, 1)
+    want_set = set(want_si)
+    cols = []
+    sel_plugs = []
+    for ci, col in enumerate(pw[2][:4]):
+        cname = pool["lb"][col[0]]
+        plugs = pool["L"][col[2]]
+        items = []
+        for b, e in plugs:
+            pid = e if e >= 0 else b
+            rec = rec_map.get(b, 0) | (rec_map.get(e, 0) if e >= 0 else 0)
+            p = pool["p"][pid]
+            stat_hit = sum(st[1] for st in p[4] if st[0] in want_set and st[1] > 0)
+            items.append({
+                "name": p[1],
+                "icon": "assets/icons/%s.webp" % p[2],
+                "enh": e >= 0,
+                "rec": rec,
+                "stats": p[4],
+                "hit": stat_hit,
+            })
+        rec_items = sorted(
+            [it for it in items if it["rec"] > 0],
+            key=lambda it: (it["rec"] == 3, it["hit"], it["rec"]),
+            reverse=True,
+        )
+        other_items = [it for it in items if it["rec"] == 0]
+        chosen = (rec_items[:2] + other_items)[:3]
+        lead = chosen.pop(0)
+        tr = target_rows[ci]
+        chosen.insert(tr, lead)
+        sel_plugs.append(lead)
+        cols.append({"label": cname, "items": chosen, "sel": tr})
+
+    delta = {}
+    for sp in sel_plugs:
+        for si, val in sp["stats"]:
+            delta[si] = delta.get(si, 0) + val
+
+    g = pool["g"][pw[0]]
+    g_map = {e[0]: (k, e) for k, e in enumerate(g)}
+    stats = []
+    for sn, si in zip(want_stats, want_si):
+        k, entry = g_map[si]
+        raw_base = int(pw[1][k])
+        base_v = _interp_stat(raw_base, entry[1], entry[2])
+        tot_v = _interp_stat(raw_base + delta.get(si, 0), entry[1], entry[2])
+        stats.append((sn, base_v, tot_v))
+
+    return {
+        "name": w[1],
+        "icon": "assets/icons/%s.webp" % w[10],
+        "el_cls": el_info[1],
+        "wt_name": wt_name,
+        "wt_ico": wt_ico,
+        "frame": fr_name,
+        "grades": (w[14][0], w[14][1].split()[0]),
+        "crafted": bool(w[9] & 4),
+        "cols": cols,
+        "stats": stats,
+    }
+
+
 def weapons(img):
-    """装备库：LGpig 评 T0 的异域武器 8 把、Aegis 评 S 且 LGpig 评 T0 的传说武器
-    每类一把共 6 把、三职业异域护甲各前 2 件，三类交替排。"""
+    """装备库星链检视台：1 把双推 S/T0 主角武器的词条星链矩阵 + 属性微条 + 右侧渐隐馆藏尾。"""
+    idx = weapons_index()
+    pool = weapons_pool()
+    ticons = type_icons()
+    spec = _pick_armory_specimen(idx, pool)
+
     ew = [
         (n, p) for n, p, g in lg_list("exotic-weapons")[0] if re.search(r"T0(?!\.)", g)
     ][:8]
     seen, leg = set(), []
-    for w in weapons_index()["w"]:
+    for w in idx["w"]:
         if (
             w[8] == 5
             and w[14]
@@ -371,13 +515,109 @@ def weapons(img):
     ea = [(n, p) for sec in lg_list("exotic-armors") for n, p, _ in sec[:2]]
     need(
         len(ew) == 8 and len(leg) >= 6 and len(ea) == 6,
-        "首页预览：装备库那一排凑不齐（T0 异域 %d、传说 %d、护甲 %d）"
+        "首页预览：装备库馆藏尾凑不齐（T0 异域 %d、传说 %d、护甲 %d）"
         % (len(ew), len(leg), len(ea)),
     )
     shelf = []
     for i in range(6):
         shelf += [ew[i], leg[i], ea[i]]
-    return pv_icons(img, shelf + ew[6:], 48, " pv-shelf")
+    tail_items = (shelf + ew[6:])[:15]
+
+    vb, inner = ticons[spec["wt_ico"]]
+    wt_svg = '<svg class="arm-wt-svg" viewBox="%s" aria-hidden="true">%s</svg>' % (vb, inner)
+    craft_badge = '<i class="arm-craft" aria-hidden="true"></i>' if spec["crafted"] else ""
+
+    # 精确圆心坐标：32px 词条圆，列间距 16px（步进 48px → x=16,64,112,160），行间距 8px（步进 40px → y=16,56,96）
+    col_x = (16, 64, 112, 160)
+    row_y = (16, 56, 96)
+    pts = [(col_x[ci], row_y[col["sel"]]) for ci, col in enumerate(spec["cols"])]
+    path_d = "M" + " L".join("%d %d" % (x, y) for x, y in pts)
+
+    cols_html = []
+    for col in spec["cols"]:
+        dots = []
+        for ri, p in enumerate(col["items"]):
+            cls = ["arm-perk"]
+            if ri == col["sel"]:
+                cls.append("is-sel")
+            if p["rec"] == 3:
+                cls.append("by-al")
+            elif p["rec"] == 1:
+                cls.append("by-a")
+            elif p["rec"] == 2:
+                cls.append("by-l")
+            if p["enh"]:
+                cls.append("is-enh")
+            dots.append(
+                '<span class="%s" title="%s">%s</span>'
+                % (" ".join(cls), esc(p["name"]), img(p["icon"], 24))
+            )
+        cols_html.append(
+            '<span class="arm-col"><span class="arm-dots">%s</span>'
+            '<span class="arm-col-lb">%s</span></span>'
+            % ("".join(dots), esc(col["label"]))
+        )
+
+    stats_html = []
+    for sn, base_v, tot_v in spec["stats"]:
+        bonus = max(0, tot_v - base_v)
+        base_w = min(base_v, tot_v)
+        bonus_el = (
+            '<u class="arm-bar-add" style="left:%d%%;width:%d%%"></u>' % (base_w, bonus)
+            if bonus
+            else ""
+        )
+        stats_html.append(
+            '<span class="arm-stat"><span>%s</span><b>%d</b>'
+            '<i class="arm-bar"><s style="width:%d%%"></s>%s</i></span>'
+            % (esc(sn), tot_v, base_w, bonus_el)
+        )
+
+    tail_rows = []
+    for r in range(3):
+        row_imgs = "".join(img(p, 44, n) for n, p in tail_items[r * 5 : (r + 1) * 5])
+        tail_rows.append('<span class="arm-tail-row">%s</span>' % row_imgs)
+
+    return (
+        '<span class="pv arm-stage">'
+        '<span class="arm-gun">'
+        '<span class="arm-gun-frame">%s%s</span>'
+        '<span class="arm-gun-info">'
+        '<span class="arm-gun-top"><i class="arm-el %s" aria-hidden="true"></i>'
+        '<span class="arm-gun-name">%s</span></span>'
+        '<span class="arm-gun-meta">%s<span>%s</span></span>'
+        '<span class="arm-grades">'
+        '<span class="arm-g au-a"><i aria-hidden="true"></i>%s</span>'
+        '<span class="arm-g au-l"><i aria-hidden="true"></i>%s</span>'
+        "</span></span></span>"
+        '<span class="arm-matrix">'
+        '<svg class="arm-links" viewBox="0 0 176 112" aria-hidden="true">'
+        '<path class="arm-link-rail" d="%s"/>'
+        '<path class="arm-link-dash" d="%s"/>'
+        '<circle class="arm-pulse" r="2.6">'
+        '<animateMotion dur="4.2s" repeatCount="indefinite" path="%s"/>'
+        "</circle>"
+        "</svg>%s</span>"
+        '<span class="arm-stats">%s</span>'
+        '<span class="arm-tail" aria-hidden="true">%s</span>'
+        "</span>"
+        % (
+            img(spec["icon"], 64, spec["name"]),
+            craft_badge,
+            esc(spec["el_cls"]),
+            esc(spec["name"]),
+            wt_svg,
+            esc(spec["frame"]),
+            esc(spec["grades"][0]),
+            esc(spec["grades"][1]),
+            path_d,
+            path_d,
+            path_d,
+            "".join(cols_html),
+            "".join(stats_html),
+            "".join(tail_rows),
+        )
+    )
 
 
 def builds_top(slug, n):
@@ -655,11 +895,14 @@ def hero_rota():
             return '<a class="hr-unit%s" href="%s">%s</a>' % (c, esc(href), inner)
         return '<span class="hr-unit%s">%s</span>' % (c, inner)
 
-    def ev_unit(name, icon):
-        return (
-            '<span class="hr-unit"><img class="ri ev-ri" src="%s" alt="" width="21" height="21" decoding="async">'
-            "<span>%s</span></span>" % (esc(icon), esc(name))
+    def ev_unit(name, icon, href=""):
+        inner = (
+            '<img class="ri ev-ri" src="%s" alt="" width="21" height="21" decoding="async">'
+            "<span>%s</span>" % (esc(icon), esc(name))
         )
+        if href:
+            return '<a class="hr-unit" href="%s">%s</a>' % (esc(href), inner)
+        return '<span class="hr-unit">%s</span>' % inner
 
     def group(href, tag, k, a, sep, b, tag_k="", split_links=False):
         tk = ' data-k="%s"' % tag_k if tag_k else ""
@@ -677,10 +920,23 @@ def hero_rota():
         )
 
     div = '<span class="hr-div" aria-hidden="true"></span>'
-    return "%s%s%s%s%s%s%s" % (
+    cut = '<span class="hr-cut" aria-hidden="true"></span>'
+    portal = (
+        '<a class="hr-portal" href="rotation/index.html">'
+        '<svg class="hr-dial" viewBox="0 0 18 18" aria-hidden="true">'
+        '<circle class="hr-dial-ring" cx="9" cy="9" r="6.8" fill="none" stroke="currentColor" stroke-width="1.15" stroke-dasharray="15 6.4"/>'
+        '<path d="M9 5.5 12.5 9 9 12.5 5.5 9Z" fill="currentColor"/>'
+        '<circle cx="15.8" cy="9" r="1.4" fill="currentColor"/>'
+        "</svg>"
+        "<span>轮换表</span>"
+        '<i class="hr-arr" aria-hidden="true">→</i>'
+        "</a>"
+    )
+    return "%s%s%s%s%s%s%s%s" % (
+        portal,
         group(
             "rotation/index.html",
-            "本周突袭",
+            "突袭",
             "raid",
             unit(raids_[0], link=True),
             "·",
@@ -690,7 +946,7 @@ def hero_rota():
         div,
         group(
             "rotation/index.html",
-            "本周地牢",
+            "地牢",
             "dungeon",
             unit(dungeons[0], link=True),
             "·",
@@ -707,14 +963,15 @@ def hero_rota():
             unit(chain[1], "is-next"),
             "chain-n",
         ),
-        div,
+        cut,
         group(
             "eververse/index.html",
             "光尘商店",
             "eververse",
-            ev_unit("光尘优惠", "assets/icons/dust.webp"),
+            ev_unit("光尘优惠", "assets/icons/dust.webp", "eververse/index.html"),
             "·",
-            ev_unit("仄周货", "assets/icons/coin.webp"),
+            ev_unit("仄", "assets/icons/coin.webp", "eververse/index.html#xur"),
+            split_links=True,
         ),
     )
 
@@ -1141,6 +1398,14 @@ def render(home):
         not extra,
         "首页已经没有这些卡，从 build-home.py 的 PREVIEW 里删掉：%s" % "、".join(extra),
     )
+    if os.path.isfile(os.path.join(shell.SITE, "weapons", "index.json.gz")) and "weapons/index.html" in seen:
+        widx = weapons_index()
+        w_n = sum(1 for i, w in enumerate(widx.get("w") or ()) if w[15] == i)
+        a_n = sum(1 for i, a in enumerate(widx.get("a") or ()) if a[10] == i)
+        t_n = len(widx.get("t") or ())
+        out = shell.sync_card(out, "weapons/index.html", ("武器", w_n))
+        out = shell.sync_card(out, "weapons/index.html", ("异域护甲", a_n))
+        out = shell.sync_card(out, "weapons/index.html", ("护甲套装", t_n))
     if os.path.isfile(os.path.join(shell.SITE, "calc", "index.html")):
         if "calc/index.html?m=wd" in seen:
             wd_n = len(calc_payload("wd").get("sources") or ())

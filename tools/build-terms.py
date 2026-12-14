@@ -150,7 +150,7 @@ def tree(terms_ver=None):
         home = f.read()
     group = {}
     for m in re.finditer(
-        r'<h2 class="group-label">([^<]*)(?:<span>.*?)?</h2>(.*?)</ul>', home, re.S
+        r'<h2 class="group-label"[^>]*>([^<]*)(?:<span>.*?)?</h2>(.*?)</ul>', home, re.S
     ):
         for href in re.findall(r'<a class="entry"[^>]*href="([^"]+)"', m.group(2)):
             group[href.replace("/index.html", "")] = m.group(1)

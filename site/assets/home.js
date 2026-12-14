@@ -494,5 +494,91 @@ export default function init(box, deps) {
     }
   }
 
-  return home(box);
+  function homeNav() {
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return;
+    var nav = document.querySelector('.home-nav');
+    if (!nav) return;
+    var host = nav.querySelector('.tool-chips');
+    var glide = nav.querySelector('.chip-glide');
+    var chips = Array.prototype.slice.call(nav.querySelectorAll('a.chip[href^="#"]'));
+    if (!host || !chips.length) return;
+    var targets = chips.map(function (c) {
+      return document.getElementById(c.getAttribute('href').slice(1));
+    });
+    var current = 0;
+    var lockUntil = 0;
+    var raf = 0;
+
+    function syncGlide(instant) {
+      if (!glide || typeof host.getBoundingClientRect !== 'function') return;
+      var active = chips[current];
+      if (!active) { glide.classList.remove('is-on'); return; }
+      var hr = host.getBoundingClientRect();
+      var ar = active.getBoundingClientRect();
+      if (!ar.width) return;
+      if (instant) glide.style.transition = 'none';
+      glide.style.width = ar.width + 'px';
+      glide.style.transform = 'translateX(' + (ar.left - hr.left) + 'px)';
+      glide.classList.add('is-on');
+      if (instant) {
+        void glide.offsetWidth;
+        glide.style.transition = '';
+      }
+    }
+
+    function setCurrent(idx, instant) {
+      if (idx < 0 || idx >= chips.length) return;
+      if (idx === current && !instant) return;
+      current = idx;
+      chips.forEach(function (c, i) {
+        if (i === current) c.setAttribute('aria-current', 'true');
+        else c.removeAttribute('aria-current');
+      });
+      syncGlide(!!instant);
+    }
+
+    function updateOnScroll() {
+      raf = 0;
+      var stuck = nav.getBoundingClientRect().top <= 1;
+      nav.classList.toggle('is-stuck', stuck);
+      if (Date.now() < lockUntil) return;
+      var doc = document.documentElement;
+      if (window.scrollY + window.innerHeight >= doc.scrollHeight - 12) {
+        setCurrent(chips.length - 1, false);
+        return;
+      }
+      var cut = nav.offsetHeight + 44;
+      var hitIdx = 0;
+      for (var i = 0; i < targets.length; i++) {
+        if (targets[i] && targets[i].getBoundingClientRect().top <= cut) hitIdx = i;
+      }
+      setCurrent(hitIdx, false);
+    }
+
+    function schedule() {
+      if (!raf && typeof requestAnimationFrame === 'function') {
+        raf = requestAnimationFrame(updateOnScroll);
+      }
+    }
+
+    chips.forEach(function (chip, idx) {
+      chip.addEventListener('click', function () {
+        lockUntil = Date.now() + 650;
+        setCurrent(idx, false);
+      });
+    });
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('scroll', schedule, { passive: true });
+      window.addEventListener('resize', function () { syncGlide(true); }, { passive: true });
+    }
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(function () { syncGlide(true); }).catch(function () {});
+    }
+    setCurrent(0, true);
+    updateOnScroll();
+  }
+
+  home(box);
+  homeNav();
 }

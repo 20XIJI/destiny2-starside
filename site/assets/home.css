@@ -690,25 +690,82 @@ video.hero-mark {
 
 .hero-rota {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   justify-content: center;
-  gap: 10px 24px;
+  gap: 10px;
   margin-top: 19px;
   padding: 9px 0;
   border-top: 1px solid var(--hair);
   color: var(--bone);
+  white-space: nowrap;
+}
+
+.hero-rota .hr-portal {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  margin-right: 4px;
+  padding: 0 9px 0 8px;
+  color: var(--bone);
+  font: 500 12px/1 var(--font-cn);
+  letter-spacing: .06em;
+  text-decoration: none;
+  white-space: nowrap;
+  background: linear-gradient(180deg, var(--surf-2), var(--surf-1));
+  border: 1px solid var(--hair);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--r-sm);
+  box-shadow: var(--sh-block);
+  transition: border-color .18s ease, color .18s ease, background-color .18s ease;
+}
+
+.hero-rota .hr-portal:hover,
+.hero-rota .hr-portal:focus-visible {
+  color: var(--accent);
+  border-color: var(--hair-lit);
+  border-left-color: var(--accent);
+}
+
+.hero-rota .hr-dial {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--accent);
+  transition: transform .42s cubic-bezier(.22, .68, .28, 1);
+}
+
+.hero-rota .hr-portal:hover .hr-dial,
+.hero-rota .hr-portal:focus-visible .hr-dial {
+  transform: rotate(90deg);
+}
+
+.hero-rota .hr-arr {
+  color: var(--bone-dim);
+  font-style: normal;
+  line-height: 1;
+  transition: transform .18s ease, color .18s ease;
+}
+
+.hero-rota .hr-portal:hover .hr-arr,
+.hero-rota .hr-portal:focus-visible .hr-arr {
+  color: var(--accent);
+  transform: translateX(2px);
 }
 
 .hero-rota .hr-group {
   position: relative;
+  flex: none;
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 4px 10px;
+  gap: 7px;
+  padding: 4px 6px;
   color: var(--bone);
   border-radius: var(--r-sm);
   text-decoration: none;
+  white-space: nowrap;
   transition: background-color .15s ease;
 }
 
@@ -718,8 +775,9 @@ video.hero-mark {
 .hero-rota .hr-tag {
   color: var(--bone-dim);
   font: 400 12px/1 var(--font-disp);
-  letter-spacing: .12em;
+  letter-spacing: .08em;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .hero-rota a.hr-tag:hover,
@@ -731,16 +789,18 @@ video.hero-mark {
 .hero-rota .hr-items {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
+  white-space: nowrap;
 }
 
 .hero-rota .hr-unit {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   color: var(--bone);
   font: 600 13px/1 var(--font-cn);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .hero-rota a.hr-unit:hover,
@@ -752,8 +812,8 @@ video.hero-mark {
 .hero-rota .ri {
   display: block;
   flex: none;
-  width: 21px;
-  height: 21px;
+  width: 20px;
+  height: 20px;
   object-fit: contain;
   opacity: .92;
 }
@@ -774,16 +834,87 @@ video.hero-mark {
 }
 
 .hero-rota .hr-div {
+  flex: none;
   width: 4px;
   height: 4px;
   background: var(--hair-lit);
   transform: rotate(45deg);
 }
 
+.hero-rota .hr-cut {
+  flex: none;
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: var(--hair-lit);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-rota .hr-dial,
+  .hero-rota .hr-arr { transition: none; }
+}
+
+.home-nav {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  border-bottom: 1px solid rgba(255, 255, 255, .06);
+  background: rgba(11, 13, 20, .72);
+  backdrop-filter: blur(10px);
+  transition: background-color .18s ease, border-color .18s ease;
+}
+
+.home-nav.is-stuck {
+  background: rgba(11, 13, 20, .92);
+  border-bottom-color: var(--hair);
+}
+
+.home-nav-inner {
+  max-width: var(--wrap-wide);
+  margin: 0 auto;
+  padding: 0 22px;
+}
+
+.home-nav .tool-chips {
+  justify-content: center;
+  margin-left: 0;
+  margin-right: 0;
+}
+
+.home-nav .chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+
+.home-nav .chip small {
+  color: var(--bone-ghost);
+  font-family: var(--font-disp);
+  font-size: 12px;
+  font-weight: 600;
+  transition: color .14s ease;
+}
+
+.home-nav .chip:hover small,
+.home-nav .chip[aria-current="true"] small {
+  color: var(--accent);
+}
+
+.home-nav .chip-break {
+  margin: 0 4px 1px;
+}
+
+.home-nav .chip-glide {
+  top: auto;
+  bottom: 0;
+}
+
 .index {
   max-width: var(--wrap-wide);
   margin: 0 auto;
-  padding: 44px 22px 88px;
+  padding: 28px 22px 88px;
 }
 
 .group-label {
@@ -791,6 +922,7 @@ video.hero-mark {
   align-items: center;
   gap: 12px;
   margin: 0 0 24px;
+  scroll-margin-top: 64px;
   color: var(--bone);
   font-family: var(--font-cn);
   font-size: 16px;
@@ -813,7 +945,7 @@ video.hero-mark {
   background: var(--hair);
 }
 
-.entries + .group-label { margin-top: 88px; }
+.entries + .group-label { margin-top: 64px; }
 
 body:has(.hero) .entry::after {
   transform: scaleY(.5);
@@ -902,10 +1034,6 @@ body:has(.hero) main.index { position: relative; }
   border-radius: var(--r-md);
 }
 
-.pv-shelf {
-  gap: 8px;
-  height: 48px;
-}
 
 .pv-items {
   display: grid;
@@ -1258,3 +1386,549 @@ body:has(.hero) main.index { position: relative; }
 }
 
 .pv-rota .pv-chip { padding: 1px 8px; }
+
+.armory-deck { scroll-margin-top: 72px; }
+
+.armory-deck + .group-label { margin-top: 52px; }
+
+.index .armory-card > .entry {
+  grid-template-columns: 344px 1fr;
+  align-items: stretch;
+  gap: 0;
+  min-height: 204px;
+  padding: 0;
+  background:
+    radial-gradient(440px 230px at 0% 50%, color-mix(in srgb, var(--accent) 4.5%, transparent), transparent 72%),
+    linear-gradient(102deg, rgba(19, 24, 37, .85) 0%, rgba(14, 18, 28, .60) 60%, rgba(11, 13, 20, .38) 100%);
+  border-color: rgba(255, 255, 255, .085);
+  box-shadow: var(--sh-block);
+}
+
+.index .armory-card > .entry:hover,
+.index .armory-card > .entry:focus-visible {
+  background:
+    radial-gradient(480px 240px at 0% 50%, color-mix(in srgb, var(--accent) 8.5%, transparent), transparent 74%),
+    linear-gradient(102deg, rgba(24, 31, 46, .91) 0%, rgba(17, 22, 34, .70) 62%, rgba(13, 17, 26, .48) 100%);
+  border-color: color-mix(in srgb, var(--accent) 44%, rgba(255, 255, 255, .18));
+}
+
+.arm-left {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 20px 26px 20px 28px;
+  border-right: 1px solid var(--bd-in);
+}
+
+.arm-left::before,
+.arm-left::after {
+  content: "";
+  position: absolute;
+  right: -3px;
+  width: 5px;
+  height: 5px;
+  background: var(--hair-lit);
+  transform: rotate(45deg);
+  transition: background-color .22s ease;
+}
+
+.arm-left::before { top: 14px; }
+.arm-left::after { bottom: 14px; }
+
+.armory-card > .entry:hover .arm-left::before,
+.armory-card > .entry:hover .arm-left::after {
+  background: color-mix(in srgb, var(--accent) 65%, var(--hair-lit));
+}
+
+.arm-kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bone-ghost);
+  font: 600 12px/1 var(--font-disp);
+}
+
+.arm-kicker i {
+  width: 5px;
+  height: 5px;
+  background: var(--accent);
+  transform: rotate(45deg);
+  opacity: .85;
+}
+
+.arm-kicker .en {
+  letter-spacing: .26em;
+  text-transform: uppercase;
+}
+
+.arm-kicker .entry-stamp {
+  margin: 0 0 0 auto;
+  line-height: 1;
+}
+
+.arm-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.arm-head .entry-node {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+.arm-head .entry-node svg {
+  width: 26px;
+  height: 29px;
+}
+
+.arm-title {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.armory-card .arm-title h3 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.1;
+  letter-spacing: .04em;
+}
+
+.arm-scopes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bone-dim);
+  font: 400 12px/1.2 var(--font-cn);
+}
+
+.arm-scopes i {
+  width: 3px;
+  height: 3px;
+  background: var(--bone-ghost);
+  transform: rotate(45deg);
+}
+
+.arm-ledger {
+  justify-content: flex-start;
+  gap: 0;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--bd-in);
+  text-align: left;
+}
+
+.arm-ledger div {
+  padding-left: 20px;
+  padding-right: 20px;
+}
+
+.arm-ledger div:first-child { padding-left: 0; }
+.arm-ledger div:last-child { padding-right: 0; }
+
+.arm-ledger dt {
+  font-family: var(--font-cn);
+  letter-spacing: .04em;
+}
+
+.arm-ledger dd { margin-top: 6px; }
+
+.arm-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  margin-top: 0;
+  padding: 20px 26px 20px 30px;
+  overflow: hidden;
+}
+
+.arm-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, transparent 0 49.9%, rgba(255, 255, 255, .024) 49.9% 50.1%, transparent 50.1%),
+    linear-gradient(0deg, transparent 0 49.5%, rgba(255, 255, 255, .028) 49.5% 50.5%, transparent 50.5%);
+  pointer-events: none;
+}
+
+.arm-gun {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex: none;
+}
+
+.arm-gun-frame {
+  position: relative;
+  width: 70px;
+  height: 70px;
+  padding: 2px;
+  background: rgba(11, 13, 20, .74);
+  border: 1px solid color-mix(in srgb, var(--c-enh) 58%, var(--hair-lit));
+  border-radius: var(--r-md);
+  transition: border-color .22s ease;
+}
+
+.arm-gun-frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--r-sm);
+}
+
+.arm-gun-frame::before,
+.arm-gun-frame::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-color: var(--bone-ghost);
+  border-style: solid;
+  transition: transform .24s ease, border-color .24s ease;
+}
+
+.arm-gun-frame::before {
+  top: -5px;
+  left: -5px;
+  border-width: 1px 0 0 1px;
+}
+
+.arm-gun-frame::after {
+  right: -5px;
+  bottom: -5px;
+  border-width: 0 1px 1px 0;
+}
+
+.armory-card > .entry:hover .arm-gun-frame::before {
+  border-color: var(--accent);
+  transform: translate(-1px, -1px);
+}
+
+.armory-card > .entry:hover .arm-gun-frame::after {
+  border-color: var(--accent);
+  transform: translate(1px, 1px);
+}
+
+.arm-craft {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 7px;
+  height: 7px;
+  background: var(--c-enemy);
+  border: 1px solid rgba(11, 13, 20, .9);
+  transform: rotate(45deg);
+}
+
+.arm-gun-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 132px;
+}
+
+.arm-gun-top {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.arm-el {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  background: currentcolor;
+  transform: rotate(45deg);
+}
+
+.arm-gun-name {
+  color: var(--bone);
+  font: 600 16px/1.2 var(--font-cn);
+  letter-spacing: .02em;
+}
+
+.arm-gun-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bone-dim);
+  font: 400 12px/1.2 var(--font-cn);
+}
+
+.arm-wt-svg {
+  width: 34px;
+  height: 13px;
+  fill: var(--bone-dim);
+  opacity: .9;
+}
+
+.arm-grades {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+  font: 700 12px/1 var(--font-disp);
+  letter-spacing: .06em;
+}
+
+.arm-g {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--bone);
+}
+
+.arm-g i {
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+}
+
+.arm-g.au-a i { background: var(--au-aegis); }
+.arm-g.au-l i { background: var(--au-lgpig); }
+
+.arm-matrix {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  gap: 16px;
+  padding: 4px 20px;
+  border-left: 1px solid var(--bd-in);
+  border-right: 1px solid var(--bd-in);
+}
+
+.arm-links {
+  position: absolute;
+  top: 4px;
+  left: 20px;
+  z-index: 0;
+  width: 176px;
+  height: 112px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.arm-link-rail {
+  fill: none;
+  stroke: var(--bone-ghost);
+  stroke-width: 1;
+  opacity: .24;
+}
+
+.arm-link-dash {
+  fill: none;
+  stroke: var(--bone-dim);
+  stroke-width: 1.25;
+  stroke-dasharray: 3 4;
+  opacity: .68;
+  transition: stroke .22s ease, opacity .22s ease;
+}
+
+.armory-card > .entry:hover .arm-link-dash {
+  stroke: color-mix(in srgb, var(--accent) 72%, var(--bone));
+  opacity: .92;
+}
+
+.arm-pulse { fill: var(--accent); }
+
+.arm-col {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 32px;
+}
+
+.arm-dots {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.arm-perk {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: rgba(11, 13, 20, .86);
+  border: 1px solid rgba(255, 255, 255, .14);
+  border-radius: 50%;
+  opacity: .34;
+  transition: opacity .22s ease, border-color .22s ease;
+}
+
+.arm-perk img {
+  display: block;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+}
+
+.arm-perk.is-sel {
+  opacity: 1;
+  background: rgba(22, 28, 43, .95);
+  border-color: var(--bone);
+}
+
+.arm-perk.is-sel.is-enh {
+  background: linear-gradient(
+    180deg,
+    rgba(22, 28, 43, .95) 34%,
+    color-mix(in srgb, var(--c-enh) 28%, rgba(22, 28, 43, .95)) 100%
+  );
+}
+
+.arm-perk.by-a::before,
+.arm-perk.by-l::before,
+.arm-perk.by-al::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  padding: 2px;
+  border-radius: 50%;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.arm-perk.by-a::before { background: var(--au-aegis); }
+.arm-perk.by-l::before { background: var(--au-lgpig); }
+.arm-perk.by-al::before { background: var(--halo-both); }
+
+.armory-card > .entry:hover .arm-perk.by-al::before {
+  animation: arm-halo-spin 7s linear infinite;
+}
+
+@keyframes arm-halo-spin {
+  to { transform: rotate(360deg); }
+}
+
+.armory-card > .entry:hover .arm-perk:not(.is-sel) { opacity: .52; }
+
+.arm-col-lb {
+  color: var(--bone-ghost);
+  font: 400 12px/1 var(--font-cn);
+  white-space: nowrap;
+  transition: color .2s ease;
+}
+
+.armory-card > .entry:hover .arm-col-lb { color: var(--bone-dim); }
+
+.arm-stats {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  gap: 10px;
+  width: 152px;
+}
+
+.arm-stat {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+
+.arm-stat span {
+  color: var(--bone-dim);
+  font: 400 12px/1 var(--font-cn);
+}
+
+.arm-stat b {
+  color: var(--bone);
+  font: 600 12px/1 var(--font-disp);
+  letter-spacing: .04em;
+  transition: color .2s ease;
+}
+
+.armory-card > .entry:hover .arm-stat b { color: var(--accent); }
+
+.arm-bar {
+  position: relative;
+  grid-column: 1 / -1;
+  display: block;
+  height: 4px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 calc(25% - 1px), rgba(11, 13, 20, .7) calc(25% - 1px) 25%),
+    rgba(255, 255, 255, .09);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.arm-bar s {
+  position: relative;
+  z-index: 1;
+  display: block;
+  height: 100%;
+  background: var(--bone);
+  opacity: .84;
+}
+
+.arm-bar-add {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  background: var(--accent);
+  opacity: .88;
+  text-decoration: none;
+}
+
+.arm-tail {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-left: auto;
+  margin-right: -18px;
+  -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, .78) 0%, rgba(0, 0, 0, .42) 56%, transparent 98%);
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, .78) 0%, rgba(0, 0, 0, .42) 56%, transparent 98%);
+  filter: saturate(.36) brightness(.66);
+  transition: filter .32s ease, transform .38s cubic-bezier(.22, .68, .28, 1);
+}
+
+.arm-tail-row {
+  display: flex;
+  gap: 8px;
+}
+
+.arm-tail-row:nth-child(2) { transform: translateX(10px); }
+
+.arm-tail img {
+  display: block;
+  flex: none;
+  border: 1px solid var(--bd-in);
+  border-radius: var(--r-sm);
+}
+
+.armory-card > .entry:hover .arm-tail {
+  filter: saturate(.76) brightness(.88);
+  transform: translateX(-4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .arm-pulse { display: none; }
+
+  .armory-card > .entry:hover .arm-perk.by-al::before { animation: none; }
+
+  .arm-gun-frame::before,
+  .arm-gun-frame::after,
+  .arm-tail { transition: none; }
+}
