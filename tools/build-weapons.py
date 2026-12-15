@@ -348,7 +348,13 @@ class Build:
         for col in self.f.pool(h):
             if col.get("gear") and not col["kind"].startswith(resolve.MASTERWORK_KIND):
                 for p in col.get("plugs") or ():
-                    mods.setdefault(self.f.name(p), int(self.plug(p)))
+                    pr = self.f.items[str(p)]
+                    key = (
+                        self.f.name(p),
+                        self.text(pr, "itemTypeDisplayName").startswith("强化"),
+                    )
+                    if key not in mods:
+                        mods[key] = int(self.plug(p))
         return mw, list(mods.values())
 
     def tiered(self, rec):

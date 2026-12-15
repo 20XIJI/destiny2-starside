@@ -1390,3 +1390,60 @@ test('weapons: pinyin matches perks, structured fields, and autocomplete across 
     assert.ok(exact ? labels.includes(want) : labels.some((s) => s.includes(want)), `${scope} ${q} 补全应提示 ${want}`)
   }
 })
+
+test('weapons: tiered weapons expose enhanced mods at T4-T5, base mods at T1-T3, and sync mod on tier switch', () => {
+  const ctx = makeAppCtx({ win: { WPN_TEXT: TEXT_GZ } })
+  const appSrc = APP_RAW.replace(
+    /\}\(\)\);\s*$/,
+    'poolReady(); window.__MOD_TEST = { BY_HASH, P, PIDX, rollOf, decodeRoll, visibleModsOf, syncModForTier, isEnhancedMod, plugName, compute };\n}());\n'
+  )
+  vm.runInNewContext(appSrc, ctx)
+  const T = ctx.window.__MOD_TEST
+
+  const iScholar = T.BY_HASH.wpn['3790632261']
+  assert.ok(iScholar != null, '应包含可升阶武器 渊博学者')
+  const roll = T.rollOf(iScholar)
+  assert.equal(roll.t, 5)
+
+  const modsT5 = T.visibleModsOf(iScholar, roll)
+  const namesT5 = modsT5.map((p) => T.plugName(p))
+  assert.equal(new Set(namesT5).size, namesT5.length, 'T5 模组列表不应出现同名重复项')
+  const hashesT5 = new Set(modsT5.map((p) => T.P.p[p][0]))
+  for (const enhHash of [3656042814, 285783873, 1523545668, 3115937974, 414077027, 1772241052, 2057879635]) {
+    assert.ok(hashesT5.has(enhHash), `T5 应展示强化模组 ${enhHash}`)
+  }
+  assert.ok(hashesT5.has(3785661089), '无强化版的普通模组（雷达增强装置）在 T5 应照常保留')
+  assert.ok(!hashesT5.has(941997506), 'T5 不应同时列出普通版伊卡洛斯握把')
+
+  // Switching T5 -> T3 downgrades enhanced Icarus Grip to base Icarus Grip and unequips standalone enhanced mods
+  roll.mod = T.PIDX[3656042814]
+  roll.t = 3
+  T.syncModForTier(iScholar, roll)
+  assert.equal(T.P.p[roll.mod][0], 941997506, 'T5→T3 应将强化伊卡洛斯握把自动降级为普通版')
+
+  const modsT3 = T.visibleModsOf(iScholar, roll)
+  assert.ok(modsT3.every((p) => !T.isEnhancedMod(p)), 'T1-T3 不得展示任何强化武器模组')
+  assert.ok(modsT3.some((p) => T.P.p[p][0] === 941997506), 'T3 应展示普通版伊卡洛斯握把')
+
+  // Switching T3 -> T5 upgrades base Icarus Grip back to enhanced Icarus Grip
+  roll.t = 5
+  T.syncModForTier(iScholar, roll)
+  assert.equal(T.P.p[roll.mod][0], 3656042814, 'T3→T5 应将普通伊卡洛斯握把自动升级为强化版')
+
+  // Standalone enhanced mod unequips when dropping to T3
+  roll.mod = T.PIDX[2057879635]
+  roll.t = 3
+  T.syncModForTier(iScholar, roll)
+  assert.equal(roll.mod, -1, '独立强化模组（强化稳定性）降到 T3 时应自动卸下')
+
+  // URL decode normalizes base mod hash on T5 to enhanced version
+  const decoded = T.decodeRoll(iScholar, { t: '5', mod: '941997506' })
+  assert.equal(T.P.p[decoded.mod][0], 3656042814, 'URL 解码 T5 + 普通模组哈希应自动归一化为强化版')
+
+  // Non-tiered weapon stays ordinary only
+  const iOld = T.BY_HASH.wpn['2290416']
+  assert.ok(iOld != null, '应包含非升阶武器 睿智责难')
+  const oldMods = T.visibleModsOf(iOld, T.rollOf(iOld))
+  assert.ok(oldMods.every((p) => !T.isEnhancedMod(p)), '非升阶武器不应出现强化武器模组')
+  assert.ok(oldMods.some((p) => T.P.p[p][0] === 941997506), '非升阶武器应保留普通伊卡洛斯握把')
+})

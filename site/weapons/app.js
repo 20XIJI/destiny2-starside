@@ -1432,6 +1432,37 @@
   }
   function optsOf(i) { var k = poolRow(i)[6]; return k >= 0 ? P.M[k] : []; }
   function modsOf(i) { var k = poolRow(i)[7]; return k >= 0 ? P.D[k] : []; }
+  function isEnhancedMod(p) {
+    return !!(P && P.p[p] && P.pt && String(P.pt[P.p[p][P_TYPE]] || '').indexOf('强化') === 0);
+  }
+  function visibleModsOf(i, roll) {
+    var all = modsOf(i);
+    if (!all.length || !poolRow(i)[4]) { return all; }
+    var enhByName = Object.create(null);
+    all.forEach(function (p) {
+      if (isEnhancedMod(p)) { enhByName[plugName(p)] = p; }
+    });
+    var allowEnh = !roll || (roll.t || 5) >= 4;
+    var out = [], seen = Object.create(null);
+    all.forEach(function (p) {
+      var nm = plugName(p), enh = isEnhancedMod(p);
+      if (!allowEnh) {
+        if (!enh && !seen[nm]) { seen[nm] = 1; out.push(p); }
+        return;
+      }
+      var pick = enhByName[nm] != null ? enhByName[nm] : p;
+      if (!seen[nm]) { seen[nm] = 1; out.push(pick); }
+    });
+    return out;
+  }
+  function syncModForTier(i, roll) {
+    if (!roll || roll.mod < 0 || !poolRow(i)[4]) { return; }
+    var list = visibleModsOf(i, roll);
+    if (has(list, roll.mod)) { return; }
+    var nm = P && P.p[roll.mod] ? plugName(roll.mod) : '';
+    var match = nm ? list.filter(function (p) { return plugName(p) === nm; })[0] : null;
+    roll.mod = match != null ? match : -1;
+  }
 
   var NEED = 2, MORE = 1;
   function wants(scope, node, out) {
@@ -1981,6 +2012,7 @@
   function rollOf(i) {
     var h = WR[i][W_H];
     if (!S.rolls[h]) { S.rolls[h] = defaultRoll(i); }
+    syncModForTier(i, S.rolls[h]);
     return S.rolls[h];
   }
   function saveRoll(i) {
@@ -2028,6 +2060,7 @@
     if (enc.lv) { roll.lv = Math.max(1, Math.min(10, +enc.lv || 10)); }
     if (enc.t) { roll.t = Math.max(1, Math.min(5, +enc.t || 5)); }
     if (enc.mod && PIDX[+enc.mod] != null && has(modsOf(i), PIDX[+enc.mod])) { roll.mod = PIDX[+enc.mod]; }
+    syncModForTier(i, roll);
     var cats = poolRow(i)[8];
     if (enc.cat && cats.length) {
       if (String(enc.cat) === '1') {
@@ -3749,7 +3782,7 @@
       '<button type="button" class="op" data-act="mwpick" data-v="">卸下</button></div><div class="pk-grid">' + cells + '</div></div>';
   }
   function modPicker(i, roll) {
-    var cells = modsOf(i).map(function (p) {
+    var cells = visibleModsOf(i, roll).map(function (p) {
       return '<button type="button" class="pick" data-act="modpick" data-v="' + p + '" aria-pressed="' + (roll.mod === p ? 'true' : 'false') +
         '"><span class="sq">' + imgTag(P.p[p][P_ICON], '', '', true) + '</span><span>' + esc(plugName(p)) + '</span></button>';
     }).join('');
@@ -3908,7 +3941,7 @@
     return o.join('');
   }
   function sideMods(i, roll) {
-    var mods = modsOf(i);
+    var mods = visibleModsOf(i, roll);
     if (!mods.length) { return ''; }
     var m = roll.mod >= 0 ? P.p[roll.mod] : null;
     return '<div class="mods-side"><button type="button" class="st-slot" data-act="modslot" aria-haspopup="dialog" aria-label="模组">' +
@@ -5348,7 +5381,7 @@
         var r2 = rollOf(i); r2.lv = +v; saveRoll(i); patchWeaponDetail(i); return;
       }
       case 'tier': {
-        var r3 = rollOf(i); r3.t = +v; saveRoll(i); patchWeaponDetail(i); return;
+        var r3 = rollOf(i); r3.t = +v; syncModForTier(i, r3); saveRoll(i); patchWeaponDetail(i); return;
       }
       case 'modpick': {
         var r4 = rollOf(i); r4.mod = +v; S.pop = null; hideTip(); saveRoll(i); patchWeaponDetail(i); return;
