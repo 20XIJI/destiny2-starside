@@ -10,10 +10,10 @@ window.WPN_PVP = function (H) {
   var isEnhancedPlug = H.isEnhancedPlug, plugName = H.plugName, rollOf = H.rollOf, compute = H.compute;
   var effStatVal = H.effStatVal, rangeMeters = H.rangeMeters, reloadSeconds = H.reloadSeconds;
   var handlingTimes = H.handlingTimes;
-  var ensurePerkFx = H.ensurePerkFx, resolvedPerkSpec = H.resolvedPerkSpec;
+  var perkSpec = H.perkSpec;
   var resolveAmmoSpec = H.resolveAmmoSpec, fxAll = H.fxAll, fxDmgOf = H.fxDmgOf, fxMulOf = H.fxMulOf;
   var perkStepOf = H.perkStepOf, perkSteps = H.perkSteps, pickStep = H.pickStep;
-  var calculateOverflowSteps = H.calculateOverflowSteps, renderDetail = H.renderDetail;
+  var calculateOverflowSteps = H.calculateOverflowSteps;
 
   var PVP_HP = 230, PVP_EPS = 1e-9, PVP_INTRA_BURST = 0.0667;
   var PVP_BOW_A = { bodyDmg: 219.81, headDmg: 256.92 };
@@ -275,10 +275,11 @@ window.WPN_PVP = function (H) {
   };
   var PVP_DISABLED = { 3201496230: 1, 1545231802: 1 };
   var PVP_STRIP_DMG = {};
-  ['192157151', '2565067140', '3186078099', '1164602481', '3993379141', '1968497646',
-    '3365897133', '1551736345', '1954620775', '1562897767', '3038247973', '64866129',
-    '1866048759', '3118144663', '2416023159', '3050799639', '2450788523', '4207509907',
-    '1583705720', '1409206216', '2883096192', '1782407750', '2241043034']
+  ['192157151', '2565067140', '3186078099', '2600715579', '816963252', '2710582428',
+    '3879154694', '3128171290', '2327629476', '2034764268', '1164602481', '3993379141',
+    '1968497646', '2172195298', '3365897133', '1551736345', '1954620775', '1562897767', '3038247973',
+    '64866129', '1866048759', '3118144663', '2416023159', '3050799639', '2450788523',
+    '4207509907', '1583705720', '1409206216', '2883096192', '1782407750', '2241043034']
     .forEach(function (h) { PVP_STRIP_DMG[h] = 1; });
   function weaponsStatMods(val) {
     var clamped = Math.max(0, Math.min(100, Number(val) || 0));
@@ -371,8 +372,7 @@ window.WPN_PVP = function (H) {
         eff.delayScale = (weaponTypeEn === 'Submachine Gun' || weaponTypeEn === 'Machine Gun') ? 0.7 : 0.6;
       }
       if (eff.kind === 'boxBreathing') {
-        eff.precisionMultiplier = (weaponTypeEn === 'Scout Rifle' || weaponTypeEn === 'Glaive') ? 1.35
-          : (weaponTypeEn === 'Sniper Rifle' && ammoTypeEn === 'Heavy') ? 1.3 : 1.4;
+        eff.precisionMultiplier = (weaponTypeEn === 'Glaive' || (weaponTypeEn === 'Sniper Rifle' && ammoTypeEn === 'Heavy')) ? 1.3 : 1.4;
       }
       return { shotEffects: [eff] };
     }
@@ -402,7 +402,7 @@ window.WPN_PVP = function (H) {
   }
   function rpmEffectDuration(eff) {
     return eff.kind === 'onslaught' ? (eff.enhanced ? 5 : 4.5)
-      : eff.kind === 'desperado' ? (eff.enhanced ? 7 : 6)
+      : eff.kind === 'desperado' ? (eff.enhanced ? 6.5 : 6)
         : (eff.enhanced ? 2.75 : 2.5);
   }
   function evalShotPerkEffect(eff, state, ctx, weaponCtx) {
@@ -421,7 +421,7 @@ window.WPN_PVP = function (H) {
       };
     }
     if (eff.kind === 'oneForAll') { return { multiplier: ctx.time + PVP_EPS < (eff.enhanced ? 11 : 10) ? 1.35 : 1, state: {} }; }
-    if (eff.kind === 'harmony') { return { multiplier: ctx.time + PVP_EPS < (eff.enhanced ? 8 : 7) ? 1.2 : 1, state: {} }; }
+    if (eff.kind === 'harmony') { return { multiplier: ctx.time + PVP_EPS < (eff.enhanced ? 7.5 : 7) ? 1.2 : 1, state: {} }; }
     if (eff.kind === 'killClip') { return { multiplier: ctx.time + PVP_EPS < (eff.enhanced ? 5.5 : 5) ? 1.25 : 1, state: {} }; }
     if (isRpmEffect(eff)) { return { multiplier: 1, state: {} }; }
     if (eff.kind === 'reservoirBurst') {
@@ -515,7 +515,7 @@ window.WPN_PVP = function (H) {
     var dmgScale = w.bodyDmg / ad.projectileDamage * ((mod && mod.blastDmg != null) ? mod.blastDmg : 1);
     function pushEvt(t, baseDmg, label, relSec) {
       var mult = effects.reduce(function (m, eff) {
-        if (eff.kind === 'adagio') { return m * (t + PVP_EPS < (eff.enhanced ? 8 : 7) ? 1.3 : 1); }
+        if (eff.kind === 'adagio') { return m * (t + PVP_EPS < (eff.enhanced ? 7.5 : 7) ? 1.3 : 1); }
         return m * evalShotPerkEffect(eff, {}, { time: t }, ctx).multiplier;
       }, 1);
       var d = baseDmg * dmgScale * mult;
@@ -549,7 +549,7 @@ window.WPN_PVP = function (H) {
         }
         var tReady = tShot + (pendingReload || 0), step = 60 / w.rpm;
         for (var a = 0; a < effects.length; a++) {
-          if (effects[a].kind === 'adagio' && tReady + PVP_EPS < (effects[a].enhanced ? 8 : 7)) { step *= 1.2; break; }
+          if (effects[a].kind === 'adagio' && tReady + PVP_EPS < (effects[a].enhanced ? 7.5 : 7)) { step *= 1.2; break; }
         }
         nextShot = tReady + step;
       } else {
@@ -611,12 +611,12 @@ window.WPN_PVP = function (H) {
           if (w.chargeBurstSize && t % unit !== 0) { continue; }
           var eff = effects[a], est = u.states[a];
           if ((w.isChargeTime || w.isBow) && eff.kind === 'backupPlan' && isLive(eff.enhanced ? 2.5 : 2, baseT)) { delay *= 0.7; }
-          if ((w.isChargeTime || w.isBow) && eff.kind === 'kickstart') { delay *= 0.8; }
-          if ((w.isChargeTime || w.isBow) && eff.kind === 'successfulWarmup' && isLive(6, baseT)) { delay *= 0.625; }
+          if ((w.isChargeTime || w.isBow) && eff.kind === 'kickstart') { delay *= 0.85; }
+          if ((w.isChargeTime || w.isBow) && eff.kind === 'successfulWarmup' && isLive(eff.enhanced ? 6.5 : 6, baseT)) { delay *= 0.65; }
           if ((w.isChargeTime || w.isBow) && eff.kind === 'controlledBurst' && isLive(est.until, baseT)) { delay *= 0.9; }
           if (w.isBow && eff.kind === 'archersTempo' && isLive(est.until, baseT)) { delay *= 0.75; }
           if (w.isBow && eff.kind === 'archersGambit' && isLive(est.until, baseT)) { delay *= 0.4; }
-          if (eff.kind === 'adagio' && isLive(eff.enhanced ? 8 : 7, baseT)) { delay *= 1.2; }
+          if (eff.kind === 'adagio' && isLive(eff.enhanced ? 7.5 : 7, baseT)) { delay *= 1.2; }
         }
         var hitT = baseT + delay;
         if (best && hitT > best.time + PVP_EPS) { continue; }
@@ -636,11 +636,11 @@ window.WPN_PVP = function (H) {
             if (kd === 'focusedFury') {
               if (needRel) { st.count = 0; }
               if (isLive(st.until, hitT)) { scaleDmg(1.25, true, false); }
-              if (isCrit) { st.count = (st.count || 0) + 1; if (st.count >= Math.ceil(0.35 * cap)) { st.until = hitT + (ef.enhanced ? 12 : 11); st.count = 0; } }
+              if (isCrit) { st.count = (st.count || 0) + 1; if (st.count >= Math.ceil(0.35 * cap)) { st.until = hitT + (ef.enhanced ? 11.5 : 10.5); st.count = 0; } }
             } else if (kd === 'archersTempo' || kd === 'archersGambit') {
               if (isCrit && w.isBow) {
                 st.until = kd === 'archersTempo' ? hitT + (ef.enhanced ? 4 : 3)
-                  : (isLive(st.until, hitT) ? Math.min(hitT + 8, st.until + 4) : hitT + (ef.enhanced ? 5 : 4));
+                  : (isLive(st.until, hitT) ? Math.min(hitT + 8, st.until + 4) : hitT + (ef.enhanced ? 4.5 : 4));
               }
             } else if (kd === 'controlledBurst') {
               if (isLive(st.until, hitT)) { scaleDmg(1.2, false, false); }
@@ -652,9 +652,9 @@ window.WPN_PVP = function (H) {
             } else if (kd === 'kickstart') {
               scaleDmg(1.15, false, false);
             } else if (kd === 'adagio') {
-              if (isLive(ef.enhanced ? 8 : 7, hitT)) { scaleDmg(ef.weaponType === 'Hand Cannon' ? 1.27 : 1.3, false, false); }
+              if (isLive(ef.enhanced ? 7.5 : 7, hitT)) { scaleDmg(ef.weaponType === 'Hand Cannon' ? 1.27 : 1.3, false, false); }
             } else if (kd === 'bluntExecution') {
-              if (t < (w.ammoPerBurst ? unit : burst * unit) && isLive(ef.enhanced ? 11 : 10, hitT)) { scaleDmg(2, false, false); }
+              if (t < (w.ammoPerBurst ? unit : burst * unit) && isLive(ef.enhanced ? 10.5 : 10, hitT)) { scaleDmg(2, false, false); }
             } else if (kd === 'explosiveLight') {
               if (Math.floor(t / unit) < (ef.enhanced ? 7 : 6)) {
                 if (ef.weaponType === 'Rocket Launcher') { scaleDmg(1.25, false, false); }
@@ -1012,7 +1012,7 @@ window.WPN_PVP = function (H) {
       var p = ent.p, ph = String(P.p[p][P_HASH]);
       var step = AUTO_PERKS[ph] ? 0 : perkStepOf(p, ammo, ent.isCat, ent.isFixed);
       if (step < 0 && ph !== '555281244' && ph !== '332733060') { return; }
-      var rec = resolvedPerkSpec(p), rawSpec = rec ? rec.s : null;
+      var rawSpec = perkSpec(p);
       var mod = getPerkDamageModifier(rawSpec, step, true, ph, typeEn, ammo);
       if (!mod) { return; }
       var spec = resolveAmmoSpec(rawSpec, ammo) || {};
@@ -1125,7 +1125,7 @@ window.WPN_PVP = function (H) {
     if (q !== 0 && baseW && baseW.isChargeTime && !baseW.isBow) {
       var ctKeyStr = String(STAT_HASH.CHARGE_TIME);
       (res.allPlugs || res.perks).forEach(function (p) {
-        var rec = resolvedPerkSpec(p), spec = rec ? resolveAmmoSpec(rec.s, ammo) : null;
+        var rawSpec = perkSpec(p), spec = rawSpec ? resolveAmmoSpec(rawSpec, ammo) : null;
         if (!spec || spec[ctKeyStr] == null || spec[ctKeyStr] === 0) { return; }
         var raw = spec[ctKeyStr], v = raw && typeof raw === 'object' && raw.f ? raw.v : raw;
         if (typeof v !== 'number' || !v) { return; }
@@ -1149,8 +1149,8 @@ window.WPN_PVP = function (H) {
         if (row.step < 0) { return; }
         var phNum = +row.hash;
         if (phNum !== 95528736 && phNum !== 956288240 && phNum !== 2003108620) { return; }
-        var sp = resolvedPerkSpec(row.p);
-        var relVal = sp && sp.s && sp.s[String(STAT_HASH.RELOAD)];
+        var sp = perkSpec(row.p);
+        var relVal = sp && sp[String(STAT_HASH.RELOAD)];
         var nVal = relVal != null ? Number(pickStep(relVal, row.step, ammo)) || 0 : 0;
         if (phNum === 2003108620) { lionRelRemove += nVal; } else { onsRelRemove += nVal; }
       });
@@ -1617,11 +1617,8 @@ window.WPN_PVP = function (H) {
     return html;
   }
   function pvpPanel(i, res) {
-    var SIDX = H.getSIDX(), PERK_FX = H.getPERK_FX();
+    var SIDX = H.getSIDX();
     if (!SIDX) { return '<p class="src">Perk 池载入中，暂无法计算 PvP 数值。</p>'; }
-    if (!PERK_FX) {
-      ensurePerkFx(function () { if (S.statsMode === 'pvp' && S.sel === i) { renderDetail(); } });
-    }
     var v = pvpView(i, res), ttk = v.activeKill, rm = v.rm, rs = v.rs, effW = v.effW;
     pvpPending = { sel: i, v: v };
     if (!v.ttkData || !effW) { return '<div class="pvp-stats"><p class="src">该武器类型暂无 PvP 伤害数据。</p></div>'; }

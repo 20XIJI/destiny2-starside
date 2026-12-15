@@ -23,7 +23,7 @@ paths:
 | 文件 | 何时载 | 内容 |
 |---|---|---|
 | `index.json.gz` → `window.WPN` | `<head>` 阻塞样式表前内联 `boot_script` 与首包 SSIP 图标包（如 `assets/packs/wpn-boot.bin` → `window.WPN_PACKS`，缓存 `starside-packs-v1`）及 `preload app.js` 并行拉取，按 `ver` 持久化进 `Cache API`（`starside-wpn-v1`） | 词表 `v` + 武器行 `w` + 护甲行 `a` + 套装行 `t` + 类型小图标 sprite `sp` |
-| `pool.json.gz` → `window.WPN_POOL` | 不预取；仅打开详情或查询需要词条/属性池时按需高优先级取，按 `ver` 持久化进 `Cache API` | 属性表、属性组曲线、插件字典、词条栏、大师杰作、模组、神器模组 |
+| `pool.json.gz` → `window.WPN_POOL` | 不预取；仅打开详情或查询需要词条/属性池时按需高优先级取，按 `ver` 持久化进 `Cache API` | 属性表、属性组曲线、插件字典、词条栏、大师杰作、模组、神器模组、词条效果表 `fx`（由实体层 `site_fx` 与单跳 `sameAs` 编译） |
 | `pvp.js` → `window.WPN_PVP` | 切到 PvP 属性模式时按需载入（高优先级） | PvP 伤害表、TTK 模拟器、PvP 面板与动画 |
 | `text.json.gz` → `window.WPN_TEXT` | 不预取；仅打开详情或查询说明与描述时取，按 `ver` 持久化进 `Cache API` | 描述、Bungie 说明、站内实测、作者评语、异域站内详情、催化来源/解锁（`ci`）、神器模组说明、配装索引映射（`bd`/`bdv`） |
 | `index.html` | — | 外壳（`shell.head/nav/foot`，`<head>` 阻塞样式表前嵌 `boot_script`）+ 页首 + 范围开关 + 查询条 + 首屏骨架 |
@@ -171,7 +171,7 @@ Aegis 写在枪管、弹匣、Perk 1、Perk 2、起源五栏，LGpig 写在 Perk
 右栏属性对齐 godroll.tv：标签与数值一行、6px 条在下；标题旁 PvE / PvP 胶囊，PvP 上标「实验」，
 悬停立刻出实验版声明（不走原生 title：延迟约 1s，且胶囊 overflow:hidden 裁掉伪元素）。射程、填装旁写
 腰射米数（悬停瞄准米数）与填装秒数。PvP 换成击杀时间、直击/精准伤害；切主动效果或词条层数时
-数字 666ms 缓动到新值。词条伤害倍率读 `weapons/perk-fx.json`（狂乱、狂暴、聚合充能、精准工具等）。
+数字 666ms 缓动到新值。词条属性增益与伤害倍率写在 `data/inventory-items.json` 的 `site_fx` 上，构建期连同单跳 `sameAs` 继承编译进 `pool.json.gz` 的 `fx` 表。
 属性栏下面一行两列是模组（图标格）与大师杰作（图标+名），主动效果另起一行。
 
 

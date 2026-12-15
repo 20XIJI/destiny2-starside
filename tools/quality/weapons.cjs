@@ -8,7 +8,7 @@ const WPN_GZ = readGz('weapons/index.json.gz')
 const POOL_GZ = readGz('weapons/pool.json.gz')
 const TEXT_GZ = readGz('weapons/text.json.gz')
 const APP_RAW = fs.readFileSync(path.join(site, 'weapons/app.js'), 'utf8')
-const PERK_FX = JSON.parse(fs.readFileSync(path.join(site, 'weapons/perk-fx.json'), 'utf8'))
+const POOL_FX = POOL_GZ.fx
 
 function fakeEl(extra) {
   return Object.assign({
@@ -492,13 +492,13 @@ test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/
   assert.equal(T.S.hoverPlug, null, 'blurring the focused perk clears hover preview')
 })
 
-test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godroll.tv', () => {
+test('weapons: PvP simulator, pool.fx, exotic overrides, and FX align with godroll.tv', () => {
   const appSrc = APP_RAW
-    .replace(/\}\(\)\);\s*$/, 'PERK_FX = __PFX; poolReady(); textReady(); pvpReady(); window.__PVP_TEST = Object.assign({ S, WR, BY_HASH, V, P, HSTAT, SIDX, PIDX, rollOf, defaultRoll, compute, plugButton, plugName, cellsOf, shownPlug, poolRow, fxDmgOf, fxAll, resolvedPerkSpec, basePlugFor, hasPerkBadge, perkSteps, perkStepOf, perkSpec, resolveAmmoSpec }, PVP);\n}());\n')
+    .replace(/\}\(\)\);\s*$/, 'poolReady(); textReady(); pvpReady(); window.__PVP_TEST = Object.assign({ S, WR, BY_HASH, V, P, HSTAT, SIDX, PIDX, rollOf, defaultRoll, compute, plugButton, plugName, cellsOf, shownPlug, poolRow, fxDmgOf, fxAll, hasPerkBadge, perkSteps, perkStepOf, perkSpec, resolveAmmoSpec }, PVP);\n}());\n')
   const pvpSrc = fs.readFileSync(path.join(site, 'weapons/pvp.js'), 'utf8')
   const ctx = makeAppCtx({
     win: { WPN_TEXT: TEXT_GZ },
-    extra: { __PFX: PERK_FX, console },
+    extra: { console },
   })
   vm.runInNewContext(pvpSrc, ctx)
   vm.runInContext(appSrc, ctx)
@@ -704,8 +704,8 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
   assert.equal(T.pvpView(iBb, T.compute(iBb, rollBb)).headDmg.toFixed(2), '598.15')
 
   assert.equal(T.getPerkDamageModifier({ dmg: 1.5 }, 0, true, '1545231802', 'Pulse Rifle', 'Primary'), null)
-  assert.equal(T.getPerkDamageModifier(PERK_FX['1954620775'], 0, true, '1954620775', 'Hand Cannon', 'Primary'), null)
-  assert.equal(T.getPerkDamageModifier(PERK_FX['1954620775'], 0, false, '1954620775', 'Hand Cannon', 'Primary').dmg, 1.3)
+  assert.equal(T.getPerkDamageModifier(POOL_FX['1954620775'], 0, true, '1954620775', 'Hand Cannon', 'Primary'), null)
+  assert.equal(T.getPerkDamageModifier(POOL_FX['1954620775'], 0, false, '1954620775', 'Hand Cannon', 'Primary').dmg, 1.3)
 
   T.S.fx = ['508515818']
   const bakrisFx = T.fxAll().find((f) => f.id === '508515818')
@@ -728,12 +728,161 @@ test('weapons: PvP simulator, perk-fx, exotic overrides, and FX align with godro
   assert.equal(T.pvpView(iVex, vexResOn).activeKill.ttk.toFixed(2), '0.15')
   assert.match(T.plugButton(2, vexPerkCell, {}, true, true, 'Primary', vexResOn), /class="plug fixed has-badge"[^>]*>.*<span class="perk-stack-badge">.*✓/)
   T.S.perkStep = {}
+
+  // Base perks must never inherit enhanced passive bonuses; same-name collisions must never cross-bind
+  for (const baseHash of [706527188, 2387244414, 957782887, 3038247973, 4270598587]) {
+    const pIdx = T.PIDX[baseHash]
+    assert.ok(pIdx != null, `词条 ${baseHash} 应存在于词条池`)
+    assert.equal(T.perkSpec(pIdx), null, `词条 ${baseHash} 不应反向或按同名错误继承 site_fx`)
+  }
+  assert.equal(T.perkSpec(T.PIDX[806159697]).dmg, 1.5, '战嚎炮管 806159697 应通过 sameAs 继承基础版 site_fx')
+  assert.equal(T.perkSpec(T.PIDX[1279785143])['2961396640'], -40, '强化加速线圈 1279785143 应保留 -40 充能时间')
+  assert.equal(T.perkSpec(T.PIDX[2777563320])['2961396640'], 40, '强化液态线圈 2777563320 应保留 +40 充能时间')
+
+  // 战斗咆哮 (base & enhanced) must apply +20 stability and +20 handling
+  for (const h of ['1673863459', '4236235115']) {
+    const spec = T.perkSpec(T.PIDX[+h])
+    assert.equal(spec['155624089'], 20, `战斗咆哮 ${h} 稳定性应为 +20`)
+    assert.equal(spec['943549884'], 20, `战斗咆哮 ${h} 操控性应为 +20`)
+  }
+  assert.equal(T.perkSpec(T.PIDX[4008116374])['943549884'], 30, 'Suros协同基础版操控性应为 +30')
+  assert.equal(T.perkSpec(T.PIDX[1292971594])['943549884'], 35, 'Suros协同强化版操控性应为 +35')
+  assert.deepEqual(T.perkSpec(T.PIDX[4071163871])['155624089'], [15, 50], '威胁探测基础版稳定性应为 [15, 50]')
+  assert.deepEqual(T.perkSpec(T.PIDX[494941759])['155624089'], [16, 55], '威胁探测强化版稳定性应为 [16, 55]')
+
+  // PvP boxBreathing: Scout Rifle 1.4x, Glaive 1.3x, Heavy Sniper 1.3x
+  assert.equal(T.getPerkDamageModifier(POOL_FX['2551157718'], 0, true, '2551157718', 'Scout Rifle', 'Primary').shotEffects[0].precisionMultiplier, 1.4)
+  assert.equal(T.getPerkDamageModifier(POOL_FX['2551157718'], 0, true, '2551157718', 'Glaive', 'Special').shotEffects[0].precisionMultiplier, 1.3)
+  assert.equal(T.getPerkDamageModifier(POOL_FX['2551157718'], 0, true, '2551157718', 'Sniper Rifle', 'Heavy').shotEffects[0].precisionMultiplier, 1.3)
+
+  // PvE-only damage buffs must be stripped in PvP while kept in PvE (including every sameAs peer)
+  const invItems = JSON.parse(fs.readFileSync(path.join(site, '../data/inventory-items.json'), 'utf8'))
+  for (const pveOnlyHash of ['1968497646', '2172195298', '2600715579', '816963252', '2710582428', '3879154694', '3128171290', '2327629476', '2034764268']) {
+    const pvpMod = T.getPerkDamageModifier(POOL_FX[pveOnlyHash], 0, true, pveOnlyHash, 'Auto Rifle', 'Primary')
+    const pveMod = T.getPerkDamageModifier(POOL_FX[pveOnlyHash], 0, false, pveOnlyHash, 'Auto Rifle', 'Primary')
+    assert.ok(!pvpMod || pvpMod.dmg == null, `PvE 专属增伤词条 ${pveOnlyHash} 在 PvP 中必须剥离 dmg`)
+    assert.ok(pveMod && pveMod.dmg != null, `PvE 专属增伤词条 ${pveOnlyHash} 在 PvE 中应保留 dmg`)
+  }
+  // Every sameAs child whose base dmg is stripped in PvP must also be stripped
+  const hasPvpDmgEffect = (m) => Boolean(m && (m.dmg != null || m.shotEffects || m.precDmg != null || m.blastDmg != null))
+  const baseStripped = new Set(
+    Object.keys(POOL_FX).filter((h) => {
+      const mPve = T.getPerkDamageModifier(POOL_FX[h], 0, false, h, 'Auto Rifle', 'Primary')
+      const mPvp = T.getPerkDamageModifier(POOL_FX[h], 0, true, h, 'Auto Rifle', 'Primary')
+      return mPve && mPve.dmg != null && !hasPvpDmgEffect(mPvp)
+    })
+  )
+  for (const h of Object.keys(POOL_FX)) {
+    const sa = invItems[h] && invItems[h].sameAs != null ? String(invItems[h].sameAs) : null
+    if (sa && baseStripped.has(sa)) {
+      const mPvp = T.getPerkDamageModifier(POOL_FX[h], 0, true, h, 'Auto Rifle', 'Primary')
+      assert.ok(!hasPvpDmgEffect(mPvp), `强化/同源词条 ${h} (sameAs=${sa}) 在 PvP 中必须同步剥离 dmg`)
+    }
+  }
+  // Base Icarus Grip (941997506) must not inherit enhanced-only +5 handling; enhanced Alloy Magazine (550838496) uses [0.875, 0.75]
+  assert.equal(T.perkSpec(T.PIDX[941997506])['943549884'], undefined, '基础伊卡洛斯握把 941997506 不得带强化版 +5 操控性')
+  assert.deepEqual(T.perkSpec(T.PIDX[550838496]).reloadDurationMod, [0.875, 0.75], '强化合金弹匣 550838496 填装倍率应为 [0.875, 0.75]')
+  // Updated pvp_summary texts stay aligned with pvp.js simulation
+  assert.match(TEXT_GZ.pvps['1754714824'], /−15% 充能时间/, '快速启动 pvp_summary 应为 −15% 充能时间')
+  assert.match(TEXT_GZ.pvps['2652708987'], /−35% 充能\/蓄力时间 · 持续 6 秒/, '小试牛刀基础 pvp_summary 应为 −35% / 6 秒')
+  assert.match(TEXT_GZ.pvps['617966211'], /−35% 充能\/蓄力时间 · 持续 6\.5 秒/, '小试牛刀强化 pvp_summary 应为 −35% / 6.5 秒')
+  assert.match(TEXT_GZ.pvps['2889515627'], /持续 7\.5 秒/, '柔缓强化 pvp_summary 应为 7.5 秒')
+
+  // FX_GROUPS alignment checks
+  T.S.fx = ['3469412970', '537774543', '531057500', '4208512216']
+  const fxById = Object.fromEntries(T.fxAll().map((f) => [f.id, JSON.parse(JSON.stringify(f))]))
+  assert.deepEqual(fxById['3469412970'].stats, { '稳定性': 20, '辅助瞄准': 15, '空中效率': 40 })
+  assert.deepEqual(fxById['537774543'].stats, { '操控性': 100 })
+  assert.deepEqual(fxById['531057500'].stats, { '充能效率': [30, 53, 60] })
+  assert.equal(fxById['4208512216'].reloadDurationMod, 0.922)
+  T.S.fx = []
+})
+
+test('weapons: pool.fx stat entries stay synced with site_text (no enhanced fallback drift or scalar mismatch)', () => {
+  const invItems = JSON.parse(fs.readFileSync(path.join(site, '../data/inventory-items.json'), 'utf8'))
+  const statMap = [
+    ['稳定性', '155624089'], ['操控性', '943549884'], ['操控', '943549884'],
+    ['填装速度', '4188031367'], ['填装', '4188031367'],
+    ['射程', '1240592695'], ['瞄准辅助', '1345609583'], ['辅助瞄准', '1345609583'],
+    ['助瞄', '1345609583'], ['空中效率', '2714457168'], ['后坐方向', '2715839340'],
+    ['变焦', '3555269338'], ['爆炸范围', '3614673599'], ['弹头速度', '2523465841'],
+    ['充能效率', '3022301683'], ['防御抗性', '209426660'], ['防御持久', '3736848092'],
+    ['弹药生成', '1931675084'], ['精度', '1591432999'], ['蓄力时间', '447667954'],
+    ['充能时间', '2961396640'],
+  ]
+  const statLookup = Object.fromEntries(statMap)
+  const statPat = statMap.map(([k]) => k).join('|')
+  const patBefore = new RegExp(`([+\\-−]\\d+(?:\\.\\d+)?)\\s*(?:↑\\s*([+\\-−]?\\d+(?:\\.\\d+)?))?\\s*(${statPat})(?!时长|动画|倍率|衰减|锥|距离|惩罚|速度|性)`, 'g')
+  const patAfter = new RegExp(`(${statPat})(?!时长|动画|倍率|衰减|锥|距离|惩罚|速度|性)\\s*([+\\-−]\\d+(?:\\.\\d+)?)\\s*(?:↑\\s*([+\\-−]?\\d+(?:\\.\\d+)?))?`, 'g')
+  const parseNum = (s) => {
+    if (!s) return null
+    return Number(s.replace('−', '-'))
+  }
+  const stripHtml = (s, isEnh) => {
+    let t = s
+    if (!isEnh) {
+      t = t.replace(/<span class="enh">([^<]*)<\/span>/g, (m, inner) => (inner.includes('↑') ? m : ''))
+    }
+    return t.replace(/<br\s*\/?>/g, ' | ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+  }
+  const extract = (txt) => {
+    const out = {}
+    for (const m of txt.matchAll(patBefore)) {
+      const b = parseNum(m[1])
+      let e = parseNum(m[2])
+      if (e != null && /^[-−]/.test(m[1]) && !/^[+\-−]/.test(m[2])) e = -Math.abs(e)
+      const sh = statLookup[m[3]]
+      ;(out[sh] ||= []).push([b, e])
+    }
+    for (const m of txt.matchAll(patAfter)) {
+      const sh = statLookup[m[1]]
+      const b = parseNum(m[2])
+      let e = parseNum(m[3])
+      if (e != null && /^[-−]/.test(m[2]) && !/^[+\-−]/.test(m[3])) e = -Math.abs(e)
+      ;(out[sh] ||= []).push([b, e])
+    }
+    return out
+  }
+  const recs = POOL_GZ.p.map((p, i) => {
+    const h = String(p[0])
+    const pt = POOL_GZ.pt[p[3]] || ''
+    const itemRec = invItems[h]
+    const isEnh = pt.startsWith('强化') || Boolean(itemRec && itemRec.sameAs != null && itemRec.inventory && itemRec.inventory.tierType === 3)
+    const stIdx = TEXT_GZ.ps[i]
+    const txt = stIdx != null && stIdx >= 0 ? stripHtml(TEXT_GZ.H[stIdx], isEnh) : ''
+    const native = new Set(p[4].map((x) => String(POOL_GZ.s[x[0]][0])))
+    return { h, name: p[1], pt, isEnh, native, txt, mentions: txt ? extract(txt) : {} }
+  })
+  const drifts = []
+  for (const rec of recs) {
+    if (!rec.txt) continue
+    const spec = POOL_FX[rec.h]
+    if (!spec) continue
+    for (const [sh, raw] of Object.entries(spec)) {
+      if (!/^\d+$/.test(sh) || sh === '3871231066') continue
+      if (rec.native.has(sh) && !Array.isArray(raw)) continue
+      const val = raw && typeof raw === 'object' && 'v' in raw ? raw.v : raw
+      const pairs = rec.mentions[sh]
+      if (!pairs || !pairs.length) continue
+      const expected = new Set(pairs.map(([b, e]) => (rec.isEnh && e != null ? e : b)))
+      if (typeof val === 'number') {
+        if (!expected.has(val)) {
+          drifts.push(`标量属性漂移: ${rec.name}(${rec.h}/${rec.pt}) stat=${sh} pool.fx=${val} vs site_text=[${[...expected].join(',')}]`)
+        }
+      } else if (Array.isArray(val) && val.every((x) => typeof x === 'number')) {
+        if (!expected.has(val[0]) && !expected.has(val[val.length - 1])) {
+          drifts.push(`数组属性漂移: ${rec.name}(${rec.h}/${rec.pt}) stat=${sh} pool.fx=${JSON.stringify(val)} vs site_text=[${[...expected].join(',')}]`)
+        }
+      }
+    }
+  }
+  assert.deepEqual(drifts, [], `pool.fx 与站内实测存在漂移:\n${drifts.join('\n')}`)
 })
 
 test('weapons: completing an unused prefetch preserves loaded browse results', async () => {
   let resolveFetch
   const cards = Array.from({ length: 240 }, (_, i) => i)
-  const poolBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ p: [], s: [] }), 'utf8'))
+  const poolBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ p: [], s: [], fx: {} }), 'utf8'))
   const ctx = {
     URL, Promise, Uint8Array, TextDecoder, Blob, Response, DecompressionStream, JSON,
     HERE: 'https://example.test/weapons/app.js', loads: {}, window: {},
@@ -851,10 +1000,9 @@ test('weapons: pvp module loads only on demand, sets high priority, and surfaces
       head: { appendChild(el) { inserted.push(el) } },
       getElementById: (id) => id === 'find' ? findEl : fakeEl(),
     },
-    extra: { __PFX: PERK_FX },
   })
   const appSrc = APP_RAW
-    .replace(/\}\(\)\);\s*$/, 'PERK_FX = __PFX; poolReady(); textReady(); window.__PVP_LAZY = { S, statsBlock, compute, renderDetail, need };\n}());\n')
+    .replace(/\}\(\)\);\s*$/, 'poolReady(); textReady(); window.__PVP_LAZY = { S, statsBlock, compute, renderDetail, need };\n}());\n')
   vm.runInNewContext(appSrc, ctx)
   const T = ctx.window.__PVP_LAZY
   const emptyRoll = () => ({ sel: {}, mw: '', lv: 1, t: 1, mod: -1, cat: 0 })
@@ -1040,7 +1188,7 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
     ctx
   )
 
-  const rawJson = JSON.stringify({ ver: 'v2', p: [], s: [] })
+  const rawJson = JSON.stringify({ ver: 'v2', p: [], s: [], fx: {} })
   const gzBuf = zlib.gzipSync(Buffer.from(rawJson, 'utf8'))
   const gzAB = gzBuf.buffer.slice(gzBuf.byteOffset, gzBuf.byteOffset + gzBuf.byteLength)
   const plainBuf = Buffer.from(rawJson, 'utf8')
@@ -1062,6 +1210,13 @@ test('weapons: decodeGzBuffer, loadGzData cache lifecycle, and ensurePinyin lazy
   const got2 = await ctx.loadGzData('pool', 'v2', false)
   assert.equal(got2.ver, 'v2')
   assert.equal(fetchCalls.length, 1, 'second call should hit Cache API without network fetch')
+
+  const legacyPoolUrl = 'https://starside.work/weapons/pool.json.gz?v=legacy'
+  const legacyPoolBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ ver: 'legacy', p: [], s: [] }), 'utf8'))
+  cacheMap.set(legacyPoolUrl, new Response(legacyPoolBuf.buffer.slice(legacyPoolBuf.byteOffset, legacyPoolBuf.byteOffset + legacyPoolBuf.byteLength)))
+  await assert.rejects(() => ctx.loadGzData('pool', 'legacy', true))
+  await new Promise((r) => setTimeout(r, 10))
+  assert.ok(!cacheMap.has(legacyPoolUrl), 'cached legacy pool missing fx must be rejected and evicted')
 
   const badUrl = 'https://starside.work/weapons/text.json.gz?v=v2'
   const badBuf = Buffer.from('<html>502</html>', 'utf8')

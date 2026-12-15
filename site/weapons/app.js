@@ -490,7 +490,7 @@
       : Promise.resolve(null);
     function validPayload(data) {
       if (!data || (ver && data.ver !== ver)) { return false; }
-      if (name === 'pool') { return Array.isArray(data.p) && Array.isArray(data.s); }
+      if (name === 'pool') { return Array.isArray(data.p) && Array.isArray(data.s) && !!(data.fx && typeof data.fx === 'object'); }
       if (name === 'text') { return Array.isArray(data.pd) && Array.isArray(data.ps); }
       return true;
     }
@@ -612,7 +612,6 @@
     });
   }
   var P = null, T = null, PVP = null, PIDX = {}, SIDX = null, HSTAT = null;
-  var PERK_FX = null;
   var BD_CAT = null, bdCatLoading = false, bdCatFailed = false;
   function loadBuildScript(rel, readyFn) {
     if (readyFn()) { return Promise.resolve(); }
@@ -661,7 +660,6 @@
     P = window.WPN_POOL;
     PIDX = {};
     for (var i = 0; i < P.p.length; i++) { PIDX[P.p[i][P_HASH]] = i; }
-    buildPlugNameIndex(P);
     SIDX = {};
     HSTAT = {};
     for (var j = 0; j < P.s.length; j++) { SIDX[P.s[j][1]] = j; HSTAT[P.s[j][0]] = j; HSTAT[String(P.s[j][0])] = j; }
@@ -682,22 +680,19 @@
       getP: function () { return P; },
       getSIDX: function () { return SIDX; },
       getHSTAT: function () { return HSTAT; },
-      getPERK_FX: function () { return PERK_FX; },
       pvpSummary: function (h) { return (T && T.pvps && T.pvps[String(h)]) || ''; },
       esc: esc, imgTag: imgTag, typeName: typeName, frameOf: frameOf, frameKey: frameKey,
       isExotic: isExotic, ammoEn: ammoEn, poolRow: poolRow, cellsOf: cellsOf,
       isEnhancedPlug: isEnhancedPlug, plugName: plugName, rollOf: rollOf, compute: compute,
       effStatVal: effStatVal, rangeMeters: rangeMeters, reloadSeconds: reloadSeconds,
       handlingTimes: handlingTimes,
-      ensurePerkFx: ensurePerkFx, resolvedPerkSpec: resolvedPerkSpec,
+      perkSpec: perkSpec,
       resolveAmmoSpec: resolveAmmoSpec, fxAll: fxAll, fxDmgOf: fxDmgOf, fxMulOf: fxMulOf,
       perkStepOf: perkStepOf, perkSteps: perkSteps, pickStep: pickStep,
-      calculateOverflowSteps: calculateOverflowSteps, renderDetail: renderDetail
+      calculateOverflowSteps: calculateOverflowSteps
     });
   }
 
-  var PLUG_BY_NAME = Object.create(null);
-  var perkFxWait = null;
   function bankers(x) {
     var f = Math.floor(x), r = x - f;
     if (r > 0.5) { return f + 1; }
@@ -1043,67 +1038,12 @@
     });
     return n;
   }
-  function ensurePerkFx(cb, retry) {
-    if (PERK_FX) { if (cb) { cb(); } return; }
-    if (typeof fetch !== 'function') { return; }
-    var job = loads['perk-fx'];
-    if (job && job.failed && !retry) { return; }
-    if (perkFxWait) { if (cb) { perkFxWait.push(cb); } return; }
-    loads['perk-fx'] = { cbs: [], failed: false };
-    perkFxWait = cb ? [cb] : [];
-    fetch(new URL('perk-fx.json', HERE).href).then(function (r) {
-      if (!r.ok) { throw new Error('HTTP ' + r.status + ' perk-fx.json'); }
-      return r.json();
-    }).then(function (j) {
-      if (!j || typeof j !== 'object') { throw new Error('invalid perk-fx.json'); }
-      PERK_FX = j;
-      loads['perk-fx'].failed = false;
-      var w = perkFxWait; perkFxWait = null;
-      if (typeof renderLoadErrors === 'function') { renderLoadErrors(); }
-      for (var i = 0; i < w.length; i++) { w[i](); }
-    }).catch(function (err) {
-      PERK_FX = null;
-      loads['perk-fx'].failed = true;
-      perkFxWait = null;
-      console.error('载不动 weapons/perk-fx.json', err);
-      if (typeof renderLoadErrors === 'function') { renderLoadErrors(); }
-    });
-  }
   function isAmmoTriple(v) {
     return Array.isArray(v) && v.length === 3 && v[0] > v[1] && v[1] === v[2];
   }
-  function buildPlugNameIndex(pool) {
-    PLUG_BY_NAME = Object.create(null);
-    if (!pool || !Array.isArray(pool.p)) { return PLUG_BY_NAME; }
-    for (var idx = 0; idx < pool.p.length; idx++) {
-      var nm = pool.p[idx][P_NAME];
-      if (!nm) { continue; }
-      if (!PLUG_BY_NAME[nm]) { PLUG_BY_NAME[nm] = [idx]; }
-      else { PLUG_BY_NAME[nm].push(idx); }
-    }
-    return PLUG_BY_NAME;
-  }
-  function basePlugFor(p) {
-    if (!P || !P.p[p] || !PERK_FX) { return null; }
-    if (PERK_FX[String(P.p[p][P_HASH])]) { return null; }
-    var target = plugName(p);
-    var group = PLUG_BY_NAME[target];
-    if (!group) { return null; }
-    for (var k = 0; k < group.length; k++) {
-      var idx = group[k];
-      if (idx !== p && PERK_FX[String(P.p[idx][P_HASH])]) {
-        return idx;
-      }
-    }
-    return null;
-  }
-  function resolvedPerkSpec(p) {
-    if (!PERK_FX || !P || !P.p[p]) { return null; }
-    var h = String(P.p[p][P_HASH]), own = PERK_FX[h] || null;
-    if (own) { return { s: own.s || own }; }
-    var bIdx = basePlugFor(p);
-    var base = bIdx != null ? PERK_FX[String(P.p[bIdx][P_HASH])] : null;
-    return base ? { s: base.s || base } : null;
+  function perkSpec(p) {
+    if (!P || !P.fx || !P.p[p]) { return null; }
+    return P.fx[String(P.p[p][P_HASH])] || null;
   }
   function resolveAmmoSpec(s, ammo) {
     if (!s || typeof s !== 'object') { return s; }
@@ -1115,17 +1055,13 @@
     if (hasP) { var pk = ammo === 'Heavy' ? 'Heavy' : ammo === 'Special' ? 'Special' : 'Primary'; if (s.pvpDmgByAmmo[pk] != null) { out.pvpDmg = s.pvpDmgByAmmo[pk]; } }
     return out;
   }
-  function perkSpec(p) {
-    var rec = resolvedPerkSpec(p);
-    return rec ? rec.s || null : null;
-  }
   var FX_GROUPS = [
     { id: 'armor', name: '护甲模组', items: [
       { id: '2899505723', name: '空中补偿器', stats: { '空中效率': [15, 25, 30] } },
       { id: '2586562813', name: '装弹装置', stats: { '填装速度': [10, 15, 18] }, reloadDurationMod: 0.85 },
       { id: '2467203039', name: '瞄准性能', stats: { '辅助瞄准': [5, 8, 10] } },
       { id: '14520248', name: '武器激涌', dmg: [1.03, 1.045, 1.055, 1.06] },
-      { id: '531057500', name: '光明利刃', types: ['刀剑'], stats: { '充能效率': [30, 50, 60] } }
+      { id: '531057500', name: '光明利刃', types: ['刀剑'], stats: { '充能效率': [30, 53, 60] } }
     ] },
     { id: 'buff', name: '增益', items: [
       { id: 'ability_amplified', name: '增幅', stats: { '操控性': 40 }, handlingDurationMod: 0.95 },
@@ -1146,12 +1082,12 @@
     { id: 'frag', name: '碎片', items: [
       { id: '2272984657', name: '霸道回声', stats: { '稳定性': 30 } },
       { id: '362132290', name: '回火余烬', stats: { '空中效率': 20 } },
-      { id: '124726497', name: '指挥琢面', stats: { '稳定性': 20, '空中效率': 40 } },
+      { id: '124726497', name: '指挥琢面', stats: { '稳定性': 20, '辅助瞄准': 15, '空中效率': 40 } },
       { id: '2626922126', name: '黎明琢面', dmg: 1.1 },
       { id: '1727069361', name: '频率火花', stats: { '稳定性': 15, '填装速度': 50 }, reloadDurationMod: 0.8 },
-      { id: '4208512216', name: '上升丝线', stats: { '操控性': 40, '空中效率': 30, '填装速度': 40 }, reloadDurationMod: 0.925 },
-      { id: '3469412970', name: '晶石之吟', stats: { '操控性': 40 } },
-      { id: '537774543', name: '刺激的低语', stats: { '操控性': 40 } }
+      { id: '4208512216', name: '上升丝线', stats: { '操控性': 40, '空中效率': 30, '填装速度': 40 }, reloadDurationMod: 0.922 },
+      { id: '3469412970', name: '晶石之吟', stats: { '稳定性': 20, '辅助瞄准': 15, '空中效率': 40 } },
+      { id: '537774543', name: '刺激的低语', stats: { '操控性': 100 } }
     ] },
     { id: 'class', name: '职业技能', items: [
       { id: '2711519343', name: '特技闪身', dmg: 1.1 },
@@ -1179,7 +1115,7 @@
       { id: '117669763', name: '光辉跳舞机', stats: { '稳定性': 30, '射程': 5, '空中效率': 20 } },
       { id: '4222205045', name: '火焰润雨', types: ['融合步枪', '线性融合步枪'], stats: { '空中效率': 30 } },
       { id: '2805134531', name: '封印阿罕卡拉护手', stats: { '空中效率': 50 }, dmg: 1.2 },
-      { id: '3268255645', name: '力量学派', stats: { '操控性': 40, '填装速度': 30 }, reloadDurationMod: 0.85 },
+      { id: '3268255645', name: '力量学派', stats: { '操控性': 30, '填装速度': 30 }, reloadDurationMod: 0.85 },
       { id: '858592012', name: '快速装弹松身裤', stats: { '操控性': [40, 45, 50, 55], '填装速度': [40, 45, 50, 55] }, reloadDurationMod: [1, 0.925, 0.915, 0.91, 0.89] },
       { id: '1731450287', name: '据点', types: ['刀剑'], stats: { '防御抗性': 100, '防御持久': 100 } },
       { id: '1155472384', name: '合成感受器', stats: { '操控性': 35, '填装速度': 35 } },
@@ -2284,7 +2220,7 @@
     if (dtIdx != null && fxInv[dtIdx]) { drawModInv += fxInv[dtIdx]; }
     var allPlugs = parts.concat(perks);
     allPlugs.forEach(function (p) {
-      var ph = P.p[p][P_HASH], rec = resolvedPerkSpec(p), rawSpec = rec ? rec.s : null;
+      var ph = P.p[p][P_HASH], rawSpec = perkSpec(p);
       if (!rawSpec || !HSTAT) { return; }
       var spec = resolveAmmoSpec(rawSpec, ammo), step = AUTO_PERKS[ph] ? 0 : perkStepOf(p, ammo, !!catMap[p], !!fixedMap[p], spec);
       if (spec.overflow) { overflowPerks.push({ p: p, ph: ph, overflowDef: spec.overflow, name: plugName(p), icon: P.p[p][P_ICON] }); }
@@ -2323,12 +2259,8 @@
         }
       }
       if (ELEMENTAL_CAPACITOR_HASHES[ph]) { return; }
-      var bIdx = basePlugFor(p);
-      var baseFx = bIdx != null ? PERK_FX && PERK_FX[String(P.p[bIdx][P_HASH])] : null;
       var nativeInv = {};
-      var plugSt = P.p[p][P_ST];
-      if ((!plugSt || !plugSt.length) && bIdx != null) { plugSt = P.p[bIdx][P_ST]; }
-      plugSt.forEach(function (x) { nativeInv[P.s[x[0]][0]] = (nativeInv[P.s[x[0]][0]] || 0) + x[1]; });
+      P.p[p][P_ST].forEach(function (x) { nativeInv[P.s[x[0]][0]] = (nativeInv[P.s[x[0]][0]] || 0) + x[1]; });
       var key;
       for (key in spec) {
         if (!Object.prototype.hasOwnProperty.call(spec, key) || !/^\d+$/.test(key)) { continue; }
@@ -2346,10 +2278,6 @@
           var diff = (typeof arrVal === 'number' ? arrVal : 0) - nativeInv[statHashNum];
           if (diff) { perkInv[si] = (perkInv[si] || 0) + diff; }
           continue;
-        }
-        var bFlat = baseFx ? ((baseFx.s || baseFx)[key]) : null;
-        if (!isFlat && bFlat && typeof bFlat === 'object' && bFlat.f) {
-          isFlat = true;
         }
         var picked = Array.isArray(unwrapped) ? pickStep(unwrapped, step, ammo) : unwrapped;
         if (typeof picked !== 'number') { continue; }
@@ -3619,7 +3547,6 @@
     return '<dl class="cat-meta">' + rows.join('') + '</dl>';
   }
   function weaponDetail(i, anim) {
-    if (!PERK_FX) { ensurePerkFx(function () { if (S.sel === i) { renderDetail(); } }); }
     var r = WR[i], pr = poolRow(i), roll = rollOf(i), rep = r[W_REP];
     var cols = pr[2];
     var swap = S.hoverPlug ? (S.hoverPlug.cat != null ? { cat: S.hoverPlug.cat } : { col: S.hoverPlug.col, plug: S.hoverPlug.plug }) : null;
@@ -4894,7 +4821,7 @@
     });
   }
   function renderLoadErrors() {
-    setHtml(loadErrors, ['pool', 'text', 'pvp', 'perk-fx'].filter(function (name) {
+    setHtml(loadErrors, ['pool', 'text', 'pvp'].filter(function (name) {
       return loads[name] && loads[name].failed;
     }).map(function (name) {
       return '<p class="empty" role="alert">部分装备数据载入失败，相关查询和详情可能不完整。 <button type="button" data-act="retry-load" data-v="' + name + '">重试</button></p>';
@@ -5172,14 +5099,6 @@
     if (act !== 'drop' && !el.closest('.grp')) { closePops(); }
     switch (act) {
       case 'retry-load':
-        if (v === 'perk-fx') {
-          ensurePerkFx(function () {
-            renderLoadErrors();
-            if (S.sel != null) { renderDetail(); }
-          }, true);
-          renderLoadErrors();
-          return;
-        }
         var wasPending = pending, beforeRetry = results;
         need(v, function () {
           if (v === 'pool' && S.scope === 'wpn' && S.sel != null && S.urlRoll) {

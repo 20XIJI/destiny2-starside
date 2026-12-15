@@ -584,7 +584,6 @@ def main() -> int:
                 "references/docs/ammo.md",
                 "references/docs/weapon-frames.md",
                 "data/index/builds-catalog.json",
-                "site/weapons/perk-fx.json",
             )
             + shared,
             extra=notice_id,

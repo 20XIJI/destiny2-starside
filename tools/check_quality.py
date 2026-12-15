@@ -2161,6 +2161,24 @@ class WeaponPage(unittest.TestCase):
             "\n".join(self.stats["mark_miss"]),
         )
 
+    def test_site_fx_validation_rejects_bad_and_stale_entries(self):
+        self.assertEqual(self.stats["fx_bad"], [])
+        self.assertEqual(self.stats["fx_stale"], [])
+        fake_facts = type("FakeFacts", (), {
+            "items": {
+                "100": {"site_fx": {"dmg": 1.1}},
+                "101": {"sameAs": 100},
+                "200": {"site_fx": {}},
+                "201": {"site_fx": [1, 2]},
+                "300": {"site_fx": {"dmg": 1.2}},
+            }
+        })()
+        bad, stale = weapons.collect_site_fx_issues(
+            {"p": [[101], [200], [201]]}, fake_facts
+        )
+        self.assertEqual(bad, ["200", "201"])
+        self.assertEqual(stale, ["300"])
+
     def test_artifact_mods_follow_type_element_and_precision(self):
         """神器模组的适用范围：精准按枪型认，元素、枪型与稀有度按武器记录认。"""
         precise, typed = weapons.precise_types()
@@ -4492,7 +4510,6 @@ class IncrementalBuild(Isolated):
             "site/weapons/index.json.gz",
             "site/weapons/pool.json.gz",
             "site/weapons/text.json.gz",
-            "site/weapons/perk-fx.json",
             "site/calc/index.html",
             "site/calc/dr.json.gz",
             "site/calc/wd.json.gz",
@@ -4600,11 +4617,11 @@ class IncrementalBuild(Isolated):
         calls.clear()
 
         for rel, expected_tool in (
-            ("site/weapons/perk-fx.json", "build-weapons.py"),
+            ("data/inventory-items.json", "build-weapons.py"),
             ("site/builds/tip.js", "convert-build.py"),
             ("site/admin/dialect.js", "build-terms.py"),
         ):
-            self.file(rel, "// edited %s\n" % rel)
+            self.file(rel, '{"v": 2}\n' if rel.endswith(".json") else "// edited %s\n" % rel)
             self.assertEqual(orch.main(), 0)
             names = [c[0] for c in calls]
             self.assertIn(expected_tool, names, "%s 未触发 %s：%s" % (rel, expected_tool, names))

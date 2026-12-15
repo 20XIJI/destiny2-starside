@@ -1382,6 +1382,14 @@ def encode_pool(b, w_data, en_w, en_a):
                 art_lists.of(own) if own else -1,
             ]
         )
+    fx = {}
+    for h in b.plugs:
+        rec = b.f.items.get(h) or {}
+        spec = rec.get("site_fx")
+        if spec is None and rec.get("sameAs") is not None:
+            spec = (b.f.items.get(str(rec["sameAs"])) or {}).get("site_fx")
+        if spec:
+            fx[h] = spec
     pool = {
         "s": [[int(h)] + v for h, v in b.stats.items()],
         "g": groups,
@@ -1399,6 +1407,7 @@ def encode_pool(b, w_data, en_w, en_a):
         "AM": art_lists.items,
         "en": en_w,
         "aen": en_a,
+        "fx": fx,
     }
     return pool, pidx
 
@@ -1450,19 +1459,23 @@ def encode_text(b, w_data, a_data, pidx):
     return text, srows
 
 
-def validate_perk_fx(pool, fx_path=None):
-    path = fx_path or os.path.join(shell.SITE, "weapons", "perk-fx.json")
-    if not os.path.isfile(path):
-        return
-    with open(path, encoding="utf-8") as f:
-        fx = json.load(f)
+def collect_site_fx_issues(pool, facts):
     pool_hashes = {str(p[0]) for p in pool["p"]}
-    stale = sorted(k for k in fx if str(k) not in pool_hashes)
-    if stale:
-        markup.die(
-            "weapons/perk-fx.json 含 %d 个不在 pool.p 中的过期词条哈希：%s"
-            % (len(stale), "、".join(stale[:10]))
-        )
+    live_hashes = set(pool_hashes)
+    for h in pool_hashes:
+        sa = (facts.items.get(h) or {}).get("sameAs")
+        if sa is not None:
+            live_hashes.add(str(sa))
+    bad, stale = [], []
+    for h, rec in facts.items.items():
+        if "site_fx" not in rec:
+            continue
+        spec = rec["site_fx"]
+        if not isinstance(spec, dict) or not spec:
+            bad.append(h)
+        if h not in live_hashes:
+            stale.append(h)
+    return sorted(bad), sorted(stale)
 
 
 def build(facts):
@@ -1530,6 +1543,7 @@ def build(facts):
     index["ver"] = ver
     pool["ver"] = ver
     text["ver"] = ver
+    fx_bad, fx_stale = collect_site_fx_issues(pool, F)
     stats = {
         "weapons": len(wrows),
         "cards": len(w_data["reps"]),
@@ -1538,6 +1552,8 @@ def build(facts):
         "sets": len(srows),
         "mark_miss": b.mark_miss,
         "orphans": b.orphans,
+        "fx_bad": fx_bad,
+        "fx_stale": fx_stale,
         "pool": pool,
     }
     pack_vers = iconpacks.weapons_pack_versions(index, pool, shell.SITE)
@@ -1778,8 +1794,16 @@ def self_check(stats):
             "作者推荐里 %d 个词条名落不到池里（基线 %d）：\n  %s"
             % (miss, MARK_MISS_BASELINE, "\n  ".join(stats["mark_miss"]))
         )
-    if "pool" in stats:
-        validate_perk_fx(stats["pool"])
+    if stats.get("fx_bad"):
+        markup.die(
+            "inventory-items.json 中 %d 条 site_fx 不是非空对象：%s"
+            % (len(stats["fx_bad"]), "、".join(stats["fx_bad"][:10]))
+        )
+    if stats.get("fx_stale"):
+        markup.die(
+            "inventory-items.json 中 %d 条 site_fx 对应哈希不在 pool.p 中：%s"
+            % (len(stats["fx_stale"]), "、".join(stats["fx_stale"][:10]))
+        )
 
 
 def main() -> int:
