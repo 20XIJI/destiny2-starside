@@ -223,24 +223,6 @@ video.hero-mark {
   .sup-cell i:last-child { background: none; }
 }
 
-.hero-note {
-  max-width: 60em;
-  margin: 24px 0 0;
-  color: var(--bone-dim);
-  font-size: 14px;
-  line-height: 1.72;
-}
-
-.hero-sub {
-  max-width: 60em;
-  margin: 8px 0 0;
-  color: var(--bone-dim);
-  font-size: 13px;
-  line-height: 1.76;
-}
-
-.hero-sub .pvp-eg { color: var(--pvp); }
-
 .hero-band {
   position: relative;
   z-index: 30;
@@ -1455,11 +1437,6 @@ body:has(.hero) main.index { position: relative; }
   background: var(--accent);
   transform: rotate(45deg);
   opacity: .85;
-}
-
-.arm-kicker .en {
-  letter-spacing: .26em;
-  text-transform: uppercase;
 }
 
 .arm-kicker .entry-stamp {

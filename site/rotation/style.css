@@ -5,7 +5,7 @@
   line-height: 2.05;
 }
 
-.gen + p { margin: 30px auto 0; }
+.block .gen + p:not([class]) { margin: 30px auto 0; }
 
 /* 轮换顺序那一行是这张表的图例，单独成段排：整块只有一个 {chain|…}，class 落在
    <p> 上（见 convert-doc.py 的 wrap()）。

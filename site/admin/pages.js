@@ -1,9 +1,10 @@
 // 由 tools/build-terms.py 生成，不手改。编辑台的资料页清单，以及配装的职业、场景、强度、标签与分支五张表与当前赛季。
 window.starsidePages = [
-  ["docs/boss-hp","首领生命值","boss-hp/index.html","副本与日常","","2026.12.10"],
+  ["docs/boss-hp","首领生命值","boss-hp/index.html","副本与日常","","2026.12.15"],
   ["docs/raid-guides","Raid & 地牢","raid-guides/index.html","副本与日常","","2026.11.16"],
   ["docs/rotation","轮换速查表","rotation/index.html","副本与日常","","2026.12.1"],
-  ["docs/boss-hp-calus","卡鲁斯大帝","boss-hp/calus/index.html","副本与日常","docs/boss-hp","2026.12.10"],
+  ["docs/boss-hp-calus","卡鲁斯大帝","boss-hp/calus/index.html","副本与日常","docs/boss-hp","2026.12.15"],
+  ["docs/boss-hp-proxy","假本体首领","boss-hp/proxy/index.html","副本与日常","docs/boss-hp","2026.12.15"],
   ["docs/dungeon-duality","二象性","raid-guides/duality/index.html","副本与日常","docs/raid-guides","2026.12.10"],
   ["docs/dungeon-equilibrium","平衡","raid-guides/equilibrium/index.html","副本与日常","docs/raid-guides","2026.12.10"],
   ["docs/dungeon-ghosts-of-the-deep","深渊机灵","raid-guides/ghosts-of-the-deep/index.html","副本与日常","docs/raid-guides","2026.12.10"],
@@ -12,11 +13,11 @@ window.starsidePages = [
   ["docs/dungeon-prophecy","预言","raid-guides/prophecy/index.html","副本与日常","docs/raid-guides","2026.12.10"],
   ["docs/dungeon-shattered-throne","破碎王座","raid-guides/shattered-throne/index.html","副本与日常","docs/raid-guides","2026.12.10"],
   ["docs/dungeon-spire-of-the-watcher","守望者尖塔","raid-guides/spire-of-the-watcher/index.html","副本与日常","docs/raid-guides","2026.12.10"],
-  ["docs/dungeon-sundered-doctrine","分离教义","raid-guides/sundered-doctrine/index.html","副本与日常","docs/raid-guides","2026.12.10"],
-  ["docs/dungeon-vespers-host","晚星之主","raid-guides/vespers-host/index.html","副本与日常","docs/raid-guides","2026.12.10"],
+  ["docs/dungeon-sundered-doctrine","分离教义","raid-guides/sundered-doctrine/index.html","副本与日常","docs/raid-guides","2026.12.15"],
+  ["docs/dungeon-vespers-host","晚星之主","raid-guides/vespers-host/index.html","副本与日常","docs/raid-guides","2026.12.15"],
   ["docs/dungeon-warlords-ruin","战争领主的废墟","raid-guides/warlords-ruin/index.html","副本与日常","docs/raid-guides","2026.12.10"],
   ["docs/raid-crotas-end","克洛塔的末日","raid-guides/crotas-end/index.html","副本与日常","docs/raid-guides","2026.12.10"],
-  ["docs/raid-deep-stone-crypt","深岩墓室","raid-guides/deep-stone-crypt/index.html","副本与日常","docs/raid-guides","2026.12.10"],
+  ["docs/raid-deep-stone-crypt","深岩墓室","raid-guides/deep-stone-crypt/index.html","副本与日常","docs/raid-guides","2026.12.15"],
   ["docs/raid-desert-perpetual","永恒沙漠","raid-guides/desert-perpetual/index.html","副本与日常","docs/raid-guides","2026.12.10"],
   ["docs/raid-desert-perpetual-epic","永恒沙漠（史诗）","raid-guides/desert-perpetual-epic/index.html","副本与日常","docs/raid-guides","2026.12.10"],
   ["docs/raid-garden-of-salvation","救赎花园","raid-guides/garden-of-salvation/index.html","副本与日常","docs/raid-guides","2026.12.10"],
@@ -32,7 +33,7 @@ window.starsidePages = [
   ["keys/armor-mods","护甲模组","armor-mods/index.html","基础数据库","","2026.12.10"],
   ["keys/armor-sets","护甲套装效果","armor-sets/index.html","基础数据库","","2026.12.10"],
   ["keys/artifact-mods","神器模组","artifact-mods/index.html","基础数据库","","2026.12.10"],
-  ["keys/exotic-armor","异域护甲详解","exotic-armor/index.html","基础数据库","","2026.12.10"],
+  ["keys/exotic-armor","异域护甲详解","exotic-armor/index.html","基础数据库","","2026.12.15"],
   ["keys/exotic-weapon","异域武器详解","exotic-weapon/index.html","基础数据库","","2026.12.10"],
   ["keys/weapon-perks","武器 Perk 详解","weapon-perks/index.html","基础数据库","","2026.12.10"],
   ["keys/arc","电弧","elements/arc/index.html","基础数据库","docs/elements","2026.12.10"],
@@ -45,7 +46,7 @@ window.starsidePages = [
   ["docs/seasons","历代赛季编年史","seasons/index.html","工坊与图鉴","","2026.12.11"],
   ["docs/ability-cooldown","技能冷却","ability-cooldown/index.html","底层机制","","2026.11.25"],
   ["docs/ammo","弹药生成机制","ammo/index.html","底层机制","","2026.9.10"],
-  ["docs/armor-rng","护甲 3.0 商人属性机制与推算","armor-rng/index.html","底层机制","","2026.10.20"],
+  ["docs/armor-rng","护甲 3.0 商人属性机制与推算","armor-rng/index.html","底层机制","","2026.12.15"],
   ["docs/buff-debuffs","增伤 & 易伤","buff-debuffs/index.html","底层机制","","2026.12.10"],
   ["docs/combatant-scalars","战斗人员倍率","combatant-scalars/index.html","底层机制","","2026.8.14"],
   ["docs/game-mechanics","游戏机制","game-mechanics/index.html","底层机制","","2026.12.10"],
@@ -72,4 +73,4 @@ window.starsidePages = [
   ["docs/swap-dps","脱手 DPS 排行","swap-dps/index.html","输出排行榜","","2026.8.30"],
 ]
 window.starsideBuilds = {"classes":["猎人","泰坦","术士"],"scenes":["突袭","地牢","宗师/终极","日常","功能性","PVP"],"tiers":["meta","强力","创意"],"sceneTags":{"突袭":["输出","机制","五壮举"],"地牢":["输出","机制","五壮举"],"PVP":["3V3","6V6"],"宗师/终极":[],"日常":[],"功能性":[]},"branch":{"电弧":"arc","烈日":"solar","虚空":"void","冰影":"stasis","缚丝":"strand","棱镜":"prismatic"},"season":"s29-凯旋纪念碑"}
-window.starsideTermsVer = "26a292b7"
+window.starsideTermsVer = "65a61110"

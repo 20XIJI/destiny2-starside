@@ -95,19 +95,8 @@
 .r-sub-h span[class^="el-"] { font-weight: 600; }
 
 .xp { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 6px; }
-.xp:last-of-type { margin-bottom: 8px; }
+.xp:not(:has(+ .xp)) { margin-bottom: 10px; }
 .xp-1 { display: inline-flex; align-items: center; gap: 8px; }
-.xp-pick {
-  display: inline-flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 14px;
-  padding: 4px 12px;
-  border: 1px solid var(--hair-lit);
-  border-radius: 999px;
-}
-
-.xp-of { color: var(--bone-dim); font: 400 12px var(--font-mono); letter-spacing: .06em; }
 .xp-1 > img { border-radius: 50%; }
 .xp-n { font: 600 14px var(--font-cn); color: var(--exotic); }
 
@@ -276,6 +265,7 @@
 .pf-verdict-head .f-v { font-weight: 600; }
 .pf-verdict-body p, .pf-verdict-body .p { margin: 0 0 6px; color: var(--bone); font-size: 14px; line-height: 1.7; }
 .pf-perk-strip, .pf-set-effect { padding-top: 8px; border-top: 1px dashed var(--bd-in); }
+.pf-perk-strip { display: flex; flex-direction: column; gap: 8px; }
 .pf-perk-strip .xp-1 > img { width: 22px; height: 22px; }
 .pf-perk-strip .xp-n { font-size: 13px; font-weight: 500; }
 .pf-mech-body, .pf-set-effect, .pf-mech-open { color: var(--bone); font-size: 13px; line-height: 1.75; }

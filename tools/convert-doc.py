@@ -142,6 +142,7 @@ CHIP_SHORT = {
         "12 种护甲原型与第三属性映射表": "原型映射",
         "双读快速反查表（楷模典范 + 装甲兵 → X 与 Y）": "双读反查",
         "23 列机灵模组权重矩阵（XMap 全表）": "机灵权重",
+        "异域职业物品固定属性分布": "职业金属性",
     },
     "game-mechanics": {
         "超能能量生成": "超能生成",
@@ -813,7 +814,6 @@ def cards_of(spec: str, up: int) -> list[str]:
             die("「卡片：」指的 %r 源稿第一行不是「# 页面标题」" % slug)
         full_title = hit.group(1).strip()
         title = re.sub(r"^(?:刷取清单|购物清单)\s*·\s*", "", full_title)
-        desc = meta_of(doc, "描述")
         stamp = meta_of(doc, "更新")
         kcls = (
             "k-exotic"
@@ -863,8 +863,7 @@ def cards_of(spec: str, up: int) -> list[str]:
             o += [
                 "<li%s>" % li_cls,
                 '<a class="pf-card" href="%s">' % href,
-                '<div class="pf-card-head"><h3>%s</h3><p class="pf-desc">%s</p></div>'
-                % (title, desc),
+                '<div class="pf-card-head"><h3>%s</h3></div>' % title,
                 '<div class="pf-foot"><span class="pf-count">%s</span>'
                 '<span class="pf-stamp">更新 %s</span>'
                 '<span class="pf-go" aria-hidden="true">查看 →</span></div>'
@@ -878,7 +877,6 @@ def cards_of(spec: str, up: int) -> list[str]:
                 '<a class="pf-card" href="%s">' % href,
                 '<div class="pf-card-head"><h3>%s</h3><span class="pf-count">%s</span></div>'
                 % (title, count_txt),
-                '<p class="pf-desc">%s</p>' % desc,
                 icons_html,
                 '<div class="pf-foot"><span class="pf-stamp">更新 %s</span>'
                 '<span class="pf-go" aria-hidden="true">查看 →</span></div>' % stamp,
@@ -1406,31 +1404,36 @@ def render(
         chunk = ROTA_LINE.sub("", chunk)
         o.append('<section class="block" id="sec-%d">' % si)
         label, chip = head.strip(), ""
-        hit = re.search(r"\s*\[([^\]]+)\]\((https?://[^)]+)\)$", label)
-        if hit:
-            label = label[: hit.start()]
-            chip = '<a class="chip" href="%s" target="_blank" rel="noopener">%s</a>' % (
-                hit.group(2),
-                hit.group(1),
+        if label:
+            hit = re.search(r"\s*\[([^\]]+)\]\((https?://[^)]+)\)$", label)
+            if hit:
+                label = label[: hit.start()]
+                chip = '<a class="chip" href="%s" target="_blank" rel="noopener">%s</a>' % (
+                    hit.group(2),
+                    hit.group(1),
+                )
+            head_html = inline(icon_sub(label, ctx), rich=True)
+            sec_title = text_of(head_html, collapse=True)
+            chip_attr = ""
+            if sec_title in CHIP_SHORT.get(ctx.slug, {}):
+                chip_attr = ' data-chip="%s"' % escape(CHIP_SHORT[ctx.slug][sec_title], quote=True)
+            head_locked = (
+                bool(brk and IMG.sub("", head.strip()).strip() == brk)
+                or ctx.slug == "armor-rng"
+                or (ctx.slug == "changelog" and bool(re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}", sec_title)))
+                or (ctx.slug == "palette" and sec_title in ("渲染色", "语义", "页面专属"))
+                or (ctx.slug == "rotation" and (rota is not None or bool(CYCLE_LINE.search(chunk))))
             )
-        head_html = inline(icon_sub(label, ctx), rich=True)
-        sec_title = text_of(head_html, collapse=True)
-        chip_attr = ""
-        if sec_title in CHIP_SHORT.get(ctx.slug, {}):
-            chip_attr = ' data-chip="%s"' % escape(CHIP_SHORT[ctx.slug][sec_title], quote=True)
-        head_locked = (
-            bool(brk and IMG.sub("", head.strip()).strip() == brk)
-            or ctx.slug == "armor-rng"
-            or (ctx.slug == "changelog" and bool(re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}", sec_title)))
-            or (ctx.slug == "palette" and sec_title in ("渲染色", "语义", "页面专属"))
-            or (ctx.slug == "rotation" and (rota is not None or bool(CYCLE_LINE.search(chunk))))
-        )
-        lock_h2 = ' data-se-lock="1"' if head_locked else ""
-        o.append('<h2 class="sect-label"%s%s%s>%s%s</h2>' % (bmark(at), chip_attr, lock_h2, head_html, chip))
-        if si == 1 and flag_of(md, "推算器"):
-            o.append('<div class="armor-calc" data-armor-calc></div>')
-        ctx.section = ("sec-%d" % si, sec_title)
-        _index_section_head(head_html, ctx)
+            lock_h2 = ' data-se-lock="1"' if head_locked else ""
+            o.append('<h2 class="sect-label"%s%s%s>%s%s</h2>' % (bmark(at), chip_attr, lock_h2, head_html, chip))
+            if si == 1 and flag_of(md, "推算器"):
+                o.append('<div class="armor-calc" data-armor-calc></div>')
+            ctx.section = ("sec-%d" % si, sec_title)
+            _index_section_head(head_html, ctx)
+        else:
+            if si == 1 and flag_of(md, "推算器"):
+                o.append('<div class="armor-calc" data-armor-calc></div>')
+            ctx.section = ("sec-%d" % si, title)
         o += render_blocks(
             chunk,
             scales,

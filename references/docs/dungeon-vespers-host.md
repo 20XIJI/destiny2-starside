@@ -1,7 +1,7 @@
 # 晚星之主
 
 描述：晚星之主地牢信息集合——首领生命值、输出时间、人均 DPS 门槛与关卡武器护甲掉落。
-更新：2026.12.10
+更新：2026.12.15
 路径：raid-guides/vespers-host
 上级：Raid & 地牢
 数据源：[Destiny 2: Boss Damage](https://docs.google.com/spreadsheets/u/0/d/1_5wtBjRYHHxuF4oJKDb_iOGZs-wTkzB6RYbnyNLbuz4/htmlview#gid=1346678363) 与 LFCarry 的 [Dungeon Loot Tables](https://lfcarry.com/guides/destiny-2-dungeon-loot-tables)
@@ -15,7 +15,7 @@
 
 | 首领名称 | 生命值 | 距离 | 时间（秒） | RUSH 占比 | 一波 DPS | 注解 |
 |---|---|---|---|---|---|---|
-| ![](../icons/e90ef4e889.webp) 雷尼克斯联合 | 224291 | 近 | 15 | {na|—} | 2373 | {res|全局约 65% 减伤}、{note|分体各自结算，但不是假本体首领} |
+| ![](../icons/e90ef4e889.webp) 雷尼克斯联合 | 224291 | 近 | 15 | {na|—} | 2373 | {res|全局约 65% 减伤}、{note|分体各自结算，但不是}[假本体{bar-yellow|首领}](../../boss-hp/proxy/index.html) |
 | ![](../icons/d4d563d24c.webp) 腐化傀儡师 | 325278 | 中至远 | 95 | {na|—} | 1141 |  |
 
 ## 关卡掉落

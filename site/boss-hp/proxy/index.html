@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>假本体首领 · Starside</title>
+<meta name="description" content="假本体首领机制说明——分体转发伤害原理、精准倍率与激涌失效、生效与不生效的增益/减益/武器 Perk 清单及适用首领特例。">
+<meta name="theme-color" content="#0b0d14">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Starside">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="假本体首领 · Starside">
+<meta property="og:description" content="假本体首领机制说明——分体转发伤害原理、精准倍率与激涌失效、生效与不生效的增益/减益/武器 Perk 清单及适用首领特例。">
+<link rel="preload" href="../../assets/fonts/chakra-petch-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../assets/site.css">
+<link rel="stylesheet" href="../style.css">
+<style>#sec-3 > .sect-label::after { content: "4 项"; }
+#sec-4 > .sect-label::after { content: "6 项"; }
+.gen thead th:nth-child(1) { width: 134px; text-align: left; }
+.gen thead th:nth-child(2) { width: 210px; text-align: left; }
+.gen thead th:nth-child(3) { width: 126px; text-align: center; }
+.gen thead th:nth-child(4) { text-align: left; }
+.gen tbody td:nth-of-type(1) {
+font-family: var(--font-body);
+white-space: nowrap;
+}
+.gen tbody td:nth-of-type(2) {
+text-align: center;
+white-space: nowrap;
+}</style>
+<link rel="modulepreload" href="../../assets/sky-core.js">
+<script type="module" src="../../assets/sky-page.js"></script>
+</head>
+<body>
+<div class="site-head">
+<nav class="site-nav">
+<span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+<a class="home" href="../../index.html">Starside</a>
+<span class="sep">/</span>
+<a class="home" href="../index.html">首领生命值</a>
+<span class="sep">/</span>
+<span aria-current="page">假本体首领</span>
+</nav>
+</div>
+
+<header class="page-head">
+<h1>假本体首领</h1>
+</header>
+
+<main data-src="docs/boss-hp-proxy" data-src-hash="ffe7197e3f5ac53c6e074a22157f5c5ebdb7d0fa">
+<section class="block" id="sec-1">
+<h2 class="sect-label" data-b="8">概览</h2>
+<p data-b="2"><strong>假本体<span class="bar-yellow">首领</span></strong>指玩家直接攻击的并非真正的<span class="bar-yellow">首领</span>本体，而是负责转发伤害的分体或装置；实际生效与否取决于转发至隐藏本体的最终伤害。<a href="../calus/index.html">卡鲁斯大帝</a>仅有部分相似特性、本身并非假本体<span class="bar-yellow">首领</span>，二者多项<span class="buff">增益</span>／<span class="debuff">减益</span>规则相反。</p>
+<dl class="rules">
+<dt data-b="2">精准伤害倍率</dt>
+<dd data-b="1"><strong>不生效</strong>（跳黄字但按白字结算）</dd>
+<dt data-b="1">实际伤害判据</dt>
+<dd data-b="1"><strong>血条 / 结算</strong>（面板常虚高）</dd>
+<dt data-b="1">涉及<span class="bar-yellow">首领</span></dt>
+<dd data-b="1"><strong>3 位</strong>（墓室安保、阿特拉克斯-1、生命锁具）</dd>
+</dl>
+</section>
+<section class="block" id="sec-2">
+<h2 class="sect-label" data-b="2">核心特性</h2>
+<ul>
+<li data-b="2">玩家射击的分体目标会显示正常的黄字与增伤面板，但转发给真实本体的伤害会丢失精准倍率、武器激涌与大量<span class="buff">增益</span>／<span class="debuff">减益</span>；实际效果以<strong>血条扣减</strong>与<strong>团灭结算数值</strong>为准。</li>
+<li data-b="1">射击弱点仍可触发依赖<span class="stack">精准命中</span>的武器机制（如精准回弹类效果），但<strong>不结算精准伤害倍率</strong>，依赖高精准倍率的武器表现明显受限。</li>
+<li data-b="1">大量传说武器伤害 Perk 在分体面板上正常显示增伤，但转发至本体时丢失加成（实测区域拒止榴弹与<span class="perk">腹背受敌</span>火箭对本体均未吃到对应 Perk 增伤），配装通常更依赖<span class="exotic">异域</span>武器与爆发超能。</li>
+<li data-b="1">与<a href="../calus/index.html">卡鲁斯大帝</a>恰好相反：绝大多数常规<span class="debuff">减益</span>在假本体<span class="bar-yellow">首领</span>上不生效，反而是<span class="el-void">弱化回声</span>、<span class="el-prismatic">统御琢面</span>与神器模组提供的<span class="debuff">减益</span>可以生效。</li>
+</ul>
+</section>
+<section class="block" id="sec-3">
+<h2 class="sect-label" data-b="2">可在假本体首领身上作用</h2>
+<ul>
+<li data-b="2"><strong>强化<span class="buff">增益</span></strong>：如<span class="el-solar">光焰之井</span>、强能裂痕、<span class="el-void">黎明护罩</span>、天空祝福等。</li>
+<li data-b="1"><span class="el-void">弱化回声</span>与<span class="el-prismatic">统御琢面</span><span class="note">（两者底层机制相同，实测均可施加 15% 虚弱）</span>。</li>
+<li data-b="1">神器模组提供的<span class="debuff">减益</span>（实测如<span class="art-perk">粒子重建</span>、<span class="art-perk">邪恶收割</span>等，其中<span class="art-perk">粒子重建</span>可与<span class="deb-void">虚弱</span>叠加）。</li>
+<li data-b="1"><span class="exotic">异域</span>武器固有机制与爆发超能<span class="note">（具体首领例外见下表）</span>。</li>
+</ul>
+</section>
+<section class="block" id="sec-4">
+<h2 class="sect-label" data-b="2">不能在假本体首领身上作用</h2>
+<ul>
+<li data-b="2"><strong>精准伤害倍率</strong>（跳黄字且可触发精准类词条，但本体仅按非精准伤害结算）。</li>
+<li data-b="1">腿部护甲的所有武器激涌模组<span class="note">（分体面板显示增伤，但本体血条与团灭结算不计入）</span>。</li>
+<li data-b="1">绝大多数常规<span class="debuff">减益</span>，包括<span class="exotic">牵引器火炮</span>、<span class="el-void">暗影箭矢</span>、<span class="exotic">神圣裁决</span>等。</li>
+<li data-b="1"><span class="perk">枯萎凝视</span><span class="note">（唯一实测连分体面板数字都不会变化、且实际不生效的虚弱来源）</span>。</li>
+<li data-b="1"><span class="exotic">血红炼金术</span>的 <strong>10%</strong> 标记增伤<span class="note">（分体面板显示增伤，但本体不计入）</span>。</li>
+<li data-b="1">大量传说武器伤害 Perk<span class="note">（分体面板显示增伤，但转发至本体时丢失加成）</span>。</li>
+</ul>
+</section>
+<section class="block" id="sec-5">
+<h2 class="sect-label" data-b="2">涉及首领与特例</h2>
+<table class="gen">
+<thead>
+<tr data-b="2">
+<th scope="col">副本名称</th>
+<th scope="col">首领名称</th>
+<th scope="col">归类</th>
+<th scope="col">特例说明</th>
+</tr>
+</thead>
+<tbody>
+<tr data-b="2" data-band="0"><th scope="row" rowspan="2">深岩墓室</th><td>墓室安保</td><td class="res">假本体首领</td><td><span class="res">只结算武器基础伤害</span>（无各类缩放系数）</td></tr>
+<tr data-band="0"><td>阿特拉克斯-1·堕落者 EXO</td><td class="res">假本体首领</td><td>不受<span class="el-strand">织针风暴</span>的爆炸部分影响</td></tr>
+<tr data-band="1"><th scope="row">分离教义</th><td>生命锁具</td><td class="res">假本体首领</td><td>四只尖啸者共享血条，目标属<span class="bar-yellow">首领</span>级<span class="enemy">战斗人员</span>，适用上述假本体规则</td></tr>
+<tr data-band="0"><th scope="row">晚星之主</th><td>雷尼克斯联合</td><td class="note">非假本体</td><td>分体各自结算、<span class="res">全局约 65% 减伤</span>，不属于假本体<span class="bar-yellow">首领</span></td></tr>
+</tbody>
+</table>
+</section>
+</main>
+
+<footer class="site-foot">
+<p><span class="stamp">更新 2026.12.15</span></p>
+<p>数据源：SpiderReviver 与 <a href="https://docs.google.com/spreadsheets/u/0/d/1_5wtBjRYHHxuF4oJKDb_iOGZs-wTkzB6RYbnyNLbuz4/htmlview#gid=1346678363" target="_blank" rel="noopener">Destiny 2: Boss Damage</a></p>
+<p>© 2026 日栎w · <a href="https://space.bilibili.com/26117485" target="_blank" rel="noopener">哔哩哔哩</a></p>
+<p class="legal">Starside 为非官方资料站，与 Bungie, Inc. 无从属关系。Destiny 2 及相关名称、标识为 Bungie, Inc. 的商标。</p>
+<p class="legal">ICP备案/许可证号：<a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">鲁ICP备2026052166号-1</a> <a class="beian" href="https://beian.mps.gov.cn/#/query/webSearch?code=37010202700801" target="_blank" rel="noreferrer">鲁公网安备37010202700801号</a></p>
+</footer>
+<script type="speculationrules">{"prerender":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/admin/*"}},{"not":{"href_matches":"/builds/new/*"}}]},"eagerness":"moderate"}],"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}</script>
+<script>(function(){var d=new Date(Date.now()+288e5).toISOString().slice(0,10);var o=document.getElementById("sv"),f=0;if(document.visibilityState==="visible")try{if(localStorage.getItem("svd")!==d){localStorage.setItem("svd",d);f=1}}catch(_){}if(f&&Math.random()<1/11)fetch("https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api",{method:"POST",body:JSON.stringify({a:"hit",s:0})}).catch(function(){});if(!o)return;try{var c=localStorage.getItem("svt")||"",p=c.split("|"),a=Date.now()-p[1];if(p[0]===d&&a>=0&&a<6e5){o.textContent=p[2];return}}catch(_){}var u=new URL("../rotation/stats.json",document.querySelector("[rel=icon]").href).href;fetch(u).then(function(x){return x.ok?x.json():fetch("https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api?a=stats").then(function(y){if(!y.ok)throw 0;return y.json()})}).then(function(s){var n=s.d&&s.d!==d?0:s.today;var t="今日 "+n+" 位访客 · 累计 "+s.total;o.textContent=t;try{localStorage.setItem("svt",d+"|"+Date.now()+"|"+t)}catch(_){}},function(){o.textContent="访客统计暂不可用"})})()</script>
+<script>try{if(localStorage.sa_at&&document.querySelector("main[data-src]")){var l=document.querySelector('link[href$="assets/site.css"]');if(l)import(l.href.replace("assets/site.css","admin/edit.js"))}}catch(_){}</script>
+<script>if(/\.tcloudbase(app)?\.com$/.test(location.hostname))import(new URL("test-notice.js",document.querySelector("[rel=icon]").href))</script>
+<script>(function(){try{if(window===top){var _s=0;try{_s=localStorage.getItem("sn")==="2026.12.11-fc4a2695"||sessionStorage.getItem("sn")==="2026.12.11-fc4a2695"}catch(_){}if(!_s){var l=document.querySelector('link[href$="assets/site.css"]');if(l){var u=l.href.replace("assets/site.css","assets/notice.js"),go=function(){if(document.prerendering){document.addEventListener("prerenderingchange",go,{once:true});return}import(u)};if(document.readyState==="complete")setTimeout(go,0);else addEventListener("load",function(){setTimeout(go,0)},{once:true})}}}}catch(_){}})()</script>
+<script>(function(){if(!("serviceWorker"in navigator))return;var h=location.hostname,p=location.protocol,q=location.search;if(p!=="https:"&&p!=="http:")return;if(/[?&]nosw=1(?:&|$)/.test(q)){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()})});return}if((h==="localhost"||h==="127.0.0.1")&&!/[?&]sw=1(?:&|$)/.test(q))return;var l=document.querySelector('link[href$="assets/site.css"]');if(!l)return;var u=new URL(l.href.replace("assets/site.css","sw.js"));function reg(){navigator.serviceWorker.register(u.href,{scope:new URL("./",u).href,updateViaCache:"none"}).catch(function(){})}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){requestAnimationFrame(reg)},{once:true});else requestAnimationFrame(reg)})()</script>
+</body>
+</html>

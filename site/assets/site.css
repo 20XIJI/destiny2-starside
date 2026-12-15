@@ -1193,6 +1193,22 @@ main {
   border-bottom: 1px dotted color-mix(in srgb, var(--unsure) 55%, transparent);
 }
 
+.xp-pick {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 4px 12px;
+  border: 1px solid var(--hair-lit);
+  border-radius: 19px;
+}
+
+.xp-of {
+  color: var(--bone-dim);
+  font: 400 12px/1 var(--font-mono);
+  letter-spacing: .06em;
+}
+
 .block,
 .cat,
 .artifact { scroll-margin-top: calc(var(--stick) + 16px); }
@@ -1260,6 +1276,8 @@ main {
 }
 
 .gen + .gen { margin-top: 26px; }
+
+.block .gen + :is(p, ul, ol, dl) { margin-top: 16px; }
 
 .gen th,
 .gen td {

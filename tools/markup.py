@@ -42,7 +42,7 @@ PUA = re.compile(r'[\ue000-\uf8ff]')
 
 def strip_pua(s: str) -> str:
     return PUA.sub('', s)
-LINK = re.compile(r'\[([^\]]+)\]\(([^)]+)\)')
+LINK = re.compile(r'\[([^\]\n]+)\]\(([^)\n]+)\)')
 IMG = re.compile(r'!\[\]\(([^)]+)\)')
 TAG = re.compile(r'<(?:"[^"]*"|\'[^\']*\'|[^>])*>')
 _TINT_SPAN = r'<span(?! class="cond")[^>]*>'
@@ -705,13 +705,15 @@ def render_prose(text, line_fn=_default_prose_line, attr=''):
 def split_sections(body: str) -> list[tuple[str, str, int]]:
     """把去掉元信息头部的资料页正文按 `## ` 切分为 [(分节标题, 正文块, 0 基行号)]。"""
     parts = re.split(r'^## ', body, flags=re.M)
+    if len(parts) == 1:
+        if not parts[0].strip():
+            die('源稿没有正文内容')
+        return [('', parts[0], -1)]
     if parts[0].strip():
         die(
             '第一个 ## 之前有正文，资料页的正文一律归在分节里：%r'
             % parts[0].strip()[:60]
         )
-    if len(parts) == 1:
-        die('源稿一个 ## 分节都没有')
     off = 0
     offs: list[int] = []
     for p in parts:

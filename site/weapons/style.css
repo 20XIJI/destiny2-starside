@@ -14,30 +14,6 @@
 .page-head { padding: 22px 22px 14px; }
 .page-head h1 { padding-bottom: 0; border-bottom: 0; }
 
-.page-note {
-  margin: 12px 0 0;
-  color: var(--bone-dim);
-  font: 400 13px/1.6 var(--font-cn);
-  letter-spacing: .04em;
-}
-
-.page-note b {
-  margin-right: 5px;
-  color: var(--bone);
-  font: 600 16px/1 var(--font-disp);
-  letter-spacing: .06em;
-}
-
-.page-note i {
-  display: inline-block;
-  width: 4px;
-  height: 4px;
-  margin: 0 16px;
-  vertical-align: 2px;
-  background: var(--bone-ghost);
-  transform: rotate(45deg);
-}
-
 /* ── 范围开关与查询条 ───────────────────────────────────────────
    范围开关是一行素字，选中的提亮、下面一道发丝线，不是 sticky 的：吸顶之后它随页面滚走，
    只留查询条贴在页眉下面。查询条是 body 的直接子元素——sticky 的活动范围是父元素，
@@ -3386,7 +3362,7 @@
 .cat-meta dd { margin: 0; color: var(--bone-dim); }
 
 .xps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-bottom: 6px; }
-.xps:last-of-type { margin-bottom: 10px; }
+.xps:not(:has(+ .xps)) { margin-bottom: 10px; }
 .wpn-xp { display: inline-flex; align-items: center; gap: 8px; color: var(--bone); font: 600 14px/1.6 var(--font-cn); }
 .wpn-xp img { width: 28px; height: 28px; border-radius: 50%; }
 .prose { font: 400 14px/1.9 var(--font-cn); color: var(--text-prose); }

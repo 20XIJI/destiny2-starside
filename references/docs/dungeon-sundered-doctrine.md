@@ -1,7 +1,7 @@
 # 分离教义
 
 描述：分离教义地牢信息集合——首领生命值、输出时间、人均 DPS 门槛与关卡武器护甲掉落。
-更新：2026.12.10
+更新：2026.12.15
 路径：raid-guides/sundered-doctrine
 上级：Raid & 地牢
 数据源：[Destiny 2: Boss Damage](https://docs.google.com/spreadsheets/u/0/d/1_5wtBjRYHHxuF4oJKDb_iOGZs-wTkzB6RYbnyNLbuz4/htmlview#gid=1346678363) 与 LFCarry 的 [Dungeon Loot Tables](https://lfcarry.com/guides/destiny-2-dungeon-loot-tables)
@@ -15,7 +15,7 @@
 
 | 首领名称 | 生命值 | 距离 | 时间（秒） | RUSH 占比 | 一波 DPS | 注解 |
 |---|---|---|---|---|---|---|
-| ![](../icons/f6e71733f4.webp) 生命锁具 | 205547 | 远 | 81.567 | {na|—} | 840 | {res|假本体首领}{note|（精准伤害、激涌、大部分易伤、部分武器 Perk 与增益不生效）} |
+| ![](../icons/f6e71733f4.webp) 生命锁具 | 205547 | 远 | 81.567 | {na|—} | 840 | [{res|假本体首领}](../../boss-hp/proxy/index.html){note|（精准伤害、激涌、大部分易伤、部分武器 Perk 与增益不生效）} |
 | ![](../icons/a7792ac3fe.webp) 被抹去者·克瑞夫 | 296370 | 近至中 | 45.2 | {na|—} | 2186 |  |
 
 ## 关卡掉落

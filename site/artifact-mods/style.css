@@ -10,18 +10,10 @@ main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
 
 .intro { margin-bottom: clamp(28px, calc(3.4 * var(--vw)), 48px); }
 
-.intro .lede {
-  margin: 0;
-  color: var(--bone-dim);
-  font-size: 14px;
-  line-height: 1.95;
-}
-
 .notice {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-top: 24px;
   padding: 16px 20px;
   background: var(--surf-1);
   border: 1px solid var(--hair);

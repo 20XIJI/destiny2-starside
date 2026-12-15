@@ -25,12 +25,3 @@
 | {el-stasis|冰影} | {el-stasis|冰霜护甲} | {deb-stasis|减速}、{deb-stasis|冻结}、{deb-stasis|碎裂} | {el-stasis|冰影碎片} |
 | {el-strand|缚丝} | {el-strand|织造铠甲} | {deb-strand|割裂}、{deb-strand|悬停}、{deb-strand|瓦解} | {el-strand|缠结} |
 | {el-prismatic|棱镜} | {el-prismatic|超凡}，光能与暗影混搭 | 光能与暗影全部{debuff|减益} | 上述全部 |
-
-## 页面结构
-
-| 分节 | 内容 |
-|---|---|
-| 效果 | 该属性的{buff|增益}、{debuff|减益}与元素拾取物：触发条件、数值、持续时间，以及对{enemy|勇士}的{enemy|眩晕}判定 |
-| 碎片 | 全部碎片的效果与属性增减 |
-| 手雷技能 | 每种手雷的弹道、伤害、层数、基础冷却与回复倍率 |
-| 猎人 / 泰坦 / 术士 | 各自的职业技能、近战技能、超能技能与星相 |

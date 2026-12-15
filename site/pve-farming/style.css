@@ -2,12 +2,6 @@
 
 .block { margin-bottom: 40px; }
 
-.block > p {
-  margin: 0 0 16px;
-  color: var(--bone-dim);
-  font-size: 13px;
-}
-
 .entries[data-cols] { gap: 16px; }
 .entries[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .entries[data-cols="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -85,13 +79,6 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.pf-desc {
-  margin: 0;
-  color: var(--bone-dim);
-  font-size: 13px;
-  line-height: 1.6;
 }
 
 .pf-icons {

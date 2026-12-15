@@ -1656,15 +1656,6 @@ def toolbar():
     )
 
 
-def catalog(stats):
-    """标题下面一行：库里有多少。数从生成时的实体层取，不手写。"""
-    return "<b>%d</b>把武器<i></i><b>%d</b>件异域护甲<i></i><b>%d</b>套护甲套装" % (
-        stats["weapons"],
-        stats["armor"],
-        stats["sets"],
-    )
-
-
 N_SKEL = 30
 # 骨架里占字的全角空格：它不是可折叠的空白，撑出与真文字同高的一行，行高仍由真卡片
 # 那几条字体规则给。
@@ -1766,9 +1757,7 @@ def page(stats, ver, pack_vers):
     body = [
         head,
         nav,
-        shell.page_head(
-            "装备库", note=catalog(stats), attrs=' data-sky-end=".wpn-scope"'
-        ),
+        shell.page_head("装备库", attrs=' data-sky-end=".wpn-scope"'),
         scope_row(),
         '<div class="wpn-sentinel" aria-hidden="true"></div>',
         toolbar(),

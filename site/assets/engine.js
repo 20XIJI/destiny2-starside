@@ -948,18 +948,22 @@
     return out;
   }
 
-  function renderSectionHeaderHtml(sec, bState, rich, pack, ctx, includeHead) {
-    var chipAttr = '';
-    if (sec.skip) chipAttr = ' data-chip-skip';
-    else if (sec.short) chipAttr = ' data-chip="' + escAttr(sec.short) + '"';
-    var chipHtml = sec.chip
-      ? '<a class="chip" href="' + escAttr(sec.chip[1]) + '" target="_blank" rel="noopener">' + escHtml(sec.chip[0]) + '</a>'
-      : '';
-    var lockAttr = sec.lock ? ' data-se-lock="1"' : '';
-    var h2 = '<h2 class="sect-label"' + deltaB(bState, sec.b) + chipAttr + lockAttr + '>' + line(sec.t || '', rich, pack, ctx) + chipHtml + '</h2>';
+  function renderSectionHeaderHtml(sec, bState, rich, pack, ctx, includeHead, hideTitle) {
+    var titleHtml = line(sec.t || '', rich, pack, ctx);
+    var titlePlain = stripTags(titleHtml);
+    var h2 = '';
+    if (!hideTitle) {
+      var chipAttr = '';
+      if (sec.skip) chipAttr = ' data-chip-skip';
+      else if (sec.short) chipAttr = ' data-chip="' + escAttr(sec.short) + '"';
+      var chipHtml = sec.chip
+        ? '<a class="chip" href="' + escAttr(sec.chip[1]) + '" target="_blank" rel="noopener">' + escHtml(sec.chip[0]) + '</a>'
+        : '';
+      var lockAttr = sec.lock ? ' data-se-lock="1"' : '';
+      h2 = '<h2 class="sect-label"' + deltaB(bState, sec.b) + chipAttr + lockAttr + '>' + titleHtml + chipHtml + '</h2>';
+    }
     var introHtml = sec.intro ? renderIntro(sec.intro, bState, rich, pack, ctx) : '';
     if (sec.guide) {
-      var titlePlain = stripTags(line(sec.t || '', rich, pack, ctx));
       introHtml = '<details class="pf-guide"><summary>展开' + escHtml(titlePlain)
         + '</summary><div class="pf-guide-body">' + introHtml + '</div></details>';
     }
@@ -978,11 +982,16 @@
     var bState = { prev: 0 };
     var out = [];
     var secs = page.secs || [];
+    var dataSecCount = secs.filter(function (s) { return !s.guide; }).length;
     for (var si = 0; si < secs.length; si++) {
       var sec = secs[si];
       var hasMx = !!(sec.mx && sec.mx.length);
-      var parts = ['<section class="block" id="' + sec.id + '">'];
-      parts.push(renderSectionHeaderHtml(sec, bState, ctx.rich, pack, ctx, !hasMx));
+      var hideTitle = !!(sec.guide || dataSecCount === 1);
+      var titleAttr = hideTitle && !sec.guide
+        ? ' data-sec-title="' + escAttr(stripTags(line(sec.t || '', ctx.rich, pack, ctx))) + '"'
+        : '';
+      var parts = ['<section class="block" id="' + sec.id + '"' + titleAttr + '>'];
+      parts.push(renderSectionHeaderHtml(sec, bState, ctx.rich, pack, ctx, !hasMx, hideTitle));
       if (hasMx) {
         for (var mi = 0; mi < sec.mx.length; mi++) {
           var mx = sec.mx[mi];
@@ -1400,8 +1409,30 @@
             }
           }
           if (triggered.length) {
+            var anchorEl = null;
+            var anchorIdx = -1;
+            var anchorTop = 0;
+            for (var ai = 0; ai < secMeta.length; ai++) {
+              var cand = secMeta[ai].el;
+              if (cand.hidden) continue;
+              var cr = cand.getBoundingClientRect();
+              if (cr.bottom > 120) {
+                anchorEl = cand;
+                anchorIdx = ai;
+                anchorTop = cr.top;
+                break;
+              }
+            }
+            var aboveAnchor = false;
             for (var j = 0; j < triggered.length; j++) {
+              if (anchorIdx >= 0 && triggered[j] < anchorIdx) aboveAnchor = true;
               hydrateSectionBatch(triggered[j], SCROLL_BATCH);
+            }
+            if (aboveAnchor && anchorEl) {
+              var delta = anchorEl.getBoundingClientRect().top - anchorTop;
+              if (Math.abs(delta) > 1) {
+                window.scrollTo({ top: window.scrollY + delta, behavior: 'instant' });
+              }
             }
             placeSentinels();
           }
@@ -1577,13 +1608,18 @@
         return list.length;
       }
 
+      var dataSecCount = secs.filter(function (s) { return !s.guide; }).length;
       for (var si = 0; si < secs.length; si++) {
         var sec = secs[si];
         var hasMx = !!(sec.mx && sec.mx.length);
+        var hideTitle = !!(sec.guide || dataSecCount === 1);
         var secEl = document.createElement('section');
         secEl.className = 'block';
         secEl.id = sec.id;
-        secEl.innerHTML = renderSectionHeaderHtml(sec, bState, renderCtx.rich, pack, renderCtx, !hasMx);
+        if (hideTitle && !sec.guide) {
+          secEl.dataset.secTitle = stripTags(line(sec.t || '', renderCtx.rich, pack, renderCtx));
+        }
+        secEl.innerHTML = renderSectionHeaderHtml(sec, bState, renderCtx.rich, pack, renderCtx, !hasMx, hideTitle);
 
         var grpMetas = [];
         var secItemCount = 0;
@@ -1641,8 +1677,10 @@
           var targetId;
           try { targetId = decodeURIComponent(location.hash.slice(1)); } catch { targetId = location.hash.slice(1); }
           hydrateSection(targetId);
-          var targetEl = document.getElementById(targetId);
-          if (targetEl) targetEl.scrollIntoView();
+          if (!document.querySelector('.toolbar')) {
+            var targetEl = document.getElementById(targetId);
+            if (targetEl) targetEl.scrollIntoView({ behavior: 'instant' });
+          }
         }
       }
       document.dispatchEvent(new Event('starside:recpack'));

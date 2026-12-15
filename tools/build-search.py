@@ -81,11 +81,13 @@ def text(frag):
     return markup.text_of(BR.sub(" ", frag), collapse=True)
 
 
-def label_of(chunk, url):
+def label_of(chunk, url, fallback=None):
     for pat in LABEL:
         m = pat.search(chunk)
         if m:
             return text(m.group(1))
+    if fallback is not None:
+        return fallback
     markup.die("%s 有分节取不到标题：%s" % (url, text(chunk)[:40]))
 
 
@@ -228,7 +230,7 @@ def scan(url):
             items = items_of(chunk, anchor, tables)
             if not items:
                 continue
-            sect = label_of(chunk, url)
+            sect = label_of(chunk, url, title if len(cuts) == 1 else None)
             for hold, name, full in items:
                 append_row(hold, sect, name, full)
 

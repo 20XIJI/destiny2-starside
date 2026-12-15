@@ -1,7 +1,7 @@
 # 深岩墓室
 
 描述：深岩墓室副本信息集合——图文攻略、首领生命值、DPS 门槛与关卡武器护甲掉落。
-更新：2026.12.10
+更新：2026.12.15
 路径：raid-guides/deep-stone-crypt
 上级：Raid & 地牢
 数据源：[Destiny 2: Boss Damage](https://docs.google.com/spreadsheets/u/0/d/1_5wtBjRYHHxuF4oJKDb_iOGZs-wTkzB6RYbnyNLbuz4/htmlview#gid=1346678363) 与 LFCarry 的 [Raid Loot Tables](https://lfcarry.com/guides/destiny-2-raid-loot-tables)
@@ -19,8 +19,8 @@
 
 | 首领名称 | 生命值 | 距离 | 时间（秒） | RUSH 占比 | 一波 DPS | 注解 |
 |---|---|---|---|---|---|---|
-| ![](../icons/ecd7406421.webp) 墓室安保 | 12117 | 近 | {na|不定} | {na|—} | {na|—} | {res|只结算武器基础伤害}、{res|假本体首领}{note|（精准伤害、激涌、大部分易伤、部分武器 Perk 与增益不生效）} |
-| ![](../icons/da7b79f81b.webp) 阿特拉克斯-1·堕落者 EXO | 76035 | 近 | 2.3 | 19.95% | 4410 | {res|假本体首领}{note|（精准伤害、激涌、大部分易伤、部分武器 Perk 与增益不生效）} |
+| ![](../icons/ecd7406421.webp) 墓室安保 | 12117 | 近 | {na|不定} | {na|—} | {na|—} | {res|只结算武器基础伤害}、[{res|假本体首领}](../../boss-hp/proxy/index.html){note|（精准伤害、激涌、大部分易伤、部分武器 Perk 与增益不生效）} |
+| ![](../icons/da7b79f81b.webp) 阿特拉克斯-1·堕落者 EXO | 76035 | 近 | 2.3 | 19.95% | 4410 | [{res|假本体首领}](../../boss-hp/proxy/index.html){note|（精准伤害、激涌、大部分易伤、部分武器 Perk 与增益不生效）} |
 | ![](../icons/19ffe92a7b.webp) 坦尼克斯·厌恶者 | 277639 | 中 | 42 | 16.63% | 919 |  |
 
 ## 关卡掉落

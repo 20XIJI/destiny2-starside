@@ -5253,6 +5253,94 @@ class DataLayerInvariants(unittest.TestCase):
                 "rfetch 批内失败时同批先前记录不得部分落盘",
             )
 
+    def test_exotic_class_item_stats_table_in_armor_rng(self):
+        f = rows.facts()
+        stat_zh = {
+            2996146975: "武器",
+            392767087: "生命",
+            1943323491: "职业",
+            1735777505: "手雷",
+            144602215: "超能",
+            4244567218: "近战",
+        }
+        arch_by_pair = {
+            ("超能", "近战"): "楷模典范",
+            ("生命", "职业"): "堡垒",
+            ("手雷", "超能"): "掷雷手",
+            ("近战", "生命"): "搏击手",
+            ("武器", "手雷"): "枪手",
+            ("职业", "武器"): "专家",
+        }
+        armor_rng_md = (Path(shell.ROOT) / "references/docs/armor-rng.md").read_text(encoding="utf-8")
+        sec = armor_rng_md.split("## 异域职业物品固定属性分布", 1)[1]
+        left_rows: dict[str, tuple[str, tuple[str, str]]] = {}
+        right_rows: dict[str, list[str]] = {}
+        for raw in sec.splitlines():
+            line = raw.strip()
+            if (
+                not line.startswith("|")
+                or line.startswith("| ---")
+                or line.startswith("| 第一栏之灵")
+                or re.match(r"^\|\s*==.+==\s*\|$", line)
+            ):
+                continue
+            cells = [c.strip() for c in line.strip("|").split("|")]
+            self.assertEqual(len(cells), 5, f"职业金属性表列数异常：{line}")
+            l_name, arch_name, pair_txt, r_name, prio_txt = cells
+            pair = tuple(s.strip() for s in pair_txt.split("/"))
+            self.assertEqual(len(pair), 2, f"主副属性格式异常：{pair_txt}")
+            self.assertEqual(arch_by_pair.get((pair[0], pair[1])), arch_name, f"原型与主副属性不匹配：{line}")
+            prio = [s.strip() for s in prio_txt.split("›")]
+            self.assertTrue(2 <= len(prio) <= 3, f"第三属性优先级长度异常：{prio_txt}")
+            self.assertEqual(len(prio), len(set(prio)), f"第三属性优先级存在重复：{prio_txt}")
+            self.assertTrue(set(prio) <= set(stat_zh.values()), f"未知属性名：{prio}")
+            self.assertNotIn(l_name, left_rows, f"第一栏之灵重复：{l_name}")
+            self.assertNotIn(r_name, right_rows, f"第二栏之灵重复：{r_name}")
+            left_rows[l_name] = (arch_name, (pair[0], pair[1]))
+            right_rows[r_name] = prio
+
+        class_items = ("item:2809120022", "item:266021826", "item:2273643087")
+        want_left: set[str] = set()
+        want_right: set[str] = set()
+        for ci in class_items:
+            cols = f.weapon_meta(ci).get("perk_columns") or []
+            self.assertEqual(len(cols), 2)
+            l_pairs: dict[str, tuple[str, str]] = {}
+            for lh in cols[0]:
+                rec = f.at(f"item:{lh}")
+                self.assertIsNotNone(rec)
+                assert rec is not None
+                nm = rec["i18n"]["zh-CN"]["name"]
+                want_left.add(nm)
+                inv = rec.get("investmentStats") or []
+                self.assertEqual([(s["value"]) for s in inv], [30, 25], f"{nm} investmentStats 不是 +30/+25")
+                manifest_pair = (stat_zh[inv[0]["statTypeHash"]], stat_zh[inv[1]["statTypeHash"]])
+                self.assertIn(nm, left_rows, f"armor-rng.md 缺失第一栏之灵：{nm}")
+                self.assertEqual(left_rows[nm][1], manifest_pair, f"{nm} 主副属性与 Manifest 不一致")
+                l_pairs[nm] = manifest_pair
+            for rh in cols[1]:
+                rec = f.at(f"item:{rh}")
+                self.assertIsNotNone(rec)
+                assert rec is not None
+                nm = rec["i18n"]["zh-CN"]["name"]
+                want_right.add(nm)
+                self.assertIn(nm, right_rows, f"armor-rng.md 缺失第二栏之灵：{nm}")
+                cand = right_rows[nm]
+                hit_slots: set[int] = set()
+                for l_nm, pair in l_pairs.items():
+                    chosen = next((i for i, st in enumerate(cand) if st not in pair), None)
+                    self.assertIsNotNone(chosen, f"{ci} 组合 ({l_nm}, {nm}) 无可用第三属性")
+                    assert chosen is not None
+                    hit_slots.add(chosen)
+                self.assertEqual(hit_slots, set(range(len(cand))), f"{ci} {nm} 存在未触达的死优先级槽位：{hit_slots}")
+
+        self.assertEqual(set(left_rows), want_left)
+        self.assertEqual(set(right_rows), want_right)
+
+        exo_md = (Path(shell.ROOT) / "references/keys/exotic-armor.md").read_text(encoding="utf-8")
+        self.assertIn("../armor-rng/index.html#sec-5", exo_md)
+        self.assertNotIn("gid=20898389", exo_md)
+
 
 def _corpus_digests(root: Path) -> dict[str, str]:
     def files(*rels: str) -> list[Path]:

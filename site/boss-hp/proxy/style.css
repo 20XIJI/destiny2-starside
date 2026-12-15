@@ -1,0 +1,17 @@
+#sec-3 > .sect-label::after { content: "4 项"; }
+#sec-4 > .sect-label::after { content: "6 项"; }
+
+.gen thead th:nth-child(1) { width: 134px; text-align: left; }
+.gen thead th:nth-child(2) { width: 210px; text-align: left; }
+.gen thead th:nth-child(3) { width: 126px; text-align: center; }
+.gen thead th:nth-child(4) { text-align: left; }
+
+.gen tbody td:nth-of-type(1) {
+  font-family: var(--font-body);
+  white-space: nowrap;
+}
+
+.gen tbody td:nth-of-type(2) {
+  text-align: center;
+  white-space: nowrap;
+}

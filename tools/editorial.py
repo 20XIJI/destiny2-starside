@@ -59,11 +59,9 @@ def render_chronicle(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, 
     """渲染「版式：编年史」：纵向星轨时间轴 + 比例时长刻条 + 章节行内刻度。"""
     secs = _split_sections(md)
     era_blocks: list[str] = []
-    total_seasons = 0
 
     for sec_i, (head, chunk, at) in enumerate(secs, 1):
         row_items = [c for c in _parse_rows(chunk, hooks) if len(c) >= 5]
-        total_seasons += len(row_items)
 
         ycode = "Y%d" % sec_i
         era_name = head.split("·", 1)[-1].strip() if "·" in head else head
@@ -198,11 +196,10 @@ def render_chronicle(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, 
     if chip_break:
         toolbar["data-chip-break"] = htmllib.escape(chip_break, quote=True)
 
-    note = "2017 — 2026 · %d 个赛季 · %d 个纪元" % (total_seasons, len(secs))
     o = [
         head,
         shell.nav(title, toolbar=toolbar),
-        shell.page_head(title, note=note),
+        shell.page_head(title),
         '<main data-src="%s" data-hash="%s">' % (shell.doc_id(shell.source_path(slug)), digest),
         *era_blocks,
         "</main>",

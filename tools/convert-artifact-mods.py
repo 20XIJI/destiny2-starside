@@ -325,9 +325,10 @@ def render(page, digest="", dex=None, origins=None):
         '<section class="intro">',
     ]
 
-    o.append('<h2 class="sect-label">%s</h2>' % page["lede"][0][2])
-    for n, m, p in page["lede"][1:]:
-        o.append('<p class="lede"%s>%s</p>' % (bmark(n, m), p))
+    if page["lede"]:
+        o.append('<h2 class="sect-label">%s</h2>' % page["lede"][0][2])
+        for n, m, p in page["lede"][1:]:
+            o.append('<p class="lede"%s>%s</p>' % (bmark(n, m), p))
 
     n = page["notice"]
     o += [

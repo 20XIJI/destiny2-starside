@@ -1070,22 +1070,50 @@
   var came = new URLSearchParams(location.search).get('q');
   var kept = history.state;
   var hashScrolled = false;
-  function scrollToHash() {
-    if (hashScrolled || !eng || !location.hash || window.scrollY > 0) return;
+  function scrollToHash(force) {
+    if ((!force && (hashScrolled || window.scrollY > 0)) || !eng || !location.hash) return;
     var id;
     try { id = decodeURIComponent(location.hash.slice(1)); } catch { id = location.hash.slice(1); }
     var el = id && document.getElementById(id);
     if (el && !el.hidden) {
       hashScrolled = true;
+      eng.hydrateSection(id);
       el.scrollIntoView({ behavior: 'instant' });
       if (typeof requestAnimationFrame === 'function' && el.getBoundingClientRect) {
-        requestAnimationFrame(function () {
-          if (!el.hidden && Math.abs(el.getBoundingClientRect().top - (stick + 16)) > 24) {
-            el.scrollIntoView({ behavior: 'instant' });
-          }
+        var userMoved = false;
+        var cancelSettle = function () { userMoved = true; };
+        var settleEvents = ['wheel', 'touchstart', 'keydown'];
+        settleEvents.forEach(function (t) {
+          addEventListener(t, cancelSettle, { once: true, passive: true });
         });
+        var tries = 0;
+        var stable = 0;
+        var settle = function () {
+          if (userMoved || el.hidden || tries >= 6) {
+            settleEvents.forEach(function (t) { removeEventListener(t, cancelSettle); });
+            return;
+          }
+          tries += 1;
+          var wantTop = stick + 16;
+          var top = el.getBoundingClientRect().top;
+          if (Math.abs(top - wantTop) > 4) {
+            stable = 0;
+            el.scrollIntoView({ behavior: 'instant' });
+            requestAnimationFrame(settle);
+          } else {
+            stable += 1;
+            if (stable < 2) requestAnimationFrame(settle);
+            else settleEvents.forEach(function (t) { removeEventListener(t, cancelSettle); });
+          }
+        };
+        requestAnimationFrame(settle);
       }
     }
+  }
+  if (eng) {
+    addEventListener('hashchange', function () {
+      if (location.hash) scrollToHash(true);
+    });
   }
   if (hideBtn && kept && typeof kept.hideBy === 'boolean') {
     hideOn = kept.hideBy;
@@ -1117,7 +1145,7 @@
   }
   syncWrap();
   measure();
-  if (came && ITEM) scrollToHash();
+  if (location.hash) scrollToHash();
   watch();
   syncGlide(true);
   onResize(function () { syncWrap(); measure(); watch(); syncGlide(true); });

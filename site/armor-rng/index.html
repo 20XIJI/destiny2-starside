@@ -36,7 +36,7 @@
 <h1>护甲 3.0 商人属性机制与推算</h1>
 </header>
 
-<main data-src="docs/armor-rng" data-src-hash="bba48b2f0f5dc41a95743f547086566c4b448002">
+<main data-src="docs/armor-rng" data-src-hash="97cb8a48198d32e87ede52759668e7296a4d5872">
 <section class="block" id="sec-1">
 <h2 class="sect-label" data-b="9" data-chip="随机种子" data-se-lock="1">底层随机种子机制</h2>
 <div class="armor-calc" data-armor-calc></div>
@@ -142,7 +142,6 @@
 </section>
 <section class="block" id="sec-4">
 <h2 class="sect-label" data-b="24" data-chip="机灵权重" data-se-lock="1">23 列机灵模组权重矩阵（XMap 全表）</h2>
-<p data-b="2">下表列出底层随机数落在第 1 至 23 列（X = 1…23）时，12 种机灵护甲模组各自产出的原型编号（1 至 12）：</p>
 <ul>
 <li data-b="2"><strong>第 2 至 11 号机灵模组 g</strong>：将该模组自身原型 g 的命中宽度扩充为连续 12 列（X = g 至 g + 11），占总权重 <strong>12/23 ≈ 52.2%</strong>，其余 11 种原型各占 1 列。</li>
 <li data-b="1"><strong>首尾的 1. 楷模典范与 12. 装甲兵</strong>：自身原型占连续 11 列（<strong>11/23 ≈ 47.8%</strong>），并在紧邻内侧给隔壁原型留出 <strong>2 列宽的补偿带</strong>。</li>
@@ -192,11 +191,62 @@
 </tbody>
 </table>
 </section>
+<section class="block" id="sec-5">
+<h2 class="sect-label" data-b="13" data-chip="职业金属性" data-se-lock="1">异域职业物品固定属性分布</h2>
+<p data-b="2">三件<span class="exotic">异域</span>职业物品（<span class="exotic">相对主义</span>、<span class="exotic">坚忍克己</span>、<span class="exotic">唯我主义</span>）不走商人随机种子与机灵聚焦，其属性分布由两条之灵唯一固定（各之灵具体效果见<a href="../exotic-armor/index.html#sec-5"><span class="exotic">异域</span>护甲详解 · 职业金</a>）：</p>
+<ul>
+<li data-b="2"><strong>第一栏之灵</strong>：决定护甲原型，固定提供 <strong>+30 主属性</strong>与 <strong>+25 副属性</strong>。</li>
+<li data-b="1"><strong>第二栏之灵</strong>：决定第三属性；当优先属性与第一栏原型的主、副属性重叠时，按表内优先级从左到右顺延取下一项。</li>
+</ul>
+<table class="gen">
+<thead>
+<tr data-b="2">
+<th scope="col">第一栏之灵</th>
+<th scope="col">护甲原型</th>
+<th scope="col">主 / 副属性 (+30 / +25)</th>
+<th scope="col">第二栏之灵</th>
+<th scope="col">第三属性优先级</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+<tbody>
+<tr class="lane" data-b="2"><th colspan="5" scope="colgroup">三职业通用</th></tr>
+<tr><th scope="row">刺客之灵</th><td>搏击手</td><td>近战 / 生命</td><td>噬星者之灵</td><td>超能 › 武器</td></tr>
+<tr><th scope="row">至纯光能之灵</th><td>楷模典范</td><td>超能 / 近战</td><td>合成感受器之灵</td><td>近战 › 生命 › 职业</td></tr>
+<tr><th scope="row">毒蛇之灵</th><td>枪手</td><td>武器 / 手雷</td><td>真理之灵</td><td>手雷 › 近战</td></tr>
+</tbody>
+<tbody>
+<tr class="lane" data-b="4"><th colspan="5" scope="colgroup">猎人 · <span class="exotic">相对主义</span></th></tr>
+<tr><th scope="row">卡利班之灵</th><td>搏击手</td><td>近战 / 生命</td><td>郊狼之灵</td><td>职业 › 近战</td></tr>
+<tr><th scope="row">加拉诺之灵</th><td>楷模典范</td><td>超能 / 近战</td><td>曲腹蛛之灵</td><td>手雷 › 生命</td></tr>
+<tr><th scope="row">复兴之灵</th><td>掷雷手</td><td>手雷 / 超能</td><td>矛隼之灵</td><td>武器 › 近战</td></tr>
+<tr><th scope="row">巨龙之灵</th><td>专家</td><td>职业 / 武器</td><td>骗徒之灵</td><td>近战 › 生命 › 职业</td></tr>
+<tr><th scope="row">觅敌者之灵</th><td>枪手</td><td>武器 / 手雷</td><td>虫骸之灵</td><td>职业 › 生命</td></tr>
+</tbody>
+<tbody>
+<tr class="lane" data-b="6"><th colspan="5" scope="colgroup">泰坦 · <span class="exotic">坚忍克己</span></th></tr>
+<tr><th scope="row">白霜之灵</th><td>专家</td><td>职业 / 武器</td><td>阿尔法·鲁皮之灵</td><td>职业 › 生命</td></tr>
+<tr><th scope="row">断舍之灵</th><td>搏击手</td><td>近战 / 生命</td><td>接触之灵</td><td>近战 › 手雷</td></tr>
+<tr><th scope="row">中止之灵</th><td>专家</td><td>职业 / 武器</td><td>伤痕之灵</td><td>生命 › 武器</td></tr>
+<tr><th scope="row">承负之灵</th><td>掷雷手</td><td>手雷 / 超能</td><td>医疗设备之灵</td><td>手雷 › 超能 › 武器</td></tr>
+<tr><th scope="row">永恒战士之灵</th><td>楷模典范</td><td>超能 / 近战</td><td>号角之灵</td><td>职业 › 手雷</td></tr>
+</tbody>
+<tbody>
+<tr class="lane" data-b="6"><th colspan="5" scope="colgroup">术士 · <span class="exotic">唯我主义</span></th></tr>
+<tr><th scope="row">神化之灵</th><td>楷模典范</td><td>超能 / 近战</td><td>和谐之灵</td><td>武器 › 超能</td></tr>
+<tr><th scope="row">锇素之灵</th><td>掷雷手</td><td>手雷 / 超能</td><td>星火之灵</td><td>手雷 › 超能 › 武器</td></tr>
+<tr><th scope="row">雄鹿之灵</th><td>堡垒</td><td>生命 / 职业</td><td>利爪之灵</td><td>近战 › 生命 › 职业</td></tr>
+<tr><th scope="row">纤维之灵</th><td>专家</td><td>职业 / 武器</td><td>虫群之灵</td><td>手雷 › 近战</td></tr>
+<tr><th scope="row">坏死之灵</th><td>搏击手</td><td>近战 / 生命</td><td>晚星之灵</td><td>职业 › 生命 › 武器</td></tr>
+</tbody>
+</table>
+</section>
 </main>
 
 <footer class="site-foot">
-<p><span class="stamp">更新 2026.10.20</span></p>
-<p>数据源：<a href="https://docs.google.com/document/d/1VEeceUp5gqbFO2E-XfpnFPL8gvhTPom5_8hMFkUI1iI/preview" target="_blank" rel="noopener">Reverse Engineering Armor3 Rolls</a></p>
+<p><span class="stamp">更新 2026.12.15</span></p>
+<p>数据源：<a href="https://docs.google.com/document/d/1VEeceUp5gqbFO2E-XfpnFPL8gvhTPom5_8hMFkUI1iI/preview" target="_blank" rel="noopener">Reverse Engineering Armor3 Rolls</a> 与 <a href="https://docs.google.com/spreadsheets/d/1WaxvbLx7UoSZaBqdFr1u32F2uWVLo-CJunJB4nlGUE4/edit#gid=20898389" target="_blank" rel="noopener">DDC 职业金表</a></p>
 <p>特别鸣谢：odo 逆向护甲 3.0 算法</p>
 <p>© 2026 日栎w · <a href="https://space.bilibili.com/26117485" target="_blank" rel="noopener">哔哩哔哩</a></p>
 <p class="legal">Starside 为非官方资料站，与 Bungie, Inc. 无从属关系。Destiny 2 及相关名称、标识为 Bungie, Inc. 的商标。</p>

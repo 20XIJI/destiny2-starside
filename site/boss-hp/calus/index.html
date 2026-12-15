@@ -15,7 +15,32 @@
 <link rel="icon" href="../../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../../assets/site.css">
 <link rel="stylesheet" href="../style.css">
-<link rel="stylesheet" href="style.css">
+<style>#sec-3 > .sect-label::after { content: "7 项"; }
+#sec-4 > .sect-label::after { content: "6 项"; }
+.gen thead th:nth-child(1) { width: 320px; text-align: left; }
+.gen thead th:nth-child(2) { width: 140px; text-align: right; }
+.gen thead th:nth-child(3),
+.gen tbody td:nth-child(3) {
+padding-left: 28px;
+text-align: left;
+}
+.gen tbody th[scope="row"] {
+font-family: var(--font-body);
+font-weight: 400;
+text-align: left;
+}
+.gen tbody th.el-arc {
+color: var(--el-arc);
+font-weight: 500;
+}
+.gen tbody td.mult {
+color: var(--bone);
+font-family: var(--font-disp);
+font-size: 16px;
+font-weight: 700;
+text-align: right;
+white-space: nowrap;
+}</style>
 <link rel="modulepreload" href="../../assets/sky-core.js">
 <script type="module" src="../../assets/sky-page.js"></script>
 </head>
@@ -35,10 +60,10 @@
 <h1>卡鲁斯大帝</h1>
 </header>
 
-<main data-src="docs/boss-hp-calus" data-src-hash="f76ad4d915bb8f33bc3a69c829e71d0026537eb8">
+<main data-src="docs/boss-hp-calus" data-src-hash="d27b1708eb23ab7c46c6f8a1483d9e1a2b008896">
 <section class="block" id="sec-1">
 <h2 class="sect-label" data-b="9">概览</h2>
-<p data-b="2">卡鲁斯较为特殊，他有部分<strong>假本体<span class="bar-yellow">首领</span></strong>特性，但本身并非<strong>假本体<span class="bar-yellow">首领</span></strong>，以下逐项说明。</p>
+<p data-b="2">卡鲁斯较为特殊，他有部分<strong><a href="../proxy/index.html">假本体<span class="bar-yellow">首领</span></a></strong>特性，但本身并非<strong>假本体<span class="bar-yellow">首领</span></strong>，以下逐项说明。</p>
 <dl class="rules">
 <dt data-b="2">弱点实际直击伤害</dt>
 <dd data-b="1"><strong>2×</strong>（含非精准武器与技能）</dd>
@@ -100,14 +125,10 @@
 </tbody>
 </table>
 </section>
-<section class="block" id="sec-6">
-<h2 class="sect-label" data-b="6">补充说明</h2>
-<p data-b="2"><strong>阿特拉克斯-1</strong> 并不受<span class="el-strand">织针风暴</span>的爆炸部分影响。</p>
-</section>
 </main>
 
 <footer class="site-foot">
-<p><span class="stamp">更新 2026.12.10</span></p>
+<p><span class="stamp">更新 2026.12.15</span></p>
 <p>数据源：SpiderReviver</p>
 <p>特别鸣谢：haku 翻译</p>
 <p>© 2026 日栎w · <a href="https://space.bilibili.com/26117485" target="_blank" rel="noopener">哔哩哔哩</a></p>

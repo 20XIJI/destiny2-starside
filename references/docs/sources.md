@@ -22,7 +22,7 @@
 | Clarity 的 [Chunk Energy Scalars](https://www.d2clarity.com/blog/destiny-science-6/chunk-energy-scalars-breakdown-12) | 整块系数的分档规则、职业物品模组的第二层系数与例外 | [技能冷却](../ability-cooldown/index.html) |
 | LFCarry 的 [Raid Loot Tables](https://lfcarry.com/guides/destiny-2-raid-loot-tables) 与 [Dungeon Loot Tables](https://lfcarry.com/guides/destiny-2-dungeon-loot-tables) | 全突袭与地牢按关卡区分的武器、{exotic|异域}装备与护甲部位掉落 | [Raid & 地牢](../raid-guides/index.html) |
 
-来自 Destiny Data Compendium 的页面统一了简体中文译名、术语着色与版式。{note|DIM 社区那个链接指向 Discord 频道内页，需登录并已加入该服务器才能打开。}
+{note|DIM 社区那个链接指向 Discord 频道内页，需登录并已加入该服务器才能打开。}
 
 ## 鸣谢
 

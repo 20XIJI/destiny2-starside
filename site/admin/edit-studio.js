@@ -893,16 +893,22 @@
     if (blocks.length) {
       const sections = Array.from(document.querySelectorAll('main section.block'))
       blocks.forEach(blk => {
-        const sec = sections.find(s => { const h2 = s.querySelector('h2.sect-label, h2'); return h2 && B.original(h2) === B.bare(blk.sect) })
-        const h2 = sec?.querySelector('h2.sect-label, h2')
-        if (!h2) return
+        const sec = sections.find(s => {
+          const h2 = s.querySelector('h2.sect-label, h2')
+          const name = h2 ? B.original(h2) : (s.dataset.secTitle || '')
+          return name && name === B.bare(blk.sect)
+        })
+        if (!sec) return
+        const h2 = sec.querySelector('h2.sect-label, h2')
         const grpEl = blk.group ? Array.from(sec.querySelectorAll('.r-grp')).find(g => B.original(g) === B.bare(blk.group)) : null
         const ctl = mkEl('span', 'se-sect-ctl', null, { 'data-se-ignore': '1' })
         const badge = mkEl('span', 'se-tag')
         badge.hidden = true
         const btn = mkEl('button', 'op se-btn se-sect-btn', blk.group && !grpEl ? '调整排序 · ' + shortGroupLabel(blk.group) : '调整排序 / 管理条目', { type: 'button', 'data-se-ignore': '1' })
         btn.onclick = ev => { ev.stopPropagation(); openReorderTarget(blk) }
-        ctl.appendChild(badge); ctl.appendChild(btn); (grpEl || h2).appendChild(ctl)
+        ctl.appendChild(badge); ctl.appendChild(btn)
+        if (grpEl || h2) (grpEl || h2).appendChild(ctl)
+        else sec.insertBefore(ctl, sec.firstChild)
         UI.injected.push(ctl); UI.reorderBtns.push({ blk, ctl, badge, btn })
       })
     }
