@@ -10,12 +10,14 @@ import sys
 from typing import Any, Iterable, Sequence
 import unicodedata
 
+import authored
 import io_util
 import markup
 import shell
 
 FACTS = os.path.join(shell.ROOT, 'data')
-MINTED = os.path.join(FACTS, 'minted.json')
+CATALOG = os.path.join(FACTS, 'catalog')
+AUTHORED = os.path.join(FACTS, 'authored')
 ZH, EN = 'zh-CN', 'en'
 
 CAT_INTRINSIC = 3956125808
@@ -28,6 +30,15 @@ GEAR_KINDS = ('v400.weapon.mod', 'v460.weapon.mod', 'v900.weapon.mod',
 MASTERWORK_KIND = 'v400.plugs.weapons.masterworks'
 MASTERWORK_KEEP = '大师杰作'
 EMPTY_SLOT = re.compile(r'^空.*插槽$')
+REF_RE = re.compile(r'^(?:(?:item|perk|set|trait|stat):\d+|site:[a-z0-9][a-z0-9-]+)$')
+
+
+def parse_ref(raw: str) -> str:
+    """严格校验 EntityRef（<ns>:<id>），拒绝一切裸十进制数或非法前缀。"""
+    s = str(raw).strip()
+    if not REF_RE.match(s):
+        markup.die('非法 EntityRef（禁止裸数字或未知前缀）：%r' % (raw,))
+    return s
 
 # 三种破盾的官方图标路径（DestinyBreakerTypeDefinition enum 1/2/3 ＝ 贯穿护盾／干扰／眩晕）。
 CHAMP = {
@@ -48,6 +59,8 @@ def text(rec: dict[str, Any] | None, field: str = 'name', lang: str = ZH) -> str
     got = (block.get(lang) or {}).get(field)
     if got is None and lang != ZH:
         got = (block.get(ZH) or {}).get(field)
+    if got is None and field == 'name' and rec:
+        got = rec.get('name')
     return markup.strip_pua(got or '')
 
 
@@ -73,30 +86,60 @@ class Facts:
     """事实表的只读视图，外加三本按名字建的索引。"""
 
     def __init__(self, root: str = FACTS) -> None:
-        def read(name: str) -> dict[str, Any]:
-            path = os.path.join(root, name)
+        cat_root = os.path.join(root, 'catalog')
+        auth_root = os.path.join(root, 'authored')
+
+        def read(path: str) -> dict[str, Any]:
             if not os.path.exists(path):
                 sys.exit('事实表还没蒸馏：%s\n  先跑 python3 tools/facts.py --distill' % path)
             with open(path, encoding='utf-8') as f:
                 return json.load(f)
 
-        self.items: dict[str, dict[str, Any]] = read('inventory-items.json')
-        self.groups: dict[str, dict[str, Any]] = read(os.path.join('lookup', 'stat-groups.json'))
-        self.sets: dict[str, dict[str, Any]] = read('equipable-item-sets.json')
-        self.perks: dict[str, dict[str, Any]] = read('sandbox-perks.json')
-        self.traits: dict[str, dict[str, Any]] = read('traits.json')
-        self.stats: dict[str, dict[str, Any]] = read('stats.json')
-        self.plug_sets: dict[str, dict[str, Any]] = read(os.path.join('lookup', 'plug-sets.json'))
-        self.socket_types: dict[str, dict[str, Any]] = read(os.path.join('lookup', 'socket-types.json'))
-        self.minted: dict[str, dict[str, Any]] = read('minted.json')
+        self.items: dict[str, dict[str, Any]] = read(os.path.join(cat_root, 'items.json'))
+        self.groups: dict[str, dict[str, Any]] = read(os.path.join(cat_root, 'lookup', 'stat-groups.json'))
+        self.sets: dict[str, dict[str, Any]] = read(os.path.join(cat_root, 'sets.json'))
+        self.perks: dict[str, dict[str, Any]] = read(os.path.join(cat_root, 'perks.json'))
+        self.traits: dict[str, dict[str, Any]] = read(os.path.join(cat_root, 'traits.json'))
+        self.stats: dict[str, dict[str, Any]] = read(os.path.join(cat_root, 'stats.json'))
+        self.plug_sets: dict[str, dict[str, Any]] = read(os.path.join(cat_root, 'lookup', 'plug-sets.json'))
+        self.socket_types: dict[str, dict[str, Any]] = read(os.path.join(cat_root, 'lookup', 'socket-types.json'))
+        self.entities: dict[str, dict[str, Any]] = authored.load_entities(auth_root)
+        self.minted: dict[str, dict[str, Any]] = self.entities
+        self.mechanics: dict[str, dict[str, Any]] = authored.load_mechanics(auth_root)
+        self.reviews: dict[str, dict[str, dict[str, Any]]] = authored.load_reviews(auth_root)
+        self.armory: dict[str, dict[str, Any]] = authored.load_armory(auth_root)
+        self.aliases: dict[str, list[str]] = authored.load_aliases(auth_root)
         self.tables: dict[str, dict[str, dict[str, Any]]] = {
             'inventory-items': self.items,
             'sandbox-perks': self.perks,
             'traits': self.traits,
             'stats': self.stats,
             'equipable-item-sets': self.sets,
-            'minted': self.minted,
+            'minted': self.entities,
         }
+        icon_dir = os.path.join(shell.SITE, 'assets', 'icons')
+        self._icon_files: frozenset[str] = (
+            frozenset(os.listdir(icon_dir)) if os.path.isdir(icon_dir) else frozenset()
+        )
+        on_items: dict[str, set[int]] = {}
+        for key, row in self.items.items():
+            for p in row.get('perks') or ():
+                on_items.setdefault(str(p['perkHash']), set()).add(int(key))
+        self._on_items: dict[str, list[int]] = {
+            ph: sorted(owners) for ph, owners in on_items.items()
+        }
+        on_sets: dict[str, list[int]] = {}
+        for key, one in self.sets.items():
+            for p in one.get('setPerks') or ():
+                pref = p.get('perk')
+                ph = pref[5:] if isinstance(pref, str) and pref.startswith('perk:') else str(pref[1])
+                lst = on_sets.setdefault(ph, [])
+                if int(key) not in lst:
+                    lst.append(int(key))
+        self._on_sets: dict[str, list[int]] = on_sets
+        self._canon: dict[str, str] = {}
+        self._members: dict[str, list[str]] = {}
+        self._build_equivalence()
         self._pools: dict[str, list[dict[str, Any]]] = {}
         self._weapon_pools: dict[tuple[str, ...], dict[str, list[str]]] = {}
         self.eff_by_name: dict[str, list[str]] = {}
@@ -119,6 +162,172 @@ class Facts:
             if en:
                 self.by_fold.setdefault(fold(en), []).append(h)
 
+    def _build_equivalence(self) -> None:
+        canon: dict[str, str] = {}
+        # 1. Explicit 1-hop aliases (aliases.json: canonical_ref -> [alias_refs...])
+        for target_raw, sources in self.aliases.items():
+            target = parse_ref(target_raw)
+            for src_raw in sources:
+                src = parse_ref(src_raw)
+                if src == target or src in self.aliases:
+                    markup.die('aliases.json 存在自指或两跳环：%s -> %s' % (src, target))
+                if src in canon:
+                    markup.die('aliases.json 重复映射：%s' % src)
+                canon[src] = target
+
+        # 2. entities.json mod_family members -> site:<slug>
+        for slug, ent in self.entities.items():
+            if ent.get('kind') != 'mod_family':
+                continue
+            target = parse_ref(slug)
+            for m_raw in ent.get('members') or ():
+                m = parse_ref(m_raw)
+                canon.setdefault(m, target)
+
+        # 3. Tier A: (en.name, pci) excluding artifact_perks, catalysts/masterwork, tierType==6, exotic_weapon_intrinsics
+        exotic_intrinsics: set[str] = set()
+        for it in self.items.values():
+            if (it.get('inventory') or {}).get('tierType') == 6 and it.get('itemType') == 3:
+                for e in (it.get('sockets') or {}).get('socketEntries') or ():
+                    sh = e.get('singleInitialItemHash')
+                    if sh:
+                        p = self.items.get(str(sh)) or {}
+                        if (p.get('plug') or {}).get('plugCategoryIdentifier') == 'intrinsics':
+                            exotic_intrinsics.add(str(sh))
+                    for pe in e.get('reusablePlugItems') or ():
+                        ph = str(pe.get('plugItemHash', ''))
+                        p = self.items.get(ph) or {}
+                        if (p.get('plug') or {}).get('plugCategoryIdentifier') == 'intrinsics':
+                            exotic_intrinsics.add(ph)
+                    for ps_key in ('reusablePlugSetHash', 'randomizedPlugSetHash'):
+                        ps = e.get(ps_key)
+                        if not ps:
+                            continue
+                        for pe in (self.plug_sets.get(str(ps)) or {}).get('reusablePlugItems') or ():
+                            ph = str(pe.get('plugItemHash', ''))
+                            p = self.items.get(ph) or {}
+                            if (p.get('plug') or {}).get('plugCategoryIdentifier') == 'intrinsics':
+                                exotic_intrinsics.add(ph)
+
+        groups: dict[tuple[str, str], list[str]] = {}
+        for h, it in self.items.items():
+            pci = (it.get('plug') or {}).get('plugCategoryIdentifier') or ''
+            if not pci or pci == 'artifact_perks' or 'catalyst' in pci or 'masterwork' in pci:
+                continue
+            if (it.get('inventory') or {}).get('tierType') == 6 or h in exotic_intrinsics:
+                continue
+            en = text(it, 'name', EN)
+            if not en:
+                continue
+            groups.setdefault((en, pci), []).append(h)
+
+        for (en_name, pci), hs in groups.items():
+            if len(hs) < 2:
+                continue
+            anchors = [
+                h for h in hs
+                if any((self.mechanics.get('item:' + h) or {}).get(k) for k in ('details', 'weaponTypes', 'enhanced'))
+            ]
+            if len(anchors) > 1:
+                markup.die('Tier A 同组存在多正文锚点：(%s, %s) -> %s' % (en_name, pci, anchors))
+            if len(anchors) == 1:
+                a_ref = 'item:' + anchors[0]
+                for h in hs:
+                    if h != anchors[0]:
+                        canon.setdefault('item:' + h, a_ref)
+
+        self._canon = canon
+        members: dict[str, list[str]] = {}
+        for src, tgt in canon.items():
+            members.setdefault(tgt, []).append(src)
+        for slug, ent in self.entities.items():
+            if ent.get('members'):
+                lst = members.setdefault(slug, [])
+                for m in ent['members']:
+                    if m not in lst:
+                        lst.append(m)
+        for tgt, lst in members.items():
+            lst.sort()
+        self._members = members
+
+    def norm_ref(self, key: str | int) -> str:
+        s = str(key)
+        if ':' in s:
+            return s
+        return ('site:' if ('site:' + s) in self.entities or s in self.entities else 'item:') + s
+
+    def canonical(self, ref: str) -> str:
+        r = parse_ref(ref)
+        return self._canon.get(r, r)
+
+    def members(self, canonical_ref: str) -> list[str]:
+        r = parse_ref(canonical_ref)
+        return list(self._members.get(r, ()))
+
+    def is_enhanced(self, ref: str) -> bool:
+        r = parse_ref(ref)
+        if not r.startswith('item:'):
+            return False
+        it = self.items.get(r[5:])
+        if not it:
+            return False
+        if text(it, 'itemTypeDisplayName').startswith('强化'):
+            return True
+        return (it.get('inventory') or {}).get('tierType') == 3
+
+    def icon_local(self, key: str | int) -> str | None:
+        m_ico = self.mechanic(key).get('icon')
+        if m_ico:
+            return str(m_ico)
+        rec = self.at(key)
+        if not rec:
+            return None
+        icon = rec.get('icon')
+        if icon:
+            if '/' in icon and icon.endswith('.webp'):
+                return str(icon)
+            name = os.path.splitext(os.path.basename(icon))[0] + '.webp'
+            if name in self._icon_files:
+                return 'assets/icons/' + name
+        if rec.get('icon_from'):
+            return self.icon_local(rec['icon_from'])
+        if rec.get('members'):
+            return self.icon_local(rec['members'][0])
+        return None
+
+    def on_items(self, key: str | int) -> list[int]:
+        s = str(key)
+        bare = s[5:] if s.startswith('perk:') else s
+        return self._on_items.get(bare, [])
+
+    def on_sets(self, key: str | int) -> list[int]:
+        s = str(key)
+        bare = s[5:] if s.startswith('perk:') else s
+        return self._on_sets.get(bare, [])
+
+    def mechanic(self, key: str | int) -> dict[str, Any]:
+        return self.mechanics.get(self.norm_ref(key)) or {}
+
+    def review(self, author: str, key: str | int) -> dict[str, Any]:
+        return self.reviews.get(author.lower(), {}).get(self.norm_ref(key)) or {}
+
+    def perk_fx(self, key: str | int) -> Any:
+        r = self.norm_ref(key)
+        hit = self.armory['perk-fx'].get(r)
+        if hit is not None:
+            return hit
+        c = self._canon.get(r)
+        return self.armory['perk-fx'].get(c) if c else None
+
+    def pvp_summary(self, key: str | int) -> str:
+        return self.armory['pvp-summary'].get(self.norm_ref(key)) or ''
+
+    def frame_stat(self, key: str | int) -> list[dict[str, Any]]:
+        return self.armory['frame-stats'].get(self.norm_ref(key)) or []
+
+    def weapon_meta(self, key: str | int) -> dict[str, Any]:
+        return self.armory['weapon-meta'].get(self.norm_ref(key)) or {}
+
     def at(self, key: str | int) -> Any:
         """按主键取那条记录，不管它落在哪张表上。
 
@@ -127,30 +336,19 @@ class Facts:
         `sandbox-perks` 撞了 6 个号，且是同名插件与效果。**解前缀只在这里做一次**。
         """
         key = str(key)
-        for prefix, table in (('perk:', self.perks), ('trait:', self.traits),
-                              ('stat:', self.stats), ('set:', self.sets)):
+        if key.startswith('site:'):
+            return self.entities.get(key) or self.entities.get(key[5:])
+        for prefix, table in (('item:', self.items), ('perk:', self.perks),
+                              ('trait:', self.traits), ('stat:', self.stats),
+                              ('set:', self.sets)):
             if key.startswith(prefix):
                 return table.get(key[len(prefix):])
-        return self.items.get(key) or self.minted.get(key)
+        return self.items.get(key) or self.entities.get('site:' + key) or self.entities.get(key)
 
-    def rec_id(self, key: str | int) -> str:
-        """站内的键 → `表名/裸 hash`，即库里 recs 集合那一条的 `_id`。
-
-        解前缀与 at() 同一条：带前缀的落在对应那张表；裸号先查物品表，再查 minted。
-        """
-        key = str(key)
-        for prefix, table in (('perk:', 'sandbox-perks'), ('trait:', 'traits'),
-                              ('stat:', 'stats'), ('set:', 'equipable-item-sets')):
-            if key.startswith(prefix):
-                return '%s/%s' % (table, key[len(prefix):])
-        return '%s/%s' % ('inventory-items' if key in self.items else 'minted', key)
-
-    def ref(self, pair: Sequence[Any]) -> dict[str, Any] | None:
-        """按 `[表名, 主键]` 二元组取那条记录。**跨表引用只有这一种写法。**
-
-        裸 hash 不唯一：`inventory-items` 与 `sandbox-perks` 撞了 6 个号，
-        且是同名插件与效果。
-        """
+    def ref(self, pair: str | Sequence[Any]) -> dict[str, Any] | None:
+        """按 EntityRef 字符串或 `[表名, 主键]` 二元组取那条记录。"""
+        if isinstance(pair, str):
+            return self.at(pair)
         table, key = pair
         got = self.tables.get(table)
         if got is None:
@@ -165,7 +363,10 @@ class Facts:
         才写着「来源：众神殿」，那正是站内源稿标版本用的那个词。蒸馏时已经按
         collectibleHash 接到物品记录上了（9238 对 9238，严格一对一）。
         """
-        return text(self.items.get(str(h)), 'sourceString', lang)
+        key = str(h)
+        if key.startswith('item:'):
+            key = key[5:]
+        return text(self.items.get(key), 'sourceString', lang)
 
     def kind_of(self, entry: dict[str, Any]) -> str:
         """一个槽的类别标识，取 socket 类型白名单的首项。"""
@@ -186,6 +387,8 @@ class Facts:
         一样，并进来会让复刻版本之间的重合度全部拉高，消歧就失灵了。
         """
         key = str(h)
+        if key.startswith('item:'):
+            key = key[5:]
         got = self._pools.get(key)
         if got is None:
             got = self._pools[key] = self._columns(key)
@@ -250,7 +453,10 @@ class Facts:
         return [x for x in plugs if not EMPTY_SLOT.match(self.name(x))]
 
     def name(self, h: str | int) -> str:
-        return text(self.items.get(str(h)))
+        key = str(h)
+        if key.startswith('item:'):
+            key = key[5:]
+        return text(self.items.get(key))
 
     def pool_names(self, h: str | int) -> set[str]:
         """这把武器各栏能开出的词条名。起源特性在 init 上，与池取并集。

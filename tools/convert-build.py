@@ -181,15 +181,15 @@ def sprite(out):
     )
 
 
-EXTRAS = {"移动": ("moves.json", "--moves"), "神器本体": ("artifacts.json", "--arts")}
+EXTRAS = {"移动": ("moves.json", "--moves"), "神器本体": ("artifact-icons.json", "--arts")}
 
 
 def extra(kind):
     """{名字: 图标路径}。查不到图标就中止——没图的格子在页面上看不出是漏了。"""
     fname, flag = EXTRAS[kind]
-    path = os.path.join(shell.ROOT, "tools", fname)
+    path = os.path.join(shell.ROOT, "data", "derived", fname)
     if not os.path.exists(path):
-        die("缺 tools/%s，跑一次 python3 tools/mods.py %s" % (fname, flag))
+        die("缺 data/derived/%s，跑一次 python3 tools/mods.py %s" % (fname, flag))
     with open(path, encoding="utf-8") as f:
         table = json.load(f)
     for name, meta in table.items():
@@ -779,7 +779,7 @@ def validate_member(idx, descs, mv, arts_raw, rec, scenes, url, slug):
     mv_val = meta(rec, "移动", required=False)
     if mv_val and mv_val not in mv:
         die(
-            "「移动：%s」不在位移技能表里。官方叫法见 tools/moves.json：%s"
+            "「移动：%s」不在位移技能表里。官方叫法见 data/derived/moves.json：%s"
             % (mv_val, "、".join(sorted(mv)))
         )
 
@@ -1616,7 +1616,7 @@ def weapon_buckets(idx):
             if e.get("page") not in pages:
                 continue
             keys = [str(k) for k in (e.get("keys") or ()) if k]
-            rec = facts.items.get(keys[0]) if keys else None
+            rec = facts.at(keys[0]) if keys else None
             got = BUCKET.get(str(((rec or {}).get("inventory") or {}).get("bucketTypeHash")))
             if got:
                 for k in keys:
@@ -1638,7 +1638,7 @@ def real_weapons(idx):
         for hits in idx.values()
         for e in hits
         if e.get("page") == "exotic-weapon"
-        and (facts.items.get(str((e.get("keys") or [None])[0])) or {}).get("itemType")
+        and (facts.at(str((e.get("keys") or [None])[0])) or {}).get("itemType")
         == 3
     }
 
@@ -1653,8 +1653,8 @@ def wearable_armor(idx):
     facts = rows.facts()
     spirits = {
         str(h)
-        for rec in facts.items.values()
-        for col in rec.get("site_perkColumns") or ()
+        for wm in facts.armory["weapon-meta"].values()
+        for col in wm.get("perk_columns") or ()
         for h in col
     }
     out = set()
@@ -1663,8 +1663,8 @@ def wearable_armor(idx):
             if e.get("page") != "exotic-armor":
                 continue
             key = str((e.get("keys") or [None])[0])
-            rec = facts.items.get(key) or {}
-            if rec.get("itemType") == 2 or key in spirits:
+            rec = facts.at(key) or {}
+            if rec.get("itemType") == 2 or key.removeprefix("item:") in spirits:
                 out.add(e["name"])
     return out
 
@@ -1840,7 +1840,7 @@ def weapon_perks(idx, perk_at):
                 continue
             keys = [str(k) for k in (e.get("keys") or ()) if k]
             key = keys[0] if keys else None
-            rec = facts.items.get(key) if key else None
+            rec = facts.at(key) if key else None
             if not rec or rec.get("itemType") != 3:
                 continue
             traits, origin = [], set()
@@ -1976,8 +1976,8 @@ def spirit_columns(idx):
         for e in hits:
             if e.get("page") != "exotic-armor":
                 continue
-            cols = (facts.items.get(str((e.get("keys") or [None])[0])) or {}).get(
-                "site_perkColumns"
+            cols = facts.weapon_meta(str((e.get("keys") or [None])[0])).get(
+                "perk_columns"
             )
             if cols:
                 out[e["name"]] = [[facts.name(x) for x in col] for col in cols]

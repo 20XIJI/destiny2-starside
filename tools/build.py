@@ -73,6 +73,7 @@ SHARED = (
     "tools/recpack.py",
     "tools/rows.py",
     "tools/resolve.py",
+    "tools/authored.py",
     "tools/render.py",
     "tools/pagedex.py",
     "tools/editmap.py",
@@ -82,18 +83,109 @@ SHARED = (
 ORCH = "tools/build.py"
 
 CORE_FACTS = (
-    "data/inventory-items.json",
-    "data/sandbox-perks.json",
-    "data/traits.json",
-    "data/stats.json",
-    "data/minted.json",
+    "data/catalog/items.json",
+    "data/catalog/perks.json",
+    "data/catalog/traits.json",
+    "data/catalog/stats.json",
+    "data/authored/entities.json",
+    "data/authored/aliases.json",
 )
-SET_FACTS = ("data/equipable-item-sets.json",)
+SET_FACTS = (
+    "data/catalog/sets.json",
+    "data/authored/mechanics/armor-sets.json",
+)
 LOOKUP_FACTS = (
-    "data/lookup/plug-sets.json",
-    "data/lookup/socket-types.json",
-    "data/lookup/stat-groups.json",
+    "data/catalog/lookup/plug-sets.json",
+    "data/catalog/lookup/socket-types.json",
+    "data/catalog/lookup/stat-groups.json",
 )
+
+PAGE_AUTHORED_DEPS: dict[str, tuple[str, ...]] = {
+    "weapon-perks": (
+        "data/authored/mechanics/weapon-perks.json",
+        "data/authored/mechanics/abilities.json",
+        "data/authored/armory/frame-stats.json",
+        "data/authored/armory/weapon-meta.json",
+    ),
+    "armor-mods": ("data/authored/mechanics/armor-mods.json",),
+    "armor-sets": ("data/authored/mechanics/armor-sets.json",),
+    "artifact-mods": ("data/authored/mechanics/artifacts.json",),
+    "exotic-weapon": (
+        "data/authored/mechanics/exotics.json",
+        "data/authored/mechanics/weapon-perks.json",
+        "data/authored/reviews/lgpig.json",
+        "data/authored/armory/weapon-meta.json",
+    ),
+    "exotic-armor": (
+        "data/authored/mechanics/exotics.json",
+        "data/authored/mechanics/weapon-perks.json",
+        "data/authored/reviews/lgpig.json",
+        "data/authored/armory/weapon-meta.json",
+    ),
+    "exotic-weapons": (
+        "data/authored/mechanics/exotics.json",
+        "data/authored/mechanics/weapon-perks.json",
+        "data/authored/reviews/lgpig.json",
+        "data/authored/armory/weapon-meta.json",
+    ),
+    "exotic-armors": (
+        "data/authored/mechanics/exotics.json",
+        "data/authored/mechanics/weapon-perks.json",
+        "data/authored/reviews/lgpig.json",
+        "data/authored/armory/weapon-meta.json",
+    ),
+    "farming-sets": (
+        "data/authored/mechanics/armor-sets.json",
+        "data/authored/reviews/lgpig.json",
+    ),
+    "shopping-primary": (
+        "data/authored/reviews/aegis.json",
+        "data/authored/reviews/lgpig.json",
+        "data/authored/armory/weapon-meta.json",
+    ),
+    "shopping-special": (
+        "data/authored/reviews/aegis.json",
+        "data/authored/reviews/lgpig.json",
+        "data/authored/armory/weapon-meta.json",
+    ),
+    "shopping-heavy": (
+        "data/authored/reviews/aegis.json",
+        "data/authored/reviews/lgpig.json",
+        "data/authored/armory/weapon-meta.json",
+    ),
+    "shopping-other": (
+        "data/authored/reviews/aegis.json",
+        "data/authored/reviews/lgpig.json",
+        "data/authored/armory/weapon-meta.json",
+    ),
+    "legendary-primary": (
+        "data/authored/reviews/lgpig.json",
+        "data/authored/reviews/aegis.json",
+        "data/authored/armory/weapon-meta.json",
+    ),
+    "legendary-special": (
+        "data/authored/reviews/lgpig.json",
+        "data/authored/reviews/aegis.json",
+        "data/authored/armory/weapon-meta.json",
+    ),
+    "legendary-heavy": (
+        "data/authored/reviews/lgpig.json",
+        "data/authored/reviews/aegis.json",
+        "data/authored/armory/weapon-meta.json",
+    ),
+    "arc": ("data/authored/mechanics/abilities.json",),
+    "solar": ("data/authored/mechanics/abilities.json",),
+    "void": ("data/authored/mechanics/abilities.json",),
+    "stasis": ("data/authored/mechanics/abilities.json",),
+    "strand": ("data/authored/mechanics/abilities.json",),
+    "prismatic": ("data/authored/mechanics/abilities.json",),
+    "class-abilities": ("data/authored/mechanics/abilities.json",),
+}
+
+
+def authored_all() -> list[Path]:
+    d = ROOT / "data" / "authored"
+    return sorted(d.rglob("*.json")) if d.is_dir() else []
 
 
 def digest_files(
@@ -298,7 +390,8 @@ def doc_refs(src: Path, slug: str, shell_mod=None) -> list[Path]:
     is_raid = lm is not None and lm.group(1).strip() == "副本"
     if slug == "farming-sets" or is_raid:
         for rel in (
-            "data/equipable-item-sets.json",
+            "data/catalog/sets.json",
+            "data/authored/mechanics/armor-sets.json",
             "data/index/armor-sets.json",
             "references/docs/raid-guides.md",
         ):
@@ -338,8 +431,8 @@ def gate_inputs(
             "tools/check_terms.py",
             "tools/check_type.py",
             "tools/items.py",
-            "tools/items.json",
-            "tools/perks.json",
+            "data/derived/term-items.json",
+            "data/derived/term-perks.json",
             "design.md",
         )
         + site_files
@@ -385,7 +478,8 @@ def main() -> int:
     orch = under(ORCH)
     shared = under(*SHARED)
     core_facts, set_facts, lookup_facts = facts_groups()
-    entity_facts = core_facts + set_facts
+    all_authored = authored_all()
+    entity_facts = sorted(set(core_facts + set_facts + all_authored))
     all_facts = entity_facts + lookup_facts
     sources = source_files()
 
@@ -395,7 +489,7 @@ def main() -> int:
         stat_cache.clear()
 
     norm_deps = (
-        under("tools/items.py", "tools/items.json", "tools/perks.json")
+        under("tools/items.py", "data/derived/term-items.json", "data/derived/term-perks.json")
         + shared
         + entity_facts
     )
@@ -434,6 +528,9 @@ def main() -> int:
             *shared,
             *core_facts,
             *under("tools/convert-artifact-mods.py"),
+            *([ROOT / "data" / "authored" / "mechanics" / "artifacts.json"]
+              if (ROOT / "data" / "authored" / "mechanics" / "artifacts.json").is_file()
+              else []),
         ],
         extra=notice_id,
     )
@@ -442,11 +539,12 @@ def main() -> int:
         [
             ROOT / "references" / "keys" / "armor-sets.md",
             *shared,
-            *entity_facts,
+            *core_facts,
+            *set_facts,
             *under(
                 "tools/convert-armor-sets.py",
                 "tools/items.py",
-                "tools/items.json",
+                "data/derived/term-items.json",
                 "tools/mods.py",
                 "tools/vocab.py",
             ),
@@ -496,9 +594,10 @@ def main() -> int:
     page_dirty: list[str] = []
     for slug, path in slugs:
         key = "page:%s" % slug
+        extra_auth = [ROOT / r for r in PAGE_AUTHORED_DEPS.get(slug, ()) if (ROOT / r).is_file()]
         if dirty(
             key,
-            [path, *doc_refs(path, slug, shell), *page_gen, *core_facts, *lookup_facts],
+            [path, *doc_refs(path, slug, shell), *page_gen, *core_facts, *lookup_facts, *extra_auth],
             extra=notice_id,
         ):
             page_dirty.append(slug)
@@ -547,11 +646,11 @@ def main() -> int:
             "tools/mods.py",
             "tools/migrate.py",
             "tools/items.py",
-            "tools/items.json",
-            "tools/perks.json",
-            "tools/mod-variants.json",
-            "tools/moves.json",
-            "tools/artifacts.json",
+            "data/derived/term-items.json",
+            "data/derived/term-perks.json",
+            "data/derived/mod-variants.json",
+            "data/derived/moves.json",
+            "data/derived/artifact-icons.json",
             *builds_bundle_rels(),
         )
         + shared
@@ -577,10 +676,10 @@ def main() -> int:
             + under(
                 "tools/build-weapons.py",
                 "tools/iconpacks.py",
-                "tools/type-icons.json",
+                "data/upstream/type-icons.json",
                 "tools/items.py",
-                "tools/items.json",
-                "tools/perks.json",
+                "data/derived/term-items.json",
+                "data/derived/term-perks.json",
                 "references/docs/ammo.md",
                 "references/docs/weapon-frames.md",
                 "data/index/builds-catalog.json",
@@ -604,11 +703,11 @@ def main() -> int:
             + shard_gz_files
             + under(
                 "tools/build-calc.py",
-                "tools/calc-dr.json",
-                "tools/calc-wd.json",
+                "data/authored/calc/dr.json",
+                "data/authored/calc/wd.json",
                 "tools/items.py",
-                "tools/items.json",
-                "tools/perks.json",
+                "data/derived/term-items.json",
+                "data/derived/term-perks.json",
                 "references/keys/artifact-mods.md",
             )
             + shared,
@@ -656,9 +755,9 @@ def main() -> int:
     run_step(poster_dirty, "build-poster.py")
 
     emblems_inputs = [
-        p for p in under("tools/build-emblems.py", "data/emblems.json") if p.is_file()
+        p for p in under("tools/build-emblems.py", "data/catalog/emblems.json") if p.is_file()
     ]
-    emblems_ready = (ROOT / "data" / "emblems.json").is_file()
+    emblems_ready = (ROOT / "data" / "catalog" / "emblems.json").is_file()
     emblems_dirty = emblems_ready and (
         dirty("emblems", emblems_inputs + shared, extra=notice_id)
         or not (ROOT / "site" / "emblems" / "index.html").is_file()
@@ -694,7 +793,7 @@ def main() -> int:
     search_inputs = entity_facts + under(
         "tools/build-search.py",
         "tools/pinyin.py",
-        "tools/pinyin.json",
+        "data/upstream/pinyin.json",
         "site/assets/pinyin-match.js",
         "site/eververse/index.html",
         "data/index/builds-catalog.json",
@@ -765,8 +864,8 @@ def main() -> int:
         + under(
             "tools/build-terms.py",
             "tools/items.py",
-            "tools/items.json",
-            "tools/perks.json",
+            "data/derived/term-items.json",
+            "data/derived/term-perks.json",
             "tools/check_terms.py",
             "site/index.html",
             *terms_copy_rels(),

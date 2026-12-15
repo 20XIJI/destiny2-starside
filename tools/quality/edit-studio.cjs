@@ -21,7 +21,7 @@ const KEYS_DEMO_HTML = `
     <main data-src="keys/legendary-primary" data-src-hash="h1">
       <section class="block"><h2 class="sect-label" data-b="1">自动步枪</h2></section>
     </main>`
-const KEYS_DEMO_MD = '# 白弹紫枪\n## 自动步枪\n1111111111  枪甲\n2222222222  枪乙'
+const KEYS_DEMO_MD = '# 白弹紫枪\n## 自动步枪\nitem:1111111111  枪甲\nitem:2222222222  枪乙'
 
 function loadStudio(sandbox) {
   vm.createContext(sandbox)
@@ -571,15 +571,15 @@ runTest('D5/D6/D7/D8/D9 & I10: raid data-cell, tr.lane, data-se-ignore stripping
   rb.decode()
   rb.S.on = true
   rb.S.map = {
-    recs: { 'inventory-items/1': 'h1' },
+    recs: { 'reviews/lgpig/item:1': 'h1', 'mechanics/item:1': 'h2' },
     e: [
-      ['inventory-items/1', 'i18n/zh-CN/site_authors/LGpig/lgpig_tier', '旧评级', '评级'],
-      ['inventory-items/1', 'i18n/zh-CN/realgame_details', '第一段\\\\第二段', '说明'],
+      ['reviews/lgpig/item:1', 'tier', '旧评级', '评级'],
+      ['mechanics/item:1', 'details', '第一段\\\\第二段', '说明'],
     ],
   }
   rb.S.pend = [
-    { kind: 'rec', rec: 'inventory-items/1', path: 'i18n/zh-CN/site_authors/LGpig/lgpig_tier', after: '新评级', ok: 0, by: '甲' },
-    { kind: 'rec', rec: 'inventory-items/1', path: 'i18n/zh-CN/realgame_details', after: '合并新说明', ok: 0, by: '甲' },
+    { kind: 'rec', rec: 'reviews/lgpig/item:1', path: 'tier', after: '新评级', ok: 0, by: '甲' },
+    { kind: 'rec', rec: 'mechanics/item:1', path: 'details', after: '合并新说明', ok: 0, by: '甲' },
   ]
   rb.shade()
   const pills = rdom.querySelectorAll('.pf-tier-pill')
@@ -1048,11 +1048,11 @@ runTest('Studio P1 fixes: merged-group middle row delete, inline icon class, pal
 
   // 4. Add-weapon explain path, rarity filter, and perk normalization (no silent overwrite)
   assert.equal(
-    E.resolveLgpigExplainPath('keys/legendary-primary', { e: [['inventory-items/1', 'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation', '', '']] }),
-    'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation'
+    E.resolveLgpigExplainPath('keys/legendary-primary', { e: [['reviews/lgpig/item:1', 'tier_reason', '', '']] }),
+    'tier_reason'
   )
-  assert.equal(E.resolveLgpigExplainPath('keys/legendary-primary', null), 'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation')
-  assert.equal(E.resolveLgpigExplainPath('keys/exotic-weapon', null), 'i18n/zh-CN/site_authors/LGpig/explanation_1')
+  assert.equal(E.resolveLgpigExplainPath('keys/legendary-primary', null), 'tier_reason')
+  assert.equal(E.resolveLgpigExplainPath('keys/exotic-weapon', null), 'reason_1')
 
   const wData = readGz('weapons/index.json.gz')
   const rarByHash = new Map(wData.w.map((r) => [String(r[0]), String(r[8])]))
@@ -1143,15 +1143,15 @@ runTest('Studio P1 fixes: merged-group middle row delete, inline icon class, pal
   b4.S.hash = 'h1'
   b4.S.on = true
   b4.S.pend = [
-    { _id: 'p-ro', doc: 'keys/legendary-primary', op: 'reorder', blk: 2, cell: -1, before: '1111111111  枪甲\n2222222222  枪乙', after: '2222222222  枪乙\n1111111111  枪甲', anchor: { sect: '自动步枪' }, ok: 0, by: '测试者', uid: 'u1' },
+    { _id: 'p-ro', doc: 'keys/legendary-primary', op: 'reorder', blk: 2, cell: -1, before: 'item:1111111111  枪甲\nitem:2222222222  枪乙', after: 'item:2222222222  枪乙\nitem:1111111111  枪甲', anchor: { sect: '自动步枪' }, ok: 0, by: '测试者', uid: 'u1' },
   ]
   b4.S.done = []
   b4.S.recNow = {
-    'inventory-items/3333333333': {
+    'reviews/lgpig/item:3333333333': {
       flat: {
-        'i18n/zh-CN/site_authors/LGpig/lgpig_tier': '清怪 T1',
-        'i18n/zh-CN/site_authors/LGpig/perk1': '{perk|医治}',
-        'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation': '已有原简评',
+        tier: '清怪 T1',
+        perk1: '{perk|医治}',
+        tier_reason: '已有原简评',
       },
       by: '原编辑',
     },
@@ -1176,7 +1176,7 @@ runTest('Add-weapon live backfill preserves untouched server values, writes lgpi
   const sampleLeg = wData.w.find((r) => String(r[8]) === '5')
   assert.ok(sampleLeg, '武器库应包含传说武器')
   const [wHash, wName] = sampleLeg
-  const recId = 'inventory-items/' + wHash
+  const recId = 'reviews/lgpig/item:' + wHash
 
   const { bridge: b, dom: d } = loadEditCoreWithDom(KEYS_DEMO_HTML)
   b.decode()
@@ -1193,9 +1193,9 @@ runTest('Add-weapon live backfill preserves untouched server values, writes lgpi
         recs: {
           [recId]: {
             json: JSON.stringify({
-              'i18n/zh-CN/site_authors/LGpig/lgpig_tier': '清怪 T1',
-              'i18n/zh-CN/site_authors/LGpig/perk1': '{perk|医治}',
-              'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation': '已有简评',
+              tier: '清怪 T1',
+              perk1: '{perk|医治}',
+              tier_reason: '已有简评',
             }),
             by: '原编辑',
           },
@@ -1220,11 +1220,11 @@ runTest('Add-weapon live backfill preserves untouched server values, writes lgpi
   await Promise.resolve()
   await Promise.resolve()
 
-  const tierInp = d.querySelector('[data-nw-path="i18n/zh-CN/site_authors/LGpig/lgpig_tier"]')
-  const perk1Inp = d.querySelector('[data-nw-path="i18n/zh-CN/site_authors/LGpig/perk1"]')
-  const perk2Inp = d.querySelector('[data-nw-path="i18n/zh-CN/site_authors/LGpig/perk2"]')
-  const expInp = d.querySelector('[data-nw-path="i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation"]')
-  assert.ok(tierInp && perk1Inp && perk2Inp && expInp, 'legendary-primary 应使用 lgpig_tier_explanation 而非 explanation_1')
+  const tierInp = d.querySelector('[data-nw-path="tier"]')
+  const perk1Inp = d.querySelector('[data-nw-path="perk1"]')
+  const perk2Inp = d.querySelector('[data-nw-path="perk2"]')
+  const expInp = d.querySelector('[data-nw-path="tier_reason"]')
+  assert.ok(tierInp && perk1Inp && perk2Inp && expInp, 'legendary-primary 应使用 tier_reason 而非 reason_1')
   assert.equal(tierInp.getAttribute('value'), '清怪 T1', '应自动回填已有评级')
   assert.equal(perk1Inp.getAttribute('value'), '医治', '应以自然中文回填已有 Perk')
   assert.equal(expInp.getAttribute('value'), '已有简评', '应自动回填已有简评')
@@ -1236,13 +1236,13 @@ runTest('Add-weapon live backfill preserves untouched server values, writes lgpi
   perk2Inp.value = '燃烧野心、狂暴'
   perk2Inp.oninput()
   saved = JSON.parse(store.sa_studio_drafts_v1 || '{}')
-  const p2Draft = saved['rec::' + recId + '::i18n/zh-CN/site_authors/LGpig/perk2']
+  const p2Draft = saved['rec::' + recId + '::perk2']
   assert.ok(p2Draft, '修改第 4 栏应生成 rec 草稿')
   assert.equal(p2Draft.after, '{perk|燃烧野心}\\\\{perk|狂暴}', '纯中文词条名应自动包裹为 {perk|...}')
   assert.equal(p2Draft.label, wName + ' · 推荐第 4 栏', '草稿篮标签应使用中文短名')
-  assert.equal(saved['rec::' + recId + '::i18n/zh-CN/site_authors/LGpig/lgpig_tier'], undefined, '未修改的已有评级不得被覆盖')
-  assert.equal(saved['rec::' + recId + '::i18n/zh-CN/site_authors/LGpig/perk1'], undefined, '未修改的已有第 3 栏不得被覆盖')
-  assert.equal(saved['rec::' + recId + '::i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation'], undefined, '未修改的已有简评不得被覆盖')
+  assert.equal(saved['rec::' + recId + '::tier'], undefined, '未修改的已有评级不得被覆盖')
+  assert.equal(saved['rec::' + recId + '::perk1'], undefined, '未修改的已有第 3 栏不得被覆盖')
+  assert.equal(saved['rec::' + recId + '::tier_reason'], undefined, '未修改的已有简评不得被覆盖')
 })
 
 runTest('Stale-hash approved structural batch on real boss-hp.html: delete 守塔人摩格斯 + edit 千语魅痕 + insert_after 千语魅痕 anchors accurately without drift or badge overflow', () => {
@@ -1424,6 +1424,55 @@ runTest('Plan B: icon classification, lossless round-trip, gear icon search (wea
   const textAfterGear = gearChip.nextSibling
   const rBackGear = env.selectRange(textAfterGear, 0, textAfterGear, 0)
   assert.equal(SE.adjacentLockedChip(rich, rBackGear, -1), null, '装备图标不锁定，允许正常退格')
+})
+
+runTest('Flat rec paths perk1 and masterwork open in perk mode with isMw flag', () => {
+  const { bridge: b, dom: d } = loadEditCoreWithDom(KEYS_DEMO_HTML)
+  b.decode()
+  b.S.me = { uid: 'u1', lv: 1 }
+  b.S.md = KEYS_DEMO_MD
+  b.S.lines = b.S.md.split('\n')
+  b.S.hash = 'h1'
+  b.S.on = true
+  b.S.pend = []
+  b.S.done = []
+  b.S.recNow = {}
+  b.S.map = {
+    e: [
+      ['reviews/lgpig/item:1111111111', 'perk1', '{perk|医治}', '测试枪 · 推荐第 3 栏'],
+      ['reviews/lgpig/item:1111111111', 'masterwork', '射程', '测试枪 · 大师杰作'],
+    ],
+  }
+  const tdP1 = d.querySelector('h2') || d.querySelector('main')
+  const tdMw = d.querySelector('section') || d.querySelector('body')
+  b.ORIGIN.set(tdP1, [0])
+  b.ORIGIN.set(tdMw, [1])
+  const proto = Object.getPrototypeOf(tdP1)
+  const hadAdd = Object.prototype.hasOwnProperty.call(proto, 'addEventListener')
+  const hadRemove = Object.prototype.hasOwnProperty.call(proto, 'removeEventListener')
+  const hadFocus = Object.prototype.hasOwnProperty.call(proto, 'focus')
+  if (!hadAdd) proto.addEventListener = function () {}
+  if (!hadRemove) proto.removeEventListener = function () {}
+  if (!hadFocus) proto.focus = function () {}
+  try {
+    const { studio } = mountStudioDom(d, b)
+
+    studio.openNode(tdP1)
+    const p1ModeBtn = d.querySelector('.se-mode-btn[data-mode="perk"]')
+    const p1Input = d.querySelector('.se-perk-in')
+    assert.ok(p1ModeBtn && p1ModeBtn.getAttribute('aria-pressed') === 'true', 'flat perk1 应触发 perk 模式')
+    assert.ok(p1Input && p1Input.getAttribute('placeholder').includes('Perk'), 'perk1 不应误判为 masterwork')
+
+    studio.openNode(tdMw)
+    const mwModeBtn = d.querySelector('.se-mode-btn[data-mode="perk"]')
+    const mwInput = d.querySelector('.se-perk-in')
+    assert.ok(mwModeBtn && mwModeBtn.getAttribute('aria-pressed') === 'true', 'flat masterwork 应触发 perk 模式')
+    assert.ok(mwInput && mwInput.getAttribute('placeholder').includes('大师属性'), 'flat masterwork 应置 isMw: true')
+  } finally {
+    if (!hadAdd) delete proto.addEventListener
+    if (!hadRemove) delete proto.removeEventListener
+    if (!hadFocus) delete proto.focus
+  }
 })
 
 if (require.main === module && !process.execArgv.includes('--test')) {

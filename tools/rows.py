@@ -96,34 +96,36 @@ ELEMENT = {
     7: ("el-strand", "缚丝"),
 }
 
-TEXT_FIELDS = ("realgame_details", "效果", "说明")
+TEXT_FIELDS = ("details", "realgame_details", "效果", "说明")
 
 AUTHOR_FIELDS = {
     "Aegis": {
-        "评级": "aegis_tier",
-        "来源": "aegis_source",
+        "评级": "tier",
+        "来源": "source",
         "枪管": "barrel",
         "弹匣": "magazine",
         "大师": "masterwork",
         "Perk 1": "perk1",
         "Perk 2": "perk2",
         "起源特性": "origin",
-        "注解": "explanation_1",
+        "注解": "note",
     },
     "LGpig": {
-        "评级": "lgpig_tier",
-        "获取地点": "lgpig_source",
+        "评级": "tier",
+        "获取地点": "source",
         "定位": "role",
+        "应用场景": "role",
         "Perk 三号位": "perk1",
         "Perk 四号位": "perk2",
         "DPS": "dps",
         "总伤": "total_damage",
         "切换 DPS": "swap_dps",
         "备注": "notes",
-        "评级理由": "lgpig_tier_explanation",
-        "理由一": "explanation_1",
-        "理由二": "explanation_2",
-        "理由三": "explanation_3",
+        "说明": "notes",
+        "评级理由": "tier_reason",
+        "理由一": "reason_1",
+        "理由二": "reason_2",
+        "理由三": "reason_3",
     },
 }
 
@@ -181,7 +183,7 @@ def facts() -> resolve.Facts:
     return _STATE.facts
 
 
-RENAME = {"图标": "icon", "说明": "realgame_details"}
+RENAME = {"图标": "icon", "说明": "details", "费用": "cost"}
 
 
 def src_path(page: str) -> str:
@@ -272,11 +274,11 @@ def name_of(key: str) -> str:
 
 
 def combo(rec: dict[str, Any] | None) -> bool:
-    return (rec or {}).get("kind") == "组合"
+    return (rec or {}).get("kind") == "combo"
 
 
 def subs_of(page: str, key: str) -> list[str]:
-    """画在 `key` 那一行底下的组合，按 minted.json 里的顺序。`page` 是源稿的 slug。
+    """画在 `key` 那一行底下的组合，按 data/authored/entities.json 里的顺序。`page` 是源稿的 slug。
 
     组合记录标着 `page`，归那一页。**源稿列了它，它自己占一行**（虚空页的手持
     超新星）；**没列就画在第一位成员那一行底下**（故我在的四条元素行、英勇利刃的
@@ -297,19 +299,8 @@ def subs_of(page: str, key: str) -> list[str]:
 
 
 def icon_file(key: str) -> str | None:
-    """一枚主键站上发的那张图，路径相对站根。没有就回 None。
-
-    `icon_from` 指着别的主键时取那一枚的（普通版与强化版同框取普通版，「烈焰战锤
-    （无敌索尔）」取无敌索尔）；组合没有自己的图时取第一个成员的。
-    """
-    rec = facts().at(key) or {}
-    if rec.get("icon_from"):
-        return icon_file(str(rec["icon_from"]))
-    if rec.get("icon_local"):
-        return str(rec["icon_local"])
-    if combo(rec) and rec.get("members"):
-        return icon_file(str(rec["members"][0]))
-    return None
+    """一枚主键站上发的那张图，路径相对站根。没有就回 None。"""
+    return facts().icon_local(key)
 
 
 @functools.lru_cache(maxsize=None)
@@ -339,11 +330,11 @@ def champ_path(breaker: int) -> str:
 
 def set_count(key: str) -> str | None:
     """套装效果 → 「N 件」。件数是套装 setPerks 里指向这条效果的 requiredSetCount。"""
-    rec = facts().at(key) or {}
     bare = key.partition(":")[2]
-    for s in rec.get("onSets") or ():
+    for s in facts().on_sets(key):
         for p in (facts().sets.get(str(s)) or {}).get("setPerks") or ():
-            if p["perk"][1] == bare:
+            pref = p["perk"]
+            if (isinstance(pref, str) and pref == key) or (isinstance(pref, list) and pref[1] == bare):
                 return "%d 件" % p["requiredSetCount"]
     return None
 
@@ -415,7 +406,8 @@ def reach(key: str) -> list[str]:
             + [str(c) for c in (rec.get("derived") or {}).get("catalyst") or ()]
         )
     out: list[str] = []
-    for h in plugs:
+    for raw_h in plugs:
+        h = ("item:" + raw_h) if raw_h.isdigit() else raw_h
         for one in [h] + [
             "perk:%s" % p["perkHash"] for p in (facts().at(h) or {}).get("perks") or ()
         ]:
@@ -472,7 +464,7 @@ def elsewhere() -> set[str]:
         _STATE.elsewhere = set()
         for page in BODY - EXOTIC:
             for head in heads(page):
-                got = zh(facts().at(head)).get("realgame_details", "").strip()
+                got = facts().mechanic(head).get("details", "").strip()
                 if got:
                     _STATE.elsewhere.add(got)
     return _STATE.elsewhere
@@ -491,10 +483,10 @@ def own_hosts(key: str) -> list[str]:
             continue
         if (
             h.startswith("perk:")
-            and not {str(i) for i in (facts().at(h) or {}).get("onItems") or ()} <= mine
+            and not {"item:%s" % i for i in facts().on_items(h)} <= mine
         ):
             continue
-        if zh(facts().at(h)).get("realgame_details", "").strip() in elsewhere():
+        if facts().mechanic(h).get("details", "").strip() in elsewhere():
             continue
         out.append(h)
     return out
@@ -517,7 +509,7 @@ def exotic_parts(key: str, own: str) -> list[tuple[str, str]]:
     base = (" %s " % PARA).join(paras[:split])
     catalyst = (" %s " % PARA).join(paras[split:])
     cats = (weapon_of(key).get("derived") or {}).get("catalyst") or ()
-    catalyst_hosts = {str(c) for c in cats}
+    catalyst_hosts = {str(c) for c in cats} | {"item:%s" % c for c in cats if str(c).isdigit()}
     for c in cats:
         catalyst_hosts.update(
             "perk:%s" % p["perkHash"]
@@ -527,7 +519,7 @@ def exotic_parts(key: str, own: str) -> list[tuple[str, str]]:
     seen_names: set[str] = set()
     raw_hosts: list[tuple[str, str]] = []
     for h in own_hosts(key):
-        t = zh(facts().at(h)).get("realgame_details", "").strip()
+        t = facts().mechanic(h).get("details", "").strip()
         if not t:
             continue
         if not h.startswith("perk:"):
@@ -544,7 +536,7 @@ def exotic_parts(key: str, own: str) -> list[tuple[str, str]]:
     seen: set[str] = set()
     for h, t in raw_hosts:
         if h.startswith("perk:"):
-            on_items = {str(i) for i in (facts().at(h) or {}).get("onItems") or ()}
+            on_items = {str(i) for i in facts().on_items(h)} | {"item:%s" % i for i in facts().on_items(h)}
             if on_items & item_hosts:
                 continue
         if t not in seen:
@@ -563,20 +555,19 @@ def exotic_text(key: str, own: str) -> str:
     return (" %s " % PARA).join(t for _, t in exotic_parts(key, own))
 
 
-def authors_of(rec: dict[str, Any] | None) -> dict[str, Any]:
-    """一条记录上的作者块 `{作者: 那一段}`。站内字段随语言走，落在
-    `i18n.zh-CN.site_authors`；效果表那 29 条作者评语在根上的 `authors`。
-    取法只有这一处，页面、词表与回归共用。"""
-    return zh(rec).get("site_authors") or (rec or {}).get("authors") or {}
+def authors_of(key: str) -> dict[str, dict[str, Any]]:
+    """一条记录上的作者块 `{作者: 那一段}`，统一从 data/authored/reviews/ 读取。"""
+    f = facts()
+    out: dict[str, dict[str, Any]] = {}
+    for who in ("Aegis", "LGpig"):
+        got = f.review(who, key)
+        if got:
+            out[who] = got
+    return out
 
 
-def authors_path(rec: dict[str, Any] | None) -> str:
-    """作者块在记录上的路径，取法与 authors_of() 同一条。就地编辑按它标出处。"""
-    return "i18n/zh-CN/site_authors" if zh(rec).get("site_authors") else "authors"
-
-
-def author_block(rec: dict[str, Any] | None, who: str) -> dict[str, Any]:
-    return authors_of(rec).get(who) or {}
+def author_block(key: str, who: str) -> dict[str, Any]:
+    return facts().review(who, key)
 
 
 EMPTY_SOCKET = "crafting.recipes.empty_socket"
@@ -667,9 +658,9 @@ def frame_rows() -> dict[tuple[str, Any, Any], dict[str, Any]]:
     """
     if _STATE.frames is None:
         _STATE.frames = {}
-        for h, rec in facts().items.items():
-            for row in zh(rec).get("site_frameStats") or ():
-                _STATE.frames[(name_of(h), row.get("itemSubType"), row.get("ammoType"))] = (
+        for ref, flist in facts().armory["frame-stats"].items():
+            for row in flist or ():
+                _STATE.frames[(name_of(ref), row.get("itemSubType"), row.get("ammoType"))] = (
                     row
                 )
     return _STATE.frames
@@ -731,17 +722,17 @@ def perk_item(pk: str) -> str | None:
     催化剂有两种。一种给的是现成的武器 Perk（墓园双星的「目标锁定」、零号修订的
     「不法之徒」），那条效果同时挂在那枚插件上，图取插件自己的；另一种是这把枪独有的
     效果（故我在的「超凡钢铁」），库里只有催化剂那件东西带图。179 条里前者 103 条。
-    同名两件是基础版与强化版，取不带 `sameAs` 的那一件。
+    同名两件是基础版与强化版，取规范主键那一件。
     """
     n = name_of(pk)
     got = [
         str(i)
-        for i in (facts().at(pk) or {}).get("onItems") or ()
+        for i in facts().on_items(pk)
         if name_of(str(i)) == n and icon_file(str(i))
     ]
     if not got:
         return None
-    return next((h for h in got if not (facts().at(h) or {}).get("sameAs")), got[0])
+    return next((h for h in got if facts().canonical('item:' + h) == 'item:' + h), got[0])
 
 
 def exotic_perks(key: str) -> Perks:
@@ -768,9 +759,10 @@ def exotic_perks(key: str) -> Perks:
         catalysts: list[str] = []
         options: list[list[str]] = []
     else:
-        plugs = [h for h in perk_plugs(rec) if h not in claimed()] or [
-            "perk:%s" % p["perkHash"] for p in rec.get("perks") or ()
-        ]
+        cl = claimed()
+        plugs = [
+            h for h in perk_plugs(rec) if h not in cl and ("item:" + h) not in cl
+        ] or ["perk:%s" % p["perkHash"] for p in rec.get("perks") or ()]
         catalysts = [
             str(c)
             for c in (rec.get("derived") or {}).get("catalyst") or ()
@@ -852,22 +844,12 @@ class Table:
         """这一行的正文从哪一块取：`(那一块, 它在记录上的路径)`。路径给就地编辑标出处。"""
         n = self.seen[key]
         self.seen[key] += 1
+        if n > 0:
+            return (None, None)
         who = AUTHORED.get(self.page)
         if who:
-            base = author_block(rec, who)
-            at = "%s/%s" % (authors_path(rec), who)
-            seq = [(base, at)] + [
-                (v, "%s/variants/%d" % (at, i))
-                for i, v in enumerate(base.get("variants") or ())
-            ]
-        else:
-            vs = list(enumerate(rec.get("variants") or ()))
-            seq = (
-                [(v, "variants/%d" % i) for i, v in vs if v.get("page") == self.page]
-                + [(zh(rec), "i18n/zh-CN")]
-                + [(v, "variants/%d" % i) for i, v in vs if "page" not in v]
-            )
-        return seq[n] if n < len(seq) else (None, None)
+            return (author_block(key, who), None)
+        return (facts().mechanic(key), "mechanics")
 
     def icon_src(self, key: str, title: str) -> str:
         """这一枚的图相对本页的路径。取不到记一笔、回空串。"""
@@ -922,8 +904,8 @@ class Table:
             cells.append(text)
             spots.append(
                 (
-                    key,
-                    "%s/%s" % (at, field),
+                    "%s/%s" % (at, facts().canonical(key)),
+                    field,
                     "%s · %s"
                     % (
                         markup.text_of(markup.strip_marks(title), collapse=True),

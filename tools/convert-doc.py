@@ -1013,9 +1013,7 @@ def _parse_record_groups(
             for key in keys:
                 if layout.is_class_item(key):
                     put(key, lane_lbl or label, q="")
-                    for col in (rows.facts().at(key) or {}).get(
-                        "site_perkColumns"
-                    ) or ():
+                    for col in rows.facts().weapon_meta(key).get("perk_columns") or ():
                         for spirit in col:
                             put(str(spirit), lane_lbl or label)
                     continue
@@ -1033,8 +1031,8 @@ def _parse_record_groups(
                         else "",
                         desc=layout.panel_of(page_ctx, ik),
                     )
-                for e in (rows.facts().at(key) or {}).get("enhanced") or ():
-                    desc = page_ctx.prose(e["realgame_details"])
+                for e in rows.facts().mechanic(key).get("enhanced") or ():
+                    desc = page_ctx.prose(e["details"])
                     for by in e["by"]:
                         by_ico = rows.icon_file(str(by))
                         dex.add(

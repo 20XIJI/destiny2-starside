@@ -598,15 +598,15 @@ test('xur: 4-week history in counters/xur, idempotent retry, and duplicate signa
 
 test('armor-rng: manifest plugSet alignment, 23-column bijection, and Cuirass empirical case', async () => {
   const ArmorRng = require(path.join(site, 'assets/armor-rng.js'))
-  const plugSets = JSON.parse(fs.readFileSync(path.join(root, 'data/lookup/plug-sets.json'), 'utf8'))
-  const invItems = JSON.parse(fs.readFileSync(path.join(root, 'data/inventory-items.json'), 'utf8'))
+  const plugSets = JSON.parse(fs.readFileSync(path.join(root, 'data/catalog/lookup/plug-sets.json'), 'utf8'))
+  const invItems = JSON.parse(fs.readFileSync(path.join(root, 'data/catalog/items.json'), 'utf8'))
 
   const archPlugs = plugSets['1315181101'].reusablePlugItems.map((x) => x.plugItemHash)
   assert.equal(ArmorRng.ARCHETYPES.length, 12)
   assert.deepEqual(ArmorRng.ARCHETYPES.map((a) => a.hash), archPlugs)
   for (const a of ArmorRng.ARCHETYPES) {
     const item = invItems[String(a.hash)]
-    assert.ok(item, 'missing archetype in inventory-items.json: ' + a.hash)
+    assert.ok(item, 'missing archetype in data/catalog/items.json: ' + a.hash)
     assert.equal(a.name, item.i18n['zh-CN'].name)
     assert.equal(a.en, item.i18n.en.name)
     assert.equal(a.tert.length, 4)

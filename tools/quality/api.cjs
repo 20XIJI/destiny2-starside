@@ -270,9 +270,10 @@ test('same table row applies right-to-left and normalizes legacy newlines', asyn
 })
 
 test('line breaks normalize across prose docs, record cells, and editor helpers', async () => {
-  const PROSE = 'i18n/zh-CN/realgame_details'
-  const h = recHarness({ [TIER]: '重建\\\\{perk|嫉妒军械库}', [PROSE]: '第一段' }, [],
+  const MECH = 'mechanics/item:999767358'
+  const h = recHarness({ [TIER]: '重建\\\\{perk|嫉妒军械库}' }, [],
     { docs: [{ _id: 'docs/example', md: '# 标题\n\n旧段', hash: digest('# 标题\n\n旧段') }] })
+  h.store.recs.set(MECH, recRow(h, { details: '第一段' }, { _id: MECH }))
   const r1 = await h.request({
     a: 'chg', doc: 'keys/legendary-special', rec: REC, path: TIER,
     before: '重建\\\\{perk|嫉妒军械库}', after: '重建\\\\{perk|嫉妒军械库}\n{perk|金中藏弹}'
@@ -280,7 +281,7 @@ test('line breaks normalize across prose docs, record cells, and editor helpers'
   assert.equal(r1.ok, 1)
   assert.equal(h.store.edits.get(r1.id).after, '重建\\\\{perk|嫉妒军械库}\\\\{perk|金中藏弹}')
   const r2 = await h.request({
-    a: 'chg', doc: 'keys/exotic-weapon', rec: REC, path: PROSE,
+    a: 'chg', doc: 'keys/exotic-weapon', rec: MECH, path: 'details',
     before: '第一段', after: '第一段\n\n第二段'
   })
   assert.equal(r2.ok, 1)
@@ -429,9 +430,9 @@ test('49 rejections fit the transaction boundary without reading documents', asy
   assert.equal(h.calls.some((c) => c.name === 'docs'), false)
 })
 
-const REC = 'inventory-items/999767358'
-const TIER = 'i18n/zh-CN/site_authors/LGpig/lgpig_tier'
-const WHY = 'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation'
+const REC = 'reviews/lgpig/item:999767358'
+const TIER = 'tier'
+const WHY = 'tier_reason'
 function recRow(h, flat, extra = {}) {
   const json = h.canon(flat)
   return { _id: REC, json, hash: digest(json), landed: digest(json), by: '本机', ...extra }
@@ -469,7 +470,8 @@ test('a record change is queued by record and path, and refused once the text mo
   assert.equal(h.store.edits.get(r.id).after, 'T0.5')
   assert.equal((await h.request({ ...body, before: 'T2' })).error, 'stale')
   assert.equal((await h.request({ ...body, path: 'name' })).error, 'bad path')
-  assert.equal((await h.request({ ...body, rec: 'inventory-items/../docs' })).error, 'bad rec')
+  assert.equal((await h.request({ ...body, rec: 'inventory-items/999767358' })).error, 'bad rec')
+  assert.equal((await h.request({ ...body, rec: 'reviews/lgpig/999767358' })).error, 'bad rec')
   assert.equal((await h.request({ ...body, doc: 'docs/boss-hp' })).error, 'bad doc')
 })
 
@@ -484,27 +486,30 @@ test('a bare pipe is judged by the field, not by the page it was sent from', asy
     '表格格里不能写竖线，它是分隔符；要写就用全角｜')
 })
 
-test('only whitelisted NEW_LEAF fields may be created on records', async () => {
-  const h = recHarness({ [TIER]: 'T1' })
-  const add = { a: 'chg', doc: 'keys/legendary-heavy', rec: REC, before: '', after: '新写的说明' }
-  for (const path of [
-    'i18n/zh-CN/realgame_details',
-    'i18n/zh-CN/site_authors/LGpig/notes',
-    'i18n/zh-CN/site_authors/Aegis/aegis_tier',
-    'authors/LGpig/评级',
+test('only schema-whitelisted fields may be created on records and clearing optional fields deletes the key', async () => {
+  const h = recHarness({ [TIER]: 'T1', notes: '旧备注' })
+  const add = { a: 'chg', doc: 'keys/legendary-heavy', before: '', after: '新写的说明' }
+  for (const [rec, path] of [
+    ['mechanics/item:999767358', 'details'],
+    ['reviews/lgpig/item:999767358', 'reason_1'],
+    ['reviews/aegis/item:999767358', 'tier'],
+    ['mechanics/set:222121557', 'source'],
   ]) {
-    assert.equal((await h.request({ ...add, path })).ok, 1, path)
+    assert.equal((await h.request({ ...add, rec, path })).ok, 1, `${rec} ${path}`)
   }
-  const setRec = 'equipable-item-sets/222121557'
-  assert.equal((await h.request({
-    ...add, doc: 'keys/armor-sets', rec: setRec, path: 'i18n/zh-CN/来源',
-  })).ok, 1, 'equipable-item-sets allows 来源')
-  for (const path of [
-    'i18n/zh-CN/database_details', 'i18n/zh-CN/name', 'i18n/zh-CN/site_authors',
-    'i18n/zh-CN/来源', 'enhanced/0/realgame_details', 'i18n/zh-CN/site_authors/Other/notes',
+  for (const [rec, path] of [
+    ['mechanics/item:999767358', 'database_details'],
+    ['mechanics/item:999767358', 'name'],
+    ['reviews/lgpig/item:999767358', 'unknown_field'],
+    ['reviews/aegis/item:999767358', 'notes'],
   ]) {
-    assert.equal((await h.request({ ...add, path })).error, 'stale', path)
+    assert.equal((await h.request({ ...add, rec, path })).error, 'bad path', `${rec} ${path}`)
   }
+  const clr = await h.request({ a: 'chg', doc: 'keys/legendary-heavy', rec: REC, path: 'notes', before: '旧备注', after: '' })
+  assert.equal(clr.ok, 1)
+  assert.equal((await h.request({ a: 'emark', jobs: [{ id: clr.id, ok: 1 }] })).ok, 1)
+  const afterFlat = JSON.parse(h.store.recs.get(REC).json)
+  assert.equal('notes' in afterFlat, false, '清空可选字段后必须 delete flat[path]，不得写入空串')
 })
 
 test('approving record changes patches the one field and rehashes, atomically with documents', async () => {
@@ -537,10 +542,10 @@ test('a record change whose text moved on, or two changes to one field, reject t
 })
 
 test('a record page gets its pending changes from every page and only the records that moved', async () => {
-  const other = 'inventory-items/1'
+  const other = 'reviews/lgpig/item:1'
   const rows = [recEdit('here', TIER, 'T1', 'T0'),
                 recEdit('there', WHY, '旧', '新', { doc: 'keys/legendary-special' }),
-                { ...recEdit('elsewhere', TIER, 'T1', 'T2'), rec: 'inventory-items/2' }]
+                { ...recEdit('elsewhere', TIER, 'T1', 'T2'), rec: 'reviews/lgpig/item:2' }]
   const h = recHarness({ [TIER]: 'T1', [WHY]: '旧' }, rows)
   h.store.recs.set(other, recRow(h, { [TIER]: 'T3' }, { _id: other }))
   const r = await h.request({ a: 'pend', doc: 'keys/legendary-heavy',
@@ -563,28 +568,29 @@ test('sync pushes records in validated batches and pages through them in a stabl
   const h = harness()
   const good = h.canon({ [TIER]: 'T1' })
   const gz = (rows) => zlib.gzipSync(Buffer.from(JSON.stringify(rows))).toString('base64')
-  assert.equal((await h.request({ a: 'rpush', k: KEY, gz: gz([[REC, good], ['minted/4294967316', h.canon({ 'i18n/zh-CN/效果': '甲' })]]) })).ok, 1)
+  const siteRec = 'mechanics/site:mod-ammo-gen'
+  assert.equal((await h.request({ a: 'rpush', k: KEY, gz: gz([[REC, good], [siteRec, h.canon({ details: '甲' })]]) })).ok, 1)
   assert.equal(h.store.recs.get(REC).landed, digest(good))
   for (const bad of [[REC, JSON.stringify({ [TIER]: 'T1' }, null, 1)], [REC, h.canon({ name: '甲' })], ['docs/x', good]]) {
     const before = h.snapshot()
-    assert.equal((await h.request({ a: 'rpush', k: KEY, gz: gz([['inventory-items/3', good], bad]) })).error, 'bad rec')
+    assert.equal((await h.request({ a: 'rpush', k: KEY, gz: gz([['reviews/lgpig/item:3', good], bad]) })).error, 'bad rec')
     assert.deepEqual(h.snapshot(), before)
   }
   const page = await h.request({ a: 'rpull', k: KEY, skip: 0 })
-  assert.deepEqual(page.recs.map((r) => r._id), [REC, 'minted/4294967316'])
+  assert.deepEqual(page.recs.map((r) => r._id), [siteRec, REC])
   assert.equal(page.more, 0)
-  const minted = h.canon({ 'i18n/zh-CN/效果': '甲' })
+  const minted = h.canon({ details: '甲' })
   const heads = await h.request({ a: 'rpull', k: KEY, skip: 0, heads: 1 })
   assert.equal(heads.more, 0)
-  assert.deepEqual(heads.recs.map((r) => r._id), [REC, 'minted/4294967316'])
-  const bodies = { [REC]: good, 'minted/4294967316': minted }
+  assert.deepEqual(heads.recs.map((r) => r._id), [siteRec, REC])
+  const bodies = { [REC]: good, [siteRec]: minted }
   for (const row of heads.recs) {
     assert.equal('json' in row, false)
     assert.equal(row.hash, digest(bodies[row._id]))
     assert.equal(row.landed, digest(bodies[row._id]))
   }
 
-  assert.equal((await h.request({ a: 'rlanded', k: KEY, items: [['inventory-items/404', digest('x')]] })).error, 'no rec')
+  assert.equal((await h.request({ a: 'rlanded', k: KEY, items: [['reviews/lgpig/item:404', digest('x')]] })).error, 'no rec')
   assert.equal((await h.request({ a: 'rdrop', k: KEY, items: [[REC, digest(good)]] })).ok, 1)
   assert.equal(h.store.recs.has(REC), false)
 })
@@ -938,13 +944,13 @@ test('who ignores SCF_NAMESPACE=default and targets CloudBase envId gateway', as
 
 test('conditional push, drop, rpush, rdrop, smark, and live role lookup', async () => {
   const oldMd = '# 原文'
-  const recJson1 = '{"i18n/zh-CN/name":"旧"}'
-  const recJson2 = '{"i18n/zh-CN/name":"新"}'
+  const recJson1 = '{"details":"旧"}'
+  const recJson2 = '{"details":"新"}'
   const subOld = '# 标题\n推荐人：甲\n职业：猎人\n分支：棱镜\n场景：突袭\n强度：强力\n核心：装备\n旧'
   const subNew = '# 标题\n推荐人：甲\n职业：猎人\n分支：棱镜\n场景：突袭\n强度：强力\n核心：装备\n改'
   const h = harness({
     docs: [{ _id: 'docs/x', md: oldMd, hash: digest(oldMd) }],
-    recs: [{ _id: 'inventory-items/1', json: recJson1, hash: digest(recJson1) }],
+    recs: [{ _id: 'mechanics/item:1', json: recJson1, hash: digest(recJson1) }],
     subs: [
       { _id: 's-upd', md: subOld, ok: 0, drop: 0, updates: 1, season: 's29-test', slug: 'u-1' },
       ...Array.from({ length: 55 }, (_, i) => ({
@@ -960,12 +966,12 @@ test('conditional push, drop, rpush, rdrop, smark, and live role lookup', async 
   assert.equal(dropConflict.error, 'conflict')
   assert.equal(h.store.docs.has('docs/x'), true)
 
-  const rpushBody = zlib.gzipSync(Buffer.from(JSON.stringify([['inventory-items/1', recJson2, 'wrong']]))).toString('base64')
+  const rpushBody = zlib.gzipSync(Buffer.from(JSON.stringify([['mechanics/item:1', recJson2, 'wrong']]))).toString('base64')
   const rpushConflict = await h.request({ a: 'rpush', gz: rpushBody, k: 'isolated-quality-token' })
   assert.equal(rpushConflict.error, 'conflict')
-  const rdropConflict = await h.request({ a: 'rdrop', items: [['inventory-items/1', 'wrong']], k: 'isolated-quality-token' })
+  const rdropConflict = await h.request({ a: 'rdrop', items: [['mechanics/item:1', 'wrong']], k: 'isolated-quality-token' })
   assert.equal(rdropConflict.error, 'conflict')
-  assert.equal(h.store.recs.has('inventory-items/1'), true)
+  assert.equal(h.store.recs.has('mechanics/item:1'), true)
 
   const smarkBadMd = await h.as('rev-tok', { a: 'smark', id: 's-upd', ok: 1, md: '# 缺字段', baseHash: digest(subOld) })
   assert.equal(smarkBadMd.error, 'bad md')
@@ -1246,7 +1252,7 @@ test('I2: anonymous sub never overwrites pending ok=0; bsave rename and local-fi
   assert.equal((await h.as('rev', { a: 'sdrop', id: pendingSub._id })).ok, 1, 'lv>=2 可删 ok=0 待审投稿')
 })
 
-test('I3: chg_batch, insert_after, delete, reorder, anchor, NEW_LEAF empty upsert, edrop, and cursor pagination', async () => {
+test('I3: chg_batch, insert_after, delete, reorder, anchor, empty rec upsert, edrop, and cursor pagination', async () => {
   const docMd = [
     '# 测试文档',
     '',
@@ -1266,16 +1272,16 @@ test('I3: chg_batch, insert_after, delete, reorder, anchor, NEW_LEAF empty upser
     '## 自动步枪',
     '',
     '列：武器 | 评级',
-    '1801007332  毫不迟疑',
-    '1850748385  迪凯特 02',
+    'item:1801007332  毫不迟疑',
+    'item:1850748385  迪凯特 02',
   ].join('\n')
   const farmMd = [
     '# 刷取指南',
     '',
     '卡片：exotic-weapons、exotic-armors、legendary-primary',
   ].join('\n')
-  const newRecId = 'inventory-items/1034055198'
-  const newLeafPath = 'i18n/zh-CN/site_authors/LGpig/explanation_1'
+  const newRecId = 'reviews/lgpig/item:1034055198'
+  const newLeafPath = 'reason_1'
 
   const h = harness({
     docs: [
@@ -1285,14 +1291,14 @@ test('I3: chg_batch, insert_after, delete, reorder, anchor, NEW_LEAF empty upser
     ],
     recs: [
       {
-        _id: 'inventory-items/777',
-        json: '{"i18n/zh-CN/site_when":"条件"}',
-        hash: digest('{"i18n/zh-CN/site_when":"条件"}'),
+        _id: 'mechanics/item:777',
+        json: '{"when":"条件"}',
+        hash: digest('{"when":"条件"}'),
       },
       {
-        _id: 'sandbox-perks/888',
-        json: '{"i18n/zh-CN/realgame_details":"套装效果"}',
-        hash: digest('{"i18n/zh-CN/realgame_details":"套装效果"}'),
+        _id: 'mechanics/set:888',
+        json: '{"details":"套装效果"}',
+        hash: digest('{"details":"套装效果"}'),
       },
     ],
   })
@@ -1307,13 +1313,13 @@ test('I3: chg_batch, insert_after, delete, reorder, anchor, NEW_LEAF empty upser
       { a: 'chg', doc: 'docs/boss-hp', op: 'insert_after', blk: 8, cell: -1, before: '| 乙本 | 三号 | 300 |', after: '| 列数错 | 只有两列 |' },
       { a: 'chg', doc: 'docs/boss-hp', op: 'delete', blk: 6, cell: -1, before: '| 甲本 | 一号 | 100 |', after: '' },
       { a: 'chg', doc: 'docs/boss-hp', op: 'delete', blk: 10, cell: -1, before: '普通段', after: '' },
-      { a: 'chg', doc: 'keys/legendary-primary', op: 'reorder', blk: 5, cell: -1, before: '1801007332  毫不迟疑\n1850748385  迪凯特 02', after: '1850748385  迪凯特 02\n1801007332  毫不迟疑\n1750388538  光鳃之调' },
-      { a: 'chg', doc: 'keys/legendary-primary', op: 'reorder', blk: 5, cell: -1, before: '1801007332  毫不迟疑\n1850748385  迪凯特 02', after: 'badhash  假枪' },
+      { a: 'chg', doc: 'keys/legendary-primary', op: 'reorder', blk: 5, cell: -1, before: 'item:1801007332  毫不迟疑\nitem:1850748385  迪凯特 02', after: 'item:1850748385  迪凯特 02\nitem:1801007332  毫不迟疑\nitem:1750388538  光鳃之调' },
+      { a: 'chg', doc: 'keys/legendary-primary', op: 'reorder', blk: 5, cell: -1, before: 'item:1801007332  毫不迟疑\nitem:1850748385  迪凯特 02', after: 'badhash  假枪' },
       { a: 'chg', doc: 'docs/pve-farming', op: 'reorder', blk: 2, cell: -1, before: '卡片：exotic-weapons、exotic-armors、legendary-primary', after: '卡片：legendary-primary、exotic-weapons、exotic-armors' },
       { a: 'chg', doc: 'keys/exotic-weapon', rec: newRecId, path: newLeafPath, before: '', after: '坏疽实战理由' },
       { a: 'chg', doc: 'docs/boss-hp', op: 'replace', blk: 6, cell: 0, before: '甲本', after: '' },
-      { a: 'chg', doc: 'keys/exotic-weapon', rec: 'inventory-items/777', path: 'i18n/zh-CN/site_when', before: '条件', after: '   ' },
-      { a: 'chg', doc: 'keys/armor-sets', rec: 'sandbox-perks/888', path: 'i18n/zh-CN/realgame_details', before: '套装效果', after: '' },
+      { a: 'chg', doc: 'keys/exotic-weapon', rec: 'mechanics/item:777', path: 'when', before: '条件', after: '   ' },
+      { a: 'chg', doc: 'keys/armor-sets', rec: 'mechanics/set:888', path: 'details', before: '套装效果', after: '' },
     ],
   })
   assert.equal(batch.ok, 1)
@@ -1324,14 +1330,14 @@ test('I3: chg_batch, insert_after, delete, reorder, anchor, NEW_LEAF empty upser
   assert.equal(batch.results[4].ok, 1, '合法 keys reorder + 加枪应入队')
   assert.equal(batch.results[5].error, 'bad reorder', '非法 hash 加枪必拒')
   assert.equal(batch.results[6].ok, 1, 'pve-farming 卡片调序应入队')
-  assert.equal(batch.results[7].ok, 1, '空记录 NEW_LEAF 建档应入队')
+  assert.equal(batch.results[7].ok, 1, '空记录建档应入队')
   assert.equal(batch.results[8].error, 'empty forbidden', '清空合并首行首格必拒')
-  assert.equal(batch.results[9].error, 'empty forbidden', '清空 site_when 必拒')
+  assert.equal(batch.results[9].error, 'empty forbidden', '清空 when 必拒')
   assert.equal(batch.results[10].error, 'empty forbidden', '清空套装效果必拒')
 
   const okIds = [0, 3, 4, 6, 7].map((i) => batch.results[i].id)
   const pendCheck = await h.as('rev', { a: 'pend', doc: 'keys/exotic-weapon', judge: 1 })
-  assert.equal(pendCheck.pend.find((e) => e._id === okIds[4]).stale, false, '空记录 NEW_LEAF 在 pend(judge) 中不应标 stale')
+  assert.equal(pendCheck.pend.find((e) => e._id === okIds[4]).stale, false, '空记录建档在 pend(judge) 中不应标 stale')
 
   assert.equal((await h.as('ed2', { a: 'edrop', id: okIds[0] })).error, 'conflict', '他人不可撤回')
 
@@ -1340,10 +1346,10 @@ test('I3: chg_batch, insert_after, delete, reorder, anchor, NEW_LEAF empty upser
   const newBossMd = h.store.docs.get('docs/boss-hp').md
   assert.ok(newBossMd.includes('| 丙本 | 四号 | 400 |'))
   assert.equal(newBossMd.includes('普通段'), false)
-  assert.ok(h.store.docs.get('keys/legendary-primary').md.includes('1850748385  迪凯特 02\n1801007332  毫不迟疑\n1750388538  光鳃之调'))
+  assert.ok(h.store.docs.get('keys/legendary-primary').md.includes('item:1850748385  迪凯特 02\nitem:1801007332  毫不迟疑\nitem:1750388538  光鳃之调'))
   assert.ok(h.store.docs.get('docs/pve-farming').md.includes('卡片：legendary-primary、exotic-weapons、exotic-armors'))
   const createdRec = h.store.recs.get(newRecId)
-  assert.ok(createdRec, 'emark 必须为 NEW_LEAF 自动建档')
+  assert.ok(createdRec, 'emark 必须为空记录自动建档')
   assert.equal(createdRec.landed, '')
   assert.deepEqual(JSON.parse(createdRec.json), { [newLeafPath]: '坏疽实战理由' })
 
@@ -1397,39 +1403,101 @@ test('edits and boot support cursor pagination without losing older records', as
   assert.equal(new Set([...b1.subs, ...b2.subs].map((x) => x._id)).size, 205)
 })
 
-test('NEW_LEAF whitelist in edits.js matches tools/facts.py::is_new_leaf across sample paths', () => {
+test('rec-schema whitelist in edits.js matches tools/authored.py::is_valid_field across sample paths', () => {
   const { execFileSync } = require('node:child_process')
-  const { isNewLeaf } = require(path.join(root, 'functions/api/routes/edits.js'))
+  const { isValidPath, isNewLeaf } = require(path.join(root, 'functions/api/routes/edits.js'))
   const cases = [
-    ['inventory-items/1', 'i18n/zh-CN/realgame_details'],
-    ['inventory-items/1', 'i18n/zh-CN/site_authors/LGpig/explanation_1'],
-    ['inventory-items/1', 'i18n/zh-CN/site_authors/Aegis/aegis_tier'],
-    ['inventory-items/1', 'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation'],
-    ['inventory-items/1', 'i18n/zh-CN/site_authors/LGpig/explanation_4'],
-    ['inventory-items/1', 'i18n/zh-CN/site_authors/Other/notes'],
-    ['sandbox-perks/1', 'authors/LGpig/评级'],
-    ['sandbox-perks/1', 'authors/LGpig/应用场景'],
-    ['sandbox-perks/1', 'authors/LGpig/获取地点'],
-    ['sandbox-perks/1', 'authors/LGpig/notes'],
-    ['sandbox-perks/1', 'authors/Aegis/notes'],
-    ['equipable-item-sets/222121557', 'i18n/zh-CN/来源'],
-    ['equipable-item-sets/222121557', 'i18n/zh-CN/赛季'],
-    ['equipable-item-sets/222121557', 'i18n/zh-CN/更新'],
-    ['equipable-item-sets/222121557', 'i18n/zh-CN/类型'],
-    ['inventory-items/1', 'i18n/zh-CN/来源'],
-    ['inventory-items/1', 'i18n/zh-CN/database_details'],
-    ['inventory-items/1', 'enhanced/0/realgame_details'],
+    ['mechanics/item:1', 'details'],
+    ['mechanics/item:1', 'enhanced/0/details'],
+    ['mechanics/item:1', 'weaponTypes/1/details'],
+    ['mechanics/set:222121557', 'source'],
+    ['mechanics/item:1', 'database_details'],
+    ['reviews/lgpig/item:1', 'reason_1'],
+    ['reviews/lgpig/item:1', 'tier_reason'],
+    ['reviews/lgpig/item:1', 'reason_4'],
+    ['reviews/aegis/item:1', 'tier'],
+    ['reviews/aegis/item:1', 'notes'],
+    ['reviews/other/item:1', 'notes'],
+    ['inventory-items/1', 'details'],
   ]
   const pyOut = JSON.parse(execFileSync('python3', ['-c', `
 import json, sys
 sys.path.insert(0, ${JSON.stringify(path.join(root, 'tools'))})
-import facts
+import authored
 cases = json.loads(sys.argv[1])
-print(json.dumps([facts.is_new_leaf(r.split('/', 1)[0], p) for r, p in cases]))
+out = []
+for r, p in cases:
+    if not authored.is_rec_id(r):
+        out.append(False)
+    else:
+        dom, _ = authored.parse_rec_id(r)
+        out.append(authored.is_valid_field(dom, p))
+print(json.dumps(out))
 `, JSON.stringify(cases)], { encoding: 'utf8' }))
   cases.forEach(([rec, p], i) => {
-    assert.equal(isNewLeaf(rec, p), pyOut[i], `NEW_LEAF mismatch on ${rec} ${p}`)
+    assert.equal(isValidPath(rec, p), pyOut[i], `schema mismatch on ${rec} ${p}`)
   })
+  assert.equal(isNewLeaf('mechanics/item:1', 'enhanced/0/details'), false, 'nested 路径不得视为可新建叶子')
+  assert.equal(isNewLeaf('mechanics/item:1', 'weaponTypes/1/details'), false, 'nested 路径不得视为可新建叶子')
+  assert.equal(isNewLeaf('mechanics/item:1', 'details'), true)
+})
+
+test('nested mechanics fields cannot be created when absent or cleared when present, and lgpig reviews fold newlines', async () => {
+  const recWithNested = 'mechanics/item:555'
+  const recWithoutNested = 'mechanics/item:556'
+  const h = harness({
+    recs: [
+      {
+        _id: recWithNested,
+        json: '{"details":"原正文","enhanced/0/details":"原增强说明"}',
+        hash: digest('{"details":"原正文","enhanced/0/details":"原增强说明"}'),
+      },
+      {
+        _id: recWithoutNested,
+        json: '{"details":"无增强"}',
+        hash: digest('{"details":"无增强"}'),
+      },
+      {
+        _id: REC,
+        json: '{"reason_1":"旧理由"}',
+        hash: digest('{"reason_1":"旧理由"}'),
+      },
+    ],
+  })
+  h.signIn('ed', 1, 'u-ed')
+  h.signIn('rev', 2, 'u-rev')
+
+  // (a) Creating enhanced/0/details on a record without enhanced (existing rec OR non-existent rec) must fail
+  assert.equal(
+    (await h.as('ed', { a: 'chg', doc: 'keys/weapon-perks', rec: recWithoutNested, path: 'enhanced/0/details', before: '', after: '凭空新增' })).error,
+    'bad path',
+    '已有记录缺 nested 键时禁止新建 enhanced/0/details'
+  )
+  assert.equal(
+    (await h.as('ed', { a: 'chg', doc: 'keys/weapon-perks', rec: 'mechanics/item:557', path: 'enhanced/0/details', before: '', after: '凭空新增' })).error,
+    'bad path',
+    '空记录禁止新建 enhanced/0/details'
+  )
+
+  // (b) Clearing an existing enhanced/0/details must fail with empty forbidden, while updating it succeeds
+  assert.equal(
+    (await h.as('ed', { a: 'chg', doc: 'keys/weapon-perks', rec: recWithNested, path: 'enhanced/0/details', before: '原增强说明', after: '' })).error,
+    'empty forbidden',
+    '清空已有 enhanced/0/details 必须报 empty forbidden'
+  )
+  const okNested = await h.as('ed', {
+    a: 'chg', doc: 'keys/weapon-perks', rec: recWithNested, path: 'enhanced/0/details', before: '原增强说明', after: '新增强说明',
+  })
+  assert.equal(okNested.ok, 1)
+  assert.equal((await h.as('rev', { a: 'emark', jobs: [{ id: okNested.id, ok: 1 }] })).ok, 1)
+  assert.equal(JSON.parse(h.store.recs.get(recWithNested).json)['enhanced/0/details'], '新增强说明')
+
+  // (c) reviews/lgpig has prose: [] so newlines fold to \\\\
+  const lgEdit = await h.as('ed', {
+    a: 'chg', doc: 'keys/legendary-primary', rec: REC, path: 'reason_1', before: '旧理由', after: '第一行\n第二行',
+  })
+  assert.equal(lgEdit.ok, 1)
+  assert.equal(h.store.edits.get(lgEdit.id).after, '第一行\\\\第二行')
 })
 
 test('multiple insert_after at the same anchor persist distinctly and apply in order via emark', async () => {

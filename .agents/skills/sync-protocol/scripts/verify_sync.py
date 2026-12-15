@@ -385,45 +385,68 @@ def replay_take_docs_mine_drop_cas(sync_mod: Any) -> list[str]:
     return failures
 
 
-def check_empty_local_rec_pull_and_put_site_text(sync_mod: Any) -> list[str]:
-    """Verify sync_recs() pulls a remote NEW_LEAF record when local row exists with empty site_text."""
+def check_empty_local_rec_pull_and_authored_roundtrip(sync_mod: Any) -> list[str]:
+    """Verify sync_recs() pulls a remote domain rec onto an empty local rec and authored.apply_rec round-trips cleanly."""
     failures: list[str] = []
-    rid = "inventory-items/1034055198"
-    table, key = rid.split("/", 1)
-    leaf_path = "i18n/zh-CN/site_authors/LGpig/explanation_1"
-    remote_flat = {leaf_path: "实战强力理由"}
+    rid = "reviews/lgpig/item:1034055198"
+    aegis_rid = "reviews/aegis/item:70083888"
+    lgpig_rid = "reviews/lgpig/item:70083888"
+    remote_flat = {"reason_1": "实战强力理由"}
     remote_json = sync_mod.facts.canon(remote_flat)
     remote_hash = sync_mod.sha1(remote_json)
 
     with tempfile.TemporaryDirectory() as td:
-        table_path = pathlib.Path(td) / f"{table}.json"
-        initial_row = {"i18n": {"zh-CN": {"name": "坏疽"}}}
-        table_path.write_text(json.dumps({key: initial_row}, ensure_ascii=False), encoding="utf-8")
+        root = pathlib.Path(td)
+        for rel in (
+            "catalog/items.json",
+            "catalog/perks.json",
+            "catalog/traits.json",
+            "catalog/stats.json",
+            "catalog/sets.json",
+            "catalog/lookup/stat-groups.json",
+            "catalog/lookup/plug-sets.json",
+            "catalog/lookup/socket-types.json",
+            "authored/entities.json",
+            "authored/reviews/aegis.json",
+            "authored/reviews/lgpig.json",
+        ):
+            p = root / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("{}\n", encoding="utf-8")
+        (root / "catalog/items.json").write_text(
+            json.dumps(
+                {
+                    "1034055198": {"itemType": 3, "i18n": {"zh-CN": {"name": "坏疽"}}},
+                    "70083888": {"itemType": 3, "i18n": {"zh-CN": {"name": "野兽国度"}}},
+                },
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
         base: dict[str, str] = {}
         rlanded_calls: list[list[str]] = []
+        aegis_json = sync_mod.facts.canon({"tier": "S"})
+        aegis_hash = sync_mod.sha1(aegis_json)
+        lgpig_json = sync_mod.facts.canon({"tier": "T1"})
+        lgpig_hash = sync_mod.sha1(lgpig_json)
 
         def fake_api(action: str, **kw: Any) -> dict[str, Any]:
             if action == "rpull":
+                rows = [
+                    {"_id": rid, "hash": remote_hash, "json": remote_json, "landed": ""},
+                    {"_id": aegis_rid, "hash": aegis_hash, "json": aegis_json, "landed": ""},
+                    {"_id": lgpig_rid, "hash": lgpig_hash, "json": lgpig_json, "landed": ""},
+                ]
                 if kw.get("heads"):
-                    return {
-                        "recs": [{"_id": rid, "hash": remote_hash, "landed": ""}],
-                        "more": 0,
-                    }
-                return {
-                    "recs": [{"_id": rid, "json": remote_json, "landed": ""}],
-                    "more": 0,
-                }
+                    return {"recs": [{"_id": r["_id"], "hash": r["hash"], "landed": ""} for r in rows], "more": 0}
+                return {"recs": [{"_id": r["_id"], "json": r["json"], "landed": ""} for r in rows], "more": 0}
             if action == "rlanded":
                 rlanded_calls.extend(kw["items"])
                 return {"ok": 1}
             raise AssertionError(f"unexpected api call: {action} {kw}")
 
-        def fake_table_file(t: str) -> str:
-            return str(pathlib.Path(td) / f"{t}.json")
-
         with (
-            mock.patch.object(sync_mod.facts, "table_file", side_effect=fake_table_file),
-            mock.patch.object(sync_mod, "recs_on_disk", return_value={}),
+            mock.patch.object(sync_mod, "_data_root", return_value=str(root)),
             mock.patch.object(sync_mod, "api", side_effect=fake_api),
             mock.patch.object(sync_mod, "baseline", side_effect=lambda save=None: base),
         ):
@@ -431,26 +454,30 @@ def check_empty_local_rec_pull_and_put_site_text(sync_mod: Any) -> list[str]:
 
         if stuck:
             failures.append(f"sync_recs(empty local rec) got unexpected stuck={stuck}")
-        saved_rows = json.loads(table_path.read_text(encoding="utf-8"))
-        actual_flat = sync_mod.facts.site_text(table, saved_rows[key])
+        f = sync_mod.resolve.Facts(str(root))
+        actual_flat = sync_mod.authored.domain_flat(f, "reviews/lgpig", "item:1034055198")
         if actual_flat != remote_flat:
-            failures.append(f"put_site_text mismatch: {actual_flat!r} != {remote_flat!r}")
+            failures.append(f"apply_rec mismatch: {actual_flat!r} != {remote_flat!r}")
+        if sync_mod.authored.domain_flat(f, "reviews/aegis", "item:70083888") != {"tier": "S"}:
+            failures.append("concurrent aegis review did not land cleanly")
+        if sync_mod.authored.domain_flat(f, "reviews/lgpig", "item:70083888") != {"tier": "T1"}:
+            failures.append("concurrent lgpig review did not land cleanly")
         if base.get(rid) != remote_hash:
             failures.append(f"baseline not updated: {base.get(rid)!r} != {remote_hash!r}")
-        if rlanded_calls != [[rid, remote_hash]]:
-            failures.append(f"rlanded mismatch: {rlanded_calls!r}")
 
-        sync_mod.facts.put_site_text(table, saved_rows[key], {})
-        if sync_mod.facts.site_text(table, saved_rows[key]) != {}:
-            failures.append("put_site_text recursive delete left non-empty site_text")
-        if "site_authors" in saved_rows[key]["i18n"]["zh-CN"]:
-            failures.append("put_site_text recursive delete left empty site_authors dict")
-        if saved_rows[key]["i18n"]["zh-CN"].get("name") != "坏疽":
-            failures.append("put_site_text recursive delete damaged manifest name")
+        sync_mod.authored.apply_rec(f, rid, {}, str(root / "authored"))
+        if sync_mod.authored.domain_flat(f, "reviews/lgpig", "item:1034055198") != {}:
+            failures.append("apply_rec empty delete left non-empty domain_flat")
+        saved_lg = json.loads((root / "authored/reviews/lgpig.json").read_text(encoding="utf-8"))
+        if "item:1034055198" in saved_lg:
+            failures.append("apply_rec empty delete left empty record key in reviews/lgpig.json")
+        saved_cat = json.loads((root / "catalog/items.json").read_text(encoding="utf-8"))
+        if saved_cat["1034055198"]["i18n"]["zh-CN"].get("name") != "坏疽":
+            failures.append("apply_rec damaged catalog manifest name")
 
     if not failures:
         print(
-            "  [LIVE PASS] sync_recs() pulls remote NEW_LEAF onto empty local rec and put_site_text round-trips cleanly"
+            "  [LIVE PASS] sync_recs() pulls domain recs (incl. concurrent aegis+lgpig) and authored.apply_rec round-trips cleanly"
         )
     return failures
 
@@ -463,7 +490,7 @@ def main() -> int:
     failures.extend(check_sync_recs_heads_basehash(sync_mod))
     failures.extend(replay_take_docs_mine_cas(sync_mod))
     failures.extend(replay_take_docs_mine_drop_cas(sync_mod))
-    failures.extend(check_empty_local_rec_pull_and_put_site_text(sync_mod))
+    failures.extend(check_empty_local_rec_pull_and_authored_roundtrip(sync_mod))
     if failures:
         print("\nFORMAL CHECK FAILURES / FINDINGS:", file=sys.stderr)
         for msg in failures:

@@ -263,7 +263,7 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 python3 tools/convert-armor-sets.py --fill-icons   # 按 manifest 效果图标补齐缺失项
 ```
 
-`--fill-icons` 从 `data/equipable-item-sets.json` 与 `data/sandbox-perks.json` 取该条效果的 `setPerks` 官方白剪影图，统一缩至 56×56、丢弃彩色通道保留 LA 并把 alpha 量化到 16 档（`ALPHA_BITS = 4`），按 `<perk_hash>.png` 落盘。缺图不会静默留空：`N_ICONS` 为 112，少一枚即中止。
+`--fill-icons` 从 `data/catalog/sets.json` 与 `data/catalog/perks.json` 取该条效果的 `setPerks` 官方白剪影图，统一缩至 56×56、丢弃彩色通道保留 LA 并把 alpha 量化到 16 档（`ALPHA_BITS = 4`），按 `<perk_hash>.png` 落盘。缺图不会静默留空：`N_ICONS` 为 112，少一枚即中止。主键骨架源稿（`references/keys/*.md`）统一强制每行单主键显式 `<ns>:<id>`（`item:`/`perk:`/`set:`/`trait:`/`stat:`/`site:`），正文与评价分域稀疏存储在 `data/authored/`。
 
 ## 更新日志的写法
 

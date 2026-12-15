@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """data/ 物品名 → 拼音与英文检索表。
 
-构建时按物品、套装、护甲模组族的中文名里出现过的汉字，从 tools/pinyin.json
+构建时按物品、套装、护甲模组族的中文名里出现过的汉字，从 data/upstream/pinyin.json
 裁出一份，写成 site/assets/pinyin-dict.json.gz（词典 d + 物品白名单 w + 英文名 e + 副本别名表 a），
 并同步刷新 site/assets/pinyin-match.js 顶部的版本戳。
 介绍、正文、首领名不进表；副本名不进物品拼音白名单 w，仅通过独立别名表 a 供
@@ -9,7 +9,7 @@
 换表才跑 --distill。
 
 用法：
-    python3 tools/pinyin.py --distill     # 从 GitHub 重蒸 tools/pinyin.json
+    python3 tools/pinyin.py --distill     # 从 GitHub 重蒸 data/upstream/pinyin.json
     python3 tools/pinyin.py               # 按 data/ 物品名写出 pinyin-dict.json.gz
 """
 
@@ -29,7 +29,7 @@ import shell
 from resolve import EN, norm, shared, text
 
 ROOT = shell.ROOT
-TABLE = os.path.join(ROOT, 'tools', 'pinyin.json')
+TABLE = os.path.join(ROOT, 'data', 'upstream', 'pinyin.json')
 OUT_DICT = os.path.join(shell.SITE, 'assets', 'pinyin-dict.json.gz')
 OUT_MATCH = os.path.join(shell.SITE, 'assets', 'pinyin-match.js')
 _VER_LINE = re.compile(r'^window\.starsidePyVer\s*=\s*"[^"]*";\r?\n')
@@ -51,7 +51,7 @@ def load() -> dict[str, str]:
     with open(TABLE, encoding='utf-8') as f:
         data = json.load(f)
     if not isinstance(data, dict) or not data:
-        markup.die('tools/pinyin.json 不是一份汉字→拼音表')
+        markup.die('data/upstream/pinyin.json 不是一份汉字→拼音表')
     return data
 
 
@@ -213,7 +213,7 @@ def item_catalog() -> tuple[list[str], list[str]]:
     for rec in facts.sets.values():
         add(rec)
     for rec in facts.minted.values():
-        if rec.get('kind') == '模组族':
+        if rec.get('kind') == 'mod_family':
             add(rec)
     names = sorted(seen)
     _CATALOG = (names, [en_of.get(n, '') for n in names])
@@ -306,13 +306,13 @@ def distill() -> None:
         markup.die('拼音全表只有 %d 个字，蒸馏失败' % len(table))
     with open(TABLE, 'w', encoding='utf-8') as f:
         json.dump(table, f, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
-    print('tools/pinyin.json —— %d 个字，%.1f KB' % (len(table), os.path.getsize(TABLE) / 1024))
+    print('data/upstream/pinyin.json —— %d 个字，%.1f KB' % (len(table), os.path.getsize(TABLE) / 1024))
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     ap.add_argument('--distill', action='store_true',
-                    help='从 pinyin-data 重蒸 tools/pinyin.json（要联网）')
+                    help='从 pinyin-data 重蒸 data/upstream/pinyin.json（要联网）')
     args = ap.parse_args()
     if args.distill:
         distill()

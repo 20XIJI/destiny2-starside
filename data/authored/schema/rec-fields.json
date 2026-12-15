@@ -1,0 +1,70 @@
+{
+  "version": 2,
+  "idPattern": "^(mechanics|reviews\\/(?:aegis|lgpig))\\/(?:(?:item|perk|set|trait|stat):\\d+|site:[a-z0-9][a-z0-9-]+)$",
+  "domains": {
+    "mechanics": {
+      "leaves": [
+        "details",
+        "when",
+        "cost",
+        "attr_delta",
+        "source",
+        "season",
+        "update",
+        "kind",
+        "tags"
+      ],
+      "nested": [
+        "enhanced/*/details",
+        "weaponTypes/*/details"
+      ],
+      "prose": [
+        "details",
+        "enhanced/*/details",
+        "weaponTypes/*/details"
+      ],
+      "required": {
+        "when": "*",
+        "details": "set:*",
+        "enhanced/*/details": "*",
+        "weaponTypes/*/details": "*"
+      }
+    },
+    "reviews/aegis": {
+      "leaves": [
+        "tier",
+        "source",
+        "barrel",
+        "magazine",
+        "masterwork",
+        "perk1",
+        "perk2",
+        "origin",
+        "note"
+      ],
+      "nested": [],
+      "prose": [],
+      "required": {}
+    },
+    "reviews/lgpig": {
+      "leaves": [
+        "tier",
+        "source",
+        "role",
+        "perk1",
+        "perk2",
+        "dps",
+        "total_damage",
+        "swap_dps",
+        "notes",
+        "tier_reason",
+        "reason_1",
+        "reason_2",
+        "reason_3"
+      ],
+      "nested": [],
+      "prose": [],
+      "required": {}
+    }
+  }
+}

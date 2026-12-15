@@ -73,7 +73,7 @@ def img(icons, name, cls):
     return icons.html(name if "/" in name else "icons/" + name, cls)
 
 
-SKEL_ROW = re.compile(r"^(\s*)(\d+)  (.+)$")
+SKEL_ROW = re.compile(r"^(\s*)(item:\d+)  (.+)$")
 
 TAG_TOKEN = {
     "虚空": "el-void",
@@ -113,10 +113,10 @@ def expand(md):
         rec = rows.facts().at(key)
         if rec is None:
             die("%s：主键 %s 落不到记录上（%s）" % ("artifact-mods", key, title))
-        zh = rows.zh(rec)
+        m = rows.facts().mechanic(key)
         if not indent:
             slots = {
-                str(m["itemHash"])
+                "item:" + str(m["itemHash"])
                 for tier in (rec.get("derived") or {}).get("tiers") or ()
                 for m in tier["items"]
             }
@@ -124,19 +124,19 @@ def expand(md):
                 die("%s：%s 的记录上没有 derived.tiers" % ("artifact-mods", title))
             tags = " | ".join(
                 "{%s|%s}" % (TAG_TOKEN[e], e) if e in TAG_TOKEN else e
-                for e in zh.get("site_elements") or ()
+                for e in m.get("elements") or ()
             )
-            kinds = " | ".join(zh.get("site_weaponTypes") or ())
+            kinds = " | ".join(m.get("weapon_types") or ())
             art_icon = rows.icon_file(key)
             if not art_icon:
                 die(
-                    "%s（%s）的记录上没有 icon_local：先跑 icons.py --pull 与 facts.py --link"
+                    "%s（%s）的记录上没有本地图标：先跑 icons.py --pull"
                     % (title, key)
                 )
             emit_line("本体图：%s" % rows.rel(art_icon, "artifact-mods"), src_no)
-            emit_line("徽章：%s" % rec["site_emblem"], src_no)
-            if zh.get("site_season"):
-                emit_line("括注：（%s）" % zh["site_season"], src_no)
+            emit_line("徽章：%s" % m["emblem"], src_no)
+            if m.get("season"):
+                emit_line("括注：（%s）" % m["season"], src_no)
             if tags or kinds:
                 emit_line(
                     "标签（站点补充）：%s" % "<br>".join(x for x in (tags, kinds) if x),
@@ -155,7 +155,7 @@ def expand(md):
         emit_line("图标：%s" % rows.rel(icon, "artifact-mods"), src_no)
         emit_line("主键：%s" % key, src_no)
         emit_line("", src_no)
-        raw_desc = (zh.get("realgame_details") or "").strip()
+        raw_desc = (m.get("details") or "").strip()
         emit_line(raw_desc.replace("\\\\ \\\\", "\n\n").replace("\\\\", "\n"), src_no)
         emit_line("", src_no)
     return "\n".join(out), line_map
@@ -391,7 +391,7 @@ def render(page, digest="", dex=None, origins=None):
                 )
                 where = (
                     origins.attr(
-                        (mod["key"], "i18n/zh-CN/realgame_details", "%s · 说明" % name)
+                        (mod["key"], "details", "%s · 说明" % name)
                     )
                     if origins is not None and mod["key"]
                     else ""

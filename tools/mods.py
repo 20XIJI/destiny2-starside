@@ -36,9 +36,9 @@ import shell
 import vocab
 from markup import die, img_size
 
-OUT = os.path.join(shell.ROOT, 'tools', 'mod-variants.json')
-MOVES = os.path.join(shell.ROOT, 'tools', 'moves.json')
-ARTS = os.path.join(shell.ROOT, 'tools', 'artifacts.json')
+OUT = os.path.join(shell.ROOT, 'data', 'derived', 'mod-variants.json')
+MOVES = os.path.join(shell.ROOT, 'data', 'derived', 'moves.json')
+ARTS = os.path.join(shell.ROOT, 'data', 'derived', 'artifact-icons.json')
 EXTRA_ICON_DIR = os.path.join(shell.SITE, 'builds', 'icons')
 ICON_DIR = os.path.join(shell.SITE, 'armor-mods', 'icons')
 
@@ -92,7 +92,7 @@ def library():
 
     manifest 的蒸馏产物已经在 data/ 里入库，字段名保持原样，转换只在这一处。
     """
-    path = os.path.join(shell.ROOT, 'data', 'inventory-items.json')
+    path = os.path.join(shell.ROOT, 'data', 'catalog', 'items.json')
     if not os.path.exists(path):
         die('事实层还没蒸馏：先跑 python3 tools/facts.py --distill')
     with open(path, encoding='utf-8') as f:
@@ -163,7 +163,7 @@ def arts_of():
 
 
 def arts():
-    """七件神器本体 → tools/artifacts.json。
+    """七件神器本体 → data/derived/artifact-icons.json。
 
     神器的档位分组挂在本体那条物品记录的 derived.tiers 上，不单出一张表——那张表
     的键本来就是本体的 itemHash。本体是 itemType 28、没有 plug 块，本来落不进物品

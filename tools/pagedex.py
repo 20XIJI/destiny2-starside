@@ -154,9 +154,35 @@ class Index:
         desc: str = "",
         of: str = "",
     ) -> None:
+        import resolve
+
+        facts = resolve.shared()[0]
+        expanded: list[str] = []
+        seen: set[str] = set()
+
+        def _push(k: str) -> None:
+            bare = k[5:] if k.startswith("item:") else k
+            if bare and bare not in seen:
+                seen.add(bare)
+                expanded.append(bare)
+
+        for raw_k in keys:
+            k = str(raw_k)
+            if k.startswith("site:"):
+                lid = (facts.entities.get(k) or {}).get("legacy_id")
+                if lid:
+                    _push(str(lid))
+            _push(k)
+            if k.startswith(("item:", "site:")):
+                for m in facts.members(k):
+                    _push(m)
+                cov = (facts.reviews.get("aegis") or {}).get(k, {}).get("covers")
+                if cov:
+                    for c in cov:
+                        _push(str(c))
         self.rows.append(
             {
-                "keys": list(keys),
+                "keys": expanded,
                 "anchor": anchor,
                 "kind": kind,
                 "name": name,

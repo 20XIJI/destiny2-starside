@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""事实层：从 Bungie manifest 蒸馏出五张实体表与 data/lookup/ 三份构建期字典。
+"""事实层：从 Bungie manifest 蒸馏出五张实体表与 data/catalog/lookup/ 三份构建期字典。
 
 manifest 是冻结快照——不会再有新赛季，所以这里跑一次、产物提交进仓库，不留自动
 抓取代码。原始 component 文件不入库，手工下载到 SRC 指的目录，缺哪个当场报出。
@@ -9,23 +9,23 @@ manifest 是冻结快照——不会再有新赛季，所以这里跑一次、�
     python3 tools/facts.py --distill --src <目录>  # manifest_raw 在别处
     python3 tools/facts.py --link                  # 只跑由记录推记录那一步
 
-产出落 `data/`。实体表键是裸十进制 hash 串，文件即命名空间：
+产出落 `data/catalog/`。实体表键是裸十进制 hash 串，文件即命名空间：
 
-    inventory-items.json      DestinyInventoryItemDefinition
-    sandbox-perks.json        DestinySandboxPerkDefinition
+    items.json                DestinyInventoryItemDefinition
+    perks.json                DestinySandboxPerkDefinition
     traits.json               DestinyTraitDefinition
     stats.json                DestinyStatDefinition
-    equipable-item-sets.json  DestinyEquipableItemSetDefinition
+    sets.json                 DestinyEquipableItemSetDefinition
 
-构建期字典落 `data/lookup/`，不是实体：没有页面或配装指向它们，而且 hash 空间
+构建期字典落 `data/catalog/lookup/`，不是实体：没有页面或配装指向它们，而且 hash 空间
 与实体撞号（plug-sets 最小号是 1，socket-types 里有 0）：
 
     plug-sets.json            DestinyPlugSetDefinition
     socket-types.json         DestinySocketTypeDefinition
     stat-groups.json          DestinyStatGroupDefinition
 
-minted.json 手写，不走蒸馏：Bungie 表里没有的机制、来源、模组族、组合、枪型、
-职业。18 条借别的定义表的号，其余从 2^32 起。
+data/authored/entities.json 手写，不走蒸馏：Bungie 表里没有的机制、来源、模组族、组合、枪型、
+职业。
 
 ## 取哪些字段、怎么写
 
@@ -76,7 +76,7 @@ import io_util
 import shell
 from markup import REC_ROW, die
 
-OUT_DIR = os.path.join(shell.ROOT, 'data')
+OUT_DIR = os.path.join(shell.ROOT, 'data', 'catalog')
 LOOKUP_DIR = os.path.join(OUT_DIR, 'lookup')
 SRC = os.path.join(os.path.dirname(shell.ROOT), '..', 'github',
                    'Destiny-item-list', 'manifest_raw')
@@ -691,71 +691,6 @@ def breaker_of(item, socket_types, perk_breaker, items):
     return 0
 
 
-SITE_FIELDS = ('realgame_details', 'realgame_details#2', '效果', '异域 PERK', '右栏',
-               '冷却与槽位', '基础冷却', '冷却', '属性变化', '碎片槽位', '来源')
-LINK_FIELDS = frozenset({'icon_local', 'onItems', 'onSets', 'icon_from', 'covers'})
-
-
-def link(tabs, icon_dir):
-    """由记录推记录，跑几遍结果相同。两件事：
-
-    **一、本地图。**`icon` 是 Bungie 原图的文件名（拉图要用它的扩展名），`icon_local`
-    是站上发的那一张。两个都存：读图的不必换扩展名，拉图的不必重蒸 manifest。
-
-    **二、SandboxPerk 那一侧。**站内的实测说明写在**插件**上（「雪上加霜」写在
-    788178929 上），而 374284927 才是那枚效果本身。一枚效果名下的插件对同一个字段
-    只有一种说法时抄过来；有好几种说法的（`3486450016` 有 41 种）那段文字属于各个
-    插件、不属于这枚效果，不抄，靠 `onItems` 指回去。
-
-    正文只在 `sameAs` 行首，成员用指针。不再按 `covers` 把说明抄到组员上。
-    """
-    items, perks, sets = tabs['inventory-items'], tabs['sandbox-perks'], tabs[
-        'equipable-item-sets']
-    for table in tabs.values():
-        for row in table.values():
-            row.pop('icon_from', None)
-            if 'icon' not in row:
-                continue
-            row.pop('icon_local', None)
-            name = os.path.splitext(os.path.basename(row['icon']))[0] + '.webp'
-            if os.path.exists(os.path.join(icon_dir, name)):
-                row['icon_local'] = 'assets/icons/' + name
-
-    def site_of(row):
-        zh = (row.get('i18n') or {}).get('zh-CN') or {}
-        return {f: zh[f] for f in SITE_FIELDS if zh.get(f)}
-
-    for row in perks.values():
-        row.pop('onItems', None)
-        row.pop('onSets', None)
-    says = collections.defaultdict(lambda: collections.defaultdict(set))
-    back = collections.defaultdict(set)
-    for key, row in items.items():
-        mine = site_of(row)
-        for p in row.get('perks') or ():
-            ph = str(p['perkHash'])
-            back[ph].add(int(key))
-            for f, v in mine.items():
-                says[ph][f].add(v)
-    for key, one in sets.items():
-        for p in one.get('setPerks') or ():
-            perks.setdefault(p['perk'][1], {}).setdefault('onSets', [])
-            if int(key) not in perks[p['perk'][1]]['onSets']:
-                perks[p['perk'][1]]['onSets'].append(int(key))
-    for ph, fields in says.items():
-        row = perks.get(ph)
-        if row is None:
-            continue
-        zh = row.setdefault('i18n', {}).setdefault('zh-CN', {})
-        for f, vals in fields.items():
-            if len(vals) == 1 and not zh.get(f):
-                zh[f] = next(iter(vals))
-    for ph, owners in back.items():
-        row = perks.get(ph)
-        if row is not None:
-            row['onItems'] = sorted(owners)
-
-
 COSMETIC_PLUGS = ('emote', 'shader', 'hologram', 'ship.', 'events.', 'social.',
                   'v300.ghosts', 'v300.vehicles', 'plugs.ghosts', 'dawning_ship',
                   'emblem.', 'ghost.tracker', 'v500.ships', 'armor_skins',
@@ -775,30 +710,70 @@ def seeds(root):
                 if not hit:
                     continue
                 for key in hit.group(1).split():
-                    got.add(re.sub(r'^(perk|trait|stat|set):', '', key))
+                    if key.startswith('site:'):
+                        continue
+                    got.add(re.sub(r'^(item|perk|trait|stat|set):', '', key))
     for path in sorted(glob.glob(os.path.join(root, 'references', 'pages', '*.json'))):
         with open(path, encoding='utf-8') as fh:
             one = json.load(fh)
         for sec in one.get('matrix') or ():
             for cells in (sec.get('行') or {}).values():
                 for cell in cells:
-                    key = re.sub(r'^(perk|trait|stat|set):', '', str(cell or ''))
+                    key = re.sub(r'^(item|perk|trait|stat|set):', '', str(cell or ''))
                     if key.isdigit():
                         got.add(key)
+
+    def _add_item_ref(raw):
+        if isinstance(raw, str) and raw.startswith('item:'):
+            bare = raw[5:]
+            if bare.isdigit():
+                got.add(bare)
+
+    auth_dir = os.path.join(root, 'data', 'authored')
+    entities_path = os.path.join(auth_dir, 'entities.json')
+    if os.path.exists(entities_path):
+        with open(entities_path, encoding='utf-8') as fh:
+            for ent in json.load(fh).values():
+                if not isinstance(ent, dict):
+                    continue
+                _add_item_ref(ent.get('icon_from'))
+                for m in ent.get('members') or ():
+                    _add_item_ref(m)
+    aliases_path = os.path.join(auth_dir, 'aliases.json')
+    if os.path.exists(aliases_path):
+        with open(aliases_path, encoding='utf-8') as fh:
+            for k, vals in json.load(fh).items():
+                _add_item_ref(k)
+                for v in vals or ():
+                    _add_item_ref(v)
+    aegis_path = os.path.join(auth_dir, 'reviews', 'aegis.json')
+    if os.path.exists(aegis_path):
+        with open(aegis_path, encoding='utf-8') as fh:
+            for rev in json.load(fh).values():
+                if not isinstance(rev, dict):
+                    continue
+                for cov in rev.get('covers') or ():
+                    _add_item_ref(cov)
     if len(got) < 2000:
         die('源稿只点到 %d 枚主键，比预期少太多，裁剪会把库砍光' % len(got))
     return got
 
 
-def site_links(path):
-    """盘上记录的站内字段点名的别的记录：`{主键: [主键…]}`。这一轮蒸出来的记录还没
-    带回站内字段（carry_site() 在裁剪之后），所以读盘上那一份。"""
+def site_links(root):
+    """authored/armory/weapon-meta.json 里 perk_columns 点名的记录：`{主键: [主键…]}`。"""
+    path = os.path.join(root, 'data', 'authored', 'armory', 'weapon-meta.json')
     if not os.path.exists(path):
         return {}
     with open(path, encoding='utf-8') as f:
-        old = json.load(f)
-    return {k: [str(x) for col in v['site_perkColumns'] for x in col]
-            for k, v in old.items() if v.get('site_perkColumns')}
+        meta = json.load(f)
+    out = {}
+    for ref, v in meta.items():
+        cols = v.get('perk_columns')
+        if not cols:
+            continue
+        bare = ref.partition(':')[2] if ':' in ref else ref
+        out[bare] = [str(x) for col in cols for x in col]
+    return out
 
 
 def cheaper(kept):
@@ -829,7 +804,7 @@ def trim(kept, plugs, root):
     **判据是可达性，不是类型名单**：从源稿点名的主键出发，顺 `covers`（同一行写下的
     别的 hash）、插槽、插件池走一遍，走得到的留。换赛季重跑自动跟着变，不必维护名单。
     站内字段点名的也顺着走（site_links()）：异域职业物品两栏各有哪些之灵，manifest
-    里每栏只记了初始那一枚，全表写在记录的 `site_perkColumns` 上。
+    里每栏只记了初始那一枚，全表写在 `data/authored/armory/weapon-meta.json` 的 `perk_columns` 上。
 
     三条例外，都是人定的：
 
@@ -846,7 +821,7 @@ def trim(kept, plugs, root):
     神器档位成员，写下来就是悬空。
     """
     seed = seeds(root)
-    listed = site_links(os.path.join(root, 'data', 'inventory-items.json'))
+    listed = site_links(root)
     cheap = cheaper(kept)
     want = set()
     stack = [s for s in seed if s in kept]
@@ -858,8 +833,6 @@ def trim(kept, plugs, root):
         want.add(key)
         row = kept[key]
         stack += listed.get(key, ())
-        for one in row.get('covers') or ():
-            stack.append(str(one))
         for e in (row.get('sockets') or {}).get('socketEntries') or ():
             if e.get('singleInitialItemHash'):
                 stack.append(str(e['singleInitialItemHash']))
@@ -940,45 +913,6 @@ SOCKET_TYPE_UI = frozenset({
 })
 
 
-def carry_site(path, payload):
-    """把盘上那一份里**站内写的东西**带过来。
-
-    站内写的与 manifest 字段住在同一条记录里（一个 hash 一条记录，关于它的一切
-    挂在它名下），所以这里必须显式接住，否则 `--distill` 一跑就全冲掉。判据是
-    结构上的、不靠列名单：**这一轮没蒸出来的键就是站内的**。
-
-    盘上有、这次没蒸出来的记录：名下还挂着站内写的东西就当场报出。`LINK_FIELDS`
-    那几个是 link() 推的，丢了下一轮照样能推回来，不中止。
-    """
-    if not os.path.exists(path):
-        return
-    with open(path, encoding='utf-8') as f:
-        old = json.load(f)
-    made = {k for row in payload.values() for k in row} | DROPPED | SOCKET_TYPE_UI
-    made_text = {lang: {f for row in payload.values()
-                        for f in (row.get('i18n') or {}).get(lang, ())}
-                 for lang in ('zh-CN', 'en')}
-    lost = []
-    for key, row in old.items():
-        mine = {k: v for k, v in row.items() if k != 'i18n' and k not in made}
-        extra = {lang: {f: v for f, v in fields.items()
-                        if f not in made_text.get(lang, ())}
-                 for lang, fields in (row.get('i18n') or {}).items()}
-        extra = {lang: v for lang, v in extra.items() if v}
-        if not mine and not extra:
-            continue
-        if key not in payload:
-            if (mine.keys() - LINK_FIELDS) or extra:
-                lost.append(key)
-            continue
-        payload[key].update(mine)
-        for lang, fields in extra.items():
-            payload[key].setdefault('i18n', {}).setdefault(lang, {}).update(fields)
-    if lost:
-        die('%s 里这 %d 条记录名下挂着站内写的东西，这次却没蒸出来：%s'
-            % (os.path.basename(path), len(lost), '、'.join(sorted(lost))))
-
-
 def dump(path, payload):
     """一条记录一行。这几份随 manifest 重生成并入库，按行写让 git 存得下增量。
 
@@ -998,111 +932,16 @@ TABLES = ('inventory-items', 'sandbox-perks', 'traits', 'stats', 'equipable-item
 MANIFEST_TEXT = frozenset({'name', 'itemTypeDisplayName', 'itemTypeAndTierDisplayName',
                            'flavorText', 'sourceString', 'displaySource', 'database_details'})
 
-SITE_ROOT = ('enhanced', 'weaponTypes', 'authors', 'variants')
+SITE_ROOT = ('enhanced', 'weaponTypes', 'authors')
 
 
 def table_file(table):
     return os.path.join(OUT_DIR, table + '.json')
 
 
-def site_text(table, row):
-    """一条记录上站内写的文字：`{字段路径: 文字}`，只收字符串叶子。
-
-    路径按层用 `/` 接，数组下标写十进制：`i18n/zh-CN/site_authors/LGpig/lgpig_tier`、
-    `enhanced/0/realgame_details`。键名里没有 `/`，所以这一刀不会切错。
-    """
-    out = {}
-
-    def walk(v, path):
-        if isinstance(v, str):
-            out['/'.join(path)] = v
-        elif isinstance(v, dict):
-            for k, x in v.items():
-                walk(x, path + [k])
-        elif isinstance(v, list):
-            for i, x in enumerate(v):
-                walk(x, path + [str(i)])
-
-    for k, v in ((row.get('i18n') or {}).get('zh-CN') or {}).items():
-        if table == 'minted' or k not in MANIFEST_TEXT:
-            walk(v, ['i18n', 'zh-CN', k])
-    for k in SITE_ROOT:
-        if k in row:
-            walk(row[k], [k])
-    return out
-
-
 def canon(flat):
     """扁平表的规范文本。库里存它、hash 算它；云函数那一侧的 canon() 与它逐字节相同。"""
     return json.dumps(flat, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
-
-
-NEW_LEAF = re.compile(
-    r'^(?:'
-    r'i18n/zh-CN/realgame_details'
-    r'|i18n/zh-CN/site_authors/(?:LGpig|Aegis)/(?:role|lgpig_tier|lgpig_source|aegis_tier|aegis_source|dps|total_damage|barrel|magazine|perk1|perk2|origin|masterwork|notes|explanation_[1-3]|lgpig_tier_explanation)'
-    r'|authors/LGpig/(?:评级|应用场景|获取地点|notes)'
-    r')$'
-)
-NEW_LEAF_SET = re.compile(r'^i18n/zh-CN/(?:来源|赛季|更新|类型)$')
-
-
-def is_new_leaf(table, path):
-    return bool(
-        NEW_LEAF.match(path)
-        or (table == 'equipable-item-sets' and NEW_LEAF_SET.match(path))
-    )
-
-
-def _del_path(node, parts):
-    if not parts or not isinstance(node, dict):
-        return
-    head = parts[0]
-    if head not in node:
-        return
-    if len(parts) == 1:
-        del node[head]
-        return
-    child = node[head]
-    if isinstance(child, dict):
-        _del_path(child, parts[1:])
-        if not child:
-            del node[head]
-
-
-def put_site_text(table, row, flat):
-    """把库里那一份站内文字写回记录。写完 site_text(row) 必须逐项等于 flat。
-
-    线上的编辑只改已有的叶子、或新添 is_new_leaf() 白名单里的格，所以别的路径缺了父层即中止：
-    那说明库里那一份与盘上的记录结构对不上，写下去就是凭空造结构。
-    """
-    now = site_text(table, row)
-    for path in now:
-        if path not in flat:
-            if not is_new_leaf(table, path):
-                die('%s：库里那一份少了 %s，这一层线上删不掉' % (table, path))
-            _del_path(row, path.split('/'))
-    for path, value in flat.items():
-        if now.get(path) == value:
-            continue
-        parts = path.split('/')
-        node = row
-        for i, part in enumerate(parts[:-1]):
-            if isinstance(node, list):
-                node = node[int(part)]
-                continue
-            if part not in node:
-                if not is_new_leaf(table, path):
-                    die('%s：%s 在盘上的记录里没有 %s 这一层' % (table, path, '/'.join(parts[:i + 1])))
-                node[part] = {}
-            node = node[part]
-        last = parts[-1]
-        if isinstance(node, list):
-            node[int(last)] = value
-        else:
-            node[last] = value
-    if site_text(table, row) != flat:
-        die('%s：写回之后的站内文字与库里那一份对不上' % table)
 
 
 ARTIFACT_BODIES = (ARTIFACT_TIER, '传说 赛季神器')
@@ -1408,7 +1247,7 @@ def _distill_sets_perks(src, items):
                 die('套装 %s 的 %d 件效果 %s 不在 SandboxPerk 表里'
                     % (h, p['requiredSetCount'], ph))
             bonuses.append({'requiredSetCount': p['requiredSetCount'],
-                            'perk': ['sandbox-perks', ph]})
+                            'perk': 'perk:' + ph})
         one: dict[str, object] = {'setPerks': bonuses}
         pieces = []
         for ih in s.get('setItems') or ():
@@ -1458,9 +1297,6 @@ def _distill_sets_perks(src, items):
 
 def _write_tables(out):
     lookups = ('plug-sets.json', 'socket-types.json', 'stat-groups.json')
-    for name, payload, _ in out:
-        carry_site(os.path.join(LOOKUP_DIR if name in lookups else OUT_DIR, name), payload)
-    link({n[:-5]: p for n, p, _ in out}, os.path.join(shell.SITE, 'assets', 'icons'))
     total = 0
     for name, payload, unit in out:
         where = LOOKUP_DIR if name in lookups else OUT_DIR
@@ -1483,46 +1319,26 @@ def distill(src):
     gc.collect()
     trim(kept, plugs, shell.ROOT)
     _write_tables((
-        ('inventory-items.json', kept, '条'),
-        ('sandbox-perks.json', perks, '条'),
+        ('items.json', kept, '条'),
+        ('perks.json', perks, '条'),
         ('traits.json', traits, '条'),
         ('stats.json', stats, '条'),
-        ('equipable-item-sets.json', sets, '套'),
+        ('sets.json', sets, '套'),
         ('plug-sets.json', plugs, '份'),
         ('socket-types.json', types, '种'),
         ('stat-groups.json', groups, '组'),
     ))
 
 
-def relink():
-    """只跑 link()。改了记录里站内写的那些字段之后跑它，不必重蒸 manifest。"""
-    names = ('inventory-items.json', 'sandbox-perks.json', 'traits.json', 'stats.json',
-             'equipable-item-sets.json')
-    tabs = {}
-    for name in names:
-        with open(os.path.join(OUT_DIR, name), encoding='utf-8') as f:
-            tabs[name[:-5]] = json.load(f)
-    link(tabs, os.path.join(shell.SITE, 'assets', 'icons'))
-    for name in names:
-        size = dump(os.path.join(OUT_DIR, name), tabs[name[:-5]])
-        print('%-38s %6d 条  %9.1f KB'
-              % (os.path.relpath(os.path.join(OUT_DIR, name), shell.ROOT),
-                 len(tabs[name[:-5]]), size / 1024))
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--distill', action='store_true', help='从 manifest 重蒸五张实体表与三份字典')
-    ap.add_argument('--link', action='store_true',
-                    help='只跑由记录推记录那一步：本地图、效果补齐')
     ap.add_argument('--src', default=SRC, help='manifest_raw 目录')
     a = ap.parse_args()
     if a.distill:
         distill(os.path.realpath(a.src))
-    elif a.link:
-        relink()
     else:
-        ap.error('要做什么？--distill 或 --link')
+        ap.error('要做什么？--distill')
 
 
 if __name__ == '__main__':

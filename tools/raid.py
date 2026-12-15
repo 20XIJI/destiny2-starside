@@ -93,7 +93,7 @@ def _weapon_info() -> dict[str, dict[str, str]]:
         (h, rec)
         for h, rec in facts.items.items()
         if rec.get("itemType") == 3
-        and not rec.get("sameAs")
+        and facts.canonical("item:" + h) == "item:" + h
         and not rec.get("plug")
         and (rec.get("defaultDamageType") or 0) in rows.ELEMENT
     ]
@@ -117,7 +117,7 @@ def _weapon_info() -> dict[str, dict[str, str]]:
         el_cls, el_zh = rows.ELEMENT[rec["defaultDamageType"]]
         info = {
             "hash": h,
-            "icon": rec.get("icon_local") or "",
+            "icon": facts.icon_local(h) or "",
             "type": zh.get("itemTypeDisplayName") or "",
             "frame": frame,
             "el_cls": el_cls,

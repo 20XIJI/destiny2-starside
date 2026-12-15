@@ -735,7 +735,7 @@ test('weapons: PvP simulator, pool.fx, exotic overrides, and FX align with godro
     assert.ok(pIdx != null, `词条 ${baseHash} 应存在于词条池`)
     assert.equal(T.perkSpec(pIdx), null, `词条 ${baseHash} 不应反向或按同名错误继承 site_fx`)
   }
-  assert.equal(T.perkSpec(T.PIDX[806159697]).dmg, 1.5, '战嚎炮管 806159697 应通过 sameAs 继承基础版 site_fx')
+  assert.equal(T.perkSpec(T.PIDX[806159697]).dmg, 1.5, '战嚎炮管 806159697 应通过 canonical 继承基础版 perk_fx')
   assert.equal(T.perkSpec(T.PIDX[1279785143])['2961396640'], -40, '强化加速线圈 1279785143 应保留 -40 充能时间')
   assert.equal(T.perkSpec(T.PIDX[2777563320])['2961396640'], 40, '强化液态线圈 2777563320 应保留 +40 充能时间')
 
@@ -755,30 +755,42 @@ test('weapons: PvP simulator, pool.fx, exotic overrides, and FX align with godro
   assert.equal(T.getPerkDamageModifier(POOL_FX['2551157718'], 0, true, '2551157718', 'Glaive', 'Special').shotEffects[0].precisionMultiplier, 1.3)
   assert.equal(T.getPerkDamageModifier(POOL_FX['2551157718'], 0, true, '2551157718', 'Sniper Rifle', 'Heavy').shotEffects[0].precisionMultiplier, 1.3)
 
-  // PvE-only damage buffs must be stripped in PvP while kept in PvE (including every sameAs peer)
-  const invItems = JSON.parse(fs.readFileSync(path.join(site, '../data/inventory-items.json'), 'utf8'))
+  // PvE-only damage buffs must be stripped in PvP while kept in PvE (including every canonical peer)
+  const invItemsPvp = JSON.parse(fs.readFileSync(path.join(site, '../data/catalog/items.json'), 'utf8'))
   for (const pveOnlyHash of ['1968497646', '2172195298', '2600715579', '816963252', '2710582428', '3879154694', '3128171290', '2327629476', '2034764268']) {
     const pvpMod = T.getPerkDamageModifier(POOL_FX[pveOnlyHash], 0, true, pveOnlyHash, 'Auto Rifle', 'Primary')
     const pveMod = T.getPerkDamageModifier(POOL_FX[pveOnlyHash], 0, false, pveOnlyHash, 'Auto Rifle', 'Primary')
     assert.ok(!pvpMod || pvpMod.dmg == null, `PvE 专属增伤词条 ${pveOnlyHash} 在 PvP 中必须剥离 dmg`)
     assert.ok(pveMod && pveMod.dmg != null, `PvE 专属增伤词条 ${pveOnlyHash} 在 PvE 中应保留 dmg`)
   }
-  // Every sameAs child whose base dmg is stripped in PvP must also be stripped
+  // Every peer whose base dmg is stripped in PvP must also be stripped
   const hasPvpDmgEffect = (m) => Boolean(m && (m.dmg != null || m.shotEffects || m.precDmg != null || m.blastDmg != null))
-  const baseStripped = new Set(
-    Object.keys(POOL_FX).filter((h) => {
-      const mPve = T.getPerkDamageModifier(POOL_FX[h], 0, false, h, 'Auto Rifle', 'Primary')
-      const mPvp = T.getPerkDamageModifier(POOL_FX[h], 0, true, h, 'Auto Rifle', 'Primary')
-      return mPve && mPve.dmg != null && !hasPvpDmgEffect(mPvp)
-    })
+  const strippedNames = new Set(
+    Object.keys(POOL_FX)
+      .filter((h) => {
+        const mPve = T.getPerkDamageModifier(POOL_FX[h], 0, false, h, 'Auto Rifle', 'Primary')
+        const mPvp = T.getPerkDamageModifier(POOL_FX[h], 0, true, h, 'Auto Rifle', 'Primary')
+        return mPve && mPve.dmg != null && !hasPvpDmgEffect(mPvp)
+      })
+      .map((h) => {
+        const it = invItemsPvp[h]
+        const en = it && it.i18n && (it.i18n.en && it.i18n.en.name || it.i18n['zh-CN'] && it.i18n['zh-CN'].name)
+        const pci = it && it.plug && it.plug.plugCategoryIdentifier
+        return en && pci ? `${en}\0${pci}` : null
+      })
+      .filter(Boolean)
   )
   for (const h of Object.keys(POOL_FX)) {
-    const sa = invItems[h] && invItems[h].sameAs != null ? String(invItems[h].sameAs) : null
-    if (sa && baseStripped.has(sa)) {
+    const it = invItemsPvp[h]
+    const en = it && it.i18n && (it.i18n.en && it.i18n.en.name || it.i18n['zh-CN'] && it.i18n['zh-CN'].name)
+    const pci = it && it.plug && it.plug.plugCategoryIdentifier
+    if (en && pci && strippedNames.has(`${en}\0${pci}`)) {
       const mPvp = T.getPerkDamageModifier(POOL_FX[h], 0, true, h, 'Auto Rifle', 'Primary')
-      assert.ok(!hasPvpDmgEffect(mPvp), `强化/同源词条 ${h} (sameAs=${sa}) 在 PvP 中必须同步剥离 dmg`)
+      assert.ok(!hasPvpDmgEffect(mPvp), `强化/同源词条 ${h} 在 PvP 中必须同步剥离 dmg`)
     }
   }
+  // Target Acquired (939227542) is base tier 2, must NOT be misclassified as enhanced
+  assert.equal(TEXT_GZ.pvps['939227542'], TEXT_GZ.pvps['365154968'], '目标锁定 939227542 不应被误判为强化 PvP 模板')
   // Base Icarus Grip (941997506) must not inherit enhanced-only +5 handling; enhanced Alloy Magazine (550838496) uses [0.875, 0.75]
   assert.equal(T.perkSpec(T.PIDX[941997506])['943549884'], undefined, '基础伊卡洛斯握把 941997506 不得带强化版 +5 操控性')
   assert.deepEqual(T.perkSpec(T.PIDX[550838496]).reloadDurationMod, [0.875, 0.75], '强化合金弹匣 550838496 填装倍率应为 [0.875, 0.75]')
@@ -799,7 +811,7 @@ test('weapons: PvP simulator, pool.fx, exotic overrides, and FX align with godro
 })
 
 test('weapons: pool.fx stat entries stay synced with site_text (no enhanced fallback drift or scalar mismatch)', () => {
-  const invItems = JSON.parse(fs.readFileSync(path.join(site, '../data/inventory-items.json'), 'utf8'))
+  const invItems = JSON.parse(fs.readFileSync(path.join(site, '../data/catalog/items.json'), 'utf8'))
   const statMap = [
     ['稳定性', '155624089'], ['操控性', '943549884'], ['操控', '943549884'],
     ['填装速度', '4188031367'], ['填装', '4188031367'],
@@ -847,7 +859,7 @@ test('weapons: pool.fx stat entries stay synced with site_text (no enhanced fall
     const h = String(p[0])
     const pt = POOL_GZ.pt[p[3]] || ''
     const itemRec = invItems[h]
-    const isEnh = pt.startsWith('强化') || Boolean(itemRec && itemRec.sameAs != null && itemRec.inventory && itemRec.inventory.tierType === 3)
+    const isEnh = pt.startsWith('强化') || Boolean(itemRec && itemRec.inventory && itemRec.inventory.tierType === 3)
     const stIdx = TEXT_GZ.ps[i]
     const txt = stIdx != null && stIdx >= 0 ? stripHtml(TEXT_GZ.H[stIdx], isEnh) : ''
     const native = new Set(p[4].map((x) => String(POOL_GZ.s[x[0]][0])))

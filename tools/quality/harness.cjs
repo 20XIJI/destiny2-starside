@@ -229,6 +229,7 @@ function harness(seed = {}, hooks = {}) {
       if (name === 'path') return path
       if (name === './dialect.js') return require(path.join(root, 'functions/api/dialect.js'))
       if (name === './source.js') return require(path.join(root, 'functions/api/source.js'))
+      if (name === '../rec-schema.json' || name === './rec-schema.json') return require(path.join(root, 'functions/api/rec-schema.json'))
       if (name === './eververse.js' || name === './xur.js' || name === './shop-common.js' || /^\.\/routes\/[\w-]+\.js$/.test(name)) {
         const modPath = path.join(root, 'functions/api', name.slice(2))
         const modCode = fs.readFileSync(modPath, 'utf8')

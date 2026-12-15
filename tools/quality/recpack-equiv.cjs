@@ -10,7 +10,7 @@ const ROOT = path.resolve(__dirname, '../..');
 const REC_DIR = path.join(ROOT, 'site/assets/rec');
 const engine = require(path.join(ROOT, 'site/assets/engine.js'));
 
-const REC_ID_RE = /^(inventory-items|sandbox-perks|traits|stats|equipable-item-sets|minted)\/\d+$/;
+const REC_ID_RE = new RegExp(require(path.join(ROOT, 'functions/api/rec-schema.json')).idPattern);
 const SHA1_RE = /^[0-9a-f]{40}$/;
 const NESTED_SPAN_RE = /<span(?! class="cond")[^>]*>[^<]*<span(?! class="cond")[^>]*>/;
 

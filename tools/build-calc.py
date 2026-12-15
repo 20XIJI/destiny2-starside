@@ -19,12 +19,12 @@ import markup
 import resolve
 import shell
 
-DR_RULES = os.path.join(shell.ROOT, "tools", "calc-dr.json")
-WD_RULES = os.path.join(shell.ROOT, "tools", "calc-wd.json")
+DR_RULES = os.path.join(shell.ROOT, "data", "authored", "calc", "dr.json")
+WD_RULES = os.path.join(shell.ROOT, "data", "authored", "calc", "wd.json")
 OUT_DIR = os.path.join(shell.SITE, "calc")
 ART_MD = os.path.join(shell.KEY_DIR, "artifact-mods.md")
 S29_SHARD = os.path.join(shell.SITE, "builds", "shards", "s29.json.gz")
-MOD_VARIANTS = os.path.join(shell.ROOT, "tools", "mod-variants.json")
+MOD_VARIANTS = os.path.join(shell.ROOT, "data", "derived", "mod-variants.json")
 
 PAGE_TITLE = "增伤与减伤计算器 · Starside"
 PAGE_DESC = (
@@ -157,24 +157,20 @@ def _check_href(loc: str, href: str, errs: list[str]) -> None:
         errs.append("%s href 含空锚点：%s" % (loc, href))
 
 
-def _resolve_rec(h: str, facts: resolve.Facts) -> tuple[str, str, dict[str, Any]] | None:
-    for tname in ("inventory-items", "sandbox-perks", "stats", "traits"):
-        tbl = facts.tables[tname]
-        rec = tbl.get(h)
-        if rec is None:
-            continue
-        same_as = rec.get("sameAs")
-        if same_as is not None:
-            h = str(same_as)
-            rec = tbl.get(h)
-        return (tname, h, rec) if rec is not None else None
-    return None
+def _resolve_rec(ref: str, facts: resolve.Facts) -> tuple[str, dict[str, Any]] | None:
+    r = resolve.parse_ref(ref)
+    if r.startswith("item:"):
+        r = facts.canonical(r)
+    rec = facts.at(r)
+    return (r, rec) if rec is not None else None
 
 
 def _resolve_full_info(s: dict[str, Any], facts: resolve.Facts) -> str | None:
     set_hash = s.get("setHash")
     if set_hash is not None:
-        rec = facts.sets.get(str(set_hash))
+        sref = str(set_hash)
+        sbare = sref[4:] if sref.startswith("set:") else sref
+        rec = facts.sets.get(sbare)
         if rec is not None:
             want_pieces = s.get("setPieces")
             for sp in rec.get("setPerks") or ():
@@ -183,26 +179,20 @@ def _resolve_full_info(s: dict[str, Any], facts: resolve.Facts) -> str | None:
                 if want_pieces and sp.get("requiredSetCount") != want_pieces:
                     continue
                 pref = sp.get("perk")
-                if isinstance(pref, list) and len(pref) == 2:
-                    tname, ph = str(pref[0]), str(pref[1])
-                    tbl = facts.tables.get(tname)
-                    prec = tbl.get(ph) if tbl else None
-                    if prec is not None and prec.get("sameAs") is not None and tbl is not None:
-                        prec = tbl.get(str(prec["sameAs"])) or prec
-                    if prec is not None:
-                        rg = resolve.text(prec, "realgame_details")
-                        if rg and rg.strip():
-                            return rg.strip()
-            rg = resolve.text(rec, "realgame_details")
+                if isinstance(pref, str) and pref.startswith("perk:"):
+                    rg = facts.mechanic(pref).get("details")
+                    if rg and rg.strip():
+                        return rg.strip()
+            rg = facts.mechanic("set:" + sbare).get("details")
             if rg and rg.strip():
                 return rg.strip()
-    hashes = s.get("hashes")
-    if isinstance(hashes, list):
-        for h in hashes:
-            resolved = _resolve_rec(str(h), facts)
+    refs = s.get("refs")
+    if isinstance(refs, list):
+        for ref in refs:
+            resolved = _resolve_rec(str(ref), facts)
             if resolved is None:
                 continue
-            rg = resolve.text(resolved[2], "realgame_details")
+            rg = facts.mechanic(resolved[0]).get("details")
             if rg and rg.strip():
                 return rg.strip()
     return None
@@ -283,25 +273,23 @@ def _validate_mode(
         if not isinstance(formula, dict) or formula.get("type") not in valid_formulas:
             errs.append("%s: 非法 formula %r" % (loc, formula))
 
-        hashes = s.get("hashes")
-        if not isinstance(hashes, list):
-            errs.append("%s: hashes 必须为数组" % loc)
+        refs = s.get("refs")
+        if not isinstance(refs, list):
+            errs.append("%s: refs 必须为数组" % loc)
         else:
-            for h in hashes:
-                hs = str(h)
-                if not hs.isdigit():
-                    errs.append("%s: 非数字 hash %r" % (loc, h))
-                elif (
-                    hs not in facts.items and hs not in facts.perks and hs not in facts.stats and hs not in facts.traits
-                ):
-                    errs.append("%s: hash %s 在 data/ 事实表中不存在" % (loc, hs))
+            for ref in refs:
+                rs = str(ref)
+                if not resolve.REF_RE.match(rs):
+                    errs.append("%s: 非法 EntityRef %r" % (loc, ref))
+                elif facts.at(rs) is None:
+                    errs.append("%s: ref %s 在 data/ 事实表中不存在" % (loc, rs))
 
         set_hash = s.get("setHash")
         set_pieces = s.get("setPieces", 0)
         if set_hash is not None:
-            sh = str(set_hash)
-            if sh not in facts.sets:
-                errs.append("%s: setHash %s 在 equipable-item-sets.json 中不存在" % (loc, sh))
+            sref = str(set_hash)
+            if not sref.startswith("set:") or sref[4:] not in facts.sets:
+                errs.append("%s: setHash %s 在 sets.json 中不存在" % (loc, sref))
             if set_pieces not in (2, 4):
                 errs.append("%s: setPieces 应为 2 或 4，实际为 %r" % (loc, set_pieces))
 
@@ -463,8 +451,11 @@ def _peak_value(mode: str, s: dict[str, Any]) -> float:
 
 
 def _ability_rank(s: dict[str, Any], facts: resolve.Facts) -> int:
-    for h in s.get("hashes") or ():
-        rec = facts.items.get(str(h))
+    for ref in s.get("refs") or ():
+        rs = str(ref)
+        if not rs.startswith("item:"):
+            continue
+        rec = facts.items.get(rs[5:])
         if not rec:
             continue
         pci = str((rec.get("plug") or {}).get("plugCategoryIdentifier") or "")
@@ -661,6 +652,13 @@ def build(
 
     _sort_sources("dr", dr_raw, facts)
     _sort_sources("wd", wd_raw, facts)
+
+    for raw_payload in (dr_raw, wd_raw):
+        for s in raw_payload.get("sources") or ():
+            if "refs" in s:
+                s["hashes"] = [str(r).split(":", 1)[1] for r in s.pop("refs")]
+            if isinstance(s.get("setHash"), str) and s["setHash"].startswith("set:"):
+                s["setHash"] = s["setHash"][4:]
 
     dr_ver, dr_gz = pack_payload(dr_raw)
     wd_ver, wd_gz = pack_payload(wd_raw)

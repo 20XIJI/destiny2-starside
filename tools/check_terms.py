@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """术语、着色与样式色板的一致性闸门（G1–G5）。
 
-规则以 tools/items.py、tools/items.json、tools/perks.json 为唯一术语真相：
+规则以 tools/items.py、data/derived/term-items.json、data/derived/term-perks.json 为唯一术语真相：
   G1 中文正名       源稿、`data/*.json` 与手写页/脚本不许出现禁用写法
   G2 术语着色唯一   items.TERMS 中已着色词的 token 归属唯一
   G3 官方物品着色   官方物品/机制的已着色反查 + 漏着色正查（配装源稿不进正查）
@@ -20,7 +20,7 @@ import os
 import re
 import sys
 
-import facts
+import authored
 import items
 import markup
 import recpack
@@ -32,18 +32,27 @@ PALETTE = os.path.join(DOC_DIR, "palette.md")
 RULES_FILES = (
     "tools/check_terms.py",
     "tools/items.py",
-    "tools/items.json",
-    "tools/perks.json",
+    "data/derived/term-items.json",
+    "data/derived/term-perks.json",
     "tools/markup.py",
     "tools/facts.py",
+    "tools/authored.py",
 )
-DATA_TABLES = (
-    "inventory-items",
-    "sandbox-perks",
-    "traits",
-    "stats",
-    "equipable-item-sets",
-    "minted",
+DATA_FILES = (
+    "authored/entities.json",
+    "authored/mechanics/weapon-perks.json",
+    "authored/mechanics/abilities.json",
+    "authored/mechanics/exotics.json",
+    "authored/mechanics/armor-mods.json",
+    "authored/mechanics/armor-sets.json",
+    "authored/mechanics/artifacts.json",
+    "authored/reviews/aegis.json",
+    "authored/reviews/lgpig.json",
+    "authored/armory/frame-stats.json",
+    "authored/armory/pvp-summary.json",
+    "authored/armory/weapon-meta.json",
+    "authored/calc/wd.json",
+    "authored/calc/dr.json",
 )
 HANDWRITTEN_G1 = (
     "index.html",
@@ -181,15 +190,39 @@ def mask_handwritten(rel: str, src: str) -> str:
     return re.sub(r"//[^\n]*", _mask_spaces, src)
 
 
-def _iter_table_texts(table: str):
-    path = os.path.join(shell.ROOT, "data", table + ".json")
+_CALC_TEXT_KEYS = frozenset({
+    "name",
+    "short",
+    "note",
+    "info",
+    "sub",
+    "artifact",
+    "artifacts",
+    "labels",
+    "unit",
+    "label",
+})
+
+
+def _iter_authored_texts(rel: str):
+    path = os.path.join(shell.ROOT, "data", rel)
     if not os.path.exists(path):
         return
     with open(path, encoding="utf-8") as f:
         rows = json.load(f)
+    is_calc = rel.startswith("authored/calc/")
     for h, rec in rows.items():
-        for fp, txt in facts.site_text(table, rec).items():
-            yield ("data/%s.json#%s:%s" % (table, h, fp), txt)
+        if isinstance(rec, str):
+            if not is_calc or h in _CALC_TEXT_KEYS:
+                yield ("data/%s#%s" % (rel, h), rec)
+        elif isinstance(rec, (dict, list)):
+            for fp, txt in authored.flatten(rec).items():
+                if is_calc:
+                    parts = [p for p in fp.split("/") if not p.isdigit()]
+                    key = parts[-1] if parts else h
+                    if key not in _CALC_TEXT_KEYS:
+                        continue
+                yield ("data/%s#%s:%s" % (rel, h, fp), txt)
 
 
 def all_site_classes(site: str) -> set[str]:
@@ -385,16 +418,16 @@ def used_tokens(
 
     data_dir = os.path.join(shell.ROOT, "data")
     if os.path.isdir(data_dir):
-        for table in DATA_TABLES:
-            path = os.path.join(data_dir, table + ".json")
+        for rel in DATA_FILES:
+            path = os.path.join(data_dir, rel)
             if not os.path.exists(path):
                 continue
-            key = "data:" + table
+            key = "data:" + rel
             entry = cached_files.get(key)
             if entry and entry.get("sha1") == _file_sha1(path):
                 used.update(entry.get("used", ()))
             else:
-                for _, txt in _iter_table_texts(table):
+                for _, txt in _iter_authored_texts(rel):
                     used.update(m.group(1) for m in markup.OPEN.finditer(txt))
     return used
 
@@ -522,18 +555,18 @@ def check_all(*, force: bool = False) -> tuple[list[str], int, set[str]]:
     data_dir = os.path.join(shell.ROOT, "data")
     if os.path.isdir(data_dir):
         all_ok = all_site_classes(site)
-        for table in DATA_TABLES:
-            path = os.path.join(data_dir, table + ".json")
+        for rel in DATA_FILES:
+            path = os.path.join(data_dir, rel)
             if not os.path.exists(path):
                 continue
-            key = "data:" + table
+            key = "data:" + rel
             sig = _file_sha1(path)
             entry = cached_files.get(key)
             if entry and entry.get("sha1") == sig:
                 table_used = set(entry.get("used", ()))
                 used |= table_used
                 if table_used - all_ok:
-                    for loc, txt in _iter_table_texts(table):
+                    for loc, txt in _iter_authored_texts(rel):
                         for m in markup.OPEN.finditer(txt):
                             if m.group(1) not in all_ok:
                                 bad.append(
@@ -546,7 +579,7 @@ def check_all(*, force: bool = False) -> tuple[list[str], int, set[str]]:
 
             table_errs: list[str] = []
             table_used = set()
-            for loc, txt in _iter_table_texts(table):
+            for loc, txt in _iter_authored_texts(rel):
                 errs, row_used = scan_text(
                     loc,
                     txt,

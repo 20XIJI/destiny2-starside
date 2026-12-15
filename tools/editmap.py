@@ -19,6 +19,7 @@ import json
 import os
 import re
 
+import authored
 import facts
 import markup
 import resolve
@@ -47,18 +48,22 @@ class Origins:
 
     def one(self, key, path, label):
         f = resolve.shared()[0]
-        rid = f.rec_id(key)
+        if '/' in str(key):
+            domain, ref = authored.parse_rec_id(str(key))
+            ref = f.canonical(ref)
+            rid = '%s/%s' % (domain, ref)
+        else:
+            ref = f.canonical(resolve.parse_ref(str(key)))
+            domain = 'mechanics'
+            rid = 'mechanics/' + ref
         if rid not in self.flat:
-            table, bare = rid.split('/', 1)
-            row = f.tables[table].get(bare)
-            if row is None:
+            if f.at(ref) is None and ref not in f.entities:
                 markup.die('出处 %s 落不到记录上' % rid)
-            self.flat[rid] = facts.site_text(table, row)
+            self.flat[rid] = authored.domain_flat(f, domain, ref)
             self.recs[rid] = hashlib.sha1(facts.canon(self.flat[rid]).encode()).hexdigest()
         flat = self.flat[rid]
-        table = rid.split('/', 1)[0]
-        if path not in flat and not facts.is_new_leaf(table, path):
-            markup.die('%s 的 %s 不是站内写的文字，编辑台改不了它（%s）' % (rid, path, label))
+        if not authored.is_valid_field(domain, path):
+            markup.die('%s 的 %s 不是可编辑字段，编辑台改不了它（%s）' % (rid, path, label))
         k = (rid, path)
         if k not in self.at:
             self.at[k] = len(self.rows)

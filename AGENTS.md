@@ -12,9 +12,9 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 | `references/docs/` | 散文与表资料页源稿（46 篇），改文案直接改 `.md` |
 | `references/keys/` | 主键骨架源稿（23 篇，含 `artifact-mods.md`、`armor-sets.md`），改行文案改 `data/` 记录 |
 | `references/builds/` | 按赛季存放配装源稿 JSON；`references/pages/` 存矩阵映射 |
-| `data/` | 构建输入层（不上线）：五张实体 JSON + `minted.json` + `lookup/` + `index/`（每次构建重写，不入库）+ `ddc/`。读取统一走 `resolve.Facts`、`resolve.text()`、`resolve.icon_path()` |
-| `tools/` | 生成器、数据工具、共享基础层 `tools/io_util.py`、离线测试与三道构建闸门；根目录 `pyproject.toml` 与 `.oxlintrc.json` 固化 `ruff`/`pyright`/`oxlint` 配置 |
-| `functions/api/` | CloudBase 云函数：`index.js` 聚合 `routes/{auth,edits,builds,rotation}.js`，与 `shop-common.js`、`eververse.js`、`xur.js` 均为手写主源码；`dialect.js`、`source.js` 由 `tools/build-terms.py` 从主源码复制，`xur-recs.json` 由同脚本按 `data/inventory-items.json` 生成，三者**不手改** |
+| `data/` | 构建输入层（不上线），按四层单向 DAG 组织：`data/catalog/`（纯只读 Manifest + `lookup/`）、`data/upstream/`（`ddc/`、`pinyin.json`、`type-icons.json`）、`data/authored/`（分域稀疏人工资产：`entities.json`、`aliases.json`、`ddc-ignore.json`、`schema/rec-fields.json`、`mechanics/*.json`、`reviews/{aegis,lgpig}.json`、`armory/*.json`、`calc/{wd,dr}.json`）、`data/derived/`（机器蒸馏缓存）与 `data/index/`（不入库）。读取统一走 `resolve.Facts`、`resolve.parse_ref()` 与 `Facts.canonical()` |
+| `tools/` | 100% 纯代码目录（0 份 `.json`）：生成器、数据工具、`tools/authored.py`、`tools/io_util.py`、离线测试与三道构建闸门；根目录 `pyproject.toml` 与 `.oxlintrc.json` 固化 `ruff`/`pyright`/`oxlint` 配置 |
+| `functions/api/` | CloudBase 云函数：`index.js` 聚合 `routes/{auth,edits,builds,rotation}.js`，与 `shop-common.js`、`eververse.js`、`xur.js` 均为手写主源码；`dialect.js`、`source.js`、`rec-schema.json` 由 `tools/build-terms.py` 从主源码复制，`xur-recs.json` 由同脚本按 `data/catalog/items.json` 与 `data/authored/reviews/` 生成，四者**不手改** |
 
 `.gitignore` 对 `references/` 采用「全忽略 + 白名单」，仅放行 `docs/`、`keys/`、`builds/` 与 `pages/`；新增源稿须落入对应子目录。
 
@@ -38,7 +38,7 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 - **界面减法与信息克制**：优先复用 `assets/site.css` 既有外壳与控件（`main`、`.tool-search`、`.tool-empty`、`.toggle`、`.op`），不重复造页面私有容器或按钮；工具/图鉴页不写操作说明书式页首简介；同一数字不上下重复报数；卡片与弹窗不暴露内部工程字段（色值、提取实现）；无内容直接省略，不写「暂无说明」或空横杠占位；全站仅保留必要页脚，不声明数据来自 Bungie / Manifest。
 - **模态框交互底线**：所有 `<dialog>` 外部点击关闭必须要求 `pointerdown` 与 `click`/`pointerup` 同落在遮罩外侧（防弹窗内按下拖出误关），且模态框容器自身禁用 `:focus-visible` 整框焦圈。
 - **样式层**：先引 `assets/site.css`（全部语义配色、版心 `--wrap`/`--min`、外壳叠色与 UI 强调色 `--accent` 只在此定义），再引页面 `style.css`。
-- **数据层读写**：换 manifest 跑 `python3 tools/facts.py --distill`；改完 `data/*.json` 站内字段跑 `python3 tools/facts.py --link`；`sameAs` 只跳一层且正文只在行首记录上；`minted.json` 自发主键从 `2^32`（`4294967296`）起。
+- **数据层读写**：换 manifest 跑 `python3 tools/facts.py --distill`（仅覆写 `data/catalog/`，对 `data/authored/` 零副作用）；全仓强制显式带类型主键 `EntityRef = <ns>:<id>`（`item:`/`perk:`/`set:`/`trait:`/`stat:`/`site:`，零裸数语法糖）；等价归并统一走 `resolve.Facts.canonical()`（`aliases.json` 1 跳 + `entities.json` `mod_family` + Tier A `(en.name, pci)` 自动归并）；合成实体以 `site:<slug>` 登记在 `data/authored/entities.json`。
 - **公共辅助一处定义**：文本剥离、归一化、计数断言、标记解析与图标登记统一调用 `tools/markup.py`（`inline()` 默认关闭 `rich=True` 富文本，按需开启）；外壳与弹窗检查标签唯一定义在 `tools/shell.py`。
 
 ## 常用命令
@@ -62,10 +62,10 @@ python3 tools/build-terms.py                  # 编辑台词表 terms.json.gz、
 python3 tools/build-notices.py                # 站点公告数据 assets/notice-data.js
 python3 tools/build-icon-packs.py             # 全站无重复二进制图标包 assets/packs/*.bin、index.json.gz 与 sw-ver.js
 
-python3 tools/facts.py --link                 # 修改 data/*.json 站内字段后重算关联与图标
+python3 tools/facts.py --distill              # 换 Manifest 时重蒸馏 data/catalog/（不触碰 data/authored/）
 python3 tools/migrate.py --check              # 配装源稿 markdown ⇄ JSON 往返一致性
 python3 tools/icons.py --pull                 # 拉取缺失官方图转 WebP
-python3 tools/ddc.py --check                  # 检查上游 Destiny Data Compendium 差异（--update 刷新；例外记 data/ddc-ignore.json）
+python3 tools/ddc.py --check                  # 检查上游 Destiny Data Compendium 差异（--update 刷新；例外记 data/authored/ddc-ignore.json）
 
 tools/ship.sh "提交信息"                       # 完整发版（调 tools/ship.py）：--normalize-only → sync → build → test → commit → 并行 deploy --no-sync + push
 python3 tools/sync.py                         # 与线上编辑台三方对账（--mine / --theirs 解冲突）
@@ -78,7 +78,7 @@ oxlint --type-aware --type-check --deny-warnings site/ functions/ tools/
 
 ## 构建闸门（`npm run build` 自动执行）
 
-1. **`check_terms.py`（G1–G5）**：以 `tools/items.py`、`tools/items.json`、`tools/perks.json` 为唯一术语真相。覆盖全部源稿（G1–G5）、`data/*.json` `facts.site_text` 与 `assets/rec/*.json.gz`（G1/G2/G3 反查/G4）及 18 份手写页面/脚本（`index.html`、`eververse/{index.html,app.js}`、`assets/{armor-rng,app,home,chart,notice,img-studio,dialog}.js`、`weapons/{app,pvp}.js`、`builds/new/form.js`、`dps-ranking/filter.js`、`calc/app.js`、`tier/app.js`、`poster/app.js`、`emblems/app.js` 的 G1）；任何禁用词、错色 token、未定义 class 或色板不一致直接中止。
+1. **`check_terms.py`（G1–G5）**：以 `tools/items.py`、`data/derived/term-items.json`、`data/derived/term-perks.json` 为唯一术语真相。覆盖全部源稿（G1–G5）、`data/authored/` 站内文本与 `assets/rec/*.json.gz`（G1/G2/G3 反查/G4）及 18 份手写页面/脚本（`index.html`、`eververse/{index.html,app.js}`、`assets/{armor-rng,app,home,chart,notice,img-studio,dialog}.js`、`weapons/{app,pvp}.js`、`builds/new/form.js`、`dps-ranking/filter.js`、`calc/app.js`、`tier/app.js`、`poster/app.js`、`emblems/app.js` 的 G1）；任何禁用词、错色 token、未定义 class 或色板不一致直接中止。
 2. **`check_type.py`（T1–T6）**：禁止中文吃进宽字距（`>.2em`）、禁用非法 `background` 简写颜色层与嵌套 `:has()`、检查 HTML 开闭标签、禁止小数像素字号与越出五档字号表、禁止资料页正文块加窄 `max-width`、锁定 `--wrap` 两档白名单（`--wrap-std`/`--wrap-wide`）。
 3. **`check_shell.py`**：校验 `shell.py` 外壳（含 `shell.SW`、`shell.NOTICE`、`shell.ANNOUNCE`、`shell.HIT`、`shell.EDIT`）全站逐字一致、首页卡片时间戳/配色/配装数与磁盘产出一致、首屏关键外壳 gzip 体积不超过 `SHELL_BUDGET`（34 KB），以及所有资料页进入搜索索引。改共享外壳片段需同步手写页面。
 

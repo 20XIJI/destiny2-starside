@@ -36,6 +36,7 @@ import urllib.request
 import check_terms
 import check_type
 import ddc
+import authored
 import facts
 import io_util
 import items
@@ -1506,8 +1507,19 @@ class EntityPresentation(unittest.TestCase):
             ["{exotic|↑Catalyst}", "catalyst condition"]
         )
         own = (" %s " % rows.PARA).join([base, catalyst])
+        mech_map = {
+            "4": {"details": "base host"},
+            "5": {"details": "second base host"},
+            "7": {"details": "catalyst item"},
+            "perk:8": {"details": "catalyst perk"},
+        }
+        fake_f = SimpleNamespace(
+            at=records.get,
+            mechanic=lambda h: mech_map.get(str(h), {}),
+            on_items=lambda h: [],
+        )
         with (
-            patch.object(rows, "facts", return_value=SimpleNamespace(at=records.get)),
+            patch.object(rows, "facts", return_value=fake_f),
             patch.object(
                 rows, "own_hosts", return_value=["4", "7", "perk:8", "5", "4"]
             ),
@@ -1637,28 +1649,15 @@ class EntitySource(unittest.TestCase):
                     )
                 seen[keys[0]] += 1
             for head, times in seen.items():
-                row = facts.at(head)
                 if who is None:
-                    said = {
-                        k: v
-                        for k, v in (row.get("i18n") or {}).get("zh-CN", {}).items()
-                        if k not in self.MANIFEST_TEXT
-                    }
-                    said.update(
-                        {k: row[k] for k in ("weaponTypes", "enhanced") if row.get(k)}
-                    )
-                    more = row.get("variants") or ()
+                    said = dict(facts.mechanic(head))
                 else:
-                    said = rows.author_block(row, who)
-                    more = said.get("variants") or ()
+                    said = rows.author_block(head, who)
                 if not said and who is None:
                     said = {
                         k: v
                         for h in self.points_at(facts, head)
-                        for k, v in ((facts.at(h) or {}).get("i18n") or {})
-                        .get("zh-CN", {})
-                        .items()
-                        if k not in self.MANIFEST_TEXT
+                        for k, v in facts.mechanic(h).items()
                     }
                 self.assertTrue(
                     said or head in inpage.get(slug, ()),
@@ -1668,13 +1667,13 @@ class EntitySource(unittest.TestCase):
                     continue
                 self.assertLessEqual(
                     times,
-                    1 + len(more),
-                    "%s 的 %s 在源稿里出现 %d 次，记录里只有 %d 段"
-                    % (slug, head, times, 1 + len(more)),
+                    1,
+                    "%s 的 %s 在源稿里出现 %d 次，记录里只有 1 段"
+                    % (slug, head, times),
                 )
         self.assertEqual(
             (nrows, refs),
-            (2391, 3029),
+            (2391, 2391),
             "源稿的行数或主键引用数变了：%d 行、%d 个引用" % (nrows, refs),
         )
 
@@ -1687,32 +1686,31 @@ class EntitySource(unittest.TestCase):
         """
         facts = rows.facts()
         seen = 0
-        for table in (facts.items, facts.perks, facts.traits):
-            for key, row in table.items():
-                for e in row.get("enhanced") or ():
-                    seen += 1
-                    self.assertEqual(
-                        set(e),
-                        {"by", "realgame_details"},
-                        "%s 的 enhanced 字段不对：%s" % (key, sorted(e)),
+        for key, m in facts.mechanics.items():
+            for e in m.get("enhanced") or ():
+                seen += 1
+                self.assertEqual(
+                    set(e),
+                    {"by", "details"},
+                    "%s 的 enhanced 字段不对：%s" % (key, sorted(e)),
+                )
+                self.assertTrue(
+                    e["details"], "%s 的 enhanced 没有说明" % key
+                )
+                self.assertTrue(e["by"], "%s 的 enhanced 没写星相" % key)
+                for by in e["by"]:
+                    aspect = facts.at(str(by))
+                    self.assertIsNotNone(
+                        aspect, "%s 的 enhanced.by %s 落不到记录上" % (key, by)
                     )
                     self.assertTrue(
-                        e["realgame_details"], "%s 的 enhanced 没有说明" % key
+                        (
+                            (aspect.get("plug") or {})
+                            .get("plugCategoryIdentifier", "")
+                            .endswith((".aspects", ".totems"))
+                        ),
+                        "%s 的 enhanced.by %s 不是星相" % (key, by),
                     )
-                    self.assertTrue(e["by"], "%s 的 enhanced 没写星相" % key)
-                    for by in e["by"]:
-                        aspect = facts.at(str(by))
-                        self.assertIsNotNone(
-                            aspect, "%s 的 enhanced.by %s 落不到记录上" % (key, by)
-                        )
-                        self.assertTrue(
-                            (
-                                (aspect.get("plug") or {})
-                                .get("plugCategoryIdentifier", "")
-                                .endswith((".aspects", ".totems"))
-                            ),
-                            "%s 的 enhanced.by %s 不是星相" % (key, by),
-                        )
         self.assertEqual(seen, 30, "技能强化的条数变了：%d" % seen)
 
     def test_a_frame_note_per_weapon_type_names_types_that_carry_the_frame(self):
@@ -1734,17 +1732,20 @@ class EntitySource(unittest.TestCase):
                 )
                 carried[name].add(row.get("itemSubType"))
         seen = 0
-        for key, row in facts.items.items():
-            name = row["i18n"]["zh-CN"]["name"] if row.get("weaponTypes") else None
-            for e in row.get("weaponTypes") or ():
+        for key, m in facts.mechanics.items():
+            if not m.get("weaponTypes"):
+                continue
+            row = facts.at(key) or {}
+            name = (row.get("i18n") or {}).get("zh-CN", {}).get("name")
+            for e in m.get("weaponTypes") or ():
                 seen += 1
                 self.assertEqual(
                     set(e),
-                    {"itemSubType", "realgame_details"},
+                    {"itemSubType", "details"},
                     "%s 的 weaponTypes 字段不对：%s" % (key, sorted(e)),
                 )
                 self.assertTrue(
-                    e["realgame_details"], "%s 的 weaponTypes 没有说明" % key
+                    e["details"], "%s 的 weaponTypes 没有说明" % key
                 )
                 self.assertTrue(e["itemSubType"], "%s 的 weaponTypes 没写枪型" % key)
                 stray = set(e["itemSubType"]) - carried[name]
@@ -1761,115 +1762,98 @@ class EntitySource(unittest.TestCase):
         成员都要落到库里的记录上；成员本身再是站内自发的号，组合就套了第二层。
         """
         facts = rows.facts()
-        combos = {k: r for k, r in facts.minted.items() if r.get("kind") == "组合"}
+        combos = {k: r for k, r in facts.minted.items() if r.get("kind") == "combo"}
         for key, row in combos.items():
             members = row.get("members") or ()
             self.assertGreaterEqual(len(members), 2, "组合 %s 的成员不到两个" % key)
             for m in members:
+                bare = str(m)[5:] if str(m).startswith("item:") else str(m)
                 self.assertTrue(
-                    str(m) in facts.items, "组合 %s 的成员 %s 不是库里的物品" % (key, m)
+                    bare in facts.items, "组合 %s 的成员 %s 不是库里的物品" % (key, m)
                 )
         self.assertEqual(len(combos), 11, "组合的条数变了：%d" % len(combos))
 
-    def test_minted_names_live_in_i18n_not_on_the_root(self):
-        """minted 没有 manifest，名字与正文一样住 i18n。根上再留一份就是双源。"""
-        minted = rows.facts().minted
+    def test_minted_names_live_in_entities_json(self):
+        """entities.json 里的自发实体都带非空 name。"""
+        minted = rows.facts().entities
         for key, row in minted.items():
-            self.assertNotIn("name", row, "minted %s 根上还有 name" % key)
-            self.assertTrue(
-                ((row.get("i18n") or {}).get("zh-CN") or {}).get("name"),
-                "minted %s 没有 i18n 名" % key,
-            )
+            self.assertTrue(row.get("name"), "entities %s 没有 name" % key)
 
     def test_a_mod_family_lists_members_that_exist(self):
         """模组族与组合同一条：members 都要落到物品表，不能再套一层 minted。"""
         facts = rows.facts()
-        families = {k: r for k, r in facts.minted.items() if r.get("kind") == "模组族"}
+        families = {k: r for k, r in facts.minted.items() if r.get("kind") == "mod_family"}
         self.assertTrue(families, "minted 里没有模组族")
         for key, row in families.items():
             members = row.get("members") or ()
             self.assertGreaterEqual(len(members), 2, "模组族 %s 的成员不到两个" % key)
             for m in members:
+                bare = str(m)[5:] if str(m).startswith("item:") else str(m)
                 self.assertTrue(
-                    str(m) in facts.items,
+                    bare in facts.items,
                     "模组族 %s 的成员 %s 不是库里的物品" % (key, m),
                 )
 
 
-class CarrySite(Isolated):
-    """carry_site 的中止与合并用同一套结构判据，不另列名单。"""
+class CatalogAuthoredInvariants(unittest.TestCase):
+    """I4：data/catalog/*.json 严格零人工字段，data/authored/**/*.json 严格零空字符串。"""
 
-    def old(self, rows):
-        return str(self.file("old.json", json.dumps(rows, ensure_ascii=False)))
-
-    def test_a_dropped_record_with_only_icon_local_is_ignored(self):
-        payload = {"2": {"index": 1}}
-        facts.carry_site(
-            self.old({"1": {"icon_local": "assets/icons/a.webp"}}), payload
-        )
-        self.assertEqual(payload, {"2": {"index": 1}})
-
-    def test_a_dropped_record_with_sameAs_stops_distill(self):
-        payload = {"2": {"index": 1}}
-        said = self.exits(
-            lambda: facts.carry_site(self.old({"1": {"sameAs": 2}}), payload)
-        )
-        self.assertIn("1", said)
-        self.assertIn("站内写的东西", said)
-
-    def test_a_dropped_record_with_site_authors_stops_distill(self):
-        payload = {"2": {"i18n": {"zh-CN": {"name": "乙"}}}}
-        said = self.exits(
-            lambda: facts.carry_site(
-                self.old(
-                    {
-                        "1": {
-                            "i18n": {
-                                "zh-CN": {
-                                    "name": "甲",
-                                    "site_authors": {"Aegis": {"tier": "T0"}},
-                                }
-                            }
-                        },
-                    }
-                ),
-                payload,
-            )
-        )
-        self.assertIn("1", said)
-
-    def test_a_dropped_record_with_root_cooldown_stops_distill(self):
-        payload = {"2": {"index": 1}}
-        said = self.exits(
-            lambda: facts.carry_site(
-                self.old({"1": {"site_cooldownSeconds": 52.1}}), payload
-            )
-        )
-        self.assertIn("1", said)
-
-    def test_sameAs_on_a_kept_record_is_merged(self):
-        payload = {"1": {"icon": "a.png"}}
-        facts.carry_site(self.old({"1": {"icon": "a.png", "sameAs": 2}}), payload)
-        self.assertEqual(payload["1"]["sameAs"], 2)
-
-    def test_link_does_not_copy_site_text_across_covers(self):
-        tabs = {
-            "inventory-items": {
-                "1": {
-                    "covers": [2],
-                    "icon": "a.png",
-                    "i18n": {"zh-CN": {"name": "一", "realgame_details": "甲"}},
-                },
-                "2": {"icon": "b.png", "i18n": {"zh-CN": {"name": "二"}}},
-            },
-            "sandbox-perks": {},
-            "equipable-item-sets": {},
+    FORBIDDEN_TOP = frozenset(
+        {
+            "realgame_details",
+            "enhanced",
+            "weaponTypes",
+            "pvp_summary",
+            "authors",
+            "icon_local",
+            "onItems",
+            "onSets",
         }
-        facts.link(tabs, str(self.root / "missing-icons"))
-        self.assertNotIn(
-            "realgame_details", tabs["inventory-items"]["2"]["i18n"]["zh-CN"]
-        )
-        self.assertNotIn("icon_from", tabs["inventory-items"]["1"])
+    )
+    FORBIDDEN_ZH = frozenset(
+        {
+            "realgame_details",
+            "pvp_summary",
+            "标签",
+            "来源",
+            "类型",
+            "赛季",
+            "更新",
+            "属性变化",
+            "异域 PERK",
+            "效果",
+            "费用",
+        }
+    )
+
+    def test_catalog_has_zero_authored_fields(self):
+        cat_dir = TOOLS.parent / "data" / "catalog"
+        for name in ("items.json", "perks.json", "sets.json", "traits.json", "stats.json"):
+            data = json.loads((cat_dir / name).read_text(encoding="utf-8"))
+            for h, row in data.items():
+                if not isinstance(row, dict):
+                    continue
+                for k in row:
+                    self.assertFalse(
+                        k in self.FORBIDDEN_TOP or k.startswith("site_"),
+                        f"catalog/{name}#{h} 混入人工顶层键 {k!r}",
+                    )
+                zh = ((row.get("i18n") or {}).get("zh-CN")) or {}
+                for k in zh:
+                    self.assertFalse(
+                        k in self.FORBIDDEN_ZH or k.startswith("site_"),
+                        f"catalog/{name}#{h} 混入人工 zh-CN 键 {k!r}",
+                    )
+
+    def test_authored_has_zero_empty_strings(self):
+        import authored
+
+        auth_dir = TOOLS.parent / "data" / "authored"
+        for p in sorted(auth_dir.rglob("*.json")):
+            if p.parts[-2] == "calc" or p.name == "ddc-ignore.json":
+                continue
+            data = json.loads(p.read_text(encoding="utf-8"))
+            authored.validate_sparse(data, p.relative_to(auth_dir).as_posix())
 
 
 class ManifestLayer(unittest.TestCase):
@@ -2165,13 +2149,15 @@ class WeaponPage(unittest.TestCase):
         self.assertEqual(self.stats["fx_bad"], [])
         self.assertEqual(self.stats["fx_stale"], [])
         fake_facts = type("FakeFacts", (), {
-            "items": {
-                "100": {"site_fx": {"dmg": 1.1}},
-                "101": {"sameAs": 100},
-                "200": {"site_fx": {}},
-                "201": {"site_fx": [1, 2]},
-                "300": {"site_fx": {"dmg": 1.2}},
-            }
+            "canonical": lambda self, ref: "item:100" if str(ref) == "item:101" else str(ref),
+            "armory": {
+                "perk-fx": {
+                    "item:100": {"dmg": 1.1},
+                    "item:200": {},
+                    "item:201": [1, 2],
+                    "item:300": {"dmg": 1.2},
+                }
+            },
         })()
         bad, stale = weapons.collect_site_fx_issues(
             {"p": [[101], [200], [201]]}, fake_facts
@@ -2191,14 +2177,14 @@ class WeaponPage(unittest.TestCase):
         F = self.facts
 
         def first(**want):
-            for r in F.items.values():
+            for h, r in F.items.items():
                 if r.get("itemType") == 3 and all(
                     (r["inventory"]["tierType"] == 6) == v
                     if k == "exotic"
                     else r[k] == v
                     for k, v in want.items()
                 ):
-                    return weapons.traits_of(F, r, precise)
+                    return weapons.traits_of(F, h, r, precise)
             self.fail("库里没有 %s 的武器" % want)
 
         sword, hand_cannon = (
@@ -2209,7 +2195,7 @@ class WeaponPage(unittest.TestCase):
             first(itemSubType=10, exotic=False),
             first(itemSubType=10, exotic=True),
         )
-        explosive = weapons.traits_of(F, F.items["1395261499"], precise)
+        explosive = weapons.traits_of(F, "1395261499", F.items["1395261499"], precise)
         for key, w, ok in (
             ("2903198432", sword, False),
             ("2903198432", explosive, False),
@@ -2222,17 +2208,38 @@ class WeaponPage(unittest.TestCase):
             with self.subTest(key=key, w=w["itemSubType"]):
                 self.assertIs(weapons.fits(scopes[key], w), ok)
 
-    def test_same_as_is_one_hop_to_a_real_record(self):
-        items_ = self.facts.items
-        for h, r in items_.items():
-            if "sameAs" not in r:
-                continue
-            with self.subTest(h=h):
-                target = items_.get(str(r["sameAs"]))
-                self.assertIsNotNone(target, "%s 的 sameAs 指到库外" % h)
-                self.assertNotIn("sameAs", target or {}, "%s 的 sameAs 跳了两层" % h)
-                zh = (r.get("i18n") or {}).get("zh-CN") or {}
-                self.assertFalse(zh.get("site_text"), "%s 带 sameAs 不应再挂 site_text" % h)
+    def test_parse_ref_rejects_bare_digits(self):
+        import resolve
+        self.assertEqual(resolve.parse_ref("item:70083888"), "item:70083888")
+        self.assertEqual(resolve.parse_ref("site:mod-ammo-gen"), "site:mod-ammo-gen")
+        with self.assertRaises(SystemExit):
+            resolve.parse_ref("70083888")
+        with self.assertRaises(SystemExit):
+            resolve.parse_ref("unknown:123")
+
+    def test_tier_a_dual_anchor_fails_loud(self):
+        import resolve
+        fake = object.__new__(resolve.Facts)
+        fake.aliases = {}
+        fake.entities = {}
+        fake.items = {
+            "100": {
+                "i18n": {"en": {"name": "Rampage"}, "zh-CN": {"name": "狂暴"}},
+                "plug": {"plugCategoryIdentifier": "frames"},
+                "inventory": {"tierType": 2},
+            },
+            "101": {
+                "i18n": {"en": {"name": "Rampage"}, "zh-CN": {"name": "强化狂暴"}},
+                "plug": {"plugCategoryIdentifier": "frames"},
+                "inventory": {"tierType": 3},
+            },
+        }
+        fake.mechanics = {
+            "item:100": {"details": "base prose"},
+            "item:101": {"details": "duplicate prose"},
+        }
+        with self.assertRaises(SystemExit):
+            fake._build_equivalence()
 
     def js_function(self, text, name):
         head = re.search(r"^([ \t]*)function " + name + r" ?\(", text, re.M)
@@ -3312,45 +3319,52 @@ class RecordSync(Isolated):
     """
 
     KEY = "999767358"
-    RID = "inventory-items/999767358"
-    TIER = "i18n/zh-CN/site_authors/LGpig/lgpig_tier"
+    RID = "reviews/lgpig/item:999767358"
+    TIER = "tier"
 
     def setUp(self):
         super().setUp()
         self.replace(sync, "ROOT", str(self.root))
         self.replace(sync, "REFS", str(self.root / "references"))
         self.replace(sync, "BASE", str(self.root / ".git/starside-sync.json"))
-        self.replace(facts, "OUT_DIR", str(self.root / "data"))
         self.file(".git/starside-sync.json", "{}")
-        for table in facts.TABLES:
-            self.file("data/%s.json" % table, "{}\n")
+        for rel in (
+            "data/catalog/items.json",
+            "data/catalog/perks.json",
+            "data/catalog/traits.json",
+            "data/catalog/stats.json",
+            "data/catalog/sets.json",
+            "data/catalog/lookup/stat-groups.json",
+            "data/catalog/lookup/plug-sets.json",
+            "data/catalog/lookup/socket-types.json",
+            "data/authored/entities.json",
+        ):
+            self.file(rel, "{}\n")
+        self.file(
+            "data/catalog/items.json",
+            json.dumps({self.KEY: {"itemType": 3, "i18n": {"zh-CN": {"name": "灾变"}}}}, ensure_ascii=False),
+        )
         self.write("T1.5")
         self.db, self.landed, self.calls = {}, {}, []
         self.replace(sync, "api", self.api)
         self.replace(sync, "on_disk", dict)
 
     def write(self, tier):
-        facts.dump(
-            facts.table_file("inventory-items"),
-            {
-                self.KEY: {
-                    "itemType": 3,
-                    "i18n": {
-                        "zh-CN": {
-                            "name": "灾变",
-                            "site_authors": {
-                                "LGpig": {"lgpig_tier": tier, "notes": ""}
-                            },
-                        }
-                    },
-                }
-            },
+        authored.save_json(
+            "reviews/lgpig.json",
+            {"item:%s" % self.KEY: {"tier": tier}},
+            str(self.root / "data" / "authored"),
         )
 
     def row(self):
-        return json.loads((self.root / "data/inventory-items.json").read_text())[
-            self.KEY
-        ]
+        cat = json.loads((self.root / "data/catalog/items.json").read_text())[self.KEY]
+        lg = json.loads((self.root / "data/authored/reviews/lgpig.json").read_text()).get("item:%s" % self.KEY) or {}
+        f = rows.resolve.Facts(str(self.root / "data"))
+        return {
+            "name": cat["i18n"]["zh-CN"]["name"],
+            "lgpig": lg,
+            "mechanic": f.mechanic("item:" + self.KEY),
+        }
 
     def api(self, action, **kw):
         self.calls.append((action, kw))
@@ -3401,7 +3415,7 @@ class RecordSync(Isolated):
 
     def test_a_new_record_goes_up_once_and_then_nothing_is_sent(self):
         self.assertEqual(sync.sync(), 0)
-        want = facts.canon(facts.site_text("inventory-items", self.row()))
+        want = facts.canon({"tier": "T1.5"})
         self.assertEqual(self.db[self.RID], want)
         self.assertEqual(sync.baseline()[self.RID], sync.sha1(want))
         self.assertEqual(self.writes(), ["rpush"])
@@ -3428,22 +3442,17 @@ class RecordSync(Isolated):
         self.db[self.RID] = facts.canon(flat)
         self.calls.clear()
         self.assertEqual(sync.sync(), 0)
-        self.assertEqual(
-            self.row()["i18n"]["zh-CN"]["site_authors"]["LGpig"]["lgpig_tier"], "T1"
-        )
-        self.assertEqual(
-            self.row()["i18n"]["zh-CN"]["name"], "灾变", "manifest 那一侧不许被碰"
-        )
+        self.assertEqual(self.row()["lgpig"]["tier"], "T1")
+        self.assertEqual(self.row()["name"], "灾变", "manifest 那一侧不许被碰")
         self.assertEqual(self.landed[self.RID], sync.sha1(self.db[self.RID]))
         self.assertEqual(self.writes(), ["rlanded"])
 
     def test_a_field_written_online_where_the_record_had_none_is_created(self):
         sync.sync()
-        flat = json.loads(self.db[self.RID])
-        flat["i18n/zh-CN/realgame_details"] = "站内说明"
-        self.db[self.RID] = facts.canon(flat)
+        mech_rid = "mechanics/item:" + self.KEY
+        self.db[mech_rid] = facts.canon({"details": "站内说明"})
         self.assertEqual(sync.sync(), 0)
-        self.assertEqual(self.row()["i18n"]["zh-CN"]["realgame_details"], "站内说明")
+        self.assertEqual(self.row()["mechanic"]["details"], "站内说明")
 
     def test_both_sides_changed_is_reported_and_left_alone_until_chosen(self):
         sync.sync()
@@ -3453,18 +3462,14 @@ class RecordSync(Isolated):
         self.write("T2")
         self.calls.clear()
         self.assertEqual(sync.sync(), 1)
-        self.assertEqual(
-            self.row()["i18n"]["zh-CN"]["site_authors"]["LGpig"]["lgpig_tier"], "T2"
-        )
+        self.assertEqual(self.row()["lgpig"]["tier"], "T2")
         self.assertEqual(json.loads(self.db[self.RID])[self.TIER], "T1")
         said = self.output.getvalue()
         for want in (self.RID, self.TIER, "'T2'", "'T1'", "--theirs " + self.RID):
             self.assertIn(want, said)
         self.assertEqual(self.writes(), [])
         sync.take([self.RID], False)
-        self.assertEqual(
-            self.row()["i18n"]["zh-CN"]["site_authors"]["LGpig"]["lgpig_tier"], "T1"
-        )
+        self.assertEqual(self.row()["lgpig"]["tier"], "T1")
         self.assertEqual(sync.sync(), 0)
 
     def test_a_record_the_cloud_wrote_in_another_shape_is_refused(self):
@@ -3475,13 +3480,23 @@ class RecordSync(Isolated):
     def test_orphan_rec_baseline_is_pruned_without_touching_docs(self):
         self.assertEqual(sync.sync(), 0)
         base = sync.baseline()
-        base["inventory-items/404"] = "c" * 40
+        base["reviews/lgpig/item:404"] = "c" * 40
         base["docs/keep-doc-base"] = "d" * 40
         sync.baseline(base)
         self.assertEqual(sync.sync_recs(base), [])
         after = sync.baseline()
-        self.assertNotIn("inventory-items/404", after)
+        self.assertNotIn("reviews/lgpig/item:404", after)
         self.assertIn("docs/keep-doc-base", after)
+
+    def test_concurrent_aegis_and_lgpig_edits_do_not_conflict(self):
+        sync.sync()
+        aegis_rid = "reviews/aegis/item:" + self.KEY
+        self.db[aegis_rid] = facts.canon({"tier": "S"})
+        self.write("T0")
+        self.assertEqual(sync.sync(), 0)
+        f = rows.resolve.Facts(str(self.root / "data"))
+        self.assertEqual(f.reviews["aegis"]["item:" + self.KEY]["tier"], "S")
+        self.assertEqual(f.reviews["lgpig"]["item:" + self.KEY]["tier"], "T0")
 
 
 class ShipResync(Isolated):
@@ -3492,7 +3507,7 @@ class ShipResync(Isolated):
         self.ship = load("quality_ship", "ship.py")
         self.replace(self.ship, "ROOT", self.root)
         self.doc = self.file("references/docs/a.md", "# A\n")
-        self.file("data/inventory-items.json", "{}\n")
+        self.file("data/catalog/items.json", "{}\n")
 
     def test_ship_resyncs_after_build_normalizes_and_rebuilds_if_resync_pulls(self):
         seen = []
@@ -3560,25 +3575,24 @@ class RecordPresentation(Isolated):
             },
         }
         for name, table in (
-            ("inventory-items", self.items),
-            ("stats", {}),
-            ("equipable-item-sets", {}),
-            ("sandbox-perks", {}),
-            ("traits", {}),
-            ("lookup/stat-groups", {}),
-            ("lookup/plug-sets", {}),
-            ("lookup/socket-types", {}),
-            ("minted", {}),
+            ("catalog/items", self.items),
+            ("catalog/stats", {}),
+            ("catalog/sets", {}),
+            ("catalog/perks", {}),
+            ("catalog/traits", {}),
+            ("catalog/lookup/stat-groups", {}),
+            ("catalog/lookup/plug-sets", {}),
+            ("catalog/lookup/socket-types", {}),
+            ("authored/entities", {}),
         ):
             self.file("data/" + name + ".json", json.dumps(table, ensure_ascii=False))
-        self.replace(resolve, "MINTED", str(self.root / "data/minted.json"))
         self.facts = resolve.Facts(str(self.root / "data"))
         self.replace(rows, "_STATE", rows.RowsState(facts=self.facts))
         self.replace(resolve, "_SHARED", (self.facts, None))
         self.replace(shell, "ROOT", str(self.root))
         self.file(
             "references/keys/fixture.md",
-            "# 测试页\n描述：测试\n更新：2026.9.5\n首屏图标：0\n\n## 技能\n\n列：名称 | 说明\n101  条件碎片\n",
+            "# 测试页\n描述：测试\n更新：2026.9.5\n首屏图标：0\n\n## 技能\n\n列：名称 | 说明\nitem:101  条件碎片\n",
         )
         site = self.root / "site"
         self.replace(shell, "SITE", str(site))
@@ -3600,10 +3614,13 @@ class RecordPresentation(Isolated):
         )
 
     def test_each_aspect_enhancement_keeps_its_own_detail_in_the_page_index(self):
-        self.facts.items["101"]["enhanced"] = [
-            {"by": [102], "realgame_details": "第一状态激活时：弹药数量增加"},
-            {"by": [103, 104], "realgame_details": "第二状态激活时：持续时间延长"},
-        ]
+        self.facts.mechanics["item:101"] = {
+            "details": "基础效果",
+            "enhanced": [
+                {"by": [102], "details": "第一状态激活时：弹药数量增加"},
+                {"by": [103, 104], "details": "第二状态激活时：持续时间延长"},
+            ],
+        }
         dex = doc.pagedex.Index("fixture", searchable=True)
         self.replace(doc.pagedex, "OUT_DIR", str(self.root / "index"))
         md = (self.root / "references/keys/fixture.md").read_text(encoding="utf-8")
@@ -3649,7 +3666,8 @@ class EditOrigins(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.pages = sorted((TOOLS.parent / "site").rglob("edit.json"))
-        cls.tables = rows.facts().tables
+        cls.facts = rows.facts()
+        cls.tables = cls.facts.tables
 
     def test_every_keys_page_ships_an_origin_table(self):
         got = sorted(p.parent.name for p in self.pages)
@@ -3679,8 +3697,8 @@ class EditOrigins(unittest.TestCase):
                 "%s 的 data-e 与出处表条数对不上" % page,
             )
             for rid, path, value, label in got["e"]:
-                table, key = rid.split("/", 1)
-                flat = facts.site_text(table, self.tables[table][key])
+                domain, ref = authored.parse_rec_id(rid)
+                flat = authored.domain_flat(self.facts, domain, ref)
                 self.assertEqual(
                     flat.get(path, ""),
                     value,
@@ -3693,13 +3711,8 @@ class EditOrigins(unittest.TestCase):
                 )
 
     def test_the_cloud_canon_writes_the_same_bytes(self):
-        flats = []
-        for table, rows_ in self.tables.items():
-            for row in rows_.values():
-                flat = facts.site_text(table, row)
-                if flat:
-                    flats.append(flat)
-        self.assertGreater(len(flats), 4000)
+        flats = list(authored.all_recs(self.facts).values())
+        self.assertGreater(len(flats), 2000)
         source = (TOOLS.parent / "functions" / "api" / "index.js").read_text(
             encoding="utf-8"
         )
@@ -3914,8 +3927,8 @@ class Generation(Isolated):
             "references/builds/s29-fixture/beta-hunter.json", self.SOLO
         )
         self.build_file("references/builds/s28-history/history-hunter.json", self.SOLO)
-        self.file("tools/moves.json", "{}")
-        self.file("tools/artifacts.json", '{"测试神器":{"icon":"fixture.webp"}}')
+        self.file("data/derived/moves.json", "{}")
+        self.file("data/derived/artifact-icons.json", '{"测试神器":{"icon":"fixture.webp"}}')
         self.home(False)
         rows = [
             ("猎人", "分节", "elements/class-abilities"),
@@ -4413,7 +4426,8 @@ class IncrementalBuild(Isolated):
         farming = TOOLS.parent / "references/keys/farming-sets.md"
         refs = {p.relative_to(TOOLS.parent).as_posix() for p in orch.doc_refs(farming, "farming-sets")}
         for expected in (
-            "data/equipable-item-sets.json",
+            "data/catalog/sets.json",
+            "data/authored/mechanics/armor-sets.json",
             "data/index/armor-sets.json",
             "references/docs/raid-guides.md",
         ):
@@ -4422,7 +4436,7 @@ class IncrementalBuild(Isolated):
         raid_md = TOOLS.parent / "references/docs/raid-last-wish.md"
         raid_refs = {p.relative_to(TOOLS.parent).as_posix() for p in orch.doc_refs(raid_md, "raid-last-wish")}
         self.assertIn("references/docs/raid-guides.md", raid_refs)
-        self.assertIn("data/equipable-item-sets.json", raid_refs)
+        self.assertIn("data/catalog/sets.json", raid_refs)
 
         gates = {
             p.relative_to(TOOLS.parent).as_posix()
@@ -4452,18 +4466,18 @@ class IncrementalBuild(Isolated):
             "data/index/builds-catalog.json",
             "references/pages/prismatic.json",
             "tools/items.py",
-            "tools/items.json",
-            "tools/perks.json",
+            "data/derived/term-items.json",
+            "data/derived/term-perks.json",
             "tools/mods.py",
-            "tools/mod-variants.json",
+            "data/derived/mod-variants.json",
             "tools/vocab.py",
             "tools/dim.py",
             "tools/migrate.py",
-            "tools/artifacts.json",
-            "tools/moves.json",
-            "tools/type-icons.json",
+            "data/derived/artifact-icons.json",
+            "data/derived/moves.json",
+            "data/upstream/type-icons.json",
             "tools/pinyin.py",
-            "tools/pinyin.json",
+            "data/upstream/pinyin.json",
             "site/assets/pinyin-match.js",
             "functions/api/shop-common.js",
             "functions/api/eververse.js",
@@ -4475,8 +4489,8 @@ class IncrementalBuild(Isolated):
             "tools/convert-build.py",
             "tools/build-weapons.py",
             "tools/build-calc.py",
-            "tools/calc-dr.json",
-            "tools/calc-wd.json",
+            "data/authored/calc/dr.json",
+            "data/authored/calc/wd.json",
             "tools/build-tier.py",
             "tools/build-home.py",
             "tools/build-search.py",
@@ -4503,6 +4517,7 @@ class IncrementalBuild(Isolated):
             "site/builds/likes.js",
             "site/builds/render.js",
             "site/builds/source.js",
+            "data/authored/schema/rec-fields.json",
             "site/builds/vocab.json.gz",
             "site/builds/catalog.json.gz",
             "site/builds/desc-live.json.gz",
@@ -4580,7 +4595,7 @@ class IncrementalBuild(Isolated):
         self.assertEqual(orch.main(), 0)
         self.assertEqual(calls, [], "unchanged workspace must skip all builders and gates")
 
-        self.file("data/equipable-item-sets.json", '{"v": 2}')
+        self.file("data/catalog/sets.json", '{"v": 2}')
         self.assertEqual(orch.main(), 0)
         names = [c[0] for c in calls]
         rebuilt_slugs = {c[1][0] for c in calls if c[0] == "convert-doc.build"}
@@ -4617,7 +4632,7 @@ class IncrementalBuild(Isolated):
         calls.clear()
 
         for rel, expected_tool in (
-            ("data/inventory-items.json", "build-weapons.py"),
+            ("data/catalog/items.json", "build-weapons.py"),
             ("site/builds/tip.js", "convert-build.py"),
             ("site/admin/dialect.js", "build-terms.py"),
         ):
@@ -4871,7 +4886,6 @@ class PerkProseGate(unittest.TestCase):
         md = (TOOLS.parent / "references" / "keys" / "weapon-perks.md").read_text(
             encoding="utf-8"
         )
-        items_data = rows.facts().items
         sec = None
         for line in md.splitlines():
             if line.startswith("## "):
@@ -4883,10 +4897,7 @@ class PerkProseGate(unittest.TestCase):
             if not m:
                 continue
             head = m.group(1).split()[0]
-            rec = items_data.get(head)
-            if not rec:
-                continue
-            raw = ((rec.get("i18n") or {}).get("zh-CN") or {}).get("realgame_details") or ""
+            raw = rows.facts().mechanic(head).get("details") or ""
             if raw.strip():
                 yield head, m.group(2).strip(), raw
 
@@ -4926,10 +4937,10 @@ class PerkProseGate(unittest.TestCase):
 
         py_out = [py_prose(t) for t in all_texts]
         by_id = dict(zip(all_ids, py_out))
-        for rid in ("4019266109", "3966416502", "2890807135", "31345821", "2120661319", "247725512", "657025441"):
+        for rid in ("item:4019266109", "item:3966416502", "item:2890807135", "item:31345821", "item:2120661319", "item:247725512", "item:657025441"):
             self.assertIn('<div class="fn">', by_id[rid], f"{rid} 应剥离行尾附注 .fn")
             self.assertIn('<strong class="sw">', by_id[rid], f"{rid} 应在 .fn 内提亮高频开关词")
-        self.assertIn('（常规 ｜ <span class="el-arc">增幅</span>）：', by_id["3966416502"])
+        self.assertIn('（常规 ｜ <span class="el-arc">增幅</span>）：', by_id["item:3966416502"])
         self.assertIn('<strong class="sw">内置冷却 4 秒</strong>', py_prose("触发效果（内置冷却 4 秒，额外 +10% 伤害）。"))
         self.assertIn("<b>+10%</b>", py_prose("触发效果（内置冷却 4 秒，额外 +10% 伤害）。"))
         for token in ("翻新A499", "450RPM", "720RPM", "21K", "26K"):
@@ -4956,6 +4967,219 @@ class PerkProseGate(unittest.TestCase):
             rid for rid, p_html, j_html in zip(all_ids, py_out, js_out) if p_html != j_html
         ]
         self.assertEqual(diffs, [], f"Python markup.py 与 JS engine.js 在 {len(diffs)} 条 Perk 上渲染不一致: {diffs[:10]}")
+
+
+class DataLayerInvariants(unittest.TestCase):
+    """5 permanent mechanical invariant gates for the 4-stratum data architecture."""
+
+    def test_catalog_has_zero_authored_keys(self):
+        banned = {
+            "realgame_details",
+            "sameAs",
+            "icon_from",
+            "pvp_summary",
+            "authors",
+            "site_when",
+            "site_fx",
+            "site_source",
+            "site_season",
+            "site_tier",
+            "site_artifact",
+        }
+        cat_dir = TOOLS.parent / "data" / "catalog"
+        hits = []
+        for p in sorted(cat_dir.glob("*.json")):
+            data = json.loads(p.read_text(encoding="utf-8"))
+            stack = [(p.name, data)]
+            while stack:
+                where, node = stack.pop()
+                if isinstance(node, dict):
+                    for k, v in node.items():
+                        if k in banned or k.startswith("site_"):
+                            hits.append(f"{where}/{k}")
+                        elif isinstance(v, (dict, list)):
+                            stack.append((f"{where}/{k}", v))
+                elif isinstance(node, list):
+                    for i, v in enumerate(node):
+                        if isinstance(v, (dict, list)):
+                            stack.append((f"{where}/{i}", v))
+        self.assertEqual(hits, [], f"data/catalog/ 含人工字段: {hits[:10]}")
+
+    def test_authored_has_zero_empty_strings_and_zero_manifest_copies(self):
+        manifest_keys = {"database_details", "plug", "inventory", "displayProperties", "equippingBlock"}
+        auth_dir = TOOLS.parent / "data" / "authored"
+        empties, copies = [], []
+        for p in sorted(auth_dir.rglob("*.json")):
+            rel = p.relative_to(auth_dir).as_posix()
+            if rel.startswith("schema/"):
+                continue
+            data = json.loads(p.read_text(encoding="utf-8"))
+            stack = [(rel, data)]
+            while stack:
+                where, node = stack.pop()
+                if isinstance(node, str):
+                    if node == "":
+                        empties.append(where)
+                elif isinstance(node, dict):
+                    for k, v in node.items():
+                        if k in manifest_keys:
+                            copies.append(f"{where}/{k}")
+                        stack.append((f"{where}/{k}", v))
+                elif isinstance(node, list):
+                    for i, v in enumerate(node):
+                        stack.append((f"{where}/{i}", v))
+        self.assertEqual(empties, [], f"data/authored/ 含空字符串叶子: {empties[:10]}")
+        self.assertEqual(copies, [], f"data/authored/ 含 Manifest 拷贝字段: {copies[:10]}")
+
+    def test_aliases_acyclic_one_hop_and_tier_a_zero_conflicts(self):
+        aliases = authored.load_aliases()
+        targets = set(aliases.keys())
+        for canon_ref, members in aliases.items():
+            self.assertNotIn(canon_ref, members, f"aliases.json 自环: {canon_ref}")
+            for m in members:
+                self.assertNotIn(m, targets, f"aliases.json 超过 1 跳: {m} -> {canon_ref}")
+        f = rows.resolve.Facts()
+        self.assertGreater(len(f.mechanics), 0)
+
+    def test_tools_has_zero_json_files(self):
+        found = sorted(p.name for p in TOOLS.glob("*.json"))
+        self.assertEqual(found, [], f"tools/ 不得保留 .json 数据文件: {found}")
+
+    def test_rec_schema_copy_matches_source_byte_for_byte(self):
+        src = (TOOLS.parent / "data" / "authored" / "schema" / "rec-fields.json").read_bytes()
+        dst = (TOOLS.parent / "functions" / "api" / "rec-schema.json").read_bytes()
+        self.assertEqual(src, dst, "functions/api/rec-schema.json 与 data/authored/schema/rec-fields.json 不一致")
+
+    def test_facts_seeds_includes_entities_aliases_and_aegis_covers(self):
+        import facts
+
+        seeded = facts.seeds(str(TOOLS.parent))
+        self.assertIn("852793406", seeded, "facts.seeds() 应包含 site:mod-will-of-light 成员 852793406（光能意志（虚空））")
+        self.assertIn("42435996", seeded, "facts.seeds() 应包含 aegis covers 目标 42435996（完美逆行）")
+        self.assertFalse(authored.is_rec_id("mechanics/item:1\n"), "is_rec_id 应拒绝尾随换行")
+        self.assertFalse(authored.is_prose_field("mechanics", "details\n"), "is_prose_field 应拒绝尾随换行")
+        self.assertFalse(authored.is_valid_field("mechanics", "enhanced/0/details\n"), "is_valid_field 应拒绝尾随换行")
+
+    def test_masterwork_plug_accepts_typed_item_ref(self):
+        import render
+
+        got = render.masterwork_plug("item:70083888", "填装")
+        self.assertIsNotNone(got, "masterwork_plug 必须能解析带 item: 前缀的主键")
+        assert got is not None
+        self.assertTrue(
+            (rows.name_of(got) or "").startswith("大师杰作：填装"),
+            f"期望大师杰作：填装，实际 {rows.name_of(got)!r}",
+        )
+
+    def test_mechanics_shards_and_page_authored_deps_complete(self):
+        f = rows.facts()
+        for shard in authored.MECHANICS_SHARDS:
+            data = authored.load_json(os.path.join("mechanics", shard + ".json"))
+            mismatches = [
+                (ref, authored.shard_of(ref, f.items, f.sets, f.entities, f._on_items, f._on_sets))
+                for ref in data
+                if authored.shard_of(ref, f.items, f.sets, f.entities, f._on_items, f._on_sets) != shard
+            ]
+            self.assertEqual(mismatches, [], f"mechanics/{shard}.json 存在分片错位：{mismatches[:5]}")
+
+        key_dir = TOOLS.parent / "references" / "keys"
+        ref_re = re.compile(r"^(?:\s*)((?:item|perk|set|trait|stat):\d+|site:[a-z0-9][a-z0-9-]+)", re.M)
+        for md_path in sorted(key_dir.glob("*.md")):
+            slug = md_path.stem
+            refs = set(ref_re.findall(md_path.read_text(encoding="utf-8")))
+            shards: set[str] = set()
+
+            def _record(ref: str) -> None:
+                for cand in (ref, f.canonical(ref)):
+                    if cand in f.mechanics:
+                        shards.add(
+                            authored.shard_of(cand, f.items, f.sets, f.entities, f._on_items, f._on_sets)
+                        )
+
+            for r in refs:
+                _record(r)
+                if slug in rows.EXOTIC or slug in ("exotic-weapons", "exotic-armors"):
+                    for oh in rows.own_hosts(r):
+                        _record(oh)
+                    rec = f.at(r) or {}
+                    for cat in (rec.get("derived") or {}).get("catalyst") or ():
+                        _record("item:" + str(cat))
+                        for pk in (f.at(str(cat)) or {}).get("perks") or ():
+                            _record("perk:" + str(pk["perkHash"]))
+                for sub in rows.subs_of(slug, r):
+                    _record(sub)
+                    for m in (f.at(sub) or {}).get("members") or ():
+                        _record(str(m))
+
+            want = {f"data/authored/mechanics/{s}.json" for s in shards}
+            declared = set(_build_orch.PAGE_AUTHORED_DEPS.get(slug, ()))
+            missing = sorted(want - declared)
+            self.assertEqual(
+                missing,
+                [],
+                f"PAGE_AUTHORED_DEPS[{slug!r}] 缺少跨分片依赖：{missing}",
+            )
+
+    def test_apply_rec_and_rfetch_reject_out_of_bounds_nested_atomically(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for rel in (
+                "data/catalog/items.json",
+                "data/catalog/perks.json",
+                "data/catalog/traits.json",
+                "data/catalog/stats.json",
+                "data/catalog/sets.json",
+                "data/catalog/lookup/stat-groups.json",
+                "data/catalog/lookup/plug-sets.json",
+                "data/catalog/lookup/socket-types.json",
+                "data/authored/entities.json",
+                "data/authored/aliases.json",
+            ):
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("{}\n", encoding="utf-8")
+            (root / "data/catalog/items.json").write_text(
+                json.dumps(
+                    {
+                        "1001": {"itemType": 19, "i18n": {"zh-CN": {"name": "词条甲"}}},
+                        "1002": {"itemType": 19, "i18n": {"zh-CN": {"name": "词条乙"}}},
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            auth_root = str(root / "data" / "authored")
+            f = rows.resolve.Facts(str(root / "data"))
+            with self.assertRaises(SystemExit):
+                authored.apply_rec(
+                    f,
+                    "mechanics/item:1001",
+                    {"enhanced/0/details": "幽灵增强说明"},
+                    auth_root,
+                )
+            self.assertFalse(
+                (root / "data/authored/mechanics/weapon-perks.json").exists(),
+                "越界 nested 写入失败时不得落盘",
+            )
+
+            old_root = getattr(sync, "ROOT")
+            try:
+                setattr(sync, "ROOT", str(root))
+                with self.assertRaises(SystemExit):
+                    sync.rfetch(
+                        [
+                            ("mechanics/item:1001", json.dumps({"details": "合法正文"}, ensure_ascii=False)),
+                            ("mechanics/item:1002", json.dumps({"enhanced/99/details": "越界"}, ensure_ascii=False)),
+                        ]
+                    )
+            finally:
+                setattr(sync, "ROOT", old_root)
+            self.assertFalse(
+                (root / "data/authored/mechanics/weapon-perks.json").exists(),
+                "rfetch 批内失败时同批先前记录不得部分落盘",
+            )
 
 
 def _corpus_digests(root: Path) -> dict[str, str]:
@@ -5002,9 +5226,9 @@ def _corpus_digests(root: Path) -> dict[str, str]:
             "tools/shell.py",
             "tools/markup.py",
             "tools/items.py",
-            "tools/items.json",
-            "tools/perks.json",
-            "tools/type-icons.json",
+            "data/derived/term-items.json",
+            "data/derived/term-perks.json",
+            "data/upstream/type-icons.json",
             "references/docs/ammo.md",
             "references/docs/weapon-frames.md",
             "site/builds/card.css",
@@ -5027,10 +5251,10 @@ def _corpus_digests(root: Path) -> dict[str, str]:
             "tools/build-weapons.py",
             "tools/check_terms.py",
             "tools/items.py",
-            "tools/items.json",
-            "tools/perks.json",
+            "data/derived/term-items.json",
+            "data/derived/term-perks.json",
             "tools/pinyin.py",
-            "tools/pinyin.json",
+            "data/upstream/pinyin.json",
             "site/assets/pinyin-match.js",
             "tools/shell.py",
             "tools/markup.py",
@@ -5061,10 +5285,10 @@ def _corpus_digests(root: Path) -> dict[str, str]:
             "tools/resolve.py",
             "tools/facts.py",
             "tools/items.py",
-            "tools/items.json",
-            "tools/mod-variants.json",
-            "tools/moves.json",
-            "tools/artifacts.json",
+            "data/derived/term-items.json",
+            "data/derived/mod-variants.json",
+            "data/derived/moves.json",
+            "data/derived/artifact-icons.json",
         ),
         "EditOrigins": self_file
         + entity

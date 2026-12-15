@@ -79,7 +79,7 @@ ABILITY_FILES = (
 )
 
 HEAD_IMG_RE = re.compile(r"!\[[^\]]*\]\([^)]+\)\s*")
-KEY_LINE_RE = re.compile(r"^(\s*)(\d{7,10})(?:\s+\d{7,10})*\s+(.+)$")
+KEY_LINE_RE = re.compile(r"^(\s*)((?:item:\d+|site:[a-z0-9][a-z0-9-]+))  (.+)$")
 SET_LINE_RE = re.compile(r"^set:(\d+)\s+(.+)$")
 SET_PERK_RE = re.compile(r"^\s+perk:(\d+)\s+")
 
@@ -185,7 +185,8 @@ class _PoolBuilder:
         self.items.append([item_id, name, en if en != name else "", CAT_INDEX[cat_id], compact, mode, f_idx])
 
 
-def _collect_equipment(pb: _PoolBuilder, inv: dict[str, Any]) -> None:
+def _collect_equipment(pb: _PoolBuilder, facts: resolve.Facts) -> None:
+    inv = facts.items
     ex_armor: dict[tuple[str, str, str], tuple[int, str, dict[str, Any]]] = {}
     ex_wpn: dict[str, tuple[int, str, dict[str, Any]]] = {}
     leg_wpn: dict[tuple[str, str, str], tuple[int, str, dict[str, Any]]] = {}
@@ -198,7 +199,7 @@ def _collect_equipment(pb: _PoolBuilder, inv: dict[str, Any]) -> None:
             tbl[key] = (idx, h, rec)
 
     for h, rec in inv.items():
-        if not rec.get("icon_local"):
+        if not facts.icon_local(h):
             continue
         zh, _ = _zh_en(rec)
         if not zh:
@@ -230,7 +231,7 @@ def _collect_equipment(pb: _PoolBuilder, inv: dict[str, Any]) -> None:
                     keep_latest(leg_wpn, (zh, slot, el), idx_num, h, rec)
 
     for (zh, cls, part), (_, h, rec) in sorted(ex_armor.items(), key=lambda kv: (kv[0][1], kv[0][2], kv[0][0])):
-        pb.add(f"i:{h}", zh, _zh_en(rec)[1], "exotic-armor", rec["icon_local"], 0, {"cls": cls, "part": part})
+        pb.add(f"i:{h}", zh, _zh_en(rec)[1], "exotic-armor", facts.icon_local(h) or "", 0, {"cls": cls, "part": part})
     for zh, (_, h, rec) in sorted(ex_wpn.items(), key=lambda kv: kv[0]):
         inv_meta = rec.get("inventory") or {}
         pb.add(
@@ -238,7 +239,7 @@ def _collect_equipment(pb: _PoolBuilder, inv: dict[str, Any]) -> None:
             zh,
             _zh_en(rec)[1],
             "exotic-weapon",
-            rec["icon_local"],
+            facts.icon_local(h) or "",
             0,
             {
                 "slot": SLOT_BY_BUCKET[inv_meta["bucketTypeHash"]],
@@ -252,7 +253,7 @@ def _collect_equipment(pb: _PoolBuilder, inv: dict[str, Any]) -> None:
             zh,
             _zh_en(rec)[1],
             "legendary-weapon",
-            rec["icon_local"],
+            facts.icon_local(h) or "",
             0,
             {"slot": slot, "ty": WEAPON_SUBTYPES[rec["itemSubType"]], "el": el},
         )
@@ -298,60 +299,64 @@ def _collect_sets(pb: _PoolBuilder, facts: resolve.Facts) -> None:
 
 def build_pool() -> tuple[str, bytes, dict[str, int]]:
     facts = resolve.shared()[0]
-    inv = facts.tables["inventory-items"]
-    perks_tbl = facts.tables["sandbox-perks"]
-    minted = facts.tables.get("minted") or {}
 
     pb = _PoolBuilder()
-    _collect_equipment(pb, inv)
+    _collect_equipment(pb, facts)
     _collect_sets(pb, facts)
 
-    for grp, h, label in _iter_key_md("artifact-mods.md", head_prefix="## 神器：", require_indent=True):
-        if (rec := inv.get(h)) and rec.get("icon_local"):
-            zh, en = _zh_en(rec)
+    def _tid(ref: str) -> str:
+        return ref[5:] if ref.startswith("item:") else ref
+
+    for grp, ref, label in _iter_key_md("artifact-mods.md", head_prefix="## 神器：", require_indent=True):
+        if (rec := facts.at(ref)) and (ico := facts.icon_local(ref)):
+            zh, en = resolve.text(rec), resolve.text(rec, lang="en")
             pb.add(
-                f"a:{h}",
+                f"a:{_tid(ref)}",
                 zh or re.sub(r"^[一二三四五]级\s*·\s*", "", label).strip(),
                 en,
                 "artifact-mod",
-                rec["icon_local"],
+                ico,
                 3,
                 {"grp": grp},
             )
 
-    for grp, h, label in _iter_key_md("armor-mods.md"):
-        if (rec := inv.get(h) or minted.get(h)) and rec.get("icon_local"):
-            zh, en = _zh_en(rec)
-            pb.add(f"m:{h}", zh or label, en, "armor-mod", rec["icon_local"], 1, {"grp": grp})
+    for grp, ref, label in _iter_key_md("armor-mods.md"):
+        if (rec := facts.at(ref)) and (ico := facts.icon_local(ref)):
+            zh, en = resolve.text(rec), resolve.text(rec, lang="en")
+            pb.add(f"m:{_tid(ref)}", zh or label, en, "armor-mod", ico, 1, {"grp": grp})
 
     skip_perk = frozenset({"导语", "说明", "提示", "重型弩机制", "偃月机制", "刀剑格挡机制"})
-    for grp, h, label in _iter_key_md("weapon-perks.md", skip_groups=skip_perk):
-        if (rec := inv.get(h) or perks_tbl.get(h)) and rec.get("icon_local"):
-            zh, en = _zh_en(rec)
+    for grp, ref, label in _iter_key_md("weapon-perks.md", skip_groups=skip_perk):
+        rec = facts.at(ref)
+        ico = facts.icon_local(ref)
+        if rec and ico:
+            zh, en = resolve.text(rec), resolve.text(rec, lang="en")
             pb.add(
-                f"p:{h}",
+                f"p:{_tid(ref)}",
                 zh or label,
                 en,
                 "weapon-perk",
-                rec["icon_local"],
-                2 if _is_alpha(rec["icon_local"]) else 0,
+                ico,
+                2 if _is_alpha(ico) else 0,
                 {"grp": grp},
             )
 
     skip_ab = frozenset({"导语", "说明", "提示", "效果"})
     for fname, el_name in ABILITY_FILES:
-        for grp, h, label in _iter_key_md(fname, skip_groups=skip_ab):
-            if (rec := inv.get(h) or perks_tbl.get(h) or minted.get(h)) and rec.get("icon_local"):
-                zh, en = _zh_en(rec)
+        for grp, ref, label in _iter_key_md(fname, skip_groups=skip_ab):
+            rec = facts.at(ref)
+            ico = facts.icon_local(ref)
+            if rec and ico:
+                zh, en = resolve.text(rec), resolve.text(rec, lang="en")
                 name = zh or label
                 if name not in ("固有 Perk", "固有特长"):
                     pb.add(
-                        f"b:{h}",
+                        f"b:{_tid(ref)}",
                         name,
                         en,
                         "ability",
-                        rec["icon_local"],
-                        5 if _is_alpha(rec["icon_local"]) else 0,
+                        ico,
+                        5 if _is_alpha(ico) else 0,
                         {"el": el_name, "grp": grp},
                     )
 

@@ -640,7 +640,7 @@
       .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
   }
 
-  const PROSE_REC = /\/(realgame_details(#\d+)?|效果|说明)$/
+  const PROSE_REC = /^(?:details|(?:enhanced|weaponTypes)\/\d+\/details)$/
 
   function isLocked (node) {
     if (!node || !node.closest) return false

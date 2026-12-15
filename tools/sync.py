@@ -34,7 +34,7 @@
 
 一条源稿的 _id 即它在 references/ 下的相对路径去掉扩展名：docs/boss-hp、
 keys/exotic-weapon、builds/s29-凯旋纪念碑/xxx-warlock。换算只有 path_of / id_of 两处。
-一条记录的 _id 是「表名/裸 hash」：inventory-items/999767358、minted/4294967316，
+一条记录的 _id 是「<domain>/<EntityRef>」：mechanics/item:999767358、reviews/lgpig/item:12345，
 与 editmap 写进页面的出处同一个。--mine / --theirs 两种 _id 都认。
 """
 import argparse
@@ -50,9 +50,11 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import authored
 import facts
 import io_util
 import migrate
+import resolve
 import shell
 
 ROOT = shell.ROOT
@@ -118,8 +120,8 @@ def is_build(doc_id):
 
 
 def is_rec(doc_id):
-    """记录上的站内文字那一档：_id 的第一截是一张实体表的名字。"""
-    return doc_id.split('/', 1)[0] in facts.TABLES
+    """记录上的站内文字那一档：`<domain>/<EntityRef>`。"""
+    return authored.is_rec_id(doc_id)
 
 
 def db_form(doc_id, text):
@@ -281,17 +283,14 @@ REC_BATCH = 200
 REC_BYTES = 300_000
 
 
+def _data_root():
+    return os.path.join(ROOT, 'data')
+
+
 def recs_on_disk():
     """盘上每条记录那一份站内文字：{_id: 规范文本}。一个字都没有的记录不进库。"""
-    out = {}
-    for table in facts.TABLES:
-        with open(facts.table_file(table), encoding='utf-8') as f:
-            rows = json.load(f)
-        for key, row in rows.items():
-            flat = facts.site_text(table, row)
-            if flat:
-                out['%s/%s' % (table, key)] = facts.canon(flat)
-    return out
+    f = resolve.Facts(_data_root())
+    return {rid: facts.canon(flat) for rid, flat in authored.all_recs(f).items()}
 
 
 def recs_in_db(heads=False):
@@ -336,21 +335,26 @@ def rsend(items, on_batch=None):
 
 
 def rfetch(items, on_table=None):
-    """[(_id, 规范文本)] → 写回 data/ 的那几张表，一张表只落一次盘。"""
-    by_table = {}
+    """[(_id, 规范文本)] → 写回 data/authored/。"""
+    data_root = _data_root()
+    auth_root = os.path.join(data_root, 'authored')
+    f = resolve.Facts(data_root)
+    stores = {}
+    file_rids = {}
     for rid, text in items:
-        table, key = rid.split('/', 1)
-        by_table.setdefault(table, []).append((key, text))
-    for table, got in by_table.items():
-        with open(facts.table_file(table), encoding='utf-8') as f:
-            rows = json.load(f)
-        for key, text in got:
-            if key not in rows:
-                raise RuntimeError('%s/%s 在盘上的表里没有这条记录，写不回去' % (table, key))
-            facts.put_site_text(table, rows[key], json.loads(text))
-        facts.dump(facts.table_file(table), rows)
+        domain, ref = authored.parse_rec_id(rid)
+        if f.at(ref) is None and ref not in f.entities:
+            raise RuntimeError('%s 在盘上的表里没有这条记录，写不回去' % rid)
+        rel = authored.rec_rel_path(f, domain, ref)
+        if rel not in stores:
+            stores[rel] = authored.load_json(rel, auth_root)
+            file_rids[rel] = []
+        authored.apply_rec_to_store(f, rid, json.loads(text), stores[rel])
+        file_rids[rel].append(rid)
+    for rel, store in stores.items():
+        authored.save_json(rel, store, auth_root)
         if on_table is not None:
-            on_table(['%s/%s' % (table, key) for key, _ in got])
+            on_table(file_rids[rel])
 
 
 def rlanded(items):
@@ -372,20 +376,15 @@ EMPTY_REC_HASH = sha1('{}')
 
 
 def _has_empty_local_rec(rid, table_cache):
-    if '/' not in rid:
+    if not authored.is_rec_id(rid):
         return False
-    table, key = rid.split('/', 1)
-    if table not in facts.TABLES:
+    domain, ref = authored.parse_rec_id(rid)
+    if '_facts' not in table_cache:
+        table_cache['_facts'] = resolve.Facts(_data_root())
+    f = table_cache['_facts']
+    if f.at(ref) is None and ref not in f.entities:
         return False
-    if table not in table_cache:
-        path = facts.table_file(table)
-        if not os.path.exists(path):
-            table_cache[table] = {}
-        else:
-            with open(path, encoding='utf-8') as f:
-                table_cache[table] = json.load(f)
-    row = table_cache[table].get(key)
-    return row is not None and not facts.site_text(table, row)
+    return not authored.domain_flat(f, domain, ref)
 
 
 def _rec_plan(rid, d, r_hash, b, table_cache):

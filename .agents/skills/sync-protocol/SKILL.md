@@ -18,7 +18,7 @@ This skill checks the safety promises of Starside's bidirectional sync between t
 | `LandedConsistentAtSteadyState` | Whenever sync is idle and local disk, CloudBase doc, and baseline match, `docs[id].landed` equals the content hash. | The admin console permanently shows a false "unlanded edit" indicator (or hides a real unlanded edit). | TLA+ |
 | `PrevMdMatchesLanded` | Whenever `docs[id].prevMd` is non-empty, `docs[id]` exists and `docs[id].landed` equals `prevMd`. | `bdiscard` reverts a build to a stale snapshot or fails spuriously after `push`/`landed`. | TLA+ |
 | `sync_recs` `heads=True` `baseHash` | Record fast-path `rpush`/`rdrop` sends the stored SHA-1 hash from `rpull(heads=1)` as `baseHash`, not `sha1(hash)`. | Every local update or deletion of an existing record fails with spurious `conflict` in CloudBase. | Live-code contract check (`scripts/verify_sync.py`) |
-| `sync_recs` empty local `NEW_LEAF` pull | When a local table row exists with empty `site_text` and no baseline entry, `sync_recs()` pulls a remote `NEW_LEAF` record cleanly and `put_site_text` round-trips without leaving empty parent dicts. | Online additions to previously unannotated items get stuck as conflicts or corrupt manifest fields. | Live-code contract check (`scripts/verify_sync.py`) |
+| `sync_recs` empty local domain rec pull | When a local entity exists in `data/catalog/` or `data/authored/entities.json` with empty `authored.domain_flat()` and no baseline entry, `sync_recs()` pulls a remote `<domain>/<EntityRef>` record cleanly and `authored.apply_rec()` round-trips without leaving empty keys or touching `data/catalog/`. | Online additions to previously unannotated items get stuck as conflicts or corrupt manifest fields. | Live-code contract check (`scripts/verify_sync.py`) |
 
 ## Coverage Record & Sync Commit
 
@@ -53,7 +53,7 @@ The script executes 6 checks:
 3. `sync_recs()` `heads=True` fast-path `baseHash` contract check for `rpush` and `rdrop`.
 4. `take_docs([doc_id], mine=True)` local-edit replay mirroring `routes/edits.js::pull(heads=1)` stripping `md`/`prevMd` and `routes/edits.js::push` CAS.
 5. `take_docs([doc_id], mine=True)` local-delete replay mirroring `routes/edits.js::pull(heads=1)` and `routes/builds.js::drop` CAS on both concurrent-edit conflict and matching commit.
-6. `sync_recs()` pull of a remote `NEW_LEAF` record onto an existing local row with empty `site_text`, plus `put_site_text` round-trip and recursive empty-dict cleanup.
+6. `sync_recs()` pull of remote `<domain>/<EntityRef>` records (including concurrent `reviews/aegis/<ref>` & `reviews/lgpig/<ref>`) onto an empty local entity, plus `authored.apply_rec()` sparse round-trip and empty-record cleanup.
 
 Exit code `0` means every Z3 property, quotient case, and live-code check passed. Exit code `1` prints each violated property or live finding.
 

@@ -356,7 +356,7 @@ def weapons_pool():
 
 
 def type_icons():
-    with open(os.path.join(shell.ROOT, "tools", "type-icons.json"), encoding="utf-8") as f:
+    with open(os.path.join(shell.ROOT, "data", "upstream", "type-icons.json"), encoding="utf-8") as f:
         return json.load(f)
 
 

@@ -155,12 +155,14 @@ def expand(md: str) -> tuple[str, list, list[int]]:
         if rec is None:
             die('主键 %s 落不到记录上（%s）' % (key, title))
         zh = rows.zh(rec)
+        m = rows.facts().mechanic(key)
         if not indent:
             order.append((key, []))
             chunk = ['### %s' % zh.get('name', title), '']
-            for field in ('来源', '赛季', '更新', '类型', '标签'):
-                if zh.get(field):
-                    chunk.append('- **%s：** %s' % (field, zh[field]))
+            for field, mk in (('来源', 'source'), ('赛季', 'season'), ('更新', 'update'),
+                              ('类型', 'kind'), ('标签', 'tags')):
+                if m.get(mk):
+                    chunk.append('- **%s：** %s' % (field, m[mk]))
             chunk.append('')
             emit_lines(chunk, src_no)
             continue
@@ -169,7 +171,7 @@ def expand(md: str) -> tuple[str, list, list[int]]:
         emit_lines([
             '#### %s｜%s' % (count.strip(), name.strip() or zh.get('name', '')),
             '',
-            strip_pua(zh.get('realgame_details') or zh.get('database_details') or '').strip(),
+            strip_pua(m.get('details') or zh.get('database_details') or '').strip(),
             '',
         ], src_no)
     return '\n'.join(out), order, line_map
@@ -415,8 +417,9 @@ def render(cats: list[Category], md: str, digest: str = '',
             parts.append('<article class="set" id="%s">\n' % anchor)
             parts.append('<div class="set-id">\n')
             parts.append('<h3>%s</h3>\n' % html.escape(st.name))
+            _SET_FIELD = {'来源': 'source', '赛季': 'season', '更新': 'update', '类型': 'kind', '标签': 'tags'}
             def spot(field, st=st):
-                return (origins.attr((st.key, 'i18n/zh-CN/' + field, '%s · %s' % (st.name, field)))
+                return (origins.attr((st.key, _SET_FIELD[field], '%s · %s' % (st.name, field)))
                         if origins is not None and st.key else '')
             present = {k for k, _ in st.meta}
             meta_rows = [
@@ -464,7 +467,7 @@ def render(cats: list[Category], md: str, digest: str = '',
                             kind='%s 件' % b.piece,
                             name=shown, sub=other, desc=desc,
                             icon='armor-sets/icons/%s' % b.icon if b.icon else '')
-                where = (origins.attr((b.key, 'i18n/zh-CN/realgame_details',
+                where = (origins.attr((b.key, 'details',
                                        '%s · %s' % (st.name, b.name)))
                          if origins is not None and b.key else '')
                 parts.append('<div class="bonus-body"%s>%s</div>\n'

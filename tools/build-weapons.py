@@ -30,7 +30,7 @@ import rows
 import shell
 import vocab
 
-TYPE_ICONS = os.path.join(shell.ROOT, "tools", "type-icons.json")
+TYPE_ICONS = os.path.join(shell.ROOT, "data", "upstream", "type-icons.json")
 
 SLOT = {1498876634: "主手", 2465295065: "副手", 953998645: "威能"}
 AMMO = {
@@ -266,15 +266,15 @@ class Build:
         desc = self.text(r, "database_details")
         if desc:
             self.plug_text[h] = self.say(desc)
-        head = self.f.items.get(str(r["sameAs"])) if r.get("sameAs") else r
-        site = self.text(head, "realgame_details")
+        head_ref = self.f.canonical("item:" + str(h))
+        site = self.f.mechanic(head_ref).get("details", "")
         if site:
             self.plug_site[h] = self.site_html(site)
         return h
 
     def base_name(self, h):
-        r = self.f.items[str(h)]
-        return self.f.name(r["sameAs"]) if r.get("sameAs") else self.f.name(h)
+        c = self.f.canonical("item:" + str(h))
+        return self.f.name(c[5:]) if c.startswith("item:") else self.f.name(h)
 
     def is_enh(self, h, tiers):
         r = self.f.items[str(h)]
@@ -461,23 +461,23 @@ class Build:
 
 def grades(authors):
     out = []
-    a = (authors.get("Aegis") or {}).get("aegis_tier")
+    a = (authors.get("Aegis") or {}).get("tier")
     if a and plain(a).strip():
         out.append(plain(a).strip())
     else:
         out.append("")
-    lg = (authors.get("LGpig") or {}).get("lgpig_tier")
+    lg = (authors.get("LGpig") or {}).get("tier")
     out.append(" ".join(parts(lg)).replace("：", "") if lg else "")
     return out if any(out) else 0
 
 
 def rank_of(authors):
     best = UNRATED
-    a = plain((authors.get("Aegis") or {}).get("aegis_tier") or "").strip()
+    a = plain((authors.get("Aegis") or {}).get("tier") or "").strip()
     if a[:1] in LETTER:
         best = min(best, LETTER[a[:1]])
     for m in re.finditer(
-        r"T(\d+(?:\.\d+)?)", plain((authors.get("LGpig") or {}).get("lgpig_tier") or "")
+        r"T(\d+(?:\.\d+)?)", plain((authors.get("LGpig") or {}).get("tier") or "")
     ):
         best = min(best, float(m.group(1)))
     return best
@@ -485,8 +485,8 @@ def rank_of(authors):
 
 def sources_of(f_or_b, h, authors):
     """来源列表：Aegis 写的 > LGpig 写的 > manifest 收藏条目那一句。"""
-    for who, k in (("Aegis", "aegis_source"), ("LGpig", "lgpig_source")):
-        val = (authors.get(who) or {}).get(k) or ""
+    for who in ("Aegis", "LGpig"):
+        val = (authors.get(who) or {}).get("source") or ""
         if val:
             tags = re.findall(r"\{src\|([^}]*)\}", val)
             res = []
@@ -602,17 +602,13 @@ def precise_types():
     return {k for k, v in got.items() if True in v}, set(got)
 
 
-def traits_of(F, r, precise):
-    """一把武器在 site_weapons 那几个键上的值。框架记名字：同名框架在库里有好几枚
-    hash（「微型导弹框架」有 7 枚），按 hash 比，换一枚就悄悄对不上。
-
-    能不能打精准先看武器记录上的 site_precision，没写的按枪型：异星噬菌与牵引器火炮
-    打的是爆炸弹，枪型（机枪、霰弹枪）能打精准，它们不能。"""
+def traits_of(F, h, r, precise):
+    """一把武器在 weapon-meta.weapons 那几个键上的值。"""
     d = r.get("derived") or {}
-    own = r.get("site_precision")
+    own = F.mechanic(h).get("precision")
     if own is not None and not isinstance(own, bool):
         markup.die(
-            "%s 的 site_precision 只能写 true 或 false，现在是 %r"
+            "%s 的 precision 只能写 true 或 false，现在是 %r"
             % (resolve.text(r), own)
         )
     return {
@@ -639,8 +635,7 @@ def artifact_mods(F):
     与 traits_of() 同一种比法。
 
     名字、图标、归属与说明现读神器模组页的索引：同一枚模组可以挂在几件神器上（群敌
-    飞梭在好奇之器与废墟石板上是同一个 hash），记录上的 site_artifact
-    只记得一件；图标由那一页源稿的「图标」行定，可以与记录上的官方图不同（乘胜追击）；
+    飞梭在好奇之器与废墟石板上是同一个 hash）；图标由那一页源稿的「图标」行定，可以与记录上的官方图不同（乘胜追击）；
     说明用那一页渲染好的一份，那一页的方言不开富文本（见 AGENTS.md），这里再渲染一遍
     会各渲各的。
     """
@@ -649,8 +644,7 @@ def artifact_mods(F):
     arts, art_at, mods, at = [], {}, [], {}
     for e in pagedex.must_read("artifact-mods")["entries"]:
         key = str(e["keys"][0])
-        rec = F.at(key) or {}
-        scope = rec.get("site_weapons")
+        scope = F.weapon_meta(key).get("weapons")
         if scope is None:
             continue
         art = vocab.bare_kind(e["kind"])
@@ -682,31 +676,26 @@ def artifact_mods(F):
                 ]
             )
         mods[at[key]][2].append([art_at[art], int(e["pos"].split(",")[1])])
-    for table in (F.items, F.minted):
-        for h, rec in table.items():
-            if "site_weapons" not in rec:
-                continue
-            if h not in at:
-                markup.die("%s 写了 site_weapons，神器模组页上却没有这一枚" % h)
-            bad = set(rec["site_weapons"]) - SCOPE_KEYS
-            if bad:
-                markup.die(
-                    "%s 的 site_weapons 有认不出的键 %s，补进 SCOPE_KEYS"
-                    % (h, sorted(bad))
-                )
+    for ref, wm in F.armory["weapon-meta"].items():
+        if "weapons" not in wm:
+            continue
+        h = ref.partition(":")[2] if ":" in ref else ref
+        if h not in at:
+            markup.die("%s 写了 weapons，神器模组页上却没有这一枚" % h)
+        bad = set(wm["weapons"]) - SCOPE_KEYS
+        if bad:
+            markup.die(
+                "%s 的 weapons 有认不出的键 %s，补进 SCOPE_KEYS"
+                % (h, sorted(bad))
+            )
     return mods, arts, {key: mods[k][5] for key, k in at.items()}
 
 
 def set_author(authors):
-    """套装效果上的作者评语：`[[作者, [], [段落 HTML…]], …]`。
-
-    效果表那 29 条评语的键是 Compendium 的中文列名（`应用场景`、`获取地点`），
-    与武器那一侧的 `explanation_N` 不是一套，所以不走 one_author_block()。
-    只取评语本身：获取地点与套装的「类型」是同一件事，已经画在 chip 上。
-    """
+    """套装效果上的作者评语：`[[作者, [], [段落 HTML…]], …]`。"""
     out = []
     for who in ("Aegis", "LGpig"):
-        got = (authors.get(who) or {}).get("realgame_details")
+        got = (authors.get(who) or {}).get("notes")
         if got and got.strip():
             out.append(
                 [
@@ -738,16 +727,19 @@ def set_rows(b, htmls):
     order = sorted(
         b.f.sets.items(),
         key=lambda kv: (
-            rows.zh(kv[1]).get("来源") or rows.zh(kv[1]).get("类型", ""),
+            b.f.mechanic("set:%s" % kv[0]).get("source")
+            or b.f.mechanic("set:%s" % kv[0]).get("kind", ""),
             b.text(kv[1]),
         ),
     )
     for h, rec in order:
-        z = rows.zh(rec)
+        sm = b.f.mechanic("set:%s" % h)
         effects, detail = [], []
         for one in rec.get("setPerks") or ():
-            pk = b.f.perks.get(str(one["perk"][1])) or {}
-            pz = rows.zh(pk)
+            pref = one["perk"]
+            ph = pref[5:] if isinstance(pref, str) and pref.startswith("perk:") else str(pref[1])
+            pk = b.f.perks.get(ph) or {}
+            pm = b.f.mechanic("perk:" + ph)
             icon = art.get(("set:%s" % h, "%d 件" % one["requiredSetCount"]), "")
             pname = b.text(pk)
             effects.append([pname, one["requiredSetCount"], icon])
@@ -756,11 +748,11 @@ def set_rows(b, htmls):
                     pname,
                     one["requiredSetCount"],
                     icon,
-                    htmls.of(b.site_html(pz.get("realgame_details", "")))
-                    if pz.get("realgame_details")
+                    htmls.of(b.site_html(pm.get("details", "")))
+                    if pm.get("details")
                     else -1,
                     b.say(b.text(pk, "database_details")),
-                    set_author(pk.get("authors") or {}),
+                    set_author(rows.authors_of("perk:" + ph)),
                 ]
             )
         rows_.append(
@@ -768,10 +760,10 @@ def set_rows(b, htmls):
                 "set:%s" % h,
                 b.text(rec),
                 resolve.text(rec, "name", "en") or "",
-                z.get("来源", ""),
-                z.get("类型", ""),
-                z.get("赛季", ""),
-                z.get("标签", ""),
+                sm.get("source", ""),
+                sm.get("kind", ""),
+                sm.get("season", ""),
+                sm.get("tags", ""),
                 effects,
             ]
         )
@@ -793,6 +785,20 @@ def builds_by_key():
     return by_key, ver
 
 
+def rank_key_of(authors):
+    ranks = []
+    a = plain((authors.get("Aegis") or {}).get("tier") or "").strip()
+    if a[:1] in LETTER:
+        ranks.append(float(LETTER[a[:1]]))
+    for m in re.finditer(
+        r"T(\d+(?:\.\d+)?)", plain((authors.get("LGpig") or {}).get("tier") or "")
+    ):
+        ranks.append(float(m.group(1)))
+    ranks.sort()
+    ranks.append(float(UNRATED))
+    return tuple(ranks)
+
+
 def rolls_of(F, h):
     """挂在这件装备的组合记录上的评级，好的在前。
 
@@ -801,18 +807,14 @@ def rolls_of(F, h):
     要把这几条搬回来才看得见。
     """
     out = []
-    for rec in F.minted.values():
+    for mk, rec in F.minted.items():
         got = [str(m) for m in rec.get("members") or ()]
-        if rec.get("kind") != "组合" or not got or got[0] != h:
+        if rec.get("kind") != "combo" or not got or got[0] != "item:" + str(h):
             continue
-        au = {
-            who: {rows.AUTHOR_FIELDS[who].get(k, k): v for k, v in blk.items()}
-            for who, blk in rows.authors_of(rec).items()
-            if who in rows.AUTHOR_FIELDS
-        }
+        au = rows.authors_of(mk)
         if any(au.values()):
             out.append({"parts": got[1:], "au": au})
-    out.sort(key=lambda r: rank_of(r["au"]))
+    out.sort(key=lambda r: (rank_key_of(r["au"]), tuple(r["parts"])))
     return out
 
 
@@ -833,20 +835,20 @@ def tier_pairs(raw):
 def one_author_block(b, who, au, parts_=None):
     """一位作者一块：[作者, [[维度, 档位]…], [段落 HTML…]]，组合的那几块多一位成员图标。"""
     if who == "Aegis":
-        texts = [au.get("explanation_1")]
-        grade = tier_pairs(au.get("aegis_tier") or "")
+        texts = [au.get("note")]
+        grade = tier_pairs(au.get("tier") or "")
     else:
         texts = [
             au.get(k)
             for k in (
-                "lgpig_tier_explanation",
+                "tier_reason",
                 "notes",
-                "explanation_1",
-                "explanation_2",
-                "explanation_3",
+                "reason_1",
+                "reason_2",
+                "reason_3",
             )
         ]
-        grade = tier_pairs(au.get("lgpig_tier") or au.get("role") or "")
+        grade = tier_pairs(au.get("tier") or au.get("role") or "")
     paras = [
         markup.inline(t.replace(markup.CELL_BREAK, "<br>"), rich=True)
         for t in texts
@@ -882,7 +884,6 @@ def author_blocks(b, authors, rolls=()):
 def exotic_block(b, h):
     """异域的站内详情：[[名字, 图标]…] 与正文 HTML。与异域武器、异域护甲两页那一格
     是同一份正文，取法只在 rows.py 一处。"""
-    rec = b.f.items[h]
     got = rows.exotic_perks(h)
     of = {n: i for i, group in enumerate(got.picks) for n in group}
     chips = [
@@ -890,7 +891,7 @@ def exotic_block(b, h):
         + ([of[n]] if n in of else [])
         for n in got.names
     ]
-    text = rows.exotic_text(h, b.text(rec, "realgame_details"))
+    text = rows.exotic_text(h, b.f.mechanic(h).get("details", ""))
     return [chips, b.site_html(text)] if text else [chips, ""]
 
 
@@ -972,7 +973,6 @@ def build_weapons(b, F, sources, source_idx):
     weapons = {h: r for h, r in F.items.items() if r.get("itemType") == 3}
     info = {}
     for h, r in weapons.items():
-        zh = r["i18n"][resolve.ZH]
         name = b.text(r)
         adept = bool(r.get("isAdept"))
         d = r.get("derived") or {}
@@ -984,7 +984,7 @@ def build_weapons(b, F, sources, source_idx):
             "adept": adept,
             "holo": bool(r.get("isHolofoil")),
             "cols": cols,
-            "authors": zh.get("site_authors") or {},
+            "authors": rows.authors_of(h),
             "rolls": rolls_of(F, h),
             "cells": sum(len(c[2]) for c in cols),
         }
@@ -1082,7 +1082,7 @@ def build_weapons(b, F, sources, source_idx):
                 "%s 的枪型 %d 在武器框架页上一行都没有，认不出它能不能打精准"
                 % (h, r["itemSubType"])
             )
-        traits = traits_of(F, r, precise)
+        traits = traits_of(F, h, r, precise)
         own = [k for k, m in enumerate(amods) if not m[3] and fits(m[5], traits)]
         fr_h = str(d["archetype"])
         if fr_h not in frame_idx:
@@ -1234,6 +1234,11 @@ def build_armor(b, F, sources, source_idx, xs):
     agroups = collections.defaultdict(list)
     for h, r in armor.items():
         agroups[(b.text(r), (r.get("derived") or {}).get("season") or 0)].append(h)
+    group_refs = collections.defaultdict(list)
+    for gk, grecord in F.entities.items():
+        if grecord.get("kind") == "group":
+            for m in grecord.get("members") or ():
+                group_refs[str(m)].append(gk)
     arep_of, areps, aauth = {}, [], {}
     for members in agroups.values():
         rep = max(
@@ -1243,9 +1248,12 @@ def build_armor(b, F, sources, source_idx, xs):
         merged = {}
         for h in members:
             for k, v in (
-                armor[h]["i18n"][resolve.ZH].get("site_authors") or {}
+                rows.authors_of(h)
             ).items():
                 merged.setdefault(k, v)
+            for gk in group_refs.get("item:" + str(h), ()):
+                for k, v in rows.authors_of(gk).items():
+                    merged.setdefault(k, v)
         aauth[rep] = merged
         for h in members:
             arep_of[h] = rep
@@ -1390,10 +1398,7 @@ def encode_pool(b, w_data, en_w, en_a):
         )
     fx = {}
     for h in b.plugs:
-        rec = b.f.items.get(h) or {}
-        spec = rec.get("site_fx")
-        if spec is None and rec.get("sameAs") is not None:
-            spec = (b.f.items.get(str(rec["sameAs"])) or {}).get("site_fx")
+        spec = b.f.perk_fx("item:" + str(h))
         if spec:
             fx[h] = spec
     pool = {
@@ -1443,11 +1448,10 @@ def encode_text(b, w_data, a_data, pidx):
     }
     pvps = {}
     for h in b.plugs:
-        rec = b.f.items.get(h) or {}
-        head = b.f.items.get(str(rec["sameAs"])) if rec.get("sameAs") else rec
-        raw = ((head or {}).get("i18n") or {}).get(resolve.ZH, {}).get("pvp_summary")
+        c = b.f.canonical("item:" + str(h))
+        raw = b.f.pvp_summary(c)
         if raw:
-            enh = bool(rec.get("sameAs"))
+            enh = b.f.is_enhanced("item:" + str(h))
             pvps[h] = re.sub(
                 r"\[\[([^|\]]+)\|([^\]]+)\]\]",
                 lambda m: m.group(2 if enh else 1),
@@ -1469,14 +1473,12 @@ def collect_site_fx_issues(pool, facts):
     pool_hashes = {str(p[0]) for p in pool["p"]}
     live_hashes = set(pool_hashes)
     for h in pool_hashes:
-        sa = (facts.items.get(h) or {}).get("sameAs")
-        if sa is not None:
-            live_hashes.add(str(sa))
+        c = facts.canonical("item:" + h)
+        if c.startswith("item:"):
+            live_hashes.add(c[5:])
     bad, stale = [], []
-    for h, rec in facts.items.items():
-        if "site_fx" not in rec:
-            continue
-        spec = rec["site_fx"]
+    for ref, spec in facts.armory["perk-fx"].items():
+        h = ref.partition(":")[2] if ":" in ref else ref
         if not isinstance(spec, dict) or not spec:
             bad.append(h)
         if h not in live_hashes:
@@ -1802,12 +1804,12 @@ def self_check(stats):
         )
     if stats.get("fx_bad"):
         markup.die(
-            "inventory-items.json 中 %d 条 site_fx 不是非空对象：%s"
+            "data/authored/armory/perk-fx.json 中 %d 条 fx 不是非空对象：%s"
             % (len(stats["fx_bad"]), "、".join(stats["fx_bad"][:10]))
         )
     if stats.get("fx_stale"):
         markup.die(
-            "inventory-items.json 中 %d 条 site_fx 对应哈希不在 pool.p 中：%s"
+            "data/authored/armory/perk-fx.json 中 %d 条 fx 对应哈希不在 pool.p 中：%s"
             % (len(stats["fx_stale"]), "、".join(stats["fx_stale"][:10]))
         )
 

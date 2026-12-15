@@ -579,7 +579,7 @@ def main(argv: list[str] | None = None) -> int:
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--check', action='store_true', help='Read-only unified diffs (default); exit 1 when changed.')
     modes.add_argument('--update', action='store_true', help='Explicitly write a new upstream baseline.')
-    parser.add_argument('--dir', type=Path, default=Path(shell.ROOT) / 'data' / 'ddc', help='Snapshot directory (default: data/ddc).')
+    parser.add_argument('--dir', type=Path, default=Path(shell.ROOT) / 'data' / 'upstream' / 'ddc', help='Snapshot directory (default: data/upstream/ddc).')
     args = parser.parse_args(argv)
     try:
         changed = refresh(args.dir, update=args.update)

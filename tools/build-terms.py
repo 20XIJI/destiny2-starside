@@ -36,6 +36,10 @@ COPIES = [
         os.path.join(shell.SITE, "builds", "source.js"),
         os.path.join(shell.ROOT, "functions", "api", "source.js"),
     ),
+    (
+        os.path.join(shell.ROOT, "data", "authored", "schema", "rec-fields.json"),
+        os.path.join(shell.ROOT, "functions", "api", "rec-schema.json"),
+    ),
 ]
 
 
@@ -252,7 +256,7 @@ def check(data):
 
 
 def xur_recs():
-    """data/inventory-items.json → functions/api/xur-recs.json（老九云函数的词条推荐与评级表）。"""
+    """data/catalog/items.json + data/authored/reviews/ → functions/api/xur-recs.json（老九云函数的词条推荐与评级表）。"""
     import resolve
 
     mark_cols = {
@@ -268,37 +272,36 @@ def xur_recs():
         return [x.strip() for x in raw.split(markup.CELL_BREAK) if x.strip()]
 
     for h, r in f.items.items():
-        zh = (r.get("i18n") or {}).get(resolve.ZH) or {}
-        authors = zh.get("site_authors") or {}
-        if not authors:
+        a_blk = f.review("Aegis", h)
+        lg_blk = f.review("LGpig", h)
+        if not a_blk and not lg_blk:
             continue
         if r.get("itemType") == 3:
             bits = {}
             for who, keys in mark_cols.items():
-                block = authors.get(who) or {}
+                block = a_blk if who == "Aegis" else lg_blk
                 for k in keys:
                     for name in _cell_parts(block, k):
                         got = resolve.perk_key(f, [h], name)
                         if not got:
                             continue
                         for p in got:
-                            pr = f.at(str(p)) or {}
-                            base_h = pr.get("sameAs") or p
+                            p_ref = f.norm_ref(str(p))
+                            c_ref = f.canonical(p_ref)
+                            base_h = c_ref.split(":", 1)[1] if c_ref.startswith("item:") else str(p)
                             key = f.name(base_h).replace(" ", "")
                             if key:
                                 bits[key] = bits.get(key, 0) | mark_bit[who]
-            a_blk = authors.get("Aegis") or {}
-            lg_blk = authors.get("LGpig") or {}
             mw = _cell_parts(a_blk, "masterwork")
             a_tier = markup.text_of(
-                markup.inline(a_blk.get("aegis_tier") or ""),
+                markup.inline(a_blk.get("tier") or ""),
                 collapse=True,
             ).strip()
-            lg_tier = " ".join(_cell_parts(lg_blk, "lgpig_tier")).replace("：", "")
+            lg_tier = " ".join(_cell_parts(lg_blk, "tier")).replace("：", "")
             if bits or mw or a_tier or lg_tier:
                 out[h] = [bits, mw, [a_tier, lg_tier]]
         elif r.get("itemType") == 2:
-            role = " ".join(_cell_parts(authors.get("LGpig") or {}, "role"))
+            role = " ".join(_cell_parts(lg_blk, "role"))
             if role:
                 out[h] = [{}, [], ["", role]]
     return j(out)

@@ -262,8 +262,8 @@ def img_size(data):
     die('只认得 PNG、JPEG 与 WebP，这个文件都不是')
 
 
-KEY = r'(?:perk:|trait:|stat:|set:)?\d+'
-REC_ROW = re.compile(r'^(%s(?: %s)*)  (.+)$' % (KEY, KEY))
+KEY = r'(?:(?:item|perk|trait|stat|set):\d+|site:[a-z0-9][a-z0-9-]+)'
+REC_ROW = re.compile(r'^(%s)  (.+)$' % KEY)
 
 
 CELL_BREAK = '\\\\'
@@ -307,8 +307,7 @@ def cells(line):
     return out[:-1] if len(out) > 1 else out
 
 
-SKELETON_ROW = re.compile(r'^((?:perk:|trait:|stat:|set:)?\d+'
-                          r'(?: (?:perk:|trait:|stat:|set:)?\d+)*)  (\S.*)$')
+SKELETON_ROW = re.compile(r'^(%s)  (\S.*)$' % KEY)
 
 
 CJK_LATIN = re.compile(r'(?<=[\u4e00-\u9fff])(?=[0-9A-Za-z])'

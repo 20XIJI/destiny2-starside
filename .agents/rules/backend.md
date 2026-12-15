@@ -201,13 +201,12 @@ token，按钮、列表、收件箱与登录页都写在 `admin/style.css`，页
 markdown → 记录 → markdown 走一趟，规范出来与库里不同时 `fetch()` 把规范的那一份
 推回去，两边从此逐字相同。
 
-`recs` 的 `_id` 是「表名/裸 hash」（`inventory-items/999767358`、`minted/4294967316`），
-与页面出处表里写的同一个；`json` 是 `facts.site_text()` 那张扁平表 `{字段路径: 文字}`
+`recs` 的 `_id` 是域隔离、分片无关的 `<domain>/<EntityRef>`（`mechanics/item:999767358`、`reviews/aegis/item:70083888`、`reviews/lgpig/item:70083888`、`mechanics/site:mod-ammo-gen`），
+与页面出处表里写的同一个；`json` 是 `authored.domain_flat()` 导出的扁平表 `{字段路径: 文字}`
 的 `facts.canon()`：键按码位排序、紧凑分隔。云函数的 `canon()` 与它逐字节相同，
-`npm test` 拿全部真记录两边比；`sync.py` 读到不是规范写法的一条即报错。收哪些字段：
-`i18n.zh-CN` 下 manifest 以外的键（`facts.MANIFEST_TEXT` 之外；minted 全收）与根上
-`enhanced`、`weaponTypes`、`authors`、`variants`，只收字符串叶子。根上 `site_` 前缀那批
-是数值、主键与文件名，只在本机改。拉下来由 `facts.put_site_text()` 写回记录、按 `facts.dump()` 落盘（按 `NEW_LEAF` 白名单自动创建缺失中间字典，删键递归清理空父字典）。当远端新建了本地尚未写过站内文字（`site_text == {}`）且存在于 `data/<table>.json` 的记录时，`sync_recs()` 以 `EMPTY_REC_HASH = sha1('{}')` 传入 `plan(EMPTY_REC_HASH, r, EMPTY_REC_HASH)` 走 `pull` 首次落盘并写基线。撞车的记录不写旁置文件，逐格把两边的文字打在终端里，`--mine` / `--theirs` 同样认记录的 `_id`。
+`npm test` 拿全部真记录两边比；`sync.py` 读到不是规范写法的一条即报错。可编辑域与字段
+白名单由单一真相 `data/authored/schema/rec-fields.json` 声明（禁止存 `""`）。拉下来由
+`authored.apply_rec()` 写回 `data/authored/` 对应分片（`mechanics/*.json` 或 `reviews/{aegis,lgpig}.json`，清空可选字段直接删除键，整条记录为空时删除记录键），不触碰 `data/catalog/`。当远端新建了本地尚未写过站内文字（`domain_flat == {}`）且实体存在于 `data/catalog/` 或 `data/authored/entities.json` 时，`sync_recs()` 以 `EMPTY_REC_HASH = sha1('{}')` 传入 `plan(EMPTY_REC_HASH, r, EMPTY_REC_HASH)` 走 `pull` 首次落盘并写基线。撞车的记录不写旁置文件，逐格把两边的文字打在终端里，`--mine` / `--theirs` 同样认记录的 `_id`。
 
 日常一轮就是 `tools/ship.sh "提交信息"`（转发至 `tools/ship.py`），按序跑完并在末尾并行部署与推送，任一步失败即停：
 
@@ -384,7 +383,7 @@ editors  { _id: uid, name, lv, at }
 从哪一页提的每一页都涂上；通过、重建之后引用它的每一页一起变。
 
 提交走 `chg` 带 `rec`/`path`：定位就是路径，不做原文匹配；提交时与通过时各验一次
-那一格此刻的文字等于 `before`，不等即 `stale` / `conflict`。新建缺失叶子字段受双端同源 `NEW_LEAF` 白名单约束（`tools/facts.py` 与 `functions/api/routes/edits.js`，由 `npm test` 钉死等价）：覆盖 `i18n/zh-CN/realgame_details`、作者纯文字段 `i18n/zh-CN/site_authors/(LGpig|Aegis)/...`、`authors/LGpig/(评级|应用场景|获取地点|notes)`，以及 `equipable-item-sets/\d+` 下的 `i18n/zh-CN/(来源|赛季|更新|类型)`。命中白名单且 `before === ''` 时，即使 `recs` 库中尚无该记录文档也允许通过 `emark` 自动建档（`landed: ''`）。对必填字段（套装效果正文、`/site_when`、合并表首行首格）置空直接拒为 `empty forbidden`。
+那一格此刻的文字等于 `before`，不等即 `stale` / `conflict`。可编辑域、字段白名单、多行散文字段与必填规则由单一真相 `data/authored/schema/rec-fields.json` 声明，经 `tools/build-terms.py` 逐字节复制至 `functions/api/rec-schema.json`（由 `check_quality.py` 与 `api.cjs` 钉死等价）：覆盖 `mechanics`（`details`/`when`/`cost`/`attr_delta`/`source`/`season`/`update`/`kind`/`tags`、`enhanced/*/details`、`weaponTypes/*/details`）、`reviews/aegis` 与 `reviews/lgpig`。命中白名单且 `before === ''` 时，即使 `recs` 库中尚无该记录文档也允许通过 `emark` 自动建档（`landed: ''`）；将可选字段清空为 `""` 时 `edits.js` 执行 `delete flat[path]`（禁止写 `""`）。对必填字段（`when`、`set:*` 或 `keys/armor-sets` 的 `details`、合并表首行首格）置空直接拒为 `empty forbidden`。
 
 竖线按那一格此刻的文字判，不按提交的那一页：同一格在几页上都有，`rows.expand()`
 展开成 markdown 表的那几页（护甲模组、刷取清单）里多一个分隔符那一行就多一格，

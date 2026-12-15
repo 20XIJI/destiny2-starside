@@ -37,7 +37,7 @@ def searchable(page):
     return SEARCHABLE[page]
 
 
-VARIANTS = os.path.join(shell.ROOT, 'tools', 'mod-variants.json')
+VARIANTS = os.path.join(shell.ROOT, 'data', 'derived', 'mod-variants.json')
 
 
 def variants():
@@ -47,7 +47,7 @@ def variants():
     **锚点仍是复合那一行**——说明、数值与三档能耗都写在那里，跳过去才有东西读；
     格子上把行名写成副名，读者知道自己点过去会落在哪一条上。"""
     if not os.path.exists(VARIANTS):
-        die('缺 tools/mod-variants.json，跑一次 tools/mods.py --distill')
+        die('缺 data/derived/mod-variants.json，跑一次 tools/mods.py --distill')
     with open(VARIANTS, encoding='utf-8') as f:
         table = json.load(f)
     out = []

@@ -117,12 +117,12 @@ def stage_changes(untracked: list[str] | None = None) -> tuple[int, str, str]:
 
 
 DATA_TABLES = (
-    "inventory-items.json",
-    "sandbox-perks.json",
-    "traits.json",
-    "stats.json",
-    "equipable-item-sets.json",
-    "minted.json",
+    "catalog/items.json",
+    "catalog/perks.json",
+    "catalog/traits.json",
+    "catalog/stats.json",
+    "catalog/sets.json",
+    "authored/entities.json",
 )
 
 
@@ -141,6 +141,9 @@ def _tree_digest(include_data: bool = False) -> str:
             p = ROOT / "data" / name
             if p.is_file():
                 paths.append(p)
+        auth_dir = ROOT / "data" / "authored"
+        if auth_dir.is_dir():
+            paths.extend(sorted(auth_dir.rglob("*.json")))
     for p in paths:
         h.update(p.relative_to(ROOT).as_posix().encode())
         h.update(b"\0")

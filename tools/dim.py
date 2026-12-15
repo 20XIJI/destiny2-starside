@@ -35,7 +35,7 @@ BUCKETS = {'头盔': 3448274439, '护臂': 3551918588, '胸甲': 14239492,
 SKILLS = {'超能': 'super', '手雷': 'grenade', '近战': 'melee', '移动': 'movement',
           '职业技能': 'class_ability', '星相': 'aspect', '碎片': 'fragment'}
 NAME_MAX = 120            # dim-api 的校验
-MINTED_FAMILY = '模组族'
+MINTED_FAMILY = 'mod_family'
 
 
 def sockets(h):
@@ -184,7 +184,9 @@ def skipped_mods(rec):
     out = []
     for part in BUCKETS:
         for key, name in stamped(sec.get(part) or [], part):
-            minted = f.minted.get(str(key))
+            minted = f.entities.get(str(key)) or f.entities.get('site:' + str(key)) or next(
+                (v for v in f.entities.values() if v.get('legacy_id') == str(key)), None
+            )
             if minted and minted.get('kind') == MINTED_FAMILY and name not in out:
                 out.append(name)
     return out
@@ -197,9 +199,11 @@ def mods(sec):
     out = []
     for part in BUCKETS:
         for key, name in stamped(sec.get(part) or [], part):
-            minted = f.minted.get(str(key))
+            minted = f.entities.get(str(key)) or f.entities.get('site:' + str(key)) or next(
+                (v for v in f.entities.values() if v.get('legacy_id') == str(key)), None
+            )
             if minted:
-                if minted.get('kind') != MINTED_FAMILY:
+                if minted.get('kind') != 'mod_family':
                     die('%s的「%s」(%s) 不是护甲模组' % (part, name, key))
                 continue
             cat = (f.items[str(key)].get('plug') or {}).get('plugCategoryIdentifier', '')

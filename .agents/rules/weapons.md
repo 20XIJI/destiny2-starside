@@ -3,7 +3,7 @@ paths:
   - "tools/build-weapons.py"
   - "tools/iconpacks.py"
   - "site/weapons/**"
-  - "tools/type-icons.json"
+  - "data/upstream/type-icons.json"
 ---
 
 # 装备库
@@ -23,7 +23,7 @@ paths:
 | 文件 | 何时载 | 内容 |
 |---|---|---|
 | `index.json.gz` → `window.WPN` | `<head>` 阻塞样式表前内联 `boot_script` 与首包 SSIP 图标包（如 `assets/packs/wpn-boot.bin` → `window.WPN_PACKS`，缓存 `starside-packs-v1`）及 `preload app.js` 并行拉取，按 `ver` 持久化进 `Cache API`（`starside-wpn-v1`） | 词表 `v` + 武器行 `w` + 护甲行 `a` + 套装行 `t` + 类型小图标 sprite `sp` |
-| `pool.json.gz` → `window.WPN_POOL` | 不预取；仅打开详情或查询需要词条/属性池时按需高优先级取，按 `ver` 持久化进 `Cache API` | 属性表、属性组曲线、插件字典、词条栏、大师杰作、模组、神器模组、词条效果表 `fx`（由实体层 `site_fx` 与单跳 `sameAs` 编译） |
+| `pool.json.gz` → `window.WPN_POOL` | 不预取；仅打开详情或查询需要词条/属性池时按需高优先级取，按 `ver` 持久化进 `Cache API` | 属性表、属性组曲线、插件字典、词条栏、大师杰作、模组、神器模组、词条效果表 `fx`（由 `data/authored/armory/perk-fx.json` 按精确命中优先、回退 `canonical()` 编译） |
 | `pvp.js` → `window.WPN_PVP` | 切到 PvP 属性模式时按需载入（高优先级） | PvP 伤害表、TTK 模拟器、PvP 面板与动画 |
 | `text.json.gz` → `window.WPN_TEXT` | 不预取；仅打开详情或查询说明与描述时取，按 `ver` 持久化进 `Cache API` | 描述、Bungie 说明、站内实测、作者评语、异域站内详情、催化来源/解锁（`ci`）、神器模组说明、配装索引映射（`bd`/`bdv`） |
 | `index.html` | — | 外壳（`shell.head/nav/foot`，`<head>` 阻塞样式表前嵌 `boot_script`）+ 页首 + 范围开关 + 查询条 + 首屏骨架 |
@@ -92,7 +92,7 @@ LGpig 定位, 来源下标, 同组代表行, 同族下标（A_FAM）`。
 通用的放在末一行，每把枪都一样。标题旁的数是能用的模组枚数（专属加通用，挂在几件神器上
 的只算一次）。模组悬停出站内实测，点开是神器模组页上那件神器的一节。
 
-适用范围写在模组记录上的 `site_weapons`（72 枚，都在 `inventory-items.json`）：写了的
+适用范围写在 `data/authored/armory/weapon-meta.json`（72 枚）：写了的
 键全要对上才算能用，极寒凝视写着冰影与精准，冰影刀剑不算；一个键写几个值是其一即可
 （远距填装：狙击枪或弓）。`{}` 是通用：任何武器都触发得了（「武器击杀」那一类），
 「虚空武器击杀」这种写 `defaultDamageType`。
@@ -135,7 +135,7 @@ LGpig 定位, 来源下标, 同组代表行, 同族下标（A_FAM）`。
 栏名在 `LABEL`，按插槽类型白名单首项认：特征栏写 Perk 1／Perk 2，起源栏写起源特性，
 其余用 Bungie 给这类插件的类型名。**认不出的类型当场中止**，补进 `LABEL`。
 
-同一栏内按「同物」并格：名字取 `sameAs` 目标的名字，类型名以「强化」开头、或组内
+同一栏内按「同物」并格：名字取 `canonical()` 目标的名字，类型名以「强化」开头、或组内
 同时有 tier 2 与 tier 3 时的 tier 3 是强化版。**有强化版的格只画强化版**，没有的
 画基础版，不给切换。强化版找不到基础版即中止（`self_check`）。模组在 `build-weapons.py` 按 `(名字, 是否强化武器模组)` 去重同时保留普通版与强化版；运行时由 `app.js` 的 `visibleModsOf()` 按武器阶级过滤——非升阶武器与 T1–T3 仅显示普通模组，T4–T5 将同名模组就地切换为强化版并显示独立强化模组（如「强化稳定性」），切阶时通过 `syncModForTier()` 自动升降级或卸下不兼容模组。
 
@@ -170,7 +170,7 @@ Aegis 写在枪管、弹匣、Perk 1、Perk 2、起源五栏，LGpig 写在 Perk
 右栏属性对齐 godroll.tv：标签与数值一行、6px 条在下；标题旁 PvE / PvP 胶囊，PvP 上标「实验」，
 悬停立刻出实验版声明（不走原生 title：延迟约 1s，且胶囊 overflow:hidden 裁掉伪元素）。射程、填装旁写
 腰射米数（悬停瞄准米数）与填装秒数。PvP 换成击杀时间、直击/精准伤害；切主动效果或词条层数时
-数字 666ms 缓动到新值。词条属性增益与伤害倍率写在 `data/inventory-items.json` 的 `site_fx` 上，构建期连同单跳 `sameAs` 继承编译进 `pool.json.gz` 的 `fx` 表。
+数字 666ms 缓动到新值。词条属性增益与伤害倍率写在 `data/authored/armory/perk-fx.json` 上，构建期按 `Facts.perk_fx()` 精确命中优先、回退 `canonical()` 编译进 `pool.json.gz` 的 `fx` 表。
 属性栏下面一行两列是模组（图标格）与大师杰作（图标+名），主动效果另起一行。
 
 
@@ -317,7 +317,7 @@ design.md 的约束之外，本页定的几条：
 - 描述写在名字下面；事实（含来源）在属性上方，点一下把那一条加进查询。
 - 不做窄屏适配。
 
-类型与弹药的小图标在 `tools/type-icons.json`，取自 justrealmilk/destiny-icons（CC0），
+类型与弹药的小图标在 `data/upstream/type-icons.json`，取自 justrealmilk/destiny-icons（CC0），
 `build-weapons.py` 打包进 `weapons/index.json.gz` 的 `sp` 字段，由 `weapons/app.js` 启动时注入 DOM；`app.js` 的 `glyph()` 引用时带上 symbol 的
 viewBox，不带的话外层 svg 按 300px 宽算。
 
@@ -341,7 +341,7 @@ viewBox，不带的话外层 svg 按 300px 宽算。
 ## 回归
 
 - `check_quality.py` 的 `WeaponPage`：盘上四个文件与现跑 `build()` 逐字相等；
-  强化版都有基础版、作者名落空不超基线；`sameAs` 一跳且目标存在；浏览器属性算法与
+  强化版都有基础版、作者名落空不超基线；`aliases.json` 1 跳无环且 Tier A 零冲突；浏览器属性算法与
   `facts.shown()` 逐值一致。
 - `tools/quality/weapons.cjs`：属性纯函数的边界；查询解析的优先级、引号、全角、未知键、
   token 位置；同组点选是换而不是加，换完的查询仍然合法（`toggled()`、`cutQuery()`）；来源比对

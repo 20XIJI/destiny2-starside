@@ -112,7 +112,6 @@
       "icon": null,
       "glyph": "shield",
       "href": "../game-mechanics/index.html#sec-3",
-      "hashes": [],
       "tone": "neutral",
       "kind": "toggle",
       "stacks": null,
@@ -137,7 +136,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "所有守护者在 PvE 活动中对战斗人员固定拥有 30% 伤害抗性（独立于生命值固有 34.1% 抗性）。默认关闭以对齐 236.2 基础有效生命。"
+      "info": "所有守护者在 PvE 活动中对战斗人员固定拥有 30% 伤害抗性（独立于生命值固有 34.1% 抗性）。默认关闭以对齐 236.2 基础有效生命。",
+      "refs": []
     },
     {
       "id": "health-stat",
@@ -148,7 +148,6 @@
       "icon": "calc/icons/40320a6d87.webp",
       "glyph": "vitals",
       "href": "../game-mechanics/index.html#sec-3",
-      "hashes": [],
       "tone": "neutral",
       "kind": "stat",
       "stacks": null,
@@ -219,7 +218,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "生命值属性超过 100 后按 11 档实测曲线提高对战斗人员的护盾值，200 时提供 +20（总护盾 150）。"
+      "info": "生命值属性超过 100 后按 11 档实测曲线提高对战斗人员的护盾值，200 时提供 +20（总护盾 150）。",
+      "refs": []
     },
     {
       "id": "class-stat-overshield",
@@ -230,7 +230,6 @@
       "icon": "calc/icons/91ed44cb51.webp",
       "glyph": "vitals",
       "href": "../game-mechanics/index.html#sec-3",
-      "hashes": [],
       "tone": "neutral",
       "kind": "stat",
       "stacks": null,
@@ -267,7 +266,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "职业属性超过 100 后每点提供 0.4 点覆盖护盾（200 时 40 HP），该护盾自带 25% 独立伤害抗性。"
+      "info": "职业属性超过 100 后每点提供 0.4 点覆盖护盾（200 时 40 HP），该护盾自带 25% 独立伤害抗性。",
+      "refs": []
     },
     {
       "id": "exhaust",
@@ -278,7 +278,6 @@
       "icon": null,
       "glyph": "skull",
       "href": null,
-      "hashes": [],
       "tone": "neutral",
       "kind": "toggle",
       "stacks": null,
@@ -302,7 +301,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "疲惫（战斗人员降伤）：25% 伤害抗性。"
+      "info": "疲惫（战斗人员降伤）：25% 伤害抗性。",
+      "refs": []
     },
     {
       "id": "sever",
@@ -313,9 +313,6 @@
       "icon": "assets/icons/DestinyDamageTypeDefinition_b2fe51a94f3533f97079dfa0d27a4096.webp",
       "glyph": null,
       "href": "../elements/strand/index.html?q=%E5%89%B2%E8%A3%82#sec-1",
-      "hashes": [
-        "2519102437"
-      ],
       "tone": "strand",
       "kind": "toggle",
       "stacks": null,
@@ -338,7 +335,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "trait:2519102437"
+      ]
     },
     {
       "id": "resist",
@@ -349,7 +349,6 @@
       "icon": null,
       "glyph": "resist",
       "href": null,
-      "hashes": [],
       "tone": "neutral",
       "kind": "stacks",
       "stacks": {
@@ -382,7 +381,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "通用抗性层数系统，多个抗性来源取最高层数生效（1/2/3/4/5 层分别为 10%/25%/40%/45%/50%）。"
+      "info": "通用抗性层数系统，多个抗性来源取最高层数生效（1/2/3/4/5 层分别为 10%/25%/40%/45%/50%）。",
+      "refs": []
     },
     {
       "id": "concussive",
@@ -393,9 +393,6 @@
       "icon": "calc/icons/e10db37ad3.webp",
       "glyph": null,
       "href": null,
-      "hashes": [
-        "3719981603"
-      ],
       "tone": "mod",
       "kind": "stacks",
       "stacks": {
@@ -427,7 +424,10 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "震荡阻尼器：条件伤害抗性。"
+      "info": "震荡阻尼器：条件伤害抗性。",
+      "refs": [
+        "item:3719981603"
+      ]
     },
     {
       "id": "emergency-reinforcement",
@@ -438,9 +438,6 @@
       "icon": "assets/icons/270088b5b11f0bf479e9c86ec8730c84.webp",
       "glyph": null,
       "href": "../armor-mods/index.html?q=%E7%B4%A7%E6%80%A5%E5%A2%9E%E5%BC%BA#sec-3",
-      "hashes": [
-        "1024379611"
-      ],
       "tone": "mod",
       "kind": "toggle",
       "stacks": null,
@@ -463,7 +460,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1024379611"
+      ]
     },
     {
       "id": "melee-res",
@@ -474,9 +474,6 @@
       "icon": "calc/icons/11cf2eaffb.webp",
       "glyph": null,
       "href": null,
-      "hashes": [
-        "1763668984"
-      ],
       "tone": "mod",
       "kind": "stacks",
       "stacks": {
@@ -508,7 +505,10 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "近战伤害抗性：条件伤害抗性。"
+      "info": "近战伤害抗性：条件伤害抗性。",
+      "refs": [
+        "item:1763668984"
+      ]
     },
     {
       "id": "sniper-res",
@@ -519,9 +519,6 @@
       "icon": "calc/icons/e4238f1ad0.webp",
       "glyph": null,
       "href": null,
-      "hashes": [
-        "707237917"
-      ],
       "tone": "mod",
       "kind": "stacks",
       "stacks": {
@@ -553,7 +550,10 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "狙击伤害抗性：条件伤害抗性。"
+      "info": "狙击伤害抗性：条件伤害抗性。",
+      "refs": [
+        "item:707237917"
+      ]
     },
     {
       "id": "arc-res",
@@ -564,9 +564,6 @@
       "icon": "calc/icons/fd06023f70.webp",
       "glyph": null,
       "href": null,
-      "hashes": [
-        "953234331"
-      ],
       "tone": "arc",
       "kind": "stacks",
       "stacks": {
@@ -598,7 +595,10 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "电弧抗性：条件伤害抗性。"
+      "info": "电弧抗性：条件伤害抗性。",
+      "refs": [
+        "item:953234331"
+      ]
     },
     {
       "id": "solar-res",
@@ -609,9 +609,6 @@
       "icon": "calc/icons/1db6e3cbc8.webp",
       "glyph": null,
       "href": null,
-      "hashes": [
-        "3194530172"
-      ],
       "tone": "solar",
       "kind": "stacks",
       "stacks": {
@@ -643,7 +640,10 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "灼烧抗性：条件伤害抗性。"
+      "info": "灼烧抗性：条件伤害抗性。",
+      "refs": [
+        "item:3194530172"
+      ]
     },
     {
       "id": "void-res",
@@ -654,9 +654,6 @@
       "icon": "calc/icons/c014f3b5ea.webp",
       "glyph": null,
       "href": null,
-      "hashes": [
-        "3410844187"
-      ],
       "tone": "void",
       "kind": "stacks",
       "stacks": {
@@ -688,7 +685,10 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "虚空抗性：条件伤害抗性。"
+      "info": "虚空抗性：条件伤害抗性。",
+      "refs": [
+        "item:3410844187"
+      ]
     },
     {
       "id": "stasis-res",
@@ -699,9 +699,6 @@
       "icon": "calc/icons/123cd15130.webp",
       "glyph": null,
       "href": null,
-      "hashes": [
-        "638704972"
-      ],
       "tone": "stasis",
       "kind": "stacks",
       "stacks": {
@@ -733,7 +730,10 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "冰影抗性：条件伤害抗性。"
+      "info": "冰影抗性：条件伤害抗性。",
+      "refs": [
+        "item:638704972"
+      ]
     },
     {
       "id": "strand-res",
@@ -744,9 +744,6 @@
       "icon": "calc/icons/26b03e9918.webp",
       "glyph": null,
       "href": null,
-      "hashes": [
-        "2959732323"
-      ],
       "tone": "strand",
       "kind": "stacks",
       "stacks": {
@@ -778,7 +775,10 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "缚丝抗性：条件伤害抗性。"
+      "info": "缚丝抗性：条件伤害抗性。",
+      "refs": [
+        "item:2959732323"
+      ]
     },
     {
       "id": "proximity-ward",
@@ -789,9 +789,6 @@
       "icon": "assets/icons/5b49f23b04016f6429247feed47944d8.webp",
       "glyph": null,
       "href": "../armor-mods/index.html?q=%E6%84%9F%E5%BA%94%E6%8A%A4%E7%9B%BE#sec-5",
-      "hashes": [
-        "4081595582"
-      ],
       "tone": "mod",
       "kind": "toggle",
       "stacks": null,
@@ -814,7 +811,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:4081595582"
+      ]
     },
     {
       "id": "energy-diffusion",
@@ -825,9 +825,6 @@
       "icon": "assets/icons/2be15755a79c3795e2cca85341c8db62.webp",
       "glyph": null,
       "href": "../artifact-mods/index.html?q=%E8%83%BD%E9%87%8F%E6%89%A9%E6%95%A3%E5%9F%BA%E8%B4%A8#art-5",
-      "hashes": [
-        "3116632768"
-      ],
       "tone": "artifact",
       "kind": "toggle",
       "stacks": null,
@@ -851,7 +848,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:3116632768"
+      ]
     },
     {
       "id": "passive-aggressive",
@@ -862,9 +862,6 @@
       "icon": "assets/icons/c2b8daf574576911a89ae85dccaf67d3.webp",
       "glyph": null,
       "href": "../artifact-mods/index.html?q=%E8%A2%AB%E5%8A%A8%E6%94%BB%E5%87%BB%E5%88%80%E5%89%91%E6%A0%BC#art-7",
-      "hashes": [
-        "2311625541"
-      ],
       "tone": "artifact",
       "kind": "toggle",
       "stacks": null,
@@ -888,7 +885,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2311625541"
+      ]
     },
     {
       "id": "armorsmith",
@@ -899,9 +899,6 @@
       "icon": "assets/icons/f48754b849cbc1b813ea2d078e36ed0c.webp",
       "glyph": null,
       "href": "../artifact-mods/index.html?q=%E6%8A%A4%E7%94%B2%E5%8C%A0#art-1",
-      "hashes": [
-        "2903198437"
-      ],
       "tone": "artifact",
       "kind": "toggle",
       "stacks": null,
@@ -924,7 +921,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2903198437"
+      ]
     },
     {
       "id": "sustained-fire",
@@ -935,10 +935,6 @@
       "icon": "assets/icons/3485c4751f37951002170d05c4468a87.webp",
       "glyph": null,
       "href": "../artifact-mods/index.html?q=%E6%8C%81%E7%BB%AD%E7%81%AB%E5%8A%9B#art-7",
-      "hashes": [
-        "255237659",
-        "3116632773"
-      ],
       "tone": "artifact",
       "kind": "toggle",
       "stacks": null,
@@ -961,7 +957,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:255237659",
+        "item:3116632773"
+      ]
     },
     {
       "id": "heavy-ordnance",
@@ -972,9 +972,6 @@
       "icon": "assets/icons/d1e477b155ded312541855d8dc482084.webp",
       "glyph": null,
       "href": "../artifact-mods/index.html?q=%E9%87%8D%E5%9E%8B%E5%86%9B%E6%A2%B0%E5%9B%9E%E5%A4%8D#art-3",
-      "hashes": [
-        "1319563989"
-      ],
       "tone": "artifact",
       "kind": "toggle",
       "stacks": null,
@@ -997,7 +994,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1319563989"
+      ]
     },
     {
       "id": "shoulder-to-shoulder",
@@ -1008,9 +1008,6 @@
       "icon": "assets/icons/50d5aacb8e5ea334f20e6effb16c669d.webp",
       "glyph": null,
       "href": "../artifact-mods/index.html?q=%E5%B9%B6%E8%82%A9%E4%BD%9C%E6%88%98#art-2",
-      "hashes": [
-        "3459646246"
-      ],
       "tone": "artifact",
       "kind": "toggle",
       "stacks": null,
@@ -1033,7 +1030,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:3459646246"
+      ]
     },
     {
       "id": "total-carnage",
@@ -1044,9 +1044,6 @@
       "icon": "assets/icons/3645b62e3dbf97f12a6dac5b7ed52549.webp",
       "glyph": null,
       "href": "../artifact-mods/index.html?q=%E5%A4%A7%E8%82%86%E5%B1%A0%E6%9D%80#art-4",
-      "hashes": [
-        "4037132130"
-      ],
       "tone": "artifact",
       "kind": "toggle",
       "stacks": null,
@@ -1069,7 +1066,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:4037132130"
+      ]
     },
     {
       "id": "barricade-cast",
@@ -1080,7 +1080,6 @@
       "icon": "assets/icons/44389de78b61efe84346a87ed55a5f80.webp",
       "glyph": null,
       "href": null,
-      "hashes": [],
       "tone": "neutral",
       "kind": "toggle",
       "stacks": null,
@@ -1107,7 +1106,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "屏障（施放动画）：80% 伤害抗性。"
+      "info": "屏障（施放动画）：80% 伤害抗性。",
+      "refs": []
     },
     {
       "id": "rift-cast",
@@ -1118,7 +1118,6 @@
       "icon": "assets/icons/21c913ded4a635f654ee47bed3d780be.webp",
       "glyph": null,
       "href": null,
-      "hashes": [],
       "tone": "neutral",
       "kind": "toggle",
       "stacks": null,
@@ -1145,7 +1144,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "裂痕（施放动画）：20% 伤害抗性。"
+      "info": "裂痕（施放动画）：20% 伤害抗性。",
+      "refs": []
     },
     {
       "id": "barricade-splash",
@@ -1156,7 +1156,6 @@
       "icon": "assets/icons/44389de78b61efe84346a87ed55a5f80.webp",
       "glyph": null,
       "href": null,
-      "hashes": [],
       "tone": "neutral",
       "kind": "toggle",
       "stacks": null,
@@ -1183,7 +1182,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "屏障（范围伤害抗性）：80% 伤害抗性。"
+      "info": "屏障（范围伤害抗性）：80% 伤害抗性。",
+      "refs": []
     },
     {
       "id": "amplified",
@@ -1194,241 +1194,6 @@
       "icon": "assets/icons/cc6ce294e996af1310981de31b45fcdd.webp",
       "glyph": null,
       "href": "../elements/arc/index.html?q=%E5%A2%9E%E5%B9%85#sec-1",
-      "hashes": [
-        "3291013836"
-      ],
-      "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": [
-        "arc",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.15
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null
-    },
-    {
-      "id": "flow-state",
-      "code": "fs",
-      "cat": "subclass",
-      "name": "流动状态",
-      "en": "Flow State",
-      "icon": "assets/icons/83c6b789cfbe88a92f1d247ebf4ff62f.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E6%B5%81%E5%8A%A8%E7%8A%B6%E6%80%81#sec-4",
-      "hashes": [
-        "4194622036"
-      ],
-      "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "superSwitch",
-        "normal": 0.32,
-        "inSuper": 0.1
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": true,
-      "blockedBy": null,
-      "requires": null
-    },
-    {
-      "id": "juggernaut-enemy",
-      "code": "je",
-      "cat": "subclass",
-      "name": "无畏护甲（敌方减伤）",
-      "en": "Juggernaut Shield (Enemy DR)",
-      "icon": "assets/icons/046dc9f5d7a897b38d12a05ab837f5c7.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E6%97%A0%E7%95%8F%E6%8A%A4%E7%94%B2#sec-5",
-      "hashes": [
-        "1656549673"
-      ],
-      "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.1
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null
-    },
-    {
-      "id": "juggernaut-splash",
-      "code": "js",
-      "cat": "subclass",
-      "name": "无畏护甲（范围减伤）",
-      "en": "Juggernaut Shield (Splash DR)",
-      "icon": "assets/icons/046dc9f5d7a897b38d12a05ab837f5c7.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E6%97%A0%E7%95%8F%E6%8A%A4%E7%94%B2#sec-5",
-      "hashes": [
-        "1656549673"
-      ],
-      "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.6
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null
-    },
-    {
-      "id": "juggernaut-overshield",
-      "code": "jo",
-      "cat": "subclass",
-      "name": "无畏护甲（正面护盾）",
-      "en": "Juggernaut Shield (Overshield)",
-      "icon": "assets/icons/046dc9f5d7a897b38d12a05ab837f5c7.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E6%97%A0%E7%95%8F%E6%8A%A4%E7%94%B2#sec-5",
-      "hashes": [
-        "1656549673"
-      ],
-      "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "requiresFlag",
-        "flag": "amplified",
-        "val": 0.33
-      },
-      "overshield": 50,
-      "shieldOnly": true,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null
-    },
-    {
-      "id": "spark",
-      "code": "spa",
-      "cat": "subclass",
-      "name": "抗性火花",
-      "en": "Spark of Resistance",
-      "icon": "assets/icons/d92e1a6770ebbb509ceda1c6ab545e43.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E6%8A%97%E6%80%A7%E7%81%AB%E8%8A%B1#sec-2",
-      "hashes": [
-        "1727069366"
-      ],
-      "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "spark"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": true,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null
-    },
-    {
-      "id": "speed-booster",
-      "code": "sb",
-      "cat": "subclass",
-      "name": "速度提升",
-      "en": "Speed Booster",
-      "icon": "assets/icons/DestinyDamageTypeDefinition_092d066688b879c807c3b460afdd61e6.webp",
-      "glyph": null,
-      "href": null,
-      "hashes": [],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -1456,7 +1221,242 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "速度提升：15% 伤害抗性。"
+      "refs": [
+        "trait:3291013836"
+      ]
+    },
+    {
+      "id": "flow-state",
+      "code": "fs",
+      "cat": "subclass",
+      "name": "流动状态",
+      "en": "Flow State",
+      "icon": "assets/icons/83c6b789cfbe88a92f1d247ebf4ff62f.webp",
+      "glyph": null,
+      "href": "../elements/arc/index.html?q=%E6%B5%81%E5%8A%A8%E7%8A%B6%E6%80%81#sec-4",
+      "tone": "arc",
+      "kind": "toggle",
+      "stacks": null,
+      "stat": null,
+      "chestMod": false,
+      "element": "arc",
+      "artifact": null,
+      "setHash": null,
+      "setPieces": 0,
+      "classes": [
+        "hunter"
+      ],
+      "subclasses": null,
+      "formula": {
+        "type": "superSwitch",
+        "normal": 0.32,
+        "inSuper": 0.1
+      },
+      "overshield": null,
+      "shieldOnly": false,
+      "appliesTo": null,
+      "resistGrant": 0,
+      "super": null,
+      "disabledInSuper": false,
+      "worksInSuper": true,
+      "blockedBy": null,
+      "requires": null,
+      "refs": [
+        "item:4194622036"
+      ]
+    },
+    {
+      "id": "juggernaut-enemy",
+      "code": "je",
+      "cat": "subclass",
+      "name": "无畏护甲（敌方减伤）",
+      "en": "Juggernaut Shield (Enemy DR)",
+      "icon": "assets/icons/046dc9f5d7a897b38d12a05ab837f5c7.webp",
+      "glyph": null,
+      "href": "../elements/arc/index.html?q=%E6%97%A0%E7%95%8F%E6%8A%A4%E7%94%B2#sec-5",
+      "tone": "arc",
+      "kind": "toggle",
+      "stacks": null,
+      "stat": null,
+      "chestMod": false,
+      "element": "arc",
+      "artifact": null,
+      "setHash": null,
+      "setPieces": 0,
+      "classes": [
+        "titan"
+      ],
+      "subclasses": null,
+      "formula": {
+        "type": "const",
+        "val": 0.1
+      },
+      "overshield": null,
+      "shieldOnly": false,
+      "appliesTo": null,
+      "resistGrant": 0,
+      "super": null,
+      "disabledInSuper": false,
+      "worksInSuper": false,
+      "blockedBy": null,
+      "requires": null,
+      "refs": [
+        "item:1656549673"
+      ]
+    },
+    {
+      "id": "juggernaut-splash",
+      "code": "js",
+      "cat": "subclass",
+      "name": "无畏护甲（范围减伤）",
+      "en": "Juggernaut Shield (Splash DR)",
+      "icon": "assets/icons/046dc9f5d7a897b38d12a05ab837f5c7.webp",
+      "glyph": null,
+      "href": "../elements/arc/index.html?q=%E6%97%A0%E7%95%8F%E6%8A%A4%E7%94%B2#sec-5",
+      "tone": "arc",
+      "kind": "toggle",
+      "stacks": null,
+      "stat": null,
+      "chestMod": false,
+      "element": "arc",
+      "artifact": null,
+      "setHash": null,
+      "setPieces": 0,
+      "classes": [
+        "titan"
+      ],
+      "subclasses": null,
+      "formula": {
+        "type": "const",
+        "val": 0.6
+      },
+      "overshield": null,
+      "shieldOnly": false,
+      "appliesTo": null,
+      "resistGrant": 0,
+      "super": null,
+      "disabledInSuper": false,
+      "worksInSuper": false,
+      "blockedBy": null,
+      "requires": null,
+      "refs": [
+        "item:1656549673"
+      ]
+    },
+    {
+      "id": "juggernaut-overshield",
+      "code": "jo",
+      "cat": "subclass",
+      "name": "无畏护甲（正面护盾）",
+      "en": "Juggernaut Shield (Overshield)",
+      "icon": "assets/icons/046dc9f5d7a897b38d12a05ab837f5c7.webp",
+      "glyph": null,
+      "href": "../elements/arc/index.html?q=%E6%97%A0%E7%95%8F%E6%8A%A4%E7%94%B2#sec-5",
+      "tone": "arc",
+      "kind": "toggle",
+      "stacks": null,
+      "stat": null,
+      "chestMod": false,
+      "element": "arc",
+      "artifact": null,
+      "setHash": null,
+      "setPieces": 0,
+      "classes": [
+        "titan"
+      ],
+      "subclasses": null,
+      "formula": {
+        "type": "requiresFlag",
+        "flag": "amplified",
+        "val": 0.33
+      },
+      "overshield": 50,
+      "shieldOnly": true,
+      "appliesTo": null,
+      "resistGrant": 0,
+      "super": null,
+      "disabledInSuper": false,
+      "worksInSuper": false,
+      "blockedBy": null,
+      "requires": null,
+      "refs": [
+        "item:1656549673"
+      ]
+    },
+    {
+      "id": "spark",
+      "code": "spa",
+      "cat": "subclass",
+      "name": "抗性火花",
+      "en": "Spark of Resistance",
+      "icon": "assets/icons/d92e1a6770ebbb509ceda1c6ab545e43.webp",
+      "glyph": null,
+      "href": "../elements/arc/index.html?q=%E6%8A%97%E6%80%A7%E7%81%AB%E8%8A%B1#sec-2",
+      "tone": "arc",
+      "kind": "toggle",
+      "stacks": null,
+      "stat": null,
+      "chestMod": false,
+      "element": "arc",
+      "artifact": null,
+      "setHash": null,
+      "setPieces": 0,
+      "classes": null,
+      "subclasses": null,
+      "formula": {
+        "type": "spark"
+      },
+      "overshield": null,
+      "shieldOnly": false,
+      "appliesTo": null,
+      "resistGrant": 0,
+      "super": null,
+      "disabledInSuper": true,
+      "worksInSuper": false,
+      "blockedBy": null,
+      "requires": null,
+      "refs": [
+        "item:1727069366"
+      ]
+    },
+    {
+      "id": "speed-booster",
+      "code": "sb",
+      "cat": "subclass",
+      "name": "速度提升",
+      "en": "Speed Booster",
+      "icon": "assets/icons/DestinyDamageTypeDefinition_092d066688b879c807c3b460afdd61e6.webp",
+      "glyph": null,
+      "href": null,
+      "tone": "arc",
+      "kind": "toggle",
+      "stacks": null,
+      "stat": null,
+      "chestMod": false,
+      "element": "arc",
+      "artifact": null,
+      "setHash": null,
+      "setPieces": 0,
+      "classes": null,
+      "subclasses": [
+        "arc",
+        "prismatic"
+      ],
+      "formula": {
+        "type": "const",
+        "val": 0.15
+      },
+      "overshield": null,
+      "shieldOnly": false,
+      "appliesTo": null,
+      "resistGrant": 0,
+      "super": null,
+      "disabledInSuper": false,
+      "worksInSuper": false,
+      "blockedBy": null,
+      "requires": null,
+      "info": "速度提升：15% 伤害抗性。",
+      "refs": []
     },
     {
       "id": "tempest-strike",
@@ -1467,9 +1467,6 @@
       "icon": "assets/icons/e216e32eaf026208ef4638f2f274e2dc.webp",
       "glyph": null,
       "href": "../elements/arc/index.html?q=%E8%A3%82%E7%A9%BA%E6%89%93%E5%87%BB#sec-4",
-      "hashes": [
-        "4194622037"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -1495,7 +1492,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:4194622037"
+      ]
     },
     {
       "id": "thunderclap",
@@ -1506,10 +1506,6 @@
       "icon": "assets/icons/45e77f67fbb1e12c36972cd923f7b9e0.webp",
       "glyph": null,
       "href": "../elements/arc/index.html?q=%E9%9B%B7%E9%9C%86%E4%B8%80%E5%87%BB#sec-5",
-      "hashes": [
-        "1980796563",
-        "2708585279"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -1538,7 +1534,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1980796563",
+        "item:2708585279"
+      ]
     },
     {
       "id": "consecration",
@@ -1549,10 +1549,6 @@
       "icon": "assets/icons/5c71b63e8b653cd63a2ae0d8a8c64979.webp",
       "glyph": null,
       "href": "../elements/prismatic/index.html?q=%E7%A5%9E%E5%9C%A3%E7%8C%AE%E7%A5%AD#sec-4",
-      "hashes": [
-        "1262901520",
-        "2984351206"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -1580,7 +1576,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1262901520",
+        "item:2984351206"
+      ]
     },
     {
       "id": "unbreakable",
@@ -1591,10 +1591,6 @@
       "icon": "assets/icons/717e2702d16fb2175f81b54c2d62b7be.webp",
       "glyph": null,
       "href": "../elements/prismatic/index.html?q=%E5%9D%9A%E4%B8%8D%E5%8F%AF%E6%91%A7#sec-4",
-      "hashes": [
-        "1262901521",
-        "1602994571"
-      ],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -1623,7 +1619,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1262901521",
+        "item:1602994571"
+      ]
     },
     {
       "id": "void-overshield",
@@ -1634,7 +1634,6 @@
       "icon": "assets/icons/9aa4002a8b199d7b8c1444d6f0aec030.webp",
       "glyph": null,
       "href": null,
-      "hashes": [],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -1662,7 +1661,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "虚空覆盖护盾：70% 抗性 + 45 点覆盖护盾 · 仅作用于护盾。"
+      "info": "虚空覆盖护盾：70% 抗性 + 45 点覆盖护盾 · 仅作用于护盾。",
+      "refs": []
     },
     {
       "id": "healing-rift",
@@ -1673,14 +1673,6 @@
       "icon": "assets/icons/21c913ded4a635f654ee47bed3d780be.webp",
       "glyph": null,
       "href": "../elements/class-abilities/index.html?q=%E6%B2%BB%E6%84%88%E8%A3%82%E7%97%95#sec-3",
-      "hashes": [
-        "1444664838",
-        "2209081649",
-        "25156515",
-        "2979486803",
-        "3492047641",
-        "383852320"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -1710,7 +1702,15 @@
       "blockedBy": [
         "void-overshield"
       ],
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1444664838",
+        "item:2209081649",
+        "item:25156515",
+        "item:2979486803",
+        "item:3492047641",
+        "item:383852320"
+      ]
     },
     {
       "id": "frost-armor",
@@ -1721,9 +1721,6 @@
       "icon": "assets/icons/888b77538272ec7d76647865c3631d1b.webp",
       "glyph": null,
       "href": "../elements/stasis/index.html?q=%E5%86%B0%E9%9C%9C%E6%8A%A4%E7%94%B2#sec-1",
-      "hashes": [
-        "106947924"
-      ],
       "tone": "stasis",
       "kind": "stacks",
       "stacks": {
@@ -1761,7 +1758,10 @@
       "disabledInSuper": false,
       "worksInSuper": true,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "trait:106947924"
+      ]
     },
     {
       "id": "winters-shroud",
@@ -1772,10 +1772,6 @@
       "icon": "assets/icons/edf787affb7089495610e8f8c770d323.webp",
       "glyph": null,
       "href": "../elements/prismatic/index.html?q=%E4%B8%A5%E5%86%AC%E5%B8%B7%E5%B9%95#sec-3",
-      "hashes": [
-        "2835214902",
-        "2934767477"
-      ],
       "tone": "stasis",
       "kind": "toggle",
       "stacks": null,
@@ -1804,7 +1800,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2835214902",
+        "item:2934767477"
+      ]
     },
     {
       "id": "cryoclasm",
@@ -1815,9 +1815,6 @@
       "icon": "assets/icons/784d860ee0cf74b4afff93f2ffbd4d83.webp",
       "glyph": null,
       "href": "../elements/stasis/index.html?q=%E5%AF%92%E5%86%B0%E6%96%AD%E7%A0%B4#sec-5",
-      "hashes": [
-        "2031919265"
-      ],
       "tone": "stasis",
       "kind": "toggle",
       "stacks": null,
@@ -1843,7 +1840,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2031919265"
+      ]
     },
     {
       "id": "shatterdive",
@@ -1854,9 +1854,6 @@
       "icon": "assets/icons/a177413a2eea2ddbefde9c9111ecd04a.webp",
       "glyph": null,
       "href": "../elements/stasis/index.html?q=%E7%A0%B4%E7%A2%8E%E4%BF%AF%E5%86%B2#sec-4",
-      "hashes": [
-        "2934767476"
-      ],
       "tone": "stasis",
       "kind": "toggle",
       "stacks": null,
@@ -1882,7 +1879,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2934767476"
+      ]
     },
     {
       "id": "flechette-storm",
@@ -1893,9 +1893,6 @@
       "icon": "assets/icons/106bf863f701bf09ac51fe023f477bb6.webp",
       "glyph": null,
       "href": "../elements/strand/index.html?q=%E9%95%96%E5%BC%B9%E9%A3%8E%E6%9A%B4#sec-5",
-      "hashes": [
-        "988980155"
-      ],
       "tone": "strand",
       "kind": "toggle",
       "stacks": null,
@@ -1920,7 +1917,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:988980155"
+      ]
     },
     {
       "id": "weavewalk",
@@ -1931,9 +1931,6 @@
       "icon": "assets/icons/b736858e50cbf0ffcdfe9a2d3d70e839.webp",
       "glyph": null,
       "href": "../elements/strand/index.html?q=%E7%BC%96%E7%BB%87%E5%BE%AE%E6%AD%A5#sec-6",
-      "hashes": [
-        "262821312"
-      ],
       "tone": "strand",
       "kind": "toggle",
       "stacks": null,
@@ -1959,7 +1956,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:262821312"
+      ]
     },
     {
       "id": "woven-mail",
@@ -1970,9 +1970,6 @@
       "icon": "assets/icons/4e86fbbeaf00f584a93e231dd2e36421.webp",
       "glyph": null,
       "href": "../elements/strand/index.html?q=%E7%BB%87%E9%80%A0%E9%93%A0%E7%94%B2#sec-1",
-      "hashes": [
-        "3173573497"
-      ],
       "tone": "strand",
       "kind": "toggle",
       "stacks": null,
@@ -2000,7 +1997,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "trait:3173573497"
+      ]
     },
     {
       "id": "facet-of-protection",
@@ -2011,9 +2011,6 @@
       "icon": "assets/icons/b6d90ee669fc1fef2e22ff95188be313.webp",
       "glyph": null,
       "href": "../elements/prismatic/index.html?q=%E4%BF%9D%E6%8A%A4%E7%90%A2%E9%9D%A2#sec-2",
-      "hashes": [
-        "2626922120"
-      ],
       "tone": "prismatic",
       "kind": "toggle",
       "stacks": null,
@@ -2036,7 +2033,10 @@
       "disabledInSuper": true,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2626922120"
+      ]
     },
     {
       "id": "transcendence",
@@ -2047,11 +2047,6 @@
       "icon": "calc/icons/04080be33a.webp",
       "glyph": null,
       "href": "../elements/prismatic/index.html?q=%E8%B6%85%E5%87%A1#sec-1",
-      "hashes": [
-        "1190101211",
-        "1396318109",
-        "3696633656"
-      ],
       "tone": "prismatic",
       "kind": "toggle",
       "stacks": null,
@@ -2075,7 +2070,12 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1190101211",
+        "item:1396318109",
+        "item:3696633656"
+      ]
     },
     {
       "id": "super-fists-of-havoc",
@@ -2086,9 +2086,6 @@
       "icon": "calc/icons/e791d25b28.webp",
       "glyph": null,
       "href": "../elements/arc/index.html?q=%E6%B5%A9%E5%8A%AB%E4%B9%8B%E6%8B%B3#sec-5",
-      "hashes": [
-        "119041299"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -2114,7 +2111,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:119041299"
+      ]
     },
     {
       "id": "super-thundercrash",
@@ -2125,10 +2125,6 @@
       "icon": "assets/icons/adb140aba83a6c14345852531d4ee2e0.webp",
       "glyph": null,
       "href": "../elements/arc/index.html?q=%E9%9B%B7%E9%9C%86%E5%86%B2%E5%87%BB#sec-5",
-      "hashes": [
-        "119041298",
-        "2529942644"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -2157,7 +2153,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:119041298",
+        "item:2529942644"
+      ]
     },
     {
       "id": "super-storms-edge",
@@ -2168,10 +2168,6 @@
       "icon": "assets/icons/515dafc7f95e310e26bf3189f640231c.webp",
       "glyph": null,
       "href": "../elements/arc/index.html?q=%E9%A3%8E%E6%9A%B4%E8%BE%B9%E7%BC%98#sec-4",
-      "hashes": [
-        "2370269388",
-        "3769507635"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -2200,7 +2196,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2370269388",
+        "item:3769507635"
+      ]
     },
     {
       "id": "super-chaos-reach",
@@ -2211,9 +2211,6 @@
       "icon": "assets/icons/b54195b2d82a31ae970ca85fb7fb0be7.webp",
       "glyph": null,
       "href": "../elements/arc/index.html?q=%E6%B7%B7%E6%B2%8C%E4%B9%8B%E8%A7%A6#sec-6",
-      "hashes": [
-        "1081893461"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -2239,7 +2236,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1081893461"
+      ]
     },
     {
       "id": "super-stormtrance",
@@ -2250,10 +2250,6 @@
       "icon": "calc/icons/ecb2d79d1a.webp",
       "glyph": null,
       "href": "../elements/arc/index.html?q=%E9%9B%B7%E9%9C%86%E4%B8%87%E9%92%A7#sec-6",
-      "hashes": [
-        "1081893460",
-        "1869939007"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -2282,7 +2278,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1081893460",
+        "item:1869939007"
+      ]
     },
     {
       "id": "super-arc-staff",
@@ -2293,9 +2293,6 @@
       "icon": "calc/icons/7f3e5e982a.webp",
       "glyph": null,
       "href": "../elements/arc/index.html?q=%E7%94%B5%E5%BC%A7%E6%B3%95%E6%9D%96#sec-4",
-      "hashes": [
-        "3769507633"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -2321,7 +2318,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:3769507633"
+      ]
     },
     {
       "id": "super-gathering-storm",
@@ -2332,9 +2332,6 @@
       "icon": "assets/icons/edf23f2e6951efcab4c4b10630b6f7c4.webp",
       "glyph": null,
       "href": "../elements/arc/index.html?q=%E9%A3%8E%E8%B5%B7%E4%BA%91%E6%B6%8C#sec-4",
-      "hashes": [
-        "3769507632"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -2360,7 +2357,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:3769507632"
+      ]
     },
     {
       "id": "super-hammer-of-sol",
@@ -2371,10 +2371,6 @@
       "icon": "assets/icons/9d1fd669f61cce4abd35dbefd22ba90c.webp",
       "glyph": null,
       "href": "../elements/solar/index.html?q=%E7%83%88%E7%84%B0%E6%88%98%E9%94%A4#sec-5",
-      "hashes": [
-        "2529942647",
-        "2747500761"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -2403,7 +2399,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2529942647",
+        "item:2747500761"
+      ]
     },
     {
       "id": "super-burning-maul",
@@ -2414,9 +2414,6 @@
       "icon": "assets/icons/a0391bd2a8cf73c58cec261961db0136.webp",
       "glyph": null,
       "href": "../elements/solar/index.html?q=%E7%87%83%E7%83%A7%E9%94%BB%E9%94%A4#sec-5",
-      "hashes": [
-        "2747500760"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -2442,7 +2439,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2747500760"
+      ]
     },
     {
       "id": "super-daybreak",
@@ -2453,9 +2453,6 @@
       "icon": "calc/icons/354cab4773.webp",
       "glyph": null,
       "href": "../elements/solar/index.html?q=%E9%BB%8E%E6%98%8E#sec-6",
-      "hashes": [
-        "2274196886"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -2481,7 +2478,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2274196886"
+      ]
     },
     {
       "id": "super-blade-barrage",
@@ -2492,9 +2492,6 @@
       "icon": "calc/icons/f5bfb96354.webp",
       "glyph": null,
       "href": "../elements/solar/index.html?q=%E5%88%A9%E5%88%83%E5%BC%B9%E5%B9%95#sec-4",
-      "hashes": [
-        "375052471"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -2520,7 +2517,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:375052471"
+      ]
     },
     {
       "id": "golden-gun",
@@ -2531,9 +2531,6 @@
       "icon": "assets/icons/e19ebe4d56d6f95d582703f6b481813f.webp",
       "glyph": null,
       "href": null,
-      "hashes": [
-        "3205500087"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -2563,7 +2560,10 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "黄金枪：60% 伤害抗性。"
+      "info": "黄金枪：60% 伤害抗性。",
+      "refs": [
+        "perk:3205500087"
+      ]
     },
     {
       "id": "knock-em-down",
@@ -2574,9 +2574,6 @@
       "icon": "assets/icons/01a74478066a61232e0eb0d71d56d89c.webp",
       "glyph": null,
       "href": "../elements/solar/index.html?q=%E5%87%BB%E8%B4%A5%E4%BB%96%E4%BB%AC#sec-4",
-      "hashes": [
-        "3066103998"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -2602,7 +2599,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": "golden-gun"
+      "requires": "golden-gun",
+      "refs": [
+        "item:3066103998"
+      ]
     },
     {
       "id": "well-of-radiance",
@@ -2613,9 +2613,6 @@
       "icon": "calc/icons/4138bd8917.webp",
       "glyph": null,
       "href": "../elements/solar/index.html?q=%E5%85%89%E7%84%B0%E4%B9%8B%E4%BA%95#sec-6",
-      "hashes": [
-        "2274196887"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -2639,7 +2636,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2274196887"
+      ]
     },
     {
       "id": "well-vs-bosses",
@@ -2650,9 +2650,6 @@
       "icon": "calc/icons/4138bd8917.webp",
       "glyph": null,
       "href": "../elements/solar/index.html?q=%E5%85%89%E7%84%B0%E4%B9%8B%E4%BA%95#sec-6",
-      "hashes": [
-        "2274196887"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -2676,7 +2673,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2274196887"
+      ]
     },
     {
       "id": "song-of-flame",
@@ -2687,10 +2687,6 @@
       "icon": "assets/icons/ed2e5deb9b67c0120468ee136f98f2b2.webp",
       "glyph": null,
       "href": "../elements/solar/index.html?q=%E7%83%88%E7%84%B0%E4%B9%8B%E6%AD%8C#sec-6",
-      "hashes": [
-        "1869939005",
-        "2274196884"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -2714,7 +2710,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1869939005",
+        "item:2274196884"
+      ]
     },
     {
       "id": "song-of-flame-caster",
@@ -2725,10 +2725,6 @@
       "icon": "assets/icons/ed2e5deb9b67c0120468ee136f98f2b2.webp",
       "glyph": null,
       "href": "../elements/solar/index.html?q=%E7%83%88%E7%84%B0%E4%B9%8B%E6%AD%8C#sec-6",
-      "hashes": [
-        "1869939005",
-        "2274196884"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -2757,7 +2753,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1869939005",
+        "item:2274196884"
+      ]
     },
     {
       "id": "super-nova-bomb-vortex",
@@ -2768,9 +2768,6 @@
       "icon": "assets/icons/e9dc1cc0179cda4d2445845cf8992a7e.webp",
       "glyph": null,
       "href": "../elements/void/index.html?q=%E6%96%B0%E6%98%9F%E7%82%B8%E5%BC%B9%EF%BC%9A%E6%B6%A1%E6%B5%81#sec-6",
-      "hashes": [
-        "1656118681"
-      ],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -2796,7 +2793,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1656118681"
+      ]
     },
     {
       "id": "super-nova-bomb-cataclysm",
@@ -2807,10 +2807,6 @@
       "icon": "assets/icons/b1efa0eaa710653d85e2fcf5321047fb.webp",
       "glyph": null,
       "href": "../elements/void/index.html?q=%E6%96%B0%E6%98%9F%E7%82%B8%E5%BC%B9%EF%BC%9A%E7%81%BE%E5%8F%98#sec-6",
-      "hashes": [
-        "1656118682",
-        "1869939004"
-      ],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -2839,7 +2835,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1656118682",
+        "item:1869939004"
+      ]
     },
     {
       "id": "super-nova-warp",
@@ -2850,9 +2850,6 @@
       "icon": "assets/icons/feb001db8e9776bc822007c74564c1b6.webp",
       "glyph": null,
       "href": "../elements/void/index.html?q=%E6%96%B0%E6%98%9F%E6%8A%98%E8%B7%83#sec-6",
-      "hashes": [
-        "1656118680"
-      ],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -2878,7 +2875,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1656118680"
+      ]
     },
     {
       "id": "super-spectral-blades",
@@ -2889,9 +2889,6 @@
       "icon": "assets/icons/1fbfacd5dfe847c5cd0262c5616653ff.webp",
       "glyph": null,
       "href": "../elements/void/index.html?q=%E9%AC%BC%E7%81%B5%E5%88%A9%E5%88%83#sec-4",
-      "hashes": [
-        "2722573682"
-      ],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -2917,7 +2914,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2722573682"
+      ]
     },
     {
       "id": "super-shadowshot-deadfall",
@@ -2928,10 +2928,6 @@
       "icon": "assets/icons/61feac4f1271ba6cecc29cc50e20ab5a.webp",
       "glyph": null,
       "href": "../elements/void/index.html?q=%E6%9A%97%E5%BD%B1%E7%AE%AD%E7%9F%A2%EF%BC%9A%E7%8B%A9%E7%8C%8E%E9%99%B7%E9%98%B1#sec-4",
-      "hashes": [
-        "2370269389",
-        "2722573683"
-      ],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -2960,7 +2956,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2370269389",
+        "item:2722573683"
+      ]
     },
     {
       "id": "super-moebius-quiver",
@@ -2971,9 +2971,6 @@
       "icon": "assets/icons/986e8f2dd0699371d605a331bb63742a.webp",
       "glyph": null,
       "href": "../elements/void/index.html?q=%E6%9A%97%E5%BD%B1%E7%AE%AD%E7%9F%A2%EF%BC%9A%E8%8E%AB%E6%AF%94%E4%B9%8C%E6%96%AF%E7%AE%AD%E8%A2%8B#sec-4",
-      "hashes": [
-        "2722573681"
-      ],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -2999,7 +2996,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2722573681"
+      ]
     },
     {
       "id": "super-sentinel-shield",
@@ -3010,9 +3010,6 @@
       "icon": "calc/icons/81dabca925.webp",
       "glyph": null,
       "href": "../elements/void/index.html?q=%E5%93%A8%E5%85%B5%E5%9C%A3%E7%9B%BE#sec-5",
-      "hashes": [
-        "4260353952"
-      ],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -3038,7 +3035,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:4260353952"
+      ]
     },
     {
       "id": "armor-of-light",
@@ -3049,7 +3049,6 @@
       "icon": "assets/icons/1caf1eccf1072969ab93bd35fde62599.webp",
       "glyph": null,
       "href": null,
-      "hashes": [],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -3073,7 +3072,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "光明护甲：40% 伤害抗性。"
+      "info": "光明护甲：40% 伤害抗性。",
+      "refs": []
     },
     {
       "id": "super-twilight-arsenal",
@@ -3084,10 +3084,6 @@
       "icon": "assets/icons/ad8fd9cd668f4d980b29e26ade9e4369.webp",
       "glyph": null,
       "href": "../elements/void/index.html?q=%E6%9A%AE%E5%85%89%E5%86%9B%E7%81%AB#sec-5",
-      "hashes": [
-        "2529942646",
-        "4260353955"
-      ],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -3116,7 +3112,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2529942646",
+        "item:4260353955"
+      ]
     },
     {
       "id": "super-winters-wrath",
@@ -3127,10 +3127,6 @@
       "icon": "assets/icons/c9f25c8f6d5e647366ffc4f71a825961.webp",
       "glyph": null,
       "href": "../elements/stasis/index.html?q=%E4%B8%A5%E5%86%AC%E4%B9%8B%E6%80%92#sec-6",
-      "hashes": [
-        "1869939006",
-        "3683904166"
-      ],
       "tone": "stasis",
       "kind": "toggle",
       "stacks": null,
@@ -3159,7 +3155,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1869939006",
+        "item:3683904166"
+      ]
     },
     {
       "id": "super-silence-and-squall",
@@ -3170,10 +3170,6 @@
       "icon": "assets/icons/a8bbee32ce8f259e7b9e112c0c8a401a.webp",
       "glyph": null,
       "href": "../elements/stasis/index.html?q=%E6%B2%89%E9%BB%98%E7%8B%82%E5%95%B8#sec-4",
-      "hashes": [
-        "2370269391",
-        "2625980631"
-      ],
       "tone": "stasis",
       "kind": "toggle",
       "stacks": null,
@@ -3202,7 +3198,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2370269391",
+        "item:2625980631"
+      ]
     },
     {
       "id": "super-glacial-quake",
@@ -3213,10 +3213,6 @@
       "icon": "assets/icons/3c522f849a7d4d86d5224d7d5d5671a4.webp",
       "glyph": null,
       "href": "../elements/stasis/index.html?q=%E5%86%B0%E5%B7%9D%E9%9C%87%E5%87%BB#sec-5",
-      "hashes": [
-        "2021620139",
-        "2529942645"
-      ],
       "tone": "stasis",
       "kind": "toggle",
       "stacks": null,
@@ -3245,7 +3241,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2021620139",
+        "item:2529942645"
+      ]
     },
     {
       "id": "super-bladefury",
@@ -3256,10 +3256,6 @@
       "icon": "assets/icons/228496331415f6854ef589f33c2a2622.webp",
       "glyph": null,
       "href": "../elements/strand/index.html?q=%E5%89%91%E5%88%83%E4%B9%8B%E6%80%92#sec-5",
-      "hashes": [
-        "2529942642",
-        "3574662354"
-      ],
       "tone": "strand",
       "kind": "toggle",
       "stacks": null,
@@ -3288,7 +3284,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2529942642",
+        "item:3574662354"
+      ]
     },
     {
       "id": "super-silkstrike",
@@ -3299,10 +3299,6 @@
       "icon": "assets/icons/3da7e8684b09600e90ea5c16f1edebe0.webp",
       "glyph": null,
       "href": "../elements/strand/index.html?q=%E4%B8%9D%E7%BA%BF%E6%89%93%E5%87%BB#sec-4",
-      "hashes": [
-        "2370269384",
-        "2463983862"
-      ],
       "tone": "strand",
       "kind": "toggle",
       "stacks": null,
@@ -3331,7 +3327,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2370269384",
+        "item:2463983862"
+      ]
     },
     {
       "id": "super-needlestorm",
@@ -3342,10 +3342,6 @@
       "icon": "assets/icons/2e486aef07bd3551c35807f416ba0b6c.webp",
       "glyph": null,
       "href": "../elements/strand/index.html?q=%E7%BB%87%E9%92%88%E9%A3%8E%E6%9A%B4#sec-6",
-      "hashes": [
-        "1869939001",
-        "1885339915"
-      ],
       "tone": "strand",
       "kind": "toggle",
       "stacks": null,
@@ -3374,7 +3370,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1869939001",
+        "item:1885339915"
+      ]
     },
     {
       "id": "glaive-guard",
@@ -3385,7 +3385,6 @@
       "icon": "calc/icons/db35a9cb37.webp",
       "glyph": null,
       "href": null,
-      "hashes": [],
       "tone": "neutral",
       "kind": "toggle",
       "stacks": null,
@@ -3410,7 +3409,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "偃月格挡：97.5% 伤害抗性。"
+      "info": "偃月格挡：97.5% 伤害抗性。",
+      "refs": []
     },
     {
       "id": "sword-guard",
@@ -3421,7 +3421,6 @@
       "icon": "calc/icons/06455395db.webp",
       "glyph": null,
       "href": "../weapon-perks/index.html?q=%E5%88%80%E5%89%91%E6%A0%BC%E6%8C%A1#sec-6",
-      "hashes": [],
       "tone": "neutral",
       "kind": "stacks",
       "stacks": {
@@ -3459,7 +3458,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "格挡在身前展开能量护盾（移速倍率 0.85×），能量随时间被动消耗（速率由防御持久决定）。被挡下攻击的伤害抗性由防御抗性决定：按防御抗性属性从 82.5% [52.5%] 提升至 95% [65%] 伤害抗性。"
+      "info": "格挡在身前展开能量护盾（移速倍率 0.85×），能量随时间被动消耗（速率由防御持久决定）。被挡下攻击的伤害抗性由防御抗性决定：按防御抗性属性从 82.5% [52.5%] 提升至 95% [65%] 伤害抗性。",
+      "refs": []
     },
     {
       "id": "praxic-blade-block",
@@ -3470,9 +3470,6 @@
       "icon": "assets/icons/d63292c9248c5e3ae823605307140199.webp",
       "glyph": null,
       "href": "../exotic-weapon/index.html?q=%E8%8B%B1%E5%8B%87%E5%88%A9%E5%88%83#sec-2",
-      "hashes": [
-        "3049715579"
-      ],
       "tone": "neutral",
       "kind": "toggle",
       "stacks": null,
@@ -3496,7 +3493,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:3049715579"
+      ]
     },
     {
       "id": "transmutation-sphere",
@@ -3507,7 +3507,6 @@
       "icon": "assets/icons/8787b1c97fe674d51a0450ba546ddb4b.webp",
       "glyph": null,
       "href": null,
-      "hashes": [],
       "tone": "neutral",
       "kind": "toggle",
       "stacks": null,
@@ -3532,7 +3531,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "异变球体格挡：80% 伤害抗性。"
+      "info": "异变球体格挡：80% 伤害抗性。",
+      "refs": []
     },
     {
       "id": "clenched-fist",
@@ -3543,9 +3543,6 @@
       "icon": "assets/icons/94ea4f627e75d7f1d71304057c569c4f.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E6%8D%AE%E7%82%B9#sec-2",
-      "hashes": [
-        "1731450287"
-      ],
       "tone": "neutral",
       "kind": "toggle",
       "stacks": null,
@@ -3569,7 +3566,10 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "最大化装备中的威能弹药刀剑的格挡属性。使用刀剑格挡时，受到的伤害降低。使用刀剑阻挡射击后快速伤害目标可获得恢复，持续时间取决于阻挡的射击数。"
+      "info": "最大化装备中的威能弹药刀剑的格挡属性。使用刀剑格挡时，受到的伤害降低。使用刀剑阻挡射击后快速伤害目标可获得恢复，持续时间取决于阻挡的射击数。",
+      "refs": [
+        "item:1731450287"
+      ]
     },
     {
       "id": "land-tank",
@@ -3580,56 +3580,6 @@
       "icon": "assets/icons/9fe0aad515097193ec6371c25fb5b81d.webp",
       "glyph": null,
       "href": "../weapon-perks/index.html?q=%E9%99%86%E5%9C%B0%E5%9D%A6%E5%85%8B#sec-7",
-      "hashes": [
-        "1536798515",
-        "2653210971"
-      ],
-      "tone": "legend",
-      "kind": "stacks",
-      "stacks": {
-        "options": [
-          1,
-          2,
-          3
-        ],
-        "initial": 1,
-        "unit": "层"
-      },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "linear",
-        "base": 0.0,
-        "slope": 0.05,
-        "min": 1,
-        "max": 5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null
-    },
-    {
-      "id": "vanguards-determination",
-      "code": "vd",
-      "cat": "origin",
-      "name": "先锋决心",
-      "en": "Vanguard's Determination",
-      "icon": "assets/icons/0eac4566f9f8eb2179d2734e886f958e.webp",
-      "glyph": null,
-      "href": "../weapon-perks/index.html?q=%E5%85%88%E9%94%8B%E5%86%B3%E5%BF%83#sec-7",
-      "hashes": [],
       "tone": "legend",
       "kind": "stacks",
       "stacks": {
@@ -3665,7 +3615,57 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "使用职业技能后 20 秒内造成武器击杀时：获得 1 层「先锋决心」，持续 10 ↑12.5 秒，最多叠加 3 层（20 秒内再次击杀刷新持续时间；后台生效，在同特性武器间共享）：・×1：5% [2%] 伤害抗性・×2：10% [4%] 伤害抗性・×3：15% [6%] 伤害抗性"
+      "refs": [
+        "item:1536798515",
+        "item:2653210971"
+      ]
+    },
+    {
+      "id": "vanguards-determination",
+      "code": "vd",
+      "cat": "origin",
+      "name": "先锋决心",
+      "en": "Vanguard's Determination",
+      "icon": "assets/icons/0eac4566f9f8eb2179d2734e886f958e.webp",
+      "glyph": null,
+      "href": "../weapon-perks/index.html?q=%E5%85%88%E9%94%8B%E5%86%B3%E5%BF%83#sec-7",
+      "tone": "legend",
+      "kind": "stacks",
+      "stacks": {
+        "options": [
+          1,
+          2,
+          3
+        ],
+        "initial": 1,
+        "unit": "层"
+      },
+      "stat": null,
+      "chestMod": false,
+      "element": null,
+      "artifact": null,
+      "setHash": null,
+      "setPieces": 0,
+      "classes": null,
+      "subclasses": null,
+      "formula": {
+        "type": "linear",
+        "base": 0.0,
+        "slope": 0.05,
+        "min": 1,
+        "max": 5
+      },
+      "overshield": null,
+      "shieldOnly": false,
+      "appliesTo": null,
+      "resistGrant": 0,
+      "super": null,
+      "disabledInSuper": false,
+      "worksInSuper": false,
+      "blockedBy": null,
+      "requires": null,
+      "info": "使用职业技能后 20 秒内造成武器击杀时：获得 1 层「先锋决心」，持续 10 ↑12.5 秒，最多叠加 3 层（20 秒内再次击杀刷新持续时间；后台生效，在同特性武器间共享）：・×1：5% [2%] 伤害抗性・×2：10% [4%] 伤害抗性・×3：15% [6%] 伤害抗性",
+      "refs": []
     },
     {
       "id": "arc-conductor",
@@ -3676,10 +3676,6 @@
       "icon": "assets/icons/a4961c9b9db1aa3e14cc4953d497bbce.webp",
       "glyph": null,
       "href": "../exotic-weapon/index.html?q=%E8%B5%B4%E9%99%A9%E8%80%85#sec-3",
-      "hashes": [
-        "2516532331",
-        "3949068808"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -3703,7 +3699,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2516532331",
+        "item:3949068808"
+      ]
     },
     {
       "id": "ravenous-beast",
@@ -3714,9 +3714,6 @@
       "icon": "assets/icons/b948a2cbfdadce05ba0abfea7ccc61bc.webp",
       "glyph": null,
       "href": "../exotic-weapon/index.html?q=%E6%B3%B0%E6%8B%89%E5%B7%B4#sec-3",
-      "hashes": [
-        "2540536653"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -3740,7 +3737,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2540536653"
+      ]
     },
     {
       "id": "soulfire-zeal",
@@ -3751,9 +3751,6 @@
       "icon": "assets/icons/b07d5494d08fab673b76ff2343e1283a.webp",
       "glyph": null,
       "href": "../exotic-weapon/index.html?q=%E5%BA%93%E5%B0%94%E4%B9%8B%E5%BD%B1#sec-2",
-      "hashes": [
-        "1523111793"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -3777,7 +3774,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1523111793"
+      ]
     },
     {
       "id": "wolfsbane",
@@ -3788,9 +3788,6 @@
       "icon": "assets/icons/6acdff9af5ae274c70055f816aab2389.webp",
       "glyph": null,
       "href": "../exotic-weapon/index.html?q=%E7%8B%BC%E6%AF%92#sec-4",
-      "hashes": [
-        "1753923263"
-      ],
       "tone": "exotic",
       "kind": "stacks",
       "stacks": {
@@ -3832,7 +3829,10 @@
       "disabledInSuper": true,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1753923263"
+      ]
     },
     {
       "id": "praxic-blade",
@@ -3843,9 +3843,6 @@
       "icon": "assets/icons/d63292c9248c5e3ae823605307140199.webp",
       "glyph": null,
       "href": "../exotic-weapon/index.html?q=%E8%8B%B1%E5%8B%87%E5%88%A9%E5%88%83#sec-2",
-      "hashes": [
-        "3049715579"
-      ],
       "tone": "exotic",
       "kind": "toggle",
       "stacks": null,
@@ -3869,7 +3866,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:3049715579"
+      ]
     },
     {
       "id": "turnabout",
@@ -3880,11 +3880,6 @@
       "icon": "assets/icons/02786692ea8de976f059b01b4450a67e.webp",
       "glyph": null,
       "href": "../weapon-perks/index.html?q=%E8%BF%98%E6%B2%BB%E5%BD%BC%E8%BA%AB#sec-1",
-      "hashes": [
-        "2000295559",
-        "2209918983",
-        "3189860891"
-      ],
       "tone": "exotic",
       "kind": "toggle",
       "stacks": null,
@@ -3907,7 +3902,12 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2000295559",
+        "item:2209918983",
+        "item:3189860891"
+      ]
     },
     {
       "id": "heir-apparent",
@@ -3918,9 +3918,6 @@
       "icon": "assets/icons/273379dd44efda777c53b3902a3a1eee.webp",
       "glyph": null,
       "href": "../exotic-weapon/index.html?q=%E6%B3%95%E5%AE%9A%E7%BB%A7%E6%89%BF%E4%BA%BA#sec-4",
-      "hashes": [
-        "2084878005"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -3943,7 +3940,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2084878005"
+      ]
     },
     {
       "id": "legions-bulwark",
@@ -3954,9 +3954,6 @@
       "icon": "calc/icons/d8c6303357.webp",
       "glyph": null,
       "href": "../exotic-weapon/index.html?q=%E6%B3%95%E5%AE%9A%E7%BB%A7%E6%89%BF%E4%BA%BA#sec-4",
-      "hashes": [
-        "2084878005"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -3980,7 +3977,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": "heir-apparent"
+      "requires": "heir-apparent",
+      "refs": [
+        "item:2084878005"
+      ]
     },
     {
       "id": "queensfoil-rush",
@@ -3991,9 +3991,6 @@
       "icon": "calc/icons/9b6c66bbbd.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E7%81%B5%E5%B7%AB%E5%8D%8E%E6%9C%8D#set-6-1",
-      "hashes": [
-        "2458353887"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4001,7 +3998,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "1339137760",
+      "setHash": "set:1339137760",
       "setPieces": 2,
       "classes": null,
       "subclasses": null,
@@ -4016,7 +4013,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:2458353887"
+      ]
     },
     {
       "id": "aion-splash",
@@ -4027,9 +4027,6 @@
       "icon": "assets/icons/93c69df9a8c648602b10844524e8a0e6.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E8%89%BE%E6%98%82%E9%80%82%E9%85%8D#set-1-11",
-      "hashes": [
-        "2840280305"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4037,7 +4034,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "894715166",
+      "setHash": "set:894715166",
       "setPieces": 2,
       "classes": null,
       "subclasses": null,
@@ -4053,7 +4050,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:2840280305"
+      ]
     },
     {
       "id": "aion-self",
@@ -4064,9 +4064,6 @@
       "icon": "assets/icons/93c69df9a8c648602b10844524e8a0e6.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E8%89%BE%E6%98%82%E9%80%82%E9%85%8D#set-1-11",
-      "hashes": [
-        "2840280305"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4074,7 +4071,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "894715166",
+      "setHash": "set:894715166",
       "setPieces": 2,
       "classes": null,
       "subclasses": null,
@@ -4090,7 +4087,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:2840280305"
+      ]
     },
     {
       "id": "crotas-memory",
@@ -4101,9 +4101,6 @@
       "icon": "assets/icons/63000cbeef61981c3efe32992739789b.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E5%85%8B%E6%B4%9B%E5%A1%94%E8%AE%B0%E5%BF%86#set-5-8",
-      "hashes": [
-        "3872620151"
-      ],
       "tone": "set",
       "kind": "stacks",
       "stacks": {
@@ -4118,7 +4115,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "2620550053",
+      "setHash": "set:2620550053",
       "setPieces": 4,
       "classes": null,
       "subclasses": null,
@@ -4137,7 +4134,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:3872620151"
+      ]
     },
     {
       "id": "exodus-down",
@@ -4148,9 +4148,6 @@
       "icon": "assets/icons/98a8854b4477cb8a722024a7015dcf89.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E7%A7%BB%E6%B0%91%E5%8F%B7%E9%99%A8%E8%90%BD#set-1-3",
-      "hashes": [
-        "1076851134"
-      ],
       "tone": "set",
       "kind": "stacks",
       "stacks": {
@@ -4169,7 +4166,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "3120219904",
+      "setHash": "set:3120219904",
       "setPieces": 4,
       "classes": null,
       "subclasses": null,
@@ -4192,7 +4189,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:1076851134"
+      ]
     },
     {
       "id": "iron-panoply",
@@ -4203,9 +4203,6 @@
       "icon": "calc/icons/57f1fa3ddc.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E9%93%81%E7%94%B2%E5%A5%97%E8%A3%85#set-3-9",
-      "hashes": [
-        "3157066725"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4213,7 +4210,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "305966751",
+      "setHash": "set:305966751",
       "setPieces": 4,
       "classes": null,
       "subclasses": null,
@@ -4229,7 +4226,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:3157066725"
+      ]
     },
     {
       "id": "rapid-repair",
@@ -4240,9 +4240,6 @@
       "icon": "assets/icons/a3ce83264ba9520c563cf6d621c66565.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E9%93%81%E8%83%BD#set-2-4",
-      "hashes": [
-        "3458982982"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4250,7 +4247,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "3734029045",
+      "setHash": "set:3734029045",
       "setPieces": 2,
       "classes": null,
       "subclasses": null,
@@ -4265,7 +4262,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:3458982982"
+      ]
     },
     {
       "id": "shoot-to-scoot",
@@ -4276,9 +4276,6 @@
       "icon": "calc/icons/007ce55322.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E5%87%AF%E6%97%8B%E5%9C%A3%E6%AD%8C#set-3-4",
-      "hashes": [
-        "4261390989"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4286,7 +4283,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "50540439",
+      "setHash": "set:50540439",
       "setPieces": 4,
       "classes": null,
       "subclasses": null,
@@ -4301,7 +4298,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:4261390989"
+      ]
     },
     {
       "id": "so-very-thin",
@@ -4312,9 +4312,6 @@
       "icon": "assets/icons/e9dc45fc2e1f56748d5ddb414ebdf99d.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E7%BB%88%E6%9B%B2#set-6-3",
-      "hashes": [
-        "1814176201"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4322,7 +4319,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "1490136267",
+      "setHash": "set:1490136267",
       "setPieces": 4,
       "classes": null,
       "subclasses": null,
@@ -4337,7 +4334,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:1814176201"
+      ]
     },
     {
       "id": "unfaltering-focus",
@@ -4348,9 +4348,6 @@
       "icon": "calc/icons/88c0a35b89.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E6%AD%A6%E5%A3%AB%E9%81%93#set-2-3",
-      "hashes": [
-        "1964062928"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4358,7 +4355,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "1083114430",
+      "setHash": "set:1083114430",
       "setPieces": 4,
       "classes": null,
       "subclasses": null,
@@ -4373,7 +4370,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:1964062928"
+      ]
     },
     {
       "id": "nezarecs-nightmare",
@@ -4384,9 +4384,6 @@
       "icon": "assets/icons/7c6a982de9632a3a04dbe1c9a51fc150.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E5%A5%88%E6%89%8E%E9%9B%B7%E5%85%8B%E7%9A%84%E6%A2%A6%E9%AD%87#set-5-7",
-      "hashes": [
-        "1567556261"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4394,7 +4391,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "2586994783",
+      "setHash": "set:2586994783",
       "setPieces": 4,
       "classes": null,
       "subclasses": null,
@@ -4410,7 +4407,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:1567556261"
+      ]
     },
     {
       "id": "promised",
@@ -4421,9 +4421,6 @@
       "icon": "assets/icons/f49ca4f83e2c2f9bc8b8fb331ccf58d7.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E5%BA%94%E8%AE%B8%E4%B9%8B%E7%89%A9#set-5-9",
-      "hashes": [
-        "705026903"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4431,7 +4428,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "2687807560",
+      "setHash": "set:2687807560",
       "setPieces": 2,
       "classes": null,
       "subclasses": null,
@@ -4446,7 +4443,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:705026903"
+      ]
     },
     {
       "id": "great-hunt",
@@ -4457,9 +4457,6 @@
       "icon": "calc/icons/5d6898da7b.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E4%BC%9F%E5%A4%A7%E7%8B%A9%E7%8C%8E#set-5-1",
-      "hashes": [
-        "3657900811"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4467,7 +4464,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "673904900",
+      "setHash": "set:673904900",
       "setPieces": 2,
       "classes": null,
       "subclasses": null,
@@ -4482,7 +4479,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:3657900811"
+      ]
     },
     {
       "id": "watchtower",
@@ -4493,9 +4493,6 @@
       "icon": "calc/icons/2e517c13ae.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E9%87%8E%E6%9C%A8#set-1-2",
-      "hashes": [
-        "4160419914"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4503,7 +4500,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "2554324129",
+      "setHash": "set:2554324129",
       "setPieces": 2,
       "classes": null,
       "subclasses": null,
@@ -4518,7 +4515,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:4160419914"
+      ]
     },
     {
       "id": "cursed-fist",
@@ -4529,9 +4529,6 @@
       "icon": "assets/icons/161a3720af72721392e459e6a66f087d.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E5%85%8B%E6%B4%9B%E5%A1%94%E8%AE%B0%E5%BF%86#set-5-8",
-      "hashes": [
-        "3872620150"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4539,7 +4536,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "2620550053",
+      "setHash": "set:2620550053",
       "setPieces": 2,
       "classes": null,
       "subclasses": null,
@@ -4555,7 +4552,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:3872620150"
+      ]
     },
     {
       "id": "radiolaria-breach",
@@ -4566,9 +4566,6 @@
       "icon": "assets/icons/0a0c002d2eb7c7687fe93c02143d9c23.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E5%9F%83%E5%B8%8C%E6%81%A9%E8%AE%B0%E5%BF%86#set-5-4",
-      "hashes": [
-        "17188252"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4576,7 +4573,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "741162535",
+      "setHash": "set:741162535",
       "setPieces": 2,
       "classes": null,
       "subclasses": null,
@@ -4592,7 +4589,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:17188252"
+      ]
     },
     {
       "id": "smoke-jumper",
@@ -4603,9 +4603,6 @@
       "icon": "assets/icons/e752466e7923c7137927722f38f18550.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E7%A9%BA%E9%99%8D%E7%81%AD%E7%81%AB%E5%A5%97%E8%A3%85#set-2-2",
-      "hashes": [
-        "3078673682"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4613,7 +4610,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "2751989785",
+      "setHash": "set:2751989785",
       "setPieces": 2,
       "classes": null,
       "subclasses": null,
@@ -4628,7 +4625,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:3078673682"
+      ]
     },
     {
       "id": "swordmaster",
@@ -4639,9 +4639,6 @@
       "icon": "assets/icons/837bdc2b437d0ed6da5d665b59af7ebc.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E5%89%91%E5%9C%A3#set-2-5",
-      "hashes": [
-        "3916960437"
-      ],
       "tone": "set",
       "kind": "toggle",
       "stacks": null,
@@ -4649,7 +4646,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "2391762223",
+      "setHash": "set:2391762223",
       "setPieces": 4,
       "classes": null,
       "subclasses": null,
@@ -4664,7 +4661,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:3916960437"
+      ]
     },
     {
       "id": "techeuns-regalia",
@@ -4675,9 +4675,6 @@
       "icon": "calc/icons/bc08a9de6d.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E7%81%B5%E5%B7%AB%E5%8D%8E%E6%9C%8D#set-6-1",
-      "hashes": [
-        "2458353886"
-      ],
       "tone": "set",
       "kind": "stacks",
       "stacks": {
@@ -4700,7 +4697,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "1339137760",
+      "setHash": "set:1339137760",
       "setPieces": 4,
       "classes": null,
       "subclasses": null,
@@ -4715,7 +4712,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:2458353886"
+      ]
     },
     {
       "id": "thunderhead",
@@ -4726,9 +4726,6 @@
       "icon": "assets/icons/41f83623b1974e71b4e008b6baeb6269.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E7%A7%AF%E9%9B%A8%E4%BA%91#set-1-8",
-      "hashes": [
-        "4275454259"
-      ],
       "tone": "set",
       "kind": "stacks",
       "stacks": {
@@ -4751,7 +4748,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "3283637820",
+      "setHash": "set:3283637820",
       "setPieces": 2,
       "classes": null,
       "subclasses": null,
@@ -4778,7 +4775,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:4275454259"
+      ]
     },
     {
       "id": "yearning-echo",
@@ -4789,9 +4789,6 @@
       "icon": "assets/icons/e5e74b200fa0ca8c0a9edc63e62a4559.webp",
       "glyph": null,
       "href": "../armor-sets/index.html?q=%E6%B8%B4%E6%9C%9B%E5%9B%9E%E5%93%8D#set-6-4",
-      "hashes": [
-        "2162040230"
-      ],
       "tone": "set",
       "kind": "stacks",
       "stacks": {
@@ -4815,7 +4812,7 @@
       "chestMod": false,
       "element": null,
       "artifact": null,
-      "setHash": "1507061013",
+      "setHash": "set:1507061013",
       "setPieces": 2,
       "classes": null,
       "subclasses": null,
@@ -4830,7 +4827,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "perk:2162040230"
+      ]
     },
     {
       "id": "acd0-feedback",
@@ -4841,11 +4841,6 @@
       "icon": "assets/icons/d1bef80d66094bfc54384417aac74b04.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=ACD/0%E5%8F%8D%E9%A6%88%E6%A0%85#sec-2",
-      "hashes": [
-        "1035680664",
-        "2563444729",
-        "3649264718"
-      ],
       "tone": "exotic",
       "kind": "stacks",
       "stacks": {
@@ -4890,7 +4885,12 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "近战命中获得护甲充能：近战命中时获得 1 层护甲充能。持有护甲充能时，对来自战斗人员的近战伤害获得抗性。受到近战伤害时触发电弧爆发：受到近战命中时消耗全部护甲充能，在 ? 米半径内造成电弧伤害并施加震颤。护甲充能层数加成（按 1 至 6 层）：・爆发电弧伤害：90 ｜ 130 ｜ 170 ｜ 200 ｜ 225 ｜ 245 点・战斗人员近战抗性：23"
+      "info": "近战命中获得护甲充能：近战命中时获得 1 层护甲充能。持有护甲充能时，对来自战斗人员的近战伤害获得抗性。受到近战伤害时触发电弧爆发：受到近战命中时消耗全部护甲充能，在 ? 米半径内造成电弧伤害并施加震颤。护甲充能层数加成（按 1 至 6 层）：・爆发电弧伤害：90 ｜ 130 ｜ 170 ｜ 200 ｜ 225 ｜ 245 点・战斗人员近战抗性：23",
+      "refs": [
+        "item:1035680664",
+        "item:2563444729",
+        "item:3649264718"
+      ]
     },
     {
       "id": "blastwave-striders",
@@ -4901,11 +4901,6 @@
       "icon": "assets/icons/2867edb179061ac96f92d4eed1ceffdb.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E7%88%86%E7%82%B8%E6%B3%A2%E8%A1%8C%E8%80%85#sec-2",
-      "hashes": [
-        "1188437342",
-        "1849901681",
-        "1860418166"
-      ],
       "tone": "stasis",
       "kind": "toggle",
       "stacks": null,
@@ -4932,7 +4927,12 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "常驻被动：\n爆炸自伤降低 75%。\n\n击杀累积充能：\n击杀为爆炸波行者累积充能（满 100% 充能）：\n・红血：10%\n・橙血及以上：25%\n・守护者：20%\n・异域武器「阿莱索尼姆」遗存：10%\n\n满充能后的爆发反冲：\n充能达到 100% 后，造成近战「战栗打击」或近战「风暴怒吼」伤害，或受到爆炸自伤时触发：\n向后弹开 25 米并获得 5 层冰霜护甲；同时释放扩散波形在 15 米内施加冻结[? 层减速，持续 ? 秒]。\n射出 8 枚追踪弹片，每枚在 8 米内造成 623 [?] 点伤害（弹片击杀不累积充能）。\n\n载荷类武器 Perk 虽不造成自伤，仍可触发爆发。"
+      "info": "常驻被动：\n爆炸自伤降低 75%。\n\n击杀累积充能：\n击杀为爆炸波行者累积充能（满 100% 充能）：\n・红血：10%\n・橙血及以上：25%\n・守护者：20%\n・异域武器「阿莱索尼姆」遗存：10%\n\n满充能后的爆发反冲：\n充能达到 100% 后，造成近战「战栗打击」或近战「风暴怒吼」伤害，或受到爆炸自伤时触发：\n向后弹开 25 米并获得 5 层冰霜护甲；同时释放扩散波形在 15 米内施加冻结[? 层减速，持续 ? 秒]。\n射出 8 枚追踪弹片，每枚在 8 米内造成 623 [?] 点伤害（弹片击杀不累积充能）。\n\n载荷类武器 Perk 虽不造成自伤，仍可触发爆发。",
+      "refs": [
+        "item:1188437342",
+        "item:1849901681",
+        "item:1860418166"
+      ]
     },
     {
       "id": "contraverse-hold",
@@ -4943,11 +4943,6 @@
       "icon": "assets/icons/b667fa414b7d70ed4fe8b34296c76cbb.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E5%8F%8D%E8%BD%AC%E4%B9%8B%E6%8F%A1#sec-3",
-      "hashes": [
-        "1906093346",
-        "2389062558",
-        "3261527845"
-      ],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -4974,7 +4969,12 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "超量充能手雷强化：\n用星相「混沌加速」为手雷超量充能时获得 20% 伤害抗性；超量充能手雷施加虚弱，持续 6?[2.5?] 秒。\n\n超量充能手雷造成伤害时：\n触发「混沌交易」，持续 1.75 秒（冷却 4 秒，使用手雷清除冷却）。生效期间基础手雷回复速率获得额外加成：\n・量子光束：+5000% [+4000%]\n・散射手雷：+3700% [+2700%]\n・涡流手雷：+3400% [+2400%]\n・手持超新星：+2600% [+1600%]"
+      "info": "超量充能手雷强化：\n用星相「混沌加速」为手雷超量充能时获得 20% 伤害抗性；超量充能手雷施加虚弱，持续 6?[2.5?] 秒。\n\n超量充能手雷造成伤害时：\n触发「混沌交易」，持续 1.75 秒（冷却 4 秒，使用手雷清除冷却）。生效期间基础手雷回复速率获得额外加成：\n・量子光束：+5000% [+4000%]\n・散射手雷：+3700% [+2700%]\n・涡流手雷：+3400% [+2400%]\n・手持超新星：+2600% [+1600%]",
+      "refs": [
+        "item:1906093346",
+        "item:2389062558",
+        "item:3261527845"
+      ]
     },
     {
       "id": "gifted-conviction",
@@ -4985,10 +4985,6 @@
       "icon": "assets/icons/4365fd49261fb81d069d0db10acb9fd4.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E5%A4%A9%E8%B5%8B%E4%BF%A1%E5%BF%B5#sec-1",
-      "hashes": [
-        "1446374842",
-        "1627691271"
-      ],
       "tone": "arc",
       "kind": "stacks",
       "stacks": {
@@ -5022,7 +5018,11 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "电弧射弹释放：\n使用星相「飞升」或「裂空打击」时，向前释放 3 枚追踪电弧射弹。\n电弧射弹造成最高 200[40] 伤害并施加震颤；手持刀剑时可触发刀剑的命中类 Perk。\n\n震颤叠层抵抗：\n对 18 米内的敌方目标施加震颤时，获得 1 层抵抗，持续 10 秒，最多 4 层；再次施加刷新时长。\n\n震颤抵抗层数收益：\n・施加 1 次震颤（抵抗 ×2）：25%[5%] 伤害抗性\n・施加 2 次震颤（抵抗 ×3）：40%[7.5%] 伤害抗性\n・施加 3 次震颤（抵抗 ×4）：50%[10%] 伤害抗性"
+      "info": "电弧射弹释放：\n使用星相「飞升」或「裂空打击」时，向前释放 3 枚追踪电弧射弹。\n电弧射弹造成最高 200[40] 伤害并施加震颤；手持刀剑时可触发刀剑的命中类 Perk。\n\n震颤叠层抵抗：\n对 18 米内的敌方目标施加震颤时，获得 1 层抵抗，持续 10 秒，最多 4 层；再次施加刷新时长。\n\n震颤抵抗层数收益：\n・施加 1 次震颤（抵抗 ×2）：25%[5%] 伤害抗性\n・施加 2 次震颤（抵抗 ×3）：40%[7.5%] 伤害抗性\n・施加 3 次震颤（抵抗 ×4）：50%[10%] 伤害抗性",
+      "refs": [
+        "item:1446374842",
+        "item:1627691271"
+      ]
     },
     {
       "id": "glorious-charge",
@@ -5033,9 +5033,6 @@
       "icon": "assets/icons/bd423a4890e05228b89c0835f8b47633.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E9%99%A8%E6%98%9F%E8%83%B8%E7%94%B2#sec-2",
-      "hashes": [
-        "4235122381"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -5061,7 +5058,10 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "显著提升你的雷霆冲击伤害并在命中后为你提供伤害抗性。增幅时的近战最后一击会为你提供超能能量。"
+      "info": "显著提升你的雷霆冲击伤害并在命中后为你提供伤害抗性。增幅时的近战最后一击会为你提供超能能量。",
+      "refs": [
+        "item:4235122381"
+      ]
     },
     {
       "id": "icefall-mantle",
@@ -5072,10 +5072,6 @@
       "icon": "assets/icons/8c6e9159014b670c7e316aee4b1df3a8.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E5%86%B0%E7%80%91%E8%A1%A3%E9%92%B5#sec-2",
-      "hashes": [
-        "1467044898",
-        "1734674241"
-      ],
       "tone": "stasis",
       "kind": "toggle",
       "stacks": null,
@@ -5102,7 +5098,11 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "常驻被动（装备冰影超能）：每获得 1 层冰霜护甲回复 10 [5] 点生命值。连续用冰影击杀 2 名敌方目标（间隔 ≤3 秒）获得 1 层冰霜护甲。屏障替换为冰川守卫：屏障类技能替换为冰川守卫（冷却变为 70 秒）。施放动画期间对战斗人员获得 80% 伤害抗性；施放时自己获得满层冰霜护甲，并对 8 米内的敌方目标施加 100 [40] 层减速。"
+      "info": "常驻被动（装备冰影超能）：每获得 1 层冰霜护甲回复 10 [5] 点生命值。连续用冰影击杀 2 名敌方目标（间隔 ≤3 秒）获得 1 层冰霜护甲。屏障替换为冰川守卫：屏障类技能替换为冰川守卫（冷却变为 70 秒）。施放动画期间对战斗人员获得 80% 伤害抗性；施放时自己获得满层冰霜护甲，并对 8 米内的敌方目标施加 100 [40] 层减速。",
+      "refs": [
+        "item:1467044898",
+        "item:1734674241"
+      ]
     },
     {
       "id": "omnioculus",
@@ -5113,10 +5113,6 @@
       "icon": "assets/icons/9b5e31b72b4c2b7061a7857eba7f8863.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E5%85%A8%E7%9F%A5%E4%B9%8B%E7%9C%BC#sec-1",
-      "hashes": [
-        "1935198785",
-        "4255001288"
-      ],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -5142,7 +5138,11 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "近战充能与隐身抗性：额外提供一次烟雾弹近战技能充能。虚空隐身提供 50%[10%] 伤害抗性（抵抗 ×4；超能期间不生效）。赋予盟友隐身收益：使盟友获得虚空隐身时，通过「陷阱炸弹」每名提供 +60%近战技能能量，通过星相「伺机而动」每名提供 +30%近战技能能量，并使盟友开始回复生命值。由自己赋予隐身的盟友共享该伤害抗性。"
+      "info": "近战充能与隐身抗性：额外提供一次烟雾弹近战技能充能。虚空隐身提供 50%[10%] 伤害抗性（抵抗 ×4；超能期间不生效）。赋予盟友隐身收益：使盟友获得虚空隐身时，通过「陷阱炸弹」每名提供 +60%近战技能能量，通过星相「伺机而动」每名提供 +30%近战技能能量，并使盟友开始回复生命值。由自己赋予隐身的盟友共享该伤害抗性。",
+      "refs": [
+        "item:1935198785",
+        "item:4255001288"
+      ]
     },
     {
       "id": "skull-of-dire-ahamkara",
@@ -5153,11 +5153,6 @@
       "icon": "assets/icons/19137504db8dcd63bb852f5324bbbbb3.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E9%98%BF%E7%BD%95%E5%8D%A1%E6%8B%89%E4%B9%8B%E9%A2%85#sec-3",
-      "hashes": [
-        "1030017949",
-        "2523259394",
-        "3050017626"
-      ],
       "tone": "void",
       "kind": "toggle",
       "stacks": null,
@@ -5184,7 +5179,12 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "超能「新星炸弹」施放期间：\n伤害抗性从 99.5% 起步，接近结束时降至 75%。\n施放后获得 5 秒窗口，可投掷「新星炸弹：长矛」（8 米内造成最高 2269 [?] 伤害，首领最高 2950）。\n\n长矛与新星灾变联动：\n长矛打碎新星灾变时（须相距 ≥20 米），额外触发新星涡流；单次超能对首领最高造成约 14500 伤害。\n\n超能能量返还：\n新星炸弹每次击杀返还 5?%超能能量，最多返还 50%。\n处于吞食时，武器击杀按目标档位额外回复超能能量（T1 至 T4 与守护者均提供 ?%）。"
+      "info": "超能「新星炸弹」施放期间：\n伤害抗性从 99.5% 起步，接近结束时降至 75%。\n施放后获得 5 秒窗口，可投掷「新星炸弹：长矛」（8 米内造成最高 2269 [?] 伤害，首领最高 2950）。\n\n长矛与新星灾变联动：\n长矛打碎新星灾变时（须相距 ≥20 米），额外触发新星涡流；单次超能对首领最高造成约 14500 伤害。\n\n超能能量返还：\n新星炸弹每次击杀返还 5?%超能能量，最多返还 50%。\n处于吞食时，武器击杀按目标档位额外回复超能能量（T1 至 T4 与守护者均提供 ?%）。",
+      "refs": [
+        "item:1030017949",
+        "item:2523259394",
+        "item:3050017626"
+      ]
     },
     {
       "id": "the-stag",
@@ -5195,11 +5195,6 @@
       "icon": "assets/icons/0a1199008a6bf59ab699612b7035d79f.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E9%9B%84%E9%B9%BF#sec-3",
-      "hashes": [
-        "2177524718",
-        "3008550972",
-        "994038265"
-      ],
       "tone": "exotic",
       "kind": "toggle",
       "stacks": null,
@@ -5225,7 +5220,12 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "常驻裂痕抗性：为站在裂痕内的守护者提供 25% [5%] 伤害抗性（抵抗 ×2；与光焰之井重叠仍生效）。进入重伤时：立即返还 50% [25%] 职业技能能量（持续至脱离重伤为止，实际上起到冷却的作用）。阵亡时：在原地生成一个治愈裂痕，持续 15 秒。"
+      "info": "常驻裂痕抗性：为站在裂痕内的守护者提供 25% [5%] 伤害抗性（抵抗 ×2；与光焰之井重叠仍生效）。进入重伤时：立即返还 50% [25%] 职业技能能量（持续至脱离重伤为止，实际上起到冷却的作用）。阵亡时：在原地生成一个治愈裂痕，持续 15 秒。",
+      "refs": [
+        "item:2177524718",
+        "item:3008550972",
+        "item:994038265"
+      ]
     },
     {
       "id": "renewal-grasps",
@@ -5236,10 +5236,6 @@
       "icon": "assets/icons/4943351eeea32eacd98c50e33c840416.webp",
       "glyph": "duskfield",
       "href": "../exotic-armor/index.html?q=%E5%A4%8D%E5%85%B4%E4%B9%8B%E6%8F%A1#sec-1",
-      "hashes": [
-        "2169905051",
-        "3793245444"
-      ],
       "tone": "stasis",
       "kind": "toggle",
       "stacks": null,
@@ -5265,7 +5261,11 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2169905051",
+        "item:3793245444"
+      ]
     },
     {
       "id": "stomp-ee5",
@@ -5276,11 +5276,6 @@
       "icon": "assets/icons/24e61da37158d8c105650edb74ae2bac.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E8%B8%A2%E8%B8%8F5#sec-1",
-      "hashes": [
-        "1245809814",
-        "193869520",
-        "2405271937"
-      ],
       "tone": "exotic",
       "kind": "toggle",
       "stacks": null,
@@ -5307,7 +5302,12 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "空中减伤与机动强化：处于空中时，对来自战斗人员的伤害获得 30% 抗性。滑铲与跳跃强化：滑铲距离由 6.5 米提高到 8.5 米，并大幅强化所有跳跃能力。"
+      "info": "空中减伤与机动强化：处于空中时，对来自战斗人员的伤害获得 30% 抗性。滑铲与跳跃强化：滑铲距离由 6.5 米提高到 8.5 米，并大幅强化所有跳跃能力。",
+      "refs": [
+        "item:1245809814",
+        "item:193869520",
+        "item:2405271937"
+      ]
     },
     {
       "id": "sect-vigor-critical",
@@ -5318,9 +5318,6 @@
       "icon": "assets/icons/c0b21d0520ccaf3db9f6d90d917723d6.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E6%B4%BB%E5%8A%9B%E5%AD%A6%E6%B4%BE#sec-4",
-      "hashes": [
-        "3683811620"
-      ],
       "tone": "exotic",
       "kind": "toggle",
       "stacks": null,
@@ -5343,7 +5340,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:3683811620"
+      ]
     },
     {
       "id": "sect-vigor-revive",
@@ -5354,9 +5354,6 @@
       "icon": "assets/icons/c0b21d0520ccaf3db9f6d90d917723d6.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E6%B4%BB%E5%8A%9B%E5%AD%A6%E6%B4%BE#sec-4",
-      "hashes": [
-        "3683811620"
-      ],
       "tone": "exotic",
       "kind": "toggle",
       "stacks": null,
@@ -5379,7 +5376,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:3683811620"
+      ]
     },
     {
       "id": "wings-of-sacred-dawn",
@@ -5390,11 +5390,6 @@
       "icon": "assets/icons/97eadd6736bd5146bc28ff6d14bb2d8e.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E7%A5%9E%E5%9C%A3%E9%BB%8E%E6%98%8E%E4%B9%8B%E7%BF%BC#sec-3",
-      "hashes": [
-        "1179169099",
-        "2782999716",
-        "370930766"
-      ],
       "tone": "solar",
       "kind": "toggle",
       "stacks": null,
@@ -5421,7 +5416,12 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "常驻被动：装备烈日超能技能时，空中被动获得 +50 空中效率。空中机瞄触发「晨星圣典」：悬停 2.8 秒，战斗人员瞄准自己的精度降低；命中可延长时长（最长 ? 秒）。生效期间获得 15% 伤害抗性与 25% 受击抖动抗性。悬停期间烈日武器击杀：获得 1 层恢复（持续 ? 秒），并补满收起的武器。"
+      "info": "常驻被动：装备烈日超能技能时，空中被动获得 +50 空中效率。空中机瞄触发「晨星圣典」：悬停 2.8 秒，战斗人员瞄准自己的精度降低；命中可延长时长（最长 ? 秒）。生效期间获得 15% 伤害抗性与 25% 受击抖动抗性。悬停期间烈日武器击杀：获得 1 层恢复（持续 ? 秒），并补满收起的武器。",
+      "refs": [
+        "item:1179169099",
+        "item:2782999716",
+        "item:370930766"
+      ]
     },
     {
       "id": "eternal-warrior",
@@ -5432,11 +5432,6 @@
       "icon": "assets/icons/83255143cc395d2d15fef32bf435e229.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E6%B0%B8%E6%81%92%E6%88%98%E5%A3%AB#sec-2",
-      "hashes": [
-        "1643575148",
-        "2808156426",
-        "3692827145"
-      ],
       "tone": "arc",
       "kind": "toggle",
       "stacks": null,
@@ -5462,7 +5457,12 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": "super-fists-of-havoc",
-      "info": "电弧击杀武器激涌：连续用电弧击杀 2–3 名战斗人员（间隔 ≤10 秒）获得 1 层电弧武器激涌，持续 11 [6] 秒，最多 4 层。超能「浩劫之拳」护盾与回能：施放浩劫之拳获得 75 点覆盖护盾并免除精准伤害；护盾脱战 5 秒后回充（7 秒回满）。浩劫之拳击杀回复 ?%超能能量。超能结束后：获得 4 层电弧武器激涌，持续 30 [6] 秒。"
+      "info": "电弧击杀武器激涌：连续用电弧击杀 2–3 名战斗人员（间隔 ≤10 秒）获得 1 层电弧武器激涌，持续 11 [6] 秒，最多 4 层。超能「浩劫之拳」护盾与回能：施放浩劫之拳获得 75 点覆盖护盾并免除精准伤害；护盾脱战 5 秒后回充（7 秒回满）。浩劫之拳击杀回复 ?%超能能量。超能结束后：获得 4 层电弧武器激涌，持续 30 [6] 秒。",
+      "refs": [
+        "item:1643575148",
+        "item:2808156426",
+        "item:3692827145"
+      ]
     },
     {
       "id": "mk44-stand-asides",
@@ -5473,11 +5473,6 @@
       "icon": "assets/icons/0cc53513e37b4f0b5442dff88c3d9a45.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=Mk.44%E8%AE%A9%E5%BC%80#sec-2",
-      "hashes": [
-        "136355432",
-        "1902412292",
-        "3182840395"
-      ],
       "tone": "exotic",
       "kind": "toggle",
       "stacks": null,
@@ -5503,7 +5498,12 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "无畏护甲的护盾生效期间：每 1.6 秒提供 1 层电光充能；护盾结束后 2.2 秒内操控动画时长倍率 0.9×。速度加成生效期间：在身后留下一片区域，为盟友提供速度加成。"
+      "info": "无畏护甲的护盾生效期间：每 1.6 秒提供 1 层电光充能；护盾结束后 2.2 秒内操控动画时长倍率 0.9×。速度加成生效期间：在身后留下一片区域，为盟友提供速度加成。",
+      "refs": [
+        "item:136355432",
+        "item:1902412292",
+        "item:3182840395"
+      ]
     },
     {
       "id": "one-eyed-mask",
@@ -5514,11 +5514,6 @@
       "icon": "assets/icons/dd639fc06ad17e69915bf47295426ac0.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E7%8B%AC%E7%9C%BC%E9%9D%A2%E5%85%B7#sec-2",
-      "hashes": [
-        "1249787553",
-        "2578771006",
-        "3918600864"
-      ],
       "tone": "exotic",
       "kind": "toggle",
       "stacks": null,
@@ -5544,7 +5539,12 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "受到伤害时：高亮首个造成伤害的敌方目标 8 秒（同时限 1 名；超能期间、目标距离 击杀被标记目标：回复 50 点生命值，并获得 95 点覆盖护盾，持续 6 秒。触发后进入 8 秒冷却，期间无法再次标记（施放超能可清除冷却）。"
+      "info": "受到伤害时：高亮首个造成伤害的敌方目标 8 秒（同时限 1 名；超能期间、目标距离 击杀被标记目标：回复 50 点生命值，并获得 95 点覆盖护盾，持续 6 秒。触发后进入 8 秒冷却，期间无法再次标记（施放超能可清除冷却）。",
+      "refs": [
+        "item:1249787553",
+        "item:2578771006",
+        "item:3918600864"
+      ]
     },
     {
       "id": "precious-scars",
@@ -5555,10 +5555,6 @@
       "icon": "assets/icons/1a410b9325f5e155cd76286416c0269a.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E7%8F%8D%E8%B4%B5%E4%BC%A4%E7%97%95#sec-2",
-      "hashes": [
-        "1978467312",
-        "3974038291"
-      ],
       "tone": "exotic",
       "kind": "toggle",
       "stacks": null,
@@ -5584,7 +5580,11 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "复活时的护盾场域：\n复活盟友或被复活时展开 15 米场域（持续 10 秒），自己与盟友获得护盾加持。\n离开场域范围暂时失去护盾加持。\n\n护盾加持与失效：\n提供 100 点覆盖护盾（脱战 2 秒后 1 秒回满）。\n护盾被打破后加持移除不可再次获得；若自己的护盾被打破，所有盟友的护盾加持一并移除。\n\n同元素武器击杀恢复：\n用与超能同元素的武器击杀时，自己与 15 米内盟友获得 1 层恢复，持续 3+1.5 秒（冷却 3 秒）。"
+      "info": "复活时的护盾场域：\n复活盟友或被复活时展开 15 米场域（持续 10 秒），自己与盟友获得护盾加持。\n离开场域范围暂时失去护盾加持。\n\n护盾加持与失效：\n提供 100 点覆盖护盾（脱战 2 秒后 1 秒回满）。\n护盾被打破后加持移除不可再次获得；若自己的护盾被打破，所有盟友的护盾加持一并移除。\n\n同元素武器击杀恢复：\n用与超能同元素的武器击杀时，自己与 15 米内盟友获得 1 层恢复，持续 3+1.5 秒（冷却 3 秒）。",
+      "refs": [
+        "item:1978467312",
+        "item:3974038291"
+      ]
     },
     {
       "id": "star-eater-scales",
@@ -5595,10 +5595,6 @@
       "icon": "assets/icons/5b7f647435bbe18d2c83d3691758184c.webp",
       "glyph": null,
       "href": "../exotic-armor/index.html?q=%E5%99%AC%E6%98%9F%E8%80%85%E4%B9%8B%E9%B3%9E#sec-1",
-      "hashes": [
-        "1001356380",
-        "1006498763"
-      ],
       "tone": "exotic",
       "kind": "toggle",
       "stacks": null,
@@ -5624,7 +5620,11 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "拾取能量球：\n拾取能量球额外回复 2%超能能量（所选超能为三连发黄金枪时额外回复 0.5%）。\n超能已满时拾取能量球获得 1 层光能盛宴，最多 6 层。\n\n施放超能消耗层数：\n消耗全部光能盛宴层数，回复生命值并获得持续 14 秒的超能伤害加成。\n满 6 层光能盛宴时施放超能，还获得 100 点覆盖护盾，持续 16 秒。\n\n光能盛宴各层收益（按 1 至 6 层）：\n・超能伤害加成：+18.2% ｜ +36.4% ｜ +54.6% ｜ +59.7% ｜ +64.8% ｜ +70%\n・生命值回复：? ｜ ? ｜ ? ｜ ? ｜ ? ｜ 200 点"
+      "info": "拾取能量球：\n拾取能量球额外回复 2%超能能量（所选超能为三连发黄金枪时额外回复 0.5%）。\n超能已满时拾取能量球获得 1 层光能盛宴，最多 6 层。\n\n施放超能消耗层数：\n消耗全部光能盛宴层数，回复生命值并获得持续 14 秒的超能伤害加成。\n满 6 层光能盛宴时施放超能，还获得 100 点覆盖护盾，持续 16 秒。\n\n光能盛宴各层收益（按 1 至 6 层）：\n・超能伤害加成：+18.2% ｜ +36.4% ｜ +54.6% ｜ +59.7% ｜ +64.8% ｜ +70%\n・生命值回复：? ｜ ? ｜ ? ｜ ? ｜ ? ｜ 200 点",
+      "refs": [
+        "item:1001356380",
+        "item:1006498763"
+      ]
     },
     {
       "id": "dreambane",
@@ -5635,7 +5635,6 @@
       "icon": "assets/icons/73646d8e7de35958aa7e99872168a716.webp",
       "glyph": null,
       "href": "../game-mechanics/index.html#sec-6",
-      "hashes": [],
       "tone": "enemy",
       "kind": "stacks",
       "stacks": {
@@ -5673,7 +5672,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "梦魇克星模组（暗影要塞）：随层数线性提升伤害抗性。"
+      "info": "梦魇克星模组（暗影要塞）：随层数线性提升伤害抗性。",
+      "refs": []
     },
     {
       "id": "resistant-tether",
@@ -5684,9 +5684,6 @@
       "icon": "assets/icons/c5397c2ef5b14e6458f18489e3729572.webp",
       "glyph": null,
       "href": "../armor-mods/index.html?q=%E6%8A%97%E6%80%A7%E7%B3%BB%E9%93%BE%20%E5%BC%BA%E5%8C%96%E5%9E%8B%E6%8A%97%E6%80%A7%E7%B3%BB%E9%93%BE#sec-13",
-      "hashes": [
-        "2887845822"
-      ],
       "tone": "enemy",
       "kind": "stacks",
       "stacks": {
@@ -5723,7 +5720,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:2887845822"
+      ]
     },
     {
       "id": "voltaic-mote-collector",
@@ -5734,9 +5734,6 @@
       "icon": "assets/icons/ac529b21834ff5d4693357cb8a40044d.webp",
       "glyph": null,
       "href": "../armor-mods/index.html?q=%E7%94%B5%E6%B5%81%E8%90%A4%E5%85%89%E6%94%B6%E9%9B%86%E5%99%A8%20%E5%BC%BA%E5%8C%96%E7%94%B5%E6%B5%81%E8%90%A4%E5%85%89%E6%94%B6%E9%9B%86%E5%99%A8#sec-13",
-      "hashes": [
-        "4134680615"
-      ],
       "tone": "enemy",
       "kind": "toggle",
       "stacks": null,
@@ -5759,7 +5756,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:4134680615"
+      ]
     },
     {
       "id": "taken-barrier",
@@ -5770,9 +5770,6 @@
       "icon": "calc/icons/17230a24d2.webp",
       "glyph": null,
       "href": "../armor-mods/index.html?q=%E5%82%80%E5%84%A1%E6%8A%A4%E7%9B%BE#sec-14",
-      "hashes": [
-        "3570105787"
-      ],
       "tone": "enemy",
       "kind": "toggle",
       "stacks": null,
@@ -5796,7 +5793,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:3570105787"
+      ]
     },
     {
       "id": "old-gods-boon",
@@ -5807,9 +5807,6 @@
       "icon": "assets/icons/8e04bb7e8289305c7da7fcf23dd65612.webp",
       "glyph": null,
       "href": "../armor-mods/index.html?q=%E6%97%A7%E7%A5%9E%E6%81%A9%E6%83%A0#sec-11",
-      "hashes": [
-        "1291268261"
-      ],
       "tone": "enemy",
       "kind": "stacks",
       "stacks": {
@@ -5845,7 +5842,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:1291268261"
+      ]
     },
     {
       "id": "stoic-when-panicked",
@@ -5856,9 +5856,6 @@
       "icon": "assets/icons/0b2819f1fe807f93801d483d0aabcac5.webp",
       "glyph": null,
       "href": "../armor-mods/index.html?q=%E4%B8%B4%E5%8D%B1%E4%B8%8D%E4%B9%B1#sec-10",
-      "hashes": [
-        "71258198"
-      ],
       "tone": "enemy",
       "kind": "stacks",
       "stacks": {
@@ -5895,7 +5892,10 @@
       "disabledInSuper": false,
       "worksInSuper": false,
       "blockedBy": null,
-      "requires": null
+      "requires": null,
+      "refs": [
+        "item:71258198"
+      ]
     },
     {
       "id": "glass-cannon",
@@ -5906,7 +5906,6 @@
       "icon": null,
       "glyph": "glass",
       "href": "../game-mechanics/index.html#sec-6",
-      "hashes": [],
       "tone": "enemy",
       "kind": "toggle",
       "stacks": null,
@@ -5931,7 +5930,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "玻璃大炮：50% 伤害抗性。"
+      "info": "玻璃大炮：50% 伤害抗性。",
+      "refs": []
     },
     {
       "id": "grit",
@@ -5942,7 +5942,6 @@
       "icon": "calc/icons/7989a6c2f4.webp",
       "glyph": null,
       "href": "../game-mechanics/index.html#sec-6",
-      "hashes": [],
       "tone": "enemy",
       "kind": "stacks",
       "stacks": {
@@ -6013,7 +6012,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "坚毅：随层数线性提升伤害抗性。"
+      "info": "坚毅：随层数线性提升伤害抗性。",
+      "refs": []
     },
     {
       "id": "shot-caller",
@@ -6024,7 +6024,6 @@
       "icon": "calc/icons/d973012500.webp",
       "glyph": null,
       "href": "../game-mechanics/index.html#sec-6",
-      "hashes": [],
       "tone": "enemy",
       "kind": "toggle",
       "stacks": null,
@@ -6049,7 +6048,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "指挥官：20% 伤害抗性。"
+      "info": "指挥官：20% 伤害抗性。",
+      "refs": []
     },
     {
       "id": "stunning-emotes",
@@ -6060,7 +6060,6 @@
       "icon": null,
       "glyph": "emote",
       "href": "../game-mechanics/index.html#sec-6",
-      "hashes": [],
       "tone": "enemy",
       "kind": "stacks",
       "stacks": {
@@ -6093,7 +6092,8 @@
       "worksInSuper": false,
       "blockedBy": null,
       "requires": null,
-      "info": "炫目表情：条件伤害抗性。"
+      "info": "炫目表情：条件伤害抗性。",
+      "refs": []
     }
   ]
 }

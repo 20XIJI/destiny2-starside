@@ -17,34 +17,31 @@ BREAKER_SHORT = {1: "屏障", 2: "过载", 3: "势不"}
 ABILITY_PLUGS = ("grenades", "melee", "class_abilities", "supers")
 
 AUTHORS = (
-    ("Aegis", "Aegis", "aegis_tier", "by-a"),
-    ("LGpig", "小棒猪", "lgpig_tier", "by-l"),
+    ("Aegis", "Aegis", "tier", "by-a"),
+    ("LGpig", "小棒猪", "tier", "by-l"),
 )
 
 AU_LABEL = {
     "dps": "DPS",
     "total_damage": "总伤",
     "swap_dps": "切换 DPS",
-    "switch_dps": "切换 DPS",
     "notes": "备注",
 }
 
 AU_PARAS = (
-    "explanation_1",
-    "explanation_2",
-    "explanation_3",
-    "理由一",
-    "理由二",
-    "理由三",
+    "note",
+    "reason_1",
+    "reason_2",
+    "reason_3",
 )
 
 AU_SKIP = (
     "role",
-    "定位",
-    "评级",
-    "评级理由",
+    "tier",
+    "tier_reason",
+    "covers",
+    "source",
     "name",
-    "realgame_details",
     "barrel",
     "magazine",
     "perk1",
@@ -76,11 +73,9 @@ class Page:
 
     def name(self, key):
         """纯文本的名字，给索引与自检用。行标题以源稿为准，套装效果显示所属套装名。"""
-        rec = rows.facts().at(key) or {}
-        if rec.get("onSets"):
-            got = rows.zh(rows.facts().sets.get(str(rec["onSets"][0])) or {}).get(
-                "name"
-            )
+        on_sets = rows.facts().on_sets(key)
+        if on_sets:
+            got = rows.zh(rows.facts().sets.get(str(on_sets[0])) or {}).get("name")
             if got:
                 return got
         got = self.titles.get(key)
@@ -120,14 +115,14 @@ class Page:
 
 def kind(key):
     rec = rows.facts().at(key) or {}
-    if key.startswith("trait:") or rec.get("kind") == "机制":
+    if key.startswith("trait:") or rec.get("kind") == "mechanism":
         return "trait"
-    if rec.get("kind") in ("模组族", "组合"):
+    if rec.get("kind") in ("mod_family", "combo", "group"):
         return "family"
     if key.startswith("stat:"):
         return "stat"
     if key.startswith("perk:"):
-        return "setperk" if rec.get("onSets") else "trait"
+        return "setperk" if rows.facts().on_sets(key) else "trait"
     if rec.get("itemType") in (2, 3):
         if (rec.get("inventory") or {}).get("tierType") == 6:
             return "exotic"
@@ -162,31 +157,31 @@ def elem_token(key):
 
 def iter_stats(p, key):
     """产出记录的数值条目元组，供 stats_of() 与 RecPack._compile_stats() 共用。"""
-    rec = rows.facts().at(key) or {}
+    f = rows.facts()
+    rec = f.at(key) or {}
     if kind(key) in ("plug", "exotic", "weapon", "armor"):
         return
+    m = f.mechanic(key)
     cost = (rec.get("plug") or {}).get("energyCost")
-    if cost is None and p.zh(key).get("费用"):
-        yield ("cost_md", p.zh(key)["费用"])
+    if cost is None and m.get("cost"):
+        yield ("cost_md", m["cost"])
     elif cost is not None:
         yield ("cost", "碎片消耗" if kind(key) == "fragment" else "费用", cost)
-    if rec.get("onSets"):
+    if f.on_sets(key):
         got = rows.set_count(key)
         if got:
             yield ("set", got)
-    if rec.get("site_superTier"):
-        yield ("super", rec["site_superTier"])
-    if rec.get("site_cooldownSeconds") is not None:
-        yield ("cd", rec["site_cooldownSeconds"], rec.get("site_cooldownSecondsPvp"))
-    if rec.get("site_recoveryMultiplier") is not None:
-        yield ("rec", rec["site_recoveryMultiplier"])
-    attributes = p.zh(key).get("属性变化")
+    if m.get("super_tier"):
+        yield ("super", m["super_tier"])
+    if m.get("cooldown") is not None:
+        yield ("cd", m["cooldown"], m.get("cooldown_pvp"))
+    if m.get("recovery") is not None:
+        yield ("rec", m["recovery"])
+    attributes = m.get("attr_delta")
     if attributes:
         yield ("attr", attributes)
     for s in rec.get("investmentStats") or ():
-        name = rows.zh(rows.facts().stats.get(str(s["statTypeHash"])) or {}).get(
-            "name", ""
-        )
+        name = rows.zh(f.stats.get(str(s["statTypeHash"])) or {}).get("name", "")
         if name == "星相能量容量":
             yield ("slots", int(s["value"]))
         elif not attributes and name and "消耗" not in name and s["value"]:
@@ -234,7 +229,7 @@ def iter_member_text(p, key):
     seen = set()
     for m in (rec.get("members") or ())[1:]:
         ms = str(m)
-        got = rows.zh(rows.facts().at(ms)).get("realgame_details", "").strip()
+        got = rows.facts().mechanic(ms).get("details", "").strip()
         if got and ms not in own and got not in seen:
             seen.add(got)
             yield ms, got
@@ -254,21 +249,41 @@ def au_label(who, k):
 
 
 def au_spot(p, key, who, k):
-    base = rows.authors_path(rows.facts().at(key) or {})
-    return p.spot(key, "%s/%s/%s" % (base, who, k), au_label(who, k))
+    ref = rows.facts().canonical(key)
+    return p.spot("reviews/%s/%s" % (who.lower(), ref), k, au_label(who, k))
 
 
 def panel_of(p, key):
     """配装填表页悬停面板 HTML：数值一行在上，正文在下。"""
     if key in p.panels:
         return p.panels[key]
+    f = rows.facts()
     z = p.zh(key)
+    m = f.mechanic(key)
+    details = m.get("details", "")
+    if not details and key.startswith("perk:"):
+        owners = f.on_items(key)
+        if owners:
+            texts = {
+                f.mechanic(f.canonical("item:" + str(ih))).get("details", "")
+                for ih in owners
+            } - {""}
+            if len(texts) == 1:
+                details = next(iter(texts))
+            elif len(texts) > 1:
+                pname = rows.name_of(key)
+                if pname:
+                    same = {
+                        f.mechanic(f.canonical("item:" + str(ih))).get("details", "")
+                        for ih in owners
+                        if rows.name_of(str(ih)) == pname
+                    } - {""}
+                    if len(same) == 1:
+                        details = next(iter(same))
     raw = markup.strip_pua(
-        rows.exotic_text(key, z.get("realgame_details", ""))
+        rows.exotic_text(key, details)
         if kind(key) == "exotic"
-        else (
-            z.get("realgame_details") or z.get("效果") or z.get("database_details", "")
-        )
+        else (details or z.get("database_details", ""))
     )
     body = p.prose(raw) + member_text(p, key)
     st = re.sub(
@@ -333,7 +348,7 @@ def picks(raw):
 
 def masterwork_plug(key, stat):
     """作者写的属性名 → 这把枪大师杰作栏里满级那一枚。"""
-    rec = rows.facts().items.get(key) or {}
+    rec = rows.facts().at(key) or {}
     best = None
     for en in (rec.get("sockets") or {}).get("socketEntries") or ():
         ps = en.get("reusablePlugSetHash") or en.get("randomizedPlugSetHash")
@@ -348,7 +363,7 @@ def masterwork_plug(key, stat):
                 continue
             cond = [
                 s
-                for s in (rows.facts().items.get(h) or {}).get("investmentStats") or ()
+                for s in (rows.facts().at(h) or {}).get("investmentStats") or ()
                 if s.get("isConditionallyActive")
             ]
             if all(s["value"] == 0 for s in cond):

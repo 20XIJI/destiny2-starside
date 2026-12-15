@@ -3,8 +3,8 @@
 
   const STORAGE_KEY = 'sa_studio_drafts_v1'
   const MAX_BATCH = 30
-  const PERK_PATH_RE = /\/(barrel|magazine|perk1|perk2|origin|masterwork)$/
-  const KEY_ROW_RE = /^(?:(?:perk|trait|stat|set):)?\d+(?: (?:(?:perk|trait|stat|set):)?\d+)* {2}\S/
+  const PERK_PATH_RE = /^(?:barrel|magazine|perk1|perk2|origin|masterwork)$/
+  const KEY_ROW_RE = /^(?:(?:item|perk|trait|stat|set):\d+|site:[a-z0-9][a-z0-9-]+) {2}\S/
   const CARD_LINE_RE = /^卡片：[\w-]+(?:、[\w-]+)*$/
   const GEAR_ICON_RE = /(?:^|\/)assets\/icons\/([0-9a-f]{32})\.webp$/i
   const IS_MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '')
@@ -555,8 +555,8 @@
 
   function resolveLgpigExplainPath (doc, map) {
     const list = Array.isArray(map?.e) ? map.e : []
-    const TIER_EXP = 'i18n/zh-CN/site_authors/LGpig/lgpig_tier_explanation'
-    const EXP1 = 'i18n/zh-CN/site_authors/LGpig/explanation_1'
+    const TIER_EXP = 'tier_reason'
+    const EXP1 = 'reason_1'
     if (list.some(r => r && r[1] === TIER_EXP)) return TIER_EXP
     if (list.some(r => r && r[1] === EXP1)) return EXP1
     return /^keys\/(legendary-|shopping-)/.test(doc || '') ? TIER_EXP : EXP1
@@ -1188,7 +1188,7 @@
         const isPerk = PERK_PATH_RE.test(e[1])
         return {
           draftKey: dk, kind: 'rec', rec: e[0], path: e[1], label: e[3], inCell: !B.PROSE_REC.test(e[1]),
-          isPerk, isMw: e[1].endsWith('/masterwork'), before, value: UI.drafts[dk] ? UI.drafts[dk].after : (mine ? mine.after : before),
+          isPerk, isMw: e[1] === 'masterwork', before, value: UI.drafts[dk] ? UI.drafts[dk].after : (mine ? mine.after : before),
           mode: isPerk ? 'perk' : 'rich', mine: mine || null,
           other: B.S.pend.find(p => p.kind === 'rec' && p.rec === e[0] && p.path === e[1] && p.uid !== B.S.me.uid) || null,
           approved: Boolean(B.S.recNow[e[0]] && before !== e[2])
@@ -1260,12 +1260,13 @@
 
   function openNewAuthorTarget (rec) {
     commitActiveDraftSilent(); setActiveNode(rec.el)
-    const recId = 'inventory-items/' + rec.item.key
+    const ref = String(rec.item.key).includes(':') ? rec.item.key : 'item:' + rec.item.key
+    const recId = 'reviews/lgpig/' + ref
     const name = rec.name || rec.item.key
     const fields = [
-      ['i18n/zh-CN/site_authors/LGpig/lgpig_tier', `${name} · 小棒猪评级`],
+      ['tier', `${name} · 小棒猪评级`],
       [resolveLgpigExplainPath(B.DOC, B.S.map), `${name} · 小棒猪简评`],
-      ['i18n/zh-CN/site_authors/LGpig/notes', `${name} · 补充备注`]
+      ['notes', `${name} · 补充备注`]
     ].map(([path, label]) => {
       const dk = `rec::${recId}::${path}`
       const before = B.recNowByKey(recId, path, '')
@@ -1480,13 +1481,13 @@
     const doneRo = !pendRo ? findServerReorderForBlock(T.blockRef, B.S.done) : null
     const pendMine = Boolean(pendRo && B.S.me && pendRo.uid === B.S.me.uid)
     const nwDefs = [
-      ['i18n/zh-CN/site_authors/LGpig/lgpig_tier', '小棒猪评级', '如：清怪 T1', false],
-      ['i18n/zh-CN/site_authors/LGpig/perk1', '推荐第 3 栏', '如：医治、混沌重塑', true],
-      ['i18n/zh-CN/site_authors/LGpig/perk2', '推荐第 4 栏', '如：燃烧野心、狂暴', true],
+      ['tier', '小棒猪评级', '如：清怪 T1', false],
+      ['perk1', '推荐第 3 栏', '如：医治、混沌重塑', true],
+      ['perk2', '推荐第 4 栏', '如：燃烧野心、狂暴', true],
       [resolveLgpigExplainPath(B.DOC, B.S.map), '小棒猪简评', '一句话说明获取理由与适用场景', false]
     ]
     const prefetchRec = aw => {
-      const recId = 'inventory-items/' + aw.hash
+      const recId = 'reviews/lgpig/item:' + aw.hash
       aw.loading = true; aw.error = ''
       B.call('pend', { doc: B.DOC, recs: { [recId]: '' } }).then(r => {
         const entry = r?.recs?.[recId]
@@ -1520,7 +1521,7 @@
 
     if (activeAw && !T.previewPend) {
       const aw = activeAw
-      const recId = 'inventory-items/' + aw.hash
+      const recId = 'reviews/lgpig/item:' + aw.hash
       const nwTabs = addedList.length > 1
         ? '<div class="se-ctx-act-row" role="group" aria-label="切换新增武器补录">'
           + addedList.map(w => `<button type="button" class="se-mode-btn" data-nw-pick="${escHtml(w.hash)}" aria-pressed="${w.hash === aw.hash}">${escHtml(w.name)}</button>`).join('')
@@ -1546,7 +1547,7 @@
       const parts = line.split('  ')
       const name = isCards ? (cardMap[line] || line) : (parts.length > 1 ? parts.slice(1).join('  ') : line)
       const isNew = !T.origItems.includes(line)
-      const nwAttr = !isCards && isNew && !T.previewPend ? ` data-nw-hash="${escHtml(parts[0])}" data-nw-name="${escHtml(name)}"` : ''
+      const nwAttr = !isCards && isNew && !T.previewPend ? ` data-nw-hash="${escHtml(parts[0].replace(/^item:/, ''))}" data-nw-name="${escHtml(name)}"` : ''
       const ops = T.previewPend ? '' : '<span class="se-ro-ops">'
         + [['top', '置顶', '顶', idx === 0], ['up', '上移', '↑', idx === 0], ['down', '下移', '↓', idx === displayItems.length - 1], ['del', '移出本清单', '移出', displayItems.length <= 1]]
           .map(([a, t, l, dis]) => `<button type="button" class="se-mini" data-ro-act="${a}" title="${t}"${dis ? ' disabled' : ''}>${l}</button>`).join('') + '</span>'
@@ -1677,7 +1678,7 @@
           let entry = addedList.find(x => x.hash === hash)
           let needFetch = false
           if (!entry) {
-            needFetch = !B.S.recNow['inventory-items/' + hash]
+            needFetch = !B.S.recNow['reviews/lgpig/item:' + hash]
             entry = { hash, name, loading: needFetch, error: '' }
             addedList.push(entry)
           }
@@ -1689,7 +1690,7 @@
     }
 
     if (activeAw && !T.previewPend) {
-      const awRec = 'inventory-items/' + activeAw.hash
+      const awRec = 'reviews/lgpig/item:' + activeAw.hash
       bindClick(body, '[data-nw-pick]', btn => { T.activeAddedHash = btn.getAttribute('data-nw-pick'); renderDrawer() })
       bindClick(body, '#se-nw-retry', () => { prefetchRec(activeAw); renderDrawer() })
       body.querySelectorAll('[data-nw-path]').forEach(inp => {
@@ -1719,8 +1720,8 @@
           it => `<button type="button" class="se-ac-item" data-whash="${escHtml(it.hash)}" data-wname="${escHtml(it.name)}"><span>${escHtml(it.name)}</span><span class="se-ac-kind">${escHtml(it.meta)}</span></button>`,
           'data-whash', btn => {
             const [hash, name] = [btn.getAttribute('data-whash'), btn.getAttribute('data-wname')]
-            if (T.items.some(l => l.startsWith(hash + ' '))) { toast(`「${name}」已在本清单中`); return }
-            T.items.push(`${hash}  ${name}`)
+            if (T.items.some(l => l.startsWith(`item:${hash} `))) { toast(`「${name}」已在本清单中`); return }
+            T.items.push(`item:${hash}  ${name}`)
             let entry = addedList.find(x => x.hash === hash)
             if (!entry) { entry = { hash, name, loading: true, error: '' }; addedList.push(entry) }
             T.activeAddedHash = hash

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """官方物品表 → 站内术语表：着色该落在哪个 token 上，由查表定，不由人判断。
 
-Bungie 的事实层表（`data/inventory-items.json`）里 `itemTypeAndTierDisplayName` 已经按元素
+Bungie 的事实层表（`data/catalog/items.json`）里 `itemTypeAndTierDisplayName` 已经按元素
 给技能分好类（「烈日碎片」「电弧星相」「缚丝手雷」），`inventory.tierType` 与 `itemType`
-分好异域武器与护甲。三桶蒸馏进 tools/items.json：
+分好异域武器与护甲。三桶蒸馏进 data/derived/term-items.json：
 
   元素   碎片／星相／手雷／近战／超能  → el-arc … el-prismatic
   异域   异域稀有度的武器与护甲        → exotic
@@ -21,10 +21,10 @@ Bungie 的事实层表（`data/inventory-items.json`）里 `itemTypeAndTierDispl
   check_terms.py 的 G3  已着色的术语，token 必须与库里的归属一致。
               --el-solar 与 --deb-solar 渲染色相同，着成哪个眼睛查不出来。
 
-改赛季重蒸 `data/inventory-items.json` 后跑一次 --distill 同步术语表。
+改赛季重蒸 `data/catalog/items.json` 后跑一次 --distill 同步术语表。
 
 用法：
-    python3 tools/items.py --distill [data/inventory-items.json]
+    python3 tools/items.py --distill [data/catalog/items.json]
     python3 tools/items.py --suggest [slug]
     python3 tools/items.py --apply   [slug]
     python3 tools/items.py --builds
@@ -42,9 +42,9 @@ import migrate
 import resolve
 import shell
 
-OUT = "tools/items.json"
-PERKS = "tools/perks.json"
-DEFAULT_SRC = os.path.join(shell.ROOT, "data", "inventory-items.json")
+OUT = "data/derived/term-items.json"
+PERKS = "data/derived/term-perks.json"
+DEFAULT_SRC = os.path.join(shell.ROOT, "data", "catalog", "items.json")
 
 EL = {
     "电弧": "el-arc",
@@ -486,7 +486,7 @@ PERK_MIN = 3
 
 
 def distill_perks():
-    """两个来源 → tools/perks.json。"""
+    """两个来源 → data/derived/term-perks.json。"""
     import rows
 
     names = set()
@@ -524,13 +524,8 @@ def distill_perks():
         if shell.source_path(slug) is None:
             continue
         for h in rows.heads(slug):
-            rec = f.at(h) or {}
-            aegis = (rows.zh(rec).get("site_authors") or {}).get("Aegis")
-            entries = (
-                aegis
-                if isinstance(aegis, list)
-                else ([aegis] if isinstance(aegis, dict) else [])
-            )
+            aegis = f.review("Aegis", h)
+            entries = [aegis] if aegis else []
             for entry in entries:
                 for val in entry.values():
                     if not isinstance(val, str):
@@ -560,7 +555,7 @@ def perk_names():
 
 
 def library():
-    """tools/items.json 原样：物品专名与 token 的对应表。"""
+    """data/derived/term-items.json 原样：物品专名与 token 的对应表。"""
     path = os.path.join(shell.ROOT, OUT)
     if not os.path.exists(path):
         markup.die("%s 不存在，先跑 python3 tools/items.py --distill <导出.json>" % OUT)
@@ -987,7 +982,7 @@ def main() -> int:
     else:
         print(
             "用法：\n"
-            "    python3 tools/items.py --distill [data/inventory-items.json]\n"
+            "    python3 tools/items.py --distill [data/catalog/items.json]\n"
             "    python3 tools/items.py --perks\n"
             "    python3 tools/items.py --suggest [slug]\n"
             "    python3 tools/items.py --apply   [slug]\n"

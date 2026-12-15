@@ -25,8 +25,8 @@ MANIFEST_ROOT = Path(
         "/Users/eliver/code/github/Destiny-item-list/manifest_raw",
     )
 )
-ICON_MAP_PATH = os.path.join(shell.ROOT, "data", "emblem-icons.json")
-EMBLEM_DATA_CACHE = os.path.join(shell.ROOT, "data", "emblems.json")
+ICON_MAP_PATH = os.path.join(shell.ROOT, "data", "catalog", "emblem-icons.json")
+EMBLEM_DATA_CACHE = os.path.join(shell.ROOT, "data", "catalog", "emblems.json")
 
 CAT_ORDER = (
     "突袭",

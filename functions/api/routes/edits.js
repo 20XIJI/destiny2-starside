@@ -1,28 +1,62 @@
 'use strict'
 
 const zlib = require('zlib')
+const REC_SCHEMA = require('../rec-schema.json')
 
 const MAX_ONE = 8 * 1024
 const MAX_BATCH = 30
-const REC_ID = /^(inventory-items|sandbox-perks|traits|stats|equipable-item-sets|minted)\/\d+$/
-const SET_REC_ID = /^equipable-item-sets\/\d+$/
-const REC_PATH = /^(i18n\/zh-CN|enhanced|weaponTypes|authors|variants)(\/[^/]+)+$/
-const NEW_LEAF_ANY = [
-  /^i18n\/zh-CN\/realgame_details$/,
-  /^i18n\/zh-CN\/site_authors\/(LGpig|Aegis)\/(role|lgpig_tier|lgpig_source|aegis_tier|aegis_source|dps|total_damage|barrel|magazine|perk1|perk2|origin|masterwork|notes|explanation_[1-3]|lgpig_tier_explanation)$/,
-  /^authors\/LGpig\/(评级|应用场景|获取地点|notes)$/,
-]
-const NEW_LEAF_SET = /^i18n\/zh-CN\/(来源|赛季|更新|类型)$/
-const PROSE_REC = /\/(realgame_details(#\d+)?|效果|说明)$/
+const REC_ID = new RegExp(REC_SCHEMA.idPattern)
 const OP_SET = new Set(['replace', 'insert_after', 'delete', 'reorder'])
-const KEY_ROW_RE = /^(?:(?:perk|trait|stat|set):)?\d+(?: (?:(?:perk|trait|stat|set):)?\d+)* {2}\S/
-const NEW_WEAPON_ROW_RE = /^\d+ {2}\S+/
+const KEY_ROW_RE = /^(?:(?:item|perk|trait|stat|set):\d+|site:[a-z0-9][a-z0-9-]+) {2}\S/
+const NEW_WEAPON_ROW_RE = /^item:\d+ {2}\S+/
 const CARD_LINE_RE = /^卡片：[\w-]+(?:、[\w-]+)*$/
 const REC_BATCH = 500
 
+function compileGlob(pat) {
+  return new RegExp('^' + pat.split('*').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\d+') + '$')
+}
+
+const DOMAIN_SPEC = Object.fromEntries(
+  Object.entries(REC_SCHEMA.domains).map(([dom, spec]) => [dom, {
+    leaves: new Set(spec.leaves || []),
+    nested: (spec.nested || []).map(compileGlob),
+    prose: (spec.prose || []).map(compileGlob),
+    required: Object.entries(spec.required || {}).map(([pat, rule]) => [compileGlob(pat), rule]),
+  }])
+)
+
+function parseRecId(rec) {
+  const s = String(rec || '')
+  const m = REC_ID.exec(s)
+  if (!m) return null
+  const domain = m[1]
+  return { domain, ref: s.slice(domain.length + 1) }
+}
+
+function isValidPath(rec, path) {
+  const p = parseRecId(rec)
+  if (!p) return false
+  const spec = DOMAIN_SPEC[p.domain]
+  if (!spec) return false
+  const k = String(path || '')
+  return spec.leaves.has(k) || spec.nested.some((re) => re.test(k))
+}
+
 function isNewLeaf(rec, path) {
-  if (NEW_LEAF_ANY.some((re) => re.test(path))) return true
-  return SET_REC_ID.test(String(rec || '')) && NEW_LEAF_SET.test(path)
+  const p = parseRecId(rec)
+  if (!p) return false
+  const spec = DOMAIN_SPEC[p.domain]
+  if (!spec) return false
+  return spec.leaves.has(String(path || ''))
+}
+
+function isProse(rec, path) {
+  const p = parseRecId(rec)
+  if (!p) return false
+  const spec = DOMAIN_SPEC[p.domain]
+  if (!spec) return false
+  const k = String(path || '')
+  return spec.prose.some((re) => re.test(k))
 }
 
 function isGroupFirstRow(ctx, lines, idx) {
@@ -74,15 +108,24 @@ function normDocAfter(after, isTable) {
     : s.replace(/^[ \t]*\\\\[ \t]*$/gm, '').replace(/\\\\/g, '\n')
 }
 
-function normRecAfter(after, path) {
+function normRecAfter(after, rec, path) {
   const s = String(after ?? '').replace(/\r\n/g, '\n')
-  return PROSE_REC.test(path) ? s : s.replace(/\n+/g, '\\\\')
+  return isProse(rec, path) ? s : s.replace(/\n+/g, '\\\\')
 }
 
 function checkRecRequired(doc, rec, path, text) {
   if (String(text).trim() !== '') return
-  if (path.endsWith('/site_when')) throw new Error('empty forbidden')
-  if (path.endsWith('/realgame_details') && (SET_REC_ID.test(String(rec || '')) || doc === 'keys/armor-sets')) {
+  const p = parseRecId(rec)
+  if (!p) return
+  const reqs = DOMAIN_SPEC[p.domain]?.required || []
+  for (const [rx, rule] of reqs) {
+    if (!rx.test(path)) continue
+    if (rule === '*') throw new Error('empty forbidden')
+    if (rule && rule.endsWith('*') && p.ref.startsWith(rule.slice(0, -1))) {
+      throw new Error('empty forbidden')
+    }
+  }
+  if (path === 'details' && doc === 'keys/armor-sets') {
     throw new Error('empty forbidden')
   }
 }
@@ -211,16 +254,21 @@ async function chg(ctx, body, me) {
     const path = String(body.path || '')
     if (!/^keys\/[\w-]+$/.test(doc)) throw new Error('bad doc')
     if (!REC_ID.test(rec)) throw new Error('bad rec')
-    if (!REC_PATH.test(path)) throw new Error('bad path')
+    if (!isValidPath(rec, path)) throw new Error('bad path')
     const before = String(body.before ?? '')
-    const after = normRecAfter(body.after, path)
+    const after = normRecAfter(body.after, rec, path)
     if (after === before) throw new Error('没改动')
     if (after.length > MAX_ONE || before.length > MAX_ONE) throw new Error('bad text')
     const cur = (await ctx.recs.doc(rec).get()).data[0]
     if (!cur) {
-      if (!isNewLeaf(rec, path) || before !== '') throw new Error('no rec')
-    } else if (leaf(flatOf(cur), path, rec) !== before) {
-      throw new Error('stale')
+      if (!isNewLeaf(rec, path)) throw new Error('bad path')
+      if (before !== '') throw new Error('no rec')
+    } else {
+      const flat = flatOf(cur)
+      if (!Object.prototype.hasOwnProperty.call(flat, path) && !isNewLeaf(rec, path)) {
+        throw new Error('bad path')
+      }
+      if (leaf(flat, path, rec) !== before) throw new Error('stale')
     }
     checkRecRequired(doc, rec, path, after)
     const unsafe = ctx.cellSafe(after, !ctx.barePipe(before))
@@ -413,11 +461,12 @@ async function emark(ctx, body, me) {
       for (const e of proposals) {
         if (seen.has(e.path) || leaf(flat, e.path, id) !== e.before) throw new Error('conflict')
         seen.add(e.path)
-        const text = normRecAfter(e.after, e.path)
+        const text = normRecAfter(e.after, id, e.path)
         checkRecRequired(e.doc, id, e.path, text)
         const unsafe = ctx.cellSafe(text, !ctx.barePipe(e.before))
         if (unsafe) throw new Error(unsafe)
-        flat[e.path] = text
+        if (text === '') delete flat[e.path]
+        else flat[e.path] = text
       }
       recChanges.push({ id, json: ctx.canon(flat), by: proposals[proposals.length - 1].by, create })
     }
@@ -536,7 +585,7 @@ async function rpush(ctx, body) {
     const baseHash = (row || []).length > 2 ? String(row[2] || '') : undefined
     if (!REC_ID.test(id)) throw new Error('bad rec')
     const flat = flatOf({ json })
-    if (Object.keys(flat).some((k) => !REC_PATH.test(k)) || ctx.canon(flat) !== json) throw new Error('bad rec')
+    if (Object.keys(flat).some((k) => !isValidPath(id, k)) || ctx.canon(flat) !== json) throw new Error('bad rec')
     return [id, { json, hash: ctx.sha1(json), landed: ctx.sha1(json), at, by: '本机' }, baseHash]
   })
   for (let i = 0; i < sets.length; i += 20) {
@@ -597,4 +646,4 @@ async function landed(ctx, body) {
   return { ok: 1 }
 }
 
-module.exports = { hist, edits, chg, chgBatch, edrop, pend, emark, pull, push, rpull, rpush, rdrop, rlanded, landed, isNewLeaf }
+module.exports = { hist, edits, chg, chgBatch, edrop, pend, emark, pull, push, rpull, rpush, rdrop, rlanded, landed, isValidPath, isNewLeaf }

@@ -2,23 +2,23 @@
 paths:
   - "site/calc/**"
   - "tools/build-calc.py"
-  - "tools/calc-*.json"
+  - "data/authored/calc/*.json"
   - "tools/quality/calc.cjs"
 ---
 
 # 增伤与减伤计算器
 
-管 `site/calc/`（`calc/index.html`）的构建校验、双模式纯计算引擎、交互面板、配装导入与离线回归。手写源码为 `site/calc/{engine.js,app.js,style.css}` 与声明式规则 `tools/calc-{wd,dr}.json`；`site/calc/index.html` 与 `site/calc/{wd,dr}.json.gz` 由 `python3 tools/build-calc.py` 生成，**不手改**。
+管 `site/calc/`（`calc/index.html`）的构建校验、双模式纯计算引擎、交互面板、配装导入与离线回归。手写源码为 `site/calc/{engine.js,app.js,style.css}` 与声明式规则 `data/authored/calc/{wd,dr}.json`；`site/calc/index.html` 与 `site/calc/{wd,dr}.json.gz` 由 `python3 tools/build-calc.py` 生成，**不手改**。
 
 ## 构建与校验（`tools/build-calc.py`）
 
-- **声明式输入与硬校验**：读 `tools/calc-{wd,dr}.json`，校验顶层 `mode`、`categories`、`artifacts`（与 `references/keys/artifact-mods.md` 当季神器逐项一致）、唯一 `id` 与 1–3 位小写字母数字短码 `code`（`CODE_RE`）、公式白名单（`VALID_WD_FORMULAS` / `VALID_DR_FORMULAS`），以及 `hashes`（`data/` 实体表）、`setHash`/`setPieces`（2 或 4，`equipable-item-sets.json`）与 `artifact` 归属。
-- **零外链与详情渲染**：禁止 `bungie.net` 或任何外链；所有 `icon` 须在 `site/` 盘上存在，`href` 落到站内现有文件，护甲模组变体缺链由 `_fill_mod_variant_hrefs()` 从 `tools/mod-variants.json` 补齐。`_resolve_full_info()` 优先取对应记录或 `setPerks` 的 `realgame_details`、回退内联 `info`，过 `items.misspelled()`（G1）并由 `markup.inline(rich=True)` 渲染；`_sort_sources()` 写入展示序 `ord`。
+- **声明式输入与硬校验**：读 `data/authored/calc/{wd,dr}.json`，校验顶层 `mode`、`categories`、`artifacts`（与 `references/keys/artifact-mods.md` 当季神器逐项一致）、唯一 `id` 与 1–3 位小写字母数字短码 `code`（`CODE_RE`）、公式白名单（`VALID_WD_FORMULAS` / `VALID_DR_FORMULAS`），以及带类型 `refs`（`<ns>:<id>`）、`setRef`/`setPieces`（2 或 4，`data/catalog/sets.json`）与 `artifact` 归属。
+- **零外链与详情渲染**：禁止 `bungie.net` 或任何外链；所有 `icon` 须在 `site/` 盘上存在，`href` 落到站内现有文件，护甲模组变体缺链由 `_fill_mod_variant_hrefs()` 从 `data/derived/mod-variants.json` 补齐。`_resolve_full_info()` 优先取对应记录 `Facts.mechanic()` 的 `details`、回退内联 `info`，过 `items.misspelled()`（G1）并由 `markup.inline(rich=True)` 渲染；`_sort_sources()` 写入展示序 `ord`。
 - **确定性产出**：`pack_payload()` 产出带 8 位内容 md5 `v` 的 `site/calc/{wd,dr}.json.gz`；`render_html()` 产出薄壳 `site/calc/index.html`，在 `<main id="calc-app">` 挂 `data-dr-ver`、`data-wd-ver`、`data-shards`，外链 `style.css` 与 `../assets/boot.js`、`engine.js`、`app.js`。
 
 ## 计算模型（`site/calc/engine.js`）
 
-`engine.js` 为无 DOM 的 UMD 纯模块（`window.starsideCalcEngine` / Node `require`），全部状态变更先过 `sanitizeState()` 钳制范围并执行硬互斥（数值常量与插值节点以 `tools/calc-{wd,dr}.json` 与 `engine.js` 为唯一真相）。
+`engine.js` 为无 DOM 的 UMD 纯模块（`window.starsideCalcEngine` / Node `require`），全部状态变更先过 `sanitizeState()` 钳制范围并执行硬互斥（数值常量与插值节点以 `data/authored/calc/{wd,dr}.json` 与 `engine.js` 为唯一真相）。
 
 - **武器增伤 & 易伤（`computeWD()`）**：
   - 8 类目标档位（`boss`/`minor`/`major`/`champion`/`miniboss`/`vehicle`/`construct`/`shield`）：`construct` 免疫 `cat === 'debuffs'` 全部易伤，`shield` 额外乘护盾匹配倍率；支持 `__enhanced` 强化 Perk 开关（默认开）。
