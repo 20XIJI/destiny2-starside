@@ -1461,30 +1461,6 @@ main {
   50% { background-position: 100% 50%; }
 }
 
-.entry-node {
-  display: grid;
-  place-items: center;
-  width: 56px;
-  height: 56px;
-  color: color-mix(in srgb, var(--edge, var(--accent)) 22%, var(--bone-ghost));
-  background: rgba(11, 13, 20, .58);
-  border: 1px solid rgba(255, 255, 255, .07);
-  border-radius: var(--r-md);
-  transition: color .18s ease, background .18s ease, border-color .18s ease;
-}
-
-.entry-node svg {
-  width: 34px;
-  height: 37px;
-}
-
-.entry:hover .entry-node,
-.entry:focus-visible .entry-node {
-  color: var(--edge, var(--accent));
-  background: color-mix(in srgb, var(--edge, var(--accent)) 10%, rgba(15, 19, 29, .78));
-  border-color: color-mix(in srgb, var(--edge, var(--accent)) 30%, rgba(255, 255, 255, .08));
-}
-
 .entry h3 {
   margin: 0 0 8px;
   color: var(--bone);

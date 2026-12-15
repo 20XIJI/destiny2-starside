@@ -133,7 +133,12 @@ function routes() {
 
   const at = el => {
     let x = 0, y = 0;
-    for (let e = el; e && e !== main; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; }
+    for (let e = el; e && e !== main; e = e.offsetParent) {
+      x += e.offsetLeft;
+      y += e.offsetTop;
+      const p = e.offsetParent;
+      if (p && p !== main) { x += p.clientLeft; y += p.clientTop; }
+    }
     return [x, y];
   };
 

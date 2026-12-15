@@ -6,6 +6,7 @@ const REC_SCHEMA = require('../rec-schema.json')
 const MAX_ONE = 8 * 1024
 const MAX_BATCH = 30
 const REC_ID = new RegExp(REC_SCHEMA.idPattern)
+const REC_DROP_ID = /^[a-z0-9][a-z0-9/_:-]*$/
 const OP_SET = new Set(['replace', 'insert_after', 'delete', 'reorder'])
 const KEY_ROW_RE = /^(?:(?:item|perk|trait|stat|set):\d+|site:[a-z0-9][a-z0-9-]+) {2}\S/
 const NEW_WEAPON_ROW_RE = /^item:\d+ {2}\S+/
@@ -608,7 +609,7 @@ async function rdrop(ctx, body) {
   if (!items.length || items.length > REC_BATCH) throw new Error('bad batch')
   for (const item of items) {
     const id = String((item || [])[0] || '')
-    if (!REC_ID.test(id) || typeof (item || [])[1] !== 'string') throw new Error('bad batch')
+    if (!REC_DROP_ID.test(id) || typeof (item || [])[1] !== 'string') throw new Error('bad batch')
   }
   for (let i = 0; i < items.length; i += 20) {
     await Promise.all(items.slice(i, i + 20).map(async ([id, baseHash]) => {
