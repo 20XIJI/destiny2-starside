@@ -2464,8 +2464,7 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
 
 
 def sync_home(counts):
-    """首页那三张配装卡的更新时间与套数随投稿漂，构建时按产出改写。
-    时间从各自的产出页脚现读——那正是 check_shell.py 拿来比对的值。
+    """首页配装与合集卡的套数随投稿漂，构建时按产出改写。
     counts 是 {href: (小标题, 数)}，一张卡的改写在 shell.sync_card()。"""
     path = os.path.join(shell.SITE, "index.html")
     with open(path, encoding="utf-8") as f:

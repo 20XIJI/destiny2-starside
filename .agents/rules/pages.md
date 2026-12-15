@@ -40,7 +40,7 @@ paths:
 | 键 | 作用 |
 |---|---|
 | `描述：` | 进 meta description 与 og |
-| `更新：` | `YYYY.M.D`，落在页脚 `.stamp`。与首页卡片的 `.entry-stamp` 由 `check_shell.py` 比对 |
+| `更新：` | `YYYY.M.D`，落在资料页页脚 `.stamp`，由 `check_shell.py` 校验格式 |
 | `页脚：` | 可选，接在更新时间后面的那句。全站只写必要说明（如实测口径、重置时刻、方括号语义），不写数据提取或占位实现细节 |
 | `鸣谢：` | 可选，落成页脚的「特别鸣谢：」一句，只写在该贡献者实际参与的页面上 |
 | `数据源：` | 可选，本页第三方社区出处。写「是」即用 `shell.py` 里那个 Destiny Data Compendium 出处，一字不改；写别的值就是这一页自己的出处（可带链接与限定语，如「… 的切枪分页」）。信息来源于 Bungie / Manifest / Bungie API 属公认基础事实，一律不写入 `数据源：` 或 `页脚：` |
@@ -376,8 +376,7 @@ python3 tools/convert-armor-sets.py --fill-icons   # 按 manifest 效果图标�
 `shell.py` 的 `SOURCE_TAIL` 定义一次，各页不重抄。Destiny Data Compendium 的出处
 同样只有 `shell.COMPENDIUM_SRC` 一处。
 
-更新时间写在页脚首句句首的 `<span class="stamp">`，格式 `更新 YYYY.M.D`；首页则写在
-每张卡片的 `.entry-stamp` 上。
+更新时间写在各资料页页脚首句句首的 `<span class="stamp">`，格式 `更新 YYYY.M.D`；首页卡片不显示更新时间。
 
 `tools/check_shell.py` 把这些约定钉成闸门：各个页面的 head 元信息、站标、署名、免责声明
 必须逐字一致，提到 Destiny Data Compendium 就必须用 `shell.COMPENDIUM` 那一句，每页都要有

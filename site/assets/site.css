@@ -1494,26 +1494,6 @@ main {
   letter-spacing: .03em;
 }
 
-.index .entry h3::after {
-  content: "→";
-  display: inline-block;
-  margin-left: 10px;
-  color: var(--bone-ghost);
-  font-family: var(--font-disp);
-  font-size: 14px;
-  font-weight: 400;
-  vertical-align: 1px;
-  opacity: .55;
-  transition: transform .18s ease, color .18s ease, opacity .18s ease;
-}
-
-.index .entry:hover h3::after,
-.index .entry:focus-visible h3::after {
-  color: var(--edge, var(--accent));
-  opacity: 1;
-  transform: translateX(4px);
-}
-
 .entry p {
   margin: 0;
   color: var(--bone-dim);

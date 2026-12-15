@@ -4053,8 +4053,7 @@ class Generation(Isolated):
         text = (
             "<ul>"
             + "".join(
-                '<li><a class="entry" href="%s"><span class="entry-stamp">'
-                "更新 2020.1.1</span>%s</a></li>"
+                '<li><a class="entry" href="%s">%s</a></li>'
                 % (href, "<dl><dt>%s</dt><dd>0</dd></dl>" % label if label else "")
                 for href, label in links
             )

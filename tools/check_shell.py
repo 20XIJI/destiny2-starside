@@ -29,7 +29,7 @@ HEAD_KEEP = (
 )
 
 STAMP = re.compile(
-    r'<span class="(?:entry-)?stamp">更新 \d{4}\.\d{1,2}\.\d{1,2}</span>'
+    r'<span class="stamp">更新 \d{4}\.\d{1,2}\.\d{1,2}</span>'
 )
 
 SHELL_BUDGET = 34 * 1024
@@ -96,23 +96,14 @@ def invariants(home=False):
 
 
 def check_home_meta(home_src, bad):
-    """首页卡片上的更新日期与配装数量，必须与对应页面页脚及磁盘产出一致。"""
-    for m in re.finditer(
-        r'<a class="entry" href="([^"]+)".*?entry-stamp">更新 ([\d.]+)<',
-        home_src,
-        re.S,
-    ):
-        page, want = m.group(1), m.group(2)
+    """首页卡片目标文件必须存在、不残留更新时间，且配装数量与磁盘产出一致。"""
+    if "entry-stamp" in home_src:
+        bad.append("index.html：首页卡片不应包含 .entry-stamp 更新时间")
+    for m in re.finditer(r'<a class="entry" href="([^"]+)"', home_src):
+        page = m.group(1)
         path = os.path.join(shell.SITE, page.split("?", 1)[0])
         if not os.path.exists(path):
             bad.append("%s：首页卡片指向的文件不存在" % page)
-            continue
-        with open(path, encoding="utf-8") as f:
-            got = re.search(r'<span class="stamp">更新 ([\d.]+)</span>', f.read())
-        if not got:
-            bad.append("%s：页脚没有更新时间" % page)
-        elif got.group(1) != want:
-            bad.append("%s：页脚写 %s，首页卡片写 %s" % (page, got.group(1), want))
 
     counts = {"builds/index.html": 0, "builds/sets/index.html": 0}
     cat_path = os.path.join(shell.ROOT, "data", "index", "builds-catalog.json")
@@ -239,7 +230,7 @@ def main() -> int:
         ):
             bad.append("%s：Destiny Data Compendium 归属句被改写了" % rel)
 
-        if not STAMP.search(src):
+        if rel != shell.HOME and not STAMP.search(src):
             bad.append('%s：缺 <span class="stamp">更新 YYYY.M.D</span>' % rel)
 
         if 'class="page-head"' in src and "assets/sky-page.js" not in src:

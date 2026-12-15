@@ -4,7 +4,7 @@
 首页手写，但每张卡里 `<!--pv-->` 与 `<!--/pv-->` 之间那一段由本脚本写：读者靠
 预览认出那一页讲什么，而预览里的名字、数值、图标一律从那一页的产出现取，页面
 一改、重跑即跟上。挑哪几项是人定的，写在下面的 PICK_* 里；取值的规则写在各自的
-函数里。首页其余部分（分组、节点图标、数值、更新时间）照旧手写或由 sync_home() 改写。
+函数里。首页其余部分（分组、节点图标、副标、数值）照旧手写或由 sync_home() 改写。
 
 用法：python3 tools/build-home.py      改写 index.html。npm run build 里排在各生成器之后，
                                      它读的是那些生成器刚写出的页面。
@@ -45,7 +45,8 @@ PICK_BUFFS = (
     ("光焰之井", "站在井内", "光焰之井", "触发"),
     ("武器属性", "0–100 区间，威能", "武器属性", "威能武器"),
 )
-PICK_STATS = ("超能", "武器")
+PICK_FRAMES = ("高冲击力框架", "适配框架")
+PICK_EMBLEMS = ("上升的愿望", "我们始于星间")
 CHAMPIONS = ("屏障勇士", "过载勇士", "势不可挡勇士")
 PICK_SCALARS = ("自动步枪", "斥候步枪")
 SCALAR_COLS = ("红血", "橙血", "勇士", "首领")
@@ -648,7 +649,9 @@ def builds_top(slug, n):
                         b["t"],
                         "b-" + br_slug,
                         icons[core[0]],
-                        "%d 套" % b["set"] if sets else "",
+                        b.get("cls") or "",
+                        top,
+                        int(b.get("set") or 0),
                     )
                 )
                 if len(out) == n:
@@ -658,13 +661,21 @@ def builds_top(slug, n):
 
 
 def builds(img):
-    return pv_items(img, [([p], n, "", c) for n, c, p, _ in builds_top("builds", 3)])
+    items = []
+    for title, cls_br, path, cls_nm, scene, _ in builds_top("builds", 4):
+        short = re.sub(r"^终局内容[：:]\s*", "", title)
+        sub = " · ".join(x for x in (cls_nm, scene) if x)
+        items.append(([path], short, esc(sub), cls_br))
+    return pv_items(img, items)
 
 
 def build_sets(img):
-    return pv_items(
-        img, [([p], n, esc(k), c) for n, c, p, k in builds_top("builds/sets", 3)]
-    )
+    items = []
+    for title, cls_br, path, cls_nm, _, cnt in builds_top("builds/sets", 4):
+        short = re.sub(r"^合集\s*[·:：]\s*", "", title)
+        sub = " · ".join(x for x in (cls_nm, "%d 套" % cnt if cnt else "") if x)
+        items.append(([path], short, esc(sub), cls_br))
+    return pv_items(img, items)
 
 
 def perks(img):
@@ -677,21 +688,36 @@ def perks(img):
     )
 
 
-def frames(img):
-    """自动步枪的各框架按基础伤害取前三"""
+def frames(_img):
+    """自动步枪的经典框架微型参数表（单发基础伤害 / 射速 / 精准倍率）"""
     t = tables("weapon-frames")[0]
-    col = [h.replace(" ", "") for h in heads(t)].index("基础伤害")
-    got = []
+    hd = [h.replace(" ", "") for h in heads(t)]
+    col_dmg = hd.index("基础伤害") - 1
+    col_rpm = hd.index("真实射速") - 1
+    col_crit = hd.index("精准倍率") - 1
+    pool = {}
+    in_ar = False
     for r in rows("weapon-frames", t):
         if r[0][0] == "自动步枪":
+            in_ar = True
             r = r[1:]
-        elif got and len(r) == len(heads(t)):
+        elif in_ar and len(r) == len(hd):
             break
-        elif not got:
+        elif not in_ar:
             continue
-        got.append((r[0][0], float(r[col - 1][0]), r[1][1]))
-    need(len(got) >= 3, "首页预览：武器框架页取不到自动步枪的框架")
-    return pv_rank(img, sorted(got, key=lambda x: -x[1])[:3])
+        pool[r[0][0]] = r
+    body = []
+    for name in PICK_FRAMES:
+        r = find("武器框架页自动步枪", pool, name)
+        body.append(
+            [
+                name,
+                "%.2f" % float(r[col_dmg][0]),
+                "%.0f RPM" % float(r[col_rpm][0]),
+                "×%.2f" % float(r[col_crit][0]),
+            ]
+        )
+    return pv_table(["自动步枪", "单发基础", "射速", "精准倍率"], body)
 
 
 def armor_mods(img):
@@ -849,17 +875,15 @@ EVERVERSE_ITEMS = (
 )
 
 PICK_CALC_WD = (
-    ("tractor-cannon", "30% 减益"),
-    ("well-of-radiance", "+25% 增益"),
-    ("bait-and-switch", "+30% 独立"),
-    ("izanagis-burden", "+155% 异域"),
+    ("tractor-cannon", "牵引器"),
+    ("well-of-radiance", "光焰之井"),
+    ("bait-and-switch", "诱导推销"),
 )
 
 PICK_CALC_DR = (
-    ("woven-mail", "45% 抗性"),
-    ("frost-armor", "35.7% 抗性"),
-    ("void-overshield", "70% 护盾"),
-    ("concussive", "胸甲抗性"),
+    ("woven-mail", "织造铠甲"),
+    ("amplified", "增幅"),
+    ("concussive", "震荡阻尼器"),
 )
 
 
@@ -1060,8 +1084,8 @@ def mechanics(img):
         need(src, "首页预览：游戏机制页「%s」一节没有图" % title)
         return near("game-mechanics", src[0])
 
-    items = [([find("角色属性表", stats, n)], n, "", "") for n in PICK_STATS]
-    items += [
+    items = [
+        ([find("角色属性表", stats, "超能")], "护甲属性", "", ""),
         ([first("活动修改器", True)], "活动修改器", "", ""),
         ([first("战斗人员祸因", True)], "祸因", "", ""),
         ([first(c, False) for c in CHAMPIONS], "勇士", "", ""),
@@ -1128,8 +1152,19 @@ def seasons(_img):
     )
 
 
-def emblems_pv(_img):
-    return pv_chips([("突袭", ""), ("赛季", ""), ("奥斯里斯试炼", ""), ("铁旗", ""), ("世界", "")])
+def emblems_pv(img):
+    gz = os.path.join(shell.SITE, "emblems", "data.json.gz")
+    need(os.path.isfile(gz), "首页预览：找不到 site/emblems/data.json.gz，先跑 build-emblems.py")
+    data = io_util.read_json_gz(gz)
+    pool = {row[0]: "emblems/icons/%s" % row[6] for row in (data.get("items") or ())}
+    cards = []
+    for name in PICK_EMBLEMS:
+        icon = find("名片图鉴", pool, name)
+        cards.append(
+            "<span>%s<small>%s</small></span>"
+            % (img(icon, (192, 39), name), esc(name))
+        )
+    return '<span class="pv pv-emblems">%s</span>' % "".join(cards)
 
 
 def armor_rng(_img):
@@ -1261,17 +1296,65 @@ def calc_payload(mode):
     return io_util.read_json_gz(gz_path)
 
 
-def calc_mode_pv(mode, picks):
-    def build(img):
-        pool = {s["id"]: s for s in calc_payload(mode).get("sources") or ()}
-        items = []
-        for sid, tag in picks:
-            src = find("计算器 %s 载荷" % mode, pool, sid)
-            need(src.get("icon"), "首页预览：计算器 %s 缺少图标" % sid)
-            items.append(([src["icon"]], src["name"], esc(tag), ""))
-        return pv_items(img, items)
+def _wd_val(src):
+    if src.get("weakenGrant"):
+        return float(src["weakenGrant"]) / 100.0
+    formula = src.get("formula") or {}
+    need("val" in formula, "首页预览：增伤来源 %s 缺少公式数值" % src.get("id"))
+    return float(formula["val"])
 
-    return build
+
+def _dr_val(src):
+    formula = src.get("formula") or {}
+    ftype = formula.get("type")
+    if ftype == "const":
+        return float(formula["val"])
+    if ftype == "superSwitch":
+        return float(formula["normal"])
+    if ftype == "modPoly":
+        return 0.15
+    markup.die("首页预览：减伤来源 %s 的公式类型不支持：%r" % (src.get("id"), ftype))
+
+
+def pv_calc(img, terms, op, result_text):
+    parts = []
+    for i, (icon, label, tag) in enumerate(terms):
+        if i:
+            parts.append('<i class="pv-cf-op">%s</i>' % esc(op))
+        parts.append(
+            '<span class="pv-cf-term">%s<span>%s</span><b>%s</b></span>'
+            % (img(icon, 24), esc(label), esc(tag))
+        )
+    parts.append('<i class="pv-cf-op">=</i>')
+    parts.append('<span class="pv-cf-res">%s</span>' % esc(result_text))
+    return '<span class="pv pv-calc">%s</span>' % "".join(parts)
+
+
+def calc_wd_pv(img):
+    pool = {s["id"]: s for s in calc_payload("wd").get("sources") or ()}
+    terms = []
+    total = 1.0
+    for sid, short in PICK_CALC_WD:
+        src = find("计算器 wd 载荷", pool, sid)
+        need(src.get("icon"), "首页预览：计算器 %s 缺少图标" % sid)
+        val = _wd_val(src)
+        mult = 1.0 + val
+        total *= mult
+        terms.append((src["icon"], short, "×%.2f" % mult))
+    return pv_calc(img, terms, "×", "×%.2f" % total)
+
+
+def calc_dr_pv(img):
+    pool = {s["id"]: s for s in calc_payload("dr").get("sources") or ()}
+    terms = []
+    rem = 1.0
+    for sid, short in PICK_CALC_DR:
+        src = find("计算器 dr 载荷", pool, sid)
+        need(src.get("icon"), "首页预览：计算器 %s 缺少图标" % sid)
+        val = _dr_val(src)
+        rem *= 1.0 - val
+        terms.append((src["icon"], short, "%g%%" % round(val * 100, 1)))
+    return pv_calc(img, terms, "+", "%.1f%%" % ((1.0 - rem) * 100))
 
 
 def tier_pool():
@@ -1284,30 +1367,29 @@ def tier_pv(img):
     data = tier_pool()
     cats = data.get("cats") or []
     cat_by_idx = {i: c["id"] for i, c in enumerate(cats)}
-    picks = [
-        ("exotic-armor", "异域护甲"),
-        ("exotic-weapon", "异域武器"),
-        ("armor-set", "护甲套装"),
-        ("artifact-mod", "神器模组"),
-    ]
-    first_by_cat = {}
-    counts_by_cat = {}
+    by_cat = {}
     for row in data.get("items") or ():
         cid = cat_by_idx.get(row[3], "")
         if not cid:
             continue
-        counts_by_cat[cid] = counts_by_cat.get(cid, 0) + 1
-        if cid not in first_by_cat:
-            raw_ico = row[4]
-            ico = raw_ico.lstrip("/") if raw_ico.startswith("/") else ("assets/icons/%s.webp" % raw_ico)
-            first_by_cat[cid] = (ico, row[1])
-    items = []
-    for cid, label in picks:
-        found = first_by_cat.get(cid)
-        need(found, "首页预览：T 级表素材池缺少分类 %s" % cid)
-        assert found is not None
-        items.append(([found[0]], found[1], esc("%s · %d" % (label, counts_by_cat.get(cid, 0))), ""))
-    return pv_items(img, items)
+        raw_ico = row[4]
+        ico = raw_ico.lstrip("/") if raw_ico.startswith("/") else ("assets/icons/%s.webp" % raw_ico)
+        by_cat.setdefault(cid, []).append((row[1], ico))
+    tiers = (
+        ("夯", "g-1", "exotic-weapon"),
+        ("顶级", "g-3", "exotic-armor"),
+        ("人上人", "g-5", "artifact-mod"),
+    )
+    rows_html = []
+    for label, color_var, cid in tiers:
+        picks = by_cat.get(cid) or []
+        need(len(picks) >= 3, "首页预览：T 级表素材池分类 %s 条目不足 3 枚" % cid)
+        icons_html = "".join(img(ico, 24, nm) for nm, ico in picks[:3])
+        rows_html.append(
+            '<span class="pv-tr"><b style="background:var(--%s)">%s</b>'
+            '<span class="pv-tr-ic">%s</span></span>' % (color_var, esc(label), icons_html)
+        )
+    return '<span class="pv pv-tier">%s</span>' % "".join(rows_html)
 
 
 def poster_pv(_img):
@@ -1332,8 +1414,8 @@ PREVIEW = {
     "builds/sets/index.html": build_sets,
     "builds/new/index.html": build_forge,
     "builds/new/set/index.html": set_forge,
-    "calc/index.html?m=wd": calc_mode_pv("wd", PICK_CALC_WD),
-    "calc/index.html?m=dr": calc_mode_pv("dr", PICK_CALC_DR),
+    "calc/index.html?m=wd": calc_wd_pv,
+    "calc/index.html?m=dr": calc_dr_pv,
     "tier/index.html": tier_pv,
     "poster/index.html": poster_pv,
     "weapon-perks/index.html": perks,
