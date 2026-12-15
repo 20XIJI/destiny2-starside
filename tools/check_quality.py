@@ -41,6 +41,7 @@ import facts
 import io_util
 import items
 import markup
+import resolve
 import rows
 import migrate
 import shell
@@ -2085,6 +2086,77 @@ class ManifestLayer(unittest.TestCase):
             & {"site_cooldownSeconds", "site_recoveryMultiplier"}
         )
         self.assertEqual(stray, [], "这些记录把数值 site_ 写进了 i18n：%s" % stray)
+
+    def test_plug_sets_are_flat_int_lists(self):
+        plug_sets = self.table("plug-sets.json")
+        self.assertEqual(len(plug_sets), 4232)
+        bad = [
+            k
+            for k, v in plug_sets.items()
+            if not isinstance(v, list) or not all(type(x) is int for x in v)
+        ]
+        self.assertEqual(bad[:5], [], "plug-sets.json 含非 list[int] 项：%s" % bad[:5])
+
+    def test_ddc_ignore_uses_typed_refs_that_resolve(self):
+        doc = json.loads((self.ROOT / "authored" / "ddc-ignore.json").read_text(encoding="utf-8"))
+        f = rows.facts()
+        legacy: list[tuple[str, str]] = []
+        missing: list[tuple[str, object]] = []
+        checked = 0
+        for ent in doc["entries"]:
+            for grp in ("targets", "record_actions"):
+                for item in ent.get(grp) or ():
+                    checked += 1
+                    if "table" in item or "hash" in item:
+                        legacy.append((ent["id"], grp))
+                    ref = item.get("ref")
+                    if not (isinstance(ref, str) and bool(resolve.REF_RE.match(ref)) and f.at(ref) is not None):
+                        missing.append((ent["id"], ref))
+            for item in ent.get("removed_site_notes") or ():
+                if "table" in item or "hash" in item:
+                    legacy.append((ent["id"], "removed_site_notes"))
+                if "ref" in item:
+                    checked += 1
+                    ref = item.get("ref")
+                    if not (isinstance(ref, str) and bool(resolve.REF_RE.match(ref)) and f.at(ref) is not None):
+                        missing.append((ent["id"], ref))
+        self.assertGreater(checked, 0)
+        self.assertEqual(legacy[:5], [], "ddc-ignore.json 存在旧 table/hash 引用：%s" % legacy[:5])
+        self.assertEqual(missing[:5], [], "ddc-ignore.json ref 无法解析：%s" % missing[:5])
+
+    def test_authored_json_formatting_is_idempotent(self):
+        auth_root = self.ROOT / "authored"
+        structured = {
+            "calc/dr.json",
+            "calc/wd.json",
+            "ddc-ignore.json",
+            "schema/rec-fields.json",
+        }
+        with tempfile.TemporaryDirectory() as td:
+            for p in sorted(auth_root.rglob("*.json")):
+                rel = p.relative_to(auth_root).as_posix()
+                raw = p.read_text(encoding="utf-8")
+                data = json.loads(raw)
+                with self.subTest(file=rel):
+                    if rel in structured:
+                        got = io_util.format_smart_json(data, max_inline=100, expand_depth=1)
+                    else:
+                        dst = Path(td) / rel
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        authored.dump_map(str(dst), data)
+                        got = dst.read_text(encoding="utf-8")
+                    self.assertEqual(got, raw, "%s 格式与工具输出漂移" % rel)
+
+    def test_catalog_perks_and_emblems_layout_invariants(self):
+        perks = self.table("sandbox-perks.json")
+        self.assertEqual(len(perks), 5200, "perks.json 不得裁剪，应保留全部 5200 条")
+        emblems_path = self.ROOT / "catalog" / "emblems.json"
+        emblems_lines = emblems_path.read_text(encoding="utf-8").splitlines()
+        emblems = json.loads("\n".join(emblems_lines))
+        self.assertEqual(len(emblems_lines), len(emblems) + 2, "emblems.json 应为 1 名片 1 行")
+        sets_path = self.ROOT / "catalog" / "sets.json"
+        sets_lines = sets_path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(sets_lines), len(self.table("equipable-item-sets.json")) + 2, "sets.json 应为 1 套装 1 行")
 
 
 class NakedText(unittest.TestCase):

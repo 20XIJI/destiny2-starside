@@ -352,10 +352,8 @@ def masterwork_plug(key, stat):
     best = None
     for en in (rec.get("sockets") or {}).get("socketEntries") or ():
         ps = en.get("reusablePlugSetHash") or en.get("randomizedPlugSetHash")
-        for x in (rows.facts().plug_sets.get(str(ps)) or {}).get(
-            "reusablePlugItems"
-        ) or ():
-            h = str(x["plugItemHash"])
+        for x in rows.facts().plug_sets.get(str(ps)) or ():
+            h = str(x)
             n = rows.name_of(h) or ""
             if not n.startswith("大师杰作：") or not n.split("：", 1)[1].startswith(
                 stat

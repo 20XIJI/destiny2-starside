@@ -253,10 +253,7 @@ def _extract_from_manifest(refresh: bool = False) -> list[list[Any]]:
         rows.append([zh, en, cidx, hidx, src, hex_bg, fname, int(v["hash"])])
 
     rows = _sort_rows(rows)
-    io_util.atomic_write(
-        EMBLEM_DATA_CACHE,
-        (json.dumps(rows, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"),
-    )
+    io_util.dump_flat_list(EMBLEM_DATA_CACHE, rows)
     return rows
 
 

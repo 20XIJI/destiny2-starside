@@ -211,6 +211,120 @@ def _render_info_html(raw_text: str) -> str:
     return "".join(parts)
 
 
+_DR_DEFAULTS: tuple[tuple[str, Any], ...] = (
+    ("id", None),
+    ("code", None),
+    ("cat", None),
+    ("name", None),
+    ("en", None),
+    ("icon", None),
+    ("glyph", None),
+    ("href", None),
+    ("tone", None),
+    ("kind", None),
+    ("stacks", None),
+    ("stat", None),
+    ("chestMod", False),
+    ("element", None),
+    ("artifact", None),
+    ("setHash", None),
+    ("setPieces", 0),
+    ("classes", None),
+    ("subclasses", None),
+    ("formula", None),
+    ("overshield", None),
+    ("shieldOnly", False),
+    ("appliesTo", None),
+    ("resistGrant", 0),
+    ("super", None),
+    ("disabledInSuper", False),
+    ("worksInSuper", False),
+    ("blockedBy", None),
+    ("requires", None),
+)
+
+_WD_DEFAULTS: tuple[tuple[str, Any], ...] = (
+    ("id", None),
+    ("code", None),
+    ("cat", None),
+    ("sub", None),
+    ("name", None),
+    ("en", None),
+    ("icon", None),
+    ("glyph", None),
+    ("href", None),
+    ("tone", None),
+    ("kind", None),
+    ("group", None),
+    ("targets", None),
+    ("artifact", None),
+    ("setHash", None),
+    ("setPieces", 0),
+    ("classes", None),
+    ("mode", None),
+    ("stacks", None),
+    ("stat", None),
+    ("weakenGrant", 0),
+    ("radiant", False),
+    ("blessing", False),
+    ("surgeGrant", 0),
+    ("bossScale", None),
+    ("modifierOnly", False),
+    ("penalty", False),
+    ("formula", None),
+)
+
+
+def _hydrate_source(mode: str, s: dict[str, Any], facts: resolve.Facts) -> dict[str, Any]:
+    refs = s.get("refs") if "refs" in s else []
+    first_ref: str | None = None
+    rec: dict[str, Any] | None = None
+    if isinstance(refs, list) and refs:
+        cand = str(refs[0])
+        if resolve.REF_RE.match(cand):
+            first_ref = cand
+            rec = facts.at(cand)
+
+    derived_icon = (
+        facts.icon_local(first_ref)
+        if (first_ref is not None and rec is not None and "icon" not in s and not s.get("glyph"))
+        else None
+    )
+    derived_en = (
+        ((resolve.text(rec, "name", resolve.EN) or None) if "i18n" in rec else None)
+        if (rec is not None and "en" not in s)
+        else None
+    )
+
+    defaults = _DR_DEFAULTS if mode == "dr" else _WD_DEFAULTS
+    out: dict[str, Any] = {}
+    for k, default in defaults:
+        if k in s:
+            out[k] = s[k]
+        elif k == "icon" and derived_icon is not None:
+            out[k] = derived_icon
+        elif k == "en" and derived_en is not None:
+            out[k] = derived_en
+        else:
+            out[k] = default
+    if "info" in s:
+        out["info"] = s["info"]
+    out["refs"] = list(refs) if isinstance(refs, list) else refs
+    for k, v in s.items():
+        if k not in out:
+            out[k] = v
+    return out
+
+
+def _hydrate_mode(mode: str, raw: dict[str, Any], facts: resolve.Facts) -> None:
+    sources = raw.get("sources")
+    if isinstance(sources, list):
+        raw["sources"] = [
+            _hydrate_source(mode, s, facts) if isinstance(s, dict) else s
+            for s in sources
+        ]
+
+
 def _validate_mode(
     mode: str,
     raw: dict[str, Any],
@@ -637,6 +751,8 @@ def build(
         wd_raw: dict[str, Any] = json.load(f)
 
     facts = resolve.shared()[0]
+    _hydrate_mode("dr", dr_raw, facts)
+    _hydrate_mode("wd", wd_raw, facts)
     s29_arts = set(load_s29_artifacts())
     s29_ver = load_s29_shard_ver()
     mod_variants = _load_mod_variants()

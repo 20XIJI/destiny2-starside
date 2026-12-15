@@ -378,13 +378,7 @@ def perk_plugs(rec: dict[str, Any], pools: bool = False) -> list[str]:
         ) + [p["plugItemHash"] for p in e.get("reusablePlugItems") or ()]
         if pools:
             for f in ("reusablePlugSetHash", "randomizedPlugSetHash"):
-                got += [
-                    p["plugItemHash"]
-                    for p in (facts().plug_sets.get(str(e.get(f))) or {}).get(
-                        "reusablePlugItems"
-                    )
-                    or ()
-                ]
+                got += list(facts().plug_sets.get(str(e.get(f))) or ())
         for h in got:
             if str(h) not in out:
                 out.append(str(h))
@@ -590,13 +584,7 @@ def socket_pool(e: dict[str, Any]) -> list[str]:
     out += [str(p["plugItemHash"]) for p in e.get("reusablePlugItems") or ()]
     for key_name in ("reusablePlugSetHash", "randomizedPlugSetHash"):
         if e.get(key_name):
-            out += [
-                str(p["plugItemHash"])
-                for p in (facts().plug_sets.get(str(e[key_name])) or {}).get(
-                    "reusablePlugItems"
-                )
-                or ()
-            ]
+            out += [str(p) for p in facts().plug_sets.get(str(e[key_name])) or ()]
     return list(dict.fromkeys(out))
 
 

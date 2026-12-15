@@ -601,7 +601,7 @@ test('armor-rng: manifest plugSet alignment, 23-column bijection, and Cuirass em
   const plugSets = JSON.parse(fs.readFileSync(path.join(root, 'data/catalog/lookup/plug-sets.json'), 'utf8'))
   const invItems = JSON.parse(fs.readFileSync(path.join(root, 'data/catalog/items.json'), 'utf8'))
 
-  const archPlugs = plugSets['1315181101'].reusablePlugItems.map((x) => x.plugItemHash)
+  const archPlugs = plugSets['1315181101']
   assert.equal(ArmorRng.ARCHETYPES.length, 12)
   assert.deepEqual(ArmorRng.ARCHETYPES.map((a) => a.hash), archPlugs)
   for (const a of ArmorRng.ARCHETYPES) {
@@ -613,7 +613,7 @@ test('armor-rng: manifest plugSet alignment, 23-column bijection, and Cuirass em
     assert.ok(!a.tert.includes(a.pri) && !a.tert.includes(a.sec))
   }
 
-  const tertPlugs = plugSets['445741600'].reusablePlugItems.slice(-6).map((x) => x.plugItemHash)
+  const tertPlugs = plugSets['445741600'].slice(-6)
   assert.deepEqual(ArmorRng.STATS.map((s) => s.hash), tertPlugs)
 
   for (let x = 1; x <= 23; x++) {

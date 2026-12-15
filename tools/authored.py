@@ -58,6 +58,108 @@ _ARMOR_MOD_PCI_MARKS = (
 )
 
 
+KEY_ORDERS: dict[str, tuple[str, ...]] = {
+    "reviews/aegis": (
+        "tier",
+        "name",
+        "source",
+        "barrel",
+        "magazine",
+        "perk1",
+        "perk2",
+        "origin",
+        "masterwork",
+        "note",
+        "covers",
+    ),
+    "reviews/lgpig": (
+        "tier",
+        "name",
+        "role",
+        "source",
+        "perk1",
+        "perk2",
+        "dps",
+        "total_damage",
+        "swap_dps",
+        "tier_reason",
+        "reason_1",
+        "reason_2",
+        "reason_3",
+        "notes",
+        "covers",
+    ),
+    "mechanics": (
+        "season",
+        "emblem",
+        "icon",
+        "elements",
+        "elements_en",
+        "weapon_types",
+        "weapon_types_en",
+        "kind",
+        "tags",
+        "source",
+        "update",
+        "cost",
+        "cooldown",
+        "cooldown_pvp",
+        "recovery",
+        "super_tier",
+        "attr_delta",
+        "when",
+        "exotic_perk",
+        "precision",
+        "details",
+        "enhanced",
+        "weaponTypes",
+    ),
+    "entities": (
+        "name",
+        "kind",
+        "page",
+        "icon",
+        "icon_from",
+        "members",
+        "from",
+        "legacy_id",
+    ),
+    "armory/frame-stats": (
+        "itemSubType",
+        "ammoType",
+        "tier",
+        "add_score",
+        "boss_score",
+        "ads_falloff_range",
+        "true_rpm",
+        "base_reload",
+        "crit_multi",
+        "typical_mdps",
+        "typical_bdps",
+        "minor_brick",
+        "boss_brick",
+    ),
+    "armory/weapon-meta": ("source", "weapons", "perk_columns"),
+}
+
+
+def _format_spec(path: str) -> tuple[tuple[str, ...], int, int, int, int | None]:
+    parts = os.path.abspath(path).replace("\\", "/").split("/")
+    parent = parts[-2] if len(parts) >= 2 else ""
+    stem = os.path.splitext(parts[-1])[0]
+    if parent == "reviews" and stem in ("aegis", "lgpig"):
+        return KEY_ORDERS[f"reviews/{stem}"], 1, 2, 100, None
+    if parent == "mechanics":
+        return KEY_ORDERS["mechanics"], 1, 1, 100, 1
+    if stem == "entities":
+        return KEY_ORDERS["entities"], 1, 2, 100, None
+    if parent == "armory" and stem == "frame-stats":
+        return KEY_ORDERS["armory/frame-stats"], 2, 2, 500, None
+    if parent == "armory" and stem == "weapon-meta":
+        return KEY_ORDERS["armory/weapon-meta"], 1, 1, 100, None
+    return (), 1, 1, 100, None
+
+
 def _sort_key(k: str) -> tuple[int, str, int, str]:
     ns, sep, rest = k.partition(":")
     if sep and rest.isdigit():
@@ -82,16 +184,22 @@ def validate_sparse(obj: Any, where: str = "") -> None:
 
 
 def dump_map(path: str, payload: dict[str, Any]) -> int:
-    """按 1 记录 1 行确定性排序写入 JSON，写前执行稀疏校验。"""
+    """按路径自动推断语义字段序与展开模式确定性写入 JSON，写前执行稀疏校验。"""
     validate_sparse(payload, os.path.basename(path))
     if not payload:
         io_util.atomic_write(path, "{}\n")
         return os.path.getsize(path)
-    rows = ",\n".join(
-        "  %s: %s" % (json.dumps(k, ensure_ascii=False), json.dumps(v, ensure_ascii=False, sort_keys=True))
-        for k, v in sorted(payload.items(), key=lambda kv: _sort_key(kv[0]))
+    ordered = {k: payload[k] for k in sorted(payload, key=_sort_key)}
+    key_order, key_order_depth, expand_depth, max_inline, max_inline_keys = _format_spec(path)
+    io_util.dump_smart_json(
+        path,
+        ordered,
+        key_order=key_order,
+        key_order_depth=key_order_depth,
+        max_inline=max_inline,
+        expand_depth=expand_depth,
+        max_inline_keys=max_inline_keys,
     )
-    io_util.atomic_write(path, "{\n%s\n}\n" % rows)
     return os.path.getsize(path)
 
 

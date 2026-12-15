@@ -32,9 +32,10 @@ data/authored/entities.json 手写，不走蒸馏：Bungie 表里没有的机制
 **取哪些**是一张白名单：站内页面引用得到的那几类物品、用得上的那些字段。丢掉的
 是截图、奖励表、悬赏目标这些站内一个读者都没有的。
 
-**怎么写只有一条：manifest 上有这个键，就把它的值原样写下来。**不按值筛——
-`classType: 0` 是泰坦、`defaultDamageType: 0` 是无元素、`breakerType: 0` 是不破盾，
-都是值域里的合法成员，丢掉等于让读者把「泰坦专属」读成「无限制」。
+**默认零值/空集合按需省略**：`classType: 0`（泰坦）、`defaultDamageType: 0`（无元素）、
+`itemType`、`itemSubType`、`index` 原样保留；恒零/纯默认布尔与空数组（如 `breakerType: 0`、
+`isHolofoil: false`、`isAdept: false`、空 `investmentStats`/`perks`/`itemCategoryHashes`
+及未消费的 `displaySource`、非物品表的 `index` 等）在蒸馏时省略。
 
 形状上只做三种改写，各有理由：
 
@@ -304,10 +305,10 @@ def icon_of(url):
     return s[len(ICON_PREFIX):] if s.startswith(ICON_PREFIX) else s
 
 
-SKIP = ('hash', 'redacted', 'blacklisted', 'displayProperties')
+SKIP = ('hash', 'redacted', 'blacklisted', 'displayProperties', 'index')
 
 
-def plain(key, zh, en, extra=None):
+def plain(key, zh, en):
     """sandbox-perks / traits / stats 三张表共用的一条。
 
     `displayProperties` 拆成 `icon` 与 `i18n`（图与语言各归各的），其余字段原样照抄。
@@ -321,8 +322,6 @@ def plain(key, zh, en, extra=None):
                    ('database_details', dp.get('description'), od.get('description')))
     if text:
         out['i18n'] = text
-    if extra:
-        out.update(extra)
     return out
 
 
@@ -333,6 +332,14 @@ def project(key, item, other):
     """
     dp, od = item['displayProperties'], other['displayProperties']
     out: dict[str, object] = {f: v for f, v in item.items() if f not in RESHAPED}
+    if out.get('breakerType') == 0:
+        out.pop('breakerType', None)
+    if out.get('isHolofoil') is False:
+        out.pop('isHolofoil', None)
+    if out.get('isAdept') is False:
+        out.pop('isAdept', None)
+    if out.get('itemCategoryHashes') == []:
+        out.pop('itemCategoryHashes', None)
     for field in WATERMARKS:
         if field in item:
             out[field] = icon_of(item[field])
@@ -341,7 +348,6 @@ def project(key, item, other):
     text = i18n_of(
         ('name', dp.get('name'), od.get('name')),
         ('database_details', dp.get('description'), od.get('description')),
-        ('displaySource', item.get('displaySource'), other.get('displaySource')),
         ('itemTypeDisplayName', item.get('itemTypeDisplayName'),
          other.get('itemTypeDisplayName')),
         ('itemTypeAndTierDisplayName', item.get('itemTypeAndTierDisplayName'),
@@ -363,7 +369,9 @@ def project(key, item, other):
     if plug:
         out['plug'] = plug
     if 'perks' in item:
-        out['perks'] = [{'perkHash': p['perkHash']} for p in item['perks']]
+        perks = [{'perkHash': p['perkHash']} for p in item['perks']]
+        if perks:
+            out['perks'] = perks
     # 投资属性。这是**插值前**的原始值，与游戏里显示的那个数不是一回事：
     # 武器页要按「基线 + 选中的插件」重算，只能在投资值这一侧加。
     # **不做成按 statTypeHash 建的字典**：15 件物品在这个数组里重复同一个
@@ -376,7 +384,8 @@ def project(key, item, other):
             if st.get('isConditionallyActive'):
                 one['isConditionallyActive'] = True
             stats.append(one)
-        out['investmentStats'] = stats
+        if stats:
+            out['investmentStats'] = stats
     derived = {}
     rel = [t for t in item.get('traitIds') or () if t.startswith('releases.')]
     if rel:
@@ -840,8 +849,8 @@ def trim(kept, plugs, root):
                 stack.append(str(p['plugItemHash']))
             for field in ('reusablePlugSetHash', 'randomizedPlugSetHash'):
                 if e.get(field):
-                    for p in (plugs.get(str(e[field])) or {}).get('reusablePlugItems') or ():
-                        stack.append(str(p['plugItemHash']))
+                    for p in plugs.get(str(e[field])) or ():
+                        stack.append(str(p))
         arch = (row.get('derived') or {}).get('archetype')
         if arch:
             stack.append(str(arch))
@@ -854,12 +863,11 @@ def trim(kept, plugs, root):
                 stack.append(str(m['itemHash']))
     # 神器槽里插得进的每一枚都留：配装写的是那件神器当季的原版（own_copy()），而槽里
     # 有几枚是重发时换过号的同名那一枚，导出 DIM 要插的是槽里那一枚。
-    slotted = {str(p['plugItemHash'])
+    slotted = {str(p)
                for row in kept.values() if (row.get('derived') or {}).get('socketed')
                for e in (kept[row['derived']['socketed']].get('sockets') or {})
                .get('socketEntries') or ()
-               for p in (plugs.get(str(e.get('reusablePlugSetHash'))) or {})
-               .get('reusablePlugItems') or ()}
+               for p in plugs.get(str(e.get('reusablePlugSetHash'))) or ()}
     for key, row in list(kept.items()):
         cat = (row.get('plug') or {}).get('plugCategoryIdentifier') or ''
         if row.get('itemType') == 3:
@@ -896,8 +904,7 @@ def trim(kept, plugs, root):
             if not row['covers']:
                 del row['covers']
     for h, one in list(plugs.items()):
-        one['reusablePlugItems'] = [p for p in one.get('reusablePlugItems') or ()
-                                    if p['plugItemHash'] in live]
+        plugs[h] = [p for p in one if p in live]
     keep_sets = {str(e[f]) for row in kept.values()
                  for e in (row.get('sockets') or {}).get('socketEntries') or ()
                  for f in ('reusablePlugSetHash', 'randomizedPlugSetHash') if e.get(f)}
@@ -919,10 +926,7 @@ def dump(path, payload):
     **记录里不写 `hash`**：键就是它，30058 条逐条核对过零例外。写下来是同一个
     事实存两处，也是 1.1 MB。
     """
-    rows = ',\n'.join(
-        '  %s: %s' % (json.dumps(k), json.dumps(v, ensure_ascii=False, sort_keys=True))
-        for k, v in sorted(payload.items(), key=lambda kv: int(kv[0])))
-    io_util.atomic_write(path, '{\n%s\n}\n' % rows)
+    io_util.dump_flat_map(path, payload, key_sort=int)
     return os.path.getsize(path)
 
 
@@ -1162,19 +1166,14 @@ def _distill_items(src):
 
 
 def _distill_lookups(src, kept, gone, socket_types, plug_sets, want_sets, want_types):
-    plugs = {}
-    for h in want_sets:
-        rows = []
-        for p in (plug_sets.get(h) or {}).get('reusablePlugItems') or ():
-            if p['plugItemHash'] in gone:
-                continue
-            one: dict[str, object] = {'plugItemHash': p['plugItemHash']}
-            if not p.get('currentlyCanRoll'):
-                one['currentlyCanRoll'] = False
-            rows.append(one)
-        one = {f: v for f, v in plug_sets[h].items() if f not in SKIP}
-        one['reusablePlugItems'] = rows
-        plugs[h] = one
+    plugs = {
+        h: [
+            p['plugItemHash']
+            for p in (plug_sets.get(h) or {}).get('reusablePlugItems') or ()
+            if p['plugItemHash'] not in gone and p.get('currentlyCanRoll', True)
+        ]
+        for h in want_sets
+    }
     types = {}
     for h in want_types:
         st = socket_types.get(h) or {}
@@ -1206,7 +1205,9 @@ def _distill_lookups(src, kept, gone, socket_types, plug_sets, want_sets, want_t
     for h, g in load(src, 'zh', 'DestinyStatGroupDefinition').items():
         if h not in want_groups:
             continue
-        one = {f: v for f, v in g.items() if f not in SKIP}
+        one = {f: v for f, v in g.items() if f not in SKIP and f != 'overrides'}
+        if one.get('uiPosition') == 0:
+            one.pop('uiPosition', None)
         one['scaledStats'] = [{
             'statHash': s['statHash'],
             'maximumValue': s['maximumValue'],
@@ -1264,11 +1265,16 @@ def _distill_sets_perks(src, items):
             one['i18n'] = text
         sets[h] = one
 
-    perks = {
-        h: plain(h, v, perks_en.get(h))
-        for h, v in perks_zh.items()
-        if not v.get('redacted')
-    }
+    perks = {}
+    for h, v in perks_zh.items():
+        if v.get('redacted'):
+            continue
+        one = plain(h, v, perks_en.get(h))
+        if one.get('damageType') == 0:
+            one.pop('damageType', None)
+        if one.get('isDisplayable') is False:
+            one.pop('isDisplayable', None)
+        perks[h] = one
 
     traits_zh = load(src, 'zh', 'DestinyTraitDefinition')
     traits_en = load(src, 'en', 'DestinyTraitDefinition')
@@ -1279,8 +1285,10 @@ def _distill_sets_perks(src, items):
         dp = v.get('displayProperties') or {}
         if not (dp.get('name') or '').strip():
             continue
-        extra = {'displayHint': v['displayHint']} if v.get('displayHint') else None
-        traits[h] = plain(h, v, traits_en.get(h), extra)
+        one = plain(h, v, traits_en.get(h))
+        if one.get('displayHint') == '':
+            one.pop('displayHint', None)
+        traits[h] = one
 
     stats_zh = load(src, 'zh', 'DestinyStatDefinition')
     stats_en = load(src, 'en', 'DestinyStatDefinition')
@@ -1289,6 +1297,10 @@ def _distill_sets_perks(src, items):
         if v.get('redacted'):
             continue
         one = plain(h, v, stats_en.get(h))
+        if one.get('hasComputedBlock') is False:
+            one.pop('hasComputedBlock', None)
+        if one.get('interpolate') is False:
+            one.pop('interpolate', None)
         if int(h) in LOWER_IS_BETTER:
             one['derived'] = {'lowerIsBetter': True}
         stats[h] = one

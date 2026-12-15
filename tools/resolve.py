@@ -101,7 +101,7 @@ class Facts:
         self.perks: dict[str, dict[str, Any]] = read(os.path.join(cat_root, 'perks.json'))
         self.traits: dict[str, dict[str, Any]] = read(os.path.join(cat_root, 'traits.json'))
         self.stats: dict[str, dict[str, Any]] = read(os.path.join(cat_root, 'stats.json'))
-        self.plug_sets: dict[str, dict[str, Any]] = read(os.path.join(cat_root, 'lookup', 'plug-sets.json'))
+        self.plug_sets: dict[str, list[int]] = read(os.path.join(cat_root, 'lookup', 'plug-sets.json'))
         self.socket_types: dict[str, dict[str, Any]] = read(os.path.join(cat_root, 'lookup', 'socket-types.json'))
         self.entities: dict[str, dict[str, Any]] = authored.load_entities(auth_root)
         self.minted: dict[str, dict[str, Any]] = self.entities
@@ -203,8 +203,8 @@ class Facts:
                         ps = e.get(ps_key)
                         if not ps:
                             continue
-                        for pe in (self.plug_sets.get(str(ps)) or {}).get('reusablePlugItems') or ():
-                            ph = str(pe.get('plugItemHash', ''))
+                        for pe in self.plug_sets.get(str(ps)) or ():
+                            ph = str(pe)
                             p = self.items.get(ph) or {}
                             if (p.get('plug') or {}).get('plugCategoryIdentifier') == 'intrinsics':
                                 exotic_intrinsics.add(ph)
@@ -411,12 +411,7 @@ class Facts:
                 if kind.startswith(DROP_PREFIX):
                     continue
                 ps = e.get('randomizedPlugSetHash') or e.get('reusablePlugSetHash')
-                plugs = []
-                for p in (self.plug_sets.get(str(ps)) or {}).get('reusablePlugItems') or ():
-                    # 已经开不出来的那一位。这份 manifest 里武器一枚都没标，
-                    # 全库 4416 个 false 都在护甲的池子上。
-                    if p.get('currentlyCanRoll', True):
-                        plugs.append(p['plugItemHash'])
+                plugs = list(self.plug_sets.get(str(ps)) or ())
                 # **插件也可以直接内联在这一栏上，不经 plugSet**（起源特性栏有 548 条如此）。
                 for p in e.get('reusablePlugItems') or ():
                     if p['plugItemHash'] not in plugs:
@@ -492,9 +487,7 @@ def plugs_of(facts: Facts, keys: Iterable[str | int]) -> set[str]:
             out |= {str(p['plugItemHash']) for p in e.get('reusablePlugItems') or ()}
             for field in ('reusablePlugSetHash', 'randomizedPlugSetHash'):
                 if e.get(field):
-                    out |= {str(p['plugItemHash'])
-                            for p in (facts.plug_sets.get(str(e[field])) or {}).get(
-                                'reusablePlugItems') or ()}
+                    out |= {str(p) for p in facts.plug_sets.get(str(e[field])) or ()}
     return out
 
 

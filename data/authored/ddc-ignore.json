@@ -12,21 +12,9 @@
       "id": "approved-ammo-finder",
       "status": "approved-site-rule",
       "targets": [
-        {
-          "table": "minted",
-          "hash": "4294967296",
-          "field": "*"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "554409585",
-          "field": "*"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "2595839237",
-          "field": "*"
-        }
+        {"ref": "site:mod-ammo-finder", "field": "*"},
+        {"ref": "item:554409585", "field": "*"},
+        {"ref": "item:2595839237", "field": "*"}
       ],
       "sources": [
         {
@@ -43,32 +31,17 @@
       "reason": "用户明确批准继续使用本站搜寻模组规则。",
       "decision": "整条记录原样保留，不将此差异作为待修错误。",
       "review_when": "用户明确修改本站口径时。",
-      "audit_ids": [
-        "approved-finder-554409585",
-        "approved-finder-2595839237"
-      ],
+      "audit_ids": ["approved-finder-554409585", "approved-finder-2595839237"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "554409585",
-          "action": "整条未修改"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "2595839237",
-          "action": "整条未修改"
-        }
+        {"ref": "item:554409585", "action": "整条未修改"},
+        {"ref": "item:2595839237", "action": "整条未修改"}
       ]
     },
     {
       "id": "arc-enhanced-storm-duplicates",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "2481624867",
-          "field": "enhanced/0/realgame_details"
-        }
+        {"ref": "item:2481624867", "field": "enhanced/0/realgame_details"}
       ],
       "sources": [
         {
@@ -85,31 +58,17 @@
       "reason": "重复条目四项PvE值不一致，PvP值相同，不是模式区别。",
       "decision": "保留当前星相段口径，不混合两套值；明确量级条件，但不把争议注释写到网页。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "ARC-04"
-      ],
+      "audit_ids": ["ARC-04"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "2481624867",
-          "action": "保留原R66参数，仅明确量级火花额外1.5秒/4次，不站内写冲突注释"
-        }
+        {"ref": "item:2481624867", "action": "保留原R66参数，仅明确量级火花额外1.5秒/4次，不站内写冲突注释"}
       ]
     },
     {
       "id": "arc-pulse-total-initial-hit",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "1713935764",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "1727069374",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:1713935764", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "item:1727069374", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -126,26 +85,16 @@
       "reason": "原表PvE和PvP所列total是否包含初始爆炸不一致。",
       "decision": "保留原表所列总值，不用算术改成1401/1899或反推PvP。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "ARC-16a"
-      ],
+      "audit_ids": ["ARC-16a"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "1713935764",
-          "action": "保留来源列明的总伤害，不计算1401/1899或修改PvP"
-        }
+        {"ref": "item:1713935764", "action": "保留来源列明的总伤害，不计算1401/1899或修改PvP"}
       ]
     },
     {
       "id": "arc-stormtrance-growth",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "1081893460",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:1081893460", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -162,36 +111,18 @@
       "reason": "分段增幅与到顶时点无法从原句独立确定。",
       "decision": "保留来源原值，不推算替代增长曲线。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "ARC-16c"
-      ],
+      "audit_ids": ["ARC-16c"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "1081893460",
-          "action": "保留来源时点与增幅，不重算"
-        }
+        {"ref": "item:1081893460", "action": "保留来源时点与增幅，不重算"}
       ]
     },
     {
       "id": "armor-emergency-reinforcement-duration",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "1024379611",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "4102174635",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "4102174635",
-          "field": "i18n/zh-CN/效果"
-        }
+        {"ref": "item:1024379611", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:4102174635", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:4102174635", "field": "i18n/zh-CN/效果"}
       ],
       "sources": [
         {
@@ -208,49 +139,28 @@
       "reason": "此前在线作者确认/来源疑点注释按用户要求转移ignore；不假定疑点已解",
       "decision": "删除不匹配四档表及来源解释，保留持续随消耗层数变化",
       "review_when": "原表修订、作者澄清或获得可追溯证据后重新核对。",
-      "audit_ids": [
-        "prior-source-1024379611",
-        "AM-EmergencyDuration"
-      ],
+      "audit_ids": ["prior-source-1024379611", "AM-EmergencyDuration"],
       "removed_site_notes": [
         {
-          "table": "sandbox-perks",
-          "hash": "4102174635",
+          "ref": "perk:4102174635",
           "text": "DDC 原表列出 4 档持续时间，但档位标签仅写 3、4、5 层，第四档对应层数{unsure|待确认}：\\\\ 6 ｜ 9 ｜ 12 ｜ 15 秒。"
         },
         {
-          "table": "sandbox-perks",
-          "hash": "4102174635",
+          "ref": "perk:4102174635",
           "text": "持有 3 层及以上{armor-charge|护甲充能}时进入重伤：\\\\ \\\\ 提供 10% 伤害抗性。\\\\ 持续时间按消耗掉的{armor-charge|护甲充能}层数而定。\\\\ \\\\ 3、4、5、6 层时的{buff|增益}持续：\\\\ 6 ｜ 9 ｜ 12 ｜ 15 秒。"
         }
       ],
       "record_actions": [
-        {
-          "table": "sandbox-perks",
-          "hash": "4102174635",
-          "action": "保留10%伤害抗性及消耗层数影响时长；未配对的四档时长移出正文，并同步效果字段。"
-        }
+        {"ref": "perk:4102174635", "action": "保留10%伤害抗性及消耗层数影响时长；未配对的四档时长移出正文，并同步效果字段。"}
       ]
     },
     {
       "id": "armor-glyphkeeper-percent-unit",
       "status": "pending-source-notation",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "2851458940",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "927885306",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "927885306",
-          "field": "i18n/zh-CN/效果"
-        }
+        {"ref": "item:2851458940", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:927885306", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:927885306", "field": "i18n/zh-CN/效果"}
       ],
       "sources": [
         {
@@ -267,44 +177,27 @@
       "reason": "此前在线作者确认/来源疑点注释按用户要求转移ignore；不假定疑点已解",
       "decision": "原表第三档写35而缺百分号；本站按同列百分比语义维持35%，不写作者疑点说明，也不宣称游戏实测。",
       "review_when": "原表修订、作者澄清或获得可追溯证据后重新核对。",
-      "audit_ids": [
-        "prior-source-2851458940",
-        "AM-GlyphUnit"
-      ],
+      "audit_ids": ["prior-source-2851458940", "AM-GlyphUnit"],
       "removed_site_notes": [
         {
-          "table": "sandbox-perks",
-          "hash": "927885306",
+          "ref": "perk:927885306",
           "text": "\\\\ DDC 原表第三档仅写「35」，未写百分号；这里按同列语义补为 35%，单位{unsure|待原表作者确认}。"
         },
         {
-          "table": "sandbox-perks",
-          "hash": "927885306",
+          "ref": "perk:927885306",
           "text": "对雕文{bar-orange|守护者}造成手雷伤害后：\\\\ 15 秒内伤害提高 20% ｜ 25% ｜ 35% ｜ 40% ｜ 40%。\\\\ \\\\ 适用武器：\\\\ 手炮、霰弹枪、榴弹发射器、火箭发射器。"
         }
       ],
       "record_actions": [
-        {
-          "table": "sandbox-perks",
-          "hash": "927885306",
-          "action": "删除来源疑点注解；保留已确认主体规则。"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "927885306",
-          "action": "保留第三档35%的原有规范化呈现为批准差异；原表缺单位登记ignore，不在效果字段添加来源注解。"
-        }
+        {"ref": "perk:927885306", "action": "删除来源疑点注解；保留已确认主体规则。"},
+        {"ref": "perk:927885306", "action": "保留第三档35%的原有规范化呈现为批准差异；原表缺单位登记ignore，不在效果字段添加来源注解。"}
       ]
     },
     {
       "id": "artifact-kinetic-synthesis-base-stat-scope",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "3834273540",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:3834273540", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -316,19 +209,13 @@
       "reason": "此前在线作者确认/来源疑点注释按用户要求转移ignore；不假定疑点已解",
       "decision": "删除actual/base归属未明段落，保留确定计数/阈值数值",
       "review_when": "原表修订、作者澄清或获得可追溯证据后重新核对。",
-      "audit_ids": [
-        "prior-source-3834273540"
-      ]
+      "audit_ids": ["prior-source-3834273540"]
     },
     {
       "id": "artifact-particle-reconstruction-threshold",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "1319563991",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:1319563991", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -340,19 +227,13 @@
       "reason": "此前在线作者确认/来源疑点注释按用户要求转移ignore；不假定疑点已解",
       "decision": "删除省略阈值关系及作者澄清注释，保留攻击融合每两次点射例外与其它明确阈值",
       "review_when": "原表修订、作者澄清或获得可追溯证据后重新核对。",
-      "audit_ids": [
-        "prior-source-1319563991"
-      ]
+      "audit_ids": ["prior-source-1319563991"]
     },
     {
       "id": "class-rally-boss-category",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "489583097",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:489583097", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -369,11 +250,7 @@
       "id": "exotic-abeyant-miniboss-duration",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "sandbox-perks",
-          "hash": "2718875662",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "perk:2718875662", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -385,13 +262,10 @@
       "reason": "源未明确初级首领2秒替代还是额外增加。",
       "decision": "保留普通目标+3秒；初级首领+2秒及其叠加解释移出正文。",
       "review_when": "原表修订、作者澄清或获得可追溯证据后重新核对。",
-      "audit_ids": [
-        "EA-AbeyantDuration"
-      ],
+      "audit_ids": ["EA-AbeyantDuration"],
       "removed_site_notes": [
         {
-          "table": "sandbox-perks",
-          "hash": "2718875662",
+          "ref": "perk:2718875662",
           "text": "原表另列对{bar-yellow|初级首领}的{deb-strand|悬停}延长 2 秒。{note|DDC 未说明这 2 秒是替代普通目标的 3 秒还是另行累加，待确认；不按 5 秒宣称。}"
         }
       ]
@@ -400,11 +274,7 @@
       "id": "exotic-assembler-member-count",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "sandbox-perks",
-          "hash": "3511207275",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "perk:3511207275", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -416,13 +286,10 @@
       "reason": "源没有统一两种计数口径，不能自行等同。",
       "decision": "删除两处计数是否包含穿戴者的来源注解，保留原表分别的小队成员与盟友标签。",
       "review_when": "原表修订、作者澄清或获得可追溯证据后重新核对。",
-      "audit_ids": [
-        "EA-AssemblerMemberCount"
-      ],
+      "audit_ids": ["EA-AssemblerMemberCount"],
       "removed_site_notes": [
         {
-          "table": "sandbox-perks",
-          "hash": "3511207275",
+          "ref": "perk:3511207275",
           "text": "\\\\ {note|DDC 的生成速率按小队成员标注、能量档位按盟友标注，未明确两处是否都含穿戴者；不自行等同。}"
         }
       ]
@@ -431,11 +298,7 @@
       "id": "exotic-ergo-sum-randomness",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "1327961177",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:1327961177", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -447,24 +310,14 @@
       "reason": "此前在线作者确认/来源疑点注释按用户要求转移ignore；不假定疑点已解",
       "decision": "删除随机性待作者确认问句，保留来源明示两种伤害",
       "review_when": "原表修订、作者澄清或获得可追溯证据后重新核对。",
-      "audit_ids": [
-        "prior-source-1327961177"
-      ]
+      "audit_ids": ["prior-source-1327961177"]
     },
     {
       "id": "exotic-galanor-super-testing",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "3751917998",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "2644022226",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:3751917998", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:2644022226", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -476,9 +329,7 @@
       "reason": "原表作者尚未逐一验证五种超能，这一测试说明不作为站内机制正文。",
       "decision": "保留原表列出的返还上限与丝线打击、黄金枪例外；移出作者待测说明，不宣称已做游戏实测。",
       "removed_site_notes": [
-        {
-          "text": "{unsure|五种超能技能尚未逐一实测。}"
-        }
+        {"text": "{unsure|五种超能技能尚未逐一实测。}"}
       ],
       "review_when": "原表补全各超能的验证结果或修订数值后重新核对。"
     },
@@ -486,16 +337,8 @@
       "id": "exotic-heir-apparent-shield-recovery",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "1185273366",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "2916123542",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:1185273366", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:2916123542", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -512,44 +355,24 @@
       "reason": "此前在线作者确认/来源疑点注释按用户要求转移ignore；不假定疑点已解",
       "decision": "删除恢复条件疑点整句，仅保留已确认护盾属性与生成条件",
       "review_when": "原表修订、作者澄清或获得可追溯证据后重新核对。",
-      "audit_ids": [
-        "prior-source-1185273366",
-        "B12"
-      ],
+      "audit_ids": ["prior-source-1185273366", "B12"],
       "removed_site_notes": [
         {
-          "table": "sandbox-perks",
-          "hash": "2916123542",
+          "ref": "perk:2916123542",
           "text": "DDC 原表写作「护盾生命值全满时，2 秒未受伤害后可在 1 秒内恢复耐久」；其中“全满时恢复”的条件存在疑点，{unsure|待原表作者确认}，不是已实测的充能条件。"
         }
       ],
       "record_actions": [
-        {
-          "table": "sandbox-perks",
-          "hash": "2916123542",
-          "action": "保留80HP、伤害抗性与破盾爆炸；耐久回复条件移出正文。"
-        }
+        {"ref": "perk:2916123542", "action": "保留80HP、伤害抗性与破盾爆炸；耐久回复条件移出正文。"}
       ]
     },
     {
       "id": "exotic-osteo-striga-overflow-cap",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "229096166",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "2132353550",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "2936496976",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:229096166", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "item:2132353550", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:2936496976", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -566,27 +389,14 @@
       "reason": "此前在线作者确认/来源疑点注释按用户要求转移ignore；不假定疑点已解",
       "decision": "删除增加量/总容量的冲突说明和具体上限，保留溢出填装",
       "review_when": "原表修订、作者澄清或获得可追溯证据后重新核对。",
-      "audit_ids": [
-        "prior-source-229096166",
-        "prior-source-2132353550",
-        "B26"
-      ],
+      "audit_ids": ["prior-source-229096166", "prior-source-2132353550", "B26"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "2132353550",
-          "action": "同文副本同处理"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "2936496976",
-          "action": "保留腐化击杀补满弹匣与0.5秒冷却；溢出上限断言移出正文。"
-        }
+        {"ref": "item:2132353550", "action": "同文副本同处理"},
+        {"ref": "perk:2936496976", "action": "保留腐化击杀补满弹匣与0.5秒冷却；溢出上限断言移出正文。"}
       ],
       "removed_site_notes": [
         {
-          "table": "sandbox-perks",
-          "hash": "2936496976",
+          "ref": "perk:2936496976",
           "text": "DDC 原表将溢出上限写作「弹匣容量提高 300%」（300% Increased Magazine Capacity），但实际意图是增加量还是总容量{unsure|待原表作者确认}；不将任一推算视为已实测上限。"
         }
       ]
@@ -595,16 +405,8 @@
       "id": "exotic-solar-effects-subsets",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "sandbox-perks",
-          "hash": "581849924",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "2208422697",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "perk:581849924", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:2208422697", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -616,18 +418,14 @@
       "reason": "用户要求疑点只进ignore，不进站内正文。",
       "decision": "删除来源疑点注解；保留已确认主体规则。",
       "review_when": "原表修订、作者澄清或获得可追溯证据后重新核对。",
-      "audit_ids": [
-        "B-SolarEffects"
-      ],
+      "audit_ids": ["B-SolarEffects"],
       "removed_site_notes": [
         {
-          "table": "sandbox-perks",
-          "hash": "581849924",
+          "ref": "perk:581849924",
           "text": "\\\\ {note|原表使用 Solar Effects（烈日效果）这一范围，未将其限定为仅灼烧；各具体效果的适用边界未在本轮实测。}"
         },
         {
-          "table": "sandbox-perks",
-          "hash": "2208422697",
+          "ref": "perk:2208422697",
           "text": "\\\\ {note|原表使用 Solar Effects（烈日效果）这一范围，未将其限定为仅灼烧；各具体效果的适用边界未在本轮实测。}"
         }
       ]
@@ -636,16 +434,8 @@
       "id": "phoenix-dive-landing-radius",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "2979486801",
-          "field": "enhanced/0/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "1444664836",
-          "field": "enhanced/0/realgame_details"
-        }
+        {"ref": "item:2979486801", "field": "enhanced/0/realgame_details"},
+        {"ref": "item:1444664836", "field": "enhanced/0/realgame_details"}
       ],
       "sources": [
         {
@@ -662,42 +452,19 @@
       "reason": "两份原表同名普通技能范围不一致，没有PvE/PvP或版本标签。",
       "decision": "各记录保留本来源6.5m/5m；均修正Heat Rises active及附加Restoration，不把范围差异猜成模式差异。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "SOL-19-2979486801",
-        "SOL-19-1444664836"
-      ],
+      "audit_ids": ["SOL-19-2979486801", "SOL-19-1444664836"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "2979486801",
-          "action": "各记录保留原基线6.5米；仅明确Heat Rises active，不写来源冲突"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "1444664836",
-          "action": "各记录保留原基线5米；仅明确Heat Rises active，不写来源冲突"
-        }
+        {"ref": "item:2979486801", "action": "各记录保留原基线6.5米；仅明确Heat Rises active，不写来源冲突"},
+        {"ref": "item:1444664836", "action": "各记录保留原基线5米；仅明确Heat Rises active，不写来源冲突"}
       ]
     },
     {
       "id": "pickup-allies-delivery",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "traits",
-          "hash": "3328352616",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "traits",
-          "hash": "37177486",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "traits",
-          "hash": "3824458961",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "trait:3328352616", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "trait:37177486", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "trait:3824458961", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -724,16 +491,8 @@
       "id": "prismatic-gunpowder-damage-stacking",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "3066103996",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "2835214903",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:3066103996", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "item:2835214903", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -755,11 +514,7 @@
       "id": "prismatic-thermite-pvp-total",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "3969294337",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:3969294337", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -776,26 +531,16 @@
       "reason": "普通伤害两部分之和和源合计不完全对应。",
       "decision": "保留源合计，80+50是伤害组成，不误认成碎片条件增量。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "P22-Thermite"
-      ],
+      "audit_ids": ["P22-Thermite"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "3969294337",
-          "action": "保留每波与总量，不从PvP算术改成520"
-        }
+        {"ref": "item:3969294337", "action": "保留每波与总量，不从PvP算术改成520"}
       ]
     },
     {
       "id": "resolved-scorch-mode-distinction",
       "status": "resolved-mode-distinction",
       "targets": [
-        {
-          "table": "traits",
-          "hash": "1096356879",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "trait:1096356879", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -812,11 +557,7 @@
       "id": "resolved-soul-siphon-slots",
       "status": "manifest-authoritative",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "2321824286",
-          "field": "investmentStats"
-        }
+        {"ref": "item:2321824286", "field": "investmentStats"}
       ],
       "sources": [
         {
@@ -828,26 +569,16 @@
       "reason": "用户确认manifest正确，灵魂虹吸为3槽。",
       "decision": "保留manifest的3个碎片槽，不改成2，不列为待作者确认。",
       "review_when": "Bungie manifest明确更新槽位，或用户改变口径时。",
-      "audit_ids": [
-        "META-01"
-      ],
+      "audit_ids": ["META-01"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "2321824286",
-          "action": "保留manifest3槽不改"
-        }
+        {"ref": "item:2321824286", "action": "保留manifest3槽不改"}
       ]
     },
     {
       "id": "solar-blade-barrage-totals",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "375052471",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:375052471", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -864,16 +595,8 @@
       "id": "solar-firebolt-relative-radius",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "2202441959",
-          "field": "enhanced/0/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "83039193",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:2202441959", "field": "enhanced/0/realgame_details"},
+        {"ref": "item:83039193", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -890,26 +613,16 @@
       "reason": "来源相对比例和绝对值不完全对应。",
       "decision": "保留明确增强半径12m，不据50%重算，不新增争议比例断言。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "SOL-TouchFirebolt"
-      ],
+      "audit_ids": ["SOL-TouchFirebolt"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "2202441959",
-          "action": "保留来源50%与12m，不算术改成12.75m"
-        }
+        {"ref": "item:2202441959", "action": "保留来源50%与12m，不算术改成12.75m"}
       ]
     },
     {
       "id": "solar-incendiary-scalar",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "2581086849",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:2581086849", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -926,11 +639,7 @@
       "id": "solar-loreley-duration",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "2747500761",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:2747500761", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -947,31 +656,17 @@
       "reason": "持续时间和每秒消耗组合有源表疑点，强化段27.5秒是另一个条目。",
       "decision": "保持对应段原值，不合并强化与基础段，不自行用除法修正。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "SOL-18"
-      ],
+      "audit_ids": ["SOL-18"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "2747500761",
-          "action": "保留35秒与3.63%，不自行换算"
-        }
+        {"ref": "item:2747500761", "action": "保留35秒与3.63%，不自行换算"}
       ]
     },
     {
       "id": "solar-on-your-mark-scope",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "3066103999",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "146926598",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:3066103999", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:146926598", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -988,41 +683,19 @@
       "reason": "职业技能触发的盟友范围在两句中不一致。",
       "decision": "不推断职业技能是否给盟友；不添加站内作者确认备注。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "SOL-07"
-      ],
+      "audit_ids": ["SOL-07"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "3066103999",
-          "action": "保留当前整体自己/盟友段，未把职业技能范围额外收窄为仅自身"
-        }
+        {"ref": "item:3066103999", "action": "保留当前整体自己/盟友段，未把职业技能范围额外收窄为仅自身"}
       ]
     },
     {
       "id": "stasis-large-shard-health",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "traits",
-          "hash": "4043161234",
-          "field": "enhanced/0/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "1920417385",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "2031919264",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "2651551055",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "trait:4043161234", "field": "enhanced/0/realgame_details"},
+        {"ref": "item:1920417385", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "item:2031919264", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "item:2651551055", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1039,43 +712,19 @@
       "reason": "源概要已知20，详细仍未知?，不是两个已知值可选。",
       "decision": "分别保留对应原值，不把详细?填成实测20。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "ST-C01-1920417385",
-        "ST-C01-2031919264",
-        "ST-C01-2651551055"
-      ],
+      "audit_ids": ["ST-C01-1920417385", "ST-C01-2031919264", "ST-C01-2651551055"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "1920417385",
-          "action": "保留Harvest各正文?HP；不从概要复制20"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "2031919264",
-          "action": "保留Harvest各正文?HP；不从概要复制20"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "2651551055",
-          "action": "保留Harvest各正文?HP；不从概要复制20"
-        }
+        {"ref": "item:1920417385", "action": "保留Harvest各正文?HP；不从概要复制20"},
+        {"ref": "item:2031919264", "action": "保留Harvest各正文?HP；不从概要复制20"},
+        {"ref": "item:2651551055", "action": "保留Harvest各正文?HP；不从概要复制20"}
       ]
     },
     {
       "id": "stasis-rime-pvp-resistance",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "traits",
-          "hash": "106947924",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "2483898430",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "trait:106947924", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "item:2483898430", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1092,31 +741,17 @@
       "reason": "原表待测标记不一致，叠层规则不能当简单乘法推值。",
       "decision": "保留原有未知标记并补PvP身份，不据概述强行删掉疑问或重算。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "ST-C02"
-      ],
+      "audit_ids": ["ST-C02"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "2483898430",
-          "action": "保留碎片PvP16?%"
-        }
+        {"ref": "item:2483898430", "action": "保留碎片PvP16?%"}
       ]
     },
     {
       "id": "stasis-sandbox-identity",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "sandbox-perks",
-          "hash": "1603488897",
-          "field": "i18n"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "1603488897",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "perk:1603488897", "field": "i18n"},
+        {"ref": "perk:1603488897", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1133,32 +768,19 @@
       "reason": "Bungie效果名称与description身份异常，不能凭语义猜另一个hash。",
       "decision": "不改官方manifest字段或造同义映射，异常留在审计记录。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "ST-B04"
-      ],
+      "audit_ids": ["ST-B04"],
       "removed_site_notes": [
-        {
-          "table": "sandbox-perks",
-          "hash": "1603488897"
-        }
+        {"ref": "perk:1603488897"}
       ],
       "record_actions": [
-        {
-          "table": "sandbox-perks",
-          "hash": "1603488897",
-          "action": "仅同步冰焰飞弹站内正文；保留官方名称、官方描述与关联字段，不在站内加入来源异常注解。"
-        }
+        {"ref": "perk:1603488897", "action": "仅同步冰焰飞弹站内正文；保留官方名称、官方描述与关联字段，不在站内加入来源异常注解。"}
       ]
     },
     {
       "id": "stasis-squall-six-second-referent",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "2625980631",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:2625980631", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1175,31 +797,17 @@
       "reason": "6秒所修饰的机制对象不明确。",
       "decision": "保留明确的风暴14秒及耐久额外2秒，删除本站将6秒归属为风暴本身覆盖时间的断言；不写作者待确认注释。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "ST-C05"
-      ],
+      "audit_ids": ["ST-C05"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "2625980631",
-          "action": "保留明确风暴14秒及耐久额外2秒，删除本站风暴本身覆盖6秒的无依据归属"
-        }
+        {"ref": "item:2625980631", "action": "保留明确风暴14秒及耐久额外2秒，删除本站风暴本身覆盖6秒的无依据归属"}
       ]
     },
     {
       "id": "stasis-winter-old-shape",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "1399217",
-          "field": "enhanced/0/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "4184589900",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:1399217", "field": "enhanced/0/realgame_details"},
+        {"ref": "item:4184589900", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1216,36 +824,18 @@
       "reason": "并列旧词不能去色后当作现行六边形规则。",
       "decision": "保留明确的7边形/7块，补确认新增两块Large；不据灰色词改成6块。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "ST-C03"
-      ],
+      "audit_ids": ["ST-C03"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "1399217",
-          "action": "保留七边形7块并补新增两块Large；灰色旧六边形不作现行机制"
-        }
+        {"ref": "item:1399217", "action": "保留七边形7块并补新增两块Large；灰色旧六边形不作现行机制"}
       ]
     },
     {
       "id": "strand-banner-duration-extension",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "988980154",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "3707350985",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "1183440962",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:988980154", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:3707350985", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:1183440962", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1267,53 +857,23 @@
       "reason": "源时长/延长量句子不一致。",
       "decision": "保留基础15秒及确认的OR升层条件、脉冲和增伤；相互冲突的24/30秒上限与具体延长量移出正文，不选猜5/6。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "STR-15"
-      ],
+      "audit_ids": ["STR-15"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "988980154",
-          "action": "删除冲突最长24/30及具体延长量，仅保留基础15秒、4层、OR升层条件、脉冲/伤害/PvP未知档位"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "3707350985",
-          "action": "移走相互冲突的最大时长及具体增时量；保留基础15秒、最多4层和确认的升级/回血/伤害规则。"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "1183440962",
-          "action": "移走相互冲突的最大时长及具体增时量；保留基础15秒、最多4层和确认的升级/回血/伤害规则。"
-        }
+        {"ref": "item:988980154", "action": "删除冲突最长24/30及具体延长量，仅保留基础15秒、4层、OR升层条件、脉冲/伤害/PvP未知档位"},
+        {"ref": "perk:3707350985", "action": "移走相互冲突的最大时长及具体增时量；保留基础15秒、最多4层和确认的升级/回血/伤害规则。"},
+        {"ref": "perk:1183440962", "action": "移走相互冲突的最大时长及具体增时量；保留基础15秒、最多4层和确认的升级/回血/伤害规则。"}
       ],
       "removed_site_notes": [
-        {
-          "table": "sandbox-perks",
-          "hash": "3707350985",
-          "text": "最长24秒；最多4层、30秒；层数/时间延长 1层+6秒/2层+5秒/3层+4秒/4层+3秒"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "1183440962",
-          "text": "最长24秒；最多4层、30秒；层数/时间延长 1层+6秒/2层+5秒/3层+4秒/4层+3秒"
-        }
+        {"ref": "perk:3707350985", "text": "最长24秒；最多4层、30秒；层数/时间延长 1层+6秒/2层+5秒/3层+4秒/4层+3秒"},
+        {"ref": "perk:1183440962", "text": "最长24秒；最多4层、30秒；层数/时间延长 1层+6秒/2层+5秒/3层+4秒/4层+3秒"}
       ]
     },
     {
       "id": "unbreakable-energy-decay-variable",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "1602994571",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "1262901521",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:1602994571", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "item:1262901521", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1330,30 +890,15 @@
       "reason": "衰减轴原有疑问，不作为确定机制",
       "decision": "删除随时间或随格挡伤害的二选一推测，保留回能逐渐降低、未知终值/历时；补最高伤害所需格挡量?",
       "review_when": "原表修订、作者澄清或获得可追溯证据后重新核对。",
-      "audit_ids": [
-        "P22-Unbreakable-1602994571",
-        "P22-Unbreakable-1262901521"
-      ]
+      "audit_ids": ["P22-Unbreakable-1602994571", "P22-Unbreakable-1262901521"]
     },
     {
       "id": "void-chaos-relative-summary",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "2321824285",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "1016030582",
-          "field": "enhanced/0/realgame_details"
-        },
-        {
-          "table": "minted",
-          "hash": "4294967323",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:2321824285", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "item:1016030582", "field": "enhanced/0/realgame_details"},
+        {"ref": "site:combo-handheld-supernova", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1370,26 +915,16 @@
       "reason": "摘要与详细值存在精度/定义差异；不能把所有摘要换算成准确绝对值。",
       "decision": "保留所选详表口径，不擅自用相对比例重算或加公开冲突注释。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "V14-U03"
-      ],
+      "audit_ids": ["V14-U03"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "2321824285",
-          "action": "保留详细手雷记录的绝对数及HHS1.154，不把源内不等价汇总加进确定正文"
-        }
+        {"ref": "item:2321824285", "action": "保留详细手雷记录的绝对数及HHS1.154，不把源内不等价汇总加进确定正文"}
       ]
     },
     {
       "id": "void-magnetic-total",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "1547656727",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:1547656727", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1406,31 +941,17 @@
       "reason": "原文单次与合计显示值不完全算术对应。",
       "decision": "保留原表总量946，不自行改944。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "V-U02-P22"
-      ],
+      "audit_ids": ["V-U02-P22"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "1547656727",
-          "action": "保留472及946不重算944"
-        }
+        {"ref": "item:1547656727", "action": "保留472及946不重算944"}
       ]
     },
     {
       "id": "void-prowl-timing",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "1139822081",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "187655375",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:1139822081", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "item:187655375", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1447,11 +968,7 @@
       "id": "void-soul-siphon-pull-timing",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "2321824286",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:2321824286", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1468,26 +985,16 @@
       "reason": "可能有不同阶段，源未给足时序解释。",
       "decision": "修正每跳伤害/跳数文字，但不据0.2秒tick改拉扯时间或~1320平均值。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "V-U06"
-      ],
+      "audit_ids": ["V-U06"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "2321824286",
-          "action": "保留原时序、平均值与随机限定，只订正逐跳伤害；槽位3不改"
-        }
+        {"ref": "item:2321824286", "action": "保留原时序、平均值与随机限定，只订正逐跳伤害；槽位3不改"}
       ]
     },
     {
       "id": "void-vortex-startup-expression",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "1016030582",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:1016030582", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1504,26 +1011,16 @@
       "reason": "减号表达的计时含义未被源文解释。",
       "decision": "不将它当确定条件增量或强行计算新起始时间。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "V-U03-P22"
-      ],
+      "audit_ids": ["V-U03-P22"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "1016030582",
-          "action": "保留来源计时表达1.45−0.13，不写额外时间轴解释"
-        }
+        {"ref": "item:1016030582", "action": "保留来源计时表达1.45−0.13，不写额外时间轴解释"}
       ]
     },
     {
       "id": "void-ward-redeploy-formula",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "4260353953",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:4260353953", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1540,11 +1037,7 @@
       "id": "voidwall-perpendicular-reference",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "2809141585",
-          "field": "i18n/zh-CN/realgame_details"
-        }
+        {"ref": "item:2809141585", "field": "i18n/zh-CN/realgame_details"}
       ],
       "sources": [
         {
@@ -1561,51 +1054,21 @@
       "reason": "该gid未给出perpendicular参照物。",
       "decision": "只译为呈直角展开，不推断相对投掷方向或竖直高度；参照问题仅记此文件。",
       "review_when": "原表明确修订该句、给出适用条件，或作者确认后重新核对。",
-      "audit_ids": [
-        "V09"
-      ],
+      "audit_ids": ["V09"],
       "record_actions": [
-        {
-          "table": "inventory-items",
-          "hash": "2809141585",
-          "action": "写呈直角展开，不猜相对投掷方向"
-        }
+        {"ref": "item:2809141585", "action": "写呈直角展开，不猜相对投掷方向"}
       ]
     },
     {
       "id": "armor-orb-mod-coactivation",
       "status": "pending-upstream",
       "targets": [
-        {
-          "table": "inventory-items",
-          "hash": "2485657760",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "inventory-items",
-          "hash": "2447449706",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "858652730",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "858652730",
-          "field": "i18n/zh-CN/效果"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "1418341804",
-          "field": "i18n/zh-CN/realgame_details"
-        },
-        {
-          "table": "sandbox-perks",
-          "hash": "1418341804",
-          "field": "i18n/zh-CN/效果"
-        }
+        {"ref": "item:2485657760", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "item:2447449706", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:858652730", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:858652730", "field": "i18n/zh-CN/效果"},
+        {"ref": "perk:1418341804", "field": "i18n/zh-CN/realgame_details"},
+        {"ref": "perk:1418341804", "field": "i18n/zh-CN/效果"}
       ],
       "sources": [
         {

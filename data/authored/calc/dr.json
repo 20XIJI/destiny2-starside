@@ -7,101 +7,32 @@
     "chestModCap": 3,
     "setPieceCap": 5,
     "pressures": [
-      {
-        "id": "std",
-        "name": "标准难度",
-        "mult": 1.0
-      },
-      {
-        "id": "ult",
-        "name": "终极（-30）",
-        "mult": 1.85
-      },
-      {
-        "id": "gm",
-        "name": "宗师警戒（-50）",
-        "mult": 2.5
-      }
+      {"id": "std", "name": "标准难度", "mult": 1.0},
+      {"id": "ult", "name": "终极（-30）", "mult": 1.85},
+      {"id": "gm", "name": "宗师警戒（-50）", "mult": 2.5}
     ],
     "threats": [
-      {
-        "id": "none",
-        "name": "无威胁",
-        "mult": 1.0
-      },
-      {
-        "id": "t25",
-        "name": "元素威胁 +25%",
-        "mult": 1.25
-      },
-      {
-        "id": "t50",
-        "name": "困难威胁 +50%",
-        "mult": 1.5
-      },
-      {
-        "id": "t66",
-        "name": "致命威胁 +66.6%",
-        "mult": 1.666
-      }
+      {"id": "none", "name": "无威胁", "mult": 1.0},
+      {"id": "t25", "name": "元素威胁 +25%", "mult": 1.25},
+      {"id": "t50", "name": "困难威胁 +50%", "mult": 1.5},
+      {"id": "t66", "name": "致命威胁 +66.6%", "mult": 1.666}
     ],
     "twistedMult": 1.3
   },
   "categories": [
-    {
-      "id": "general",
-      "name": "基础与通用"
-    },
-    {
-      "id": "subclass",
-      "name": "分支与技能"
-    },
-    {
-      "id": "mods",
-      "name": "护甲模组"
-    },
-    {
-      "id": "artifact",
-      "name": "神器模组"
-    },
-    {
-      "id": "sets",
-      "name": "护甲套装"
-    },
-    {
-      "id": "exotics",
-      "name": "异域护甲"
-    },
-    {
-      "id": "weapons",
-      "name": "异域武器"
-    },
-    {
-      "id": "origin",
-      "name": "起源特性"
-    },
-    {
-      "id": "guards",
-      "name": "格挡"
-    },
-    {
-      "id": "supers",
-      "name": "超能"
-    },
-    {
-      "id": "activity",
-      "name": "活动修正"
-    }
+    {"id": "general", "name": "基础与通用"},
+    {"id": "subclass", "name": "分支与技能"},
+    {"id": "mods", "name": "护甲模组"},
+    {"id": "artifact", "name": "神器模组"},
+    {"id": "sets", "name": "护甲套装"},
+    {"id": "exotics", "name": "异域护甲"},
+    {"id": "weapons", "name": "异域武器"},
+    {"id": "origin", "name": "起源特性"},
+    {"id": "guards", "name": "格挡"},
+    {"id": "supers", "name": "超能"},
+    {"id": "activity", "name": "活动修正"}
   ],
-  "artifacts": [
-    "加密数据盘",
-    "好奇之器",
-    "废墟石板",
-    "杀手公爵药剂师背包",
-    "猎人日志",
-    "女王兰香炉",
-    "NPA 斥力调节器"
-  ],
+  "artifacts": ["加密数据盘", "好奇之器", "废墟石板", "杀手公爵药剂师背包", "猎人日志", "女王兰香炉", "NPA 斥力调节器"],
   "sources": [
     {
       "id": "base-pve",
@@ -109,35 +40,12 @@
       "cat": "general",
       "name": "PvE 基础抗性",
       "en": "Base PvE DR",
-      "icon": null,
-      "glyph": "shield",
-      "href": "../game-mechanics/index.html#sec-3",
       "tone": "neutral",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.3
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "所有守护者在 PvE 活动中对战斗人员固定拥有 30% 伤害抗性（独立于生命值固有 34.1% 抗性）。默认关闭以对齐 236.2 基础有效生命。",
-      "refs": []
+      "formula": {"type": "const", "val": 0.3},
+      "glyph": "shield",
+      "href": "../game-mechanics/index.html#sec-3",
+      "info": "所有守护者在 PvE 活动中对战斗人员固定拥有 30% 伤害抗性（独立于生命值固有 34.1% 抗性）。默认关闭以对齐 236.2 基础有效生命。"
     },
     {
       "id": "health-stat",
@@ -145,81 +53,20 @@
       "cat": "general",
       "name": "生命属性",
       "en": "Health Stat",
+      "tone": "neutral",
+      "kind": "stat",
+      "formula": {"type": "none"},
       "icon": "calc/icons/40320a6d87.webp",
       "glyph": "vitals",
       "href": "../game-mechanics/index.html#sec-3",
-      "tone": "neutral",
-      "kind": "stat",
-      "stacks": null,
-      "stat": {
-        "options": [
-          100,
-          110,
-          120,
-          130,
-          140,
-          150,
-          160,
-          170,
-          180,
-          190,
-          200
-        ],
-        "labels": [
-          "≤100",
-          "110",
-          "120",
-          "130",
-          "140",
-          "150",
-          "160",
-          "170",
-          "180",
-          "190",
-          "200"
-        ],
-        "bonus": [
-          0,
-          4,
-          7.3,
-          10.1,
-          12.4,
-          14.2,
-          15.8,
-          17,
-          18.1,
-          19.1,
-          20
-        ],
-        "initial": 0,
-        "input": {
-          "min": 0,
-          "max": 200,
-          "step": 10,
-          "label": "数值"
-        }
-      },
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
       "info": "生命值属性超过 100 后按 11 档实测曲线提高对战斗人员的护盾值，200 时提供 +20（总护盾 150）。",
-      "refs": []
+      "stat": {
+        "options": [100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200],
+        "labels": ["≤100", "110", "120", "130", "140", "150", "160", "170", "180", "190", "200"],
+        "bonus": [0, 4, 7.3, 10.1, 12.4, 14.2, 15.8, 17, 18.1, 19.1, 20],
+        "initial": 0,
+        "input": {"min": 0, "max": 200, "step": 10, "label": "数值"}
+      }
     },
     {
       "id": "class-stat-overshield",
@@ -227,47 +74,19 @@
       "cat": "general",
       "name": "职业属性",
       "en": "Class Stat",
+      "tone": "neutral",
+      "kind": "stat",
+      "formula": {"type": "const", "val": 0.25},
       "icon": "calc/icons/91ed44cb51.webp",
       "glyph": "vitals",
       "href": "../game-mechanics/index.html#sec-3",
-      "tone": "neutral",
-      "kind": "stat",
-      "stacks": null,
+      "info": "职业属性超过 100 后每点提供 0.4 点覆盖护盾（200 时 40 HP），该护盾自带 25% 独立伤害抗性。",
+      "overshield": {"type": "classStat", "rate": 0.4, "threshold": 100},
+      "shieldOnly": true,
       "stat": {
         "initial": 0,
-        "input": {
-          "min": 0,
-          "max": 200,
-          "step": 1,
-          "label": "数值"
-        }
-      },
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.25
-      },
-      "overshield": {
-        "type": "classStat",
-        "rate": 0.4,
-        "threshold": 100
-      },
-      "shieldOnly": true,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "职业属性超过 100 后每点提供 0.4 点覆盖护盾（200 时 40 HP），该护盾自带 25% 独立伤害抗性。",
-      "refs": []
+        "input": {"min": 0, "max": 200, "step": 1, "label": "数值"}
+      }
     },
     {
       "id": "exhaust",
@@ -275,70 +94,26 @@
       "cat": "general",
       "name": "疲惫",
       "en": "Exhaust",
-      "icon": null,
-      "glyph": "skull",
-      "href": null,
       "tone": "neutral",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 2,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "formula": {"type": "none"},
+      "glyph": "skull",
       "info": "疲惫（战斗人员降伤）：25% 伤害抗性。",
-      "refs": []
+      "resistGrant": 2
     },
     {
       "id": "sever",
       "code": "sev",
       "cat": "general",
       "name": "割裂",
-      "en": "Sever",
-      "icon": "assets/icons/DestinyDamageTypeDefinition_b2fe51a94f3533f97079dfa0d27a4096.webp",
-      "glyph": null,
-      "href": "../elements/strand/index.html?q=%E5%89%B2%E8%A3%82#sec-1",
       "tone": "strand",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "strand",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 3,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "trait:2519102437"
-      ]
+      "kind": "toggle",
+      "formula": {"type": "none"},
+      "refs": ["trait:2519102437"],
+      "icon": "assets/icons/DestinyDamageTypeDefinition_b2fe51a94f3533f97079dfa0d27a4096.webp",
+      "href": "../elements/strand/index.html?q=%E5%89%B2%E8%A3%82#sec-1",
+      "resistGrant": 3
     },
     {
       "id": "resist",
@@ -346,124 +121,47 @@
       "cat": "general",
       "name": "抗性",
       "en": "Resist",
-      "icon": null,
-      "glyph": "resist",
-      "href": null,
       "tone": "neutral",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3,
-          4
-        ],
+        "options": [1, 2, 3, 4],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "resistPoly"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "通用抗性层数系统，多个抗性来源取最高层数生效（1/2/3/4/5 层分别为 10%/25%/40%/45%/50%）。",
-      "refs": []
+      "formula": {"type": "resistPoly"},
+      "glyph": "resist",
+      "info": "通用抗性层数系统，多个抗性来源取最高层数生效（1/2/3/4/5 层分别为 10%/25%/40%/45%/50%）。"
     },
     {
       "id": "concussive",
       "code": "con",
       "cat": "mods",
       "name": "震荡阻尼器",
-      "en": "Concussive Dampener",
-      "icon": "calc/icons/e10db37ad3.webp",
-      "glyph": null,
-      "href": null,
       "tone": "mod",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3
-        ],
+        "options": [1, 2, 3],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": true,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "modPoly"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "formula": {"type": "modPoly"},
+      "refs": ["item:3719981603"],
+      "icon": "calc/icons/e10db37ad3.webp",
       "info": "震荡阻尼器：条件伤害抗性。",
-      "refs": [
-        "item:3719981603"
-      ]
+      "chestMod": true
     },
     {
       "id": "emergency-reinforcement",
       "code": "er",
       "cat": "mods",
       "name": "紧急增强",
-      "en": "Emergency Reinforcement",
-      "icon": "assets/icons/270088b5b11f0bf479e9c86ec8730c84.webp",
-      "glyph": null,
-      "href": "../armor-mods/index.html?q=%E7%B4%A7%E6%80%A5%E5%A2%9E%E5%BC%BA#sec-3",
       "tone": "mod",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
+      "formula": {"type": "none"},
+      "refs": ["item:1024379611"],
+      "href": "../armor-mods/index.html?q=%E7%B4%A7%E6%80%A5%E5%A2%9E%E5%BC%BA#sec-3",
       "chestMod": true,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 1,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1024379611"
-      ]
+      "resistGrant": 1
     },
     {
       "id": "melee-res",
@@ -471,44 +169,18 @@
       "cat": "mods",
       "name": "近战伤害抗性",
       "en": "Melee Resistance",
-      "icon": "calc/icons/11cf2eaffb.webp",
-      "glyph": null,
-      "href": null,
       "tone": "mod",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3
-        ],
+        "options": [1, 2, 3],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": true,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "modPoly"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "formula": {"type": "modPoly"},
+      "refs": ["item:1763668984"],
+      "icon": "calc/icons/11cf2eaffb.webp",
       "info": "近战伤害抗性：条件伤害抗性。",
-      "refs": [
-        "item:1763668984"
-      ]
+      "chestMod": true
     },
     {
       "id": "sniper-res",
@@ -516,560 +188,214 @@
       "cat": "mods",
       "name": "狙击伤害抗性",
       "en": "Sniper Resistance",
-      "icon": "calc/icons/e4238f1ad0.webp",
-      "glyph": null,
-      "href": null,
       "tone": "mod",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3
-        ],
+        "options": [1, 2, 3],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": true,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "modPoly"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "formula": {"type": "modPoly"},
+      "refs": ["item:707237917"],
+      "icon": "calc/icons/e4238f1ad0.webp",
       "info": "狙击伤害抗性：条件伤害抗性。",
-      "refs": [
-        "item:707237917"
-      ]
+      "chestMod": true
     },
     {
       "id": "arc-res",
       "code": "ar",
       "cat": "mods",
       "name": "电弧抗性",
-      "en": "Arc Resistance",
-      "icon": "calc/icons/fd06023f70.webp",
-      "glyph": null,
-      "href": null,
       "tone": "arc",
+      "element": "arc",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3
-        ],
+        "options": [1, 2, 3],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": true,
-      "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "modPoly"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "formula": {"type": "modPoly"},
+      "refs": ["item:953234331"],
+      "icon": "calc/icons/fd06023f70.webp",
       "info": "电弧抗性：条件伤害抗性。",
-      "refs": [
-        "item:953234331"
-      ]
+      "chestMod": true
     },
     {
       "id": "solar-res",
       "code": "sor",
       "cat": "mods",
       "name": "灼烧抗性",
-      "en": "Solar Resistance",
-      "icon": "calc/icons/1db6e3cbc8.webp",
-      "glyph": null,
-      "href": null,
       "tone": "solar",
+      "element": "solar",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3
-        ],
+        "options": [1, 2, 3],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": true,
-      "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "modPoly"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "formula": {"type": "modPoly"},
+      "refs": ["item:3194530172"],
+      "icon": "calc/icons/1db6e3cbc8.webp",
       "info": "灼烧抗性：条件伤害抗性。",
-      "refs": [
-        "item:3194530172"
-      ]
+      "chestMod": true
     },
     {
       "id": "void-res",
       "code": "vr",
       "cat": "mods",
       "name": "虚空抗性",
-      "en": "Void Resistance",
-      "icon": "calc/icons/c014f3b5ea.webp",
-      "glyph": null,
-      "href": null,
       "tone": "void",
+      "element": "void",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3
-        ],
+        "options": [1, 2, 3],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": true,
-      "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "modPoly"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "formula": {"type": "modPoly"},
+      "refs": ["item:3410844187"],
+      "icon": "calc/icons/c014f3b5ea.webp",
       "info": "虚空抗性：条件伤害抗性。",
-      "refs": [
-        "item:3410844187"
-      ]
+      "chestMod": true
     },
     {
       "id": "stasis-res",
       "code": "str",
       "cat": "mods",
       "name": "冰影抗性",
-      "en": "Stasis Resistance",
-      "icon": "calc/icons/123cd15130.webp",
-      "glyph": null,
-      "href": null,
       "tone": "stasis",
+      "element": "stasis",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3
-        ],
+        "options": [1, 2, 3],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": true,
-      "element": "stasis",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "modPoly"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "formula": {"type": "modPoly"},
+      "refs": ["item:638704972"],
+      "icon": "calc/icons/123cd15130.webp",
       "info": "冰影抗性：条件伤害抗性。",
-      "refs": [
-        "item:638704972"
-      ]
+      "chestMod": true
     },
     {
       "id": "strand-res",
       "code": "sre",
       "cat": "mods",
       "name": "缚丝抗性",
-      "en": "Strand Resistance",
-      "icon": "calc/icons/26b03e9918.webp",
-      "glyph": null,
-      "href": null,
       "tone": "strand",
+      "element": "strand",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3
-        ],
+        "options": [1, 2, 3],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": true,
-      "element": "strand",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "modPoly"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "formula": {"type": "modPoly"},
+      "refs": ["item:2959732323"],
+      "icon": "calc/icons/26b03e9918.webp",
       "info": "缚丝抗性：条件伤害抗性。",
-      "refs": [
-        "item:2959732323"
-      ]
+      "chestMod": true
     },
     {
       "id": "proximity-ward",
       "code": "pw",
       "cat": "mods",
       "name": "感应护盾",
-      "en": "Proximity Ward",
-      "icon": "assets/icons/5b49f23b04016f6429247feed47944d8.webp",
-      "glyph": null,
-      "href": "../armor-mods/index.html?q=%E6%84%9F%E5%BA%94%E6%8A%A4%E7%9B%BE#sec-5",
       "tone": "mod",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": 200,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:4081595582"
-      ]
+      "formula": {"type": "none"},
+      "refs": ["item:4081595582"],
+      "href": "../armor-mods/index.html?q=%E6%84%9F%E5%BA%94%E6%8A%A4%E7%9B%BE#sec-5",
+      "overshield": 200
     },
     {
       "id": "energy-diffusion",
       "code": "ed",
       "cat": "artifact",
       "name": "能量扩散基质",
-      "en": "Energy Diffusion Substrate",
-      "icon": "assets/icons/2be15755a79c3795e2cca85341c8db62.webp",
-      "glyph": null,
-      "href": "../artifact-mods/index.html?q=%E8%83%BD%E9%87%8F%E6%89%A9%E6%95%A3%E5%9F%BA%E8%B4%A8#art-5",
       "tone": "artifact",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
+      "formula": {"type": "const", "val": 0.1},
+      "refs": ["item:3116632768"],
       "artifact": "猎人日志",
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.1
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:3116632768"
-      ]
+      "href": "../artifact-mods/index.html?q=%E8%83%BD%E9%87%8F%E6%89%A9%E6%95%A3%E5%9F%BA%E8%B4%A8#art-5"
     },
     {
       "id": "passive-aggressive",
       "code": "pa",
       "cat": "artifact",
       "name": "被动攻击刀剑格",
-      "en": "Passive Aggressive Guard",
-      "icon": "assets/icons/c2b8daf574576911a89ae85dccaf67d3.webp",
-      "glyph": null,
-      "href": "../artifact-mods/index.html?q=%E8%A2%AB%E5%8A%A8%E6%94%BB%E5%87%BB%E5%88%80%E5%89%91%E6%A0%BC#art-7",
       "tone": "artifact",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
+      "formula": {"type": "const", "val": 0.5},
+      "refs": ["item:2311625541"],
       "artifact": "NPA 斥力调节器",
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2311625541"
-      ]
+      "href": "../artifact-mods/index.html?q=%E8%A2%AB%E5%8A%A8%E6%94%BB%E5%87%BB%E5%88%80%E5%89%91%E6%A0%BC#art-7"
     },
     {
       "id": "armorsmith",
       "code": "arm",
       "cat": "artifact",
       "name": "护甲匠",
-      "en": "Armorsmith",
-      "icon": "assets/icons/f48754b849cbc1b813ea2d078e36ed0c.webp",
-      "glyph": null,
-      "href": "../artifact-mods/index.html?q=%E6%8A%A4%E7%94%B2%E5%8C%A0#art-1",
       "tone": "artifact",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
+      "formula": {"type": "none"},
+      "refs": ["item:2903198437"],
       "artifact": "加密数据盘",
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 1,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2903198437"
-      ]
+      "href": "../artifact-mods/index.html?q=%E6%8A%A4%E7%94%B2%E5%8C%A0#art-1",
+      "resistGrant": 1
     },
     {
       "id": "sustained-fire",
       "code": "sf",
       "cat": "artifact",
       "name": "持续火力",
-      "en": "Sustained Fire",
-      "icon": "assets/icons/3485c4751f37951002170d05c4468a87.webp",
-      "glyph": null,
-      "href": "../artifact-mods/index.html?q=%E6%8C%81%E7%BB%AD%E7%81%AB%E5%8A%9B#art-7",
       "tone": "artifact",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
+      "formula": {"type": "none"},
+      "refs": ["item:255237659", "item:3116632773"],
       "artifact": "猎人日志",
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 2,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:255237659",
-        "item:3116632773"
-      ]
+      "href": "../artifact-mods/index.html?q=%E6%8C%81%E7%BB%AD%E7%81%AB%E5%8A%9B#art-7",
+      "resistGrant": 2
     },
     {
       "id": "heavy-ordnance",
       "code": "ho",
       "cat": "artifact",
       "name": "重型军械回复",
-      "en": "Heavy Ordnance Regeneration",
-      "icon": "assets/icons/d1e477b155ded312541855d8dc482084.webp",
-      "glyph": null,
-      "href": "../artifact-mods/index.html?q=%E9%87%8D%E5%9E%8B%E5%86%9B%E6%A2%B0%E5%9B%9E%E5%A4%8D#art-3",
       "tone": "artifact",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
+      "formula": {"type": "none"},
+      "refs": ["item:1319563989"],
       "artifact": "废墟石板",
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 2,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1319563989"
-      ]
+      "href": "../artifact-mods/index.html?q=%E9%87%8D%E5%9E%8B%E5%86%9B%E6%A2%B0%E5%9B%9E%E5%A4%8D#art-3",
+      "resistGrant": 2
     },
     {
       "id": "shoulder-to-shoulder",
       "code": "sts",
       "cat": "artifact",
       "name": "并肩作战",
-      "en": "Shoulder to Shoulder",
-      "icon": "assets/icons/50d5aacb8e5ea334f20e6effb16c669d.webp",
-      "glyph": null,
-      "href": "../artifact-mods/index.html?q=%E5%B9%B6%E8%82%A9%E4%BD%9C%E6%88%98#art-2",
       "tone": "artifact",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
+      "formula": {"type": "none"},
+      "refs": ["item:3459646246"],
       "artifact": "好奇之器",
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 2,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:3459646246"
-      ]
+      "href": "../artifact-mods/index.html?q=%E5%B9%B6%E8%82%A9%E4%BD%9C%E6%88%98#art-2",
+      "resistGrant": 2
     },
     {
       "id": "total-carnage",
       "code": "tc",
       "cat": "artifact",
       "name": "大肆屠杀",
-      "en": "Total Carnage",
-      "icon": "assets/icons/3645b62e3dbf97f12a6dac5b7ed52549.webp",
-      "glyph": null,
-      "href": "../artifact-mods/index.html?q=%E5%A4%A7%E8%82%86%E5%B1%A0%E6%9D%80#art-4",
       "tone": "artifact",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
+      "formula": {"type": "none"},
+      "refs": ["item:4037132130"],
       "artifact": "杀手公爵药剂师背包",
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 2,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:4037132130"
-      ]
+      "href": "../artifact-mods/index.html?q=%E5%A4%A7%E8%82%86%E5%B1%A0%E6%9D%80#art-4",
+      "resistGrant": 2
     },
     {
       "id": "barricade-cast",
@@ -1077,37 +403,12 @@
       "cat": "subclass",
       "name": "屏障（施放动画）",
       "en": "Barricade (Cast Animation)",
-      "icon": "assets/icons/44389de78b61efe84346a87ed55a5f80.webp",
-      "glyph": null,
-      "href": null,
       "tone": "neutral",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.8
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "屏障（施放动画）：80% 伤害抗性。",
-      "refs": []
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.8},
+      "icon": "assets/icons/44389de78b61efe84346a87ed55a5f80.webp",
+      "info": "屏障（施放动画）：80% 伤害抗性。"
     },
     {
       "id": "rift-cast",
@@ -1115,37 +416,12 @@
       "cat": "subclass",
       "name": "裂痕（施放动画）",
       "en": "Rift (Cast Animation)",
-      "icon": "assets/icons/21c913ded4a635f654ee47bed3d780be.webp",
-      "glyph": null,
-      "href": null,
       "tone": "neutral",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.2
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "裂痕（施放动画）：20% 伤害抗性。",
-      "refs": []
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.2},
+      "icon": "assets/icons/21c913ded4a635f654ee47bed3d780be.webp",
+      "info": "裂痕（施放动画）：20% 伤害抗性。"
     },
     {
       "id": "barricade-splash",
@@ -1153,117 +429,39 @@
       "cat": "subclass",
       "name": "屏障（范围伤害抗性）",
       "en": "Barricade (Splash Damage)",
-      "icon": "assets/icons/44389de78b61efe84346a87ed55a5f80.webp",
-      "glyph": null,
-      "href": null,
       "tone": "neutral",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.8
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "屏障（范围伤害抗性）：80% 伤害抗性。",
-      "refs": []
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.8},
+      "icon": "assets/icons/44389de78b61efe84346a87ed55a5f80.webp",
+      "info": "屏障（范围伤害抗性）：80% 伤害抗性。"
     },
     {
       "id": "amplified",
       "code": "amp",
       "cat": "subclass",
       "name": "增幅",
-      "en": "Amplified",
-      "icon": "assets/icons/cc6ce294e996af1310981de31b45fcdd.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E5%A2%9E%E5%B9%85#sec-1",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": [
-        "arc",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.15
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "trait:3291013836"
-      ]
+      "kind": "toggle",
+      "formula": {"type": "const", "val": 0.15},
+      "refs": ["trait:3291013836"],
+      "href": "../elements/arc/index.html?q=%E5%A2%9E%E5%B9%85#sec-1",
+      "subclasses": ["arc", "prismatic"]
     },
     {
       "id": "flow-state",
       "code": "fs",
       "cat": "subclass",
       "name": "流动状态",
-      "en": "Flow State",
-      "icon": "assets/icons/83c6b789cfbe88a92f1d247ebf4ff62f.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E6%B5%81%E5%8A%A8%E7%8A%B6%E6%80%81#sec-4",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "superSwitch",
-        "normal": 0.32,
-        "inSuper": 0.1
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": true,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:4194622036"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "superSwitch", "normal": 0.32, "inSuper": 0.1},
+      "refs": ["item:4194622036"],
+      "href": "../elements/arc/index.html?q=%E6%B5%81%E5%8A%A8%E7%8A%B6%E6%80%81#sec-4",
+      "worksInSuper": true
     },
     {
       "id": "juggernaut-enemy",
@@ -1271,38 +469,13 @@
       "cat": "subclass",
       "name": "无畏护甲（敌方减伤）",
       "en": "Juggernaut Shield (Enemy DR)",
-      "icon": "assets/icons/046dc9f5d7a897b38d12a05ab837f5c7.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E6%97%A0%E7%95%8F%E6%8A%A4%E7%94%B2#sec-5",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.1
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1656549673"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.1},
+      "refs": ["item:1656549673"],
+      "href": "../elements/arc/index.html?q=%E6%97%A0%E7%95%8F%E6%8A%A4%E7%94%B2#sec-5"
     },
     {
       "id": "juggernaut-splash",
@@ -1310,38 +483,13 @@
       "cat": "subclass",
       "name": "无畏护甲（范围减伤）",
       "en": "Juggernaut Shield (Splash DR)",
-      "icon": "assets/icons/046dc9f5d7a897b38d12a05ab837f5c7.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E6%97%A0%E7%95%8F%E6%8A%A4%E7%94%B2#sec-5",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.6
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1656549673"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.6},
+      "refs": ["item:1656549673"],
+      "href": "../elements/arc/index.html?q=%E6%97%A0%E7%95%8F%E6%8A%A4%E7%94%B2#sec-5"
     },
     {
       "id": "juggernaut-overshield",
@@ -1349,75 +497,28 @@
       "cat": "subclass",
       "name": "无畏护甲（正面护盾）",
       "en": "Juggernaut Shield (Overshield)",
-      "icon": "assets/icons/046dc9f5d7a897b38d12a05ab837f5c7.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E6%97%A0%E7%95%8F%E6%8A%A4%E7%94%B2#sec-5",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "requiresFlag",
-        "flag": "amplified",
-        "val": 0.33
-      },
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "requiresFlag", "flag": "amplified", "val": 0.33},
+      "refs": ["item:1656549673"],
+      "href": "../elements/arc/index.html?q=%E6%97%A0%E7%95%8F%E6%8A%A4%E7%94%B2#sec-5",
       "overshield": 50,
-      "shieldOnly": true,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1656549673"
-      ]
+      "shieldOnly": true
     },
     {
       "id": "spark",
       "code": "spa",
       "cat": "subclass",
       "name": "抗性火花",
-      "en": "Spark of Resistance",
-      "icon": "assets/icons/d92e1a6770ebbb509ceda1c6ab545e43.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E6%8A%97%E6%80%A7%E7%81%AB%E8%8A%B1#sec-2",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "spark"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": true,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1727069366"
-      ]
+      "kind": "toggle",
+      "formula": {"type": "spark"},
+      "refs": ["item:1727069366"],
+      "href": "../elements/arc/index.html?q=%E6%8A%97%E6%80%A7%E7%81%AB%E8%8A%B1#sec-2",
+      "disabledInSuper": true
     },
     {
       "id": "speed-booster",
@@ -1425,205 +526,69 @@
       "cat": "subclass",
       "name": "速度提升",
       "en": "Speed Booster",
-      "icon": "assets/icons/DestinyDamageTypeDefinition_092d066688b879c807c3b460afdd61e6.webp",
-      "glyph": null,
-      "href": null,
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": [
-        "arc",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.15
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "kind": "toggle",
+      "formula": {"type": "const", "val": 0.15},
+      "icon": "assets/icons/DestinyDamageTypeDefinition_092d066688b879c807c3b460afdd61e6.webp",
       "info": "速度提升：15% 伤害抗性。",
-      "refs": []
+      "subclasses": ["arc", "prismatic"]
     },
     {
       "id": "tempest-strike",
       "code": "ts",
       "cat": "subclass",
       "name": "裂空打击",
-      "en": "Tempest Strike",
-      "icon": "assets/icons/e216e32eaf026208ef4638f2f274e2dc.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E8%A3%82%E7%A9%BA%E6%89%93%E5%87%BB#sec-4",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.75
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:4194622037"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.75},
+      "refs": ["item:4194622037"],
+      "href": "../elements/arc/index.html?q=%E8%A3%82%E7%A9%BA%E6%89%93%E5%87%BB#sec-4"
     },
     {
       "id": "thunderclap",
       "code": "thu",
       "cat": "subclass",
       "name": "雷霆一击",
-      "en": "Thunderclap",
-      "icon": "assets/icons/45e77f67fbb1e12c36972cd923f7b9e0.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E9%9B%B7%E9%9C%86%E4%B8%80%E5%87%BB#sec-5",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": [
-        "arc",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.8
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1980796563",
-        "item:2708585279"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.8},
+      "refs": ["item:1980796563", "item:2708585279"],
+      "href": "../elements/arc/index.html?q=%E9%9B%B7%E9%9C%86%E4%B8%80%E5%87%BB#sec-5",
+      "subclasses": ["arc", "prismatic"]
     },
     {
       "id": "consecration",
       "code": "cn2",
       "cat": "subclass",
       "name": "神圣献祭",
-      "en": "Consecration",
-      "icon": "assets/icons/5c71b63e8b653cd63a2ae0d8a8c64979.webp",
-      "glyph": null,
-      "href": "../elements/prismatic/index.html?q=%E7%A5%9E%E5%9C%A3%E7%8C%AE%E7%A5%AD#sec-4",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": [
-        "solar",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "none"},
+      "refs": ["item:1262901520", "item:2984351206"],
+      "href": "../elements/prismatic/index.html?q=%E7%A5%9E%E5%9C%A3%E7%8C%AE%E7%A5%AD#sec-4",
       "resistGrant": 2,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1262901520",
-        "item:2984351206"
-      ]
+      "subclasses": ["solar", "prismatic"]
     },
     {
       "id": "unbreakable",
       "code": "unb",
       "cat": "subclass",
       "name": "坚不可摧",
-      "en": "Unbreakable",
-      "icon": "assets/icons/717e2702d16fb2175f81b54c2d62b7be.webp",
-      "glyph": null,
-      "href": "../elements/prismatic/index.html?q=%E5%9D%9A%E4%B8%8D%E5%8F%AF%E6%91%A7#sec-4",
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": [
-        "void",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.95
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1262901521",
-        "item:1602994571"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.95},
+      "refs": ["item:1262901521", "item:1602994571"],
+      "href": "../elements/prismatic/index.html?q=%E5%9D%9A%E4%B8%8D%E5%8F%AF%E6%91%A7#sec-4",
+      "subclasses": ["void", "prismatic"]
     },
     {
       "id": "void-overshield",
@@ -1631,78 +596,26 @@
       "cat": "subclass",
       "name": "虚空覆盖护盾",
       "en": "Void Overshield",
-      "icon": "assets/icons/9aa4002a8b199d7b8c1444d6f0aec030.webp",
-      "glyph": null,
-      "href": null,
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": [
-        "void",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.7
-      },
+      "kind": "toggle",
+      "formula": {"type": "const", "val": 0.7},
+      "icon": "assets/icons/9aa4002a8b199d7b8c1444d6f0aec030.webp",
+      "info": "虚空覆盖护盾：70% 抗性 + 45 点覆盖护盾 · 仅作用于护盾。",
       "overshield": 45,
       "shieldOnly": true,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "虚空覆盖护盾：70% 抗性 + 45 点覆盖护盾 · 仅作用于护盾。",
-      "refs": []
+      "subclasses": ["void", "prismatic"]
     },
     {
       "id": "healing-rift",
       "code": "hr",
       "cat": "subclass",
       "name": "治愈裂痕",
-      "en": "Healing Rift",
-      "icon": "assets/icons/21c913ded4a635f654ee47bed3d780be.webp",
-      "glyph": null,
-      "href": "../elements/class-abilities/index.html?q=%E6%B2%BB%E6%84%88%E8%A3%82%E7%97%95#sec-3",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": [
-        "solar",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "none"
-      },
-      "overshield": 15,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": [
-        "void-overshield"
-      ],
-      "requires": null,
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "none"},
       "refs": [
         "item:1444664838",
         "item:2209081649",
@@ -1710,860 +623,316 @@
         "item:2979486803",
         "item:3492047641",
         "item:383852320"
-      ]
+      ],
+      "icon": "assets/icons/21c913ded4a635f654ee47bed3d780be.webp",
+      "href": "../elements/class-abilities/index.html?q=%E6%B2%BB%E6%84%88%E8%A3%82%E7%97%95#sec-3",
+      "blockedBy": ["void-overshield"],
+      "overshield": 15,
+      "subclasses": ["solar", "prismatic"]
     },
     {
       "id": "frost-armor",
       "code": "fa",
       "cat": "subclass",
       "name": "冰霜护甲",
-      "en": "Frost Armor",
-      "icon": "assets/icons/888b77538272ec7d76647865c3631d1b.webp",
-      "glyph": null,
-      "href": "../elements/stasis/index.html?q=%E5%86%B0%E9%9C%9C%E6%8A%A4%E7%94%B2#sec-1",
       "tone": "stasis",
+      "element": "stasis",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3,
-          4,
-          5,
-          6,
-          7
-        ],
+        "options": [1, 2, 3, 4, 5, 6, 7],
         "initial": 5,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": "stasis",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": [
-        "stasis",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "frostArmor"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": true,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "trait:106947924"
-      ]
+      "formula": {"type": "frostArmor"},
+      "refs": ["trait:106947924"],
+      "href": "../elements/stasis/index.html?q=%E5%86%B0%E9%9C%9C%E6%8A%A4%E7%94%B2#sec-1",
+      "subclasses": ["stasis", "prismatic"],
+      "worksInSuper": true
     },
     {
       "id": "winters-shroud",
       "code": "ws",
       "cat": "subclass",
       "name": "严冬帷幕",
-      "en": "Winter's Shroud",
-      "icon": "assets/icons/edf787affb7089495610e8f8c770d323.webp",
-      "glyph": null,
-      "href": "../elements/prismatic/index.html?q=%E4%B8%A5%E5%86%AC%E5%B8%B7%E5%B9%95#sec-3",
       "tone": "stasis",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "stasis",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": [
-        "stasis",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2835214902",
-        "item:2934767477"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.5},
+      "refs": ["item:2835214902", "item:2934767477"],
+      "href": "../elements/prismatic/index.html?q=%E4%B8%A5%E5%86%AC%E5%B8%B7%E5%B9%95#sec-3",
+      "subclasses": ["stasis", "prismatic"]
     },
     {
       "id": "cryoclasm",
       "code": "cry",
       "cat": "subclass",
       "name": "寒冰断破",
-      "en": "Cryoclasm",
-      "icon": "assets/icons/784d860ee0cf74b4afff93f2ffbd4d83.webp",
-      "glyph": null,
-      "href": "../elements/stasis/index.html?q=%E5%AF%92%E5%86%B0%E6%96%AD%E7%A0%B4#sec-5",
       "tone": "stasis",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "stasis",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.95
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2031919265"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.95},
+      "refs": ["item:2031919265"],
+      "href": "../elements/stasis/index.html?q=%E5%AF%92%E5%86%B0%E6%96%AD%E7%A0%B4#sec-5"
     },
     {
       "id": "shatterdive",
       "code": "sha",
       "cat": "subclass",
       "name": "破碎俯冲",
-      "en": "Shatterdive",
-      "icon": "assets/icons/a177413a2eea2ddbefde9c9111ecd04a.webp",
-      "glyph": null,
-      "href": "../elements/stasis/index.html?q=%E7%A0%B4%E7%A2%8E%E4%BF%AF%E5%86%B2#sec-4",
       "tone": "stasis",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "stasis",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.9
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2934767476"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.9},
+      "refs": ["item:2934767476"],
+      "href": "../elements/stasis/index.html?q=%E7%A0%B4%E7%A2%8E%E4%BF%AF%E5%86%B2#sec-4"
     },
     {
       "id": "flechette-storm",
       "code": "fls",
       "cat": "subclass",
       "name": "镖弹风暴",
-      "en": "Flechette Storm",
-      "icon": "assets/icons/106bf863f701bf09ac51fe023f477bb6.webp",
-      "glyph": null,
-      "href": "../elements/strand/index.html?q=%E9%95%96%E5%BC%B9%E9%A3%8E%E6%9A%B4#sec-5",
       "tone": "strand",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "strand",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 2,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:988980155"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "none"},
+      "refs": ["item:988980155"],
+      "href": "../elements/strand/index.html?q=%E9%95%96%E5%BC%B9%E9%A3%8E%E6%9A%B4#sec-5",
+      "resistGrant": 2
     },
     {
       "id": "weavewalk",
       "code": "wea",
       "cat": "subclass",
       "name": "编织微步",
-      "en": "Weavewalk",
-      "icon": "assets/icons/b736858e50cbf0ffcdfe9a2d3d70e839.webp",
-      "glyph": null,
-      "href": "../elements/strand/index.html?q=%E7%BC%96%E7%BB%87%E5%BE%AE%E6%AD%A5#sec-6",
       "tone": "strand",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "strand",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.9
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:262821312"
-      ]
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.9},
+      "refs": ["item:262821312"],
+      "href": "../elements/strand/index.html?q=%E7%BC%96%E7%BB%87%E5%BE%AE%E6%AD%A5#sec-6"
     },
     {
       "id": "woven-mail",
       "code": "wm",
       "cat": "subclass",
       "name": "织造铠甲",
-      "en": "Woven Mail",
-      "icon": "assets/icons/4e86fbbeaf00f584a93e231dd2e36421.webp",
-      "glyph": null,
-      "href": "../elements/strand/index.html?q=%E7%BB%87%E9%80%A0%E9%93%A0%E7%94%B2#sec-1",
       "tone": "strand",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "strand",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": [
-        "strand",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "superSwitch",
-        "normal": 0.45,
-        "inSuper": 0.0
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "trait:3173573497"
-      ]
+      "kind": "toggle",
+      "formula": {"type": "superSwitch", "normal": 0.45, "inSuper": 0.0},
+      "refs": ["trait:3173573497"],
+      "href": "../elements/strand/index.html?q=%E7%BB%87%E9%80%A0%E9%93%A0%E7%94%B2#sec-1",
+      "subclasses": ["strand", "prismatic"]
     },
     {
       "id": "facet-of-protection",
       "code": "fop",
       "cat": "subclass",
       "name": "保护琢面",
-      "en": "Facet of Protection",
-      "icon": "assets/icons/b6d90ee669fc1fef2e22ff95188be313.webp",
-      "glyph": null,
-      "href": "../elements/prismatic/index.html?q=%E4%BF%9D%E6%8A%A4%E7%90%A2%E9%9D%A2#sec-2",
       "tone": "prismatic",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "prismatic",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "facetProtection"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": true,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2626922120"
-      ]
+      "kind": "toggle",
+      "formula": {"type": "facetProtection"},
+      "refs": ["item:2626922120"],
+      "href": "../elements/prismatic/index.html?q=%E4%BF%9D%E6%8A%A4%E7%90%A2%E9%9D%A2#sec-2",
+      "disabledInSuper": true
     },
     {
       "id": "transcendence",
       "code": "tra",
       "cat": "subclass",
       "name": "超凡",
-      "en": "Transcendence",
-      "icon": "calc/icons/04080be33a.webp",
-      "glyph": null,
-      "href": "../elements/prismatic/index.html?q=%E8%B6%85%E5%87%A1#sec-1",
       "tone": "prismatic",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "prismatic",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.2
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1190101211",
-        "item:1396318109",
-        "item:3696633656"
-      ]
+      "kind": "toggle",
+      "formula": {"type": "const", "val": 0.2},
+      "refs": ["item:1190101211", "item:1396318109", "item:3696633656"],
+      "icon": "calc/icons/04080be33a.webp",
+      "href": "../elements/prismatic/index.html?q=%E8%B6%85%E5%87%A1#sec-1"
     },
     {
       "id": "super-fists-of-havoc",
       "code": "sfh",
       "cat": "supers",
       "name": "浩劫之拳",
-      "en": "Fists of Havoc",
-      "icon": "calc/icons/e791d25b28.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E6%B5%A9%E5%8A%AB%E4%B9%8B%E6%8B%B3#sec-5",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.916
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:119041299"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.916},
+      "refs": ["item:119041299"],
+      "icon": "calc/icons/e791d25b28.webp",
+      "href": "../elements/arc/index.html?q=%E6%B5%A9%E5%8A%AB%E4%B9%8B%E6%8B%B3#sec-5",
+      "super": true
     },
     {
       "id": "super-thundercrash",
       "code": "st",
       "cat": "supers",
       "name": "雷霆冲击",
-      "en": "Thundercrash",
-      "icon": "assets/icons/adb140aba83a6c14345852531d4ee2e0.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E9%9B%B7%E9%9C%86%E5%86%B2%E5%87%BB#sec-5",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": [
-        "arc",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.85
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:119041298",
-        "item:2529942644"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.85},
+      "refs": ["item:119041298", "item:2529942644"],
+      "href": "../elements/arc/index.html?q=%E9%9B%B7%E9%9C%86%E5%86%B2%E5%87%BB#sec-5",
+      "subclasses": ["arc", "prismatic"],
+      "super": true
     },
     {
       "id": "super-storms-edge",
       "code": "sse",
       "cat": "supers",
       "name": "风暴边缘",
-      "en": "Storm's Edge",
-      "icon": "assets/icons/515dafc7f95e310e26bf3189f640231c.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E9%A3%8E%E6%9A%B4%E8%BE%B9%E7%BC%98#sec-4",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": [
-        "arc",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.89
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2370269388",
-        "item:3769507635"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.89},
+      "refs": ["item:2370269388", "item:3769507635"],
+      "href": "../elements/arc/index.html?q=%E9%A3%8E%E6%9A%B4%E8%BE%B9%E7%BC%98#sec-4",
+      "subclasses": ["arc", "prismatic"],
+      "super": true
     },
     {
       "id": "super-chaos-reach",
       "code": "scr",
       "cat": "supers",
       "name": "混沌之触",
-      "en": "Chaos Reach",
-      "icon": "assets/icons/b54195b2d82a31ae970ca85fb7fb0be7.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E6%B7%B7%E6%B2%8C%E4%B9%8B%E8%A7%A6#sec-6",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.91
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1081893461"
-      ]
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.91},
+      "refs": ["item:1081893461"],
+      "href": "../elements/arc/index.html?q=%E6%B7%B7%E6%B2%8C%E4%B9%8B%E8%A7%A6#sec-6",
+      "super": true
     },
     {
       "id": "super-stormtrance",
       "code": "ss",
       "cat": "supers",
       "name": "雷霆万钧",
-      "en": "Stormtrance",
-      "icon": "calc/icons/ecb2d79d1a.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E9%9B%B7%E9%9C%86%E4%B8%87%E9%92%A7#sec-6",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": [
-        "arc",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.916
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1081893460",
-        "item:1869939007"
-      ]
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.916},
+      "refs": ["item:1081893460", "item:1869939007"],
+      "icon": "calc/icons/ecb2d79d1a.webp",
+      "href": "../elements/arc/index.html?q=%E9%9B%B7%E9%9C%86%E4%B8%87%E9%92%A7#sec-6",
+      "subclasses": ["arc", "prismatic"],
+      "super": true
     },
     {
       "id": "super-arc-staff",
       "code": "sas",
       "cat": "supers",
       "name": "电弧法杖",
-      "en": "Arc Staff",
-      "icon": "calc/icons/7f3e5e982a.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E7%94%B5%E5%BC%A7%E6%B3%95%E6%9D%96#sec-4",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.906
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:3769507633"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.906},
+      "refs": ["item:3769507633"],
+      "icon": "calc/icons/7f3e5e982a.webp",
+      "href": "../elements/arc/index.html?q=%E7%94%B5%E5%BC%A7%E6%B3%95%E6%9D%96#sec-4",
+      "super": true
     },
     {
       "id": "super-gathering-storm",
       "code": "sgs",
       "cat": "supers",
       "name": "风起云涌",
-      "en": "Gathering Storm",
-      "icon": "assets/icons/edf23f2e6951efcab4c4b10630b6f7c4.webp",
-      "glyph": null,
-      "href": "../elements/arc/index.html?q=%E9%A3%8E%E8%B5%B7%E4%BA%91%E6%B6%8C#sec-4",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.898
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:3769507632"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.898},
+      "refs": ["item:3769507632"],
+      "href": "../elements/arc/index.html?q=%E9%A3%8E%E8%B5%B7%E4%BA%91%E6%B6%8C#sec-4",
+      "super": true
     },
     {
       "id": "super-hammer-of-sol",
       "code": "sho",
       "cat": "supers",
       "name": "烈焰战锤",
-      "en": "Hammer of Sol",
-      "icon": "assets/icons/9d1fd669f61cce4abd35dbefd22ba90c.webp",
-      "glyph": null,
-      "href": "../elements/solar/index.html?q=%E7%83%88%E7%84%B0%E6%88%98%E9%94%A4#sec-5",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": [
-        "solar",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.902
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2529942647",
-        "item:2747500761"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.902},
+      "refs": ["item:2529942647", "item:2747500761"],
+      "href": "../elements/solar/index.html?q=%E7%83%88%E7%84%B0%E6%88%98%E9%94%A4#sec-5",
+      "subclasses": ["solar", "prismatic"],
+      "super": true
     },
     {
       "id": "super-burning-maul",
       "code": "sbm",
       "cat": "supers",
       "name": "燃烧锻锤",
-      "en": "Burning Maul",
-      "icon": "assets/icons/a0391bd2a8cf73c58cec261961db0136.webp",
-      "glyph": null,
-      "href": "../elements/solar/index.html?q=%E7%87%83%E7%83%A7%E9%94%BB%E9%94%A4#sec-5",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.906
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2747500760"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.906},
+      "refs": ["item:2747500760"],
+      "href": "../elements/solar/index.html?q=%E7%87%83%E7%83%A7%E9%94%BB%E9%94%A4#sec-5",
+      "super": true
     },
     {
       "id": "super-daybreak",
       "code": "sd",
       "cat": "supers",
       "name": "黎明",
-      "en": "Daybreak",
-      "icon": "calc/icons/354cab4773.webp",
-      "glyph": null,
-      "href": "../elements/solar/index.html?q=%E9%BB%8E%E6%98%8E#sec-6",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.902
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2274196886"
-      ]
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.902},
+      "refs": ["item:2274196886"],
+      "icon": "calc/icons/354cab4773.webp",
+      "href": "../elements/solar/index.html?q=%E9%BB%8E%E6%98%8E#sec-6",
+      "super": true
     },
     {
       "id": "super-blade-barrage",
       "code": "sbb",
       "cat": "supers",
       "name": "利刃弹幕",
-      "en": "Blade Barrage",
-      "icon": "calc/icons/f5bfb96354.webp",
-      "glyph": null,
-      "href": "../elements/solar/index.html?q=%E5%88%A9%E5%88%83%E5%BC%B9%E5%B9%95#sec-4",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.898
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:375052471"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.898},
+      "refs": ["item:375052471"],
+      "icon": "calc/icons/f5bfb96354.webp",
+      "href": "../elements/solar/index.html?q=%E5%88%A9%E5%88%83%E5%BC%B9%E5%B9%95#sec-4",
+      "super": true
     },
     {
       "id": "golden-gun",
       "code": "gg",
       "cat": "supers",
       "name": "黄金枪",
-      "en": "Golden Gun",
-      "icon": "assets/icons/e19ebe4d56d6f95d582703f6b481813f.webp",
-      "glyph": null,
-      "href": null,
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": [
-        "solar",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.6
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.6},
+      "refs": ["perk:3205500087"],
+      "icon": "assets/icons/e19ebe4d56d6f95d582703f6b481813f.webp",
       "info": "黄金枪：60% 伤害抗性。",
-      "refs": [
-        "perk:3205500087"
-      ]
+      "subclasses": ["solar", "prismatic"],
+      "super": true
     },
     {
       "id": "knock-em-down",
@@ -2571,75 +940,29 @@
       "cat": "supers",
       "name": "黄金枪（击败他们）",
       "en": "Golden Gun (Knock 'Em Down)",
-      "icon": "assets/icons/01a74478066a61232e0eb0d71d56d89c.webp",
-      "glyph": null,
-      "href": "../elements/solar/index.html?q=%E5%87%BB%E8%B4%A5%E4%BB%96%E4%BB%AC#sec-4",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.15
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.15},
+      "refs": ["item:3066103998"],
+      "href": "../elements/solar/index.html?q=%E5%87%BB%E8%B4%A5%E4%BB%96%E4%BB%AC#sec-4",
       "requires": "golden-gun",
-      "refs": [
-        "item:3066103998"
-      ]
+      "super": true
     },
     {
       "id": "well-of-radiance",
       "code": "wor",
       "cat": "supers",
       "name": "光焰之井",
-      "en": "Well of Radiance",
-      "icon": "calc/icons/4138bd8917.webp",
-      "glyph": null,
-      "href": "../elements/solar/index.html?q=%E5%85%89%E7%84%B0%E4%B9%8B%E4%BA%95#sec-6",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.2
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2274196887"
-      ]
+      "kind": "toggle",
+      "formula": {"type": "const", "val": 0.2},
+      "refs": ["item:2274196887"],
+      "icon": "calc/icons/4138bd8917.webp",
+      "href": "../elements/solar/index.html?q=%E5%85%89%E7%84%B0%E4%B9%8B%E4%BA%95#sec-6",
+      "super": true
     },
     {
       "id": "well-vs-bosses",
@@ -2647,36 +970,14 @@
       "cat": "supers",
       "name": "光焰之井",
       "en": "Well of Radiance (Bosses)",
-      "icon": "calc/icons/4138bd8917.webp",
-      "glyph": null,
-      "href": "../elements/solar/index.html?q=%E5%85%89%E7%84%B0%E4%B9%8B%E4%BA%95#sec-6",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.1
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2274196887"
-      ]
+      "kind": "toggle",
+      "formula": {"type": "const", "val": 0.1},
+      "refs": ["item:2274196887"],
+      "icon": "calc/icons/4138bd8917.webp",
+      "href": "../elements/solar/index.html?q=%E5%85%89%E7%84%B0%E4%B9%8B%E4%BA%95#sec-6",
+      "super": true
     },
     {
       "id": "song-of-flame",
@@ -2684,37 +985,13 @@
       "cat": "supers",
       "name": "烈焰之歌",
       "en": "Song of Flame (Allies)",
-      "icon": "assets/icons/ed2e5deb9b67c0120468ee136f98f2b2.webp",
-      "glyph": null,
-      "href": "../elements/solar/index.html?q=%E7%83%88%E7%84%B0%E4%B9%8B%E6%AD%8C#sec-6",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.3
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1869939005",
-        "item:2274196884"
-      ]
+      "kind": "toggle",
+      "formula": {"type": "const", "val": 0.3},
+      "refs": ["item:1869939005", "item:2274196884"],
+      "href": "../elements/solar/index.html?q=%E7%83%88%E7%84%B0%E4%B9%8B%E6%AD%8C#sec-6",
+      "super": true
     },
     {
       "id": "song-of-flame-caster",
@@ -2722,323 +999,116 @@
       "cat": "supers",
       "name": "烈焰之歌",
       "en": "Song of Flame (Caster)",
-      "icon": "assets/icons/ed2e5deb9b67c0120468ee136f98f2b2.webp",
-      "glyph": null,
-      "href": "../elements/solar/index.html?q=%E7%83%88%E7%84%B0%E4%B9%8B%E6%AD%8C#sec-6",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": [
-        "solar",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.9
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1869939005",
-        "item:2274196884"
-      ]
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.9},
+      "refs": ["item:1869939005", "item:2274196884"],
+      "href": "../elements/solar/index.html?q=%E7%83%88%E7%84%B0%E4%B9%8B%E6%AD%8C#sec-6",
+      "subclasses": ["solar", "prismatic"],
+      "super": true
     },
     {
       "id": "super-nova-bomb-vortex",
       "code": "sbv",
       "cat": "supers",
       "name": "新星炸弹：涡流",
-      "en": "Nova Bomb: Vortex",
-      "icon": "assets/icons/e9dc1cc0179cda4d2445845cf8992a7e.webp",
-      "glyph": null,
-      "href": "../elements/void/index.html?q=%E6%96%B0%E6%98%9F%E7%82%B8%E5%BC%B9%EF%BC%9A%E6%B6%A1%E6%B5%81#sec-6",
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.898
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1656118681"
-      ]
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.898},
+      "refs": ["item:1656118681"],
+      "href": "../elements/void/index.html?q=%E6%96%B0%E6%98%9F%E7%82%B8%E5%BC%B9%EF%BC%9A%E6%B6%A1%E6%B5%81#sec-6",
+      "super": true
     },
     {
       "id": "super-nova-bomb-cataclysm",
       "code": "sbc",
       "cat": "supers",
       "name": "新星炸弹：灾变",
-      "en": "Nova Bomb: Cataclysm",
-      "icon": "assets/icons/b1efa0eaa710653d85e2fcf5321047fb.webp",
-      "glyph": null,
-      "href": "../elements/void/index.html?q=%E6%96%B0%E6%98%9F%E7%82%B8%E5%BC%B9%EF%BC%9A%E7%81%BE%E5%8F%98#sec-6",
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": [
-        "void",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.898
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1656118682",
-        "item:1869939004"
-      ]
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.898},
+      "refs": ["item:1656118682", "item:1869939004"],
+      "href": "../elements/void/index.html?q=%E6%96%B0%E6%98%9F%E7%82%B8%E5%BC%B9%EF%BC%9A%E7%81%BE%E5%8F%98#sec-6",
+      "subclasses": ["void", "prismatic"],
+      "super": true
     },
     {
       "id": "super-nova-warp",
       "code": "snw",
       "cat": "supers",
       "name": "新星折跃",
-      "en": "Nova Warp",
-      "icon": "assets/icons/feb001db8e9776bc822007c74564c1b6.webp",
-      "glyph": null,
-      "href": "../elements/void/index.html?q=%E6%96%B0%E6%98%9F%E6%8A%98%E8%B7%83#sec-6",
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.916
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1656118680"
-      ]
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.916},
+      "refs": ["item:1656118680"],
+      "href": "../elements/void/index.html?q=%E6%96%B0%E6%98%9F%E6%8A%98%E8%B7%83#sec-6",
+      "super": true
     },
     {
       "id": "super-spectral-blades",
       "code": "ssb",
       "cat": "supers",
       "name": "鬼灵利刃",
-      "en": "Spectral Blades",
-      "icon": "assets/icons/1fbfacd5dfe847c5cd0262c5616653ff.webp",
-      "glyph": null,
-      "href": "../elements/void/index.html?q=%E9%AC%BC%E7%81%B5%E5%88%A9%E5%88%83#sec-4",
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.916
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2722573682"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.916},
+      "refs": ["item:2722573682"],
+      "href": "../elements/void/index.html?q=%E9%AC%BC%E7%81%B5%E5%88%A9%E5%88%83#sec-4",
+      "super": true
     },
     {
       "id": "super-shadowshot-deadfall",
       "code": "ssd",
       "cat": "supers",
       "name": "暗影箭矢：狩猎陷阱",
-      "en": "Shadowshot: Deadfall",
-      "icon": "assets/icons/61feac4f1271ba6cecc29cc50e20ab5a.webp",
-      "glyph": null,
-      "href": "../elements/void/index.html?q=%E6%9A%97%E5%BD%B1%E7%AE%AD%E7%9F%A2%EF%BC%9A%E7%8B%A9%E7%8C%8E%E9%99%B7%E9%98%B1#sec-4",
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": [
-        "void",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.906
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2370269389",
-        "item:2722573683"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.906},
+      "refs": ["item:2370269389", "item:2722573683"],
+      "href": "../elements/void/index.html?q=%E6%9A%97%E5%BD%B1%E7%AE%AD%E7%9F%A2%EF%BC%9A%E7%8B%A9%E7%8C%8E%E9%99%B7%E9%98%B1#sec-4",
+      "subclasses": ["void", "prismatic"],
+      "super": true
     },
     {
       "id": "super-moebius-quiver",
       "code": "smq",
       "cat": "supers",
       "name": "暗影箭矢：莫比乌斯箭袋",
-      "en": "Shadowshot: Moebius Quiver",
-      "icon": "assets/icons/986e8f2dd0699371d605a331bb63742a.webp",
-      "glyph": null,
-      "href": "../elements/void/index.html?q=%E6%9A%97%E5%BD%B1%E7%AE%AD%E7%9F%A2%EF%BC%9A%E8%8E%AB%E6%AF%94%E4%B9%8C%E6%96%AF%E7%AE%AD%E8%A2%8B#sec-4",
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.906
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2722573681"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.906},
+      "refs": ["item:2722573681"],
+      "href": "../elements/void/index.html?q=%E6%9A%97%E5%BD%B1%E7%AE%AD%E7%9F%A2%EF%BC%9A%E8%8E%AB%E6%AF%94%E4%B9%8C%E6%96%AF%E7%AE%AD%E8%A2%8B#sec-4",
+      "super": true
     },
     {
       "id": "super-sentinel-shield",
       "code": "sss",
       "cat": "supers",
       "name": "哨兵圣盾",
-      "en": "Sentinel Shield",
-      "icon": "calc/icons/81dabca925.webp",
-      "glyph": null,
-      "href": "../elements/void/index.html?q=%E5%93%A8%E5%85%B5%E5%9C%A3%E7%9B%BE#sec-5",
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.906
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:4260353952"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.906},
+      "refs": ["item:4260353952"],
+      "icon": "calc/icons/81dabca925.webp",
+      "href": "../elements/void/index.html?q=%E5%93%A8%E5%85%B5%E5%9C%A3%E7%9B%BE#sec-5",
+      "super": true
     },
     {
       "id": "armor-of-light",
@@ -3046,120 +1116,44 @@
       "cat": "supers",
       "name": "光明护甲",
       "en": "Armor of Light",
-      "icon": "assets/icons/1caf1eccf1072969ab93bd35fde62599.webp",
-      "glyph": null,
-      "href": null,
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 3,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "kind": "toggle",
+      "formula": {"type": "none"},
+      "icon": "assets/icons/1caf1eccf1072969ab93bd35fde62599.webp",
       "info": "光明护甲：40% 伤害抗性。",
-      "refs": []
+      "resistGrant": 3,
+      "super": true
     },
     {
       "id": "super-twilight-arsenal",
       "code": "sta",
       "cat": "supers",
       "name": "暮光军火",
-      "en": "Twilight Arsenal",
-      "icon": "assets/icons/ad8fd9cd668f4d980b29e26ade9e4369.webp",
-      "glyph": null,
-      "href": "../elements/void/index.html?q=%E6%9A%AE%E5%85%89%E5%86%9B%E7%81%AB#sec-5",
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": [
-        "void",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.9
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2529942646",
-        "item:4260353955"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.9},
+      "refs": ["item:2529942646", "item:4260353955"],
+      "href": "../elements/void/index.html?q=%E6%9A%AE%E5%85%89%E5%86%9B%E7%81%AB#sec-5",
+      "subclasses": ["void", "prismatic"],
+      "super": true
     },
     {
       "id": "super-winters-wrath",
       "code": "sww",
       "cat": "supers",
       "name": "严冬之怒",
-      "en": "Winter's Wrath",
-      "icon": "assets/icons/c9f25c8f6d5e647366ffc4f71a825961.webp",
-      "glyph": null,
-      "href": "../elements/stasis/index.html?q=%E4%B8%A5%E5%86%AC%E4%B9%8B%E6%80%92#sec-6",
       "tone": "stasis",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "stasis",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": [
-        "stasis",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.902
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1869939006",
-        "item:3683904166"
-      ]
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.902},
+      "refs": ["item:1869939006", "item:3683904166"],
+      "href": "../elements/stasis/index.html?q=%E4%B8%A5%E5%86%AC%E4%B9%8B%E6%80%92#sec-6",
+      "subclasses": ["stasis", "prismatic"],
+      "super": true
     },
     {
       "id": "super-silence-and-squall",
@@ -3167,214 +1161,75 @@
       "cat": "supers",
       "name": "沉默狂啸",
       "en": "Silence & Squall",
-      "icon": "assets/icons/a8bbee32ce8f259e7b9e112c0c8a401a.webp",
-      "glyph": null,
-      "href": "../elements/stasis/index.html?q=%E6%B2%89%E9%BB%98%E7%8B%82%E5%95%B8#sec-4",
       "tone": "stasis",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "stasis",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": [
-        "stasis",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.906
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2370269391",
-        "item:2625980631"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.906},
+      "refs": ["item:2370269391", "item:2625980631"],
+      "href": "../elements/stasis/index.html?q=%E6%B2%89%E9%BB%98%E7%8B%82%E5%95%B8#sec-4",
+      "subclasses": ["stasis", "prismatic"],
+      "super": true
     },
     {
       "id": "super-glacial-quake",
       "code": "sgq",
       "cat": "supers",
       "name": "冰川震击",
-      "en": "Glacial Quake",
-      "icon": "assets/icons/3c522f849a7d4d86d5224d7d5d5671a4.webp",
-      "glyph": null,
-      "href": "../elements/stasis/index.html?q=%E5%86%B0%E5%B7%9D%E9%9C%87%E5%87%BB#sec-5",
       "tone": "stasis",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "stasis",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": [
-        "stasis",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.894
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2021620139",
-        "item:2529942645"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.894},
+      "refs": ["item:2021620139", "item:2529942645"],
+      "href": "../elements/stasis/index.html?q=%E5%86%B0%E5%B7%9D%E9%9C%87%E5%87%BB#sec-5",
+      "subclasses": ["stasis", "prismatic"],
+      "super": true
     },
     {
       "id": "super-bladefury",
       "code": "sub",
       "cat": "supers",
       "name": "剑刃之怒",
-      "en": "Bladefury",
-      "icon": "assets/icons/228496331415f6854ef589f33c2a2622.webp",
-      "glyph": null,
-      "href": "../elements/strand/index.html?q=%E5%89%91%E5%88%83%E4%B9%8B%E6%80%92#sec-5",
       "tone": "strand",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "strand",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": [
-        "strand",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.9
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2529942642",
-        "item:3574662354"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.9},
+      "refs": ["item:2529942642", "item:3574662354"],
+      "href": "../elements/strand/index.html?q=%E5%89%91%E5%88%83%E4%B9%8B%E6%80%92#sec-5",
+      "subclasses": ["strand", "prismatic"],
+      "super": true
     },
     {
       "id": "super-silkstrike",
       "code": "sus",
       "cat": "supers",
       "name": "丝线打击",
-      "en": "Silkstrike",
-      "icon": "assets/icons/3da7e8684b09600e90ea5c16f1edebe0.webp",
-      "glyph": null,
-      "href": "../elements/strand/index.html?q=%E4%B8%9D%E7%BA%BF%E6%89%93%E5%87%BB#sec-4",
       "tone": "strand",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "strand",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": [
-        "strand",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.89
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2370269384",
-        "item:2463983862"
-      ]
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.89},
+      "refs": ["item:2370269384", "item:2463983862"],
+      "href": "../elements/strand/index.html?q=%E4%B8%9D%E7%BA%BF%E6%89%93%E5%87%BB#sec-4",
+      "subclasses": ["strand", "prismatic"],
+      "super": true
     },
     {
       "id": "super-needlestorm",
       "code": "sn",
       "cat": "supers",
       "name": "织针风暴",
-      "en": "Needlestorm",
-      "icon": "assets/icons/2e486aef07bd3551c35807f416ba0b6c.webp",
-      "glyph": null,
-      "href": "../elements/strand/index.html?q=%E7%BB%87%E9%92%88%E9%A3%8E%E6%9A%B4#sec-6",
       "tone": "strand",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "strand",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": [
-        "strand",
-        "prismatic"
-      ],
-      "formula": {
-        "type": "const",
-        "val": 0.906
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": true,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1869939001",
-        "item:1885339915"
-      ]
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.906},
+      "refs": ["item:1869939001", "item:1885339915"],
+      "href": "../elements/strand/index.html?q=%E7%BB%87%E9%92%88%E9%A3%8E%E6%9A%B4#sec-6",
+      "subclasses": ["strand", "prismatic"],
+      "super": true
     },
     {
       "id": "glaive-guard",
@@ -3382,35 +1237,11 @@
       "cat": "guards",
       "name": "偃月格挡",
       "en": "Glaive Guard",
-      "icon": "calc/icons/db35a9cb37.webp",
-      "glyph": null,
-      "href": null,
       "tone": "neutral",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.975
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "偃月格挡：97.5% 伤害抗性。",
-      "refs": []
+      "formula": {"type": "const", "val": 0.975},
+      "icon": "calc/icons/db35a9cb37.webp",
+      "info": "偃月格挡：97.5% 伤害抗性。"
     },
     {
       "id": "sword-guard",
@@ -3418,48 +1249,18 @@
       "cat": "guards",
       "name": "刀剑格挡",
       "en": "Sword Guard",
-      "icon": "calc/icons/06455395db.webp",
-      "glyph": null,
-      "href": "../weapon-perks/index.html?q=%E5%88%80%E5%89%91%E6%A0%BC%E6%8C%A1#sec-6",
       "tone": "neutral",
       "kind": "stacks",
       "stacks": {
         "initial": 0,
         "zeroActive": true,
         "unit": "层",
-        "input": {
-          "min": 0,
-          "max": 100,
-          "step": 1,
-          "label": "Guard stat"
-        }
+        "input": {"min": 0, "max": 100, "step": 1, "label": "Guard stat"}
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "linear",
-        "base": 0.825,
-        "slope": 0.00125,
-        "min": 0,
-        "max": 100
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "格挡在身前展开能量护盾（移速倍率 0.85×），能量随时间被动消耗（速率由防御持久决定）。被挡下攻击的伤害抗性由防御抗性决定：按防御抗性属性从 82.5% [52.5%] 提升至 95% [65%] 伤害抗性。",
-      "refs": []
+      "formula": {"type": "linear", "base": 0.825, "slope": 0.00125, "min": 0, "max": 100},
+      "icon": "calc/icons/06455395db.webp",
+      "href": "../weapon-perks/index.html?q=%E5%88%80%E5%89%91%E6%A0%BC%E6%8C%A1#sec-6",
+      "info": "格挡在身前展开能量护盾（移速倍率 0.85×），能量随时间被动消耗（速率由防御持久决定）。被挡下攻击的伤害抗性由防御抗性决定：按防御抗性属性从 82.5% [52.5%] 提升至 95% [65%] 伤害抗性。"
     },
     {
       "id": "praxic-blade-block",
@@ -3467,36 +1268,11 @@
       "cat": "guards",
       "name": "英勇利刃",
       "en": "Praxic Blade (Block)",
-      "icon": "assets/icons/d63292c9248c5e3ae823605307140199.webp",
-      "glyph": null,
-      "href": "../exotic-weapon/index.html?q=%E8%8B%B1%E5%8B%87%E5%88%A9%E5%88%83#sec-2",
       "tone": "neutral",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 1.0
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:3049715579"
-      ]
+      "formula": {"type": "const", "val": 1.0},
+      "refs": ["item:3049715579"],
+      "href": "../exotic-weapon/index.html?q=%E8%8B%B1%E5%8B%87%E5%88%A9%E5%88%83#sec-2"
     },
     {
       "id": "transmutation-sphere",
@@ -3504,35 +1280,11 @@
       "cat": "guards",
       "name": "异变球体格挡",
       "en": "Transmutation Sphere",
-      "icon": "assets/icons/8787b1c97fe674d51a0450ba546ddb4b.webp",
-      "glyph": null,
-      "href": null,
       "tone": "neutral",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.8
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "异变球体格挡：80% 伤害抗性。",
-      "refs": []
+      "formula": {"type": "const", "val": 0.8},
+      "icon": "assets/icons/8787b1c97fe674d51a0450ba546ddb4b.webp",
+      "info": "异变球体格挡：80% 伤害抗性。"
     },
     {
       "id": "clenched-fist",
@@ -3540,85 +1292,30 @@
       "cat": "guards",
       "name": "双拳紧握",
       "en": "Clenched Fist (Stronghold)",
-      "icon": "assets/icons/94ea4f627e75d7f1d71304057c569c4f.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E6%8D%AE%E7%82%B9#sec-2",
       "tone": "neutral",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 4,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "formula": {"type": "none"},
+      "refs": ["item:1731450287"],
+      "icon": "assets/icons/94ea4f627e75d7f1d71304057c569c4f.webp",
+      "href": "../exotic-armor/index.html?q=%E6%8D%AE%E7%82%B9#sec-2",
       "info": "最大化装备中的威能弹药刀剑的格挡属性。使用刀剑格挡时，受到的伤害降低。使用刀剑阻挡射击后快速伤害目标可获得恢复，持续时间取决于阻挡的射击数。",
-      "refs": [
-        "item:1731450287"
-      ]
+      "resistGrant": 4
     },
     {
       "id": "land-tank",
       "code": "lt",
       "cat": "origin",
       "name": "陆地坦克",
-      "en": "Land Tank",
-      "icon": "assets/icons/9fe0aad515097193ec6371c25fb5b81d.webp",
-      "glyph": null,
-      "href": "../weapon-perks/index.html?q=%E9%99%86%E5%9C%B0%E5%9D%A6%E5%85%8B#sec-7",
       "tone": "legend",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3
-        ],
+        "options": [1, 2, 3],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "linear",
-        "base": 0.0,
-        "slope": 0.05,
-        "min": 1,
-        "max": 5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1536798515",
-        "item:2653210971"
-      ]
+      "formula": {"type": "linear", "base": 0.0, "slope": 0.05, "min": 1, "max": 5},
+      "refs": ["item:1536798515", "item:2653210971"],
+      "href": "../weapon-perks/index.html?q=%E9%99%86%E5%9C%B0%E5%9D%A6%E5%85%8B#sec-7"
     },
     {
       "id": "vanguards-determination",
@@ -3626,288 +1323,98 @@
       "cat": "origin",
       "name": "先锋决心",
       "en": "Vanguard's Determination",
-      "icon": "assets/icons/0eac4566f9f8eb2179d2734e886f958e.webp",
-      "glyph": null,
-      "href": "../weapon-perks/index.html?q=%E5%85%88%E9%94%8B%E5%86%B3%E5%BF%83#sec-7",
       "tone": "legend",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3
-        ],
+        "options": [1, 2, 3],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "linear",
-        "base": 0.0,
-        "slope": 0.05,
-        "min": 1,
-        "max": 5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "使用职业技能后 20 秒内造成武器击杀时：获得 1 层「先锋决心」，持续 10 ↑12.5 秒，最多叠加 3 层（20 秒内再次击杀刷新持续时间；后台生效，在同特性武器间共享）：・×1：5% [2%] 伤害抗性・×2：10% [4%] 伤害抗性・×3：15% [6%] 伤害抗性",
-      "refs": []
+      "formula": {"type": "linear", "base": 0.0, "slope": 0.05, "min": 1, "max": 5},
+      "icon": "assets/icons/0eac4566f9f8eb2179d2734e886f958e.webp",
+      "href": "../weapon-perks/index.html?q=%E5%85%88%E9%94%8B%E5%86%B3%E5%BF%83#sec-7",
+      "info": "使用职业技能后 20 秒内造成武器击杀时：获得 1 层「先锋决心」，持续 10 ↑12.5 秒，最多叠加 3 层（20 秒内再次击杀刷新持续时间；后台生效，在同特性武器间共享）：・×1：5% [2%] 伤害抗性・×2：10% [4%] 伤害抗性・×3：15% [6%] 伤害抗性"
     },
     {
       "id": "arc-conductor",
       "code": "ac",
       "cat": "weapons",
       "name": "电弧导体",
-      "en": "Arc Conductor",
-      "icon": "assets/icons/a4961c9b9db1aa3e14cc4953d497bbce.webp",
-      "glyph": null,
-      "href": "../exotic-weapon/index.html?q=%E8%B5%B4%E9%99%A9%E8%80%85#sec-3",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2516532331",
-        "item:3949068808"
-      ]
+      "kind": "toggle",
+      "formula": {"type": "const", "val": 0.5},
+      "refs": ["item:2516532331", "item:3949068808"],
+      "href": "../exotic-weapon/index.html?q=%E8%B5%B4%E9%99%A9%E8%80%85#sec-3"
     },
     {
       "id": "ravenous-beast",
       "code": "rb",
       "cat": "weapons",
       "name": "贪食野兽",
-      "en": "Ravenous Beast",
-      "icon": "assets/icons/b948a2cbfdadce05ba0abfea7ccc61bc.webp",
-      "glyph": null,
-      "href": "../exotic-weapon/index.html?q=%E6%B3%B0%E6%8B%89%E5%B7%B4#sec-3",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2540536653"
-      ]
+      "kind": "toggle",
+      "formula": {"type": "const", "val": 0.5},
+      "refs": ["item:2540536653"],
+      "href": "../exotic-weapon/index.html?q=%E6%B3%B0%E6%8B%89%E5%B7%B4#sec-3"
     },
     {
       "id": "soulfire-zeal",
       "code": "sz",
       "cat": "weapons",
       "name": "魂火狂热",
-      "en": "Soulfire Zeal",
-      "icon": "assets/icons/b07d5494d08fab673b76ff2343e1283a.webp",
-      "glyph": null,
-      "href": "../exotic-weapon/index.html?q=%E5%BA%93%E5%B0%94%E4%B9%8B%E5%BD%B1#sec-2",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.15
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1523111793"
-      ]
+      "kind": "toggle",
+      "formula": {"type": "const", "val": 0.15},
+      "refs": ["item:1523111793"],
+      "href": "../exotic-weapon/index.html?q=%E5%BA%93%E5%B0%94%E4%B9%8B%E5%BD%B1#sec-2"
     },
     {
       "id": "wolfsbane",
       "code": "wb",
       "cat": "weapons",
       "name": "狼毒",
-      "en": "Wolfsbane",
-      "icon": "assets/icons/6acdff9af5ae274c70055f816aab2389.webp",
-      "glyph": null,
-      "href": "../exotic-weapon/index.html?q=%E7%8B%BC%E6%AF%92#sec-4",
       "tone": "exotic",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3
-        ],
-        "labels": [
-          "不屈",
-          "狂暴者",
-          "坚韧"
-        ],
+        "options": [1, 2, 3],
+        "labels": ["不屈", "狂暴者", "坚韧"],
         "initial": 1,
         "unit": "层",
         "select": true
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
       "formula": {
         "type": "table",
-        "vals": [
-          0.15,
-          0.2,
-          0.3
-        ]
+        "vals": [0.15, 0.2, 0.3]
       },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": true,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1753923263"
-      ]
+      "refs": ["item:1753923263"],
+      "href": "../exotic-weapon/index.html?q=%E7%8B%BC%E6%AF%92#sec-4",
+      "disabledInSuper": true
     },
     {
       "id": "praxic-blade",
       "code": "pb",
       "cat": "weapons",
       "name": "英勇利刃",
-      "en": "Praxic Blade",
-      "icon": "assets/icons/d63292c9248c5e3ae823605307140199.webp",
-      "glyph": null,
-      "href": "../exotic-weapon/index.html?q=%E8%8B%B1%E5%8B%87%E5%88%A9%E5%88%83#sec-2",
       "tone": "exotic",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.2
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:3049715579"
-      ]
+      "formula": {"type": "const", "val": 0.2},
+      "refs": ["item:3049715579"],
+      "href": "../exotic-weapon/index.html?q=%E8%8B%B1%E5%8B%87%E5%88%A9%E5%88%83#sec-2"
     },
     {
       "id": "turnabout",
       "code": "tur",
       "cat": "weapons",
       "name": "还治彼身",
-      "en": "Turnabout",
-      "icon": "assets/icons/02786692ea8de976f059b01b4450a67e.webp",
-      "glyph": null,
-      "href": "../weapon-perks/index.html?q=%E8%BF%98%E6%B2%BB%E5%BD%BC%E8%BA%AB#sec-1",
       "tone": "exotic",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": 50,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2000295559",
-        "item:2209918983",
-        "item:3189860891"
-      ]
+      "formula": {"type": "none"},
+      "refs": ["item:2000295559", "item:2209918983", "item:3189860891"],
+      "href": "../weapon-perks/index.html?q=%E8%BF%98%E6%B2%BB%E5%BD%BC%E8%BA%AB#sec-1",
+      "overshield": 50
     },
     {
       "id": "heir-apparent",
@@ -3915,35 +1422,13 @@
       "cat": "weapons",
       "name": "法定继承人",
       "en": "Heir Apparent (Arc Shield)",
-      "icon": "assets/icons/273379dd44efda777c53b3902a3a1eee.webp",
-      "glyph": null,
-      "href": "../exotic-weapon/index.html?q=%E6%B3%95%E5%AE%9A%E7%BB%A7%E6%89%BF%E4%BA%BA#sec-4",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": 80,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2084878005"
-      ]
+      "kind": "toggle",
+      "formula": {"type": "none"},
+      "refs": ["item:2084878005"],
+      "href": "../exotic-weapon/index.html?q=%E6%B3%95%E5%AE%9A%E7%BB%A7%E6%89%BF%E4%BA%BA#sec-4",
+      "overshield": 80
     },
     {
       "id": "legions-bulwark",
@@ -3951,36 +1436,16 @@
       "cat": "weapons",
       "name": "军团壁垒（显赫继承人）",
       "en": "Legion's Bulwark (Heir Apparent)",
-      "icon": "calc/icons/d8c6303357.webp",
-      "glyph": null,
-      "href": "../exotic-weapon/index.html?q=%E6%B3%95%E5%AE%9A%E7%BB%A7%E6%89%BF%E4%BA%BA#sec-4",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.75
-      },
-      "overshield": null,
-      "shieldOnly": true,
+      "kind": "toggle",
+      "formula": {"type": "const", "val": 0.75},
+      "refs": ["item:2084878005"],
+      "icon": "calc/icons/d8c6303357.webp",
+      "href": "../exotic-weapon/index.html?q=%E6%B3%95%E5%AE%9A%E7%BB%A7%E6%89%BF%E4%BA%BA#sec-4",
       "appliesTo": "heir-apparent",
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
       "requires": "heir-apparent",
-      "refs": [
-        "item:2084878005"
-      ]
+      "shieldOnly": true
     },
     {
       "id": "queensfoil-rush",
@@ -3988,35 +1453,15 @@
       "cat": "sets",
       "name": "灵巫华服 2 件",
       "en": "Queensfoil Rush 2 pcs",
-      "icon": "calc/icons/9b6c66bbbd.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E7%81%B5%E5%B7%AB%E5%8D%8E%E6%9C%8D#set-6-1",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "none"},
+      "refs": ["perk:2458353887"],
       "setHash": "set:1339137760",
       "setPieces": 2,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": 200,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:2458353887"
-      ]
+      "icon": "calc/icons/9b6c66bbbd.webp",
+      "href": "../armor-sets/index.html?q=%E7%81%B5%E5%B7%AB%E5%8D%8E%E6%9C%8D#set-6-1",
+      "overshield": 200
     },
     {
       "id": "aion-splash",
@@ -4024,36 +1469,13 @@
       "cat": "sets",
       "name": "艾昂适配 2 件 · 范围减伤",
       "en": "AION Adapter 2 pcs",
-      "icon": "assets/icons/93c69df9a8c648602b10844524e8a0e6.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E8%89%BE%E6%98%82%E9%80%82%E9%85%8D#set-1-11",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "const", "val": 0.2},
+      "refs": ["perk:2840280305"],
       "setHash": "set:894715166",
       "setPieces": 2,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.2
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:2840280305"
-      ]
+      "href": "../armor-sets/index.html?q=%E8%89%BE%E6%98%82%E9%80%82%E9%85%8D#set-1-11"
     },
     {
       "id": "aion-self",
@@ -4061,36 +1483,13 @@
       "cat": "sets",
       "name": "艾昂适配 2 件 · 自伤减免",
       "en": "AION Adapter 2 pcs",
-      "icon": "assets/icons/93c69df9a8c648602b10844524e8a0e6.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E8%89%BE%E6%98%82%E9%80%82%E9%85%8D#set-1-11",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "const", "val": 0.6},
+      "refs": ["perk:2840280305"],
       "setHash": "set:894715166",
       "setPieces": 2,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.6
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:2840280305"
-      ]
+      "href": "../armor-sets/index.html?q=%E8%89%BE%E6%98%82%E9%80%82%E9%85%8D#set-1-11"
     },
     {
       "id": "crotas-memory",
@@ -4098,46 +1497,18 @@
       "cat": "sets",
       "name": "克洛塔记忆 4 件",
       "en": "Crota's Memory 4 pcs",
-      "icon": "assets/icons/63000cbeef61981c3efe32992739789b.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E5%85%8B%E6%B4%9B%E5%A1%94%E8%AE%B0%E5%BF%86#set-5-8",
       "tone": "set",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2
-        ],
+        "options": [1, 2],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "linear", "base": 0.05, "slope": 0.1, "min": 1, "max": 3},
+      "refs": ["perk:3872620151"],
       "setHash": "set:2620550053",
       "setPieces": 4,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "linear",
-        "base": 0.05,
-        "slope": 0.1,
-        "min": 1,
-        "max": 3
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:3872620151"
-      ]
+      "href": "../armor-sets/index.html?q=%E5%85%8B%E6%B4%9B%E5%A1%94%E8%AE%B0%E5%BF%86#set-5-8"
     },
     {
       "id": "exodus-down",
@@ -4145,54 +1516,21 @@
       "cat": "sets",
       "name": "移民号陨落 4 件",
       "en": "Exodus Down 4 pcs",
-      "icon": "assets/icons/98a8854b4477cb8a722024a7015dcf89.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E7%A7%BB%E6%B0%91%E5%8F%B7%E9%99%A8%E8%90%BD#set-1-3",
       "tone": "set",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3,
-          4,
-          5,
-          6
-        ],
+        "options": [1, 2, 3, 4, 5, 6],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": "set:3120219904",
-      "setPieces": 4,
-      "classes": null,
-      "subclasses": null,
       "formula": {
         "type": "table",
-        "vals": [
-          0.131,
-          0.215,
-          0.298,
-          0.315,
-          0.3325,
-          0.35
-        ]
+        "vals": [0.131, 0.215, 0.298, 0.315, 0.3325, 0.35]
       },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:1076851134"
-      ]
+      "refs": ["perk:1076851134"],
+      "setHash": "set:3120219904",
+      "setPieces": 4,
+      "href": "../armor-sets/index.html?q=%E7%A7%BB%E6%B0%91%E5%8F%B7%E9%99%A8%E8%90%BD#set-1-3"
     },
     {
       "id": "iron-panoply",
@@ -4200,36 +1538,14 @@
       "cat": "sets",
       "name": "铁甲套装 4 件",
       "en": "Iron Panoply 4 pcs",
-      "icon": "calc/icons/57f1fa3ddc.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E9%93%81%E7%94%B2%E5%A5%97%E8%A3%85#set-3-9",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "const", "val": 0.15},
+      "refs": ["perk:3157066725"],
       "setHash": "set:305966751",
       "setPieces": 4,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.15
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:3157066725"
-      ]
+      "icon": "calc/icons/57f1fa3ddc.webp",
+      "href": "../armor-sets/index.html?q=%E9%93%81%E7%94%B2%E5%A5%97%E8%A3%85#set-3-9"
     },
     {
       "id": "rapid-repair",
@@ -4237,35 +1553,14 @@
       "cat": "sets",
       "name": "铁能 2 件",
       "en": "Ferropotent 2 pcs",
-      "icon": "assets/icons/a3ce83264ba9520c563cf6d621c66565.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E9%93%81%E8%83%BD#set-2-4",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "none"},
+      "refs": ["perk:3458982982"],
       "setHash": "set:3734029045",
       "setPieces": 2,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 1,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:3458982982"
-      ]
+      "href": "../armor-sets/index.html?q=%E9%93%81%E8%83%BD#set-2-4",
+      "resistGrant": 1
     },
     {
       "id": "shoot-to-scoot",
@@ -4273,35 +1568,15 @@
       "cat": "sets",
       "name": "凯旋圣歌 4 件",
       "en": "Triumphal Anthem 4 pcs",
-      "icon": "calc/icons/007ce55322.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E5%87%AF%E6%97%8B%E5%9C%A3%E6%AD%8C#set-3-4",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "none"},
+      "refs": ["perk:4261390989"],
       "setHash": "set:50540439",
       "setPieces": 4,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 4,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:4261390989"
-      ]
+      "icon": "calc/icons/007ce55322.webp",
+      "href": "../armor-sets/index.html?q=%E5%87%AF%E6%97%8B%E5%9C%A3%E6%AD%8C#set-3-4",
+      "resistGrant": 4
     },
     {
       "id": "so-very-thin",
@@ -4309,35 +1584,14 @@
       "cat": "sets",
       "name": "终曲 4 件",
       "en": "CODA 4 pcs",
-      "icon": "assets/icons/e9dc45fc2e1f56748d5ddb414ebdf99d.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E7%BB%88%E6%9B%B2#set-6-3",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "none"},
+      "refs": ["perk:1814176201"],
       "setHash": "set:1490136267",
       "setPieces": 4,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 3,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:1814176201"
-      ]
+      "href": "../armor-sets/index.html?q=%E7%BB%88%E6%9B%B2#set-6-3",
+      "resistGrant": 3
     },
     {
       "id": "unfaltering-focus",
@@ -4345,35 +1599,15 @@
       "cat": "sets",
       "name": "武士道 4 件",
       "en": "Bushido 4 pcs",
-      "icon": "calc/icons/88c0a35b89.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E6%AD%A6%E5%A3%AB%E9%81%93#set-2-3",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "none"},
+      "refs": ["perk:1964062928"],
       "setHash": "set:1083114430",
       "setPieces": 4,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 1,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:1964062928"
-      ]
+      "icon": "calc/icons/88c0a35b89.webp",
+      "href": "../armor-sets/index.html?q=%E6%AD%A6%E5%A3%AB%E9%81%93#set-2-3",
+      "resistGrant": 1
     },
     {
       "id": "nezarecs-nightmare",
@@ -4381,36 +1615,13 @@
       "cat": "sets",
       "name": "奈扎雷克的梦魇 4 件",
       "en": "Nezarec's Nightmare 4 pcs",
-      "icon": "assets/icons/7c6a982de9632a3a04dbe1c9a51fc150.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E5%A5%88%E6%89%8E%E9%9B%B7%E5%85%8B%E7%9A%84%E6%A2%A6%E9%AD%87#set-5-7",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "const", "val": 0.2},
+      "refs": ["perk:1567556261"],
       "setHash": "set:2586994783",
       "setPieces": 4,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.2
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:1567556261"
-      ]
+      "href": "../armor-sets/index.html?q=%E5%A5%88%E6%89%8E%E9%9B%B7%E5%85%8B%E7%9A%84%E6%A2%A6%E9%AD%87#set-5-7"
     },
     {
       "id": "promised",
@@ -4418,35 +1629,14 @@
       "cat": "sets",
       "name": "应许之物 2 件",
       "en": "Promised 2 pcs",
-      "icon": "assets/icons/f49ca4f83e2c2f9bc8b8fb331ccf58d7.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E5%BA%94%E8%AE%B8%E4%B9%8B%E7%89%A9#set-5-9",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "none"},
+      "refs": ["perk:705026903"],
       "setHash": "set:2687807560",
       "setPieces": 2,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 2,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:705026903"
-      ]
+      "href": "../armor-sets/index.html?q=%E5%BA%94%E8%AE%B8%E4%B9%8B%E7%89%A9#set-5-9",
+      "resistGrant": 2
     },
     {
       "id": "great-hunt",
@@ -4454,35 +1644,15 @@
       "cat": "sets",
       "name": "伟大狩猎 2 件",
       "en": "Great Hunt 2 pcs",
-      "icon": "calc/icons/5d6898da7b.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E4%BC%9F%E5%A4%A7%E7%8B%A9%E7%8C%8E#set-5-1",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "none"},
+      "refs": ["perk:3657900811"],
       "setHash": "set:673904900",
       "setPieces": 2,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 1,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:3657900811"
-      ]
+      "icon": "calc/icons/5d6898da7b.webp",
+      "href": "../armor-sets/index.html?q=%E4%BC%9F%E5%A4%A7%E7%8B%A9%E7%8C%8E#set-5-1",
+      "resistGrant": 1
     },
     {
       "id": "watchtower",
@@ -4490,35 +1660,15 @@
       "cat": "sets",
       "name": "野木 2 件",
       "en": "Wildwood 2 pcs",
-      "icon": "calc/icons/2e517c13ae.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E9%87%8E%E6%9C%A8#set-1-2",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "none"},
+      "refs": ["perk:4160419914"],
       "setHash": "set:2554324129",
       "setPieces": 2,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 2,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:4160419914"
-      ]
+      "icon": "calc/icons/2e517c13ae.webp",
+      "href": "../armor-sets/index.html?q=%E9%87%8E%E6%9C%A8#set-1-2",
+      "resistGrant": 2
     },
     {
       "id": "cursed-fist",
@@ -4526,36 +1676,13 @@
       "cat": "sets",
       "name": "克洛塔记忆 2 件",
       "en": "Crota's Memory 2 pcs",
-      "icon": "assets/icons/161a3720af72721392e459e6a66f087d.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E5%85%8B%E6%B4%9B%E5%A1%94%E8%AE%B0%E5%BF%86#set-5-8",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "const", "val": 0.5},
+      "refs": ["perk:3872620150"],
       "setHash": "set:2620550053",
       "setPieces": 2,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:3872620150"
-      ]
+      "href": "../armor-sets/index.html?q=%E5%85%8B%E6%B4%9B%E5%A1%94%E8%AE%B0%E5%BF%86#set-5-8"
     },
     {
       "id": "radiolaria-breach",
@@ -4563,36 +1690,13 @@
       "cat": "sets",
       "name": "埃希恩记忆 2 件",
       "en": "Atheon's Memory 2 pcs",
-      "icon": "assets/icons/0a0c002d2eb7c7687fe93c02143d9c23.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E5%9F%83%E5%B8%8C%E6%81%A9%E8%AE%B0%E5%BF%86#set-5-4",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "const", "val": 0.5},
+      "refs": ["perk:17188252"],
       "setHash": "set:741162535",
       "setPieces": 2,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:17188252"
-      ]
+      "href": "../armor-sets/index.html?q=%E5%9F%83%E5%B8%8C%E6%81%A9%E8%AE%B0%E5%BF%86#set-5-4"
     },
     {
       "id": "smoke-jumper",
@@ -4600,35 +1704,14 @@
       "cat": "sets",
       "name": "空降灭火套装 2 件",
       "en": "Smoke Jumper 2 pcs",
-      "icon": "assets/icons/e752466e7923c7137927722f38f18550.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E7%A9%BA%E9%99%8D%E7%81%AD%E7%81%AB%E5%A5%97%E8%A3%85#set-2-2",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "none"},
+      "refs": ["perk:3078673682"],
       "setHash": "set:2751989785",
       "setPieces": 2,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 3,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:3078673682"
-      ]
+      "href": "../armor-sets/index.html?q=%E7%A9%BA%E9%99%8D%E7%81%AD%E7%81%AB%E5%A5%97%E8%A3%85#set-2-2",
+      "resistGrant": 3
     },
     {
       "id": "swordmaster",
@@ -4636,35 +1719,14 @@
       "cat": "sets",
       "name": "剑圣 4 件",
       "en": "Swordmaster 4 pcs",
-      "icon": "assets/icons/837bdc2b437d0ed6da5d665b59af7ebc.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E5%89%91%E5%9C%A3#set-2-5",
       "tone": "set",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "none"},
+      "refs": ["perk:3916960437"],
       "setHash": "set:2391762223",
       "setPieces": 4,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 4,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:3916960437"
-      ]
+      "href": "../armor-sets/index.html?q=%E5%89%91%E5%9C%A3#set-2-5",
+      "resistGrant": 4
     },
     {
       "id": "techeuns-regalia",
@@ -4672,50 +1734,20 @@
       "cat": "sets",
       "name": "灵巫华服 4 件",
       "en": "Techeun's Regalia 4 pcs",
-      "icon": "calc/icons/bc08a9de6d.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E7%81%B5%E5%B7%AB%E5%8D%8E%E6%9C%8D#set-6-1",
       "tone": "set",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          250,
-          500,
-          750,
-          999
-        ],
+        "options": [250, 500, 750, 999],
         "initial": 250,
-        "input": {
-          "min": 1,
-          "max": 999,
-          "step": 1,
-          "label": "Stacks"
-        },
+        "input": {"min": 1, "max": 999, "step": 1, "label": "Stacks"},
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "techeun"},
+      "refs": ["perk:2458353886"],
       "setHash": "set:1339137760",
       "setPieces": 4,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "techeun"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:2458353886"
-      ]
+      "icon": "calc/icons/bc08a9de6d.webp",
+      "href": "../armor-sets/index.html?q=%E7%81%B5%E5%B7%AB%E5%8D%8E%E6%9C%8D#set-6-1"
     },
     {
       "id": "thunderhead",
@@ -4723,62 +1755,21 @@
       "cat": "sets",
       "name": "积雨云 2 件",
       "en": "Thunderhead 2 pcs",
-      "icon": "assets/icons/41f83623b1974e71b4e008b6baeb6269.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E7%A7%AF%E9%9B%A8%E4%BA%91#set-1-8",
       "tone": "set",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3,
-          4,
-          5,
-          6,
-          7,
-          8,
-          9,
-          10
-        ],
+        "options": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": "set:3283637820",
-      "setPieces": 2,
-      "classes": null,
-      "subclasses": null,
       "formula": {
         "type": "table",
-        "vals": [
-          0.113,
-          0.167,
-          0.198,
-          0.228,
-          0.247,
-          0.26,
-          0.274,
-          0.287,
-          0.297,
-          0.3
-        ]
+        "vals": [0.113, 0.167, 0.198, 0.228, 0.247, 0.26, 0.274, 0.287, 0.297, 0.3]
       },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:4275454259"
-      ]
+      "refs": ["perk:4275454259"],
+      "setHash": "set:3283637820",
+      "setPieces": 2,
+      "href": "../armor-sets/index.html?q=%E7%A7%AF%E9%9B%A8%E4%BA%91#set-1-8"
     },
     {
       "id": "yearning-echo",
@@ -4786,243 +1777,88 @@
       "cat": "sets",
       "name": "渴望回响 2 件",
       "en": "Yearning Echo 2 pcs",
-      "icon": "assets/icons/e5e74b200fa0ca8c0a9edc63e62a4559.webp",
-      "glyph": null,
-      "href": "../armor-sets/index.html?q=%E6%B8%B4%E6%9C%9B%E5%9B%9E%E5%93%8D#set-6-4",
       "tone": "set",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          5,
-          10,
-          15,
-          20,
-          25
-        ],
+        "options": [5, 10, 15, 20, 25],
         "initial": 5,
-        "input": {
-          "min": 1,
-          "max": 25,
-          "step": 1,
-          "label": "Stacks"
-        },
+        "input": {"min": 1, "max": 25, "step": 1, "label": "Stacks"},
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
+      "formula": {"type": "yearningEcho"},
+      "refs": ["perk:2162040230"],
       "setHash": "set:1507061013",
       "setPieces": 2,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "yearningEcho"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "perk:2162040230"
-      ]
+      "href": "../armor-sets/index.html?q=%E6%B8%B4%E6%9C%9B%E5%9B%9E%E5%93%8D#set-6-4"
     },
     {
       "id": "acd0-feedback",
       "code": "af",
       "cat": "exotics",
       "name": "ACD/0反馈栅",
-      "en": "ACD/0 Feedback Fence",
-      "icon": "assets/icons/d1bef80d66094bfc54384417aac74b04.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=ACD/0%E5%8F%8D%E9%A6%88%E6%A0%85#sec-2",
       "tone": "exotic",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3,
-          4,
-          5,
-          6
-        ],
+        "options": [1, 2, 3, 4, 5, 6],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
+      "classes": ["titan"],
       "formula": {
         "type": "table",
-        "vals": [
-          0.233,
-          0.467,
-          0.7,
-          0.733,
-          0.767,
-          0.8
-        ]
+        "vals": [0.233, 0.467, 0.7, 0.733, 0.767, 0.8]
       },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "近战命中获得护甲充能：近战命中时获得 1 层护甲充能。持有护甲充能时，对来自战斗人员的近战伤害获得抗性。受到近战伤害时触发电弧爆发：受到近战命中时消耗全部护甲充能，在 ? 米半径内造成电弧伤害并施加震颤。护甲充能层数加成（按 1 至 6 层）：・爆发电弧伤害：90 ｜ 130 ｜ 170 ｜ 200 ｜ 225 ｜ 245 点・战斗人员近战抗性：23",
-      "refs": [
-        "item:1035680664",
-        "item:2563444729",
-        "item:3649264718"
-      ]
+      "refs": ["item:1035680664", "item:2563444729", "item:3649264718"],
+      "href": "../exotic-armor/index.html?q=ACD/0%E5%8F%8D%E9%A6%88%E6%A0%85#sec-2",
+      "info": "近战命中获得护甲充能：近战命中时获得 1 层护甲充能。持有护甲充能时，对来自战斗人员的近战伤害获得抗性。受到近战伤害时触发电弧爆发：受到近战命中时消耗全部护甲充能，在 ? 米半径内造成电弧伤害并施加震颤。护甲充能层数加成（按 1 至 6 层）：・爆发电弧伤害：90 ｜ 130 ｜ 170 ｜ 200 ｜ 225 ｜ 245 点・战斗人员近战抗性：23"
     },
     {
       "id": "blastwave-striders",
       "code": "bls",
       "cat": "exotics",
       "name": "爆炸波行者",
-      "en": "Blastwave Striders",
-      "icon": "assets/icons/2867edb179061ac96f92d4eed1ceffdb.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E7%88%86%E7%82%B8%E6%B3%A2%E8%A1%8C%E8%80%85#sec-2",
       "tone": "stasis",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "stasis",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.75
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "常驻被动：\n爆炸自伤降低 75%。\n\n击杀累积充能：\n击杀为爆炸波行者累积充能（满 100% 充能）：\n・红血：10%\n・橙血及以上：25%\n・守护者：20%\n・异域武器「阿莱索尼姆」遗存：10%\n\n满充能后的爆发反冲：\n充能达到 100% 后，造成近战「战栗打击」或近战「风暴怒吼」伤害，或受到爆炸自伤时触发：\n向后弹开 25 米并获得 5 层冰霜护甲；同时释放扩散波形在 15 米内施加冻结[? 层减速，持续 ? 秒]。\n射出 8 枚追踪弹片，每枚在 8 米内造成 623 [?] 点伤害（弹片击杀不累积充能）。\n\n载荷类武器 Perk 虽不造成自伤，仍可触发爆发。",
-      "refs": [
-        "item:1188437342",
-        "item:1849901681",
-        "item:1860418166"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.75},
+      "refs": ["item:1188437342", "item:1849901681", "item:1860418166"],
+      "href": "../exotic-armor/index.html?q=%E7%88%86%E7%82%B8%E6%B3%A2%E8%A1%8C%E8%80%85#sec-2",
+      "info": "常驻被动：\n爆炸自伤降低 75%。\n\n击杀累积充能：\n击杀为爆炸波行者累积充能（满 100% 充能）：\n・红血：10%\n・橙血及以上：25%\n・守护者：20%\n・异域武器「阿莱索尼姆」遗存：10%\n\n满充能后的爆发反冲：\n充能达到 100% 后，造成近战「战栗打击」或近战「风暴怒吼」伤害，或受到爆炸自伤时触发：\n向后弹开 25 米并获得 5 层冰霜护甲；同时释放扩散波形在 15 米内施加冻结[? 层减速，持续 ? 秒]。\n射出 8 枚追踪弹片，每枚在 8 米内造成 623 [?] 点伤害（弹片击杀不累积充能）。\n\n载荷类武器 Perk 虽不造成自伤，仍可触发爆发。"
     },
     {
       "id": "contraverse-hold",
       "code": "ch",
       "cat": "exotics",
       "name": "反转之握",
-      "en": "Contraverse Hold",
-      "icon": "assets/icons/b667fa414b7d70ed4fe8b34296c76cbb.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E5%8F%8D%E8%BD%AC%E4%B9%8B%E6%8F%A1#sec-3",
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.2
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "超量充能手雷强化：\n用星相「混沌加速」为手雷超量充能时获得 20% 伤害抗性；超量充能手雷施加虚弱，持续 6?[2.5?] 秒。\n\n超量充能手雷造成伤害时：\n触发「混沌交易」，持续 1.75 秒（冷却 4 秒，使用手雷清除冷却）。生效期间基础手雷回复速率获得额外加成：\n・量子光束：+5000% [+4000%]\n・散射手雷：+3700% [+2700%]\n・涡流手雷：+3400% [+2400%]\n・手持超新星：+2600% [+1600%]",
-      "refs": [
-        "item:1906093346",
-        "item:2389062558",
-        "item:3261527845"
-      ]
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.2},
+      "refs": ["item:1906093346", "item:2389062558", "item:3261527845"],
+      "href": "../exotic-armor/index.html?q=%E5%8F%8D%E8%BD%AC%E4%B9%8B%E6%8F%A1#sec-3",
+      "info": "超量充能手雷强化：\n用星相「混沌加速」为手雷超量充能时获得 20% 伤害抗性；超量充能手雷施加虚弱，持续 6?[2.5?] 秒。\n\n超量充能手雷造成伤害时：\n触发「混沌交易」，持续 1.75 秒（冷却 4 秒，使用手雷清除冷却）。生效期间基础手雷回复速率获得额外加成：\n・量子光束：+5000% [+4000%]\n・散射手雷：+3700% [+2700%]\n・涡流手雷：+3400% [+2400%]\n・手持超新星：+2600% [+1600%]"
     },
     {
       "id": "gifted-conviction",
       "code": "gc",
       "cat": "exotics",
       "name": "天赋信念",
-      "en": "Gifted Conviction",
-      "icon": "assets/icons/4365fd49261fb81d069d0db10acb9fd4.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E5%A4%A9%E8%B5%8B%E4%BF%A1%E5%BF%B5#sec-1",
       "tone": "arc",
+      "element": "arc",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          2,
-          3,
-          4
-        ],
+        "options": [2, 3, 4],
         "initial": 2,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": "stacks",
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "classes": ["hunter"],
+      "formula": {"type": "none"},
+      "refs": ["item:1446374842", "item:1627691271"],
+      "href": "../exotic-armor/index.html?q=%E5%A4%A9%E8%B5%8B%E4%BF%A1%E5%BF%B5#sec-1",
       "info": "电弧射弹释放：\n使用星相「飞升」或「裂空打击」时，向前释放 3 枚追踪电弧射弹。\n电弧射弹造成最高 200[40] 伤害并施加震颤；手持刀剑时可触发刀剑的命中类 Perk。\n\n震颤叠层抵抗：\n对 18 米内的敌方目标施加震颤时，获得 1 层抵抗，持续 10 秒，最多 4 层；再次施加刷新时长。\n\n震颤抵抗层数收益：\n・施加 1 次震颤（抵抗 ×2）：25%[5%] 伤害抗性\n・施加 2 次震颤（抵抗 ×3）：40%[7.5%] 伤害抗性\n・施加 3 次震颤（抵抗 ×4）：50%[10%] 伤害抗性",
-      "refs": [
-        "item:1446374842",
-        "item:1627691271"
-      ]
+      "resistGrant": "stacks"
     },
     {
       "id": "glorious-charge",
@@ -5030,79 +1866,29 @@
       "cat": "exotics",
       "name": "荣耀冲锋",
       "en": "Glorious Charge (Cuirass of the Falling Star)",
-      "icon": "assets/icons/bd423a4890e05228b89c0835f8b47633.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E9%99%A8%E6%98%9F%E8%83%B8%E7%94%B2#sec-2",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 4,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "none"},
+      "refs": ["item:4235122381"],
+      "href": "../exotic-armor/index.html?q=%E9%99%A8%E6%98%9F%E8%83%B8%E7%94%B2#sec-2",
       "info": "显著提升你的雷霆冲击伤害并在命中后为你提供伤害抗性。增幅时的近战最后一击会为你提供超能能量。",
-      "refs": [
-        "item:4235122381"
-      ]
+      "resistGrant": 4
     },
     {
       "id": "icefall-mantle",
       "code": "im",
       "cat": "exotics",
       "name": "冰瀑衣钵",
-      "en": "Icefall Mantle",
-      "icon": "assets/icons/8c6e9159014b670c7e316aee4b1df3a8.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E5%86%B0%E7%80%91%E8%A1%A3%E9%92%B5#sec-2",
       "tone": "stasis",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "stasis",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.8
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "常驻被动（装备冰影超能）：每获得 1 层冰霜护甲回复 10 [5] 点生命值。连续用冰影击杀 2 名敌方目标（间隔 ≤3 秒）获得 1 层冰霜护甲。屏障替换为冰川守卫：屏障类技能替换为冰川守卫（冷却变为 70 秒）。施放动画期间对战斗人员获得 80% 伤害抗性；施放时自己获得满层冰霜护甲，并对 8 米内的敌方目标施加 100 [40] 层减速。",
-      "refs": [
-        "item:1467044898",
-        "item:1734674241"
-      ]
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "const", "val": 0.8},
+      "refs": ["item:1467044898", "item:1734674241"],
+      "href": "../exotic-armor/index.html?q=%E5%86%B0%E7%80%91%E8%A1%A3%E9%92%B5#sec-2",
+      "info": "常驻被动（装备冰影超能）：每获得 1 层冰霜护甲回复 10 [5] 点生命值。连续用冰影击杀 2 名敌方目标（间隔 ≤3 秒）获得 1 层冰霜护甲。屏障替换为冰川守卫：屏障类技能替换为冰川守卫（冷却变为 70 秒）。施放动画期间对战斗人员获得 80% 伤害抗性；施放时自己获得满层冰霜护甲，并对 8 米内的敌方目标施加 100 [40] 层减速。"
     },
     {
       "id": "omnioculus",
@@ -5110,122 +1896,44 @@
       "cat": "exotics",
       "name": "全知之眼",
       "en": "Omnioculus (Invisibility)",
-      "icon": "assets/icons/9b5e31b72b4c2b7061a7857eba7f8863.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E5%85%A8%E7%9F%A5%E4%B9%8B%E7%9C%BC#sec-1",
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 4,
-      "super": null,
-      "disabledInSuper": true,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "none"},
+      "refs": ["item:1935198785", "item:4255001288"],
+      "href": "../exotic-armor/index.html?q=%E5%85%A8%E7%9F%A5%E4%B9%8B%E7%9C%BC#sec-1",
       "info": "近战充能与隐身抗性：额外提供一次烟雾弹近战技能充能。虚空隐身提供 50%[10%] 伤害抗性（抵抗 ×4；超能期间不生效）。赋予盟友隐身收益：使盟友获得虚空隐身时，通过「陷阱炸弹」每名提供 +60%近战技能能量，通过星相「伺机而动」每名提供 +30%近战技能能量，并使盟友开始回复生命值。由自己赋予隐身的盟友共享该伤害抗性。",
-      "refs": [
-        "item:1935198785",
-        "item:4255001288"
-      ]
+      "disabledInSuper": true,
+      "resistGrant": 4
     },
     {
       "id": "skull-of-dire-ahamkara",
       "code": "sda",
       "cat": "exotics",
       "name": "阿罕卡拉之颅",
-      "en": "Skull of Dire Ahamkara",
-      "icon": "assets/icons/19137504db8dcd63bb852f5324bbbbb3.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E9%98%BF%E7%BD%95%E5%8D%A1%E6%8B%89%E4%B9%8B%E9%A2%85#sec-3",
       "tone": "void",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "void",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.995
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "超能「新星炸弹」施放期间：\n伤害抗性从 99.5% 起步，接近结束时降至 75%。\n施放后获得 5 秒窗口，可投掷「新星炸弹：长矛」（8 米内造成最高 2269 [?] 伤害，首领最高 2950）。\n\n长矛与新星灾变联动：\n长矛打碎新星灾变时（须相距 ≥20 米），额外触发新星涡流；单次超能对首领最高造成约 14500 伤害。\n\n超能能量返还：\n新星炸弹每次击杀返还 5?%超能能量，最多返还 50%。\n处于吞食时，武器击杀按目标档位额外回复超能能量（T1 至 T4 与守护者均提供 ?%）。",
-      "refs": [
-        "item:1030017949",
-        "item:2523259394",
-        "item:3050017626"
-      ]
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.995},
+      "refs": ["item:1030017949", "item:2523259394", "item:3050017626"],
+      "href": "../exotic-armor/index.html?q=%E9%98%BF%E7%BD%95%E5%8D%A1%E6%8B%89%E4%B9%8B%E9%A2%85#sec-3",
+      "info": "超能「新星炸弹」施放期间：\n伤害抗性从 99.5% 起步，接近结束时降至 75%。\n施放后获得 5 秒窗口，可投掷「新星炸弹：长矛」（8 米内造成最高 2269 [?] 伤害，首领最高 2950）。\n\n长矛与新星灾变联动：\n长矛打碎新星灾变时（须相距 ≥20 米），额外触发新星涡流；单次超能对首领最高造成约 14500 伤害。\n\n超能能量返还：\n新星炸弹每次击杀返还 5?%超能能量，最多返还 50%。\n处于吞食时，武器击杀按目标档位额外回复超能能量（T1 至 T4 与守护者均提供 ?%）。"
     },
     {
       "id": "the-stag",
       "code": "ths",
       "cat": "exotics",
       "name": "雄鹿",
-      "en": "The Stag",
-      "icon": "assets/icons/0a1199008a6bf59ab699612b7035d79f.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E9%9B%84%E9%B9%BF#sec-3",
       "tone": "exotic",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 2,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "classes": ["warlock"],
+      "formula": {"type": "none"},
+      "refs": ["item:2177524718", "item:3008550972", "item:994038265"],
+      "href": "../exotic-armor/index.html?q=%E9%9B%84%E9%B9%BF#sec-3",
       "info": "常驻裂痕抗性：为站在裂痕内的守护者提供 25% [5%] 伤害抗性（抵抗 ×2；与光焰之井重叠仍生效）。进入重伤时：立即返还 50% [25%] 职业技能能量（持续至脱离重伤为止，实际上起到冷却的作用）。阵亡时：在原地生成一个治愈裂痕，持续 15 秒。",
-      "refs": [
-        "item:2177524718",
-        "item:3008550972",
-        "item:994038265"
-      ]
+      "resistGrant": 2
     },
     {
       "id": "renewal-grasps",
@@ -5233,81 +1941,28 @@
       "cat": "exotics",
       "name": "复兴之握",
       "en": "Renewal Grasps (Duskfields)",
+      "tone": "stasis",
+      "element": "stasis",
+      "kind": "toggle",
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.5},
+      "refs": ["item:2169905051", "item:3793245444"],
       "icon": "assets/icons/4943351eeea32eacd98c50e33c840416.webp",
       "glyph": "duskfield",
-      "href": "../exotic-armor/index.html?q=%E5%A4%8D%E5%85%B4%E4%B9%8B%E6%8F%A1#sec-1",
-      "tone": "stasis",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": "stasis",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2169905051",
-        "item:3793245444"
-      ]
+      "href": "../exotic-armor/index.html?q=%E5%A4%8D%E5%85%B4%E4%B9%8B%E6%8F%A1#sec-1"
     },
     {
       "id": "stomp-ee5",
       "code": "se",
       "cat": "exotics",
       "name": "踢踏5",
-      "en": "St0mp-EE5",
-      "icon": "assets/icons/24e61da37158d8c105650edb74ae2bac.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E8%B8%A2%E8%B8%8F5#sec-1",
       "tone": "exotic",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.3
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "空中减伤与机动强化：处于空中时，对来自战斗人员的伤害获得 30% 抗性。滑铲与跳跃强化：滑铲距离由 6.5 米提高到 8.5 米，并大幅强化所有跳跃能力。",
-      "refs": [
-        "item:1245809814",
-        "item:193869520",
-        "item:2405271937"
-      ]
+      "classes": ["hunter"],
+      "formula": {"type": "const", "val": 0.3},
+      "refs": ["item:1245809814", "item:193869520", "item:2405271937"],
+      "href": "../exotic-armor/index.html?q=%E8%B8%A2%E8%B8%8F5#sec-1",
+      "info": "空中减伤与机动强化：处于空中时，对来自战斗人员的伤害获得 30% 抗性。滑铲与跳跃强化：滑铲距离由 6.5 米提高到 8.5 米，并大幅强化所有跳跃能力。"
     },
     {
       "id": "sect-vigor-critical",
@@ -5315,35 +1970,12 @@
       "cat": "exotics",
       "name": "活力学派",
       "en": "Sect of Vigor (Critical Health)",
-      "icon": "assets/icons/c0b21d0520ccaf3db9f6d90d917723d6.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E6%B4%BB%E5%8A%9B%E5%AD%A6%E6%B4%BE#sec-4",
       "tone": "exotic",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 2,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:3683811620"
-      ]
+      "formula": {"type": "none"},
+      "refs": ["item:3683811620"],
+      "href": "../exotic-armor/index.html?q=%E6%B4%BB%E5%8A%9B%E5%AD%A6%E6%B4%BE#sec-4",
+      "resistGrant": 2
     },
     {
       "id": "sect-vigor-revive",
@@ -5351,77 +1983,26 @@
       "cat": "exotics",
       "name": "活力学派",
       "en": "Sect of Vigor (Death / Revive)",
-      "icon": "assets/icons/c0b21d0520ccaf3db9f6d90d917723d6.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E6%B4%BB%E5%8A%9B%E5%AD%A6%E6%B4%BE#sec-4",
       "tone": "exotic",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 3,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:3683811620"
-      ]
+      "formula": {"type": "none"},
+      "refs": ["item:3683811620"],
+      "href": "../exotic-armor/index.html?q=%E6%B4%BB%E5%8A%9B%E5%AD%A6%E6%B4%BE#sec-4",
+      "resistGrant": 3
     },
     {
       "id": "wings-of-sacred-dawn",
       "code": "wsd",
       "cat": "exotics",
       "name": "神圣黎明之翼",
-      "en": "Wings of Sacred Dawn",
-      "icon": "assets/icons/97eadd6736bd5146bc28ff6d14bb2d8e.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E7%A5%9E%E5%9C%A3%E9%BB%8E%E6%98%8E%E4%B9%8B%E7%BF%BC#sec-3",
       "tone": "solar",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "solar",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "warlock"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.15
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "常驻被动：装备烈日超能技能时，空中被动获得 +50 空中效率。空中机瞄触发「晨星圣典」：悬停 2.8 秒，战斗人员瞄准自己的精度降低；命中可延长时长（最长 ? 秒）。生效期间获得 15% 伤害抗性与 25% 受击抖动抗性。悬停期间烈日武器击杀：获得 1 层恢复（持续 ? 秒），并补满收起的武器。",
-      "refs": [
-        "item:1179169099",
-        "item:2782999716",
-        "item:370930766"
-      ]
+      "kind": "toggle",
+      "classes": ["warlock"],
+      "formula": {"type": "const", "val": 0.15},
+      "refs": ["item:1179169099", "item:2782999716", "item:370930766"],
+      "href": "../exotic-armor/index.html?q=%E7%A5%9E%E5%9C%A3%E9%BB%8E%E6%98%8E%E4%B9%8B%E7%BF%BC#sec-3",
+      "info": "常驻被动：装备烈日超能技能时，空中被动获得 +50 空中效率。空中机瞄触发「晨星圣典」：悬停 2.8 秒，战斗人员瞄准自己的精度降低；命中可延长时长（最长 ? 秒）。生效期间获得 15% 伤害抗性与 25% 受击抖动抗性。悬停期间烈日武器击杀：获得 1 层恢复（持续 ? 秒），并补满收起的武器。"
     },
     {
       "id": "eternal-warrior",
@@ -5429,40 +2010,16 @@
       "cat": "exotics",
       "name": "永恒战士",
       "en": "Eternal Warrior (Overshield)",
-      "icon": "assets/icons/83255143cc395d2d15fef32bf435e229.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E6%B0%B8%E6%81%92%E6%88%98%E5%A3%AB#sec-2",
       "tone": "arc",
-      "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
       "element": "arc",
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": 75,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": "super-fists-of-havoc",
+      "kind": "toggle",
+      "classes": ["titan"],
+      "formula": {"type": "none"},
+      "refs": ["item:1643575148", "item:2808156426", "item:3692827145"],
+      "href": "../exotic-armor/index.html?q=%E6%B0%B8%E6%81%92%E6%88%98%E5%A3%AB#sec-2",
       "info": "电弧击杀武器激涌：连续用电弧击杀 2–3 名战斗人员（间隔 ≤10 秒）获得 1 层电弧武器激涌，持续 11 [6] 秒，最多 4 层。超能「浩劫之拳」护盾与回能：施放浩劫之拳获得 75 点覆盖护盾并免除精准伤害；护盾脱战 5 秒后回充（7 秒回满）。浩劫之拳击杀回复 ?%超能能量。超能结束后：获得 4 层电弧武器激涌，持续 30 [6] 秒。",
-      "refs": [
-        "item:1643575148",
-        "item:2808156426",
-        "item:3692827145"
-      ]
+      "overshield": 75,
+      "requires": "super-fists-of-havoc"
     },
     {
       "id": "mk44-stand-asides",
@@ -5470,40 +2027,14 @@
       "cat": "exotics",
       "name": "Mk.44让开",
       "en": "Mk. 44 Stand Asides (Overshield)",
-      "icon": "assets/icons/0cc53513e37b4f0b5442dff88c3d9a45.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=Mk.44%E8%AE%A9%E5%BC%80#sec-2",
       "tone": "exotic",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": 75,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "classes": ["titan"],
+      "formula": {"type": "none"},
+      "refs": ["item:136355432", "item:1902412292", "item:3182840395"],
+      "href": "../exotic-armor/index.html?q=Mk.44%E8%AE%A9%E5%BC%80#sec-2",
       "info": "无畏护甲的护盾生效期间：每 1.6 秒提供 1 层电光充能；护盾结束后 2.2 秒内操控动画时长倍率 0.9×。速度加成生效期间：在身后留下一片区域，为盟友提供速度加成。",
-      "refs": [
-        "item:136355432",
-        "item:1902412292",
-        "item:3182840395"
-      ]
+      "overshield": 75
     },
     {
       "id": "one-eyed-mask",
@@ -5511,40 +2042,14 @@
       "cat": "exotics",
       "name": "独眼面具",
       "en": "One-Eyed Mask (Overshield)",
-      "icon": "assets/icons/dd639fc06ad17e69915bf47295426ac0.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E7%8B%AC%E7%9C%BC%E9%9D%A2%E5%85%B7#sec-2",
       "tone": "exotic",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": 95,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "classes": ["titan"],
+      "formula": {"type": "none"},
+      "refs": ["item:1249787553", "item:2578771006", "item:3918600864"],
+      "href": "../exotic-armor/index.html?q=%E7%8B%AC%E7%9C%BC%E9%9D%A2%E5%85%B7#sec-2",
       "info": "受到伤害时：高亮首个造成伤害的敌方目标 8 秒（同时限 1 名；超能期间、目标距离 击杀被标记目标：回复 50 点生命值，并获得 95 点覆盖护盾，持续 6 秒。触发后进入 8 秒冷却，期间无法再次标记（施放超能可清除冷却）。",
-      "refs": [
-        "item:1249787553",
-        "item:2578771006",
-        "item:3918600864"
-      ]
+      "overshield": 95
     },
     {
       "id": "precious-scars",
@@ -5552,39 +2057,14 @@
       "cat": "exotics",
       "name": "珍贵伤痕",
       "en": "Precious Scars (Shielded)",
-      "icon": "assets/icons/1a410b9325f5e155cd76286416c0269a.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E7%8F%8D%E8%B4%B5%E4%BC%A4%E7%97%95#sec-2",
       "tone": "exotic",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "titan"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": 100,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "classes": ["titan"],
+      "formula": {"type": "none"},
+      "refs": ["item:1978467312", "item:3974038291"],
+      "href": "../exotic-armor/index.html?q=%E7%8F%8D%E8%B4%B5%E4%BC%A4%E7%97%95#sec-2",
       "info": "复活时的护盾场域：\n复活盟友或被复活时展开 15 米场域（持续 10 秒），自己与盟友获得护盾加持。\n离开场域范围暂时失去护盾加持。\n\n护盾加持与失效：\n提供 100 点覆盖护盾（脱战 2 秒后 1 秒回满）。\n护盾被打破后加持移除不可再次获得；若自己的护盾被打破，所有盟友的护盾加持一并移除。\n\n同元素武器击杀恢复：\n用与超能同元素的武器击杀时，自己与 15 米内盟友获得 1 层恢复，持续 3+1.5 秒（冷却 3 秒）。",
-      "refs": [
-        "item:1978467312",
-        "item:3974038291"
-      ]
+      "overshield": 100
     },
     {
       "id": "star-eater-scales",
@@ -5592,39 +2072,14 @@
       "cat": "exotics",
       "name": "噬星者之鳞",
       "en": "Star-Eater Scales (Overshield)",
-      "icon": "assets/icons/5b7f647435bbe18d2c83d3691758184c.webp",
-      "glyph": null,
-      "href": "../exotic-armor/index.html?q=%E5%99%AC%E6%98%9F%E8%80%85%E4%B9%8B%E9%B3%9E#sec-1",
       "tone": "exotic",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": [
-        "hunter"
-      ],
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": 100,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
+      "classes": ["hunter"],
+      "formula": {"type": "none"},
+      "refs": ["item:1001356380", "item:1006498763"],
+      "href": "../exotic-armor/index.html?q=%E5%99%AC%E6%98%9F%E8%80%85%E4%B9%8B%E9%B3%9E#sec-1",
       "info": "拾取能量球：\n拾取能量球额外回复 2%超能能量（所选超能为三连发黄金枪时额外回复 0.5%）。\n超能已满时拾取能量球获得 1 层光能盛宴，最多 6 层。\n\n施放超能消耗层数：\n消耗全部光能盛宴层数，回复生命值并获得持续 14 秒的超能伤害加成。\n满 6 层光能盛宴时施放超能，还获得 100 点覆盖护盾，持续 16 秒。\n\n光能盛宴各层收益（按 1 至 6 层）：\n・超能伤害加成：+18.2% ｜ +36.4% ｜ +54.6% ｜ +59.7% ｜ +64.8% ｜ +70%\n・生命值回复：? ｜ ? ｜ ? ｜ ? ｜ ? ｜ 200 点",
-      "refs": [
-        "item:1001356380",
-        "item:1006498763"
-      ]
+      "overshield": 100
     },
     {
       "id": "dreambane",
@@ -5632,48 +2087,17 @@
       "cat": "activity",
       "name": "梦魇克星模组（暗影要塞）",
       "en": "Dreambane Mods (Shadowkeep)",
-      "icon": "assets/icons/73646d8e7de35958aa7e99872168a716.webp",
-      "glyph": null,
-      "href": "../game-mechanics/index.html#sec-6",
       "tone": "enemy",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3,
-          4,
-          5
-        ],
+        "options": [1, 2, 3, 4, 5],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "linear",
-        "base": 0.0,
-        "slope": 0.05,
-        "min": 1,
-        "max": 5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "梦魇克星模组（暗影要塞）：随层数线性提升伤害抗性。",
-      "refs": []
+      "formula": {"type": "linear", "base": 0.0, "slope": 0.05, "min": 1, "max": 5},
+      "icon": "assets/icons/73646d8e7de35958aa7e99872168a716.webp",
+      "href": "../game-mechanics/index.html#sec-6",
+      "info": "梦魇克星模组（暗影要塞）：随层数线性提升伤害抗性。"
     },
     {
       "id": "resistant-tether",
@@ -5681,49 +2105,16 @@
       "cat": "activity",
       "name": "抗性系链",
       "en": "Resistant Tether (Garden of Salvation)",
-      "icon": "assets/icons/c5397c2ef5b14e6458f18489e3729572.webp",
-      "glyph": null,
-      "href": "../armor-mods/index.html?q=%E6%8A%97%E6%80%A7%E7%B3%BB%E9%93%BE%20%E5%BC%BA%E5%8C%96%E5%9E%8B%E6%8A%97%E6%80%A7%E7%B3%BB%E9%93%BE#sec-13",
       "tone": "enemy",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3,
-          4,
-          5
-        ],
+        "options": [1, 2, 3, 4, 5],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "linear",
-        "base": 0.0,
-        "slope": 0.05,
-        "min": 1,
-        "max": 5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:2887845822"
-      ]
+      "formula": {"type": "linear", "base": 0.0, "slope": 0.05, "min": 1, "max": 5},
+      "refs": ["item:2887845822"],
+      "href": "../armor-mods/index.html?q=%E6%8A%97%E6%80%A7%E7%B3%BB%E9%93%BE%20%E5%BC%BA%E5%8C%96%E5%9E%8B%E6%8A%97%E6%80%A7%E7%B3%BB%E9%93%BE#sec-13"
     },
     {
       "id": "voltaic-mote-collector",
@@ -5731,35 +2122,12 @@
       "cat": "activity",
       "name": "电流萤光收集器",
       "en": "Voltaic Mote Collector (Garden of Salvation)",
-      "icon": "assets/icons/ac529b21834ff5d4693357cb8a40044d.webp",
-      "glyph": null,
-      "href": "../armor-mods/index.html?q=%E7%94%B5%E6%B5%81%E8%90%A4%E5%85%89%E6%94%B6%E9%9B%86%E5%99%A8%20%E5%BC%BA%E5%8C%96%E7%94%B5%E6%B5%81%E8%90%A4%E5%85%89%E6%94%B6%E9%9B%86%E5%99%A8#sec-13",
       "tone": "enemy",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "none"
-      },
-      "overshield": 90,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:4134680615"
-      ]
+      "formula": {"type": "none"},
+      "refs": ["item:4134680615"],
+      "href": "../armor-mods/index.html?q=%E7%94%B5%E6%B5%81%E8%90%A4%E5%85%89%E6%94%B6%E9%9B%86%E5%99%A8%20%E5%BC%BA%E5%8C%96%E7%94%B5%E6%B5%81%E8%90%A4%E5%85%89%E6%94%B6%E9%9B%86%E5%99%A8#sec-13",
+      "overshield": 90
     },
     {
       "id": "taken-barrier",
@@ -5767,36 +2135,12 @@
       "cat": "activity",
       "name": "傀儡护盾",
       "en": "Taken Barrier (Last Wish)",
-      "icon": "calc/icons/17230a24d2.webp",
-      "glyph": null,
-      "href": "../armor-mods/index.html?q=%E5%82%80%E5%84%A1%E6%8A%A4%E7%9B%BE#sec-14",
       "tone": "enemy",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.2
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:3570105787"
-      ]
+      "formula": {"type": "const", "val": 0.2},
+      "refs": ["item:3570105787"],
+      "icon": "calc/icons/17230a24d2.webp",
+      "href": "../armor-mods/index.html?q=%E5%82%80%E5%84%A1%E6%8A%A4%E7%9B%BE#sec-14"
     },
     {
       "id": "old-gods-boon",
@@ -5804,48 +2148,16 @@
       "cat": "activity",
       "name": "旧神恩惠",
       "en": "Old Gods' Boon (King's Fall)",
-      "icon": "assets/icons/8e04bb7e8289305c7da7fcf23dd65612.webp",
-      "glyph": null,
-      "href": "../armor-mods/index.html?q=%E6%97%A7%E7%A5%9E%E6%81%A9%E6%83%A0#sec-11",
       "tone": "enemy",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3,
-          4
-        ],
+        "options": [1, 2, 3, 4],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "linear",
-        "base": 0.0,
-        "slope": 0.1,
-        "min": 1,
-        "max": 3
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:1291268261"
-      ]
+      "formula": {"type": "linear", "base": 0.0, "slope": 0.1, "min": 1, "max": 3},
+      "refs": ["item:1291268261"],
+      "href": "../armor-mods/index.html?q=%E6%97%A7%E7%A5%9E%E6%81%A9%E6%83%A0#sec-11"
     },
     {
       "id": "stoic-when-panicked",
@@ -5853,49 +2165,16 @@
       "cat": "activity",
       "name": "临危不乱",
       "en": "Stoic when Panicked (Crota's End)",
-      "icon": "assets/icons/0b2819f1fe807f93801d483d0aabcac5.webp",
-      "glyph": null,
-      "href": "../armor-mods/index.html?q=%E4%B8%B4%E5%8D%B1%E4%B8%8D%E4%B9%B1#sec-10",
       "tone": "enemy",
       "kind": "stacks",
       "stacks": {
-        "options": [
-          1,
-          2,
-          3,
-          4,
-          5
-        ],
+        "options": [1, 2, 3, 4, 5],
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "linear",
-        "base": 0.0,
-        "slope": 0.03,
-        "min": 1,
-        "max": 5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "refs": [
-        "item:71258198"
-      ]
+      "formula": {"type": "linear", "base": 0.0, "slope": 0.03, "min": 1, "max": 5},
+      "refs": ["item:71258198"],
+      "href": "../armor-mods/index.html?q=%E4%B8%B4%E5%8D%B1%E4%B8%8D%E4%B9%B1#sec-10"
     },
     {
       "id": "glass-cannon",
@@ -5903,35 +2182,12 @@
       "cat": "activity",
       "name": "玻璃大炮",
       "en": "Glass Cannon",
-      "icon": null,
-      "glyph": "glass",
-      "href": "../game-mechanics/index.html#sec-6",
       "tone": "enemy",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "玻璃大炮：50% 伤害抗性。",
-      "refs": []
+      "formula": {"type": "const", "val": 0.5},
+      "glyph": "glass",
+      "href": "../game-mechanics/index.html#sec-6",
+      "info": "玻璃大炮：50% 伤害抗性。"
     },
     {
       "id": "grit",
@@ -5939,9 +2195,6 @@
       "cat": "activity",
       "name": "坚毅",
       "en": "Grit",
-      "icon": "calc/icons/7989a6c2f4.webp",
-      "glyph": null,
-      "href": "../game-mechanics/index.html#sec-6",
       "tone": "enemy",
       "kind": "stacks",
       "stacks": {
@@ -5978,22 +2231,9 @@
           30
         ],
         "initial": 1,
-        "input": {
-          "min": 1,
-          "max": 30,
-          "step": 1,
-          "label": "Stacks"
-        },
+        "input": {"min": 1, "max": 30, "step": 1, "label": "Stacks"},
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
       "formula": {
         "type": "linear",
         "base": 0.0,
@@ -6003,17 +2243,9 @@
         "max": 30,
         "cap": 0.9
       },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "坚毅：随层数线性提升伤害抗性。",
-      "refs": []
+      "icon": "calc/icons/7989a6c2f4.webp",
+      "href": "../game-mechanics/index.html#sec-6",
+      "info": "坚毅：随层数线性提升伤害抗性。"
     },
     {
       "id": "shot-caller",
@@ -6021,35 +2253,12 @@
       "cat": "activity",
       "name": "指挥官",
       "en": "Shot Caller",
-      "icon": "calc/icons/d973012500.webp",
-      "glyph": null,
-      "href": "../game-mechanics/index.html#sec-6",
       "tone": "enemy",
       "kind": "toggle",
-      "stacks": null,
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "const",
-        "val": 0.2
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "指挥官：20% 伤害抗性。",
-      "refs": []
+      "formula": {"type": "const", "val": 0.2},
+      "icon": "calc/icons/d973012500.webp",
+      "href": "../game-mechanics/index.html#sec-6",
+      "info": "指挥官：20% 伤害抗性。"
     },
     {
       "id": "stunning-emotes",
@@ -6057,43 +2266,17 @@
       "cat": "activity",
       "name": "炫目表情",
       "en": "Stunning Emotes",
-      "icon": null,
-      "glyph": "emote",
-      "href": "../game-mechanics/index.html#sec-6",
       "tone": "enemy",
       "kind": "stacks",
       "stacks": {
-        "input": {
-          "min": 1,
-          "step": 1,
-          "label": "Stacks"
-        },
+        "input": {"min": 1, "step": 1, "label": "Stacks"},
         "initial": 1,
         "unit": "层"
       },
-      "stat": null,
-      "chestMod": false,
-      "element": null,
-      "artifact": null,
-      "setHash": null,
-      "setPieces": 0,
-      "classes": null,
-      "subclasses": null,
-      "formula": {
-        "type": "expDecay",
-        "base": 0.5
-      },
-      "overshield": null,
-      "shieldOnly": false,
-      "appliesTo": null,
-      "resistGrant": 0,
-      "super": null,
-      "disabledInSuper": false,
-      "worksInSuper": false,
-      "blockedBy": null,
-      "requires": null,
-      "info": "炫目表情：条件伤害抗性。",
-      "refs": []
+      "formula": {"type": "expDecay", "base": 0.5},
+      "glyph": "emote",
+      "href": "../game-mechanics/index.html#sec-6",
+      "info": "炫目表情：条件伤害抗性。"
     }
   ]
 }

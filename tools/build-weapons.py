@@ -336,13 +336,7 @@ class Build:
         for en in rec["sockets"]["socketEntries"]:
             if self.kind(en) == "masterwork":
                 ps = en.get("reusablePlugSetHash") or en.get("randomizedPlugSetHash")
-                mw = [
-                    x["plugItemHash"]
-                    for x in (self.f.plug_sets.get(str(ps)) or {}).get(
-                        "reusablePlugItems"
-                    )
-                    or ()
-                ]
+                mw = list(self.f.plug_sets.get(str(ps)) or ())
                 break
         mods = {}
         for col in self.f.pool(h):
