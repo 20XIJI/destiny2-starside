@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>游戏机制 · Starside</title>
-<meta name="description" content="Destiny 2 底层机制速查表——六项护甲属性、敏捷与生命值护盾、护甲充能、超能能量获取、活动修改器全表、战斗人员档位与祸因、三类暗影勇士的难度分档，以及热量武器。">
+<meta name="description" content="Destiny 2 底层机制速查表——六项护甲属性、敏捷与生命值护盾、护甲充能、超能能量获取、活动修改器全表、战斗人员档位与祸因、三类暗影勇士的难度分档、热量武器，以及冰影冻结与碎裂缩放。">
 <meta name="theme-color" content="#0b0d14">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Starside">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:title" content="游戏机制 · Starside">
-<meta property="og:description" content="Destiny 2 底层机制速查表——六项护甲属性、敏捷与生命值护盾、护甲充能、超能能量获取、活动修改器全表、战斗人员档位与祸因、三类暗影勇士的难度分档，以及热量武器。">
+<meta property="og:description" content="Destiny 2 底层机制速查表——六项护甲属性、敏捷与生命值护盾、护甲充能、超能能量获取、活动修改器全表、战斗人员档位与祸因、三类暗影勇士的难度分档、热量武器，以及冰影冻结与碎裂缩放。">
 <link rel="preload" href="../assets/fonts/chakra-petch-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/site.css">
@@ -35,7 +35,7 @@
 <h1>游戏机制</h1>
 </header>
 
-<main data-src="docs/game-mechanics" data-src-hash="abe3f49659f4e6dd16399897b0a8ddc2476fa29c">
+<main data-src="docs/game-mechanics" data-src-hash="3841b103773606e5be78c37072e4e9f94c2435a4">
 <section class="block" id="sec-1">
 <h2 class="sect-label" data-b="9">版本要点</h2>
 <p data-b="2">施放<span class="enemy">终结技</span>期间获得 60% 对<span class="enemy">战斗人员</span>伤害抗性。</p>
@@ -691,10 +691,52 @@
 </tbody>
 </table>
 </section>
+<section class="block" id="sec-13">
+<h2 class="sect-label" data-b="7">冰影冻结与碎裂</h2>
+<p data-b="2+2">生成<span class="el-stasis">冰影水晶</span>时会<span class="deb-stasis">冻结</span>附近目标；对<span class="deb-stasis">冻结</span>目标造成伤害触发的<strong>手动<span class="deb-stasis">碎裂</span></strong>（+0 基准 361 伤害）<strong>不吃任何属性或近战／超能<span class="buff">增益</span>缩放</strong>（仅吃目标<span class="debuff">减益</span>）。<br>若<span class="bar-yellow">首领</span>级目标在被<span class="deb-stasis">冻结</span>后 3 秒内未受伤害，会自行破冰触发<strong>自动<span class="deb-stasis">碎裂</span></strong>；自动<span class="deb-stasis">碎裂</span>可继承近战／超能加成，但因需 3 秒停手而在实战中无收益。<br>碎片「<span class="el-stasis">裂隙之吟</span>」仅额外生成一段不吃缩放的独立小伤（对<span class="el-stasis">风暴怒吼</span>总伤实测仅提升约 2%）。</p>
+<p data-b="2"><span class="deb-stasis">冻结</span>态增伤特例：除<span class="ammo-special">特殊弹药</span>与威能武器通用的 10% 增伤外，<span class="exotic">救赎之握</span>榴弹直击额外享 +25%；<span class="el-stasis">沉默狂啸</span>及其风暴对<span class="deb-stasis">冻结</span><span class="bar-yellow">首领</span>实测为 +5%（非<span class="bar-yellow">首领</span>为 +300%）；纯<span class="el-stasis">冰影</span>分支下<span class="el-stasis">冰川震击</span>轻攻击爆炸对<span class="deb-stasis">冻结</span>目标约 4.09× 并显示黄字；<span class="el-stasis">严冬之怒</span>重击冲击波对<span class="deb-stasis">冻结</span>目标造成 3453 点<span class="el-stasis">冰影</span>伤害（另附 361 点<span class="deb-stasis">碎裂</span>伤害）。</p>
+<p data-b="2"><span class="el-stasis">冰影水晶</span>破坏独立于<span class="deb-stasis">碎裂</span>结算，会按触发方式落入三档倍率：</p>
+<table class="gen">
+<thead>
+<tr data-b="2">
+<th scope="col">冰晶破坏档位</th>
+<th scope="col">触发方式</th>
+<th scope="col">相对倍率与显示</th>
+<th scope="col">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr data-b="2"><th scope="row">#1 常规破坏</th><td>常规打碎，或<span class="bar-yellow">首领</span>自动破冰震碎冰晶</td><td>1.00×（基准 158，白字）</td><td>多数冰晶默认档位；<span class="el-stasis">风暴怒吼</span>输出须避免自动破冰导致掉回本档。</td></tr>
+<tr><th scope="row">#2 冻结态破坏</th><td><span class="el-stasis">冰川震击</span>超能重击、超能内<span class="el-stasis">风暴怒吼</span>或<span class="exotic">救赎之握</span>在目标<span class="deb-stasis">冻结</span>时引爆／顶破冰晶</td><td>约 4.09×（超能内 646）／1.10×（<span class="exotic">救赎之握</span>），黄字</td><td>将冰晶直接顶生在已<span class="deb-stasis">冻结</span>目标体内并自动<span class="deb-stasis">碎裂</span>同样计入本档。</td></tr>
+<tr><th scope="row">#3 碎裂联动大白字</th><td><span class="el-stasis">风暴怒吼</span>造成<strong>硬<span class="deb-stasis">冻结</span></strong>后，先命中<span class="bar-yellow">首领</span>触发手动<span class="deb-stasis">碎裂</span>并由该<span class="deb-stasis">碎裂</span>震碎冰晶</td><td>相对 #1／#2 再 +50%（<span class="exotic">合成感受器</span>下 +25%），白字</td><td>超能内最高达 969（相对 #1 约 6.13×）；若为带破冰动画的软<span class="deb-stasis">冻结</span>，手动<span class="deb-stasis">碎裂</span>会退回 #1。</td></tr>
+</tbody>
+</table>
+<p data-b="4"><span class="el-stasis">风暴怒吼</span>冰晶缩放（+0 基准实测）：无论超能内外，超过 100 的<strong>近战属性</strong>均不加成冰晶伤害（1.00×）。超能外正常继承近战加法<span class="buff">增益</span>（如<span class="exotic">虫神爱抚</span> 1 层 1.80×、<span class="exotic">合成感受器</span> 2.65×）；进入<span class="el-stasis">冰川震击</span>超能后不再继承常规加法近战<span class="buff">增益</span>（<span class="exotic">虫神爱抚</span> 1.00× 且使 #3 失去额外增伤），改为吃<strong>超能属性</strong>（200 超能 1.45×）、<span class="exotic">合成感受器</span>（1.50×）与超能固有<span class="deb-stasis">冻结</span>冰晶倍率（4.09×）。</p>
+<table class="gen">
+<thead>
+<tr data-b="2">
+<th scope="col">风暴怒吼配置</th>
+<th scope="col">手动碎裂</th>
+<th scope="col">#1 常规冰晶</th>
+<th scope="col">#2 冻结黄字</th>
+<th scope="col">#3 碎裂大白字</th>
+<th scope="col">冰晶相对基准</th>
+</tr>
+</thead>
+<tbody>
+<tr data-b="2"><th scope="row">超能外基准</th><td>361</td><td>158</td><td class="na">—</td><td>237</td><td>1.00×</td></tr>
+<tr><th scope="row">超能外 + 200 近战属性</th><td>361</td><td>158</td><td class="na">—</td><td>237</td><td>1.00×</td></tr>
+<tr><th scope="row">超能外 + <span class="exotic">合成感受器</span></th><td>361</td><td>418</td><td class="na">—</td><td>522</td><td>2.65×</td></tr>
+<tr><th scope="row">超能内基准</th><td>361</td><td>158</td><td>646</td><td>969</td><td>1.00×（超能内）</td></tr>
+<tr><th scope="row">超能内 + 200 超能属性</th><td>361</td><td>229</td><td>937</td><td>1405</td><td>1.45×</td></tr>
+<tr><th scope="row">超能内 + <span class="exotic">合成感受器</span></th><td>361</td><td>237</td><td>969</td><td>1212</td><td>1.50×</td></tr>
+</tbody>
+</table>
+</section>
 </main>
 
 <footer class="site-foot">
-<p><span class="stamp">更新 2026.12.10</span></p>
+<p><span class="stamp">更新 2026.12.15</span></p>
 <p>数据源：<a href="https://docs.google.com/spreadsheets/u/0/d/1WaxvbLx7UoSZaBqdFr1u32F2uWVLo-CJunJB4nlGUE4" target="_blank" rel="noopener">Destiny Data Compendium</a></p>
 <p>© 2026 日栎w · <a href="https://space.bilibili.com/26117485" target="_blank" rel="noopener">哔哩哔哩</a></p>
 <p class="legal">Starside 为非官方资料站，与 Bungie, Inc. 无从属关系。Destiny 2 及相关名称、标识为 Bungie, Inc. 的商标。</p>

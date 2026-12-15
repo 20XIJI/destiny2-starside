@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>战斗人员倍率 · Starside</title>
-<meta name="description" content="各类武器对载具、首领、勇士、初级首领、橙血与红血战斗人员的伤害倍率，按主武器、特殊武器、威能武器分节，含单列的具名武器。">
+<meta name="description" content="各类武器与超能对载具、首领、勇士、初级首领、橙血与红血战斗人员的伤害倍率，按主武器、特殊武器、威能武器与超能分节，含单列的具名武器与分段例外。">
 <meta name="theme-color" content="#0b0d14">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Starside">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:title" content="战斗人员倍率 · Starside">
-<meta property="og:description" content="各类武器对载具、首领、勇士、初级首领、橙血与红血战斗人员的伤害倍率，按主武器、特殊武器、威能武器分节，含单列的具名武器。">
+<meta property="og:description" content="各类武器与超能对载具、首领、勇士、初级首领、橙血与红血战斗人员的伤害倍率，按主武器、特殊武器、威能武器与超能分节，含单列的具名武器与分段例外。">
 <link rel="preload" href="../assets/fonts/chakra-petch-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/site.css">
@@ -50,7 +50,7 @@ white-space: nowrap;
 <h1>战斗人员倍率</h1>
 </header>
 
-<main data-src="docs/combatant-scalars" data-src-hash="f4897856b52530607eba48287ec612f0d113b40c">
+<main data-src="docs/combatant-scalars" data-src-hash="df4de4338b58bbe72f9f65566dca5e47848c312c">
 <section class="block" id="sec-1">
 <h2 class="sect-label" data-b="7">主武器</h2>
 <p data-b="2">数据源最后一次标注的版本为 2025.2.20，之后的沙盒改动可能未收录，数值或有偏差。</p>
@@ -153,11 +153,75 @@ white-space: nowrap;
 </tbody>
 </table>
 </section>
+<section class="block" id="sec-4">
+<h2 class="sect-label" data-b="19">超能</h2>
+<p data-b="2">以对<span class="bar-yellow">首领</span>伤害为 1.000 基准的相对倍率；多数超能对<span class="enemy">勇士</span>默认承受 −25%（0.750×），未单列分段的超能各段倍率一致。</p>
+<table class="gen">
+<thead>
+<tr data-b="9">
+<th scope="col">超能</th>
+<th scope="col" data-se-lock="1"><img src="icons/236d59ff30.webp" alt="" width="45" height="20" loading="lazy"><br>载具</th>
+<th scope="col" data-se-lock="1"><img src="icons/ac1a85a7fa.webp" alt="" width="20" height="20" loading="lazy"><br>首领</th>
+<th scope="col" data-se-lock="1"><img src="icons/94970be80a.webp" alt="" width="20" height="20" loading="lazy"><br>勇士</th>
+<th scope="col" data-se-lock="1"><img src="icons/778609a089.webp" alt="" width="22" height="20" loading="lazy"><br>初级首领</th>
+<th scope="col" data-se-lock="1"><img src="icons/e6bfbc985f.webp" alt="" width="17" height="20" loading="lazy"><br>橙血</th>
+<th scope="col" data-se-lock="1"><img src="icons/3fdc34c0bf.webp" alt="" width="20" height="20" loading="lazy"><br>红血</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+<tbody>
+<tr class="lane" data-b="2"><th colspan="7" scope="colgroup" class="el-arc">电弧</th></tr>
+<tr><th scope="row">电弧法杖</th><td data-tier="1">0.481</td><td data-tier="4">1.000</td><td data-tier="7">2.025</td><td data-tier="7">2.077</td><td data-tier="8">2.250</td><td data-tier="8">2.250</td></tr>
+<tr><th scope="row">风起云涌</th><td data-tier="2">0.667</td><td data-tier="4">1.000</td><td data-tier="3">0.750</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td></tr>
+<tr><th scope="row">风暴边缘</th><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="3">0.750</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td></tr>
+<tr><th scope="row">浩劫之拳</th><td data-tier="2">0.667</td><td data-tier="4">1.000</td><td data-tier="4">0.969</td><td data-tier="4">1.000</td><td data-tier="5">1.125</td><td data-tier="5">1.125</td></tr>
+<tr><th scope="row" class="named">浩劫之拳余震</th><td data-tier="6">1.333</td><td data-tier="4">1.000</td><td data-tier="4">0.969</td><td data-tier="4">1.000</td><td data-tier="5">1.125</td><td data-tier="5">1.125</td></tr>
+<tr><th scope="row">雷霆冲击</th><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="3">0.750</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td></tr>
+<tr><th scope="row">混沌之触</th><td data-tier="2">0.633</td><td data-tier="4">1.000</td><td data-tier="2">0.653</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td></tr>
+<tr><th scope="row">雷霆万钧</th><td data-tier="1">0.512</td><td data-tier="4">1.000</td><td data-tier="2">0.717</td><td data-tier="3">0.768</td><td data-tier="3">0.942</td><td data-tier="3">0.922</td></tr>
+</tbody>
+<tbody>
+<tr class="lane" data-b="9"><th colspan="7" scope="colgroup" class="el-solar">烈日</th></tr>
+<tr><th scope="row">利刃弹幕</th><td data-tier="3">0.800</td><td data-tier="4">1.000</td><td data-tier="3">0.750</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td></tr>
+<tr><th scope="row">黄金枪（死亡射击／神枪手）</th><td data-tier="3">0.845</td><td data-tier="4">1.000</td><td data-tier="4">0.988</td><td data-tier="6">1.318</td><td data-tier="7">1.978</td><td data-tier="7">1.978</td></tr>
+<tr><th scope="row">燃烧锻锤</th><td data-tier="2">0.725</td><td data-tier="4">1.000</td><td data-tier="5">1.141</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td></tr>
+<tr><th scope="row">烈焰战锤</th><td data-tier="2">0.559</td><td data-tier="4">1.000</td><td data-tier="6">1.297</td><td data-tier="5">1.154</td><td data-tier="3">0.923</td><td data-tier="3">0.923</td></tr>
+<tr><th scope="row">烈焰之歌（烈焰火苗）</th><td data-tier="1">0.351</td><td data-tier="4">1.000</td><td data-tier="3">0.750</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td></tr>
+<tr><th scope="row" class="named">烈焰之歌近战</th><td data-tier="1">0.545</td><td data-tier="4">1.000</td><td data-tier="3">0.750</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td></tr>
+<tr><th scope="row">黎明</th><td data-tier="5">1.012</td><td data-tier="4">1.000</td><td data-tier="5">1.239</td><td data-tier="6">1.271</td><td data-tier="6">1.271</td><td data-tier="6">1.271</td></tr>
+</tbody>
+<tbody>
+<tr class="lane" data-b="8"><th colspan="7" scope="colgroup" class="el-void">虚空</th></tr>
+<tr><th scope="row">鬼灵利刃</th><td data-tier="3">0.741</td><td data-tier="4">1.000</td><td data-tier="7">1.645</td><td data-tier="7">1.800</td><td data-tier="8">2.410</td><td data-tier="8">2.410</td></tr>
+<tr><th scope="row">暗影箭矢（狩猎陷阱／莫比乌斯箭袋）</th><td data-tier="2">0.633</td><td data-tier="4">1.000</td><td data-tier="3">0.902</td><td data-tier="5">1.203</td><td data-tier="5">1.203</td><td data-tier="5">1.203</td></tr>
+<tr><th scope="row">哨兵圣盾</th><td data-tier="2">0.579</td><td data-tier="4">1.000</td><td data-tier="3">0.779</td><td data-tier="4">1.000</td><td data-tier="5">1.125</td><td data-tier="5">1.125</td></tr>
+<tr><th scope="row">暮光军火</th><td data-tier="2">0.667</td><td data-tier="4">1.000</td><td data-tier="3">0.750</td><td data-tier="4">1.000</td><td data-tier="3">0.833</td><td data-tier="3">0.833</td></tr>
+<tr><th scope="row" class="named">暮光军火拾取战斧</th><td data-tier="3">0.847</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="3">0.938</td><td data-tier="3">0.938</td></tr>
+<tr><th scope="row">新星炸弹（灾变／涡流）</th><td data-tier="1">0.321</td><td data-tier="4">1.000</td><td data-tier="2">0.635</td><td data-tier="3">0.769</td><td data-tier="3">0.769</td><td data-tier="3">0.769</td></tr>
+<tr><th scope="row">新星折跃</th><td data-tier="1">0.215</td><td data-tier="4">1.000</td><td data-tier="4">0.975</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td></tr>
+</tbody>
+<tbody>
+<tr class="lane" data-b="8"><th colspan="7" scope="colgroup" class="el-stasis">冰影</th></tr>
+<tr><th scope="row">沉默狂啸</th><td data-tier="2">0.611</td><td data-tier="4">1.000</td><td data-tier="2">0.667</td><td data-tier="3">0.889</td><td data-tier="3">0.889</td><td data-tier="3">0.889</td></tr>
+<tr><th scope="row">冰川震击（轻攻击）</th><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="6">1.560</td><td data-tier="7">1.600</td><td data-tier="8">2.700</td><td data-tier="8">3.000</td></tr>
+<tr><th scope="row" class="named">冰川震击重击</th><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="3">0.750</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td></tr>
+<tr><th scope="row">严冬之怒</th><td data-tier="6">1.364</td><td data-tier="4">1.000</td><td data-tier="7">1.705</td><td data-tier="6">1.500</td><td data-tier="6">1.500</td><td data-tier="7">2.155</td></tr>
+</tbody>
+<tbody>
+<tr class="lane" data-b="5"><th colspan="7" scope="colgroup" class="el-strand">缚丝</th></tr>
+<tr><th scope="row">丝线打击</th><td data-tier="3">0.914</td><td data-tier="4">1.000</td><td data-tier="7">1.755</td><td data-tier="7">1.800</td><td data-tier="7">1.800</td><td data-tier="7">1.800</td></tr>
+<tr><th scope="row">剑刃之怒</th><td data-tier="6">1.260</td><td data-tier="4">1.000</td><td data-tier="6">1.316</td><td data-tier="6">1.350</td><td data-tier="6">1.350</td><td data-tier="6">1.350</td></tr>
+<tr><th scope="row">织针风暴（直击）</th><td data-tier="1">0.350</td><td data-tier="4">1.000</td><td data-tier="3">0.750</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td></tr>
+<tr><th scope="row" class="named">织针风暴线虫</th><td data-tier="1">0.350</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td><td data-tier="4">1.000</td></tr>
+</tbody>
+</table>
+</section>
 </main>
 
 <footer class="site-foot">
-<p><span class="stamp">更新 2026.8.14</span></p>
-<p>数据源：MossyMax 的 <a href="https://docs.google.com/spreadsheets/d/1b57Hb8m1L3daFfUckQQqvvN6VOpD03KEssvQLMFpC5I/edit#gid=1386975095" target="_blank" rel="noopener">Destiny 2 Damage Scaling Spreadsheet</a></p>
+<p><span class="stamp">更新 2026.12.15</span></p>
+<p>数据源：MossyMax 的 <a href="https://docs.google.com/spreadsheets/d/1b57Hb8m1L3daFfUckQQqvvN6VOpD03KEssvQLMFpC5I/edit#gid=1386975095" target="_blank" rel="noopener">Destiny 2 Damage Scaling Spreadsheet</a> 与 SpiderReviver 的 <a href="https://docs.google.com/spreadsheets/d/1LiNzejq8VaoV8uEpHxdqCHxzRmzBSfTThzFzPE3cWHI/edit?usp=sharing" target="_blank" rel="noopener">Super Combatant Scaling</a></p>
 <p>© 2026 日栎w · <a href="https://space.bilibili.com/26117485" target="_blank" rel="noopener">哔哩哔哩</a></p>
 <p class="legal">Starside 为非官方资料站，与 Bungie, Inc. 无从属关系。Destiny 2 及相关名称、标识为 Bungie, Inc. 的商标。</p>
 <p class="legal">ICP备案/许可证号：<a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">鲁ICP备2026052166号-1</a> <a class="beian" href="https://beian.mps.gov.cn/#/query/webSearch?code=37010202700801" target="_blank" rel="noreferrer">鲁公网安备37010202700801号</a></p>
