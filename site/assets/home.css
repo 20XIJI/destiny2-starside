@@ -893,7 +893,7 @@ video.hero-mark {
 }
 
 .home-nav .chip small {
-  color: var(--bone-ghost);
+  color: var(--bone-dim);
   font-family: var(--font-disp);
   font-size: 12px;
   font-weight: 600;
@@ -1949,13 +1949,13 @@ body:has(.hero) main.index { position: relative; }
 .armory-card > .entry:hover .arm-perk:not(.is-sel) { opacity: .52; }
 
 .arm-col-lb {
-  color: var(--bone-ghost);
+  color: var(--bone-dim);
   font: 400 12px/1 var(--font-cn);
   white-space: nowrap;
   transition: color .2s ease;
 }
 
-.armory-card > .entry:hover .arm-col-lb { color: var(--bone-dim); }
+.armory-card > .entry:hover .arm-col-lb { color: var(--bone); }
 
 .arm-stats {
   position: relative;

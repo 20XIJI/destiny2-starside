@@ -1105,15 +1105,20 @@
         b.type = 'button';
         b.className = itemCls;
         var el = slot === '元素' ? tag(r) : '';
-        var kd = tag(r) + (legBuckets[bucketOf(r)] ? ' · 顶替同槽传说' : '');
+        var rawTag = tag(r);
+        var kdParts = [];
+        if (rawTag && rawTag !== '分节') kdParts.push(rawTag);
+        if (legBuckets[bucketOf(r)]) kdParts.push('顶替同槽传说');
+        var kd = kdParts.join(' · ');
         b.innerHTML = body(r, slot, sz, el)
-          + (el ? '' : '<span class="kd">' + esc(kd) + '</span>');
+          + (!el && kd ? '<span class="kd">' + esc(kd) + '</span>' : '');
         b.row = r;
         mark(b, r);
         li.appendChild(b);
         frag.appendChild(li);
       });
       grid.appendChild(frag);
+      grid.classList.toggle('is-tall', hits.length > 28);
       count.textContent = hits.length + ' 条'
         + (hits.length > 240 ? '，列出前 240' : '');
       box.toggleAttribute('data-miss', !hits.length);
@@ -2013,23 +2018,36 @@
         img.width = img.height = 32;
         b.appendChild(img);
       }
+      var clsName = keyOf(md, '职业').split(MARK)[0];
       var br = keyOf(md, '分支');
-      var who = document.createElement('i');
-      who.className = 'who';
-      who.textContent = keyOf(md, '职业').split(MARK)[0];
-      var elm = document.createElement('em');
-      if (BRANCH[br]) elm.className = 'el-' + BRANCH[br];
-      elm.textContent = br;
-      who.appendChild(elm);
-      b.appendChild(who);
+      var tagTxt = keyOf(md, '标签');
       var nm = document.createElement('b');
       nm.textContent = nameOf(md) || '未命名';
-      var sub = document.createElement('span');
-      sub.textContent = keyOf(md, '标签');
       if (i === cur) b.setAttribute('aria-current', 'true');
       if (sets.length > 1) b.title = '拖动改顺序，或 Alt+↑／↓';
       b.appendChild(nm);
-      b.appendChild(sub);
+      if (clsName || br || tagTxt) {
+        var meta = document.createElement('small');
+        meta.className = 'set-sub';
+        if (clsName || br) {
+          var who = document.createElement('i');
+          who.className = 'who';
+          if (clsName) who.textContent = clsName + (br ? ' · ' : '');
+          if (br) {
+            var elm = document.createElement('em');
+            if (BRANCH[br]) elm.className = 'el-' + BRANCH[br];
+            elm.textContent = br;
+            who.appendChild(elm);
+          }
+          meta.appendChild(who);
+        }
+        if (tagTxt) {
+          var sub = document.createElement('span');
+          sub.textContent = tagTxt;
+          meta.appendChild(sub);
+        }
+        b.appendChild(meta);
+      }
       li.appendChild(b);
       if (sets.length > 1) {
         var x = document.createElement('button');

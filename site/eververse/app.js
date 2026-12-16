@@ -9,6 +9,8 @@
   var primaryEl = document.getElementById('ev-primary');
   var secondaryEl = document.getElementById('ev-secondary');
   var silverEl = document.getElementById('ev-silver');
+  var secSecondaryEl = document.getElementById('ev-sec-secondary');
+  var secSilverEl = document.getElementById('ev-sec-silver');
   var cntPrimaryEl = document.getElementById('ev-cnt-primary');
   var cntSecondaryEl = document.getElementById('ev-cnt-secondary');
   var cntSilverEl = document.getElementById('ev-cnt-silver');
@@ -99,21 +101,16 @@
   function renderProgress() {
     if (!progEl || !progFillEl) return;
     if (statusBarEl) statusBarEl.classList.toggle('is-stale', Boolean(progStaleMsg));
-    if (progStaleMsg) {
-      progEl.hidden = false;
-      var failPct = progSpan ? Math.round(Math.max(0, Math.min(1, (Date.now() - progSpan[0]) / (progSpan[1] - progSpan[0]))) * 100) : 100;
-      progFillEl.style.width = failPct + '%';
-      progEl.setAttribute('aria-valuenow', String(failPct));
-      progEl.setAttribute('aria-valuetext', progStaleMsg);
+    if (!progSpan) {
+      progEl.hidden = true;
       return;
     }
-    progEl.hidden = !progSpan;
-    if (!progSpan) return;
+    progEl.hidden = false;
     var p = Math.max(0, Math.min(1, (Date.now() - progSpan[0]) / (progSpan[1] - progSpan[0])));
     var pct = Math.round(p * 100);
-    progFillEl.style.width = (p * 100).toFixed(2) + '%';
+    progFillEl.style.width = progStaleMsg ? (pct + '%') : ((p * 100).toFixed(2) + '%');
     progEl.setAttribute('aria-valuenow', String(pct));
-    progEl.setAttribute('aria-valuetext', '本轮已过 ' + pct + '%');
+    progEl.setAttribute('aria-valuetext', progStaleMsg || ('本轮已过 ' + pct + '%'));
   }
 
   function currentEvCycleStartMs(nowMs) {
@@ -361,6 +358,7 @@
         return renderCard(it, false, primary.length + i);
       }).join('') : '';
     }
+    if (secSecondaryEl) secSecondaryEl.hidden = !secondary.length;
     if (silverEl) {
       if (silver.length) {
         var sList = orderByWide(silver);
@@ -371,6 +369,7 @@
         silverEl.innerHTML = '';
       }
     }
+    if (secSilverEl) secSilverEl.hidden = !silver.length;
 
     if (cntPrimaryEl) cntPrimaryEl.textContent = String(primary.length);
     if (cntSecondaryEl) cntSecondaryEl.textContent = String(secondary.length);
@@ -822,6 +821,8 @@
     if (primaryEl) primaryEl.innerHTML = html;
     if (secondaryEl) secondaryEl.innerHTML = '';
     if (silverEl) silverEl.innerHTML = '';
+    if (secSecondaryEl) secSecondaryEl.hidden = true;
+    if (secSilverEl) secSilverEl.hidden = true;
     if (adaEl) adaEl.innerHTML = '<p class="ev-error">艾达-1（Ada-1）每周着色器数据载入失败：' + esc(msg) + '</p>';
   }
 

@@ -217,7 +217,7 @@
   var HAS_FORM = 'form' in me.dataset;
   var LIVE_URL = BASE + 'desc-live.json.gz' + (LIVE_VER ? '?v=' + LIVE_VER : '');
   var FORM_URL = BASE + 'desc-form.json.gz' + (FORM_VER ? '?v=' + FORM_VER : '');
-  var box = null, off = 0, now = null, px = -1, py = -1;
+  var box = null, off = 0, now = null, tipEl = null, px = -1, py = -1;
   var live = { url: LIVE_URL, ready: false, loading: false, failed: false };
   var form = { url: FORM_URL, ready: false, loading: false, failed: false };
 
@@ -271,8 +271,16 @@
     loadChannel(live);
   }
 
+  function clearTip() {
+    if (tipEl) {
+      tipEl.classList.remove('is-tip');
+      tipEl = null;
+    }
+  }
+
   function hide() {
     now = null;
+    clearTip();
     if (box) box.remove();
   }
 
@@ -295,8 +303,14 @@
       html = statusHtml(form);
     }
     if (!html) {
+      clearTip();
       if (box) box.remove();
       return;
+    }
+    if (tipEl !== el) {
+      clearTip();
+      tipEl = el;
+      tipEl.classList.add('is-tip');
     }
     if (!box) {
       box = document.createElement('aside');
@@ -308,6 +322,8 @@
       + '</p><div class="dp-body">' + html + '</div>';
     box.classList.remove('is-above');
     box.style.top = '';
+    box.style.left = '';
+    box.style.right = '';
     box.style.maxHeight = '';
     var pick = el.closest('.picker');
     if (pick) {
@@ -320,11 +336,23 @@
       var next = host.nextElementSibling;
       if (next && next.classList.contains('picker')) host = next;
       host.insertAdjacentElement('afterend', box);
+      var parent = box.offsetParent || host.parentNode;
+      var pRect = parent.getBoundingClientRect();
+      var hostRect = host.getBoundingClientRect();
+      var elRect = el.getBoundingClientRect();
+      var pLeft = pRect.left + (parent.clientLeft || 0);
+      var minLeft = hostRect.left - pLeft;
+      var maxRight = hostRect.right - pLeft;
+      var boxW = box.getBoundingClientRect().width;
+      var wantLeft = elRect.left - pLeft;
+      var clampedLeft = Math.max(minLeft, Math.min(wantLeft, maxRight - boxW));
+      box.style.left = Math.round(clampedLeft) + 'px';
+      box.style.right = 'auto';
+
       var rect = box.getBoundingClientRect();
       var prev = anchor.previousElementSibling;
       var aboveAnchor = prev && prev.classList && prev.classList.contains('sect-label') ? prev : anchor;
       var aboveRect = aboveAnchor.getBoundingClientRect();
-      var hostRect = host.getBoundingClientRect();
       var head = document.querySelector('.site-head');
       var topEdge = head ? Math.ceil(head.getBoundingClientRect().bottom) + 8 : 18;
       var aboveSpace = aboveRect.top - topEdge;
@@ -337,8 +365,6 @@
             box.style.maxHeight = Math.floor(aboveSpace) + 'px';
             boxH = box.getBoundingClientRect().height;
           }
-          var parent = box.offsetParent || host.parentNode;
-          var pRect = parent.getBoundingClientRect();
           box.style.top = Math.round(
             aboveRect.top - pRect.top - (parent.clientTop || 0) + (parent.scrollTop || 0) - boxH - 6
           ) + 'px';
@@ -1243,20 +1269,26 @@
     var ident = [
       itemHtml(pool, clsKey, null, up),
       itemHtml(pool, elemKey, { label: m.br }, up)
-    ];
+    ].filter(Boolean);
+    skills = skills.filter(Boolean);
+    var superCells = (slots.super || []).map(function (k) { return itemHtml(pool, k, null, up); }).filter(Boolean);
+    var aspectCells = (slots.aspect || []).map(function (k) { return itemHtml(pool, k, null, up); }).filter(Boolean);
+    var fragCells = (slots.fragment || []).map(function (k) { return itemHtml(pool, k, null, up); }).filter(Boolean);
 
-    out.push('<section class="block" id="' + ns + 'sec-1">');
-    out.push('<h2 class="sect-label">职业</h2>');
-    out.push(rowHtml([
-      groupHtml('职业', ident, { key: '职业' }, used, up),
-      groupHtml('超能', (slots.super || []).map(function (k) { return itemHtml(pool, k, null, up); }), null, used, up),
-      groupHtml('技能', skills, null, used, up)
-    ]));
-    out.push(rowHtml([
-      groupHtml('星相', (slots.aspect || []).map(function (k) { return itemHtml(pool, k, null, up); }), null, used, up),
-      groupHtml('碎片', (slots.fragment || []).map(function (k) { return itemHtml(pool, k, null, up); }), null, used, up)
-    ]));
-    out.push('</section>');
+    var row1 = [];
+    if (ident.length) row1.push(groupHtml('职业', ident, { key: '职业' }, used, up));
+    if (superCells.length) row1.push(groupHtml('超能', superCells, null, used, up));
+    if (skills.length) row1.push(groupHtml('技能', skills, null, used, up));
+    var row2 = [];
+    if (aspectCells.length) row2.push(groupHtml('星相', aspectCells, null, used, up));
+    if (fragCells.length) row2.push(groupHtml('碎片', fragCells, null, used, up));
+    if (row1.length || row2.length) {
+      out.push('<section class="block" id="' + ns + 'sec-1">');
+      out.push('<h2 class="sect-label">职业</h2>');
+      if (row1.length) out.push(rowHtml(row1));
+      if (row2.length) out.push(rowHtml(row2));
+      out.push('</section>');
+    }
 
     var rigs = [];
     if (slots.exGun) {
@@ -1289,10 +1321,12 @@
       var tool = wpnLinkHtml('wpn', showOf(pool, gk), pks.map(function (pk) { return showOf(pool, pk); }), up);
       rigs.push(rigHtml(cells, tool));
     });
-    out.push('<section class="block" id="' + ns + 'sec-2">');
-    out.push('<h2 class="sect-label">武器</h2>');
-    out.push(rowHtml(rigs));
-    out.push('</section>');
+    if (rigs.length) {
+      out.push('<section class="block" id="' + ns + 'sec-2">');
+      out.push('<h2 class="sect-label">武器</h2>');
+      out.push(rowHtml(rigs));
+      out.push('</section>');
+    }
 
     if (slots.art && slots.artMods && slots.artMods.length) {
       var modCells = slots.artMods.map(function (k) { return itemHtml(pool, k, null, up); });
@@ -1397,7 +1431,7 @@
       out.push(buildHeadHtml(
         coreMosaicHtml(pool, build.cores, 96, up, true),
         build.t,
-        likeBtnHtml(season, slug) + tipSw,
+        likeBtnHtml(season, slug) + '<span class="op-sep" aria-hidden="true"></span>' + tipSw,
         badge + ' · ' + members.length + ' 套 · ' + esc(build.tr),
         build.descHtml,
         build.tag
@@ -1409,6 +1443,10 @@
         out.push('<section class="block" id="why"><h2 class="sect-label">合集介绍</h2>\n' +
           build.introHtml + '\n</section>');
       }
+      var brSet = {};
+      members.forEach(function (m) { if (m.br) brSet[m.br] = 1; });
+      var sameCls = who.length === 1;
+      var sameBr = Object.keys(brSet).length === 1;
       out.push('<div class="set-wrap">');
       out.push('<nav class="set-list" aria-label="合集内的配装">');
       out.push('<p class="by-label">' + members.length + ' 套' +
@@ -1419,10 +1457,18 @@
         var brSlug = BRANCH[m.br] || m.br;
         var coreE = pool[m.core];
         var mtags = (m.tag || []).join('、');
+        var whoHtml = '';
+        if (!sameCls) {
+          whoHtml = '<i class="who">' + esc(m.cls) + ' · <em class="el-' + esc(brSlug) + '">' + esc(m.br) + '</em></i>';
+        } else if (!sameBr) {
+          whoHtml = '<i class="who"><em class="el-' + esc(brSlug) + '">' + esc(m.br) + '</em></i>';
+        }
+        var subHtml = (whoHtml || mtags)
+          ? '<small class="set-sub">' + whoHtml + (mtags ? '<span>' + esc(mtags) + '</span>' : '') + '</small>'
+          : '';
         out.push('<li class="b-' + esc(brSlug) + '"><a href="#set-' + n + '">' +
           (coreE ? iconTag(coreE[4], 32, up, false) : '') +
-          '<i class="who">' + esc(m.cls) + '<em class="el-' + esc(brSlug) + '">' + esc(m.br) + '</em></i>' +
-          '<b>' + esc(m.t) + '</b>' + (mtags ? '<span>' + esc(mtags) + '</span>' : '') + '</a></li>');
+          '<b>' + esc(m.t) + '</b>' + subHtml + '</a></li>');
       });
       out.push('</ol></nav><div class="set-body">');
       members.forEach(function (m, i) {
@@ -1459,6 +1505,7 @@
           dimBtnHtml(m0) +
           calcBtnHtml(season, slug, null, up) +
           '<button class="op shot" type="button" data-shot="main">导出图片</button>' +
+          '<span class="op-sep" aria-hidden="true"></span>' +
           tipSw,
         (clsE0 ? iconTag(clsE0[4], 32, up, false) : '') +
           esc(m0.cls) + ' · <span class="el-' + esc(brSlug0) + '">' + esc(m0.br) + '</span> · ' +

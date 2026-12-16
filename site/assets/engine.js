@@ -771,8 +771,11 @@
       text += prose(parts[i][0], parts[i][1], pack, ctx);
     }
     var cb = renderSubs(item.subs, pack, ctx);
+    var isArmor = ctx.page === 'exotic-armors'
+      || (ctx.page == null && !!(pack && pack.pages && pack.pages['exotic-armors'] && !pack.pages['exotic-weapons']));
     var mech = (text || cb)
-      ? '<details class="pf-mech"><summary>完整机制与催化剂说明</summary><div class="pf-mech-body">' + text + cb + '</div></details>'
+      ? '<details class="pf-mech"><summary>' + (isArmor ? '完整机制说明' : '完整机制与催化剂说明')
+        + '</summary><div class="pf-mech-body">' + text + cb + '</div></details>'
       : '';
     return '<article class="' + item.cls + '"' + facetAttrs(item.attrs) + '>'
       + head
@@ -975,6 +978,7 @@
     if (!page) throw new Error('RecPack 缺少页面：' + pageSlug);
     var ctx = {
       up: (opts && opts.up) || '../',
+      page: pageSlug,
       rich: page.rich !== false,
       eager: page.eager || 0,
       refs: 0
@@ -1572,6 +1576,7 @@
       if (!page) throw new Error('RecPack 缺少页面数据：' + pageSlug);
       renderCtx = {
         up: up,
+        page: pageSlug,
         rich: page.rich !== false,
         eager: page.eager || 0,
         refs: 0

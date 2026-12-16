@@ -52,8 +52,8 @@ function injectStyle() {
     "cursor:pointer;transition:color .15s ease,background-color .15s ease,border-color .15s ease}" +
     ".ss-notice-x svg{width:14px;height:14px;fill:none;stroke:currentcolor;stroke-width:1.6;stroke-linecap:round}" +
     ".ss-notice-x:hover{background-color:var(--tint);border-color:var(--hair-lit);color:var(--bone)}" +
-    ".ss-notice-main{padding:22px 22px 20px;overflow-y:auto}" +
-    ".ss-notice-title{margin:0 0 8px;color:var(--bone);font-family:var(--font-cn);" +
+    ".ss-notice-main{padding:20px;overflow-y:auto}" +
+    ".ss-notice-title{margin:0 0 14px;color:var(--bone);font-family:var(--font-cn);" +
     "font-size:20px;font-weight:600;line-height:1.4;letter-spacing:.01em}" +
     ".ss-notice-body > p{margin:0 0 14px;color:var(--bone-dim);font-size:13px;line-height:1.7}" +
     ".ss-notice-body > p:last-child{margin-bottom:0}" +
@@ -62,14 +62,14 @@ function injectStyle() {
     "background-color:var(--surf-1);box-shadow:var(--sh-block);overflow:hidden;" +
     "transition:background-color .15s ease,border-color .15s ease,transform .15s ease}" +
     ".ss-notice-body li:not(.has-card){padding:13px 16px 13px 34px;color:var(--bone);font-size:13px;line-height:1.7}" +
-    ".ss-notice-body li:not(.has-card)::before{content:\"\";position:absolute;left:16px;top:21px;width:5px;height:5px;" +
-    "transform:rotate(45deg);background:var(--accent)}" +
+    ".ss-notice-body li:not(.has-card)::before{content:\"\";position:absolute;left:16px;top:22px;width:4px;height:4px;" +
+    "border-radius:50%;background:var(--accent)}" +
     ".ss-notice-body li.has-card:hover{background-color:var(--surf-2);" +
     "border-color:color-mix(in srgb,var(--accent) 45%,var(--hair-lit));transform:translateY(-1px)}" +
     ".ss-notice-card{position:relative;display:flex;align-items:center;justify-content:space-between;gap:16px;" +
     "padding:14px 18px 14px 36px;color:inherit;text-decoration:none;border-bottom:0}" +
-    ".ss-notice-card::before{content:\"\";position:absolute;left:16px;top:22px;width:5px;height:5px;" +
-    "transform:rotate(45deg);background:var(--accent)}" +
+    ".ss-notice-card::before{content:\"\";position:absolute;left:16px;top:23px;width:4px;height:4px;" +
+    "border-radius:50%;background:var(--accent)}" +
     ".ss-notice-card-main{display:flex;flex-direction:column;gap:4px;min-width:0}" +
     ".ss-notice-card-title{color:var(--bone);font-family:var(--font-cn);font-size:13px;font-weight:600;" +
     "line-height:1.4;transition:color .15s ease}" +
@@ -89,17 +89,7 @@ function injectStyle() {
     ".ss-notice-links{display:flex;align-items:center;gap:18px;font-size:12px}" +
     ".ss-notice-links a{color:var(--bone-dim);text-decoration:none;font-family:var(--font-cn);" +
     "letter-spacing:.04em;transition:color .15s ease}" +
-    ".ss-notice-links a:hover{color:var(--accent)}" +
-    ".ss-notice-ok{position:relative;padding:6px 20px;border:1px solid var(--hair-lit);border-radius:var(--r-sm);" +
-    "background-color:var(--surf-2);color:var(--bone);font-family:var(--font-cn);" +
-    "font-size:13px;font-weight:600;letter-spacing:.08em;cursor:pointer;user-select:none;" +
-    "transition:color .15s ease,border-color .15s ease,background-color .15s ease}" +
-    ".ss-notice-ok::before,.ss-notice-ok::after{content:\"\";position:absolute;width:6px;height:6px;" +
-    "border:1px solid var(--accent);opacity:.65;transition:opacity .15s ease}" +
-    ".ss-notice-ok::before{top:-1px;left:-1px;border-right:0;border-bottom:0}" +
-    ".ss-notice-ok::after{right:-1px;bottom:-1px;border-left:0;border-top:0}" +
-    ".ss-notice-ok:hover{background-color:var(--surf-3);border-color:var(--accent);color:var(--accent)}" +
-    ".ss-notice-ok:hover::before,.ss-notice-ok:hover::after{opacity:1}";
+    ".ss-notice-links a:hover{color:var(--accent)}";
   document.head.appendChild(s);
 }
 
@@ -214,7 +204,7 @@ function show() {
 
   var btnOk = document.createElement("button");
   btnOk.type = "button";
-  btnOk.className = "ss-notice-ok";
+  btnOk.className = "op is-primary ss-notice-ok";
   btnOk.textContent = "知道了";
   ft.append(links, btnOk);
 
@@ -246,7 +236,7 @@ function show() {
 
   document.body.appendChild(dlg);
   dlg.showModal();
-  btnOk.focus({ preventScroll: true });
+  dlg.focus({ preventScroll: true });
 }
 
 if (/(?:^|\/)notices\/(?:index\.html)?$/.test(location.pathname)) {

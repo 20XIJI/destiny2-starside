@@ -144,11 +144,16 @@
 .b-strand { --accent: var(--c-strand); }
 .b-prismatic { --accent: var(--c-prism); }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--hair-lit) transparent;
+}
+
+button, input, select, textarea { font-family: inherit; }
 
 html {
   scroll-behavior: smooth;
-  scrollbar-width: thin;
   scrollbar-color: var(--hair-lit) var(--surf-1);
 }
 
@@ -239,7 +244,7 @@ a { color: var(--bone); }
 .site-head {
   position: sticky;
   top: 0;
-  z-index: 20;
+  z-index: 30;
   background: rgba(13, 17, 26, .84);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--hair);
@@ -257,12 +262,14 @@ a { color: var(--bone); }
   display: flex;
   align-items: center;
   gap: 14px;
+  min-height: 44px;
   max-width: var(--wrap-wide);
   margin: 0 auto;
   padding: 12px 22px;
   font-family: var(--font-disp);
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.5;
 }
 
 .mark {
@@ -351,7 +358,8 @@ a { color: var(--bone); }
   height: 5px;
   background: var(--surf-1);
   border: 1px solid var(--hair-lit);
-  transform: translateY(-50%) rotate(45deg);
+  border-radius: 50%;
+  transform: translateY(-50%);
   transition: background-color .18s ease, border-color .18s ease;
 }
 
@@ -567,7 +575,8 @@ a { color: var(--bone); }
 
 .toolbar:empty { min-height: 34px; }
 .site-head > .toolbar[data-label=""]:empty { display: none; min-height: 0; }
-.toolbar[data-cols]:empty, .toolbar[data-chart]:empty { min-height: 40px; }
+.toolbar[data-cols]:empty { min-height: 40px; }
+.toolbar[data-chart]:empty { display: none; min-height: 0; }
 .toolbar[data-chip-break]:empty { min-height: 34px; }
 .toolbar[data-clock]:empty { display: none; }
 
@@ -656,11 +665,11 @@ input[type="search"]::-webkit-search-cancel-button {
 
 .tool-chips .chip-break {
   flex: none;
-  width: 5px;
-  height: 5px;
-  margin: 0 11px 3px;
+  width: 4px;
+  height: 4px;
+  margin: 0 11px 2px;
   border: 1px solid var(--hair-lit);
-  transform: rotate(45deg);
+  border-radius: 50%;
 }
 
 .toolbar.is-tworow .tool-chips .chip-break {
@@ -692,10 +701,11 @@ input[type="search"]::-webkit-search-cancel-button {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 5px;
-  height: 5px;
+  width: 4px;
+  height: 4px;
   background: var(--accent);
-  transform: translate(-50%, -50%) rotate(45deg);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
 }
 
 .chip {
@@ -935,12 +945,12 @@ a.pf-swap:hover {
   position: absolute;
   inset: auto auto 0 50%;
   z-index: 2;
-  width: 5px;
-  height: 5px;
-  border-radius: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
   background: var(--tone, var(--accent));
   box-shadow: 0 0 6px color-mix(in oklab, var(--tone, var(--accent)) 60%, transparent);
-  transform: translate(-50%, 50%) rotate(45deg);
+  transform: translate(-50%, 50%);
   pointer-events: none;
 }
 
@@ -1018,7 +1028,7 @@ main {
 .sect-label {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   margin: 0 0 18px;
   color: var(--bone-dim);
   font-family: var(--font-disp);
@@ -1030,13 +1040,11 @@ main {
 
 .sect-label::before {
   content: "";
-  display: inline-block;
-  width: 5px;
-  height: 5px;
-  margin-right: 12px;
-  vertical-align: 1px;
+  flex: none;
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
   background: var(--accent);
-  transform: rotate(45deg);
 }
 
 .sect-label::after {
@@ -1089,12 +1097,12 @@ main {
 :where(.mod-desc, .gen td, .bonus-body, .r-cell, .prose, .tip) .cond::before {
   content: "";
   position: absolute;
-  left: 1px;
-  top: .55em;
-  width: 5px;
-  height: 5px;
+  left: 2px;
+  top: .62em;
+  width: 4px;
+  height: 4px;
   border: 1px solid var(--bone-ghost);
-  transform: rotate(45deg);
+  border-radius: 50%;
 }
 
 .enh { color: var(--enh); font-weight: 600; }
@@ -1131,7 +1139,8 @@ main {
   border-bottom: 1px dashed rgba(255, 255, 255, 0.045);
 }
 
-.kv-item:nth-last-child(-n+2) { border-bottom: 0; }
+.kv-item:last-child,
+.kv-item:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
 .kv-item > .kv-k { color: var(--bone-dim); }
 .kv-item > .kv-v { flex: none; text-align: right; }
 
@@ -1255,6 +1264,7 @@ main {
 
 .block p {
   margin: 0 0 1.05em;
+  color: var(--text-prose);
   line-height: 2;
 }
 
@@ -1263,6 +1273,7 @@ main {
 .block ul:not([class]) {
   margin: 0 0 1.05em;
   padding-left: 1.4em;
+  color: var(--text-prose);
   line-height: 1.95;
 }
 
@@ -1340,7 +1351,9 @@ main {
 .gen thead th:first-child,
 .gen tbody th[scope="row"] { border-left: 0; }
 
-.gen tbody { color: var(--bone); }
+.gen tbody { color: var(--text-prose); }
+:where(.gen tbody td) b:not([class]),
+:where(.gen tbody td) strong:not([class]) { color: var(--bone); }
 
 .gen tbody + tbody tr:first-child > th,
 .gen tbody + tbody tr:first-child > td { border-top: 1px solid var(--hair-lit); }
@@ -1357,7 +1370,7 @@ main {
 .gen tr.lane > th:not([class]) { color: var(--bone); }
 
 .gen tbody tr:where([data-band]):has(> th) > th,
-.gen tbody tr:where([data-band]):has(> th) > td { border-top: 1px solid var(--bone-ghost); }
+.gen tbody tr:where([data-band]):has(> th) > td { border-top: 1px solid var(--hair-lit); }
 
 .gen:not(:has(> thead)) tbody:first-of-type tr:first-child > th,
 .gen:not(:has(> thead)) tbody:first-of-type tr:first-child > td { border-top: 0; }
@@ -1368,6 +1381,7 @@ main {
 .gen tbody tr[data-band="1"] > td { background: var(--tint); }
 
 .gen tbody th[scope="row"] {
+  color: var(--bone);
   background: var(--surf-2);
   text-align: center;
 }
@@ -1586,9 +1600,17 @@ main {
   line-height: 1.85;
 }
 
-.site-foot a { color: var(--bone-dim); }
+.site-foot a {
+  color: var(--bone-dim);
+  text-decoration-color: var(--hair-lit);
+  text-underline-offset: 3px;
+  transition: color .14s ease, text-decoration-color .14s ease;
+}
 
-.site-foot a:hover { color: var(--bone); }
+.site-foot a:hover {
+  color: var(--bone);
+  text-decoration-color: var(--bone);
+}
 
 .site-foot a.beian::before {
   content: "";

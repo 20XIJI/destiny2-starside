@@ -14,7 +14,10 @@ main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 16px 20px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 14px 20px;
   background: var(--surf-1);
   border: 1px solid var(--hair);
   border-left: 2px solid var(--note);
@@ -63,7 +66,7 @@ main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
   top: var(--stick);
   z-index: 10;
   background: var(--surf-1);
-  border-bottom: 1px solid var(--bd-in);
+  border-bottom: 1px solid var(--hair);
   border-radius: calc(var(--r-lg) - 1px) calc(var(--r-lg) - 1px) 0 0;
 }
 
@@ -210,6 +213,7 @@ main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
   grid-area: desc;
   align-self: start;
   padding: 12px 22px 24px;
+  color: var(--text-prose);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   line-height: 1.75;

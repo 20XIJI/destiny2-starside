@@ -30,10 +30,10 @@
   font: 500 13px/1 var(--font-cn);
   letter-spacing: .04em;
   background: transparent;
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--r-sm);
   box-shadow: none;
-  transition: color .15s var(--ease), background-color .15s var(--ease);
+  transition: color .15s var(--ease), background-color .15s var(--ease), border-color .15s var(--ease);
 }
 
 .calc-mode .toggle::before { content: none; }
@@ -41,10 +41,11 @@
 .calc-mode .toggle:active { transform: none; box-shadow: none; }
 
 .calc-mode .toggle[aria-pressed="true"] {
-  color: var(--ink);
+  color: var(--bone);
   font-weight: 600;
-  background: rgba(245, 242, 234, .92);
-  box-shadow: none;
+  background: var(--surf-3);
+  border-color: var(--hair-lit);
+  box-shadow: inset 0 2px 0 0 var(--bone);
 }
 
 .calc-mode-cnt {
@@ -57,8 +58,8 @@
 }
 
 .calc-mode .toggle[aria-pressed="true"] .calc-mode-cnt {
-  color: var(--ink);
-  background: rgba(11, 14, 21, .14);
+  color: var(--bone);
+  background: rgba(255, 255, 255, .12);
 }
 
 /* Top banners (error / build import) */
@@ -119,6 +120,21 @@
   overflow: hidden;
 }
 
+.calc-side::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 28px;
+  background: linear-gradient(180deg, transparent, var(--surf-1) 92%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .16s ease;
+}
+
+.calc-side.has-scroll-more::after { opacity: 1; }
+
 .calc-side-head {
   flex: none;
   display: flex;
@@ -142,8 +158,8 @@
   content: "";
   width: 5px;
   height: 5px;
+  border-radius: 50%;
   background: var(--bone-ghost);
-  transform: rotate(45deg);
 }
 
 .calc-side-status.has-on { color: var(--bone); }
@@ -206,10 +222,12 @@
 /* Hero Readout — flush, no nested box */
 .calc-hero {
   position: relative;
-  padding: 15px 16px 13px;
+  padding: 12px 16px 10px;
   background: linear-gradient(180deg, rgba(255, 255, 255, .02), transparent);
   transition: background-color .16s var(--ease);
 }
+
+.calc-hero.has-env { padding-bottom: 14px; }
 
 .calc-hero::before {
   content: "";
@@ -282,9 +300,9 @@
 .calc-hero-main {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 10px;
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 .calc-hero-num {
@@ -292,7 +310,7 @@
   font: 700 40px/1.05 var(--font-disp);
   font-variant-numeric: tabular-nums;
   letter-spacing: -.01em;
-  min-height: 42px;
+  min-height: 40px;
 }
 
 .calc-hero-num.is-zero { color: var(--bone-dim); }
@@ -301,7 +319,7 @@
 
 .calc-hero-foot {
   display: grid;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 
 .calc-hero-sub,
@@ -358,8 +376,8 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
-  padding: 8px 9px;
+  gap: 2px;
+  padding: 6px 9px;
   text-align: left;
   background: transparent;
   border: 0;
@@ -402,21 +420,30 @@
 
 .calc-eff-strip {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   margin-top: 10px;
-  padding: 7px 10px;
+  padding: 9px 12px;
   background: var(--recess);
   border-left: 2px solid var(--c-health);
+  border-radius: var(--r-sm);
   font-size: 12px;
   color: var(--bone-dim);
 }
 
-.calc-eff-strip b { font: 600 13px/1 var(--font-disp); }
+.calc-eff-main {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.calc-eff-main b { font: 700 20px/1.05 var(--font-disp); font-variant-numeric: tabular-nums; }
+.calc-eff-sub { display: inline-flex; align-items: baseline; gap: 5px; font-size: 12px; color: var(--bone-dim); }
+.calc-eff-sub b { color: var(--bone); font: 600 13px/1 var(--font-disp); font-variant-numeric: tabular-nums; }
 .calc-eff-strip.is-danger { border-left-color: var(--c-enemy); background: color-mix(in oklab, var(--c-enemy) 8%, var(--recess)); }
-.calc-eff-strip.is-danger b { color: var(--c-enemy); }
-.calc-eff-strip.is-safe b { color: var(--c-health); }
+.calc-eff-strip.is-danger .calc-eff-main b { color: var(--c-enemy); }
+.calc-eff-strip.is-safe .calc-eff-main b { color: var(--c-health); }
 
 /* Flush 2-col WD Target Table (no nested box, no noisy progress bars) */
 .calc-targets,
@@ -429,8 +456,8 @@
 .calc-tcard {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 9px 14px;
+  gap: 2px;
+  padding: 6px 12px;
   text-align: left;
   color: var(--bone);
   background: transparent;
@@ -445,7 +472,7 @@
 .calc-tcard-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .calc-tcard-name { display: inline-flex; align-items: center; gap: 6px; color: var(--bone-dim); font: 400 12px/1.2 var(--font-cn); }
 .calc-tcard-mult { color: var(--bone-ghost); font: 600 12px/1 var(--font-disp); }
-.calc-tcard-pct { color: var(--bone); font: 700 16px/1.15 var(--font-disp); }
+.calc-tcard-pct { color: var(--bone); font: 700 16px/1.1 var(--font-disp); }
 .calc-tcard-pct.is-zero { color: var(--bone-dim); font-weight: 600; }
 .calc-tcard-pct.is-neg { color: var(--c-enemy); }
 .calc-tcard.is-shield { grid-column: 1 / -1; box-shadow: none; }
@@ -481,7 +508,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-top: 6px;
+  margin-top: 4px;
 }
 
 /* Flush DR EHP Block */
@@ -501,7 +528,7 @@
 .calc-ehp-dot.is-os { background: var(--c-void); }
 
 .calc-ehp-card {
-  padding: 9px 14px;
+  padding: 7px 14px;
   box-shadow: inset -1px 0 0 var(--bd-in), inset 0 -1px 0 var(--bd-in);
   transition: background-color .14s ease;
 }
@@ -512,7 +539,7 @@
 .calc-ehp-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; color: var(--bone-dim); font-size: 12px; }
 .calc-ehp-lbl { display: inline-flex; align-items: center; gap: 5px; }
 .calc-ehp-dot { width: 5px; height: 5px; border-radius: 50%; flex: none; }
-.calc-ehp-dot.is-tot { background: var(--c-health); border-radius: 0; transform: rotate(45deg); }
+.calc-ehp-dot.is-tot { background: var(--c-health); box-shadow: 0 0 0 2px color-mix(in oklab, var(--c-health) 28%, transparent); }
 .calc-ehp-val { margin-top: 3px; color: var(--bone); font: 700 20px/1.15 var(--font-disp); }
 .calc-ehp-card.is-total .calc-ehp-val { color: var(--c-health); }
 
@@ -803,10 +830,10 @@
 
 .calc-group-title::before {
   content: "";
-  width: 5px;
-  height: 5px;
+  width: 2px;
+  height: 12px;
+  border-radius: 1px;
   background: var(--bone);
-  transform: rotate(45deg);
   flex: none;
 }
 
@@ -845,10 +872,10 @@
 
 .calc-subhead::before {
   content: "";
-  width: 4px;
-  height: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
   border: 1px solid var(--bone-ghost);
-  transform: rotate(45deg);
 }
 
 .calc-subhead:first-child { margin-top: 0; }
@@ -983,8 +1010,36 @@
 }
 
 .calc-card.is-on::after { top: 10px; bottom: 10px; opacity: .95; }
-.calc-card.is-superseded { background: rgba(255, 255, 255, .012); }
-.calc-card.is-superseded::after { top: 12px; bottom: 12px; background: var(--bone-ghost); opacity: .55; }
+
+.calc-card.is-superseded {
+  background-color: color-mix(in oklab, var(--c-solar) 3%, var(--surf-1));
+  background-image: repeating-linear-gradient(-45deg, rgba(255, 255, 255, .026) 0 4px, transparent 4px 8px);
+}
+
+.calc-card.is-superseded.is-clickable:hover:not(.is-locked) {
+  background-color: color-mix(in oklab, var(--c-solar) 5%, var(--surf-2));
+  background-image: repeating-linear-gradient(-45deg, rgba(255, 255, 255, .032) 0 4px, transparent 4px 8px);
+}
+
+.calc-card.is-superseded::after {
+  top: 8px;
+  bottom: 8px;
+  width: 0;
+  border-left: 2px dashed color-mix(in oklab, var(--c-solar) 65%, var(--bone-ghost));
+  border-radius: 0;
+  background: transparent;
+  opacity: .88;
+}
+
+.calc-sup-tag {
+  flex: none;
+  padding: 1px 5px;
+  color: var(--c-solar);
+  font: 500 12px/1.15 var(--font-cn);
+  background: color-mix(in oklab, var(--c-solar) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--c-solar) 34%, transparent);
+  border-radius: var(--r-sm);
+}
 .calc-card.is-locked { opacity: .38; cursor: not-allowed; }
 .calc-card.is-flash { background: var(--surf-3); }
 
@@ -1101,6 +1156,12 @@ span.calc-ico { background: var(--recess); border: 1px solid var(--bd-in); }
 .calc-step-btn[aria-pressed="true"] {
   color: var(--bone);
   background: color-mix(in oklab, var(--tone) 20%, var(--surf-3));
+}
+
+.calc-step-btn.is-auto {
+  color: var(--c-buff);
+  background: color-mix(in oklab, var(--c-buff) 14%, var(--surf-2));
+  box-shadow: inset 0 -2px 0 color-mix(in oklab, var(--c-buff) 72%, transparent);
 }
 
 .calc-step-btn[disabled] { color: var(--bone-ghost); opacity: .4; cursor: default; }

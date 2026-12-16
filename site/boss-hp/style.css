@@ -12,10 +12,14 @@
 .amp, .res, .buff { font-weight: 500; }
 
 .gen thead th {
+  position: sticky;
+  top: var(--stick);
+  z-index: 3;
   padding-top: 11px;
   padding-bottom: 11px;
   font-size: 12px;
   white-space: nowrap;
+  box-shadow: inset 0 -1px 0 var(--hair);
 }
 
 .gen th,
@@ -269,16 +273,11 @@ main:not([data-src="docs/boss-hp"]) #sec-4 > .sect-label { color: var(--bone-dim
 
 main:not([data-src="docs/boss-hp"]) #sec-3 > .sect-label::before,
 main:not([data-src="docs/boss-hp"]) #sec-4 > .sect-label::before {
-  width: 7px;
-  height: 7px;
-  margin-right: 0;
-  border: 1px solid var(--bone);
   background: var(--bone);
 }
 
 main:not([data-src="docs/boss-hp"]) #sec-4 > .sect-label::before {
-  border-color: var(--bone-dim);
-  background: transparent;
+  background: var(--bone-dim);
 }
 
 main:not([data-src="docs/boss-hp"]) #sec-3 > .sect-label::after,

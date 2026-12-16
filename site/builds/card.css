@@ -71,10 +71,6 @@
   gap: 0;
 }
 
-.entry .entry-body:not(:has(> .say)) .id-ribbon {
-  margin-bottom: 28px;
-}
-
 .entry .card-top {
   display: flex;
   align-items: baseline;
@@ -122,12 +118,7 @@
   align-items: baseline;
 }
 
-.entry .set-more {
-  color: var(--accent);
-  font-family: var(--font-cn);
-  font-size: 12px;
-  font-weight: 600;
-}
+.entry .set-more { display: none; }
 
 .entries .entry-stamp {
   margin: 0;
@@ -153,7 +144,7 @@
   align-items: center;
   gap: 7px;
   height: 22px;
-  margin: 2px 0 4px;
+  margin: 3px 0 8px;
   min-width: 0;
   overflow: hidden;
 }
@@ -224,7 +215,7 @@
   width: 5px;
   height: 5px;
   background: var(--accent, var(--bone));
-  transform: rotate(45deg);
+  border-radius: 50%;
 }
 
 .entry .id-tier {
@@ -297,20 +288,20 @@
 
 .entries .entry .tags > i.role[data-rk="dps"] {
   color: #f6c467;
-  font-weight: 600;
-  background: rgba(246, 196, 103, .15);
+  font-weight: 500;
+  background: var(--tint);
 }
 
 .entries .entry .tags > i.role[data-rk="mech"] {
   color: #79d4f7;
-  font-weight: 600;
-  background: rgba(121, 212, 247, .15);
+  font-weight: 500;
+  background: var(--tint);
 }
 
 .entries .entry .tags > i.role[data-rk="util"] {
   color: #8ee0a1;
-  font-weight: 600;
-  background: rgba(142, 224, 161, .15);
+  font-weight: 500;
+  background: var(--tint);
 }
 
 .entries .entry .say {
@@ -421,7 +412,7 @@
 
 .entry .set-stages .st-row {
   display: grid;
-  grid-template-columns: 18px 22px minmax(0, 1fr) auto minmax(0, 1.45fr);
+  grid-template-columns: 18px 22px auto auto minmax(0, 1fr);
   align-items: center;
   gap: 7px;
   height: 26px;
@@ -430,6 +421,10 @@
   background: rgba(255, 255, 255, .022);
   border-left: 2px solid var(--accent, var(--hair-lit));
   border-radius: 0 3px 3px 0;
+}
+
+.entry .set-stages .st-row:not(:has(.st-role)) {
+  grid-template-columns: 18px 22px auto minmax(0, 1fr);
 }
 
 .entry .set-stages .st-idx {
@@ -451,7 +446,8 @@
 
 .entry .set-stages .st-nm {
   overflow: hidden;
-  color: var(--accent, var(--bone));
+  max-width: 200px;
+  color: var(--bone);
   font-family: var(--font-cn);
   font-size: 12px;
   font-weight: 600;
@@ -462,22 +458,22 @@
 
 .entry .set-stages .st-role {
   font-family: var(--font-cn);
-  font-weight: 400;
+  font-weight: 500;
 }
 
 .entry .set-stages .st-role[data-rk="dps"] {
   color: #f6c467;
-  background: rgba(246, 196, 103, .14);
+  background: var(--tint);
 }
 
 .entry .set-stages .st-role[data-rk="mech"] {
   color: #79d4f7;
-  background: rgba(121, 212, 247, .14);
+  background: var(--tint);
 }
 
 .entry .set-stages .st-role[data-rk="util"] {
   color: #8ee0a1;
-  background: rgba(142, 224, 161, .14);
+  background: var(--tint);
 }
 
 .entry .set-stages .st-gear {
@@ -493,7 +489,10 @@
   text-overflow: ellipsis;
 }
 
-.entry .set-stages .st-gear .st-leg { color: var(--bone); }
+.entry .set-stages .st-gear > span {
+  color: var(--bone-dim);
+  font-weight: 400;
+}
 
 .entry .set-stages .st-sep {
   margin: 0 5px;

@@ -1012,7 +1012,7 @@
       }),
       el('button', { type: 'button', cls: 'op is-quiet', text: '重置', on: { click: resetAll } }),
       el('span', { cls: 'op-sep', 'aria-hidden': 'true' }),
-      el('button', { type: 'button', cls: 'op', text: '导出图片', on: { click: openExportStudio } })
+      el('button', { type: 'button', cls: 'op is-primary', text: '导出图片', on: { click: openExportStudio } })
     ]);
 
     var r2L = el('div', { cls: 'tier-group' });
@@ -1162,7 +1162,7 @@
     libFiltersEl.textContent = '';
 
     var allOn = pool.cats.every(function (c) { return !!activeCats[c.id]; });
-    var catRow = el('div', { cls: 'cat-pills' }, [
+    var catRow = el('div', { cls: 'cat-pills facet-bar' }, [
       el('button', {
         type: 'button', cls: 'toggle', text: '全选分类', 'aria-pressed': allOn ? 'true' : 'false',
         on: {

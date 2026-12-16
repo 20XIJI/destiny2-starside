@@ -860,7 +860,7 @@
           if (!isSup && !immuneMuted && claimedGrant[gKey]) { isSup = true; dupTag = '同源不叠加'; }
           else if (!isSup && !immuneMuted) claimedGrant[gKey] = r.name;
           valStr = fmtPct(gVal, true);
-          if (!dupTag && !isSup) dupTag = spec.baseId === 'weapon-surge' ? (tier + '层激涌') : spec.label;
+          if (!dupTag && !isSup) dupTag = spec.baseId === 'weapon-surge' ? (tier + ' 层激涌') : spec.label;
         }
         if (!valStr) {
           if (r.superseded || r.val) {
@@ -962,6 +962,20 @@
     return Boolean(st && ((st.__pressure && st.__pressure !== 'std') || (st.__threat && st.__threat !== 'none') || st.__twisted));
   }
 
+  function syncSideFade() {
+    if (!sideEl) return;
+    var body = sideEl.querySelector('.calc-side-body');
+    var more = Boolean(body && body.scrollHeight - body.scrollTop - body.clientHeight > 4);
+    sideEl.classList.toggle('has-scroll-more', more);
+  }
+
+  function bindSideFade() {
+    if (!sideEl) return;
+    var body = sideEl.querySelector('.calc-side-body');
+    if (body) body.addEventListener('scroll', syncSideFade, { passive: true });
+    requestAnimationFrame(syncSideFade);
+  }
+
   function renderSide(res) {
     var data = curData();
     var st = curState();
@@ -1039,6 +1053,7 @@
 
       var tailHtml = activeN > 0 ? renderLedger(data, res) : '';
       sideEl.innerHTML = headHtml + '<div class="calc-side-body">' + heroHtml + formulaHtml + othersHtml + tailHtml + '</div>';
+      bindSideFade();
       return;
     }
 
@@ -1051,7 +1066,7 @@
     var drTone = drZero ? 'var(--bone-ghost)' : 'var(--bone)';
 
     var drHeroHtml =
-      '<div class="calc-hero" style="--hero-tone:' + drTone + '">' +
+      '<div class="calc-hero' + (hasEnv ? ' has-env' : '') + '" style="--hero-tone:' + drTone + '">' +
         '<div class="calc-hero-top">' +
           '<span class="calc-hero-k">综合伤害抗性</span>' +
         '</div>' +
@@ -1067,8 +1082,8 @@
         '</div>' +
         (hasEnv
           ? '<div class="calc-eff-strip' + effCls + '">' +
-              '<span>压光后承伤 <b>' + esc(fmtMult(res.incomingMult)) + '</b></span>' +
-              '<span>等效抗性 <b>' + esc(fmtPct(res.effectiveDR, false)) + '</b></span>' +
+              '<span class="calc-eff-main"><span>压光等效抗性</span><b>' + esc(fmtPct(res.effectiveDR, false)) + '</b></span>' +
+              '<span class="calc-eff-sub">承伤 <b>' + esc(fmtMult(res.incomingMult)) + '</b></span>' +
             '</div>'
           : '') +
       '</div>';
@@ -1140,6 +1155,7 @@
 
     var drTailHtml = activeN > 0 ? renderLedger(data, res) : '';
     sideEl.innerHTML = headHtml + '<div class="calc-side-body">' + drHeroHtml + ehpHtml + envHtml + capsHtml + drTailHtml + '</div>';
+    bindSideFade();
   }
 
   function renderCatBar() {
@@ -1320,7 +1336,7 @@
       } else if (!row && typeof E.drOf === 'function') {
         drVal = E.drOf(data, st, src);
       }
-      if (row && row.superseded) return '被覆盖';
+      if (row && row.superseded) return drVal > 0 ? fmtPct(drVal, false) : '已覆盖';
       if (drVal > 0) return fmtPct(drVal, false);
       var gSpec = grantSpecFor(src);
       if (gSpec && gSpec.prop === 'resistGrant') {
@@ -1393,6 +1409,24 @@
       }).join('') + '</div>';
   }
 
+  function fmtStackLabel(val, unit) {
+    if (!unit) return val + ' 层';
+    return /^[\u4e00-\u9fa5]/.test(unit) ? (val + ' ' + unit) : (val + unit);
+  }
+
+  function autoGrantOptVal(data, st, src, row, res) {
+    if (!src || src.kind !== 'stacks' || !row || !row.autoGranted || E.isActive(src, st)) return 0;
+    if (src.id === 'resist') return (res && res.effectiveResist) || 0;
+    var spec = grantSpecFor(src);
+    if (!spec || spec.baseId !== src.id) return 0;
+    var providers = activeGrantProviders(data, st, spec);
+    var best = 0;
+    for (var i = 0; i < providers.length; i++) {
+      if (providers[i].tier > best) best = providers[i].tier;
+    }
+    return best;
+  }
+
   function stackLayout(src) {
     var stk = src.stacks;
     var opts = (stk.options || []).slice();
@@ -1411,7 +1445,7 @@
           labels = [];
           for (var v0 = aMin; v0 <= aMax; v0 += aStep) {
             opts.push(v0);
-            labels.push(unit ? (v0 + unit) : ('x' + v0));
+            labels.push(fmtStackLabel(v0, unit));
           }
           hasInput = false;
         }
@@ -1430,7 +1464,7 @@
     };
   }
 
-  function renderCardControls(data, st, src, locked) {
+  function renderCardControls(data, st, src, locked, autoOptVal) {
     var sk = sKey(src);
     var curVal = st[sk];
     var parts = [];
@@ -1471,10 +1505,11 @@
       if (sl.hasStrip) {
         parts.push('<div class="calc-ctrl-row"><div class="calc-strip">' + sl.opts.map(function (optVal, idx) {
           var activeOpt = Number(curVal) === Number(optVal) && E.isActive(src, st);
+          var autoOpt = !activeOpt && autoOptVal > 0 && Number(optVal) === Number(autoOptVal);
           var optDis = locked || (src.chestMod && optVal > room);
-          var lbl = sl.labels && sl.labels[idx] ? sl.labels[idx] : (optVal + sl.unit);
-          if (/^x\d+$/i.test(lbl)) lbl = lbl.slice(1) + '层';
-          return '<button type="button" class="calc-step-btn" data-stack-opt="' + esc(src.id) + '" data-val="' + optVal + '" aria-pressed="' + (activeOpt ? 'true' : 'false') + '"' + (optDis ? ' disabled' : '') + '>' + esc(lbl) + '</button>';
+          var lbl = sl.labels && sl.labels[idx] ? sl.labels[idx] : fmtStackLabel(optVal, sl.unit);
+          if (/^x\d+$/i.test(lbl)) lbl = lbl.slice(1) + ' 层';
+          return '<button type="button" class="calc-step-btn' + (autoOpt ? ' is-auto' : '') + '" data-stack-opt="' + esc(src.id) + '" data-val="' + optVal + '" aria-pressed="' + (activeOpt ? 'true' : 'false') + '"' + (optDis ? ' disabled' : '') + '>' + esc(lbl) + '</button>';
         }).join('') + '</div></div>');
       }
       if (sl.hasInput) {
@@ -1524,17 +1559,19 @@
     var offInfo = (curMode === 'wd' && curVal === 0) ? offTargetInfo(data, st, src, targetId) : null;
     var interHint = interactionHint(data, st, src, row, rowMap, result);
     var meta = cardMetaSpec(data, st, src, lockInfo, autoGranted && !active, superseded, winner, interHint, offInfo, active);
+    var autoOptVal = autoGrantOptVal(data, st, src, row, result);
     var ctrlSig = '';
     if (showCtrl) {
       var room = (curMode === 'dr' && src.chestMod && typeof E.modRoom === 'function') ? E.modRoom(data, st, src.id) : Infinity;
-      ctrlSig = [lockInfo.locked ? 1 : 0, active ? 1 : 0, String(st[sKey(src)]), src.mode ? String(st[mKey(src)]) : '', String(room)].join('\x1f');
+      ctrlSig = [lockInfo.locked ? 1 : 0, active ? 1 : 0, String(st[sKey(src)]), src.mode ? String(st[mKey(src)]) : '', String(room), String(autoOptVal)].join('\x1f');
     }
     return {
       active: active, isOn: active || autoGranted, isExpanded: showCtrl && !isDeck,
       spanExpanded: spanExpanded, clickable: clickable, locked: lockInfo.locked,
       superseded: superseded, offTarget: Boolean(offInfo), meta: meta,
       metaKey: meta ? (meta.cls + '\x1f' + meta.text) : '',
-      badgeText: formatCardBadge(data, st, src, row), showCtrl: showCtrl, ctrlSig: ctrlSig
+      badgeText: formatCardBadge(data, st, src, row), showCtrl: showCtrl, ctrlSig: ctrlSig,
+      autoOptVal: autoOptVal
     };
   }
 
@@ -1567,7 +1604,7 @@
     });
   }
 
-  function syncCardControls(ctrlEl, data, st, src, locked, active) {
+  function syncCardControls(ctrlEl, data, st, src, locked, active, autoOptVal) {
     var hasMode = Boolean(src.mode && Array.isArray(src.mode.options) && src.mode.options.length);
     var modeBtns = ctrlEl.querySelectorAll('[data-mode-btn]');
     var badMode = false;
@@ -1625,7 +1662,9 @@
       optBtns.forEach(function (b) {
         var bv = Number(b.getAttribute('data-val'));
         var isKeep = b.hasAttribute('data-stack-keep');
-        b.setAttribute('aria-pressed', (active && shown === bv) ? 'true' : 'false');
+        var pressed = active && shown === bv;
+        b.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+        if (!isKeep) b.classList.toggle('is-auto', !pressed && autoOptVal > 0 && bv === autoOptVal);
         b.disabled = locked || (!isKeep && Boolean(src.chestMod) && bv > room);
       });
       if (sl.hasInput) {
@@ -1690,7 +1729,21 @@
     }
     if (!prev || prev.isOn !== cs.isOn) el.classList.toggle('is-on', cs.isOn);
     if (!prev || prev.locked !== cs.locked) el.classList.toggle('is-locked', cs.locked);
-    if (!prev || prev.superseded !== cs.superseded) el.classList.toggle('is-superseded', cs.superseded);
+    if (!prev || prev.superseded !== cs.superseded) {
+      el.classList.toggle('is-superseded', cs.superseded);
+      var headEl = entry.idEl.querySelector('.calc-card-head');
+      if (headEl) {
+        var supEl = headEl.querySelector('.calc-sup-tag');
+        if (cs.superseded && !supEl) {
+          supEl = document.createElement('span');
+          supEl.className = 'calc-sup-tag';
+          supEl.textContent = '已覆盖';
+          headEl.appendChild(supEl);
+        } else if (!cs.superseded && supEl) {
+          supEl.remove();
+        }
+      }
+    }
 
     if (!prev || prev.metaKey !== cs.metaKey) {
       var metaEl = entry.idEl.querySelector('.calc-meta');
@@ -1709,9 +1762,9 @@
       if (!cs.showCtrl) {
         if (ctrlEl) ctrlEl.remove();
       } else if (!ctrlEl) {
-        var html = renderCardControls(data, st, src, cs.locked);
+        var html = renderCardControls(data, st, src, cs.locked, cs.autoOptVal);
         if (html) el.insertAdjacentHTML('beforeend', html);
-      } else if (!syncCardControls(ctrlEl, data, st, src, cs.locked, cs.active)) {
+      } else if (!syncCardControls(ctrlEl, data, st, src, cs.locked, cs.active, cs.autoOptVal)) {
         var act = document.activeElement && ctrlEl.contains(document.activeElement) ? document.activeElement : null;
         var refocusSel = '';
         if (act && act.tagName === 'BUTTON') {
@@ -1721,7 +1774,7 @@
             return true;
           });
         }
-        ctrlEl.outerHTML = renderCardControls(data, st, src, cs.locked);
+        ctrlEl.outerHTML = renderCardControls(data, st, src, cs.locked, cs.autoOptVal);
         var nextBtn = refocusSel && el.querySelector('.calc-ctrl ' + refocusSel);
         if (nextBtn && !nextBtn.disabled) nextBtn.focus({ preventScroll: true });
       }
@@ -1838,12 +1891,13 @@
           + (cs.superseded ? ' is-superseded' : '');
 
         var metaHtml = cs.meta ? '<span class="' + cs.meta.cls + '">' + esc(cs.meta.text) + '</span>' : '';
-        var ctrlHtml = cs.showCtrl ? renderCardControls(data, st, src, cs.locked) : '';
+        var ctrlHtml = cs.showCtrl ? renderCardControls(data, st, src, cs.locked, cs.autoOptVal) : '';
         var bTag = '';
         if (curMode === 'wd' && !activeBucket) {
           var bInfo = wdBucketInfo(wdBucketOf(src));
           if (bInfo.tag) bTag = '<span class="calc-btag">' + esc(bInfo.tag) + '</span>';
         }
+        var supTag = cs.superseded ? '<span class="calc-sup-tag">已覆盖</span>' : '';
 
         var eagerIcon = !isCollapsed && Boolean(src.icon) && iconIdx < 12;
         if (!isCollapsed && src.icon) iconIdx++;
@@ -1852,7 +1906,7 @@
           '<div class="calc-card-top">' +
             iconHtml(src, 'calc-ico', eagerIcon) +
             '<div class="calc-card-id">' +
-              '<span class="calc-card-head"><span class="calc-card-name">' + esc(src.name) + '</span>' + bTag + '</span>' +
+              '<span class="calc-card-head"><span class="calc-card-name">' + esc(src.name) + '</span>' + bTag + supTag + '</span>' +
               metaHtml +
             '</div>' +
             '<div class="calc-card-val">' +
@@ -2752,6 +2806,7 @@
     window.addEventListener('resize', function () {
       measureToolbarStickTop();
       syncToolbarStuck();
+      syncSideFade();
     }, { passive: true });
     window.addEventListener('scroll', syncToolbarStuck, { passive: true });
     syncToolbarStuck();

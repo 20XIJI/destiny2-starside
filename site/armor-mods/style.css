@@ -127,6 +127,7 @@
   grid-area: desc;
   align-self: start;
   padding: 12px 22px 24px;
+  color: var(--text-prose);
   font-family: var(--font-body);
   font-size: 14px;
   font-variant-numeric: tabular-nums;

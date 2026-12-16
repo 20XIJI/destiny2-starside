@@ -3268,34 +3268,48 @@
     return '<div class="wpn-grades">' + (g[0] ? '<span class="au-a">' + gradeMarks(g[0], true) + '</span>' : '') +
       (g[1] ? '<span class="au-l">' + gradeMarks(g[1], false) + '</span>' : '') + '</div>';
   }
+  function listHeadHtml() {
+    if (S.scope === 'sets') {
+      return '<div class="wpn-lhead is-sets" aria-hidden="true"><span>赛季</span><span></span><span>名称</span><span>来源</span><span>套装效果</span><span>标签</span></div>';
+    }
+    if (S.scope === 'armor') {
+      return '<div class="wpn-lhead is-armor" aria-hidden="true"><span>赛季</span><span></span><span>名称</span><span>职业 · 部位</span><span>异域特性</span><span>定位</span></div>';
+    }
+    return '<div class="wpn-lhead" aria-hidden="true"><span></span><span></span><span></span><span>赛季</span><span></span><span>名称</span><span>类型</span><span>框架</span><span>评级</span></div>';
+  }
   function listRow(i, dup) {
     if (S.scope === 'sets') {
       var t = SR[i];
-      return '<li><a draggable="false" href="' + link('sets', i) + '" data-act="open" data-i="' + i + '" class="wpn-lrow"><span></span>' +
-        '<span class="ssn">' + esc(t[T_SSN]) + '</span><span></span>' + pathImg(t[T_FX][0] ? t[T_FX][0][2] : '') +
+      return '<li><a draggable="false" href="' + link('sets', i) + '" data-act="open" data-i="' + i + '" class="wpn-lrow">' +
+        '<span class="ssn">' + esc(t[T_SSN]) + '</span><span class="gun sm">' + pathImg(t[T_FX][0] ? t[T_FX][0][2] : '') + '</span>' +
         '<span class="nm">' + esc(t[T_NAME]) + '</span><span class="ty">' + esc(setSrc(t)) +
-        '</span><span></span><span class="fr">' +
-        esc(t[T_FX].map(function (f) { return f[1] + ' 件 ' + f[0]; }).join('｜')) +
-        '</span><span class="wpn-grades">' + esc(t[T_TAG]) + '</span></a></li>';
+        '</span><span class="fr">' +
+        esc(t[T_FX].map(function (f) { return f[1] + ' 件 ' + f[0]; }).join(' · ')) +
+        '</span><span class="wpn-grades">' + (t[T_TAG] ? '<span>' + esc(t[T_TAG]) + '</span>' : '') + '</span></a></li>';
     }
     if (S.scope === 'armor') {
       var a = AR[i];
-      return '<li><a draggable="false" href="' + link('armor', i) + '" data-act="open" data-i="' + i + '" class="wpn-lrow"><span></span>' +
-        '<span class="ssn">S' + a[A_SSN] + '</span><span></span>' + armorGun(a, 'sm') + '<span class="nm exo">' + esc(a[A_NAME]) +
-        '</span><span class="ty">' + V.cls[a[A_CLS]] + ' · ' + V.part[a[A_PART]] + '</span><span></span><span class="fr">' +
-        esc(a[A_PERKS]) + '</span><span class="wpn-grades">' + esc(a[A_ROLE]) + '</span></a></li>';
+      return '<li><a draggable="false" href="' + link('armor', i) + '" data-act="open" data-i="' + i + '" class="wpn-lrow"' +
+        (a[A_ROLE] ? ' title="' + esc('小棒猪 ' + a[A_ROLE]) + '"' : '') + '>' +
+        '<span class="ssn">S' + a[A_SSN] + '</span>' + armorGun(a, 'sm') + '<span class="nm exo">' + esc(a[A_NAME]) +
+        '</span><span class="ty">' + V.cls[a[A_CLS]] + ' · ' + V.part[a[A_PART]] + '</span><span class="fr">' +
+        esc(a[A_PERKS]) + '</span><span class="wpn-grades">' +
+        (a[A_ROLE] ? '<span class="au-l">' + esc(a[A_ROLE]) + '</span>' : '') + '</span></a></li>';
     }
     var r = WR[i], g = r[W_GRADE];
     var fr = frameOf(r);
     var vt = WPN_SAME_SSN[r[W_H]] ? variantTag('wpn', r) : '';
-    return '<li><a draggable="false" href="' + link('wpn', i) + '" data-act="open" data-i="' + i + '" class="wpn-lrow">' +
-      imgTag(V.el[r[W_EL]][2], 'el', elName(r)) + '<span class="ssn' + (dup ? ' dup' : '') + '">S' + r[W_SSN] + '</span>' +
-      '<span class="ammo-' + r[W_AMMO] + ' wpn-meta">' + glyph(V.am[r[W_AMMO]][1]) + '</span>' + gun(r, 'sm') +
+    return '<li><a draggable="false" href="' + link('wpn', i) + '" data-act="open" data-i="' + i + '" class="wpn-lrow"' +
+      (g ? ' title="' + esc(gradeTitle(r)) + '"' : '') + '>' +
+      imgTag(V.el[r[W_EL]][2], 'el', elName(r)) +
+      '<span class="ammo-' + r[W_AMMO] + ' wpn-meta">' + glyph(V.am[r[W_AMMO]][1], V.am[r[W_AMMO]][0]) + '</span>' +
+      (r[W_BR] ? imgTag(V.br[r[W_BR]][1], 'br', V.br[r[W_BR]][0]) : '<span></span>') +
+      '<span class="ssn' + (dup ? ' dup' : '') + '">S' + r[W_SSN] + '</span>' + gun(r, 'sm') +
       '<span class="nm' + (isExotic(r) ? ' exo' : '') + '">' + esc(r[W_NAME]) + '</span><span class="ty">' +
       typeGlyph(r) + esc(typeName(r)) + '</span>' +
-      (r[W_BR] ? imgTag(V.br[r[W_BR]][1], 'br', V.br[r[W_BR]][0]) : '<span></span>') +
       '<span class="fr">' + imgTag(fr[1]) + esc(fr[0]) + (vt ? '<span class="vtag">' + esc(vt) + '</span>' : '') + '</span><span class="wpn-grades">' +
-      (g ? esc([g[0] ? 'AEGIS ' + g[0] : '', g[1] ? '小棒猪 ' + g[1] : ''].filter(Boolean).join('　')) : '') + '</span></a></li>';
+      (g ? (g[0] ? '<span class="au-a">' + gradeMarks(g[0], true) + '</span>' : '') +
+        (g[1] ? '<span class="au-l">' + gradeMarks(g[1], false) + '</span>' : '') : '') + '</span></a></li>';
   }
   function link(scope, i) {
     var u = new URLSearchParams();
@@ -3377,9 +3391,11 @@
       results.forEach(function (i) { var n = WR[i][W_NAME]; names[n] = (names[n] || 0) + 1; });
     }
     if (S.view === 'list') {
+      var listCls = 'wpn-list' + (S.scope === 'armor' ? ' is-armor' : S.scope === 'sets' ? ' is-sets' : '');
+      body.innerHTML = listHeadHtml();
       batches(results, function (i) {
         return listRow(i, S.scope === 'wpn' && names[WR[i][W_NAME]] > 1);
-      }, body, 'wpn-list', restoreY);
+      }, body, listCls, restoreY);
       restoreBrowseScroll(restoreY);
       return;
     }
@@ -3701,16 +3717,18 @@
       ' data-act="perk" data-col="' + c + '" data-plug="' + p + '">' +
       '<span class="ico">' + imgTag(P.p[p][P_ICON], '', '', true) + badge + '</span><span class="nm">' + esc(plugName(p)) + '</span></button>';
   }
-  function haloLegend() {
+  function haloLegend(bits, hasBoth) {
+    if (!bits) { return ''; }
     return '<span class="aside halo-key">' +
-      '<span class="hk-item"><i class="by-a"></i>Aegis 推荐</span>' +
-      '<span class="hk-item"><i class="by-l"></i>小棒猪推荐</span>' +
-      '<span class="hk-item"><i class="by-al"></i>双方共同推荐</span></span>';
+      (bits & 1 ? '<span class="hk-item" title="Aegis：' + esc(AUTHOR_NOTE.Aegis) + '"><i class="by-a"></i>Aegis 推荐</span>' : '') +
+      (bits & 2 ? '<span class="hk-item" title="小棒猪：' + esc(AUTHOR_NOTE.LGpig) + '"><i class="by-l"></i>小棒猪推荐</span>' : '') +
+      (hasBoth ? '<span class="hk-item"><i class="by-al"></i>双方共同推荐</span>' : '') + '</span>';
   }
-  function haloNotes() {
-    return '<div class="halo-notes">' +
-      '<span class="hn-item by-a"><b>Aegis</b><span>' + AUTHOR_NOTE.Aegis + '</span></span>' +
-      '<span class="hn-item by-l"><b>小棒猪</b><span>' + AUTHOR_NOTE.LGpig + '</span></span></div>';
+  function haloNotes(bits) {
+    var items = [];
+    if (bits & 1) { items.push('<span class="hn-item by-a"><b>Aegis</b>' + AUTHOR_NOTE.Aegis + '</span>'); }
+    if (bits & 2) { items.push('<span class="hn-item by-l"><b>小棒猪</b>' + AUTHOR_NOTE.LGpig + '</span>'); }
+    return items.length ? '<div class="halo-notes">' + items.join('') + '</div>' : '';
   }
   function tierText(i, roll, mw) {
     if (!roll.mw) { return 'T' + roll.t + ' 加成在装上大师杰作之后生效'; }
@@ -3772,7 +3790,14 @@
     var ghost = swap ? compute(i, roll, swap) : null;
     var matrix = matrixInnerHtml(i, roll, res);
     var totalCols = cols.length + (pr[8].length ? 1 : 0);
-    var choice = cols.some(function (col) { return cellsOf(col).length > 1; });
+    var marks = marksOf(i), haloBits = 0, hasBoth = false;
+    cols.forEach(function (col) {
+      cellsOf(col).forEach(function (cell) {
+        var b = marks[cell[0]] || 0;
+        haloBits |= b;
+        if (b === 3) { hasBoth = true; }
+      });
+    });
     var dirty = !sameRoll(roll, defaultRoll(i));
     var parts = [];
     parts.push('<header class="one-head">' + gun(r, 'lg', 2) + '<div><h2' + (isExotic(r) ? ' class="exo"' : '') + '>' +
@@ -3780,9 +3805,9 @@
       (T && T.fw[i] >= 0 ? esc(T.FL[T.fw[i]]) : '') + '</p></div>' + oneActsHtml('wpn', i) + '</header>');
     parts.push('<div class="one-main">');
     if (isExotic(r) && T && T.xs[rep]) { parts.push(exoticBlock(T.xs[rep])); }
-    parts.push('<section><h3 class="sub-label">词条' + (choice ? haloLegend() : '') +
+    parts.push('<section><h3 class="sub-label">词条' + haloLegend(haloBits, hasBoth) +
       (dirty ? '<button type="button" class="op" data-act="resetroll">重置配置</button>' : '') +
-      '</h3>' + (choice ? haloNotes() : '') + '<div class="matrix"' +
+      '</h3>' + haloNotes(haloBits) + '<div class="matrix' + (totalCols >= 6 ? ' is-dense' : '') + '"' +
       (totalCols > 5 ? ' style="--cols:' + totalCols + '"' : '') + '>' + matrix + '</div>' +
       (pr[8].length ? catMetaHtml(i) : '') + '</section>');
     var say = weaponSays(i);
@@ -4185,8 +4210,9 @@
         FX_GROUPS.map(function (g) {
         var items = g.items.filter(function (e) { return fxApplies(i, e); });
         if (!items.length) { return ''; }
+        var open = S.fxg === g.id;
         var body = '';
-        if (S.fxg === g.id) {
+        if (open) {
           body = '<div class="fx-gi">' + items.map(function (e) {
             return '<button type="button" class="fx-pick' + (fxOn(e.id) ? ' on' : '') + '" data-act="fx" data-v="' + e.id + '">' +
               fxIco(e, 'fx-pick-ico') +
@@ -4194,7 +4220,7 @@
               '<span class="fx-pick-stats">' + esc(fxHint(e)) + '</span></span></button>';
           }).join('') + '</div>';
         }
-        return '<div class="fx-g"><button type="button" class="fx-gh" data-act="fxg" data-v="' + g.id + '">' +
+        return '<div class="fx-g"><button type="button" class="fx-gh" data-act="fxg" data-v="' + g.id + '" aria-expanded="' + (open ? 'true' : 'false') + '">' +
           esc(g.name) + '<span>' + items.length + '</span></button>' + body + '</div>';
       }).join('') + '</div></div>';
     }
@@ -4514,7 +4540,7 @@
       usedByHtml(a[A_H]) + '</div>' +
       '<aside class="one-side"><section><div class="facts">' + facts.map(function (f, k) {
         return '<button type="button" class="toggle" data-act="addq"' + (gs[k] ? ' data-g="' + gs[k] + '"' : '') + ' data-v="' + esc(qs[k]) + '">' + esc(f) + '</button>';
-      }).join('') + '</div></section><section><h3 class="sub-label">属性</h3><p class="src">护甲属性随掉落随机生成，定义里没有固定值。</p></section>' +
+      }).join('') + '</div></section>' +
       versionsHtml('armor', i) + '</aside></article>';
   }
 

@@ -238,11 +238,7 @@
   color: var(--bone-dim);
 }
 
-.cd-x {
-  color: var(--bone);
-  font-size: 14px;
-  font-weight: 600;
-}
+.cd-x { display: none; }
 
 .cd-badge {
   padding: 2px 7px;
@@ -263,14 +259,14 @@
 }
 
 .cd-num {
-  width: 48px;
+  width: 52px;
   padding: 1px 4px;
   border: 1px solid var(--hair);
   border-radius: var(--r-sm);
   background-color: var(--tint);
   color: var(--bone);
   font-family: var(--font-body);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -358,7 +354,9 @@
   cursor: pointer;
 }
 
-.chart-deck.is-dragging .cd-x,
+.chart-deck.is-dragging .cd-num { border-color: var(--accent); }
+
+.chart-deck.is-dragging .cd-num,
 .chart-deck.is-dragging .cd-pct,
 .chart-deck.is-dragging .cd-cur-val,
 .chart-deck.is-dragging .cd-cmp-num {

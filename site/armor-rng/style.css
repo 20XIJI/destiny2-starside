@@ -177,8 +177,8 @@
 .ac-guide-step {
   display: flex;
   align-items: baseline;
-  gap: 8px;
-  padding: 10px 20px;
+  gap: 6px;
+  padding: 10px 14px;
   font-size: 12px;
   line-height: 1.5;
   color: var(--bone-dim);
@@ -918,7 +918,7 @@
 
 .ac-v.v5 {
   color: var(--bone-dim);
-  opacity: .32;
+  opacity: .62;
   font-size: 12px;
 }
 

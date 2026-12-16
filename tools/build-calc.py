@@ -198,6 +198,9 @@ def _resolve_full_info(s: dict[str, Any], facts: resolve.Facts) -> str | None:
     return None
 
 
+_ALLY_ENEMY_RE = re.compile(r"\{enemy\|(盟友|自己)\}")
+
+
 def _render_info_html(raw_text: str) -> str:
     parts: list[str] = []
     for chunk in re.split(r"\\\\|\r?\n", raw_text):
@@ -205,7 +208,7 @@ def _render_info_html(raw_text: str) -> str:
         if not ln:
             continue
         is_bul = bool(re.match(r"^[·•]\s*", ln))
-        safe = html.escape(ln, quote=False)
+        safe = html.escape(_ALLY_ENEMY_RE.sub(r"\1", ln), quote=False)
         rendered = markup.inline(safe, rich=True)
         parts.append('<p class="bul">%s</p>' % rendered if is_bul else "<p>%s</p>" % rendered)
     return "".join(parts)

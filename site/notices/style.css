@@ -15,7 +15,7 @@
 }
 
 .block > .sect-label {
-  gap: 12px;
+  gap: 10px;
   margin: 0;
   padding: 15px 22px;
   color: var(--bone);
@@ -31,11 +31,6 @@
 }
 
 .block > .sect-label::before {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  margin-right: 0;
-  vertical-align: 0;
   background: var(--bone-ghost);
 }
 
@@ -60,43 +55,40 @@
 
 .block ul {
   margin: 0;
-  padding: 18px 22px 22px;
+  padding: 0;
   list-style: none;
-  display: grid;
-  gap: 10px;
 }
 
 .block li {
   position: relative;
-  padding: 15px 20px 15px 38px;
-  color: var(--bone-dim);
+  padding: 15px 22px 15px 38px;
+  color: var(--text-prose);
   font-size: 13px;
   line-height: 1.7;
-  background-color: var(--surf-2);
-  border: 1px solid var(--hair);
-  border-radius: var(--r-md);
-  box-shadow: var(--sh-block);
-  transition: background-color .15s ease, border-color .15s ease, transform .15s ease;
+  transition: background-color .15s ease;
+}
+
+.block li + li {
+  border-top: 1px solid var(--bd-in);
 }
 
 .block li:has(a:only-of-type) {
-  padding-right: 88px;
+  padding-right: 92px;
   cursor: pointer;
 }
 
 .block li:has(a:only-of-type):hover {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--hair-lit));
-  transform: translateY(-1px);
+  background-color: var(--surf-2);
 }
 
 .block li::before {
   content: "";
   position: absolute;
-  left: 18px;
-  top: 23px;
-  width: 5px;
-  height: 5px;
-  transform: rotate(45deg);
+  left: 22px;
+  top: 24px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
   background: var(--hair-lit);
 }
 
@@ -105,7 +97,7 @@
 .block li:has(a:only-of-type)::after {
   content: "查看 →";
   position: absolute;
-  right: 18px;
+  right: 22px;
   top: 50%;
   transform: translateY(-50%);
   pointer-events: none;

@@ -20,14 +20,7 @@
   font-weight: 600;
   letter-spacing: .12em;
   background: var(--surf-1);
-  border-bottom: 1px solid var(--hair-lit);
-}
-
-.cat-head::after {
-  content: "";
-  flex: 1;
-  height: 1px;
-  background: var(--hair);
+  border-bottom: 1px solid var(--hair);
 }
 
 .set {
@@ -150,6 +143,7 @@ span.bonus-icon { display: block; }
 
 .bonus-body {
   padding-left: 58px;
+  color: var(--text-prose);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
   line-height: 1.75;

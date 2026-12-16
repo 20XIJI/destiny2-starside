@@ -1593,7 +1593,9 @@ def _dialect_subs(item: dict[str, Any], pfx: str) -> Iterator[tuple[str, Any]]:
 def _plain_farm_parts_subs(item: dict[str, Any], pack: dict[str, Any]) -> list[str]:
     out: list[str] = []
     if item.get("parts") or item.get("subs"):
-        out.append("完整机制与催化剂说明")
+        pages = pack.get("pages") or {}
+        is_armor = "exotic-armors" in pages and "exotic-weapons" not in pages
+        out.append("完整机制说明" if is_armor else "完整机制与催化剂说明")
     out.extend(_plain_parts(item, pack))
     out.extend(_plain_subs(item, pack))
     return out

@@ -456,6 +456,20 @@ def bold_numbers(html):
     return ''.join(out)
 
 
+_SPAN_TAG = re.compile(r'<span\b[^>]*>|</span>')
+
+
+def _is_cond_span(s: str) -> bool:
+    if not (s.startswith('<span class="cond">') and s.endswith('</span>')):
+        return False
+    depth = 0
+    for m in _SPAN_TAG.finditer(s):
+        depth += -1 if m.group(0) == '</span>' else 1
+        if depth == 0:
+            return m.end() == len(s)
+    return False
+
+
 def typeset(html):
     """一段说明 → 首行是触发条件就包进 .cond，素字数值包进 <b>。
 
@@ -463,7 +477,8 @@ def typeset(html):
     首行里的标签开闭配不上时不包——包了就把着色 span 从中间切开。"""
     first = LINE_BREAK.split(html, 1)[0]
     rest = html[len(first):]
-    if (COND_END.search(text_of(first)) and first.count('<span') == first.count('</span>')
+    if (COND_END.search(text_of(first)) and not _is_cond_span(first)
+            and first.count('<span') == first.count('</span>')
             and first.count('<a ') == first.count('</a>')):
         html = '<span class="cond">%s</span>%s' % (first, rest)
     return bold_numbers(html)
@@ -634,6 +649,8 @@ def format_prose_para(lines, line_fn, attr='', block=True):
                        and (trail in ('：', ':') or bool(COND_END.search(text_of(r_main))))
                        and r_main.count('<span') == r_main.count('</span>')
                        and r_main.count('<a ') == r_main.count('</a>'))
+            if is_cond and _is_cond_span(r_main):
+                r_main = r_main[len('<span class="cond">'):-len('</span>')]
             pcls = FN_TRAIL_CLS.get(trail, '') if fn_open else ''
             flush_inlines()
             has_block = True
@@ -647,6 +664,7 @@ def format_prose_para(lines, line_fn, attr='', block=True):
             continue
         r = bold_numbers(line_fn(ln))
         is_cond = (idx == 0 and n > 1 and COND_END.search(text_of(r))
+                   and not _is_cond_span(r)
                    and r.count('<span') == r.count('</span>')
                    and r.count('<a ') == r.count('</a>'))
         if is_cond:
