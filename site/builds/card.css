@@ -209,15 +209,6 @@
   letter-spacing: .01em;
 }
 
-.entries .entry .who::before {
-  content: "";
-  flex: none;
-  width: 5px;
-  height: 5px;
-  background: var(--accent, var(--bone));
-  border-radius: 50%;
-}
-
 .entry .id-tier {
   flex: none;
   display: inline-flex;

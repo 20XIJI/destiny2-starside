@@ -214,12 +214,10 @@
 .pf-subnav-lbl, .pf-facets .facet-label { color: var(--bone-dim); font: 400 12px/1 var(--font-cn); letter-spacing: .06em; }
 .pf-facets .facet-label { margin-right: 4px; }
 .pf-tabs, .pf-facets .facet-bar, .pf-tiers { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.pf-tab, .pf-swap { color: var(--bone-dim); font: 400 12px/1.2 var(--font-cn); text-decoration: none; }
-.pf-tab { padding: 5px 12px; border: 1px solid transparent; border-radius: var(--r-sm); }
+.pf-tab { color: var(--bone-dim); font: 400 12px/1.2 var(--font-cn); text-decoration: none; padding: 5px 12px; border: 1px solid transparent; border-radius: var(--r-sm); }
 .pf-tab:hover, .pf-tab[aria-current="page"] { color: var(--bone); background: var(--surf-2); }
 .pf-tab[aria-current="page"] { font-weight: 600; border-color: color-mix(in srgb, var(--accent) 55%, var(--hair)); }
 .pf-swap { margin-left: auto; }
-.pf-swap:hover { color: var(--bone); }
 
 .pf-facets { gap: 8px 20px; margin-bottom: 20px; padding: 10px 16px; }
 .pf-facets.pf-facets-2x2 { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; }

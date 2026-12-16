@@ -1040,7 +1040,7 @@
     var bs = V.kind === 'page' ? [] : buildsIn(V.status, all)
     var ps = V.kind === 'build' ? [] : pagesIn(V.status, pages)
     q.appendChild(h('div', { class: 'q-top' },
-      h('div', { class: 'q-back' }, btn('← 列表', 'quiet sm', { onclick: function () { toList() } }), kbd('Esc'),
+      h('div', { class: 'q-back' }, btn('列表', 'quiet sm', { onclick: function () { toList() } }), kbd('Esc'),
         h('span', { class: 'keys' }, kbd('J'), ' ', kbd('K'), ' 上下切换')),
       h('div', { class: 'q-flow', role: 'group', 'aria-label': '状态' }, STAGES.map(function (s) {
         var c = stageCount(s[0], all, pages)
@@ -2089,7 +2089,7 @@
     var q = $('queue')
     q.textContent = ''
     q.appendChild(h('div', { class: 'q-top' },
-      h('div', { class: 'q-back' }, btn('← 列表', 'quiet sm', { onclick: function () { toList() } }), kbd('Esc'),
+      h('div', { class: 'q-back' }, btn('列表', 'quiet sm', { onclick: function () { toList() } }), kbd('Esc'),
         h('span', { class: 'keys' }, kbd('J'), ' ', kbd('K'), ' 上下切换')),
       searchBox('hq', '搜索页面、人员或改动内容', drawHistQueue)))
     var list = h('div', { class: 'q-list' })

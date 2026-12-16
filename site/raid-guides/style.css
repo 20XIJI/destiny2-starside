@@ -359,19 +359,6 @@ a.rg-hero-pane:hover .rg-hero-hint {
   font-size: 12px;
 }
 
-.rg-guide-arrow {
-  flex: none;
-  color: var(--bone-dim);
-  font-family: var(--font-disp);
-  font-size: 14px;
-  transition: transform .15s ease, color .15s ease;
-}
-
-.rg-guide-item:hover .rg-guide-arrow {
-  color: var(--bone);
-  transform: translateX(3px);
-}
-
 .rg-bosses {
   display: flex;
   flex-wrap: wrap;

@@ -146,7 +146,7 @@
       '<div class="em-bar-top">' +
         '<div class="em-search-wrap">' +
           '<input id="em-search" class="tool-search" type="search" autocomplete="off" ' +
-            'placeholder="搜索中英文名、拼音或来源（/）" aria-label="搜索名片">' +
+            'placeholder="搜索中英文名、拼音或来源（Enter）" aria-label="搜索名片">' +
           '<button type="button" id="em-clear" class="tool-search-clear" hidden aria-label="清空搜索">×</button>' +
         '</div>' +
         '<div class="em-hues" role="group" aria-label="主色色系">' + huesHtml + '</div>' +
@@ -220,11 +220,18 @@
         else if (ev.key === 'ArrowRight') { ev.preventDefault(); stepDlg(1); }
         return;
       }
-      if (ev.key === '/' && document.activeElement !== searchEl &&
-          !/INPUT|TEXTAREA|SELECT/.test((document.activeElement && document.activeElement.tagName) || '')) {
-        ev.preventDefault();
-        searchEl.focus();
+      if (ev.key !== 'Enter' || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey || ev.isComposing || ev.keyCode === 229) return;
+      if (document.querySelector('dialog[open]')) return;
+      var a = document.activeElement;
+      if (a && a !== document.body && a !== document.documentElement) {
+        var tag = a.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' ||
+            tag === 'A' || tag === 'SUMMARY' || tag === 'DETAILS' || a.isContentEditable) return;
+        if (a.closest && a.closest('a,button,summary,input,textarea,select,[role="button"],[role="link"],[role="tab"],[tabindex]')) return;
       }
+      ev.preventDefault();
+      searchEl.focus();
+      if (searchEl.select) searchEl.select();
     });
   }
 
@@ -303,7 +310,7 @@
     var redeemBar = curCat === CAT_FREE && uniqCodes.length
       ? '<div class="em-redeem-acts">' +
           '<button type="button" class="op" id="em-cp-all-codes">复制全部 ' + uniqCodes.length + ' 个兑换码</button>' +
-          '<a class="op" href="' + REDEEM_URL + '" target="_blank" rel="noopener">前往 Bungie 兑换 →</a>' +
+          '<a class="op" href="' + REDEEM_URL + '" target="_blank" rel="noopener">前往 Bungie 兑换</a>' +
         '</div>'
       : '';
     stage.innerHTML = redeemBar + '<div class="em-grid" id="em-grid"></div><div class="em-sentinel" id="em-sentinel"></div>';
@@ -465,7 +472,7 @@
     var code = row[8] || '';
     var codeBtns = code
       ? '<button type="button" class="op em-code-btn" id="em-dlg-code" title="点击复制免费兑换码">' + esc(code) + '</button>' +
-        '<a class="op" href="' + REDEEM_URL + '?code=' + encodeURIComponent(code) + '" target="_blank" rel="noopener">去 Bungie 兑换 →</a>'
+        '<a class="op" href="' + REDEEM_URL + '?code=' + encodeURIComponent(code) + '" target="_blank" rel="noopener">前往 Bungie 兑换</a>'
       : '';
     dlg.innerHTML =
       '<div class="em-dlg-stage">' +

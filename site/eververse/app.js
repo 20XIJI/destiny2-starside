@@ -676,7 +676,7 @@
     }).join('');
     return (
       '<section class="block" id="xur-sec-rng">' +
-        '<h2 class="sect-label"><span>仄护甲属性推算器（机灵模组聚焦预测）</span><span class="ev-section-count"><a class="xur-rng-doc-link" href="../armor-rng/index.html">查看 23 列权重矩阵与完整原理 →</a></span></h2>' +
+        '<h2 class="sect-label"><span>仄护甲属性推算器（机灵模组聚焦预测）</span><span class="ev-section-count"><a class="op is-quiet xur-rng-doc-link" href="../armor-rng/index.html">查看 23 列权重矩阵与完整原理</a></span></h2>' +
         (pickChips ? '<div class="xur-rng-picks"><span class="xur-rng-picks-lbl">本周在售异域护甲：</span>' + pickChips + '</div>' : '') +
         '<div class="armor-calc" id="xur-armor-calc"></div>' +
       '</section>'

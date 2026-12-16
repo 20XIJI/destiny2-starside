@@ -547,6 +547,7 @@ def foot(stamp, first, source=None, thanks=None):
     source 只给出处。
     thanks 只写人，且只写在该贡献者实际参与的页面上，不做全站铺开。
     """
+    first = first.lstrip("，, ")
     o = [
         '<footer class="site-foot">',
         '<p><span class="stamp">更新 %s</span>%s</p>' % (stamp, first),

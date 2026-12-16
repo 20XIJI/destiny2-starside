@@ -785,12 +785,8 @@ body[data-vendor="ada"] .ev-prog i {
 }
 
 .xur-rng-doc-link {
-  color: var(--accent);
-  text-decoration: none;
-}
-
-.xur-rng-doc-link:hover {
-  text-decoration: underline;
+  height: 24px;
+  padding: 0 9px;
 }
 
 .xur-rng-picks {

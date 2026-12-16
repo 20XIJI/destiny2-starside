@@ -821,7 +821,7 @@
       dr.innerHTML = '<div class="se-resizer" title="拖拽调整宽度"></div><div class="se-drawer-head"><div class="se-drawer-tabs" role="tablist">'
         + '<button type="button" class="se-dtab" role="tab" data-dtab="edit" aria-selected="true">当前编辑</button>'
         + '<button type="button" class="se-dtab" role="tab" data-dtab="basket" aria-selected="false">草稿篮 (<span id="se-tab-cnt">0</span>)</button>'
-        + '</div><button type="button" class="op se-btn se-btn-ghost se-close-btn" id="se-close-drawer" aria-label="收起工作台">✕</button></div>'
+        + '</div><button type="button" class="op se-btn se-btn-ghost se-close-btn" id="se-close-drawer" aria-label="收起工作台">×</button></div>'
         + '<div class="se-drawer-body" id="se-drawer-body"></div><div class="se-drawer-foot" id="se-drawer-foot"></div>'
       document.body.appendChild(dr)
       UI.drawer = dr

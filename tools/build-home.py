@@ -953,7 +953,6 @@ def hero_rota():
         '<circle cx="15.8" cy="9" r="1.4" fill="currentColor"/>'
         "</svg>"
         "<span>轮换表</span>"
-        '<i class="hr-arr" aria-hidden="true">→</i>'
         "</a>"
     )
     return "%s%s%s%s%s%s%s%s" % (

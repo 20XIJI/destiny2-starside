@@ -277,7 +277,7 @@
       if (pks.length) qs += '&perks=' + pks.join(',');
     }
     return '<a class="to-wpn" href="' + esc(up + 'weapons/index.html?' + qs) +
-      '" title="在装备库中查看与模拟属性" aria-label="在装备库中查看">装备库 ↗</a>';
+      '" title="在装备库中查看与模拟属性" aria-label="在装备库中查看">装备库</a>';
   }
 
   function rigHtml(cells, tool) {
@@ -531,18 +531,23 @@
     var tipSw = '<button class="toggle tipsw" type="button" data-tip-sw>详情开关</button>';
     var out = [];
 
-    function buildHeadHtml(coreInner, title, actsHtml, clsHtml, descHtml, tags) {
+    function buildHeadHtml(coreInner, title, topActsHtml, clsHtml, descHtml, tags, footActsHtml) {
+      var byHtml = build.by && build.by.length
+        ? '<span class="by-inline"><span class="by-label">推荐者</span>' + peopleHtml(build.by) + '</span>'
+        : '';
+      var fHtml = facetsHtml(build.sc, tags);
+      var footInner = fHtml + (footActsHtml ? '<div class="head-acts">' + footActsHtml + '</div>' : '');
       var h = [
-        '<header class="build-head">',
-        '<div class="core"><span class="node">' + coreInner +
-          '</span><p class="by-label">推荐者：</p>' + peopleHtml(build.by) + '</div>',
+        '<header class="build-head is-view">',
+        '<div class="core"><span class="node">' + coreInner + '</span></div>',
         '<div class="build-id">',
-        '<div class="id-row"><h1>' + esc(title) + '</h1><div class="head-acts">' + actsHtml + '</div></div>',
+        '<div class="id-row"><h1>' + esc(title) + '</h1><div class="head-acts">' + topActsHtml + '</div></div>',
         '<p class="cls">' + clsHtml +
-          '<span class="season">' + esc(season.toUpperCase()) + ' · ' + esc(seasonCn) + '</span></p>'
+          '<span class="season">' + esc(season.toUpperCase()) + ' · ' + esc(seasonCn) + '</span>' +
+          byHtml + '</p>'
       ];
       if (descHtml) h.push('<p class="desc">' + descHtml + '</p>');
-      h.push(facetsHtml(build.sc, tags));
+      if (footInner) h.push('<div class="build-foot">' + footInner + '</div>');
       h.push('</div></header>');
       return h.join('\n');
     }
@@ -627,18 +632,16 @@
       out.push(buildHeadHtml(
         coreE0 ? iconTag(coreE0[4], 96, up, true) : '',
         m0.t,
-        likeBtnHtml(season, slug) +
-          '<button class="op copy" type="button" data-member="0">复制配装</button>' +
-          dimBtnHtml(m0) +
-          calcBtnHtml(season, slug, null, up) +
-          '<button class="op shot" type="button" data-shot="main">导出图片</button>' +
-          '<span class="op-sep" aria-hidden="true"></span>' +
-          tipSw,
+        likeBtnHtml(season, slug) + tipSw,
         (clsE0 ? iconTag(clsE0[4], 32, up, false) : '') +
           esc(m0.cls) + ' · <span class="el-' + esc(brSlug0) + '">' + esc(m0.br) + '</span> · ' +
           esc(build.tr),
         m0.descHtml,
-        m0.tag
+        m0.tag,
+        '<button class="op copy" type="button" data-member="0">复制配装</button>' +
+          dimBtnHtml(m0) +
+          calcBtnHtml(season, slug, null, up) +
+          '<button class="op shot" type="button" data-shot="main">导出图片</button>'
       ));
       if (build.verdictHtml) {
         out.push('<aside class="verdict"><p class="by-label">审核意见</p>\n' + build.verdictHtml + '\n</aside>');

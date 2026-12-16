@@ -1697,8 +1697,7 @@
 
 .fr-note b { color: var(--bone-dim); font-weight: 600; }
 .fr-top-note { margin: -2px 0 10px; }
-.fr-more { float: right; color: var(--bone-dim); font-weight: 400; letter-spacing: 0; }
-.fr-more:hover { color: var(--accent); }
+.fr-more { margin-left: auto; height: 24px; padding: 0 9px; letter-spacing: .02em; }
 
 .sub-label {
   display: flex;

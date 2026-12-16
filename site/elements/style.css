@@ -56,16 +56,6 @@
   letter-spacing: .06em;
 }
 
-.block li a > span:first-child::after {
-  content: "→";
-  float: right;
-  color: var(--bone-ghost);
-  font-size: 14px;
-  transition: color .15s ease, transform .15s ease;
-}
-
-.block li a:hover > span:first-child::after { color: var(--accent); }
-
 .gen {
   max-width: 100%;
   line-height: 1.85;

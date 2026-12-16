@@ -75,10 +75,6 @@ function injectStyle() {
     "line-height:1.4;transition:color .15s ease}" +
     ".ss-notice-card:hover .ss-notice-card-title{color:var(--accent)}" +
     ".ss-notice-card-desc{color:var(--bone-dim);font-size:13px;line-height:1.65}" +
-    ".ss-notice-card-go{flex:none;display:inline-flex;align-items:center;gap:4px;color:var(--bone-dim);" +
-    "font-family:var(--font-cn);font-size:12px;font-weight:600;letter-spacing:.04em;" +
-    "white-space:nowrap;transition:color .15s ease,transform .15s ease}" +
-    ".ss-notice-card:hover .ss-notice-card-go{color:var(--accent);transform:translateX(3px)}" +
     ".ss-notice-body li:not(.has-card) strong{color:var(--bone);font-weight:600}" +
     ".ss-notice-body li:not(.has-card) a{color:var(--bone);text-decoration:none;" +
     "border-bottom:1px solid color-mix(in srgb,var(--bone-ghost) 65%,transparent);" +
@@ -86,10 +82,8 @@ function injectStyle() {
     ".ss-notice-body li:not(.has-card) a:hover{color:var(--accent);border-bottom-color:var(--accent)}" +
     ".ss-notice-ft{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;" +
     "padding:13px 20px;background-color:var(--surf-2);border-top:1px solid var(--bd-in)}" +
-    ".ss-notice-links{display:flex;align-items:center;gap:18px;font-size:12px}" +
-    ".ss-notice-links a{color:var(--bone-dim);text-decoration:none;font-family:var(--font-cn);" +
-    "letter-spacing:.04em;transition:color .15s ease}" +
-    ".ss-notice-links a:hover{color:var(--accent)}";
+    ".ss-notice-links{display:flex;align-items:center;gap:8px}" +
+    ".ss-notice-links .op{height:28px;padding:0 11px}";
   document.head.appendChild(s);
 }
 
@@ -174,11 +168,7 @@ function show() {
       cardDesc.firstChild.nodeValue = cardDesc.firstChild.nodeValue.replace(/^[：:]\s*/, "");
     }
     cardMain.append(cardTitle, cardDesc);
-    var go = document.createElement("span");
-    go.className = "ss-notice-card-go";
-    go.setAttribute("aria-hidden", "true");
-    go.textContent = "查看 →";
-    card.append(cardMain, go);
+    card.append(cardMain);
     li.className = "has-card";
     li.appendChild(card);
   });
@@ -192,11 +182,13 @@ function show() {
   var links = document.createElement("div");
   links.className = "ss-notice-links";
   var aArchive = document.createElement("a");
+  aArchive.className = "op is-quiet";
   aArchive.href = root + "notices/index.html";
-  aArchive.textContent = "往期公告 →";
+  aArchive.textContent = "往期公告";
   var aLog = document.createElement("a");
+  aLog.className = "op is-quiet";
   aLog.href = root + "changelog/index.html";
-  aLog.textContent = "更新日志 →";
+  aLog.textContent = "更新日志";
   links.append(aArchive, aLog);
   links.addEventListener("click", function (e) {
     if (e.target.closest("a")) markSeen();

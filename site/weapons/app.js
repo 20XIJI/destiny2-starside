@@ -3931,7 +3931,7 @@
     function brickNote(b) {
       return b ? '<p class="fr-note">方括号内是装上<b>回收利用</b>之后的量</p>' : '';
     }
-    return '<section><h3 class="sub-label">框架数值<a class="fr-more" href="../weapon-frames/index.html">全部 →</a></h3>' +
+    return '<section><h3 class="sub-label">框架数值<a class="op is-quiet fr-more" href="../weapon-frames/index.html">全部</a></h3>' +
       '<p class="fr-note fr-top-note">以下为该框架的基准测试数据，不代表单把武器的词条表现</p>' + out + '</section>';
   }
   function versionsHtml(scope, i) {

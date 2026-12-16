@@ -408,7 +408,7 @@
         '<div class="calc-search-wrap">' +
           ICO_SEARCH +
           '<input id="calc-search" class="calc-search" type="search" placeholder="搜索中文、拼音、英文名或效果…" autocomplete="off" aria-label="搜索增伤或减伤来源">' +
-          '<kbd class="calc-search-kbd" aria-hidden="true">/</kbd>' +
+          '<kbd class="calc-search-kbd" aria-hidden="true">Enter</kbd>' +
           '<button type="button" class="calc-ico-btn calc-search-clear" aria-label="清空搜索" hidden>' + ICO_CLOSE + '</button>' +
         '</div>' +
         '<div class="calc-cls-bar" role="group" aria-label="职业筛选"></div>' +
@@ -490,12 +490,18 @@
     });
 
     document.addEventListener('keydown', function (ev) {
-      if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-      var tag = ev.target && ev.target.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (dialogEl && dialogEl.open) return;
+      if (ev.key !== 'Enter' || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey || ev.isComposing || ev.keyCode === 229) return;
+      if (document.querySelector('dialog[open]')) return;
+      var a = document.activeElement;
+      if (a && a !== document.body && a !== document.documentElement) {
+        var tag = a.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' ||
+            tag === 'A' || tag === 'SUMMARY' || tag === 'DETAILS' || a.isContentEditable) return;
+        if (a.closest && a.closest('a,button,summary,input,textarea,select,[role="button"],[role="link"],[role="tab"],[tabindex]')) return;
+      }
       ev.preventDefault();
       searchInputEl.focus();
+      if (searchInputEl.select) searchInputEl.select();
     });
   }
 
@@ -2078,7 +2084,7 @@
         (src.info ? '<div class="calc-dlg-p">' + src.info + '</div>' : '') +
       '</div>' +
       '<div class="calc-dlg-foot">' +
-        (src.href ? '<a class="op" href="' + esc(src.href) + '">查看站内资料 →</a>' : '<span></span>') +
+        (src.href ? '<a class="op" href="' + esc(src.href) + '">查看站内资料</a>' : '<span></span>') +
         '<div class="calc-dlg-foot-r">' + toggleBtnHtml + '<button type="button" class="op is-quiet" data-dlg-close>关闭</button></div>' +
       '</div>';
 

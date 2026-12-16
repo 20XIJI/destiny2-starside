@@ -2492,7 +2492,7 @@
       toastEl.className = 'imp-toast';
       toastEl.setAttribute('role', 'status');
       toastEl.innerHTML = '<span class="imp-toast-msg"></span>'
-        + '<button type="button" class="op is-quiet" aria-label="关闭提示">✕</button>';
+        + '<button type="button" class="op is-quiet" aria-label="关闭提示">×</button>';
       toastEl.querySelector('button').addEventListener('click', function () {
         toastEl.hidden = true;
       });

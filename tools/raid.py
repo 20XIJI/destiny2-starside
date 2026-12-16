@@ -728,7 +728,7 @@ def render(
     hero_panes: list[str] = []
     if set_name and set_name in sets:
         sinfo = sets[set_name]
-        set_tags = htmllib.escape(sinfo.get("tags") or "详情 →")
+        set_tags = htmllib.escape(sinfo.get("tags") or "详情")
         set_lines = "".join(
             '<div class="rg-set-line">'
             '<img src="%s%s" alt="" width="%d" height="%d">'
@@ -811,7 +811,7 @@ def render(
                 "</div>"
                 "</div>"
                 % (
-                    "查看词条 →" if wh else "副本专属",
+                    "查看词条" if wh else "副本专属",
                     exo_img_html,
                     htmllib.escape(exo_nm),
                     inline(sub_raw, rich=True),
@@ -863,7 +863,6 @@ def render(
                     '<div class="rg-guide-title">%s</div>'
                     "%s"
                     "</div>"
-                    '<span class="rg-guide-arrow" aria-hidden="true" data-se-ignore="1">→</span>'
                     "</a>"
                     % (
                         htmllib.escape(g_url),

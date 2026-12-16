@@ -715,7 +715,7 @@
 
           '<div class="ac-table-bar">' +
             '<span data-ac="table-meta"></span>' +
-            '<button type="button" class="ac-link-btn" data-ruler-toggle="1">查看推算原理 ▾</button>' +
+            '<button type="button" class="op is-quiet ac-link-btn" data-ruler-toggle="1">查看推算原理</button>' +
           '</div>' +
 
           '<table class="ac-tbl">' +
@@ -977,7 +977,7 @@
       var rulerWrap = q('[data-ac="ruler-wrap"]');
       var rulerToggle = q('[data-ruler-toggle]');
       if (rulerWrap) rulerWrap.classList.toggle('is-open', state.rulerOpen);
-      if (rulerToggle) rulerToggle.textContent = state.rulerOpen ? '收起推算原理 ▴' : '查看推算原理 ▾';
+      if (rulerToggle) rulerToggle.textContent = state.rulerOpen ? '收起推算原理' : '查看推算原理';
       lastXs = res.uniqueXs;
       updateRuler(lastXs);
     }

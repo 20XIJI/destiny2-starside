@@ -734,7 +734,7 @@
 .calc-search {
   width: 100%;
   height: 36px;
-  padding: 0 36px 0 34px;
+  padding: 0 58px 0 34px;
   color: var(--bone);
   font: 400 13px/1.4 var(--font-cn);
   background: rgba(15, 19, 29, .78);
@@ -758,7 +758,8 @@
   pointer-events: none;
 }
 
-.calc-search:focus + .calc-search-kbd { display: none; }
+.calc-search:focus + .calc-search-kbd,
+.calc-search:not(:placeholder-shown) + .calc-search-kbd { display: none; }
 
 .calc-search-clear { position: absolute; right: 6px; width: 24px; height: 24px; color: var(--bone-dim); }
 

@@ -73,7 +73,6 @@
 }
 
 .block li:has(a:only-of-type) {
-  padding-right: 92px;
   cursor: pointer;
 }
 
@@ -93,26 +92,6 @@
 }
 
 #sec-1 li::before { background: var(--accent); }
-
-.block li:has(a:only-of-type)::after {
-  content: "查看 →";
-  position: absolute;
-  right: 22px;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
-  color: var(--bone-dim);
-  font-family: var(--font-cn);
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: .04em;
-  transition: color .15s ease, transform .15s ease;
-}
-
-.block li:has(a:only-of-type):hover::after {
-  color: var(--accent);
-  transform: translate(3px, -50%);
-}
 
 .block li strong {
   color: var(--bone);

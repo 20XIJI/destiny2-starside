@@ -745,19 +745,6 @@ video.hero-mark {
   transform: rotate(90deg);
 }
 
-.hero-rota .hr-arr {
-  color: var(--bone-dim);
-  font-style: normal;
-  line-height: 1;
-  transition: transform .18s ease, color .18s ease;
-}
-
-.hero-rota .hr-portal:hover .hr-arr,
-.hero-rota .hr-portal:focus-visible .hr-arr {
-  color: var(--accent);
-  transform: translateX(2px);
-}
-
 .hero-rota .hr-group {
   position: relative;
   flex: none;
@@ -853,8 +840,7 @@ video.hero-mark {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero-rota .hr-dial,
-  .hero-rota .hr-arr { transition: none; }
+  .hero-rota .hr-dial { transition: none; }
 }
 
 .home-nav {
@@ -1054,21 +1040,9 @@ body:has(.hero) main.index { position: relative; }
 
 .index .entry-body { min-width: 0; }
 
-.index .entry-head {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.index .entry-head h3 {
+.index .entry-body h3 {
   margin: 0;
   line-height: 1.25;
-}
-
-.index .entry-sub {
-  color: var(--bone-dim);
-  font: 400 12px/1.4 var(--font-cn);
-  letter-spacing: .01em;
 }
 
 .pv {

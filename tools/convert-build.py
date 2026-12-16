@@ -1476,7 +1476,7 @@ def render_index(idx, made, sets=False, catalog_ver=""):
             '<path d="M14 1.5 26.5 8.7v12.6L14 28.5 1.5 21.3V8.7Z"/>'
             '<path d="M8 10h7.5v7.5H8ZM11.5 13.5H19V21h-7.5Z"/>'
             '<path d="m17 20.5 4.2-4.2 1.6 1.6-4.2 4.2-2 .4Z"/></svg>'
-            '<span class="hp-txt"><b>投稿合集</b><em>合集工具 →</em></span></a>'
+            '<span class="hp-txt"><b>投稿合集</b><em>合集工具</em></span></a>'
         )
     else:
         if n_sets:
@@ -1493,7 +1493,7 @@ def render_index(idx, made, sets=False, catalog_ver=""):
             '<path d="M14 1.5 26.5 8.7v12.6L14 28.5 1.5 21.3V8.7Z"/>'
             '<path d="M9 11h10M9 15h10M9 19h5.5"/>'
             '<path d="m17 20.5 4.2-4.2 1.6 1.6-4.2 4.2-2 .4Z"/></svg>'
-            '<span class="hp-txt"><b>投稿配装</b><em>配装工具 →</em></span></a>'
+            '<span class="hp-txt"><b>投稿配装</b><em>配装工具</em></span></a>'
         )
     aside = '<nav class="head-portals" aria-label="配装导航">%s</nav>' % "".join(
         nav_cards
@@ -1585,7 +1585,7 @@ def render_index(idx, made, sets=False, catalog_ver=""):
         '<noscript><p class="empty">%s需启用 JavaScript 运行。</p></noscript>'
         "</section></main>" % (catalog_ver, 1 if sets else 0, up, name, name),
         "",
-        shell.foot(stamp, "，配装由推荐人提供，随赛季更新。"),
+        shell.foot(stamp, "配装由推荐人提供，随赛季更新。"),
     ]
     out = finish(o, [])
     outdir = (
@@ -2430,7 +2430,7 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
             up=up,
             parent=[FORM_NAME] if sets else [SITE_SECTION],
             parent_href="../index.html",
-            aside='<a class="nav-aside" href="%s">%s →</a>'
+            aside='<a class="op is-quiet nav-aside" href="%s">%s</a>'
             % (("../index.html", FORM_NAME) if sets else ("set/index.html", SET_FORM_NAME)),
         ),
         '<main id="sheet"%s>' % (" data-set" if sets else ""),
@@ -2452,7 +2452,7 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
         '<span class="imp-mark" aria-hidden="true"><i></i><i></i></span>'
         '<h3 id="imp-title">导入配装</h3>'
         '<span class="imp-rule" aria-hidden="true"></span>'
-        '<button type="button" class="imp-x" data-imp-close aria-label="关闭">✕</button></div>',
+        '<button type="button" class="imp-x" data-imp-close aria-label="关闭">×</button></div>',
         '<div class="imp-body">',
         '<p class="imp-note">粘贴本站配装文本，或 <code>dim.gg</code> / DIM 分享链接；导入将覆盖当前已填内容。</p>',
         '<textarea id="in" rows="7" spellcheck="false" '
@@ -2477,7 +2477,7 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
     ]
     if sets:
         o += ["</div>", ""]
-    o += ["</main>", "", shell.foot(stamp, "，候选条目与站内资料共用词表。")]
+    o += ["</main>", "", shell.foot(stamp, "候选条目与站内资料共用词表。")]
     o = [x for x in o if x != ""]
     back = "../" * (up - 1)
     out = finish(

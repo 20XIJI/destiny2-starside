@@ -701,19 +701,8 @@
 }
 
 .ac-link-btn {
-  padding: 0;
-  border: 0;
-  background-color: transparent;
-  font-family: var(--font-cn);
-  font-size: 12px;
-  color: var(--bone-dim);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: color .15s ease;
-}
-
-.ac-link-btn:hover {
-  color: var(--bone);
+  height: 24px;
+  padding: 0 9px;
 }
 
 .ac-verdict-wrap {

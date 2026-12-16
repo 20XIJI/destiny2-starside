@@ -3,6 +3,8 @@
   --min: 1180px;
 }
 
+.page-head { padding: 32px 22px 16px; }
+
 .ps-app {
   width: min(var(--wrap), 100%);
   margin: 0 auto;

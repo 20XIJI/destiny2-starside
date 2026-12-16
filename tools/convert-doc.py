@@ -814,7 +814,6 @@ def cards_of(spec: str, up: int) -> list[str]:
             die("「卡片：」指的 %r 源稿第一行不是「# 页面标题」" % slug)
         full_title = hit.group(1).strip()
         title = re.sub(r"^(?:刷取清单|购物清单)\s*·\s*", "", full_title)
-        stamp = meta_of(doc, "更新")
         kcls = (
             "k-exotic"
             if slug.startswith("exotic-")
@@ -864,10 +863,7 @@ def cards_of(spec: str, up: int) -> list[str]:
                 "<li%s>" % li_cls,
                 '<a class="pf-card" href="%s">' % href,
                 '<div class="pf-card-head"><h3>%s</h3></div>' % title,
-                '<div class="pf-foot"><span class="pf-count">%s</span>'
-                '<span class="pf-stamp">更新 %s</span>'
-                '<span class="pf-go" aria-hidden="true">查看 →</span></div>'
-                % (count_txt, stamp),
+                '<span class="pf-count">%s</span>' % count_txt,
                 "</a>",
                 "</li>",
             ]
@@ -878,8 +874,6 @@ def cards_of(spec: str, up: int) -> list[str]:
                 '<div class="pf-card-head"><h3>%s</h3><span class="pf-count">%s</span></div>'
                 % (title, count_txt),
                 icons_html,
-                '<div class="pf-foot"><span class="pf-stamp">更新 %s</span>'
-                '<span class="pf-go" aria-hidden="true">查看 →</span></div>' % stamp,
                 "</a>",
                 "</li>",
             ]
@@ -903,7 +897,7 @@ def farm_chrome(slug: str, up: int) -> list[str]:
                 )
                 for s, name in items
             )
-            swap = '<a class="pf-swap" href="%s%s/index.html">切换到 %s →</a>' % (
+            swap = '<a class="op is-quiet pf-swap" href="%s%s/index.html">切换到 %s</a>' % (
                 prefix,
                 other_slug,
                 other_label,
