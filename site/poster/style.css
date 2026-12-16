@@ -205,10 +205,15 @@
   color: var(--bone-ghost);
 }
 
-.ps-fmt-row .ps-fmt-clear:hover {
+.ps-fmt-row .ps-fmt-clear:hover:not(:disabled) {
   color: var(--bone-dim);
   background-color: var(--surf-1);
   border-color: var(--hair);
+}
+
+.ps-fmt-row .ps-fmt-clear:disabled {
+  opacity: .4;
+  cursor: default;
 }
 
 .ps-fmt-colors {

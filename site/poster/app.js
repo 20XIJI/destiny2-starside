@@ -4,6 +4,12 @@
   var DRAFT_KEY = 'ss_poster_draft_v1';
   var SCALE = 2;
   var EXPORT_PAD = 28;
+  var dlgMod = null;
+  var confirming = false;
+
+  function getDialog() {
+    return dlgMod || (dlgMod = import('../assets/dialog.js'));
+  }
 
   var TOKENS = [
     ['solar', '烈日', '#ffb35c', 1, 1],
@@ -112,6 +118,24 @@
       ].join('\n')
     }
   };
+
+  var TEMPLATE_KEYS = Object.keys(TEMPLATES);
+
+  function isBuiltIn(field, val) {
+    return TEMPLATE_KEYS.some(function (k) { return TEMPLATES[k][field] === val; });
+  }
+
+  function hasCustomBody(md) {
+    var s = String(md || '');
+    return Boolean(s.trim()) && !isBuiltIn('md', s);
+  }
+
+  function hasCustomDraft() {
+    if (hasCustomBody(state.md)) return true;
+    if (state.pub.trim() && !isBuiltIn('pub', state.pub)) return true;
+    if (state.tag.trim() && !isBuiltIn('tag', state.tag)) return true;
+    return false;
+  }
 
   var imgStore = Object.create(null);
   var imgSeq = 0;
@@ -868,8 +892,24 @@
     btnClear.type = 'button';
     btnClear.className = 'ps-fmt-clear';
     btnClear.textContent = '清空正文';
-    btnClear.addEventListener('click', function () {
-      if (!ta.value) return;
+    btnClear.addEventListener('click', async function () {
+      if (confirming || !ta.value) return;
+      if (hasCustomBody(ta.value)) {
+        confirming = true;
+        try {
+          var d = await getDialog();
+          var ok = await d.confirm({
+            title: '清空正文',
+            message: '将清空当前编辑区中的所有自定义正文内容。',
+            okText: '清空正文',
+            cancelText: '取消',
+            destructive: true
+          });
+          if (!ok || !ta.value) return;
+        } finally {
+          confirming = false;
+        }
+      }
       applyEdit(ta, 0, ta.value.length, '', 0, 0);
     });
     fmtRow.appendChild(btnClear);
@@ -910,6 +950,7 @@
       if (inDate.value !== state.date) inDate.value = state.date;
       if (inPub.value !== state.pub) inPub.value = state.pub;
       if (ta.value !== state.md) ta.value = state.md;
+      btnClear.disabled = !state.md;
     }
 
     function fitStage() {
@@ -993,10 +1034,27 @@
     btnAuto.addEventListener('click', function () { state.autoColor = !state.autoColor; commit(true); });
 
     document.querySelectorAll('#ps-tpl button').forEach(function (b) {
-      b.addEventListener('click', function () {
+      b.addEventListener('click', async function () {
+        if (confirming) return;
         var key = b.dataset.tpl || '';
         var tpl = TEMPLATES[key];
         if (!tpl) return;
+        if (hasCustomDraft()) {
+          confirming = true;
+          try {
+            var d = await getDialog();
+            var ok = await d.confirm({
+              title: '切换为「' + tpl.name + '」预设',
+              message: '将覆盖当前自定义的标签、署名与正文内容。',
+              okText: '确认覆盖',
+              cancelText: '取消',
+              destructive: true
+            });
+            if (!ok) return;
+          } finally {
+            confirming = false;
+          }
+        }
         activeTpl = key;
         state.variant = tpl.variant;
         state.accent = tpl.accent;
@@ -1019,7 +1077,7 @@
     bindTextInput(inTag, function (v) { activeTpl = ''; state.tag = v; });
     bindTextInput(inDate, function (v) { state.date = v; });
     bindTextInput(inPub, function (v) { activeTpl = ''; state.pub = v; });
-    bindTextInput(ta, function (v) { activeTpl = ''; state.md = v; });
+    bindTextInput(ta, function (v) { activeTpl = ''; state.md = v; btnClear.disabled = !v; });
 
     ta.addEventListener('keydown', function (e) {
       if (e.key === 'Tab' && !e.ctrlKey && !e.metaKey && !e.altKey) {

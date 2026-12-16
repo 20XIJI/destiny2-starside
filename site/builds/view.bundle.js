@@ -321,24 +321,30 @@
       if (next && next.classList.contains('picker')) host = next;
       host.insertAdjacentElement('afterend', box);
       var rect = box.getBoundingClientRect();
-      var anchorRect = anchor.getBoundingClientRect();
+      var prev = anchor.previousElementSibling;
+      var aboveAnchor = prev && prev.classList && prev.classList.contains('sect-label') ? prev : anchor;
+      var aboveRect = aboveAnchor.getBoundingClientRect();
       var hostRect = host.getBoundingClientRect();
-      if (rect.height > 0
-          && rect.bottom > window.innerHeight - 12
-          && anchorRect.top > window.innerHeight - hostRect.bottom
-          && anchorRect.top > 24) {
-        box.classList.add('is-above');
-        var avail = anchorRect.top - 18;
-        var boxH = rect.height;
-        if (boxH > avail) {
-          box.style.maxHeight = Math.floor(avail) + 'px';
-          boxH = box.getBoundingClientRect().height;
+      var head = document.querySelector('.site-head');
+      var topEdge = head ? Math.ceil(head.getBoundingClientRect().bottom) + 8 : 18;
+      var aboveSpace = aboveRect.top - topEdge;
+      var belowSpace = window.innerHeight - hostRect.bottom - 12;
+      if (rect.height > 0 && rect.bottom > window.innerHeight - 12) {
+        if (aboveSpace > belowSpace && aboveSpace > 48) {
+          box.classList.add('is-above');
+          var boxH = rect.height;
+          if (boxH > aboveSpace) {
+            box.style.maxHeight = Math.floor(aboveSpace) + 'px';
+            boxH = box.getBoundingClientRect().height;
+          }
+          var parent = box.offsetParent || host.parentNode;
+          var pRect = parent.getBoundingClientRect();
+          box.style.top = Math.round(
+            aboveRect.top - pRect.top - (parent.clientTop || 0) + (parent.scrollTop || 0) - boxH - 6
+          ) + 'px';
+        } else if (belowSpace > 48) {
+          box.style.maxHeight = Math.floor(belowSpace) + 'px';
         }
-        var parent = box.offsetParent || host.parentNode;
-        var pRect = parent.getBoundingClientRect();
-        box.style.top = Math.round(
-          anchorRect.top - pRect.top - (parent.clientTop || 0) + (parent.scrollTop || 0) - boxH - 6
-        ) + 'px';
       }
     }
   }
@@ -374,8 +380,26 @@
   document.addEventListener('focusin', function (e) {
     var hit = e.target.closest && e.target.closest('[data-d]');
     if (!hit) return;
+    if (hit.matches && !hit.matches(':focus-visible')) return;
     clearTimeout(off);
     if (hit !== now) draw(hit);
+  });
+
+  document.addEventListener('pointerdown', function (e) {
+    if (!box) return;
+    if (box.parentNode && box.parentNode.classList && box.parentNode.classList.contains('picker') && box.contains(e.target)) {
+      return;
+    }
+    if (e.target.closest && e.target.closest('[data-d]')) return;
+    clearTimeout(off);
+    hide();
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && box) {
+      clearTimeout(off);
+      hide();
+    }
   });
 
   document.addEventListener('focusout', function (e) {
@@ -675,6 +699,18 @@
     return null;
   }
 
+  function isValidLikesMap(m) {
+    if (!m || typeof m !== 'object' || Array.isArray(m) || m.error) return false;
+    var keys = Object.keys(m);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i], v = m[k];
+      if (k.indexOf('_') < 1 || typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function load(live) {
     if (loading) return;
     loading = true;
@@ -688,7 +724,7 @@
         })
       : fetch(API + '?a=likes').then(json);
     req.then(function (m) {
-      if (!m || typeof m !== 'object' || Array.isArray(m) || m.error) {
+      if (!isValidLikesMap(m)) {
         throw Error((m && m.error) || '赞数格式错误');
       }
       M = m;
@@ -698,8 +734,7 @@
       paint();
       buttons(false);
     }).catch(function (x) {
-      M = null;
-      loadError = x;
+      if (!M) loadError = x;
       loading = false;
       paint();
       buttons(false);

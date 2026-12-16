@@ -1480,6 +1480,74 @@ def collect_site_fx_issues(pool, facts):
     return sorted(bad), sorted(stale)
 
 
+def variant_tags(b, F, w_data, a_data):
+    """同名同季武器与多版本异域护甲的事实区分标签：{w: {hash: tag}, a: {hash: tag}}。"""
+    w_tags = {}
+    wpool = w_data["wpool"]
+    w_groups = collections.defaultdict(list)
+    for r in w_data["wrows"]:
+        w_groups[(r[1], r[7], bool(r[9] & 2))].append(r)
+    for members in w_groups.values():
+        if len(members) < 2:
+            continue
+        crafts = {bool(r[9] & 4) for r in members}
+        if len(crafts) > 1:
+            for r in members:
+                w_tags[r[0]] = "可锻造" if (r[9] & 4) else "非锻造"
+            continue
+        origs = {}
+        all_perks = {}
+        for r in members:
+            h = r[0]
+            o_set, p_set = set(), set()
+            for col in wpool[h][2]:
+                for cell in col[2]:
+                    nm = b.base_name(cell[0])
+                    p_set.add(nm)
+                    if col[1] == "origin":
+                        o_set.add(nm)
+            origs[h] = o_set
+            all_perks[h] = p_set
+        common_o = set.intersection(*origs.values())
+        if any(origs[r[0]] - common_o for r in members):
+            for r in members:
+                diff = sorted(origs[r[0]] - common_o)
+                w_tags[r[0]] = diff[0] if diff else "常规"
+            continue
+        common_p = set.intersection(*all_perks.values())
+        if any(all_perks[r[0]] - common_p for r in members):
+            for r in members:
+                diff = sorted(all_perks[r[0]] - common_p)
+                w_tags[r[0]] = ("含" + diff[0]) if diff else "常规"
+
+    a_tags = {}
+    armor = a_data["armor"]
+    arows = a_data["arows"]
+    for fam in a_data["afam_list"]:
+        if len(fam) < 2:
+            continue
+        for idx in fam:
+            h = arows[idx][0]
+            cats = set()
+            for en in (armor[h].get("sockets") or {}).get("socketEntries") or ():
+                st = F.socket_types.get(str(en.get("socketTypeHash"))) or {}
+                for pw in st.get("plugWhitelist") or ():
+                    cats.add(pw.get("categoryIdentifier", ""))
+            if (
+                "armor_archetypes" in cats
+                or "core.gear_systems.armor_tiering.plugs.tuning.mods" in cats
+            ):
+                a_tags[h] = "护甲 3.0"
+            elif (
+                "enhancements.artifice.exotic" in cats
+                or "enhancements.v2_general" in cats
+            ):
+                a_tags[h] = "护甲 2.0"
+            else:
+                a_tags[h] = "护甲 1.0"
+    return {"w": w_tags, "a": a_tags}
+
+
 def build(facts):
     """{相对路径: 文本}。纯函数：测试与 main() 共用。"""
     b = Build(facts)
@@ -1529,6 +1597,7 @@ def build(facts):
         "o": {"tier": stem(icons.CHROME["tier"])},
         "fam": w_data["fam_list"],
         "afam": a_data["afam_list"],
+        "vtag": variant_tags(b, F, w_data, a_data),
         "isen": is_aliases(weapons, a_data["armor"], types),
     }
 

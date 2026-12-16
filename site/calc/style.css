@@ -243,6 +243,8 @@
   border-radius: 1px;
   background: var(--pip, var(--bone-dim));
   flex: none;
+  cursor: default;
+  pointer-events: none;
 }
 
 .calc-inline-tog {
@@ -260,12 +262,16 @@
   box-shadow: inset 0 0 0 1px var(--bone-ghost);
 }
 
-.calc-inline-tog:hover { color: var(--bone); border-color: var(--hair-lit); }
-
+.calc-inline-tog:hover:not([disabled]),
 .calc-inline-tog[aria-pressed="true"] {
   color: var(--bone);
   background: var(--surf-2);
   border-color: var(--hair-lit);
+}
+
+.calc-inline-tog[aria-pressed="true"]:hover:not([disabled]) {
+  background: var(--surf-3);
+  border-color: var(--bone-dim);
 }
 
 .calc-inline-tog[aria-pressed="true"]::before {
@@ -765,7 +771,6 @@
   font-size: 12px;
 }
 
-.calc-bucket-bar[hidden] { display: none; }
 .calc-bucket-info { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 6px; color: var(--bone-dim); }
 .calc-bucket-info b { color: var(--bone); font-weight: 600; }
 
@@ -1231,6 +1236,15 @@ span.calc-ico { background: var(--recess); border: 1px solid var(--bd-in); }
   border: 1px solid var(--hair);
   border-radius: var(--r-lg);
 }
+
+.calc-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.calc-empty p { margin: 0; }
 
 /* Native Modal Inspect Sheet */
 .calc-dialog {

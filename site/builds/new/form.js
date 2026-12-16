@@ -505,6 +505,7 @@
   }
 
   function addLegRig() {
+    if (window.starsideTip) window.starsideTip.hide();
     var row = pen.querySelector('#sec-2 .slot-row');
     if (!row || legRigs().length >= LEG_MAX) return null;
     var rig = document.createElement('div');
@@ -733,8 +734,31 @@
     return SPIRIT;
   }
 
+  function superAllowed(cls, br) {
+    var map = V.supers;
+    if (!map || (!cls && !br)) return null;
+    var keep = Object.create(null);
+    if (cls && br) {
+      (map[cls + '\t' + br] || []).forEach(function (h) { keep[h] = 1; });
+      return keep;
+    }
+    var keys = Object.keys(map);
+    for (var i = 0; i < keys.length; i++) {
+      var parts = keys[i].split('\t');
+      if ((cls && parts[0] !== cls) || (br && parts[1] !== br)) continue;
+      (map[keys[i]] || []).forEach(function (h) { keep[h] = 1; });
+    }
+    return keep;
+  }
+
   function narrow(btn, list) {
     var col = Number(btn.dataset.col || 0), slot = btn.dataset.slot;
+    if (slot === '超能') {
+      var keepSuper = superAllowed(state.职业, state.分支);
+      return keepSuper
+        ? list.filter(function (r) { return !!(r[7] && keepSuper[r[7]]); })
+        : list;
+    }
     if (slot === '异域护甲') {
       if (!col) {
         var spirit = spiritNames();
@@ -972,6 +996,7 @@
     var slot = btn.dataset.slot, kind = btn.dataset.kind || '';
     var same = picker && picker.owner === btn;
     close();
+    if (window.starsideTip) window.starsideTip.hide();
     if (same) return;
 
     var list = kind === '__art__' ? artifacts()
@@ -1140,6 +1165,12 @@
         [].forEach.call(pen.querySelectorAll('.spirits'), function (box) {
           box.hidden = true;
           sizeArmor(box.parentNode);
+        });
+      }
+      var keepSuper = superAllowed(state.职业, state.分支);
+      if (keepSuper) {
+        [].forEach.call(pen.querySelectorAll('[data-slot="超能"]'), function (c) {
+          if (c.row && !(c.row[7] && keepSuper[c.row[7]])) fill(c, null);
         });
       }
       mirror();
@@ -2318,6 +2349,29 @@
     });
   });
 
+  var SET_MEMBER_ONLY = { 职业: 1, 属性: 1, 核心: 1 };
+
+  function labelField(name) {
+    if (name === '名字') return SETS ? '合集名称' : '配装名称';
+    if (name === '属性') return '元素';
+    if (name === '场景') return '适用环境';
+    return name;
+  }
+
+  function formatLack(rawLack) {
+    var out = [];
+    rawLack.forEach(function (x) {
+      if (SETS && SET_MEMBER_ONLY[x]) return;
+      var m = /^第 (\d+) 套的(.+)$/.exec(x);
+      if (m) {
+        out.push('第 ' + m[1] + ' 套的' + m[2].split('、').map(labelField).join('、'));
+      } else {
+        out.push(labelField(x));
+      }
+    });
+    return out;
+  }
+
   function focusMissing(lack) {
     if (sheet.classList.contains('preview')) preview.click();
     var item = lack.filter(function (x) { return !x.startsWith('两套填齐的配装'); })[0] || lack[0];
@@ -2328,14 +2382,15 @@
       item = m[2].split('、')[0];
     }
     var map = {
-      名字: SETS ? '[data-key="合集名"]' : '[data-key="配装名"]',
+      合集名称: '[data-key="合集名"]',
+      配装名称: '[data-key="配装名"]',
       名称: '[data-key="配装名"]',
       使用场景: '.set-body [data-key="描述"]',
       推荐人: '[data-key="推荐人"]',
-      场景: '.tagset:has(+ input[data-key="场景"]) > button',
+      适用环境: '.tagset:has(+ input[data-key="场景"]) > button',
       强度: '.tagset:has(+ input[data-key="强度"]) > button',
       职业: '[data-slot="职业"]',
-      属性: '[data-slot="元素"]',
+      元素: '[data-slot="元素"]',
       核心: '#f-core-art',
     };
     var sel = item.startsWith('两套填齐的配装') ? '[data-set-add]' : map[item];
@@ -2349,7 +2404,7 @@
   send.addEventListener('click', function () {
     var tip = document.getElementById('copy-tip');
     var md = out.value;
-    var lack = B.lacking(md);
+    var lack = formatLack(B.lacking(md));
     if (lack.length) {
       showFormNotice('尚未填写：' + lack.join('、') + '，补齐后再投稿');
       focusMissing(lack);

@@ -664,6 +664,26 @@
     };
   }
 
+  function renderXurCalcSection(allExoArmors) {
+    var list = Array.isArray(allExoArmors) ? allExoArmors : [];
+    var pickChips = list.map(function (it, idx) {
+      var lbl = (it.cls ? it.cls + ' · ' : '') + formatName(it.n);
+      return (
+        '<button type="button" class="xur-rng-pick' + (idx === 0 ? ' is-on' : '') + '" data-xur-armor="' + esc(lbl) + '">' +
+          '<img src="' + esc(it.icon) + '" alt="" width="20" height="20" decoding="async">' +
+          '<span>' + esc(lbl) + '</span>' +
+        '</button>'
+      );
+    }).join('');
+    return (
+      '<section class="block" id="xur-sec-rng">' +
+        '<h2 class="sect-label"><span>仄护甲属性推算器（机灵模组聚焦预测）</span><span class="ev-section-count"><a class="xur-rng-doc-link" href="../armor-rng/index.html">查看 23 列权重矩阵与完整原理 →</a></span></h2>' +
+        (pickChips ? '<div class="xur-rng-picks"><span class="xur-rng-picks-lbl">本周在售异域护甲：</span>' + pickChips + '</div>' : '') +
+        '<div class="armor-calc" id="xur-armor-calc"></div>' +
+      '</section>'
+    );
+  }
+
   function renderXurData(data) {
     if (!data || !Array.isArray(data.items) || !data.items.length || !xurContentEl) return;
     xurData = data;
@@ -724,22 +744,7 @@
 
     var allExoArmors = titanArmor.concat(hunterArmor, warlockArmor);
     if (allExoArmors.length || legArmors.length) {
-      var pickChips = allExoArmors.map(function (it, idx) {
-        var lbl = (it.cls ? it.cls + ' · ' : '') + formatName(it.n);
-        return (
-          '<button type="button" class="xur-rng-pick' + (idx === 0 ? ' is-on' : '') + '" data-xur-armor="' + esc(lbl) + '">' +
-            '<img src="' + esc(it.icon) + '" alt="" width="20" height="20" decoding="async">' +
-            '<span>' + esc(lbl) + '</span>' +
-          '</button>'
-        );
-      }).join('');
-      blocks.push(
-        '<section class="block" id="xur-sec-rng">' +
-          '<h2 class="sect-label"><span>仄护甲属性推算器（机灵模组聚焦预测）</span><span class="ev-section-count"><a class="xur-rng-doc-link" href="../armor-rng/index.html">查看 23 列权重矩阵与完整原理 →</a></span></h2>' +
-          (pickChips ? '<div class="xur-rng-picks"><span class="xur-rng-picks-lbl">本周在售异域护甲：</span>' + pickChips + '</div>' : '') +
-          '<div class="armor-calc" id="xur-armor-calc"></div>' +
-        '</section>'
-      );
+      blocks.push(renderXurCalcSection(allExoArmors));
     }
 
     pushCoinSection('xur-sec-class-exo', '异域职业物品', classExotics, '件 · 奇异硬币', 'ev-grid-3', function (it, i) {
@@ -765,6 +770,7 @@
     });
 
     xurContentEl.innerHTML = blocks.join('');
+    xurCalcApi = null;
     mountXurCalc(data);
     if (xurCntTotalEl) xurCntTotalEl.textContent = String(data.items.length);
     if (xurVendorEl && data.location) {
@@ -776,15 +782,18 @@
 
   function mountXurCalc(data) {
     var xurCalcHost = document.getElementById('xur-armor-calc');
-    if (!xurCalcHost || !window.ArmorRng || !data || !Array.isArray(data.items)) return;
-    var allExoArmors = data.items.filter(function (it) { return it.sec === '异域护甲'; });
-    var hasLegArmor = data.items.some(function (it) { return it.sec === '传说护甲'; });
-    if (!allExoArmors.length && !hasLegArmor) return;
-    var firstPick = xurContentEl.querySelector('.xur-rng-pick.is-on');
-    var firstArmor = allExoArmors[0];
-    var initLabel = firstPick
-      ? (firstPick.getAttribute('data-xur-armor') || '')
-      : (firstArmor ? ((firstArmor.cls ? firstArmor.cls + ' · ' : '') + formatName(firstArmor.n)) : '');
+    if (!xurCalcHost || !window.ArmorRng) return;
+    var initLabel = '';
+    if (data && Array.isArray(data.items)) {
+      var allExoArmors = data.items.filter(function (it) { return it.sec === '异域护甲'; });
+      var hasLegArmor = data.items.some(function (it) { return it.sec === '传说护甲'; });
+      if (!allExoArmors.length && !hasLegArmor) return;
+      var firstPick = xurContentEl.querySelector('.xur-rng-pick.is-on');
+      var firstArmor = allExoArmors[0];
+      initLabel = firstPick
+        ? (firstPick.getAttribute('data-xur-armor') || '')
+        : (firstArmor ? ((firstArmor.cls ? firstArmor.cls + ' · ' : '') + formatName(firstArmor.n)) : '');
+    }
     xurCalcApi = window.ArmorRng.mount(xurCalcHost, { itemName: initLabel });
     if (!xurContentEl.dataset.rngBound) {
       xurContentEl.dataset.rngBound = '1';
@@ -820,7 +829,11 @@
     xurLoadErr = msg || '载入失败';
     updateStatusBar();
     if (xurContentEl) {
-      xurContentEl.innerHTML = '<p class="ev-error">仄（Xûr）周货数据载入失败：' + esc(msg) + '</p>';
+      xurContentEl.innerHTML =
+        '<p class="ev-error">仄（Xûr）周货数据载入失败：' + esc(msg) + '</p>' +
+        renderXurCalcSection([]);
+      xurCalcApi = null;
+      mountXurCalc(null);
     }
   }
 
@@ -919,7 +932,7 @@
       ]);
     }
     xurAssetsPromise.then(function () {
-      if (xurData && !xurCalcApi) mountXurCalc(xurData);
+      if (!xurCalcApi && document.getElementById('xur-armor-calc')) mountXurCalc(xurData);
     }).catch(function (err) {
       console.error(err);
     });

@@ -66,11 +66,12 @@ function ranked(index, pages, terms, hit, q, mode) {
   }
   index.forEach(function (r) {
     if (!r.n) {
-      var titleHay = r._title != null ? r._title : r._t;
-      var descHay = r._desc != null ? r._desc : r._t;
+      var extra = r.k ? ' ' + r.k.toLowerCase() : '';
+      var titleHay = (r._title != null ? r._title : r._t) + extra;
+      var descHay = (r._desc != null ? r._desc : r._t) + extra;
       if (scope === 'name') { if (hitText(titleHay, terms)) top.push(r); }
       else if (scope === 'body') { if (hitText(descHay, terms)) rest.push(r); }
-      else if (hitText(r._t, terms)) top.push(r);
+      else if (hitText(r._t + extra, terms)) top.push(r);
     } else if (wantName && nameOk(r)) {
       named.push(r);
     } else if (wantBody && hitText(r._x, terms)) {
@@ -136,9 +137,11 @@ export default function init(box, deps) {
   function home(box) {
     var mode = 'name';
     var shell = typeof box.querySelector === 'function' ? box.querySelector('.hero-shell') : null;
-    var input, scopeBtns, panel, count, body, list, more;
+    var wrap, input, clearBtn, scopeBtns, panel, count, body, list, more;
     if (shell) {
+      wrap = shell.querySelector('.hero-input-wrap');
       input = shell.querySelector('.tool-search');
+      clearBtn = shell.querySelector('.hero-clear');
       scopeBtns = Array.prototype.slice.call(shell.querySelectorAll('.hero-scope-btn'));
       panel = shell.querySelector('.hero-panel');
       count = shell.querySelector('.tool-count');
@@ -149,7 +152,7 @@ export default function init(box, deps) {
       shell = document.createElement('div');
       shell.className = 'hero-shell';
 
-      var wrap = document.createElement('div');
+      wrap = document.createElement('div');
       wrap.className = 'hero-input-wrap';
 
       input = document.createElement('input');
@@ -219,6 +222,17 @@ export default function init(box, deps) {
       shell.appendChild(wrap);
       shell.appendChild(panel);
       box.appendChild(shell);
+    }
+    if (!clearBtn && wrap) {
+      clearBtn = document.createElement('button');
+      clearBtn.type = 'button';
+      clearBtn.className = 'tool-search-clear hero-clear';
+      clearBtn.setAttribute('aria-label', '清空搜索');
+      clearBtn.textContent = '×';
+      clearBtn.hidden = true;
+      var scopeEl = wrap.querySelector('.hero-scope');
+      if (scopeEl && wrap.insertBefore) wrap.insertBefore(clearBtn, scopeEl);
+      else wrap.appendChild(clearBtn);
     }
 
     var index = null, pending = false, pages = {};
@@ -378,15 +392,43 @@ export default function init(box, deps) {
       more.hidden = true;
     });
 
+    function syncClear() {
+      var hasVal = !!input.value;
+      if (clearBtn) clearBtn.hidden = !hasVal;
+      if (wrap && wrap.classList) wrap.classList.toggle('has-val', hasVal);
+    }
+
+    function applyMode(next) {
+      if (next !== 'name' && next !== 'body' && next !== 'all') return;
+      mode = next;
+      scopeBtns.forEach(function (b) {
+        b.setAttribute('aria-pressed', b.getAttribute('data-mode') === mode ? 'true' : 'false');
+      });
+    }
+
+    function saveMode() {
+      if (typeof history === 'undefined' || typeof history.replaceState !== 'function') return;
+      try {
+        history.replaceState(Object.assign({}, history.state, { heroMode: mode }), '');
+      } catch {}
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });
+      clearBtn.addEventListener('click', function () {
+        input.value = '';
+        draw();
+        if (typeof input.focus === 'function') input.focus();
+      });
+    }
+
     scopeBtns.forEach(function (btn) {
       btn.addEventListener('mousedown', function (e) { e.preventDefault(); });
       btn.addEventListener('click', function () {
         var next = btn.getAttribute('data-mode');
         if (next === mode) return;
-        mode = next;
-        scopeBtns.forEach(function (b) {
-          b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
-        });
+        applyMode(next);
+        saveMode();
         if (input.value.trim()) { load(); draw(); }
         if (typeof input.focus === 'function') input.focus();
       });
@@ -394,6 +436,7 @@ export default function init(box, deps) {
 
     function draw() {
       cancelDraw();
+      syncClear();
       var q = input.value.trim();
       list.textContent = '';
       seq = 0;
@@ -441,6 +484,7 @@ export default function init(box, deps) {
     input.addEventListener('compositionstart', function () { ime = true; cancelDraw(); });
     input.addEventListener('compositionend', function () { ime = false; load(); draw(); });
     input.addEventListener('input', function (e) {
+      syncClear();
       load();
       if (ime || (e && e.isComposing)) return;
       if (!input.value.trim()) { draw(); return; }
@@ -488,10 +532,23 @@ export default function init(box, deps) {
       }
     });
 
-    if (document.activeElement === input || input.value.trim()) {
-      load();
-      if (input.value.trim()) draw();
+    function syncRestored() {
+      if (typeof history !== 'undefined' && history.state && history.state.heroMode) {
+        applyMode(history.state.heroMode);
+      }
+      syncClear();
+      if (input.value.trim()) {
+        load();
+        if (!index || panel.hidden || !list.childElementCount) draw();
+      }
     }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('pageshow', syncRestored);
+    }
+
+    syncRestored();
+    if (document.activeElement === input) load();
   }
 
   function homeNav() {

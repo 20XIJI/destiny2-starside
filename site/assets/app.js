@@ -272,13 +272,33 @@
        **这一条只能在 JS 里做**：CSS 要写成 .sub-label:has(+ ul:not(:has(> li:not([hidden]))))，
        而 :has() 不许再套 :has()，整条是无效选择器——写在样式表里不报错也不生效。 */
     subs = ITEM ? all('.sub-label') : [];
-    gear = mods.map(function (mod) {
+    var rawGear = mods.map(function (mod) {
       var q = mod.dataset && mod.dataset.q;
       return q ? q.split('\t').filter(Boolean) : [];
     });
     text = mods.map(function (mod, i) {
-      var q = gear[i].length ? ' ' + gear[i].join(' ') : '';
+      var q = rawGear[i].length ? ' ' + rawGear[i].join(' ') : '';
       return (mod.textContent + q).toLowerCase();
+    });
+    gear = mods.map(function (mod, i) {
+      var out = rawGear[i].slice();
+      if (mod.tagName && mod.tagName.toUpperCase() === 'TR' && mod.children && mod.children.length) {
+        var seen = Object.create(null);
+        for (var oi = 0; oi < out.length; oi++) seen[out[oi]] = 1;
+        for (var ci = 0; ci < mod.children.length; ci++) {
+          var cellText = (mod.children[ci].textContent || '').trim();
+          if (!cellText || cellText.length > 40 || !/[\u4e00-\u9fff]/.test(cellText)) continue;
+          var parts = cellText.split(/\s*[/～~、]\s*/);
+          for (var pi = 0; pi < parts.length; pi++) {
+            var cand = parts[pi].replace(/^(?:仅\s*)?\d+\.\s*/, '').trim();
+            if (cand && !seen[cand]) {
+              seen[cand] = 1;
+              out.push(cand);
+            }
+          }
+        }
+      }
+      return out;
     });
     var carry = '', parent = null;
     names = mods.map(function (mod) {
@@ -390,8 +410,7 @@
   search.addEventListener('compositionend', function () { ime = false; loadPinyin(onPyReady); filter(search.value); });
   search.addEventListener('input', function (e) {
     loadPinyin(onPyReady);
-    if (clearBtn) clearBtn.hidden = !search.value;
-    if (searchWrap) searchWrap.classList.toggle('has-val', !!search.value);
+    syncSearchVal();
     if (ime || (e && e.isComposing)) return;
     if (!search.value || typeof setTimeout !== 'function') { filter(search.value); return; }
     cancelFilter();
@@ -409,6 +428,23 @@
   var headNav = (head && slot.parentNode === head) ? head.querySelector('.site-nav') : null;
   var searchWrap = null;
   var clearBtn = null;
+  var pageUserMoved = false;
+  function syncSearchVal() {
+    var hv = !!search.value;
+    if (clearBtn) clearBtn.hidden = !hv;
+    var host = searchWrap || slot;
+    if (host && host.classList) host.classList.toggle('has-val', hv);
+  }
+  function headH() {
+    return head && head.offsetHeight ? head.offsetHeight : stick;
+  }
+  function atScrollEdge(delta) {
+    var docEl = document.documentElement;
+    var curY = window.scrollY || 0;
+    var atBottom = docEl && typeof window.innerHeight === 'number'
+      && curY + window.innerHeight >= (docEl.scrollHeight || 0) - 2;
+    return (delta > 0 && atBottom) || (delta < 0 && curY <= 0);
+  }
   var count = document.createElement(headNav ? 'span' : 'p');
   count.className = 'tool-count';
   count.setAttribute('role', 'status');
@@ -504,25 +540,33 @@
     var sec = document.getElementById(a.getAttribute('href').slice(1));
     if (!sec) return;
     ev.preventDefault();
+    pageUserMoved = true;
     if (eng) eng.hydrateSection(sec.id);
     var tok = ++pinToken;
     pinArmed = false;
     pinned = chips.indexOf(a);
     setCurrent(pinned);
     sec.scrollIntoView({ behavior: 'instant' });
+    snapTo(sec, 16);
     var armPin = function () {
       if (tok !== pinToken || pinned < 0) return;
       pinY = window.scrollY || 0;
       pinArmed = true;
     };
     if (typeof requestAnimationFrame === 'function' && sec.getBoundingClientRect) {
-      requestAnimationFrame(function () {
+      var chipTries = 0;
+      var chipSettle = function () {
         if (tok !== pinToken || pinned < 0) return;
-        if (Math.abs(sec.getBoundingClientRect().top - (stick + 16)) > 24) {
-          sec.scrollIntoView({ behavior: 'instant' });
+        chipTries += 1;
+        var delta = sec.getBoundingClientRect().top - (headH() + 16);
+        if (chipTries < 6 && Math.abs(delta) > 4 && !atScrollEdge(delta)) {
+          snapTo(sec, 16);
+          requestAnimationFrame(chipSettle);
+        } else {
+          requestAnimationFrame(armPin);
         }
-        requestAnimationFrame(armPin);
-      });
+      };
+      requestAnimationFrame(chipSettle);
     } else {
       armPin();
     }
@@ -542,6 +586,17 @@
   }
 
   if (ITEM) {
+    clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.className = 'tool-search-clear';
+    clearBtn.setAttribute('aria-label', '清空搜索');
+    clearBtn.textContent = '×';
+    clearBtn.hidden = true;
+    clearBtn.addEventListener('click', function () {
+      search.value = '';
+      filter('');
+      if (search.focus) search.focus();
+    });
     if (headNav) {
       var bridge = document.createElement('span');
       bridge.className = 'nav-bridge';
@@ -556,17 +611,6 @@
       kbd.className = 'tool-search-kbd';
       kbd.setAttribute('aria-hidden', 'true');
       kbd.textContent = 'Enter';
-      clearBtn = document.createElement('button');
-      clearBtn.type = 'button';
-      clearBtn.className = 'tool-search-clear';
-      clearBtn.setAttribute('aria-label', '清空搜索');
-      clearBtn.textContent = '×';
-      clearBtn.hidden = true;
-      clearBtn.addEventListener('click', function () {
-        search.value = '';
-        filter('');
-        if (search.focus) search.focus();
-      });
       searchWrap.appendChild(ico);
       searchWrap.appendChild(search);
       searchWrap.appendChild(count);
@@ -597,7 +641,9 @@
     } else {
       slot.appendChild(search);
       slot.appendChild(count);
+      slot.appendChild(clearBtn);
     }
+    addEventListener('pageshow', syncSearchVal);
   }
   if (hasChips) slot.appendChild(chipNav);
 
@@ -937,13 +983,55 @@
     return true;
   }
 
-  function filter(query) {
+  function snapTo(el, extra) {
+    if (!el) return;
+    if (el.getBoundingClientRect && typeof window.scrollTo === 'function') {
+      var delta = el.getBoundingClientRect().top - (headH() + extra);
+      if (Math.abs(delta) > 1) {
+        window.scrollTo({ top: Math.max(0, (window.scrollY || 0) + delta), behavior: 'instant' });
+      }
+      return;
+    }
+    if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'instant' });
+  }
+
+  function revealFilterResult(active, hits, firstSec) {
+    if (!active || typeof window.scrollTo !== 'function') return;
+    var target = null;
+    var pad = 16;
+    if (!hits) {
+      target = emptyBox;
+      pad = 24;
+    } else {
+      var firstMod = !eng ? mods.find(function (m) { return !m.hidden; }) : null;
+      if (firstSec && firstMod && firstSec.getBoundingClientRect && firstMod.getBoundingClientRect) {
+        var gap = firstMod.getBoundingClientRect().top - firstSec.getBoundingClientRect().top;
+        target = gap > 240 ? firstMod : firstSec;
+      } else {
+        target = firstSec || firstMod || document.querySelector('main');
+      }
+    }
+    if (!target || !target.getBoundingClientRect) return;
+    var r = target.getBoundingClientRect();
+    var vh = window.innerHeight || 720;
+    if (r.top >= headH() + 4 && r.top <= vh - 80 && (hits || r.bottom <= vh)) return;
+    snapTo(target, pad);
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(function () {
+        if (target.hidden) return;
+        if (Math.abs(target.getBoundingClientRect().top - (headH() + pad)) > 16) snapTo(target, pad);
+      });
+    }
+  }
+
+  function filter(query, opts) {
     cancelFilter();
     var terms = words(query);
     var expanded = expandTerms(terms, window.starsidePy);
     var hits = 0;
     var hiddenHits = 0;
     var active = !!query.trim() || facetOn();
+    var firstSec = null;
     if (eng) {
       var res = eng.applyFilter(function (_, i) {
         return matchItem(i, terms, expanded) && facetPass(i);
@@ -951,6 +1039,7 @@
       hits = res.hits;
       sections.forEach(function (sec, i) {
         if (chips[i]) chips[i].hidden = !res.sectionVisible[i];
+        if (!firstSec && res.sectionVisible[i]) firstSec = sec;
       });
     } else {
     mods.forEach(function (mod, i) {
@@ -981,11 +1070,12 @@
       var empty = hadItems[i] && !sec.querySelector(scope + ':not([hidden])');
       sec.hidden = empty;
       if (chips[i]) chips[i].hidden = empty;
+      if (!firstSec && hadItems[i] && !empty) firstSec = sec;
     });
     }
     if (resetBtn) resetBtn.disabled = !active;
+    syncSearchVal();
     if (searchWrap) {
-      var hasVal = !!search.value;
       count.textContent = '';
       if (active) {
         var hitEm = document.createElement('em');
@@ -994,8 +1084,6 @@
         count.appendChild(document.createTextNode(' / ' + poolSize()
           + (hiddenHits > 0 ? '（另有 ' + hiddenHits + ' 个已隐藏）' : '')));
       }
-      if (clearBtn) clearBtn.hidden = !hasVal;
-      searchWrap.classList.toggle('has-val', hasVal);
       searchWrap.classList.toggle('has-count', active);
       head.toggleAttribute('data-miss', active && !hits);
     } else {
@@ -1005,6 +1093,10 @@
     syncEmpty(active && !hits, hiddenHits);
     syncWrap();
     syncGlide(true);
+    if (!(opts && opts.restore)) {
+      pageUserMoved = true;
+      revealFilterResult(active, hits, firstSec);
+    }
     remember(query);
     return hits;
   }
@@ -1070,51 +1162,68 @@
   var came = new URLSearchParams(location.search).get('q');
   var kept = history.state;
   var hashScrolled = false;
+  var hashToken = 0;
+  ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(function (t) {
+    addEventListener(t, function () { pageUserMoved = true; }, { once: true, passive: true });
+  });
+  var navEntry = (typeof performance !== 'undefined' && typeof performance.getEntriesByType === 'function')
+    ? performance.getEntriesByType('navigation')[0] : null;
+  var isBackNav = !!(navEntry && navEntry.type === 'back_forward');
+
   function scrollToHash(force) {
-    if ((!force && (hashScrolled || window.scrollY > 0)) || !eng || !location.hash) return;
+    if (!location.hash) return;
+    if (!force && (hashScrolled || pageUserMoved || (isBackNav && !came))) return;
     var id;
     try { id = decodeURIComponent(location.hash.slice(1)); } catch { id = location.hash.slice(1); }
-    var el = id && document.getElementById(id);
+    var el = id && typeof document.getElementById === 'function' ? document.getElementById(id) : null;
     if (el && !el.hidden) {
       hashScrolled = true;
-      eng.hydrateSection(id);
-      el.scrollIntoView({ behavior: 'instant' });
+      var tok = ++hashToken;
+      if (eng) eng.hydrateSection(id);
+      if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'instant' });
+      snapTo(el, 16);
       if (typeof requestAnimationFrame === 'function' && el.getBoundingClientRect) {
         var userMoved = false;
-        var cancelSettle = function () { userMoved = true; };
         var settleEvents = ['wheel', 'touchstart', 'keydown'];
+        var stopSettle = function () {
+          if (typeof removeEventListener === 'function') {
+            settleEvents.forEach(function (t) { removeEventListener(t, cancelSettle); });
+          }
+        };
+        var cancelSettle = function () { userMoved = true; stopSettle(); };
         settleEvents.forEach(function (t) {
           addEventListener(t, cancelSettle, { once: true, passive: true });
         });
         var tries = 0;
         var stable = 0;
         var settle = function () {
-          if (userMoved || el.hidden || tries >= 6) {
-            settleEvents.forEach(function (t) { removeEventListener(t, cancelSettle); });
+          if (tok !== hashToken || userMoved || el.hidden || tries >= 12) {
+            stopSettle();
             return;
           }
           tries += 1;
-          var wantTop = stick + 16;
-          var top = el.getBoundingClientRect().top;
-          if (Math.abs(top - wantTop) > 4) {
+          var delta = el.getBoundingClientRect().top - (headH() + 16);
+          if (atScrollEdge(delta)) {
+            stopSettle();
+            return;
+          }
+          if (Math.abs(delta) > 4) {
             stable = 0;
-            el.scrollIntoView({ behavior: 'instant' });
+            snapTo(el, 16);
             requestAnimationFrame(settle);
           } else {
             stable += 1;
             if (stable < 2) requestAnimationFrame(settle);
-            else settleEvents.forEach(function (t) { removeEventListener(t, cancelSettle); });
+            else stopSettle();
           }
         };
         requestAnimationFrame(settle);
       }
     }
   }
-  if (eng) {
-    addEventListener('hashchange', function () {
-      if (location.hash) scrollToHash(true);
-    });
-  }
+  addEventListener('hashchange', function () {
+    if (location.hash) scrollToHash(true);
+  });
   if (hideBtn && kept && typeof kept.hideBy === 'boolean') {
     hideOn = kept.hideBy;
     hideBtn.setAttribute('aria-pressed', hideOn ? 'true' : 'false');
@@ -1130,14 +1239,14 @@
       if (d.groups && picked[d.name].length === 1) regroup(picked[d.name][0]);
     });
     search.value = kept.q || '';
-    if (search.value) loadPinyin(function () { if (search.value) filter(search.value); });
-    filter(search.value);
+    if (search.value) loadPinyin(function () { if (search.value) filter(search.value, { restore: true }); });
+    filter(search.value, { restore: true });
   } else if (came && ITEM) {
     search.value = came;
-    loadPinyin(function () { if (search.value) { filter(search.value); scrollToHash(); } });
-    filter(came);
+    loadPinyin(function () { if (search.value) { filter(search.value, { restore: true }); scrollToHash(); } });
+    filter(came, { restore: true });
   } else if (hideOn && ITEM) {
-    filter('');
+    filter('', { restore: true });
   }
 
   if (headNav && !hasChips && !tuckBox) {
@@ -1145,7 +1254,14 @@
   }
   syncWrap();
   measure();
-  if (location.hash) scrollToHash();
+  if (location.hash) {
+    scrollToHash();
+    if (typeof document.readyState === 'string' && document.readyState !== 'complete') {
+      addEventListener('load', function () {
+        if (!pageUserMoved && !(isBackNav && !came) && location.hash) scrollToHash(true);
+      }, { once: true });
+    }
+  }
   watch();
   syncGlide(true);
   onResize(function () { syncWrap(); measure(); watch(); syncGlide(true); });

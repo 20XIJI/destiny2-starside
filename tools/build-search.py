@@ -247,6 +247,16 @@ def line(record):
 
 NAME = "¶"
 
+EXTRA_ENTRIES = (
+    {
+        "u": "eververse/index.html#xur",
+        "t": "仄（Xûr）",
+        "d": "九之使者每周奇异硬币在售异域武器、护甲与催化剂轮换速查。",
+        "ns": 1,
+        "k": "老九 xur 仄",
+    },
+)
+
 
 def pack(rows, last):
     """一页的条目写成行：分节变了先写一行 {"a","l"}，条目只写名称与全文。
@@ -306,6 +316,9 @@ def main() -> int:
         out.append(line(page))
         out += pack(rows, last)
         total += len(rows)
+        page_count += 1
+    for extra in EXTRA_ENTRIES:
+        out.append(line(extra))
         page_count += 1
     cat_path = os.path.join(shell.ROOT, "data", "index", "builds-catalog.json")
     if not os.path.isfile(cat_path):

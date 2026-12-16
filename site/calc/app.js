@@ -1926,7 +1926,22 @@
       );
     });
 
-    groupsEl.innerHTML = htmlParts.length ? htmlParts.join('') : '<div class="calc-empty">没有符合当前筛选条件的条目。</div>';
+    if (htmlParts.length) {
+      groupsEl.innerHTML = htmlParts.join('');
+    } else {
+      var hasSubFacet = Object.keys(ui.subFacet[curMode]).some(function (k) {
+        var v = ui.subFacet[curMode][k];
+        return Boolean(v && v !== 'all');
+      });
+      var otherFilters = Boolean(ui.query[curMode] || ui.cls !== 'all' || activeBucket || hasSubFacet);
+      var hasFilter = otherFilters || activeCat !== 'all';
+      var emptyMsg = activeCat === '__active' && !otherFilters ? '当前尚未启用任何来源。' : '没有符合当前筛选条件的条目。';
+      groupsEl.innerHTML =
+        '<div class="calc-empty">' +
+          '<p>' + emptyMsg + '</p>' +
+          (hasFilter ? '<button type="button" class="op" data-clear-filters>清空筛选</button>' : '') +
+        '</div>';
+    }
 
     var groupNodes = groupsEl.querySelectorAll('.calc-group');
     var groupsMap = Object.create(null);
@@ -2281,6 +2296,21 @@
     nextFinal[sk] = nextVal;
     inputEl.value = String(nextVal);
     commitState(nextFinal, false);
+  }
+
+  function clearFilters() {
+    cancelSearchSchedule();
+    ui.query[curMode] = '';
+    ui.cls = 'all';
+    ui.cat[curMode] = 'all';
+    if (curMode === 'wd') ui.bucket = null;
+    ui.subFacet[curMode] = {};
+    if (searchInputEl) searchInputEl.value = '';
+    if (searchClearEl) searchClearEl.hidden = true;
+    renderClassBar();
+    renderSide(computeCurrent());
+    renderCatBar();
+    renderGroups();
   }
 
   function resetCurrentMode() {
@@ -2862,6 +2892,7 @@
 
     groupsEl.addEventListener('click', function (ev) {
       var t = ev.target;
+      if (t.closest('[data-clear-filters]')) { clearFilters(); return; }
       var infoBtn = t.closest('[data-info]');
       if (infoBtn) { ev.stopPropagation(); openDetailDialog(infoBtn.getAttribute('data-info')); return; }
       var colBtn = t.closest('[data-collapse]');

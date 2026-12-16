@@ -1681,6 +1681,37 @@ def write_gz(path, payload):
     return ver, len(blob)
 
 
+def super_pools(super_rows):
+    """`{"职业\t分支": [超能主键…]}`，按子职业 Manifest 插槽白名单收窄填表页超能候选。"""
+    f = rows.facts()
+    out = {}
+    for cls in CLASSES:
+        for br in BRANCH:
+            sh = dim.subclass_of(cls, br)
+            pool = [p for _, k, ps in dim.sockets(sh) if k == "super" for p in ps]
+            pool_set = {str(p) for p in pool}
+            pool_names = {
+                resolve.text(f.items.get(str(p)))
+                for p in pool
+                if f.items.get(str(p))
+            }
+            matched = sorted(
+                {
+                    r[7]
+                    for r in super_rows
+                    if len(r) > 7
+                    and r[7]
+                    and (
+                        r[7] in pool_set
+                        or r[0] in pool_names
+                        or any(r[0].startswith(n + "（") for n in pool_names)
+                    )
+                }
+            )
+            out["%s\t%s" % (cls, br)] = matched
+    return out
+
+
 def render_vocab(idx):
     """builds/vocab.json.gz：填表页的词表。
 
@@ -1753,6 +1784,10 @@ def render_vocab(idx):
     exotic_cols_obj = exotic_columns(idx)
     buckets_obj = weapon_buckets(idx)
     dim_obj = dim_lookup(by_slot)
+    super_rows = [
+        r for r in lists_obj[slots["超能"]] if vocab.bare_kind(r[1]) == "超能技能"
+    ]
+    supers_obj = super_pools(super_rows)
     gz_path = os.path.join(shell.SITE, OUT_DIR, "vocab.json.gz")
     vocab_ver, gz_len = write_gz(
         gz_path,
@@ -1765,6 +1800,7 @@ def render_vocab(idx):
             "exoticCols": exotic_cols_obj,
             "buckets": buckets_obj,
             "dim": dim_obj,
+            "supers": supers_obj,
         },
     )
     print(

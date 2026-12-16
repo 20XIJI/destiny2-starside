@@ -78,8 +78,14 @@
   box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px var(--accent);
 }
 
-.em-count {
+.em-bar-meta {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.em-count {
   font-size: 12px;
   color: var(--bone-dim);
   white-space: nowrap;
@@ -87,16 +93,23 @@
 
 .em-count b { color: var(--bone); font-weight: 600; }
 
+.em-reset-btn {
+  height: 26px;
+  padding: 0 10px;
+}
+
 .em-cats {
   display: flex;
   align-items: center;
-  gap: 2px 14px;
+  gap: 2px 4px;
   flex-wrap: wrap;
+  margin-inline: -6px;
 }
 
 .em-cat-sep {
   width: 1px;
   height: 13px;
+  margin-inline: 4px;
   background-color: var(--hair-lit);
   flex: none;
 }
@@ -106,33 +119,41 @@
   display: inline-flex;
   align-items: baseline;
   gap: 4px;
-  padding: 4px 0 6px;
+  padding: 4px 6px 6px;
   border: 0;
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
   background-color: transparent;
   color: var(--bone-dim);
   font-family: var(--font-cn);
   font-size: 13px;
   line-height: 1.3;
   cursor: pointer;
-  transition: color .14s;
+  transition: color .14s, background-color .14s;
 }
 
 .em-cat-btn::after {
   content: "";
   position: absolute;
-  left: 0;
-  right: 0;
+  left: 6px;
+  right: 6px;
   bottom: 0;
   height: 2px;
   background-color: transparent;
   transition: background-color .14s;
 }
 
-.em-cat-btn:hover { color: var(--bone); }
+.em-cat-btn:hover {
+  color: var(--bone);
+  background-color: var(--tint);
+}
 
 .em-cat-btn[aria-pressed="true"] {
   color: var(--bone);
   font-weight: 600;
+}
+
+.em-cat-btn[aria-pressed="true"]:hover {
+  background-color: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .em-cat-btn[aria-pressed="true"]::after {
@@ -189,7 +210,8 @@
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07);
 }
 
-.em-banner img {
+.em-banner img,
+.em-plate img {
   display: block;
   width: 100%;
   height: 100%;
@@ -197,10 +219,10 @@
 }
 
 .em-body {
-  padding: 9px 12px 10px;
+  padding: 6px 12px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0;
 }
 
 .em-row1,
@@ -245,7 +267,8 @@
 
 .em-copy {
   min-width: 0;
-  padding: 0;
+  min-height: 24px;
+  padding: 2px 0;
   border: 0;
   background-color: transparent;
   text-align: left;
@@ -261,17 +284,17 @@
   font-size: 14px;
   font-weight: 600;
   color: var(--bone);
-  line-height: 1.4;
+  line-height: 1.45;
 }
 
 .em-en {
+  padding: 3px 0;
   font-family: var(--font-body);
   font-size: 12px;
   font-weight: 400;
   color: var(--bone-dim);
   letter-spacing: .01em;
-  line-height: 1.45;
-  align-self: flex-start;
+  line-height: 1.5;
   max-width: 100%;
 }
 
@@ -323,13 +346,6 @@
   aspect-ratio: 474 / 96;
   overflow: hidden;
   box-shadow: 0 6px 24px rgba(0, 0, 0, .55), inset 0 0 0 1px rgba(255, 255, 255, .14);
-}
-
-.em-plate img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 .em-sim {

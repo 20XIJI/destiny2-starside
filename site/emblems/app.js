@@ -30,6 +30,7 @@
   var sentinelEl = null;
   var observer = null;
   var countEl = null;
+  var resetBtnEl = null;
   var searchEl = null;
   var clearEl = null;
   var catBtns = [];
@@ -149,15 +150,20 @@
           '<button type="button" id="em-clear" class="tool-search-clear" hidden aria-label="清空搜索">×</button>' +
         '</div>' +
         '<div class="em-hues" role="group" aria-label="主色色系">' + huesHtml + '</div>' +
-        '<div class="em-count" id="em-count"></div>' +
+        '<div class="em-bar-meta">' +
+          '<div class="em-count" id="em-count"></div>' +
+          '<button type="button" id="em-bar-reset" class="op is-quiet em-reset-btn" hidden>重置筛选</button>' +
+        '</div>' +
       '</div>' +
       '<div class="em-cats" role="group" aria-label="收藏分类">' + catsHtml + '</div>';
 
     searchEl = document.getElementById('em-search');
     clearEl = document.getElementById('em-clear');
     countEl = document.getElementById('em-count');
+    resetBtnEl = document.getElementById('em-bar-reset');
     catBtns = Array.prototype.slice.call(bar.querySelectorAll('.em-cat-btn'));
     hueBtns = Array.prototype.slice.call(bar.querySelectorAll('.em-hue'));
+    if (resetBtnEl) resetBtnEl.addEventListener('click', resetAll);
 
     var ime = false;
     function commitSearch() {
@@ -323,19 +329,76 @@
     }
   }
 
+  function syncFilterButtons() {
+    catBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.cat) === curCat)); });
+    hueBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.hue) === curHue)); });
+  }
+
+  function validCat(raw) {
+    if (raw === 'free' || raw === CAT_FREE) return CAT_FREE;
+    if (raw === 'special' || raw === CAT_SPECIAL) return CAT_SPECIAL;
+    var n = typeof raw === 'number' ? raw : (typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : -1);
+    return data && Number.isInteger(n) && n >= 0 && n < data.cats.length ? n : CAT_ALL;
+  }
+
+  function validHue(raw) {
+    var n = typeof raw === 'number' ? raw : (typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : -1);
+    return data && Number.isInteger(n) && n >= 0 && n < data.hues.length ? n : -1;
+  }
+
+  function flushSearchTimer() {
+    if (!searchTimer) return false;
+    clearTimeout(searchTimer);
+    searchTimer = 0;
+    curQuery = searchEl ? searchEl.value.trim().toLowerCase() : '';
+    return true;
+  }
+
+  function syncUrl() {
+    var p = new URLSearchParams();
+    var rawQ = searchEl ? searchEl.value.trim() : curQuery;
+    if (rawQ) p.set('q', rawQ);
+    if (curCat === CAT_FREE) p.set('cat', 'free');
+    else if (curCat === CAT_SPECIAL) p.set('cat', 'special');
+    else if (curCat >= 0 && data && curCat < data.cats.length) p.set('cat', String(curCat));
+    if (curHue >= 0 && data && curHue < data.hues.length) p.set('hue', String(curHue));
+    var qs = p.toString();
+    var next = location.pathname + (qs ? '?' + qs : '') + location.hash;
+    var cur = location.pathname + location.search + location.hash;
+    try {
+      if (next !== cur || !history.state || history.state.q !== rawQ || history.state.cat !== curCat || history.state.hue !== curHue) {
+        history.replaceState({ q: rawQ, cat: curCat, hue: curHue }, '', next);
+      }
+    } catch {}
+  }
+
+  function restoreFromUrl() {
+    var sp = new URLSearchParams(location.search);
+    var hs = (history.state && typeof history.state === 'object') ? history.state : null;
+    var hasParams = sp.has('q') || sp.has('cat') || sp.has('hue');
+    var rawQ = hasParams ? (sp.get('q') || '') : (hs && typeof hs.q === 'string' ? hs.q : '');
+    curQuery = rawQ.trim().toLowerCase();
+    curCat = validCat(hasParams ? sp.get('cat') : hs && hs.cat);
+    curHue = validHue(hasParams ? sp.get('hue') : hs && hs.hue);
+    if (searchEl) searchEl.value = rawQ;
+    if (clearEl) clearEl.hidden = !curQuery;
+    syncFilterButtons();
+    if (curQuery) loadPinyin();
+  }
+
   function resetAll() {
     curCat = CAT_ALL;
     curHue = -1;
     curQuery = '';
     if (searchEl) searchEl.value = '';
     if (clearEl) clearEl.hidden = true;
-    catBtns.forEach(function (b) { b.setAttribute('aria-pressed', String(Number(b.dataset.cat) === CAT_ALL)); });
-    hueBtns.forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+    syncFilterButtons();
     applyFilter();
   }
 
-  function applyFilter() {
-    if (searchTimer) { clearTimeout(searchTimer); searchTimer = 0; curQuery = searchEl ? searchEl.value.trim().toLowerCase() : ''; }
+  function applyFilter(skipUrl) {
+    flushSearchTimer();
+    if (!skipUrl) syncUrl();
     var openHash = dlg.open && curDlgIdx >= 0 && filtered[curDlgIdx] ? filtered[curDlgIdx][7] : null;
     var catCounts = data.cats.map(function () { return 0; });
     var freeCount = 0;
@@ -371,9 +434,12 @@
       b.classList.toggle('is-zero', cid !== CAT_ALL && cnt === 0);
     });
 
+    var isFiltered = curCat !== CAT_ALL || curHue >= 0 || !!curQuery;
     if (countEl) {
-      var isFiltered = curCat !== CAT_ALL || curHue >= 0 || !!curQuery;
       countEl.innerHTML = isFiltered ? '<b>' + filtered.length + '</b> / ' + items.length : '';
+    }
+    if (resetBtnEl) {
+      resetBtnEl.hidden = !isFiltered;
     }
     renderGrid();
 
@@ -533,14 +599,15 @@
       r._sp = (r[4] || '').indexOf('特别优惠') >= 0;
     }
     buildBar();
-    var q = new URLSearchParams(location.search).get('q');
-    if (q && searchEl) {
-      searchEl.value = q;
-      curQuery = q.trim().toLowerCase();
-      clearEl.hidden = !curQuery;
-      loadPinyin();
-    }
-    applyFilter();
+    restoreFromUrl();
+    applyFilter(true);
+    window.addEventListener('pagehide', function () {
+      if (flushSearchTimer()) syncUrl();
+    });
+    window.addEventListener('popstate', function () {
+      restoreFromUrl();
+      applyFilter(true);
+    });
   }, function () {
     stage.innerHTML = '<div class="tool-empty"><p>名片数据加载失败，请刷新重试。</p></div>';
   });

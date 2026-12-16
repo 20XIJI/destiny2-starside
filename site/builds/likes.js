@@ -124,6 +124,18 @@
     return null;
   }
 
+  function isValidLikesMap(m) {
+    if (!m || typeof m !== 'object' || Array.isArray(m) || m.error) return false;
+    var keys = Object.keys(m);
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i], v = m[k];
+      if (k.indexOf('_') < 1 || typeof v !== 'number' || !Number.isFinite(v) || v < 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   function load(live) {
     if (loading) return;
     loading = true;
@@ -137,7 +149,7 @@
         })
       : fetch(API + '?a=likes').then(json);
     req.then(function (m) {
-      if (!m || typeof m !== 'object' || Array.isArray(m) || m.error) {
+      if (!isValidLikesMap(m)) {
         throw Error((m && m.error) || '赞数格式错误');
       }
       M = m;
@@ -147,8 +159,7 @@
       paint();
       buttons(false);
     }).catch(function (x) {
-      M = null;
-      loadError = x;
+      if (!M) loadError = x;
       loading = false;
       paint();
       buttons(false);

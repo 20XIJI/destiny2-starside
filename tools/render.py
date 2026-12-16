@@ -12,7 +12,7 @@ import markup
 import rows
 from markup import CELL_BREAK as BR
 
-BREAKER_SHORT = {1: "屏障", 2: "过载", 3: "势不"}
+BREAKER_SHORT = {1: "屏障", 2: "过载", 3: "势不可挡"}
 
 ABILITY_PLUGS = ("grenades", "melee", "class_abilities", "supers")
 

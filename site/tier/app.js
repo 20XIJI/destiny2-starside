@@ -9,6 +9,7 @@
   var LIB_PAGE = 160;
   var DEFAULT_TITLE = 'Destiny 2 T 级表';
   var dlgMod = null;
+  var confirming = false;
 
   function getDialog() {
     return dlgMod || (dlgMod = import('../assets/dialog.js'));
@@ -85,8 +86,8 @@
 
   var state = defaultState('sf');
   var barEl, boardShellEl, titleBarEl, titleInputEl, swatchPopEl;
-  var benchPanelEl, benchEl, benchHintEl, benchCntEl, benchPinBtn;
-  var libFiltersEl, libGridEl, libCntEl, libMoreEl, fileInputEl;
+  var benchPanelEl, benchEl, benchHintEl, benchCntEl, benchPinBtn, benchClearBtn;
+  var libFiltersEl, libGridEl, libCntEl, libMoreEl, addAllBtn, fileInputEl;
   var dragGhostEl, dragGhostImg, dragGhostNm, dropCaretEl;
 
   function makeId(prefix) {
@@ -173,6 +174,7 @@
     benchEl.classList.toggle('is-empty', n === 0);
     benchCntEl.textContent = n ? ('（' + n + ' 项）') : '';
     if (benchHintEl) benchHintEl.hidden = n > 0;
+    if (benchClearBtn) benchClearBtn.disabled = n === 0;
   }
 
   function syncRowControls() {
@@ -182,6 +184,8 @@
       if (!entry) continue;
       entry.upBtn.disabled = i === 0;
       entry.downBtn.disabled = i === len - 1;
+      entry.delBtn.disabled = len <= 1;
+      entry.delBtn.title = len <= 1 ? '至少保留一行梯队' : '删除梯队（条目退回待选池）';
       entry.rowEl.classList.toggle('is-first-row', !state.showTitle && i === 0);
     }
   }
@@ -392,16 +396,22 @@
   }
 
   async function resetAll() {
+    if (confirming) return;
     if (hasWork()) {
-      var d = await getDialog();
-      var ok = await d.confirm({
-        title: '完全重置',
-        message: '将清空画布、待选池、自定义图片与梯队修改，不可撤销。',
-        okText: '完全重置',
-        cancelText: '取消',
-        destructive: true
-      });
-      if (!ok) return;
+      confirming = true;
+      try {
+        var d = await getDialog();
+        var ok = await d.confirm({
+          title: '完全重置',
+          message: '将清空画布、待选池、自定义图片与梯队修改，不可撤销。',
+          okText: '完全重置',
+          cancelText: '取消',
+          destructive: true
+        });
+        if (!ok) return;
+      } finally {
+        confirming = false;
+      }
     }
     state = defaultState('sf');
     closeSwatch();
@@ -857,10 +867,12 @@
     benchHintEl = q('[data-r="bhint"]');
     benchCntEl = q('[data-r="bcnt"]');
     benchPinBtn = q('[data-r="pin"]');
+    benchClearBtn = q('[data-r="clrb"]');
     libFiltersEl = q('[data-r="filters"]');
     libGridEl = q('[data-r="grid"]');
     libCntEl = q('[data-r="lcnt"]');
     libMoreEl = q('[data-r="more"]');
+    addAllBtn = q('[data-r="addall"]');
     fileInputEl = q('[data-r="file"]');
 
     dragGhostEl = tileTplLib.cloneNode(true);
@@ -952,8 +964,8 @@
       benchPinBtn.setAttribute('aria-pressed', benchSticky ? 'true' : 'false');
     });
     q('[data-r="up"]').addEventListener('click', function () { fileInputEl.click(); });
-    q('[data-r="clrb"]').addEventListener('click', function () { removeFromBench(state.bench.slice()); });
-    q('[data-r="addall"]').addEventListener('click', addFilteredToBench);
+    benchClearBtn.addEventListener('click', clearBench);
+    addAllBtn.addEventListener('click', addFilteredToBench);
     q('[data-r="morebtn"]').addEventListener('click', function () {
       libLimit += LIB_PAGE;
       appendLibrarySlice();
@@ -1102,10 +1114,8 @@
     colBtn.style.color = row.color;
     var upBtn = el('button', { type: 'button', title: '上移梯队', text: '↑', on: { click: function () { moveRowById(row.id, -1); } } });
     var downBtn = el('button', { type: 'button', title: '下移梯队', text: '↓', on: { click: function () { moveRowById(row.id, 1); } } });
-    var ops = el('div', { cls: 'tier-head-ops' }, [
-      upBtn, downBtn, colBtn,
-      el('button', { type: 'button', title: '删除梯队（条目退回待选池）', text: '×', on: { click: function () { deleteRowById(row.id); } } })
-    ]);
+    var delBtn = el('button', { type: 'button', title: '删除梯队（条目退回待选池）', text: '×', on: { click: function () { deleteRowById(row.id); } } });
+    var ops = el('div', { cls: 'tier-head-ops' }, [upBtn, downBtn, colBtn, delBtn]);
     var head = el('div', { cls: 'tier-head' }, [
       el('input', { type: 'text', cls: 'tier-code-in', value: row.code, 'aria-label': '梯队名称', on: { input: function (ev) { row.code = ev.currentTarget.value; } } }),
       el('input', { type: 'text', cls: 'tier-sub-in', value: row.sub, placeholder: '副标题', 'aria-label': '梯队副标题', on: { input: function (ev) { row.sub = ev.currentTarget.value; } } }),
@@ -1115,7 +1125,7 @@
     drop.appendChild(fillTileFrag(row.items, 'tier', document.createDocumentFragment()));
     var rowEl = el('div', { cls: 'tier-row', 'data-row-id': row.id }, [head, drop]);
     rowEl.style.setProperty('--tc', row.color);
-    rowMap[row.id] = { row: row, rowEl: rowEl, headEl: head, dropEl: drop, colBtn: colBtn, upBtn: upBtn, downBtn: downBtn };
+    rowMap[row.id] = { row: row, rowEl: rowEl, headEl: head, dropEl: drop, colBtn: colBtn, upBtn: upBtn, downBtn: downBtn, delBtn: delBtn };
     return rowEl;
   }
 
@@ -1291,13 +1301,57 @@
     }
   }
 
+  async function clearBench() {
+    var n = state.bench.length;
+    if (confirming || !n) return;
+    confirming = true;
+    try {
+      var d = await getDialog();
+      var ok = await d.confirm({
+        title: '清空待选池',
+        message: '将移除待选池中全部 ' + n + ' 项素材（画布中已排好的梯队不受影响），不可撤销。',
+        okText: '清空待选池',
+        cancelText: '取消',
+        destructive: true
+      });
+      if (!ok || !state.bench.length) return;
+    } finally {
+      confirming = false;
+    }
+    removeFromBench(state.bench.slice());
+  }
+
+  function clearLibraryFilters() {
+    if (searchRaf) { window.cancelAnimationFrame(searchRaf); searchRaf = 0; }
+    queryText = '';
+    subFilter = Object.create(null);
+    if (!filteredItems().length && pool && pool.cats.length) {
+      activeCats = Object.create(null);
+      activeCats[pool.cats[0].id] = true;
+    }
+    libLimit = LIB_PAGE;
+    renderFilters();
+    renderLibrary();
+  }
+
   function renderLibrary() {
     if (!pool) return;
     lastFiltered = filteredItems();
     libCntEl.textContent = '（命中 ' + lastFiltered.length + ' 项）';
+    if (addAllBtn) addAllBtn.disabled = lastFiltered.length === 0;
     libGridEl.textContent = '';
     libTileById = Object.create(null);
     libRendered = 0;
+    if (!lastFiltered.length) {
+      libMoreEl.hidden = true;
+      libGridEl.classList.add('is-empty');
+      libGridEl.appendChild(el('div', { cls: 'tool-empty tier-lib-empty' }, [
+        el('p', { text: '未找到匹配的素材，可放宽筛选或清空搜索词。' }),
+        el('button', { type: 'button', cls: 'op', text: '清空筛选', on: { click: clearLibraryFilters } })
+      ]));
+      return;
+    }
+    libGridEl.classList.remove('is-empty');
     appendLibrarySlice();
   }
 

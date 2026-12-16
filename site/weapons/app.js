@@ -1383,6 +1383,23 @@
     for (var j = 0; j < AR.length; j++) { BY_HASH.armor[AR[j][A_H]] = j; }
     for (var k = 0; k < SR.length; k++) { BY_HASH.sets[SR[k][T_H]] = k; }
   }());
+  var WPN_SAME_SSN = Object.create(null);
+  (function () {
+    var byKey = Object.create(null);
+    REPS.wpn.forEach(function (i) {
+      var r = WR[i], k = r[W_NAME] + '\0' + r[W_SSN];
+      (byKey[k] || (byKey[k] = [])).push(r[W_H]);
+    });
+    Object.keys(byKey).forEach(function (k) {
+      if (byKey[k].length > 1) {
+        byKey[k].forEach(function (h) { WPN_SAME_SSN[h] = 1; });
+      }
+    });
+  }());
+  function variantTag(scope, r) {
+    var m = V.vtag && V.vtag[scope === 'armor' ? 'a' : 'w'];
+    return (m && m[r[0]]) || '';
+  }
 
   function typeName(r) { return V.ty[r[W_SUB]][0]; }
   function frameOf(r) { return V.fr[r[W_FR]]; }
@@ -1961,11 +1978,16 @@
   var S = {
     scope: 'wpn', q: '', view: recall('wpn.view') || 'grid', sel: null,
     rail: recall('wpn.rail') || 240, railOff: !!recall('wpn.railOff'), rolls: recall('wpn.rolls') || {},
-    syntax: false, pop: null, hoverPlug: null, hoverRow: null,
+    syntax: false, drop: '', pop: null, hoverPlug: null, hoverRow: null,
     statsMode: 'pve', pvpAcc: null, pvpStat: 0, pvpMag: null, pvpMagBlank: false,
     fx: [], fxOpen: false, fxg: '', perkStep: {}, fxStep: {},
-    hideAegis: !!recall('wpn.hideAegis')
+    hideAegis: !!recall('wpn.hideAegis'),
+    savedScrollY: 0, pendingScrollY: 0
   };
+  var scopeState = {};
+  if (typeof history !== 'undefined' && 'scrollRestoration' in history) {
+    try { history.scrollRestoration = 'manual'; } catch { /* ignore */ }
+  }
   function readUrl() {
     var u = new URLSearchParams(location.search);
     S.scope = u.get('s') === 'armor' ? 'armor' : u.get('s') === 'sets' ? 'sets' : 'wpn';
@@ -1993,7 +2015,7 @@
     }
     var qs = u.toString();
     var url = location.pathname + (qs ? '?' + qs : '');
-    if (push) { history.pushState(null, '', url); } else { history.replaceState(null, '', url); }
+    if (push) { history.pushState(null, '', url); } else { history.replaceState(history.state || null, '', url); }
   }
 
   function defaultRoll(i, bare) {
@@ -2420,6 +2442,11 @@
   var input = bar.querySelector('.wpn-input');
   var clearBtn = bar.querySelector('.wpn-clear');
   var DEFAULT_PLACEHOLDER = input.getAttribute('placeholder') || '';
+  var PLACEHOLDER = {
+    wpn: DEFAULT_PLACEHOLDER,
+    armor: '名字、异域特性，或 is:泰坦 is:头盔 lgpig:输出 source:苍白之心',
+    sets: '名字、套装效果，或 is:发射基地 perk:主要链锁 season:凯旋纪念碑'
+  };
   var acBox = bar.querySelector('.wpn-suggest');
   var acList = acBox.querySelector('.wpn-suggest-list');
   var acHint = acBox.querySelector('.hint');
@@ -2716,7 +2743,7 @@
     }).join(''));
     prevBoxPills = seen;
     boxEl.classList.toggle('has-chips', list.length > 0);
-    input.setAttribute('placeholder', list.length ? '继续添加条件…' : DEFAULT_PLACEHOLDER);
+    input.setAttribute('placeholder', list.length ? '继续添加条件…' : (PLACEHOLDER[S.scope] || DEFAULT_PLACEHOLDER));
     clearBtn.hidden = !(list.length || input.value);
   }
   function renderBar() {
@@ -2735,10 +2762,7 @@
       : '<b>' + (pending ? (loads[pending] && loads[pending].failed ? '—' : '…') : results.length) + '</b> / ' + total + ' ' + unit;
     if (S.syntax) {
       renderSyntax();
-      var sxTop = syntaxBox.getBoundingClientRect().top;
-      if (sxTop > 0) {
-        syntaxBox.style.setProperty('--sx-max', Math.max(240, Math.floor(window.innerHeight - sxTop - 24)) + 'px');
-      }
+      positionPopovers();
     }
   }
 
@@ -2928,10 +2952,108 @@
       }).join('') + '</div></span>';
   }
   function closePops() {
+    S.drop = '';
     root.querySelectorAll('.wpn-refine .drop[aria-expanded="true"]').forEach(function (b) {
       b.setAttribute('aria-expanded', 'false');
-      b.nextElementSibling.hidden = true;
+      if (b.nextElementSibling) { b.nextElementSibling.hidden = true; }
     });
+  }
+  function syncSyntaxScroll() {
+    if (!S.syntax) { return; }
+    var sc = syntaxBox.querySelector('.sx-body');
+    if (!sc) { return; }
+    var overflow = sc.scrollHeight > sc.clientHeight + 2;
+    syntaxBox.classList.toggle('is-scroll', overflow);
+    syntaxBox.classList.toggle('at-end', !overflow || sc.scrollTop + sc.clientHeight >= sc.scrollHeight - 2);
+  }
+  function fitPopover(popEl, anchorEl, opts) {
+    if (!popEl || !anchorEl || !popEl.getBoundingClientRect || !anchorEl.getBoundingClientRect) { return; }
+    var pad = (opts && opts.pad) || 12;
+    var maxCap = (opts && opts.maxH) || 360;
+    var navH = head && head.getBoundingClientRect ? head.getBoundingClientRect().height : 47;
+    popEl.classList.remove('is-up');
+    popEl.style.maxHeight = '';
+    popEl.style.marginLeft = '';
+    popEl.style.marginRight = '';
+    var ar = anchorEl.getBoundingClientRect();
+    var vh = window.innerHeight || 900;
+    var vw = (document.documentElement && document.documentElement.clientWidth) || 1440;
+    var spaceBelow = Math.floor(vh - ar.bottom - pad);
+    var spaceAbove = Math.floor(ar.top - navH - pad);
+    var naturalH = Math.min(maxCap, Math.max(popEl.scrollHeight || 0, popEl.offsetHeight || 0) + 4);
+    var flipUp = spaceBelow < naturalH && spaceAbove > spaceBelow;
+    if (flipUp) {
+      popEl.classList.add('is-up');
+      popEl.style.maxHeight = Math.max(140, Math.min(maxCap, spaceAbove)) + 'px';
+    } else if (spaceBelow < maxCap) {
+      popEl.style.maxHeight = Math.max(140, Math.min(maxCap, spaceBelow)) + 'px';
+    }
+    var pr = popEl.getBoundingClientRect();
+    if (pr.right > vw - pad) {
+      popEl.style.marginLeft = Math.floor(vw - pad - pr.right) + 'px';
+    } else if (pr.left < pad) {
+      popEl.style.marginLeft = Math.ceil(pad - pr.left) + 'px';
+    }
+  }
+  function positionPopovers() {
+    if (S.syntax && syntaxBox.getBoundingClientRect) {
+      var sxTop = syntaxBox.getBoundingClientRect().top;
+      if (sxTop > 0) {
+        syntaxBox.style.setProperty('--sx-max', Math.max(240, Math.floor((window.innerHeight || 900) - sxTop - 20)) + 'px');
+      }
+      syncSyntaxScroll();
+    }
+    if (S.drop) {
+      var openDrop = root.querySelector('.wpn-refine .drop[data-k="' + S.drop + '"][aria-expanded="true"]');
+      if (openDrop && openDrop.nextElementSibling && !openDrop.nextElementSibling.hidden) {
+        fitPopover(openDrop.nextElementSibling, openDrop, { maxH: 320 });
+      }
+    }
+    if (S.pop) {
+      var pickerEl = body.querySelector('.picker');
+      var auxEl = body.querySelector('.side-aux');
+      if (pickerEl && auxEl) { fitPopover(pickerEl, auxEl, { maxH: 280 }); }
+    }
+    if (S.fxOpen) {
+      var fxDrop = body.querySelector('.fx-drop');
+      var fxSide = body.querySelector('.fx-side');
+      if (fxDrop && fxSide) { fitPopover(fxDrop, fxSide, { maxH: 360 }); }
+    }
+  }
+  function closeAllPopovers(opts) {
+    var skipDetail = !!(opts && opts.skipDetail);
+    var restoreFocus = !!(opts && opts.restoreFocus);
+    var focusTarget = null;
+    if (S.drop) {
+      var prevDrop = S.drop;
+      closePops();
+      if (restoreFocus) { focusTarget = root.querySelector('.wpn-refine .drop[data-k="' + prevDrop + '"]'); }
+    }
+    if (S.syntax) {
+      S.syntax = false;
+      renderBar();
+      if (restoreFocus) { focusTarget = bar.querySelector('[data-act="syntax"]'); }
+    }
+    var detailChanged = false;
+    if (S.pop) {
+      var prevPop = S.pop;
+      S.pop = null;
+      detailChanged = true;
+      if (restoreFocus) { focusTarget = '[data-act="' + prevPop + 'slot"]'; }
+    }
+    if (S.fxOpen) {
+      S.fxOpen = false;
+      S.fxg = '';
+      detailChanged = true;
+      if (restoreFocus) { focusTarget = '[data-act="fxopen"]'; }
+    }
+    if (detailChanged && !skipDetail && S.sel != null) {
+      patchWeaponDetail(S.sel);
+    }
+    if (restoreFocus && focusTarget) {
+      var node = typeof focusTarget === 'string' ? body.querySelector(focusTarget) : focusTarget;
+      if (node && typeof node.focus === 'function') { node.focus(); }
+    }
   }
   function renderFacets() {
     var html = '';
@@ -2969,13 +3091,15 @@
     setHtml(hintBox, HINT[S.scope]);
     if (S.sel != null) { setHtml(rightBox, ''); return; }
     if (pending) { return; }
-    var open = root.querySelector('.wpn-refine .drop[aria-expanded="true"]');
-    var was = open ? open.getAttribute('data-k') : '';
+    var was = S.drop;
     if (setHtml(rightBox, renderFacets()) && was) {
       var again = rightBox.querySelector('.drop[data-k="' + was + '"]');
       if (again && !again.disabled) {
         again.setAttribute('aria-expanded', 'true');
         again.nextElementSibling.hidden = false;
+        positionPopovers();
+      } else {
+        S.drop = '';
       }
     }
   }
@@ -3004,6 +3128,29 @@
     ['origintrait:失时弹匣', '起源特性'],
     ['stat:射程:>=60', '属性数值，比较写法同赛季']
   ];
+  var SYNTAX_OP_EX = {
+    armor: ['is:泰坦 is:头盔', 'is:泰坦 or is:猎人', 'is:泰坦 -is:职业物品', '(is:泰坦 or is:猎人) is:头盔'],
+    sets: ['season:凯旋纪念碑 perk:离子超频', 'is:发射基地 or is:众神殿', 'season:凯旋纪念碑 -is:铁旗', '(is:发射基地 or is:众神殿) -is:已钉选']
+  };
+  var SYNTAX_KEYS_SCOPE = {
+    armor: [
+      ['长矛警戒', '不写关键字：搜名字、特性、定位与描述'],
+      ['is:泰坦', '职业、部位、标志，值见右'],
+      ['lgpig:输出', '小棒猪定位（输出 / 高难 / 清怪，别名 小棒猪:）'],
+      ['name:独眼面具', '名字或英文名'],
+      ['source:苍白之心', '来源；加引号是整名相同'],
+      ['season:>=20', '赛季，比较写 = > < >= <='],
+      ['perk:长矛警戒', '异域特性名或站内说明']
+    ],
+    sets: [
+      ['主要链锁', '不写关键字：搜名字、来源与套装效果'],
+      ['is:发射基地', '来源、类型或标志，值见右'],
+      ['name:光耀万钧', '名字或英文名'],
+      ['source:发射基地', '来源或活动类型；加引号是整名相同'],
+      ['season:凯旋纪念碑', '赛季或资料片名'],
+      ['perk:主要链锁', '套装效果名']
+    ]
+  };
   function syntaxVals() {
     function plain(names) { return names.map(function (n) { return [n]; }); }
     if (S.scope === 'armor') {
@@ -3028,19 +3175,21 @@
   function renderSyntax() {
     if (syntaxFor !== S.scope) {
       syntaxFor = S.scope;
-      var keys = keysOf(S.scope);
+      var opEx = SYNTAX_OP_EX[S.scope];
+      var kRows = SYNTAX_KEYS_SCOPE[S.scope] || SYNTAX_KEYS;
+      var noteHtml = S.scope === 'sets'
+        ? '<p class="sx-note">套装的 <code>is:</code> 值是来源或类型名，如 <code>is:发射基地</code>；关键字也支持中文，如 <code>来源:</code>、<code>赛季:</code>。</p>'
+        : S.scope === 'armor'
+          ? '<p class="sx-note">关键字与值均支持中英双语，如 <code>is:titan</code>、<code>is:helmet</code>、<code>特性:长矛警戒</code>、<code>小棒猪:输出</code>。写全的值不带 <code>is:</code> 也按它算。</p>'
+          : '<p class="sx-note">关键字与值均支持中英双语，如 <code>属性:射速:>=600</code>、<code>stat:rpm:>=600</code>、<code>perk:萤火虫</code>、<code>is:handcannon</code>。写全的值不带 <code>is:</code> 也按它算。</p>';
       syntaxBox.innerHTML =
-        '<header class="sx-head"><h2>查询语法</h2><span>点一条，填进查询框 · Esc 关闭</span></header><div class="sx-body">' +
-        '<section class="sx-c1"><h3>组合</h3>' + SYNTAX_OPS.map(function (o) {
-          return '<div class="sx-op"><span class="sx-ch">' + o[0] + '</span><div>' + syntaxChip(o[3]) +
+        '<header class="sx-head"><h2>查询语法</h2><div class="sx-head-r"><span>点一条，填进查询框 · Esc 关闭</span>' +
+        '<button type="button" class="pop-x" data-act="closepop" aria-label="关闭查询语法">×</button></div></header><div class="sx-body">' +
+        '<section class="sx-c1"><h3>组合</h3>' + SYNTAX_OPS.map(function (o, idx) {
+          return '<div class="sx-op"><span class="sx-ch">' + o[0] + '</span><div>' + syntaxChip(opEx ? opEx[idx] : o[3]) +
             '<p><code>' + esc(o[1]) + '</code> ' + esc(o[2]) + '</p></div></div>';
         }).join('') + '</section>' +
-        '<section class="sx-c2"><h3>关键字</h3>' + SYNTAX_KEYS.filter(function (k) {
-          var m = /^([a-z0-9]+):/.exec(k[0]);
-          return !m || has(keys, m[1]);
-        }).map(function (k) {
-          var row = S.scope === 'sets' && k[0] === 'season:>=26' ? ['season:凯旋纪念碑', '赛季或资料片名']
-            : S.scope === 'armor' && k[0] === 'lgpig:T0' ? ['lgpig:输出', '小棒猪定位（输出 / 高难 / 清怪，别名 小棒猪:）'] : k;
+        '<section class="sx-c2"><h3>关键字</h3>' + kRows.map(function (row) {
           return '<div class="sx-row">' + syntaxChip(row[0]) + '<span>' + esc(row[1]) + '</span></div>';
         }).join('') + '</section>' +
         '<section class="sx-c3"><h3><code>is:</code> 的值</h3>' + syntaxVals().map(function (g) {
@@ -3048,22 +3197,22 @@
             return '<button type="button" class="sx-t" data-act="sxval"' + (g[1] ? ' data-g="' + g[1] + '"' : '') +
               ' data-v="' + esc('is:' + t[0]) + '" aria-pressed="false">' + (t[1] ? imgTag(t[1], '', '') : '') + esc(t[0]) + '</button>';
           }).join('') + '</div></div>';
-        }).join('') +
-        (S.scope === 'sets'
-          ? '<p class="sx-note">套装的 <code>is:</code> 值是来源或类型名，如 <code>is:发射基地</code>；关键字也支持中文，如 <code>来源:</code>、<code>赛季:</code>。</p>'
-          : '<p class="sx-note">关键字与值均支持中英双语，如 <code>属性:射速:>=600</code>、<code>stat:rpm:>=600</code>、<code>perk:萤火虫</code>、<code>is:handcannon</code>。写全的值不带 <code>is:</code> 也按它算。</p>') +
-        '</section></div>';
+        }).join('') + noteHtml + '</section></div>';
+      var sxBody = syntaxBox.querySelector('.sx-body');
+      if (sxBody && sxBody.addEventListener) {
+        sxBody.addEventListener('scroll', syncSyntaxScroll, { passive: true });
+      }
     }
     syntaxBox.querySelectorAll('.sx-t').forEach(function (b) {
       b.setAttribute('aria-pressed', hasToken(b.getAttribute('data-v')) ? 'true' : 'false');
     });
   }
 
-  function card(i, k) {
+  function card(i, k, dup) {
     var eager = k < N_HIGH ? 2 : k < N_EAGER ? 1 : 0;
     if (S.scope === 'sets') {
       var t = SR[i];
-      return '<li><a class="wpn-card set-card" href="' + link('sets', i) + '" data-act="open" data-i="' + i + '">' +
+      return '<li><a class="wpn-card set-card" draggable="false" href="' + link('sets', i) + '" data-act="open" data-i="' + i + '">' +
         '<div><p class="nm">' + esc(t[T_NAME]) + '</p>' +
         '<div class="wpn-meta">' +
         (setSrc(t) ? '<span class="cls">' + esc(setSrc(t)) + '</span>' : '') +
@@ -3077,7 +3226,7 @@
     if (S.scope === 'armor') {
       var a = AR[i];
       var first = (a[A_PERKS] || '').split('、')[0];
-      return '<li><a class="wpn-card is-exo" href="' + link('armor', i) + '" data-act="open" data-i="' + i + '"' +
+      return '<li><a class="wpn-card is-exo" draggable="false" href="' + link('armor', i) + '" data-act="open" data-i="' + i + '"' +
         (a[A_ROLE] ? ' title="' + esc('小棒猪 ' + a[A_ROLE]) + '"' : '') + '>' + armorGun(a, '', eager) +
         '<div><p class="nm exo">' + esc(a[A_NAME]) + '</p><div class="wpn-meta"><span class="cls">' + V.cls[a[A_CLS]] +
         '</span><span class="cls">' + V.part[a[A_PART]] + '</span><span class="ssn">S' + a[A_SSN] + '</span></div>' +
@@ -3086,17 +3235,18 @@
         '</div></a></li>';
     }
     var r = WR[i], exo = isExotic(r);
-    return '<li><a class="wpn-card' + (exo ? ' is-exo' : '') + '" data-el="' + r[W_EL] + '" href="' + link('wpn', i) + '" data-act="open" data-i="' + i + '"' +
+    var vt = WPN_SAME_SSN[r[W_H]] ? variantTag('wpn', r) : '';
+    return '<li><a class="wpn-card' + (exo ? ' is-exo' : '') + '" draggable="false" data-el="' + r[W_EL] + '" href="' + link('wpn', i) + '" data-act="open" data-i="' + i + '"' +
       (r[W_GRADE] ? ' title="' + esc(gradeTitle(r)) + '"' : '') + '>' + gun(r, '', eager) +
-      '<div><p class="nm' + (exo ? ' exo' : '') + '">' + esc(r[W_NAME]) + '</p>' + meta(r) +
-      '<div class="wpn-frame">' + esc(frameOf(r)[0]) + '</div>' + gradesHtml(r) + '</div></a></li>';
+      '<div><p class="nm' + (exo ? ' exo' : '') + '">' + esc(r[W_NAME]) + '</p>' + meta(r, dup) +
+      '<div class="wpn-frame">' + esc(frameOf(r)[0]) + (vt ? '<span class="vtag">' + esc(vt) + '</span>' : '') + '</div>' + gradesHtml(r) + '</div></a></li>';
   }
-  function meta(r) {
+  function meta(r, dup) {
     return '<div class="wpn-meta w">' + imgTag(V.el[r[W_EL]][2], 'el', elName(r), true) +
       '<span class="ammo-' + r[W_AMMO] + '">' + glyph(V.am[r[W_AMMO]][1], V.am[r[W_AMMO]][0]) + '</span>' +
       typeGlyph(r) +
       (r[W_BR] ? imgTag(V.br[r[W_BR]][1], 'br', V.br[r[W_BR]][0], true) : '') +
-      '<span class="ssn">S' + r[W_SSN] + '</span></div>';
+      '<span class="ssn' + (dup ? ' dup' : '') + '">S' + r[W_SSN] + '</span></div>';
   }
   function gradeStep(tok) {
     var m = /^T(\d(?:\.\d)?)$/.exec(tok);
@@ -3121,7 +3271,7 @@
   function listRow(i, dup) {
     if (S.scope === 'sets') {
       var t = SR[i];
-      return '<li><a href="' + link('sets', i) + '" data-act="open" data-i="' + i + '" class="wpn-lrow"><span></span>' +
+      return '<li><a draggable="false" href="' + link('sets', i) + '" data-act="open" data-i="' + i + '" class="wpn-lrow"><span></span>' +
         '<span class="ssn">' + esc(t[T_SSN]) + '</span><span></span>' + pathImg(t[T_FX][0] ? t[T_FX][0][2] : '') +
         '<span class="nm">' + esc(t[T_NAME]) + '</span><span class="ty">' + esc(setSrc(t)) +
         '</span><span></span><span class="fr">' +
@@ -3130,20 +3280,21 @@
     }
     if (S.scope === 'armor') {
       var a = AR[i];
-      return '<li><a href="' + link('armor', i) + '" data-act="open" data-i="' + i + '" class="wpn-lrow"><span></span>' +
+      return '<li><a draggable="false" href="' + link('armor', i) + '" data-act="open" data-i="' + i + '" class="wpn-lrow"><span></span>' +
         '<span class="ssn">S' + a[A_SSN] + '</span><span></span>' + armorGun(a, 'sm') + '<span class="nm exo">' + esc(a[A_NAME]) +
         '</span><span class="ty">' + V.cls[a[A_CLS]] + ' · ' + V.part[a[A_PART]] + '</span><span></span><span class="fr">' +
         esc(a[A_PERKS]) + '</span><span class="wpn-grades">' + esc(a[A_ROLE]) + '</span></a></li>';
     }
     var r = WR[i], g = r[W_GRADE];
     var fr = frameOf(r);
-    return '<li><a href="' + link('wpn', i) + '" data-act="open" data-i="' + i + '" class="wpn-lrow">' +
+    var vt = WPN_SAME_SSN[r[W_H]] ? variantTag('wpn', r) : '';
+    return '<li><a draggable="false" href="' + link('wpn', i) + '" data-act="open" data-i="' + i + '" class="wpn-lrow">' +
       imgTag(V.el[r[W_EL]][2], 'el', elName(r)) + '<span class="ssn' + (dup ? ' dup' : '') + '">S' + r[W_SSN] + '</span>' +
       '<span class="ammo-' + r[W_AMMO] + ' wpn-meta">' + glyph(V.am[r[W_AMMO]][1]) + '</span>' + gun(r, 'sm') +
       '<span class="nm' + (isExotic(r) ? ' exo' : '') + '">' + esc(r[W_NAME]) + '</span><span class="ty">' +
       typeGlyph(r) + esc(typeName(r)) + '</span>' +
       (r[W_BR] ? imgTag(V.br[r[W_BR]][1], 'br', V.br[r[W_BR]][0]) : '<span></span>') +
-      '<span class="fr">' + imgTag(fr[1]) + esc(fr[0]) + '</span><span class="wpn-grades">' +
+      '<span class="fr">' + imgTag(fr[1]) + esc(fr[0]) + (vt ? '<span class="vtag">' + esc(vt) + '</span>' : '') + '</span><span class="wpn-grades">' +
       (g ? esc([g[0] ? 'AEGIS ' + g[0] : '', g[1] ? '小棒猪 ' + g[1] : ''].filter(Boolean).join('　')) : '') + '</span></a></li>';
   }
   function link(scope, i) {
@@ -3155,7 +3306,7 @@
   }
 
   var observer = null;
-  function batches(list, render, box, cls) {
+  function batches(list, render, box, cls, targetScrollY) {
     if (observer) { observer.disconnect(); observer = null; }
     var ol = document.createElement('ol');
     ol.className = cls;
@@ -3175,12 +3326,30 @@
       }
     }
     more();
+    if (targetScrollY > 0 && document.documentElement) {
+      var wantH = targetScrollY + (window.innerHeight || 900) + 200;
+      while (at < list.length && (document.documentElement.scrollHeight || 0) < wantH) {
+        if (observer) { observer.disconnect(); observer = null; }
+        more();
+      }
+    }
+  }
+  function restoreBrowseScroll(y) {
+    var target = Math.max(0, y || 0);
+    if (!target) { return; }
+    window.scrollTo(0, target);
+    requestAnimationFrame(function () {
+      if (S.sel == null) { window.scrollTo(0, target); }
+    });
   }
 
   function emptyState() {
     var top = tree && tree.op === 'and' ? tree.xs : tree ? [tree] : [];
     var noun = S.scope === 'armor' ? '异域护甲' : S.scope === 'sets' ? '护甲套装' : '武器';
-    if (top.length < 2) { return '<div class="empty"><h3>无匹配的' + noun + '</h3><p>请尝试其他关键词，或点击右上角「语法」查看查询规则。</p></div>'; }
+    var clearWrap = S.q ? '<div class="empty-acts"><button type="button" class="op empty-clear" data-act="clear">清空筛选</button></div>' : '';
+    if (top.length < 2) {
+      return '<div class="empty"><h3>无匹配的' + noun + '</h3><p>请尝试其他关键词，或点击右上角「语法」查看查询规则。</p>' + clearWrap + '</div>';
+    }
     var btns = top.map(function (node, k) {
       var rest = top.filter(function (_, j) { return j !== k; });
       var n = run(S.scope, rest.length === 1 ? rest[0] : { op: 'and', xs: rest }).length;
@@ -3189,7 +3358,7 @@
       return t ? '<button type="button" class="toggle" data-act="unpill" data-a="' + t.a + '" data-b="' + t.b + '">去掉 <code>' +
         esc(raw) + '</code><span class="n">' + n + '</span></button>' : '';
     }).join('');
-    return '<div class="empty"><h3>无同时满足全部条件的' + noun + '</h3><p>移除单个条件后的匹配数量：</p><div class="wpn-row">' + btns + '</div></div>';
+    return '<div class="empty"><h3>无同时满足全部条件的' + noun + '</h3><p>移除单个条件后的匹配数量：</p><div class="wpn-row">' + btns + '</div>' + clearWrap + '</div>';
   }
   var wallList = null;
   function renderBrowse() {
@@ -3200,19 +3369,27 @@
       body.innerHTML = loads[pending] && loads[pending].failed ? '<p class="empty">查询所需数据载入失败，无法显示结果。</p>' : SKELETON;
       return;
     }
-    if (!results.length) { body.innerHTML = emptyState(); return; }
+    if (!results.length) { S.pendingScrollY = 0; body.innerHTML = emptyState(); return; }
+    var restoreY = S.pendingScrollY || 0;
+    S.pendingScrollY = 0;
+    var names = {};
+    if (S.scope === 'wpn') {
+      results.forEach(function (i) { var n = WR[i][W_NAME]; names[n] = (names[n] || 0) + 1; });
+    }
     if (S.view === 'list') {
-      var names = {}, rows = rowsOf(S.scope);
-      results.forEach(function (i) { var n = rows[i][1]; names[n] = (names[n] || 0) + 1; });
       batches(results, function (i) {
         return listRow(i, S.scope === 'wpn' && names[WR[i][W_NAME]] > 1);
-      }, body, 'wpn-list');
+      }, body, 'wpn-list', restoreY);
+      restoreBrowseScroll(restoreY);
       return;
     }
-    batches(results, card, body, 'wpn-grid');
+    batches(results, function (i, k) {
+      return card(i, k, S.scope === 'wpn' && names[WR[i][W_NAME]] > 1);
+    }, body, 'wpn-grid', restoreY);
     var wall = body.querySelector('.wpn-grid');
     if (wall && wallList && !sameList(wallList, results)) { wall.classList.add('swap'); }
     wallList = results;
+    restoreBrowseScroll(restoreY);
   }
 
   function railRow(scope, i, current) {
@@ -3224,8 +3401,9 @@
         '<span class="gun sm">' + pathImg(r[T_FX][0] ? r[T_FX][0][2] : '') + '</span>' +
         '<span><span class="nm">' + esc(r[T_NAME]) + '</span><span class="sub">' + ssub + '</span></span></a></li>';
     }
+    var rvt = scope === 'wpn' && WPN_SAME_SSN[r[W_H]] ? variantTag('wpn', r) : '';
     var sub = scope === 'armor' ? V.cls[r[A_CLS]] + ' · ' + V.part[r[A_PART]] + ' · S' + r[A_SSN]
-      : imgTag(V.el[r[W_EL]][2]) + 'S' + r[W_SSN] + ' · ' + esc(typeName(r));
+      : imgTag(V.el[r[W_EL]][2]) + 'S' + r[W_SSN] + ' · ' + esc(typeName(r)) + (rvt ? ' · ' + esc(rvt) : '');
     var exo = scope === 'armor' || isExotic(r);
     return '<li><a href="' + link(scope, i) + '" data-act="open" data-i="' + i + '" data-scope="' + scope + '"' +
       (i === current && scope === S.scope ? ' aria-current="page"' : '') + '>' +
@@ -3438,6 +3616,7 @@
     box.innerHTML = weaponDetail(i, swap);
     perkLinks();
     if (S.statsMode === 'pvp' && PVP) { PVP.kickPvpAnim(); }
+    positionPopovers();
     restoreDetailFocus(box, f);
   }
 
@@ -3579,6 +3758,12 @@
     if (ci[1]) { rows.push('<div><dt>解锁进度</dt><dd>' + esc(ci[1]) + '</dd></div>'); }
     return '<dl class="cat-meta">' + rows.join('') + '</dl>';
   }
+  function oneActsHtml(scope, i) {
+    var pinned = isPinned(scope, i);
+    return '<div class="one-acts"><button type="button" class="op" data-act="copylink">复制链接</button>' +
+      '<button type="button" class="toggle" data-act="pin" aria-pressed="' + (pinned ? 'true' : 'false') + '">' +
+      (pinned ? '已钉选' : '钉选') + '</button></div>';
+  }
   function weaponDetail(i, anim) {
     var r = WR[i], pr = poolRow(i), roll = rollOf(i), rep = r[W_REP];
     var cols = pr[2];
@@ -3592,9 +3777,7 @@
     var parts = [];
     parts.push('<header class="one-head">' + gun(r, 'lg', 2) + '<div><h2' + (isExotic(r) ? ' class="exo"' : '') + '>' +
       esc(r[W_NAME]) + '</h2><p class="en">' + esc(enOf('wpn', i)) + '</p><p class="lore">' +
-      (T && T.fw[i] >= 0 ? esc(T.FL[T.fw[i]]) : '') + '</p></div><div class="one-acts">' +
-      '<button type="button" class="toggle" data-act="pin" aria-pressed="' + (isPinned('wpn', i) ? 'true' : 'false') + '">' +
-      (isPinned('wpn', i) ? '已钉选' : '钉选') + '</button></div></header>');
+      (T && T.fw[i] >= 0 ? esc(T.FL[T.fw[i]]) : '') + '</p></div>' + oneActsHtml('wpn', i) + '</header>');
     parts.push('<div class="one-main">');
     if (isExotic(r) && T && T.xs[rep]) { parts.push(exoticBlock(T.xs[rep])); }
     parts.push('<section><h3 class="sub-label">词条' + (choice ? haloLegend() : '') +
@@ -3731,11 +3914,17 @@
     return '<section><h3 class="sub-label">全部版本<span class="aside">' + fam.length + ' 版</span></h3><ol class="vers">' +
       fam.map(function (k) {
         var x = rows[k], src = scope === 'armor' ? srcOf(x, A_SRC) : srcOf(x, W_SRC);
-        var extra = scope === 'wpn' && (x[W_FLAG] & F_HOLO) ? ' · 全息' : '';
+        var vt = variantTag(scope, x);
+        var holo = scope === 'wpn' && (x[W_FLAG] & F_HOLO) ? '全息' : '';
+        var metaParts = ['S' + x[scope === 'armor' ? A_SSN : W_SSN]];
+        if (src) { metaParts.push(src); }
+        else if (!vt && !holo) { metaParts.push('无来源记录'); }
+        if (vt) { metaParts.push(vt); }
+        if (holo) { metaParts.push(holo); }
         return '<li><a href="' + link(scope, k) + '" data-act="open" data-i="' + k + '" data-scope="' + scope + '"' +
           (k === i ? ' aria-current="page"' : '') + '>' + (scope === 'armor' ? armorGun(x, 'sm') : gun(x, 'sm')) +
-          '<span><span class="nm">' + esc(x[1]) + '</span><br><span class="sub">S' + x[scope === 'armor' ? A_SSN : W_SSN] +
-          ' · ' + esc(src || '无来源记录') + extra + '</span></span><span class="now">' + (k === i ? '当前' : '') + '</span></a></li>';
+          '<span><span class="nm">' + esc(x[1]) + '</span><br><span class="sub">' + esc(metaParts.join(' · ')) +
+          '</span></span><span class="now">' + (k === i ? '当前' : '') + '</span></a></li>';
       }).join('') + '</ol></section>';
   }
 
@@ -3779,7 +3968,8 @@
         '</span><span>' + esc(o[0]) + '</span></button>';
     }).join('');
     return '<div class="picker" role="dialog" aria-label="大师杰作"><div class="pk-head"><b>大师杰作</b>' +
-      '<button type="button" class="op" data-act="mwpick" data-v="">卸下</button></div><div class="pk-grid">' + cells + '</div></div>';
+      '<button type="button" class="op" data-act="mwpick" data-v="">卸下</button>' +
+      '<button type="button" class="pop-x" data-act="closepop" aria-label="关闭大师杰作">×</button></div><div class="pk-grid">' + cells + '</div></div>';
   }
   function modPicker(i, roll) {
     var cells = visibleModsOf(i, roll).map(function (p) {
@@ -3787,7 +3977,8 @@
         '"><span class="sq">' + imgTag(P.p[p][P_ICON], '', '', true) + '</span><span>' + esc(plugName(p)) + '</span></button>';
     }).join('');
     return '<div class="picker wide" role="dialog" aria-label="模组"><div class="pk-head"><b>模组</b>' +
-      '<button type="button" class="op" data-act="modpick" data-v="-1">卸下</button></div><div class="pk-grid">' + cells + '</div></div>';
+      '<button type="button" class="op" data-act="modpick" data-v="-1">卸下</button>' +
+      '<button type="button" class="pop-x" data-act="closepop" aria-label="关闭模组">×</button></div><div class="pk-grid">' + cells + '</div></div>';
   }
   function catTip(i, p) {
     var plug = P.p[p];
@@ -3989,7 +4180,9 @@
     });
     var drop = '';
     if (S.fxOpen) {
-      drop = '<div class="fx-drop">' + FX_GROUPS.map(function (g) {
+      drop = '<div class="fx-drop" role="dialog" aria-label="添加主动效果"><div class="fx-head"><b>添加主动效果</b>' +
+        '<button type="button" class="pop-x" data-act="closepop" aria-label="关闭主动效果">×</button></div><div class="fx-drop-body">' +
+        FX_GROUPS.map(function (g) {
         var items = g.items.filter(function (e) { return fxApplies(i, e); });
         if (!items.length) { return ''; }
         var body = '';
@@ -4003,7 +4196,7 @@
         }
         return '<div class="fx-g"><button type="button" class="fx-gh" data-act="fxg" data-v="' + g.id + '">' +
           esc(g.name) + '<span>' + items.length + '</span></button>' + body + '</div>';
-      }).join('') + '</div>';
+      }).join('') + '</div></div>';
     }
     return '<div class="fx-side">' +
       (cards ? '<div class="fx-list">' + cards + '</div>' : '') +
@@ -4250,6 +4443,7 @@
         fxEl.outerHTML = sideFx(i);
       }
     }
+    positionPopovers();
     if (S.statsMode === 'pvp' && PVP) { PVP.kickPvpAnim(); }
   }
   var hoverRaf = 0;
@@ -4287,8 +4481,7 @@
         return pathImg(f[2], 2);
       }).join('') + '</span>' +
       '<div><h2>' + esc(t[T_NAME]) + '</h2><p class="en">' + esc(t[T_EN]) +
-      '</p><p class="lore">' + esc(t[T_TAG]) + '</p></div><div class="one-acts"><button type="button" class="toggle" data-act="pin" aria-pressed="' +
-      (isPinned('sets', i) ? 'true' : 'false') + '">' + (isPinned('sets', i) ? '已钉选' : '钉选') + '</button></div></header>' +
+      '</p><p class="lore">' + esc(t[T_TAG]) + '</p></div>' + oneActsHtml('sets', i) + '</header>' +
       '<div class="one-main"><section><h3 class="sub-label">套装效果</h3>' +
       fx.map(function (f) {
         return '<div class="frame">' + pathImg(f[2]) +
@@ -4314,8 +4507,7 @@
     var say = T.aau[i] || T.aau[rep];
     return '<article class="wpn-one' + (anim ? ' swap' : '') + '"><header class="one-head">' + armorGun(a, 'lg', 2) + '<div><h2 class="exo">' + esc(a[A_NAME]) +
       '</h2><p class="en">' + esc(enOf('armor', i)) + '</p><p class="lore">' + (T.fa[i] >= 0 ? esc(T.FL[T.fa[i]]) : '') +
-      '</p></div><div class="one-acts"><button type="button" class="toggle" data-act="pin" aria-pressed="' +
-      (isPinned('armor', i) ? 'true' : 'false') + '">' + (isPinned('armor', i) ? '已钉选' : '钉选') + '</button></div></header>' +
+      '</p></div>' + oneActsHtml('armor', i) + '</header>' +
       '<div class="one-main">' + (T.axs[rep] ? exoticBlock(T.axs[rep], true) : '') +
       (say ? '<section><h3 class="sub-label">作者评语</h3><div class="says">' + saysHtml(say) + '</div></section>' : '') +
       (perks ? '<section><h3 class="sub-label">异域特性</h3>' + perks + '</section>' : '') +
@@ -4951,11 +5143,67 @@
     });
     return f;
   }
+  function execCopyUrl(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+  function copyLinkToClipboard(btn) {
+    var url = location.href;
+    var show = function (label, ok) {
+      if (!btn) { return; }
+      var orig = btn.getAttribute('data-orig') || btn.textContent;
+      btn.setAttribute('data-orig', orig);
+      btn.textContent = label;
+      btn.classList.toggle('is-copied', !!ok);
+      clearTimeout(btn._copyT);
+      btn._copyT = setTimeout(function () {
+        btn.textContent = orig;
+        btn.classList.remove('is-copied');
+      }, ok ? 1400 : 1800);
+    };
+    var fallback = function () {
+      var ok = execCopyUrl(url);
+      show(ok ? '已复制' : '复制失败', ok);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(function () { show('已复制', true); }, fallback);
+    } else {
+      fallback();
+    }
+  }
+  function switchScopeState(nextScope, curQ, scrollY) {
+    scopeState[S.scope] = { q: curQ, committed: committed, draft: input.value, scrollY: scrollY || 0 };
+    S.scope = nextScope;
+    editAt = null;
+    var rs = scopeState[nextScope];
+    committed = rs ? (rs.committed || '') : '';
+    input.value = rs ? (rs.draft || '') : '';
+    return rs || null;
+  }
   function open(scope, i) {
     if (typing) { syncQueryFromParts(false); }
+    closeAllPopovers({ skipDetail: true });
     var wasBrowse = (S.sel == null);
-    if (wasBrowse) { S.savedScrollY = window.scrollY; }
-    if (scope !== S.scope) { S.scope = scope; editAt = null; committed = ''; S.q = ''; input.value = ''; evaluate(); }
+    if (wasBrowse) {
+      S.savedScrollY = window.scrollY;
+      try {
+        history.replaceState(Object.assign({}, history.state || {}, { scrollY: S.savedScrollY }), '', location.href);
+      } catch { /* ignore */ }
+    }
+    if (scope !== S.scope) {
+      var rs = switchScopeState(scope, S.q, S.savedScrollY);
+      S.q = rs ? (rs.q || '') : '';
+      evaluate();
+    }
     if (wasBrowse && scope === 'wpn') {
       var wf = queryFlags();
       if (wf && (WR[i][W_FLAG] & wf) !== wf) {
@@ -5105,32 +5353,40 @@
 
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') { return; }
-    closePops();
-    if (S.syntax) { S.syntax = false; renderBar(); }
-    if (S.pop) {
-      var prev = S.pop;
-      S.pop = null;
-      renderDetail();
-      var btn = body.querySelector('[data-act="' + prev + 'slot"]');
-      if (btn) { btn.focus(); }
-    }
-    if (S.fxOpen) { S.fxOpen = false; S.fxg = ''; renderDetail(); }
+    closeAllPopovers({ restoreFocus: true });
   });
 
   document.addEventListener('click', function (e) {
+    if (!S.syntax && !S.drop && !S.pop && !S.fxOpen) { return; }
+    var tgt = e.target;
+    var inSel = function (sel) { return !!(tgt && tgt.closest && tgt.closest(sel)); };
+    var scopeBtn = tgt && tgt.closest && tgt.closest('[data-act="scope"]');
+    if (inSel('[data-act="view"]') || (scopeBtn && scopeBtn.getAttribute('data-v') !== S.scope)) { return; }
+    var keepSyntax = S.syntax && (inSel('.wpn-syntax') || inSel('[data-act="syntax"]'));
+    var keepDrop = S.drop && (inSel('.wpn-refine .grp') || inSel('[data-act="drop"]'));
+    var keepPop = S.pop && (inSel('.picker') || inSel('[data-act="mwslot"]') || inSel('[data-act="modslot"]'));
+    var keepFx = S.fxOpen && (inSel('.fx-drop') || inSel('[data-act="fxopen"]'));
+    if (keepSyntax || keepDrop || keepPop || keepFx) { return; }
+    if (e.preventDefault) { e.preventDefault(); }
+    if (e.stopPropagation) { e.stopPropagation(); }
+    if (e.stopImmediatePropagation) { e.stopImmediatePropagation(); }
+    closeAllPopovers();
+  }, true);
+
+  document.addEventListener('click', function (e) {
     var el = e.target.closest('[data-act]');
-    if (!el) {
-      closePops();
-      if (S.pop && !e.target.closest('.picker')) { S.pop = null; renderDetail(); }
-      if (S.syntax && !e.target.closest('.wpn-syntax')) { S.syntax = false; renderBar(); }
-      if (S.fxOpen && !e.target.closest('.fx-side')) { S.fxOpen = false; S.fxg = ''; renderDetail(); }
-      return;
-    }
+    if (!el) { return; }
     var act = el.getAttribute('data-act'), v = el.getAttribute('data-v');
     var i = S.sel;
-    if (S.fxOpen && !e.target.closest('.fx-side')) { S.fxOpen = false; S.fxg = ''; }
     if (act !== 'drop' && !el.closest('.grp')) { closePops(); }
     switch (act) {
+      case 'closepop':
+        e.stopPropagation();
+        closeAllPopovers({ restoreFocus: true });
+        return;
+      case 'copylink':
+        copyLinkToClipboard(el);
+        return;
       case 'retry-load':
         var wasPending = pending, beforeRetry = results;
         need(v, function () {
@@ -5154,22 +5410,45 @@
         }
         return;
       case 'drop': {
+        var kDrop = el.getAttribute('data-k') || '';
         var was = el.getAttribute('aria-expanded') === 'true';
         closePops();
-        if (!was) { el.setAttribute('aria-expanded', 'true'); el.nextElementSibling.hidden = false; }
+        if (!was) {
+          S.drop = kDrop;
+          el.setAttribute('aria-expanded', 'true');
+          el.nextElementSibling.hidden = false;
+          positionPopovers();
+        }
         return;
       }
-      case 'scope':
-        if (v !== S.scope) { warmScopePack(v, true); S.scope = v; editAt = null; committed = ''; S.q = ''; S.sel = null; S.savedScrollY = 0; input.value = ''; setQuery('', true); }
+      case 'scope': {
+        if (v === S.scope) { closeAllPopovers(); return; }
+        clearTimeout(typing);
+        typing = 0;
+        closeAllPopovers({ skipDetail: true });
+        closeAc();
+        var curScrollY = S.sel == null ? window.scrollY : (S.savedScrollY || 0);
+        warmScopePack(v, true);
+        S.sel = null;
+        var restored = switchScopeState(v, composeQuery(input.value), curScrollY);
+        S.savedScrollY = restored ? (restored.scrollY || 0) : 0;
+        S.pendingScrollY = S.savedScrollY;
+        setQuery(restored ? (restored.q || '') : '', true);
+        if (!restored) { window.scrollTo(0, 0); }
         return;
+      }
       case 'view':
+        closeAllPopovers({ skipDetail: true });
+        S.pendingScrollY = 0;
         S.view = v; store('wpn.view', v); S.sel = null; writeUrl(true); render(); return;
       case 'close':
-        S.sel = null; writeUrl(true); render(); window.scrollTo(0, S.savedScrollY || 0); return;
+        closeAllPopovers({ skipDetail: true });
+        S.pendingScrollY = S.savedScrollY || 0;
+        S.sel = null; writeUrl(true); render(); return;
       case 'syntax':
         e.stopPropagation(); S.syntax = !S.syntax; renderBar(); return;
       case 'setq':
-        S.syntax = false; S.sel = null; S.savedScrollY = 0; setFullQuery(v, true); return;
+        S.syntax = false; S.sel = null; S.savedScrollY = 0; S.pendingScrollY = 0; setFullQuery(v, true); return;
       case 'preset':
       case 'facet':
       case 'sxval':
@@ -5181,10 +5460,11 @@
         return;
       case 'clear':
         clearTimeout(blurTimer);
-        editAt = null; S.savedScrollY = 0; committed = ''; input.value = ''; closeAc(); setQuery('', false); return;
+        scopeState[S.scope] = null;
+        editAt = null; S.savedScrollY = 0; S.pendingScrollY = 0; committed = ''; input.value = ''; closeAc(); setQuery('', false); return;
       case 'addq':
         commitDraft(true);
-        S.sel = null; S.savedScrollY = 0;
+        S.sel = null; S.savedScrollY = 0; S.pendingScrollY = 0;
         committed = toggled(committed, v, el.getAttribute('data-g'), true);
         syncQueryFromParts(true);
         window.scrollTo(0, 0);
@@ -5291,11 +5571,14 @@
         if (document.activeElement === input) { suggest(); }
         return;
       }
-      case 'open':
+      case 'open': {
+        var selStr = window.getSelection ? window.getSelection().toString().trim() : '';
+        if (selStr) { e.preventDefault(); return; }
         if (e.metaKey || e.ctrlKey || e.shiftKey) { return; }
         e.preventDefault();
         open(el.getAttribute('data-scope') || S.scope, +el.getAttribute('data-i'));
         return;
+      }
       case 'pin': {
         var key = pinKey(S.scope, i);
         if (has(pins, key)) { pins.splice(pins.indexOf(key), 1); } else { pins.push(key); }
@@ -5472,19 +5755,24 @@
     if (act === 'pvpacc') { S.pvpAcc = +el.value; if (PVP) { PVP.refreshPvpNumbers(true); } }
     if (act === 'pvpstat') { S.pvpStat = +el.value; if (PVP) { PVP.refreshPvpNumbers(true); } }
     if (act === 'pvpstatnum') {
-      var raw = String(el.value || '');
-      if (raw === '' || !/^\d+$/.test(raw)) { return; }
-      var num = +raw;
-      if (num > 200) { return; }
-      S.pvpStat = num; if (PVP) { PVP.refreshPvpNumbers(true); }
+      var raw = String(el.value || '').trim();
+      if (raw === '') { return; }
+      var num = parseInt(raw, 10);
+      if (Number.isNaN(num)) { return; }
+      var clamped = Math.max(0, Math.min(200, num));
+      if (clamped !== num) { el.value = String(clamped); }
+      S.pvpStat = clamped;
+      if (PVP) { PVP.refreshPvpNumbers(true); }
     }
     if (act === 'pvpmag') { S.pvpMag = +el.value; S.pvpMagBlank = false; if (PVP) { PVP.refreshPvpNumbers(true); } }
     if (act === 'pvpmagnum') {
-      var mRaw = String(el.value || '');
+      var mRaw = String(el.value || '').trim();
       if (mRaw === '') { S.pvpMagBlank = true; el.style.width = '1ch'; return; }
-      if (!/^\d+$/.test(mRaw)) { return; }
-      var maxM = +el.max || 999, mNum = +mRaw;
-      if (mNum < 1 || mNum > maxM) { return; }
+      var mNum = parseInt(mRaw, 10);
+      if (Number.isNaN(mNum)) { return; }
+      var maxM = +el.max || 999;
+      if (mNum > maxM) { mNum = maxM; el.value = String(mNum); }
+      if (mNum < 1) { return; }
       S.pvpMagBlank = false; S.pvpMag = mNum; el.style.width = String(mNum).length + 'ch'; if (PVP) { PVP.refreshPvpNumbers(true); }
     }
   });
@@ -5498,8 +5786,23 @@
     var el = e.target.closest && e.target.closest('[data-act]');
     if (!el) { return; }
     var act = el.getAttribute('data-act');
-    if (act === 'pvpstatnum') { el.value = String(S.pvpStat); }
-    if (act === 'pvpmagnum') { S.pvpMagBlank = false; if (PVP) { PVP.refreshPvpNumbers(); } }
+    if (act === 'pvpstatnum') {
+      var rawOut = String(el.value || '').trim();
+      var parsed = rawOut === '' ? 0 : parseInt(rawOut, 10);
+      if (!Number.isNaN(parsed)) { S.pvpStat = Math.max(0, Math.min(200, parsed)); }
+      el.value = String(S.pvpStat);
+      if (PVP) { PVP.refreshPvpNumbers(); }
+    }
+    if (act === 'pvpmagnum') {
+      var mOut = String(el.value || '').trim();
+      var maxOut = +el.max || 999;
+      if (mOut !== '') {
+        var mParsed = parseInt(mOut, 10);
+        if (!Number.isNaN(mParsed)) { S.pvpMag = Math.max(1, Math.min(maxOut, mParsed)); }
+      }
+      S.pvpMagBlank = false;
+      if (PVP) { PVP.refreshPvpNumbers(); }
+    }
   });
   document.addEventListener('keydown', function (e) {
     var el = e.target.closest && e.target.closest('[data-act]');
@@ -5626,6 +5929,7 @@
 
   function syncFromUrl(fromBoot) {
     readUrl();
+    if (S.sel != null) { S.pendingScrollY = 0; }
     editAt = null;
     if (fromBoot && !S.q && input.value) {
       committed = '';
@@ -5650,15 +5954,18 @@
     }
     render();
   }
-  window.addEventListener('popstate', function () {
+  window.addEventListener('resize', positionPopovers);
+  window.addEventListener('popstate', function (e) {
     clearTimeout(typing);
     clearTimeout(blurTimer);
     typing = 0;
     blurTimer = 0;
     closeAc();
+    closeAllPopovers({ skipDetail: true });
     var wasSel = (S.sel != null);
+    var stateY = (e && e.state && typeof e.state.scrollY === 'number') ? e.state.scrollY : (S.savedScrollY || 0);
+    S.pendingScrollY = wasSel ? stateY : 0;
     syncFromUrl(false);
-    if (wasSel && S.sel == null) { window.scrollTo(0, S.savedScrollY || 0); }
   });
 
   syncFromUrl(true);
