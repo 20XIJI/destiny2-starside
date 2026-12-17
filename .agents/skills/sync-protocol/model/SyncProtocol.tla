@@ -376,32 +376,31 @@ LandAndFinishNoPull ==
                   AbortKeepDisk(landedDisk)
             [] act = "drop" -> StartDrop("drop_local")
 
-\* tools/sync.py::sync(): pull writes remote body to disk.
+\* tools/sync.py::sync(): pull writes remote body to disk and records baseline immediately.
 LandAndPullWriteDisk ==
   /\ syncPc = "bodies_fetched"
   /\ ~conflictInRun
   /\ LET r == IF goneInRun THEN NONE ELSE snapDoc
      IN  /\ Plan(disk, r, base) = "pull"
          /\ disk' = r
+         /\ base' = r
          /\ syncPc' = "pulled_disk"
-         /\ UNCHANGED <<base, doc, prevMd, landed, subOk, dropSub, snapVars, ghostVars>>
+         /\ UNCHANGED <<doc, prevMd, landed, subOk, dropSub, snapVars, ghostVars>>
 
-\* tools/sync.py::sync(): if landed differed, call routes/edits.js::landed() (clears prevMd), then save base.
+\* tools/sync.py::sync(): if landed differed, call routes/edits.js::landed() (clears prevMd).
 PullCommitLanded ==
   /\ syncPc = "pulled_disk"
   /\ IF snapLanded # disk THEN
        IF doc # NONE THEN
          /\ prevMd' = NONE
          /\ landed' = disk
-         /\ base' = disk
          /\ ResetSync
-         /\ UNCHANGED <<disk, doc, subOk, dropSub, ghostVars>>
+         /\ UNCHANGED <<disk, base, doc, subOk, dropSub, ghostVars>>
        ELSE
          AbortSync
      ELSE
-       /\ base' = disk
        /\ ResetSync
-       /\ UNCHANGED <<disk, doc, prevMd, landed, subOk, dropSub, ghostVars>>
+       /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, dropSub, ghostVars>>
 
 \* ── Conflict resolution: tools/sync.py::take_docs(ids, mine=True) ──
 \* Loads heads snapshot (md and prevMd stripped), marks approved drop ok=-1,

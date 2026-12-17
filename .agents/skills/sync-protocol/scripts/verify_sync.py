@@ -8,16 +8,18 @@
    complete quotient of ({None} U String)^3 under equality.
 3. Live-code contract check of tools/sync.py::sync_recs() verifying that baseHash sent
    to rpush/rdrop in the heads=True fast path equals the stored SHA-1 hash rather than
-   double-hashing sha1(hash) (matching functions/api/routes/edits.js::rpull/rpush/rdrop).
+   double-hashing sha1(hash) (matching functions/api/routes/edits.js::rpull/rpush/rdrop,
+   validating rpush against rec-schema.json and rdrop against REC_DROP_ID including legacy keys).
 4. Live-code replay of the TLC NoSilentOverwrite trace against
    tools/sync.py::take_docs([doc_id], mine=True) with a local edit, mirroring
    functions/api/routes/edits.js::pull(heads=1) and ::push CAS semantics.
 5. Live-code replay of tools/sync.py::take_docs([doc_id], mine=True) with a local delete,
    mirroring functions/api/routes/edits.js::pull(heads=1) and
-   functions/api/routes/builds.js::drop CAS semantics (both conflict and commit).
-6. Live-code check of tools/sync.py::sync_recs() pulling a remote NEW_LEAF record onto
-   an existing local row with empty site_text, plus put_site_text round-trip and
-   recursive empty-dict cleanup.
+   functions/api/routes/builds.js::drop CAS + subsHash semantics (doc conflict, approval
+   snapshot conflict, and matching commit).
+6. Live-code check of tools/sync.py::sync_recs() pulling remote `<domain>/<EntityRef>` records
+   onto an empty local entity (empty authored.domain_flat()), plus authored.apply_rec()
+   sparse round-trip and empty-record cleanup.
 """
 
 from __future__ import annotations
@@ -27,6 +29,7 @@ import gzip
 import importlib.util
 import json
 import pathlib
+import re
 import sys
 import tempfile
 from types import ModuleType
@@ -38,6 +41,8 @@ import z3
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[4]
 SYNC_PY = REPO_ROOT / "tools" / "sync.py"
 TOOLS_DIR = REPO_ROOT / "tools"
+REC_SCHEMA_PATH = REPO_ROOT / "functions" / "api" / "rec-schema.json"
+REC_DROP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9/_:-]*$")
 
 
 class _TakeMineResult(NamedTuple):
@@ -150,32 +155,75 @@ def check_live_plan_quotient(sync_mod: Any) -> list[str]:
     return failures
 
 
+def _load_rec_validators() -> tuple[re.Pattern[str], dict[str, tuple[set[str], list[re.Pattern[str]]]]]:
+    schema = json.loads(REC_SCHEMA_PATH.read_text(encoding="utf-8"))
+    id_re = re.compile(schema["idPattern"])
+    domains: dict[str, tuple[set[str], list[re.Pattern[str]]]] = {}
+    for dom, spec in schema["domains"].items():
+        leaves = set(spec.get("leaves") or [])
+        nested = [
+            re.compile("^" + r"\d+".join(re.escape(part) for part in pat.split("*")) + "$")
+            for pat in (spec.get("nested") or [])
+        ]
+        domains[dom] = (leaves, nested)
+    return id_re, domains
+
+
+def _validate_rpush_row(
+    rec_id_re: re.Pattern[str],
+    domains: dict[str, tuple[set[str], list[re.Pattern[str]]]],
+    rid: str,
+    raw_json: str,
+    sync_mod: Any,
+) -> None:
+    m = rec_id_re.match(rid)
+    if not m:
+        raise RuntimeError(f"bad rec id: {rid!r}")
+    dom = m.group(1)
+    leaves, nested = domains[dom]
+    flat = json.loads(raw_json)
+    if not isinstance(flat, dict) or any(not isinstance(v, str) for v in flat.values()):
+        raise RuntimeError(f"bad rec payload: {rid!r}")
+    if any(k not in leaves and not any(rx.match(k) for rx in nested) for k in flat):
+        raise RuntimeError(f"bad rec path: {rid!r} keys={list(flat)}")
+    if sync_mod.facts.canon(flat) != raw_json:
+        raise RuntimeError(f"non-canonical rec json: {rid!r}")
+
+
 def check_sync_recs_heads_basehash(sync_mod: Any) -> list[str]:
-    """Verify sync_recs() in heads=True fast path sends raw stored hash (not sha1(hash)) as baseHash."""
+    """Verify sync_recs() in heads=True fast path sends raw stored hash (not sha1(hash)) as baseHash.
+
+    Also mirrors functions/api/routes/edits.js::rpush (REC_ID + isValidPath) and ::rdrop (REC_DROP_ID,
+    including legacy key cleanup).
+    """
     failures: list[str] = []
-    rid = "traits/1001"
-    old_json = '{"i18n/zh-CN/realgame_details":"old"}'
-    new_json = '{"i18n/zh-CN/realgame_details":"new"}'
+    rec_id_re, domains = _load_rec_validators()
+    rid = "mechanics/trait:1001"
+    legacy_rid = "traits/1001"
+    old_json = '{"details":"old"}'
+    new_json = '{"details":"new"}'
     old_hash = sync_mod.sha1(old_json)
 
-    cases: list[tuple[str, str, dict[str, str], int]] = [
-        ("push", "rpush", {rid: new_json}, 2),
-        ("drop", "rdrop", {}, 1),
+    cases: list[tuple[str, str, str, dict[str, str], int]] = [
+        ("push", "rpush", rid, {rid: new_json}, 2),
+        ("drop", "rdrop", rid, {}, 1),
+        ("drop-legacy", "rdrop", legacy_rid, {}, 1),
     ]
-    for mode, expected_action, disk_recs, base_idx in cases:
+    for mode, expected_action, target_rid, disk_recs, base_idx in cases:
         sent: list[list[str]] = []
 
         def fake_api(
             action: str,
             *,
             _expected_action: str = expected_action,
+            _target_rid: str = target_rid,
             _sent: list[list[str]] = sent,
             **kw: Any,
         ) -> dict[str, Any]:
             if action == "rpull":
                 assert kw.get("heads") == 1, "expected heads=1 fast path"
                 return {
-                    "recs": [{"_id": rid, "hash": old_hash, "landed": old_hash}],
+                    "recs": [{"_id": _target_rid, "hash": old_hash, "landed": old_hash}],
                     "more": 0,
                 }
             if action == _expected_action:
@@ -184,6 +232,11 @@ def check_sync_recs_heads_basehash(sync_mod: Any) -> list[str]:
                     if action == "rpush"
                     else kw["items"]
                 )
+                for row in rows:
+                    if action == "rpush":
+                        _validate_rpush_row(rec_id_re, domains, str(row[0]), str(row[1]), sync_mod)
+                    elif not REC_DROP_ID_RE.match(str(row[0])) or not isinstance(row[1], str):
+                        raise RuntimeError(f"bad rdrop item: {row!r}")
                 _sent.extend(rows)
                 return {"ok": 1, "n": len(rows)} if action == "rpush" else {"ok": 1}
             if action == "rlanded":
@@ -195,7 +248,7 @@ def check_sync_recs_heads_basehash(sync_mod: Any) -> list[str]:
             mock.patch.object(sync_mod, "api", side_effect=fake_api),
             mock.patch.object(sync_mod, "baseline", return_value=None),
         ):
-            sync_mod.sync_recs({rid: old_hash})
+            sync_mod.sync_recs({target_rid: old_hash})
 
         if not sent:
             failures.append(f"sync_recs({mode}, heads=True): did not emit {expected_action}")
@@ -233,12 +286,36 @@ def _check_cas(cur: dict[str, str] | None, kw: dict[str, Any]) -> None:
         raise RuntimeError("conflict")
 
 
+def _subs_hash(sync_mod: Any, subs: list[dict[str, Any]], doc_id: str) -> str:
+    """Mirror functions/api/routes/builds.js::drop subsHash calculation."""
+    parts = doc_id.split("/")
+    season, slug = (parts[1], parts[2]) if len(parts) == 3 and parts[0] == "builds" else ("", "")
+    approved = [
+        s
+        for s in subs
+        if int(s.get("ok") or 0) == 1 and s.get("season") == season and s.get("slug") == slug
+    ]
+    versions = sorted(
+        sync_mod.sha1(
+            json.dumps(
+                [s["_id"], s.get("drop") or 0, s.get("at") or "", s.get("md") or ""],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+        )
+        for s in approved
+    )
+    return sync_mod.sha1("".join(versions))
+
+
 def _run_take_mine_case(
     sync_mod: Any,
     *,
     doc_id: str,
     disk: dict[str, str],
     concurrent_vr2: bool,
+    initial_subs: list[dict[str, Any]] | None = None,
+    concurrent_sub: dict[str, Any] | None = None,
 ) -> _TakeMineResult:
     v1 = "# sample\nv1\n"
     vr1 = "# sample\nremote edit 1\n"
@@ -253,6 +330,7 @@ def _run_take_mine_case(
             "landed": sync_mod.sha1(v1),
         }
     }
+    subs_store: list[dict[str, Any]] = [dict(s) for s in (initial_subs or [])]
     base = {doc_id: sync_mod.sha1(v1)}
     calls: list[dict[str, Any]] = []
     pull_heads: list[bool] = []
@@ -263,10 +341,13 @@ def _run_take_mine_case(
             pull_heads.append(bool(kw.get("heads")))
             return _mock_pull_docs(docs_store, heads=bool(kw.get("heads")))
         if action == "list":
+            listed = [dict(s) for s in subs_store]
             if concurrent_vr2:
                 docs_store[doc_id]["md"] = vr2
                 docs_store[doc_id]["hash"] = sync_mod.sha1(vr2)
-            return {"subs": []}
+            if concurrent_sub is not None:
+                subs_store.append(dict(concurrent_sub))
+            return {"subs": listed}
         if action == "push" and expect_push:
             calls.append(kw)
             _check_cas(docs_store.get(kw["id"]), kw)
@@ -277,6 +358,9 @@ def _run_take_mine_case(
         if action == "drop" and not expect_push:
             calls.append(kw)
             _check_cas(docs_store.get(kw["id"]), kw)
+            if kw["id"].startswith("builds/") and "subsHash" in kw:
+                if kw["subsHash"] != _subs_hash(sync_mod, subs_store, kw["id"]):
+                    raise RuntimeError("conflict")
             docs_store.pop(kw["id"], None)
             return {"ok": 1}
         raise AssertionError(f"unexpected api call: {action} {kw}")
@@ -340,34 +424,83 @@ def replay_take_docs_mine_cas(sync_mod: Any) -> list[str]:
 def replay_take_docs_mine_drop_cas(sync_mod: Any) -> list[str]:
     """Replay tools/sync.py::take_docs([doc_id], mine=True) when local file was deleted (disk absent).
 
-    Verifies tools/sync.py::take_docs sends drop with baseHash from pull(heads=1), matching
-    functions/api/routes/builds.js::drop runTx CAS semantics on both conflict and commit.
+    Verifies tools/sync.py::take_docs sends drop with baseHash and subsHash from pull(heads=1)+list,
+    matching functions/api/routes/builds.js::drop runTx CAS + subsHash semantics on doc conflict,
+    concurrent approval conflict, and matching commit.
     """
     failures: list[str] = []
     doc_id = "builds/s29/sample"
+    sub_v1 = {
+        "_id": "sub-1",
+        "ok": 1,
+        "drop": 0,
+        "season": "s29",
+        "slug": "sample",
+        "at": "2026-12-16T00:00:00Z",
+        "md": "# sample\nv1\n",
+    }
+    sub_v2 = {
+        "_id": "sub-2",
+        "ok": 1,
+        "drop": 0,
+        "season": "s29",
+        "slug": "sample",
+        "at": "2026-12-17T00:00:00Z",
+        "md": "# sample\nremote edit 2\n",
+    }
+    expected_subs_hash = _subs_hash(sync_mod, [sub_v1], doc_id)
 
-    res_a = _run_take_mine_case(sync_mod, doc_id=doc_id, disk={}, concurrent_vr2=True)
+    res_a = _run_take_mine_case(
+        sync_mod, doc_id=doc_id, disk={}, concurrent_vr2=True, initial_subs=[sub_v1]
+    )
     if not (
         res_a.cas_rejected
         and res_a.pull_heads == [True]
         and len(res_a.calls) == 1
         and res_a.calls[0].get("baseHash") == res_a.vr1_hash
+        and res_a.calls[0].get("subsHash") == expected_subs_hash
         and doc_id in res_a.docs_store
         and res_a.docs_store[doc_id]["md"] == res_a.vr2
         and doc_id in res_a.base
     ):
         failures.append(
-            "take_docs(--mine, local delete) CAS conflict check failed: "
+            "take_docs(--mine, local delete) doc CAS conflict check failed: "
             f"cas_rejected={res_a.cas_rejected}, drop_calls={res_a.calls}, "
             f"remote_present={doc_id in res_a.docs_store}, base_kept={doc_id in res_a.base}"
         )
 
-    res_b = _run_take_mine_case(sync_mod, doc_id=doc_id, disk={}, concurrent_vr2=False)
+    res_sub = _run_take_mine_case(
+        sync_mod,
+        doc_id=doc_id,
+        disk={},
+        concurrent_vr2=False,
+        initial_subs=[sub_v1],
+        concurrent_sub=sub_v2,
+    )
+    if not (
+        res_sub.cas_rejected
+        and res_sub.pull_heads == [True]
+        and len(res_sub.calls) == 1
+        and res_sub.calls[0].get("baseHash") == res_sub.vr1_hash
+        and res_sub.calls[0].get("subsHash") == expected_subs_hash
+        and doc_id in res_sub.docs_store
+        and doc_id in res_sub.base
+    ):
+        failures.append(
+            "take_docs(--mine, local delete) subsHash conflict check failed: "
+            f"cas_rejected={res_sub.cas_rejected}, drop_calls={res_sub.calls}, "
+            f"remote_present={doc_id in res_sub.docs_store}, base_kept={doc_id in res_sub.base}"
+        )
+
+    res_b = _run_take_mine_case(
+        sync_mod, doc_id=doc_id, disk={}, concurrent_vr2=False, initial_subs=[sub_v1]
+    )
     if not (
         not res_b.cas_rejected
         and res_b.pull_heads == [True]
         and len(res_b.calls) == 1
         and res_b.calls[0].get("baseHash") == res_b.vr1_hash
+        and res_b.calls[0].get("subsHash") == expected_subs_hash
         and doc_id not in res_b.docs_store
         and doc_id not in res_b.base
     ):
@@ -379,8 +512,8 @@ def replay_take_docs_mine_drop_cas(sync_mod: Any) -> list[str]:
 
     if not failures:
         print(
-            "  [LIVE PASS] take_docs(--mine, local delete) sends drop baseHash=sha1(vr1) "
-            "(rejects concurrent vr2; commits and clears baseline when matching)"
+            "  [LIVE PASS] take_docs(--mine, local delete) sends drop baseHash+subsHash "
+            "(rejects concurrent doc edit and approval change; commits and clears baseline when matching)"
         )
     return failures
 

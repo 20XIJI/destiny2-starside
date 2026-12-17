@@ -23,17 +23,17 @@ This skill checks the safety promises of Starside's bidirectional sync between t
 
 ## Coverage Record & Sync Commit
 
-- **Last verified sync commit:** `b7c48a26`
+- **Last verified sync commit:** `043a91f2`
 - **Covered files and functions:**
-  - `tools/sync.py`: `docs_in_db()`, `send()`, `plan()`, `recs_in_db()`, `_has_empty_local_rec()` / `_rec_plan()`, `sync_recs()`, `_recs_commit()`, `land()`, `deletions()`, `sweep()`, `sync()`, `take_docs()`
+  - `tools/sync.py`: `docs_in_db()`, `send()`, `fetch(..., create=...)`, `plan()`, `recs_in_db()`, `_has_empty_local_rec()` / `_rec_plan()`, `sync_recs()`, `_recs_commit()`, `land()` (`land_from_db`), `deletions()`, `_approved_for()`, `_drop_doc()` (`subsHash`), `sweep()`, `sync()`, `take_docs()`
   - `functions/api/index.js`: `checked()`, `runTx()`, `LEVEL` / `route()`
-  - `functions/api/routes/builds.js`: `bsave()`, `bdiscard()`, `bdrop()`, `smark()`, `mark()`, `drop()` (check the document and approval version before removing approvals, document and likes atomically)
-  - `functions/api/routes/edits.js`: `pull()` (`heads=1` strips `md` and `prevMd`), `push()` (clears `prevMd`, `runTx` CAS `baseHash`), `rpull()`, `rpush()`, `rdrop()` (`runTx` CAS), `rlanded()`, `landed()` (clears `prevMd`)
+  - `functions/api/routes/builds.js`: `bsave()`, `bdiscard()`, `bdrop()`, `approvalClock()`, `advanceApprovals()`, `writeVerdict()`, `smark()`, `mark()`, `drop()` (validates `subsHash`, per-build approval clock, and doc hash before removing approvals, document, and likes atomically)
+  - `functions/api/routes/edits.js`: `pull()` (`heads=1` strips `md` and `prevMd`), `push()` (clears `prevMd`, `runTx` CAS `baseHash`), `rpull()`, `rpush()` (`REC_ID` + `isValidPath`), `rdrop()` (`REC_DROP_ID` + `runTx` CAS), `rlanded()`, `landed()` (clears `prevMd`)
 
 Before trusting a pass, check whether any covered file changed after the sync commit:
 
 ```bash
-git diff --stat b7c48a26..HEAD -- tools/sync.py functions/api/index.js functions/api/routes/builds.js functions/api/routes/edits.js
+git diff --stat 043a91f2..HEAD -- tools/sync.py functions/api/index.js functions/api/routes/builds.js functions/api/routes/edits.js
 ```
 
 Only move the sync commit above forward after you confirm that `model/SyncProtocol.tla` and `scripts/verify_sync.py` still accurately describe every covered function at the new commit.
@@ -51,9 +51,9 @@ python3 .agents/skills/sync-protocol/scripts/verify_sync.py
 The script executes 6 checks:
 1. Z3 SMT proof of `plan(d, r, b)` (`P1`–`P8`) over unbounded integer hashes.
 2. Complete 64-class equality quotient check of live `tools/sync.py::plan`.
-3. `sync_recs()` `heads=True` fast-path `baseHash` contract check for `rpush` and `rdrop`.
+3. `sync_recs()` `heads=True` fast-path `baseHash` contract check for `rpush` (validated against `rec-schema.json`) and `rdrop` (including legacy key cleanup under `REC_DROP_ID`).
 4. `take_docs([doc_id], mine=True)` local-edit replay mirroring `routes/edits.js::pull(heads=1)` stripping `md`/`prevMd` and `routes/edits.js::push` CAS.
-5. `take_docs([doc_id], mine=True)` local-delete replay mirroring `routes/edits.js::pull(heads=1)` and `routes/builds.js::drop` CAS on both concurrent-edit conflict and matching commit.
+5. `take_docs([doc_id], mine=True)` local-delete replay mirroring `routes/edits.js::pull(heads=1)` and `routes/builds.js::drop` `baseHash` + `subsHash` CAS on doc edit conflict, concurrent approval change, and matching commit.
 6. `sync_recs()` pull of remote `<domain>/<EntityRef>` records (including concurrent `reviews/aegis/<ref>` & `reviews/lgpig/<ref>`) onto an empty local entity, plus `authored.apply_rec()` sparse round-trip and empty-record cleanup.
 
 Exit code `0` means every Z3 property, quotient case, and live-code check passed. Exit code `1` prints each violated property or live finding.
@@ -82,11 +82,11 @@ Always read every TLA+ result through `/statechart`:
   - `SyncProtocol.tla` checks one build document across initial version `v1`, local edit `vl`, two sequential online edits `vr1 -> vr2`, `bdiscard`, local delete, `bdrop`/`smark(ok=1)` approval, the sync snapshot and reconciliation stages, and `take_docs(--mine)` CAS `push` and `drop`. Deletion covers approval withdrawal, a new approval followed by a document revert, transaction interruption, lost acknowledgement and a crash before local deletion. A separate initial state covers an absent document and local file with a surviving baseline and approved submission; check both explicit cleanup and restoration.
   - `routes/builds.js::smark(ok=1)` with `cur.updates` on an existing `docs[id]` shares the exact same `docs[id]` state transition as `EditorBsave` (updating `md`/`hash`, preserving `landed`, saving `prevMd` iff `hash === landed`).
 - **What is left out:**
-  - Multi-document cross-file interactions, CloudBase pagination/cursor logic (`edits`, `boot`, `closedSubsPage`), and network timeouts.
-  - Online edit-proposal endpoints outside the sync/build-doc state machine: `chg`, `chg_batch`, `edrop`, `pend`, `emark`, `ssave`, `sdrop`.
+  - Multi-document cross-file interactions, CloudBase pagination/cursor logic (`edits`, `boot`, `closedPage`), and network timeouts (including a transient crash between `sync.py::sync()` writing `baseline(base)` after `pull` and calling `api('landed')`, which temporarily leaves `landed` stale until the next `sync()` repairs it via the `same` branch).
+  - Online edit-proposal endpoints outside the sync/build-doc state machine: `chg`, `chg_batch`, `edrop`, `pend`, `emark` (`editVersion`), `ssave`, `sdrop`.
   - Exact submission counts, individual proposal payloads and the CloudBase transaction deadline. Run `node tools/check_quality.cjs api.cjs` for the offline transaction adapter and `python3 tools/check_quality.py --classes Deletion --json-summary` for local recovery.
-  - `routes/builds.js::smark(ok=1)` with `cur.updates` recreating a missing `docs[id]`, `routes/builds.js::smark` non-transactional slug duplicate check, `routes/edits.js::rpush` `baseHash === ''` non-transactional insert TOCTOU, `take_recs()`, `take_docs(--theirs)` outside interrupted deletion recovery, and `likes` side-effects inside `drop`.
-  - `verify_sync.py` stubs the CloudBase HTTP boundary (`sync.api`) with exact `routes/{builds,edits}.js` CAS and projection semantics rather than calling production CloudBase.
+  - Brand-new approved builds already edited online (`land_from_db` initial state where `disk = NONE, base = NONE, doc # NONE, subOk # NONE`), `routes/builds.js::smark(ok=1)` with `cur.updates` recreating a missing `docs[id]`, `routes/builds.js::smark` non-transactional slug duplicate check, `routes/edits.js::rpush` `baseHash === ''` non-transactional insert TOCTOU, `take_recs()`, `take_docs(--theirs)` outside interrupted deletion recovery, and `likes` side-effects inside `drop`.
+  - `verify_sync.py` stubs the CloudBase HTTP boundary (`sync.api`) with exact `routes/{builds,edits}.js` CAS, `subsHash`, and schema validation semantics rather than calling production CloudBase.
 
 ## Telling a Real Bug from a Modeling Error
 
