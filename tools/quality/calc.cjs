@@ -1,5 +1,5 @@
 'use strict'
-const { assert, vm, test, funcSource, readGz, loadPinyin } = require('./harness.cjs')
+const { assert, fs, path, site, vm, test, funcSource, readGz, loadPinyin } = require('./harness.cjs')
 const eng = require('../../site/calc/engine.js')
 
 const dr = readGz('calc/dr.json.gz')
@@ -484,6 +484,109 @@ test('calc I5: exhaustive importBuild across all s29 builds/members + concrete 0
   assert.equal(sample.wdState['arc-compounding'], true)
   assert.ok(!sample.wdState['chaos-reshaped'], 'legendary gun perk chaos-reshaped stays off in role-only default')
   assert.ok(sample.guns.some((g) => g.wdIds.includes('chaos-reshaped')), 'chaos-reshaped grouped into per-gun switcher')
+})
+
+function openCalculator(search) {
+  const location = new URL('https://starside.work/calc/index.html' + search)
+  const requests = { wd: [], dr: [] }
+  const nodes = {}
+  class El {
+    listeners = {}
+    addEventListener(type, fn) { this.listeners[type] = fn }
+    appendChild(el) { if (el.id) nodes['#' + el.id] = el }
+    setAttribute(name, value) { this[name] = value }
+    getAttribute(name) { return this[name] || null }
+    querySelector(sel) { return nodes[sel] || null }
+    querySelectorAll() { return [] }
+    focus() { document.activeElement = this }
+  }
+  for (const sel of ['#calc-app', '#calc-sources', '#calc-search', '.calc-search-clear', '.calc-cls-bar', '.calc-cat-bar', '.calc-bucket-bar']) nodes[sel] = new El()
+  const modes = ['wd', 'dr'].map((mode) => Object.assign(new El(), { 'data-mode': mode }))
+  const document = Object.assign(new El(), {
+    body: new El(), createElement: () => new El(), getElementById: (id) => nodes['#' + id],
+    querySelectorAll: () => modes,
+  })
+  document.activeElement = document.body
+  const window = Object.assign(new El(), {
+    starsideCalcEngine: eng,
+    starsideBoot: { load(url) {
+      const request = Promise.withResolvers()
+      requests[url.split('.')[0]].push(request)
+      return request.promise
+    } },
+  })
+  vm.runInNewContext(fs.readFileSync(path.join(site, 'calc/app.js'), 'utf8'), {
+    window, document, location, URL, URLSearchParams, HTMLDialogElement: El,
+    history: { replaceState(_state, _title, href) { location.href = new URL(href, location).href } },
+    getComputedStyle: () => ({ top: '0' }), requestAnimationFrame() {},
+  })
+  const select = (mode) => modes.find((el) => el['data-mode'] === mode).listeners.click()
+  return { location, requests, nodes, document, select }
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+test('calc: a delayed share survives a mode change without replacing a later edit', async () => {
+  const token = eng.encodeShare(wd, { __target: 'minor' })
+  const { select, requests, location, nodes } = openCalculator('?m=wd&s=' + token)
+  select('dr')
+  requests.dr[0].resolve({ ...dr, sources: [] })
+  await settle()
+  const otherUrl = location.href
+  assert.equal(location.searchParams.get('m'), 'dr')
+  requests.wd[0].resolve({ ...wd, sources: [] })
+  await settle()
+  assert.equal(location.href, otherUrl)
+  select('wd')
+  await settle()
+  assert.equal(location.searchParams.get('s'), token, '切回时应恢复分享状态，不能用默认状态覆盖链接')
+
+  nodes['#calc-side'].listeners.click({ target: {
+    closest: (sel) => sel === '[data-promote]' ? { getAttribute: () => 'major' } : null,
+  } })
+  select('dr')
+  await settle()
+  select('wd')
+  await settle()
+  assert.equal(eng.decodeShare(wd, location.searchParams.get('s')).state.__target, 'major')
+})
+
+test('calc: target activation does not also focus search, but Enter on the page still does', async () => {
+  const { requests, nodes, document, location } = openCalculator('')
+  requests.wd[0].resolve({ ...wd, sources: [] })
+  await settle()
+  const card = { closest: () => card, getAttribute: () => 'major' }
+  const enter = { key: 'Enter', target: card, preventDefault() { this.defaultPrevented = true } }
+  nodes['#calc-side'].listeners.keydown(enter)
+  document.listeners.keydown(enter)
+  assert.equal(eng.decodeShare(wd, location.searchParams.get('s')).state.__target, 'major')
+  assert.notEqual(document.activeElement, nodes['#calc-search'], '目标切换后的同一次回车不能触发搜索')
+  document.listeners.keydown({ key: 'Enter', target: document.body, preventDefault() {} })
+  assert.equal(document.activeElement, nodes['#calc-search'])
+})
+
+test('calc: retry restores the shared mode and stale errors do not replace it', async () => {
+  const token = eng.encodeShare(dr, { __pressure: 'gm' })
+  const { select, requests, location, nodes } = openCalculator('?s=' + token)
+  select('wd')
+  select('dr')
+  select('wd')
+  select('dr')
+  requests.dr[2].reject(new Error('offline'))
+  await settle()
+  const error = nodes['#calc-error']
+  assert.equal(error.hidden, false)
+  requests.dr[1].resolve({ ...dr, sources: [] })
+  await settle()
+  error.listeners.click({ target: { closest: () => ({ getAttribute: () => 'retry' }) } })
+  requests.dr.at(-1).resolve({ ...dr, sources: [] })
+  await settle()
+  assert.equal(location.searchParams.get('m'), 'dr')
+  assert.equal(location.searchParams.get('s'), token)
+  requests.dr[0].reject(new Error('stale'))
+  requests.wd.forEach((req) => req.reject(new Error('inactive')))
+  await settle()
+  assert.equal(error.hidden, true)
 })
 
 test('calc/app.js requestPinyin refreshes both cat bar and groups, and pinyin-dict covers all calc chars', () => {

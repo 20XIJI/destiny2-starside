@@ -3,7 +3,7 @@
 
 站上 3958 个文件里 3735 个是图标，文件名即内容哈希、改内容必然换名，所以
 每次整目录重发是把不会变的那 3735 个又传一遍。改动清单由 git 现算：上次发到
-哪个 commit 记在 .git 的 refs/deploy 上，与 HEAD 一 diff 即得。
+哪个 commit 记在 refs/deploy 上。未完成的部署另记路径，重跑时按当前 HEAD 补发或删除。
 
     python3 tools/deploy.py            # 发改动
     python3 tools/deploy.py --dry-run  # 只列要发什么
@@ -21,6 +21,8 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterable, Sequence
+
+import io_util
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
@@ -689,6 +691,15 @@ def check_staged_js(staged_js: list[tuple[str, pathlib.Path]]) -> None:
                  f"{r.stderr.strip()}")
 
 
+def _tracked(target: str) -> list[str]:
+    return listing(git("ls-tree", "-rz", "--name-only", target, "--", PREFIX))
+
+
+def _diff(base: str, target: str, kind: str) -> list[str]:
+    return listing(git("diff", "--no-renames", "--name-only", "-z",
+                       "--diff-filter=" + kind, base, target))
+
+
 def plan(full: bool, base: str, target: str) -> "tuple[list[str], list[str]]":
     """这次要发哪些文件、删哪些文件。只问 git，不碰远端，也不写任何东西。
 
@@ -701,12 +712,24 @@ def plan(full: bool, base: str, target: str) -> "tuple[list[str], list[str]]":
     之后旧路径既不在 files 也不在 gone 里，远端于是一直挂着那个已经删掉的页面。
     """
     if full:
-        return listing(git("ls-files", "-z")), []
-    files = listing(git("diff", "--no-renames", "--name-only", "-z",
-                        "--diff-filter=d", base, target))
-    gone = listing(git("diff", "--no-renames", "--name-only", "-z",
-                       "--diff-filter=D", base, target))
-    return files, gone
+        return _tracked(target), []
+    return _diff(base, target, "d"), _diff(base, target, "D")
+
+
+def _load_pending(path: pathlib.Path, env: str) -> tuple[set[str], bool]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return set(), False
+    if data["env"] != env or data["cloud"] != CLOUD:
+        sys.exit(f"未完成的部署属于另一环境或挂载，请先在原环境恢复：{path}")
+    pending = set()
+    for rel in data["paths"]:
+        if any(part in ("", ".", "..") for part in rel.split("/")):
+            sys.exit(f"未完成的部署记录含非法路径：{path}")
+        if keep(PREFIX + rel):
+            pending.add(rel)
+    return pending, data["republish"]
 
 
 def collapse_deletes(gone: Sequence[str], live: Iterable[str]) -> tuple[list[str], list[str]]:
@@ -807,6 +830,8 @@ def main() -> None:
     base = subprocess.run(["git", "rev-parse", "--verify", REF], cwd=ROOT, text=True, capture_output=True).stdout.strip()
     if not full and not base:
         sys.exit("没有上次部署的记录，先跑一次：python3 tools/deploy.py --all")
+    journal = ROOT / git("rev-parse", "--git-common-dir").strip() / "starside-deploy-pending.json"
+    pending, republish = _load_pending(journal, env)
     if not dry and not no_sync:
         result = subprocess.run([sys.executable, "tools/sync.py"], cwd=ROOT)
         if result.returncode:
@@ -815,11 +840,15 @@ def main() -> None:
             sys.exit("同步改动了源稿：先 npm run build 再 commit，然后部署")
     target = git("rev-parse", "HEAD").strip()
     files, gone = plan(full, base, target)
-    if len(gone) >= 2:
-        live = [p[len(PREFIX):] for p in git("ls-files", "-z").split("\0") if p.startswith(PREFIX)]
-        del_dirs, del_files = collapse_deletes(gone, live)
-    else:
-        del_dirs, del_files = [], list(gone)
+    live = set(files if full else _tracked(target)) if pending or len(gone) >= 2 else set()
+    if pending:
+        if not full:
+            files = sorted(set(files) | (pending & live))
+        if not prune:
+            gone = sorted(set(gone) | (pending - live))
+    del_dirs, del_files = collapse_deletes(gone, live)
+    if republish:
+        print("上次清理未完成，将重新发布轮换快照")
 
     if del_dirs:
         del_note = f"，删 {len(gone)} 个（折为 {len(del_dirs)} 目录 + {len(del_files)} 文件）"
@@ -838,13 +867,13 @@ def main() -> None:
     if dry:
         return
 
-    if not files and not gone:
+    if not files and not gone and not republish:
         return
 
     unchanged(target)
-    if files:
-        stage = pathlib.Path(tempfile.mkdtemp(prefix="starside-deploy-"))
-        try:
+    stage = pathlib.Path(tempfile.mkdtemp(prefix="starside-deploy-")) if files else None
+    try:
+        if stage is not None:
             staged_js = stage_files(files, stage)
             check_staged_js(staged_js)
             if prune:
@@ -854,12 +883,24 @@ def main() -> None:
                         dst = stage / rel
                         dst.parent.mkdir(parents=True, exist_ok=True)
                         shutil.copy2(src, dst)
-            extra = ["--prune", "--safe"] if prune else []
             unchanged(target)
+
+        # 远端可能只执行了部分操作。先记所有可能受影响的文件，含 prune 隐式删除的旧文件。
+        pending.update(files)
+        pending.update(gone)
+        if prune and base:
+            pending.update(_diff(base, target, "D"))
+        republish = republish or prune
+        io_util.atomic_write(journal, json.dumps({
+            "env": env, "cloud": CLOUD, "paths": sorted(pending), "republish": republish,
+        }))
+        if stage is not None:
+            extra = ["--prune", "--safe"] if prune else []
             tcb("hosting", "deploy", str(stage), CLOUD, *extra, env=env, confirm=prune)
-        finally:
+    finally:
+        if stage is not None:
             shutil.rmtree(stage, ignore_errors=True)
-    if prune:
+    if republish:
         import sync
         errs = []
         for action in ("sync_rotation", "sync_xur", "stats", "likes"):
@@ -874,6 +915,7 @@ def main() -> None:
         delete_remote(del_dirs, del_files, env)
 
     git("update-ref", REF, target)
+    journal.unlink()
     print(f"已记下 refs/deploy = {target[:7]}")
 
 

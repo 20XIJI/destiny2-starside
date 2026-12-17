@@ -243,6 +243,47 @@ test('both verdicts withdraw back to pending, an approval only before it lands',
   }
 })
 
+const approvals = (h, ...ids) => jobs(ids.map((id) => h.store.edits.get(id)))
+
+test('emark never decides an unseen same-ID revision, even with the same timestamp', async () => {
+  const h = harness(reviewSeed('旧文', []))
+  const change = { a: 'chg', doc: 'docs/example', blk: 0, before: '旧文' }
+  const { id } = await h.request({ ...change, after: '甲稿' })
+  const view = { a: 'pend', doc: change.doc, judge: 1, md: 1 }
+  const [seen] = (await h.request(view)).pend
+  assert.equal(seen.after, '甲稿')
+  assert.equal((await h.request({ ...change, after: '乙稿' })).id, id)
+  h.store.edits.get(id).at = seen.at
+  const before = h.snapshot()
+  for (const ok of [1, -1]) {
+    const result = await h.request({ a: 'emark', jobs: [{ id, ok, version: seen.version }] })
+    assert.equal(result.error, 'conflict')
+    assert.deepEqual(h.snapshot(), before)
+  }
+  const [current] = (await h.request(view)).pend
+  assert.equal(current.after, '乙稿')
+  assert.equal((await h.request({ a: 'emark', jobs: [{ id, ok: 1, version: current.version }] })).ok, 1)
+  assert.equal(h.store.docs.get(change.doc).md, '乙稿')
+})
+
+test('a stale cross-page rejection from boot rolls back the chosen legacy candidate', async () => {
+  const chosen = recEdit('chosen', TIER, 'T1', 'T0')
+  const other = recEdit('other', TIER, 'T1', 'T2', { doc: 'keys/legendary-special' })
+  const h = recHarness({ [TIER]: 'T1' }, [chosen, other])
+  const batch = (await h.request({ a: 'boot', lite: 1 })).edits.map((e) => ({
+    id: e._id, ok: e._id === chosen._id ? 1 : -1, version: e.version,
+  }))
+  h.store.edits.get(other._id).after = 'T3'
+  const before = h.snapshot()
+  assert.equal((await h.request({ a: 'emark', jobs: batch })).error, 'conflict')
+  assert.deepEqual(h.snapshot(), before)
+  const [fresh] = (await h.request({ a: 'pend', doc: other.doc, judge: 1 })).pend
+  batch.find((j) => j.id === other._id).version = fresh.version
+  assert.equal((await h.request({ a: 'emark', jobs: batch })).ok, 1)
+  assert.equal(JSON.parse(h.store.recs.get(REC).json)[TIER], 'T0')
+  assert.equal(h.store.edits.get(other._id).ok, -1)
+})
+
 test('one batch preserves two changes and writes final document once', async () => {
   const rows = [edit('a', 0, '甲', '甲新'), edit('b', 1, '乙', '乙新')]
   const h = harness(reviewSeed('甲\n乙', rows))
@@ -299,7 +340,7 @@ test('all documents and edit states roll back on any invalid member', async () =
   for (const second of [edit('b', 1, '不存在', '乙新'), edit('b', 1, '乙', '乙新', { ok: 1 })]) {
     await rejectedBatch(reviewSeed('甲\n乙', [first, second]), { jobs: jobs([first, second]) })
   }
-  await rejectedBatch(reviewSeed('甲', [first]), { jobs: [{ id: 'a', ok: 1 }, { id: 'missing', ok: -1 }] }, 'no edit')
+  await rejectedBatch(reviewSeed('甲', [first]), { jobs: jobs([first, { ...first, _id: 'missing' }]) }, 'no edit')
   await rejectedBatch({ edits: [first] }, { jobs: jobs([first]) }, 'no doc')
 })
 
@@ -338,20 +379,21 @@ test('SDK conflict code is translated; unknown commit failures stay unknown', as
 
 test('choose-one failure never rejects the alternative; rejection needs no doc', async () => {
   const rows = [edit('a', 0, '旧', '一'), edit('b', 0, '旧', '二')]
-  await rejectedBatch(reviewSeed('新', rows), { jobs: [{ id: 'a', ok: 1 }, { id: 'b', ok: -1 }] })
+  await rejectedBatch(reviewSeed('新', rows), { jobs: [...jobs([rows[0]]), ...jobs([rows[1]], -1)] })
   const h = harness({ edits: rows })
-  assert.equal((await h.request({ a: 'emark', jobs: rows.map((e) => ({ id: e._id, ok: -1 })) })).ok, 1)
+  assert.equal((await h.request({ a: 'emark', jobs: jobs(rows, -1) })).ok, 1)
   assert.deepEqual([...h.store.edits.values()].map((e) => e.ok), [-1, -1])
   assert.equal(h.calls.some((c) => c.name === 'docs'), false)
 })
 
 test('batch input rejects legacy, empty, duplicate and non-strict jobs', async () => {
   const row = edit('a', 0, '甲', '甲新')
-  for (const body of [{ id: 'a', ok: 1 }, { jobs: [] }, { jobs: {} },
-    { jobs: [null] }, { jobs: [{ id: '', ok: 1 }] }, { jobs: [{ id: ' ', ok: 1 }] },
-    { jobs: [{ id: 1, ok: 1 }] }, { jobs: [{ id: 'a', ok: '1' }] },
-    { jobs: [{ id: 'a', ok: 0 }] }, { jobs: [{ id: 'a', ok: true }] },
-    { jobs: [{ id: 'a', ok: 1 }, { id: 'a', ok: -1 }] }]) {
+  const [valid] = jobs([row])
+  for (const body of [{ id: 'a', ok: 1 }, { jobs: [] }, { jobs: {} }, { jobs: [null] },
+    { jobs: [valid, { ...valid, ok: -1 }] },
+    ...[{ id: '' }, { id: ' ' }, { id: 1 }, { ok: '1' }, { ok: 0 }, { ok: true },
+      { version: undefined }, { version: undefined, ok: -1 }, { version: '' }, { version: 1 },
+    ].map((patch) => ({ jobs: [{ ...valid, ...patch }] }))]) {
     await rejectedBatch(reviewSeed('甲', [row]), body, 'bad jobs')
   }
   const h = harness(reviewSeed('甲', [row]))
@@ -386,7 +428,7 @@ test('concurrent approvals cannot both succeed while losing one change', async (
   } })
   let timer
   const results = await Promise.race([
-    Promise.all(rows.map((e) => h.request({ a: 'emark', jobs: [{ id: e._id, ok: 1 }] }))),
+    Promise.all(rows.map((e) => h.request({ a: 'emark', jobs: jobs([e]) }))),
     new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('concurrency barrier not reached')), 2000) })
   ]).finally(() => clearTimeout(timer))
   assert.equal(results.filter((r) => r.ok === 1).length, 1)
@@ -416,7 +458,7 @@ test('cross-document write failure rolls back earlier staged documents', async (
 test('choosing a candidate accepts it and rejects its alternative atomically', async () => {
   const rows = [edit('a', 0, '甲', '选中'), edit('b', 0, '甲', '备选')]
   const h = harness(reviewSeed('甲', rows))
-  assert.equal((await h.request({ a: 'emark', jobs: [{ id: 'a', ok: 1 }, { id: 'b', ok: -1 }] })).ok, 1)
+  assert.equal((await h.request({ a: 'emark', jobs: [...jobs([rows[0]]), ...jobs([rows[1]], -1)] })).ok, 1)
   assert.equal(h.store.docs.get('docs/example').md, '选中')
   assert.deepEqual([...h.store.edits.values()].map((e) => e.ok), [1, -1])
   assert.equal(h.calls.filter((c) => c.op === 'commit').length, 1)
@@ -425,7 +467,7 @@ test('choosing a candidate accepts it and rejects its alternative atomically', a
 test('49 rejections fit the transaction boundary without reading documents', async () => {
   const rows = Array.from({ length: 49 }, (_, i) => edit('e' + i, i, '旧', '新'))
   const h = harness({ edits: rows })
-  assert.equal((await h.request({ a: 'emark', jobs: rows.map((e) => ({ id: e._id, ok: -1 })) })).ok, 1)
+  assert.equal((await h.request({ a: 'emark', jobs: jobs(rows, -1) })).ok, 1)
   assert.deepEqual([...h.store.edits.values()].map((e) => e.ok), Array(49).fill(-1))
   assert.equal(h.calls.some((c) => c.name === 'docs'), false)
 })
@@ -507,7 +549,7 @@ test('only schema-whitelisted fields may be created on records and clearing opti
   }
   const clr = await h.request({ a: 'chg', doc: 'keys/legendary-heavy', rec: REC, path: 'notes', before: '旧备注', after: '' })
   assert.equal(clr.ok, 1)
-  assert.equal((await h.request({ a: 'emark', jobs: [{ id: clr.id, ok: 1 }] })).ok, 1)
+  assert.equal((await h.request({ a: 'emark', jobs: approvals(h, clr.id) })).ok, 1)
   const afterFlat = JSON.parse(h.store.recs.get(REC).json)
   assert.equal('notes' in afterFlat, false, '清空可选字段后必须 delete flat[path]，不得写入空串')
 })
@@ -692,7 +734,7 @@ test('approving a record queued before the guard existed still refuses it', asyn
   const seed = cellSeed()
   seed.edits = [edit('e1', 6, '旧文', '新|文', { cell: 1 })]
   const h = harness(seed)
-  const result = await h.request({ a: 'emark', jobs: [{ id: 'e1', ok: 1 }] })
+  const result = await h.request({ a: 'emark', jobs: jobs(seed.edits) })
   assert.equal(result.status, 400)
   assert.match(result.error, /竖线/)
   assert.equal(h.store.docs.get('docs/example').md, tableDoc)
@@ -940,6 +982,154 @@ test('who ignores SCF_NAMESPACE=default and targets CloudBase envId gateway', as
   const unavailable = await h.as('user-token-503', { a: 'me' })
   assert.equal(unavailable.status, 400)
   assert.equal(unavailable.error, 'auth unavailable')
+})
+
+test('drop: a failed commit leaves the full approval history, document and likes for retry', async () => {
+  const season = 's29-test', slug = 'many-1', id = `builds/${season}/${slug}`
+  const approved = { season, slug, ok: 1, md }
+  const body = { a: 'drop', id, baseHash: digest(md), k: 'isolated-quality-token' }
+  let interrupt = true
+  const h = harness({
+    docs: [{ _id: id, md, hash: digest(md) }],
+    subs: [
+      { _id: '0-delete', ...approved, drop: 1 },
+      ...Array.from({ length: 55 }, (_, i) => ({ _id: `old-${i}`, ...approved })),
+      { _id: 'pending', ...approved, ok: 0 },
+      { _id: 'other', ...approved, slug: 'different' },
+    ],
+    likes: [{ _id: 's29_many-1', n: 7 }],
+  }, {
+    commit({ state }) {
+      if (interrupt && !state.docs.has(id)) throw new Error('interrupted before final commit')
+    },
+  })
+  const before = h.snapshot()
+  assert.ok((await h.request(body)).error)
+  assert.deepEqual(h.snapshot(), before)
+  interrupt = false
+  assert.equal((await h.request(body)).ok, 1)
+  assert.equal(h.store.docs.has(id), false)
+  assert.deepEqual([...h.store.subs.keys()], ['pending', 'other'])
+  assert.equal(h.store.likes.has('s29_many-1'), false)
+})
+
+test('drop: a withdrawn removal cannot destroy even the first twenty historical submissions', async () => {
+  const season = 's29-test', slug = 'many-1', id = `builds/${season}/${slug}`
+  const history = Array.from({ length: 20 }, (_, i) => ({ _id: `old-${i}`, season, slug, ok: 1, md }))
+  const h = harness({
+    docs: [{ _id: id, md, hash: digest(md) }],
+    subs: [...history, { _id: 'remove', season, slug, ok: 1, drop: 1, md }],
+  }, {
+    async query({ name, query }) {
+      if (name === 'subs' && query.slug === slug) {
+        assert.equal((await h.request({ a: 'smark', id: 'remove', ok: 0 })).ok, 1)
+      }
+    },
+  })
+  const res = await h.request({ a: 'drop', id, baseHash: digest(md), k: 'isolated-quality-token' })
+  assert.equal(res.error, 'conflict')
+  assert.equal(h.store.docs.get(id).md, md)
+  assert.equal(h.store.subs.get('remove').ok, -1)
+  for (const row of history) assert.deepEqual(h.store.subs.get(row._id), row)
+})
+
+test('drop: approval followed by bdiscard invalidates the original snapshot even when the hash matches', async () => {
+  const season = 's29-test', slug = 'revision', id = `builds/${season}/${slug}`
+  const original = FULL_BUILD('原配装'), changed = FULL_BUILD('原配装', '已放弃的更新')
+  const h = harness({
+    docs: [{ _id: id, md: original, hash: digest(original), landed: digest(original) }],
+    subs: [
+      { _id: 'old', season, slug, md: original, ok: 1 },
+      { _id: 'revision', season, slug, md: changed, ok: 0, updates: 1 },
+    ],
+  }, {
+    async query({ name, query }) {
+      if (name === 'subs' && query.slug === slug) {
+        assert.equal((await h.request({ a: 'smark', id: 'revision', ok: 1 })).ok, 1)
+        assert.equal((await h.request({ a: 'bdiscard', id })).ok, 1)
+      }
+    },
+  })
+  const res = await h.request({ a: 'drop', id, baseHash: digest(original), k: 'isolated-quality-token' })
+  assert.equal(res.error, 'conflict')
+  assert.equal(h.store.docs.get(id).md, original)
+  assert.equal(h.store.subs.get('old').ok, 1)
+  assert.equal(h.store.subs.get('revision').ok, 1)
+})
+
+test('drop: mark of a new approval conflicts only for the destination being deleted', async () => {
+  const season = 's29-test', slug = 'target', id = `builds/${season}/${slug}`
+  for (const destination of [slug, 'other']) {
+    const h = harness({
+      docs: [{ _id: id, md, hash: digest(md) }],
+      subs: [{ _id: 'moved', season, slug: 'previous', md, ok: 1 }],
+    }, {
+      async query({ name, query }) {
+        if (name === 'subs' && query.slug === slug) {
+          const mark = await h.request({ a: 'mark', id: 'moved', ok: 1, slug: destination, k: 'isolated-quality-token' })
+          assert.equal(mark.ok, 1)
+        }
+      },
+    })
+    const res = await h.request({ a: 'drop', id, baseHash: digest(md), k: 'isolated-quality-token' })
+    if (destination === slug) assert.equal(res.error, 'conflict')
+    else assert.equal(res.ok, 1)
+    assert.equal(h.store.docs.has(id), destination === slug)
+    assert.equal(h.store.subs.get('moved').slug, destination)
+  }
+})
+
+test('drop: sync --mine binds orphan cleanup to the exact approvals seen by list', async () => {
+  const { execFileSync } = require('node:child_process')
+  const season = 's29-test', slug = 'orphan', id = `builds/${season}/${slug}`
+  const subs = [
+    { _id: 'legacy', season, slug, md, ok: 1 },
+    { _id: 'update', season, slug, md: `${md}\n"新"`, at: '2', ok: 1, drop: 0 },
+    { _id: 'pending', season, slug, md, ok: 0 },
+  ]
+  const request = JSON.parse(execFileSync('python3', ['-B', '-c', `
+import json, os, sys, tempfile
+import sync
+doc_id, subs = json.load(sys.stdin)
+def offline(action, **kw):
+    if action == 'pull':
+        return {'docs': []}
+    if action == 'list':
+        return {'subs': subs}
+    assert action == 'drop'
+    print(json.dumps(dict(kw, a=action)))
+with tempfile.TemporaryDirectory() as tmp:
+    sync.api = offline
+    sync.REFS = os.path.realpath(tmp)
+    sync.BASE = os.path.join(tmp, 'base.json')
+    sync.baseline({doc_id: 'a' * 40})
+    sync.take_docs([doc_id], True)
+`], { cwd: path.join(root, 'tools'), input: JSON.stringify([id, subs]), encoding: 'utf8' }).split('\n')[0])
+  request.k = 'isolated-quality-token'
+  const h = harness({ subs })
+  h.store.subs.get('pending').ok = 1
+  assert.equal((await h.request(request)).error, 'conflict')
+  assert.deepEqual([...h.store.subs.keys()], ['legacy', 'update', 'pending'])
+  h.store.subs.get('pending').ok = 0
+  assert.equal((await h.request(request)).ok, 1)
+  assert.deepEqual([...h.store.subs.keys()], ['pending'])
+})
+
+test('drop: a changed approval and a recreated document both invalidate orphan cleanup', async () => {
+  const season = 's29-test', slug = 'orphan', id = `builds/${season}/${slug}`
+  const sub = { _id: 'old', season, slug, md, ok: 1 }
+  const body = { a: 'drop', id, baseHash: '', k: 'isolated-quality-token' }
+  const h = harness({ subs: [sub] }, {
+    query({ name, store }) {
+      if (name === 'subs') store.subs.get('old').md = md + '已修订'
+    },
+  })
+  assert.equal((await h.request(body)).error, 'conflict')
+  assert.equal(h.store.subs.get('old').md, md + '已修订')
+  h.store.docs.set(id, { _id: id, md, hash: digest(md) })
+  assert.equal((await h.request(body)).error, 'conflict')
+  assert.equal(h.store.docs.get(id).md, md)
+  assert.equal(h.store.subs.get('old').md, md + '已修订')
 })
 
 test('conditional push, drop, rpush, rdrop, smark, and live role lookup', async () => {
@@ -1341,7 +1531,7 @@ test('I3: chg_batch, insert_after, delete, reorder, anchor, empty rec upsert, ed
 
   assert.equal((await h.as('ed2', { a: 'edrop', id: okIds[0] })).error, 'conflict', '他人不可撤回')
 
-  const em = await h.as('rev', { a: 'emark', jobs: okIds.map((id) => ({ id, ok: 1 })) })
+  const em = await h.as('rev', { a: 'emark', jobs: approvals(h, ...okIds) })
   assert.equal(em.ok, 1)
   const newBossMd = h.store.docs.get('docs/boss-hp').md
   assert.ok(newBossMd.includes('| 丙本 | 四号 | 400 |'))
@@ -1489,7 +1679,7 @@ test('nested mechanics fields cannot be created when absent or cleared when pres
     a: 'chg', doc: 'keys/weapon-perks', rec: recWithNested, path: 'enhanced/0/details', before: '原增强说明', after: '新增强说明',
   })
   assert.equal(okNested.ok, 1)
-  assert.equal((await h.as('rev', { a: 'emark', jobs: [{ id: okNested.id, ok: 1 }] })).ok, 1)
+  assert.equal((await h.as('rev', { a: 'emark', jobs: approvals(h, okNested.id) })).ok, 1)
   assert.equal(JSON.parse(h.store.recs.get(recWithNested).json)['enhanced/0/details'], '新增强说明')
 
   // (c) reviews/lgpig has prose: [] so newlines fold to \\\\
@@ -1549,10 +1739,7 @@ test('multiple insert_after at the same anchor persist distinctly and apply in o
 
   const em = await h.as('rev', {
     a: 'emark',
-    jobs: [
-      { id: batch.results[1].id, ok: 1 },
-      { id: batch.results[0].id, ok: 1 },
-    ],
+    jobs: approvals(h, batch.results[1].id, batch.results[0].id),
   })
   assert.equal(em.ok, 1)
   const lines = h.store.docs.get('docs/boss-hp').md.split('\n')
@@ -1607,7 +1794,7 @@ test('same-row cell replace + insert_after succeed in one batch and sequentially
   assert.equal(b1.results[1].ok, 1)
   const emSame = await hSame.as('rev', {
     a: 'emark',
-    jobs: b1.results.map((r) => ({ id: r.id, ok: 1 })),
+    jobs: approvals(hSame, ...b1.results.map((r) => r.id)),
   })
   assert.equal(emSame.ok, 1, '同批改格 + 下方插行不应自冲突')
   const linesSame = hSame.store.docs.get('docs/boss-hp').md.split('\n')
@@ -1616,11 +1803,11 @@ test('same-row cell replace + insert_after succeed in one batch and sequentially
 
   // 2) Sequential: approve replace first, then pend(judge) & approve insert_after
   const { h: hSeq, batch: b2 } = await setupBossBatch()
-  assert.equal((await hSeq.as('rev', { a: 'emark', jobs: [{ id: b2.results[0].id, ok: 1 }] })).ok, 1)
+  assert.equal((await hSeq.as('rev', { a: 'emark', jobs: approvals(hSeq, b2.results[0].id) })).ok, 1)
   const judged = await hSeq.as('rev', { a: 'pend', doc: 'docs/boss-hp', judge: 1 })
   const insPend = judged.pend.find((e) => e._id === b2.results[1].id)
   assert.equal(insPend.stale, false, '逐条先审改格后，同行 insert_after 不应被判 stale')
-  assert.equal((await hSeq.as('rev', { a: 'emark', jobs: [{ id: b2.results[1].id, ok: 1 }] })).ok, 1)
+  assert.equal((await hSeq.as('rev', { a: 'emark', jobs: [{ id: insPend._id, ok: 1, version: insPend.version }] })).ok, 1)
   const linesSeq = hSeq.store.docs.get('docs/boss-hp').md.split('\n')
   assert.equal(linesSeq[9], '|  | 千语魅痕 | 172000 | 近 |')
   assert.equal(linesSeq[10], '|  | 新增首领 | 180000 | 中 |')
@@ -1634,8 +1821,8 @@ test('same-row cell replace + insert_after succeed in one batch and sequentially
       { a: 'chg', doc: 'docs/boss-hp', op: 'insert_after', blk: 8, cell: -1, before: '|  | 守塔人摩格斯 | 125126 | 近 |', after: '|  | 摩格斯后 | 131000 | 近 |', anchor: morgAnchor },
     ],
   })
-  assert.equal((await hSeq.as('rev', { a: 'emark', jobs: [{ id: b3.results[0].id, ok: 1 }] })).ok, 1)
-  assert.equal((await hSeq.as('rev', { a: 'emark', jobs: [{ id: b3.results[1].id, ok: 1 }] })).ok, 1)
+  assert.equal((await hSeq.as('rev', { a: 'emark', jobs: approvals(hSeq, b3.results[0].id) })).ok, 1)
+  assert.equal((await hSeq.as('rev', { a: 'emark', jobs: approvals(hSeq, b3.results[1].id) })).ok, 1)
   const linesMorg = hSeq.store.docs.get('docs/boss-hp').md.split('\n')
   assert.equal(linesMorg[8], '|  | 守塔人摩格斯 | 130000 | 近 |')
   assert.equal(linesMorg[9], '|  | 摩格斯后 | 131000 | 近 |')
@@ -1647,8 +1834,8 @@ test('same-row cell replace + insert_after succeed in one batch and sequentially
   hProse.signIn('rev', 2, 'u-rev')
   const pRep = await hProse.as('ed1', { a: 'chg', doc: 'docs/example', op: 'replace', blk: 2, cell: -1, before: '旧段文本', after: '改后文本' })
   const pIns = await hProse.as('ed1', { a: 'chg', doc: 'docs/example', op: 'insert_after', blk: 2, cell: -1, before: '旧段文本', after: '新增段落' })
-  assert.equal((await hProse.as('rev', { a: 'emark', jobs: [{ id: pRep.id, ok: 1 }] })).ok, 1)
-  assert.equal((await hProse.as('rev', { a: 'emark', jobs: [{ id: pIns.id, ok: 1 }] })).error, 'conflict')
+  assert.equal((await hProse.as('rev', { a: 'emark', jobs: approvals(hProse, pRep.id) })).ok, 1)
+  assert.equal((await hProse.as('rev', { a: 'emark', jobs: approvals(hProse, pIns.id) })).error, 'conflict')
 })
 
 test('merged table forbids deleting group-first row but allows deleting middle and last child rows', async () => {
@@ -1687,7 +1874,7 @@ test('merged table forbids deleting group-first row but allows deleting middle a
 
   const em = await h.as('rev', {
     a: 'emark',
-    jobs: [{ id: delMid.id, ok: 1 }, { id: delLast.id, ok: 1 }],
+    jobs: approvals(h, delMid.id, delLast.id),
   })
   assert.equal(em.ok, 1)
   assert.deepEqual(h.store.docs.get('docs/boss-hp').md.split('\n').slice(4), [
@@ -1720,7 +1907,7 @@ test('docs/pve-farming reorder rejects duplicate slugs on a card line and allows
     after: '卡片：exotic-weapons、exotic-armors、legendary-primary、crafting',
   })
   assert.equal(addValid.ok, 1, '添加合法新 slug 应放行')
-  assert.equal((await h.as('rev', { a: 'emark', jobs: [{ id: addValid.id, ok: 1 }] })).ok, 1)
+  assert.equal((await h.as('rev', { a: 'emark', jobs: approvals(h, addValid.id) })).ok, 1)
   assert.ok(h.store.docs.get('docs/pve-farming').md.includes('卡片：exotic-weapons、exotic-armors、legendary-primary、crafting'))
 })
 

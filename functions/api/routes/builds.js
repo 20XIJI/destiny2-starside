@@ -1,6 +1,7 @@
 'use strict'
 
 const crypto = require('crypto')
+const { editVersion } = require('./edits.js')
 
 const BUILD_ID_RE = /^builds\/([^/]+)\/([^/]+)$/
 
@@ -73,6 +74,7 @@ async function boot(ctx, body, me) {
   })
   const subList = subWait.data.concat(subClosed.rows).map((s) => stripSubBody(ctx, s))
   const more = (docRes.more || subWait.more || subClosed.more || editWait.more) ? 1 : 0
+  for (const e of editWait.data) e.version = editVersion(e)
   return { me: meOut, docs: docList, subs: subList, edits: editWait.data, more, nextCursor: subClosed.nextCursor }
 }
 
@@ -167,7 +169,8 @@ async function sdrop(ctx, body, me) {
     if (!one) throw new Error('no sub')
     const st = Number(one.ok)
     if (st !== -1 && st !== 0) throw new Error('已通过的投稿不能直接删除')
-    await ctx.subs.doc(String(body.id)).remove()
+    const r = ctx.checked(await ctx.subs.where({ _id: one._id, ok: one.ok }).remove())
+    if (r.deleted !== 1) throw new Error('conflict')
     return { ok: 1, n: 1 }
   }
   const r = await ctx.subs.where({ ok: -1 }).remove()
@@ -187,11 +190,40 @@ async function bdrop(ctx, body, me) {
     by: me.name, uid: me.uid, key: ctx.fingerprint(cur.md)
   }
   if (old.data.length) {
-    await ctx.subs.doc(old.data[0]._id).update(set)
+    const r = ctx.checked(await ctx.subs.where({ _id: old.data[0]._id, drop: 1, ok: 0 }).update(set))
+    if (r.updated !== 1) throw new Error('conflict')
     return { ok: 1, id: old.data[0]._id }
   }
   const r = await ctx.subs.add(set)
   return { ok: 1, id: r.id }
+}
+
+// CloudBase 事务只能按 doc 操作。审批与删除争写同一配装的版本，防止列完候选后
+// 新通过一份修订，再放弃修订把正文 hash 还原，单靠正文 CAS 察觉不到。
+function approvalClock(ctx, db, id) {
+  return db.collection('counters').doc('approvals-' + ctx.sha1(id))
+}
+
+async function advanceApprovals(ctx, tx, id, expected) {
+  const ref = approvalClock(ctx, tx, id)
+  const current = ctx.checked(await ref.get()).data
+  const version = current ? current.version : 0
+  if (expected !== undefined && version !== expected) throw new Error('conflict')
+  if (current) {
+    if (ctx.checked(await ref.update({ version: version + 1 })).updated !== 1) throw new Error('conflict')
+  } else {
+    ctx.checked(await ref.create({ version: 1 }))
+  }
+}
+
+async function writeVerdict(ctx, tx, live, set) {
+  const targets = new Set()
+  for (const s of [live, { ...live, ...set }]) {
+    if (s.ok === 1 && s.season && s.slug) targets.add(ctx.buildId(s.season, s.slug))
+  }
+  for (const id of targets) await advanceApprovals(ctx, tx, id)
+  const r = ctx.checked(await tx.collection('subs').doc(live._id).update(set))
+  if (r.updated !== 1) throw new Error('conflict')
 }
 
 async function smark(ctx, body, me) {
@@ -259,7 +291,8 @@ async function smark(ctx, body, me) {
     const live = ctx.checked(await tx.collection('subs').doc(subId).get()).data
     if (!live) throw new Error('no sub')
     if (expectedHash !== null && ctx.sha1(String(live.md || '')) !== expectedHash) throw new Error('conflict')
-    if (Number(live.ok) !== was) throw new Error('conflict')
+    if (Number(live.ok) !== was || live.season !== cur.season || live.slug !== cur.slug ||
+        live.drop !== cur.drop || live.updates !== cur.updates) throw new Error('conflict')
     if (docId) {
       const existing = ctx.checked(await tx.collection('docs').doc(docId).get()).data
       if (existing) {
@@ -272,13 +305,14 @@ async function smark(ctx, body, me) {
         ctx.checked(await tx.collection('docs').doc(docId).set({ ...doc, landed: '' }))
       }
     }
-    ctx.checked(await tx.collection('subs').doc(subId).update(set))
+    await writeVerdict(ctx, tx, live, set)
   })
   return { ok: 1 }
 }
 
 async function list(ctx) {
   const r = await ctx.allDocs(ctx.subs, 500)
+  if (r.more) throw new Error('too many submissions')
   return { subs: r.data }
 }
 
@@ -286,7 +320,11 @@ async function mark(ctx, body) {
   const set = { ok: Number(body.ok) }
   if (body.season) set.season = String(body.season)
   if (body.slug) set.slug = String(body.slug)
-  await ctx.subs.doc(String(body.id)).update(set)
+  await ctx.runTx(async (tx) => {
+    const live = ctx.checked(await tx.collection('subs').doc(String(body.id)).get()).data
+    if (!live) throw new Error('no sub')
+    await writeVerdict(ctx, tx, live, set)
+  })
   return { ok: 1 }
 }
 
@@ -372,24 +410,40 @@ async function rekey(ctx) {
 
 async function drop(ctx, body) {
   const id = String(body.id)
-  if (body.baseHash !== undefined) {
-    const expected = String(body.baseHash)
-    await ctx.runTx(async (tx) => {
-      const cur = ctx.checked(await tx.collection('docs').doc(id).get()).data
-      if (expected === '') {
-        if (cur) throw new Error('conflict')
-      } else {
-        if (!cur || cur.hash !== expected) throw new Error('conflict')
-        ctx.checked(await tx.collection('docs').doc(id).remove())
-      }
-    })
-  } else {
-    await ctx.docs.doc(id).remove()
-  }
+  const expected = body.baseHash === undefined ? undefined : String(body.baseHash)
   const m = BUILD_ID_RE.exec(id)
+  let rows = []
+  let version
   if (m) {
-    await ctx.subs.where({ season: m[1], slug: m[2], ok: 1 }).remove()
-    await ctx.likes.doc(`${m[1].split('-')[0]}_${m[2]}`).remove()
+    const clock = ctx.checked(await approvalClock(ctx, ctx.db, id).get()).data[0]
+    version = clock ? clock.version : 0
+    const approved = await ctx.allDocs(ctx.subs.where({ season: m[1], slug: m[2], ok: 1 }))
+    if (approved.more) throw new Error('too many submissions')
+    rows = approved.data
+    if (body.subsHash !== undefined) {
+      const versions = rows.map((s) => ctx.sha1(JSON.stringify([s._id, s.drop || 0, s.at || '', s.md || ''])))
+      if (ctx.sha1(versions.sort().join('')) !== body.subsHash) throw new Error('conflict')
+    }
+  }
+  // 一次提交所有清理。事务超时也必须完整回滚，不能在撤销移除后留下半套历史。
+  await ctx.runTx(async (tx) => {
+    const doc = tx.collection('docs').doc(id)
+    const cur = ctx.checked(await doc.get()).data
+    if (expected !== undefined && (expected === '' ? cur : !cur || cur.hash !== expected)) {
+      throw new Error('conflict')
+    }
+    if (m) await advanceApprovals(ctx, tx, id, version)
+    for (const snap of rows) {
+      const ref = tx.collection('subs').doc(snap._id)
+      const live = ctx.checked(await ref.get()).data
+      if (!live || live.ok !== 1 || live.season !== snap.season || live.slug !== snap.slug ||
+          live.drop !== snap.drop || live.md !== snap.md || live.at !== snap.at) throw new Error('conflict')
+      if (ctx.checked(await ref.remove()).deleted !== 1) throw new Error('conflict')
+    }
+    if (cur && ctx.checked(await doc.remove()).deleted !== 1) throw new Error('conflict')
+    if (m) ctx.checked(await tx.collection('likes').doc(`${m[1].split('-')[0]}_${m[2]}`).remove())
+  })
+  if (m) {
     ctx.invalidateLikes()
     await ctx.publishLikes()
   }

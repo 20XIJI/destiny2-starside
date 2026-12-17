@@ -239,7 +239,7 @@ def send(doc_id, md, base_hash=None):
     api('push', **kw)
 
 
-def fetch(doc_id, text):
+def fetch(doc_id, text, *, create=False):
     """库里那一份落盘，回盘上此刻那一份（库里的写法）。
 
     先校验父目录并在内存中完成规范化（配装经 markdown → 记录 → markdown 互转，
@@ -249,8 +249,8 @@ def fetch(doc_id, text):
     _require_parent_dir(p)
     src = _norm_lf(as_source(doc_id, text))
     now = db_form(doc_id, src)
-    if now != text:
-        send(doc_id, now, base_hash=sha1(text))
+    if create or now != text:
+        send(doc_id, now, base_hash='' if create else sha1(text))
     put(p, src)
     return now
 
@@ -473,6 +473,10 @@ def _recs_commit(disk, hashes, bodies, landed, base, push, pull, drop, stuck, do
     return stuck
 
 
+def _submission_rank(sub):
+    return str(sub.get('at') or ''), str(sub.get('_id') or '')
+
+
 def land(subs, dropped=(), failed=None, base=None, db_hashes=None, from_db=None):
     """编辑台上通过的投稿 → references/builds/<season>/<slug>.json。
 
@@ -494,7 +498,7 @@ def land(subs, dropped=(), failed=None, base=None, db_hashes=None, from_db=None)
             print('  ? 投稿 %s 标了通过却没有 season/slug，跳过' % sub['_id'])
             continue
         doc_id = 'builds/%s/%s' % (season, slug)
-        rank = (str(sub.get('at') or ''), str(sub.get('_id') or ''))
+        rank = _submission_rank(sub)
         prev = latest.get(doc_id)
         if prev is None or rank >= prev[0]:
             latest[doc_id] = (rank, sub)
@@ -551,6 +555,25 @@ def deletions(subs):
     return targets
 
 
+def _approved_for(subs, doc_id):
+    if not is_build(doc_id):
+        return []
+    return [s for s in subs if int(s.get('ok') or 0) == 1
+            and 'builds/%s/%s' % (s.get('season'), s.get('slug')) == doc_id]
+
+
+def _drop_doc(doc_id, expected, approved):
+    kw = {'id': doc_id}
+    if expected is not None:
+        kw['baseHash'] = expected
+    if is_build(doc_id):
+        # 与 builds.js::drop 共用快照格式。列投稿后才通过或改过的稿子不在本次删除范围内。
+        versions = (sha1(json.dumps([s['_id'], s.get('drop') or 0, s.get('at') or '', s.get('md') or ''],
+                                    ensure_ascii=False, separators=(',', ':'))) for s in approved)
+        kw['subsHash'] = sha1(''.join(sorted(versions)))
+    api('drop', **kw)
+
+
 def sweep(subs, disk, base, force=(), db_hashes=None, db=None):
     """审核删除先与本机基线及远端快照对比，再条件删库、删盘；不猜未同步修改的去向。"""
     if db_hashes is None and db is not None:
@@ -565,10 +588,8 @@ def sweep(subs, disk, base, force=(), db_hashes=None, db=None):
             conflicts.append(doc_id)
             print('  %s：删除与%s冲突' % (doc_id, '本地修改' if local_dirty else '远端修改'))
             continue
-        drop_kw = {'id': doc_id}
-        if db_hashes is not None:
-            drop_kw['baseHash'] = db_hashes.get(doc_id, '')
-        api('drop', **drop_kw)
+        expected = db_hashes.get(doc_id, '') if db_hashes is not None else None
+        _drop_doc(doc_id, expected, _approved_for(subs, doc_id))
         try:
             if os.path.exists(p):
                 os.remove(p)
@@ -680,7 +701,7 @@ def sync():
             pushed.append(doc_id)
             completed = '已推送'
         elif act == 'drop':
-            api('drop', id=doc_id, baseHash=hashes[doc_id])
+            _drop_doc(doc_id, hashes[doc_id], _approved_for(subs, doc_id))
             dropped.append(doc_id)
             completed = '已删除库稿'
         elif act == 'pull':
@@ -712,6 +733,11 @@ def sync():
 
     for doc_id in list(base):
         if not is_rec(doc_id) and doc_id not in disk and doc_id not in hashes:
+            # 旧版可能已删正文却未清投稿；也可能刚有新稿通过。移除基线会让 land 自动复活。
+            if is_build(doc_id) and _approved_for(subs, doc_id):
+                stuck.append(doc_id)
+                print('  %s：盘上和库里都没有正文，仍有通过稿；--mine 清除通过稿，--theirs 接受最新通过稿' % doc_id)
+                continue
             base.pop(doc_id, None)
     baseline(base)
 
@@ -796,19 +822,21 @@ def take_docs(ids, mine):
     targets = deletions(subs)
     for doc_id in ids:
         path_of(doc_id)
+        approved = _approved_for(subs, doc_id)
         if doc_id in targets:
             if mine:
                 for sub in targets[doc_id]:
                     api('mark', id=sub['_id'], ok=-1)
+                approved = [s for s in approved if not s.get('drop')]
             else:
-                sweep(targets[doc_id], disk, base, force={doc_id}, db_hashes=hashes)
+                sweep(approved, disk, base, force={doc_id}, db_hashes=hashes)
                 _drop_remote(doc_id)
                 print('%s ← 接受删除' % doc_id, flush=True)
                 continue
         if mine:
             if doc_id not in disk:
-                if doc_id in hashes:
-                    api('drop', id=doc_id, baseHash=hashes[doc_id])
+                if doc_id in hashes or (doc_id in base and approved):
+                    _drop_doc(doc_id, hashes.get(doc_id, ''), approved)
                 base.pop(doc_id, None)
             else:
                 send(doc_id, disk[doc_id], base_hash=hashes.get(doc_id, ''))
@@ -817,6 +845,15 @@ def take_docs(ids, mine):
             if doc_id not in bodies:
                 if doc_id not in disk and doc_id not in base:
                     sys.exit('%s 库里没有，谈不上以库里的为准' % doc_id)
+                if doc_id not in disk and approved:
+                    md = max(approved, key=_submission_rank).get('md') or ''
+                    if not md.startswith('# '):
+                        raise RuntimeError('%s 最新通过稿首行不是配装名' % doc_id)
+                    base[doc_id] = sha1(fetch(doc_id, md, create=True))
+                    baseline(base)
+                    _drop_remote(doc_id)
+                    print('%s ← 最新通过稿' % doc_id, flush=True)
+                    continue
                 p = path_of(doc_id)
                 if os.path.exists(p):
                     os.remove(p)

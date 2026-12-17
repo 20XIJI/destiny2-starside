@@ -12,7 +12,8 @@ This skill checks the safety promises of Starside's bidirectional sync between t
 | Property | Promise | Harm if Broken | Tool |
 |---|---|---|---|
 | `plan(d, r, b)` safety (`P1`–`P8`) | Three-way comparison pushes only when remote matches baseline, pulls only when local matches baseline, drops only on intentional local delete, and reports `stuck` on every divergence or missing remote. | Local or remote edits are silently overwritten or local files are deleted when the database loses a record. | Z3 SMT + 64-class complete live-code quotient (`scripts/verify_sync.py`) |
-| `NoDeleteResurrection` | Once an approved build deletion (`drop=1, ok=1`) finishes sweeping remote and local files, stale `ok=1` submissions never write the deleted build back to disk. | Deleted builds keep reappearing on every subsequent `sync.py` run. | TLA+ (`model/SyncProtocol.tla` via `/statechart`) |
+| `NoDeleteResurrection` | After deletion, no stale approval can restore the build automatically or become eligible for automatic restoration. | Deleted builds reappear on subsequent syncs. | TLA+ (`model/SyncProtocol.tla` via `/statechart`) |
+| `DropCommitConsistent` | Delete the document and all approvals in one transaction. | An interrupted deletion loses its intent or leaves stale approvals behind. | TLA+ and `tools/quality/api.cjs` |
 | `NoSilentOverwrite` | No sync write (`sweep`, `push`, `drop`) or conflict-override write (`take_docs --mine` push/drop) mutates CloudBase `docs[id]` when the live doc diverged from the verified snapshot (or from baseline on regular `sync`). | A contributor's concurrent online edit vanishes silently with no conflict notice. | TLA+ (`CasAllows` + overwrite detectors) + live replay (`scripts/verify_sync.py`) |
 | `NoUnilateralLocalDelete` | A local file matching baseline is never deleted automatically just because the remote doc disappeared. | Transient DB loss wipes committed repository files. | TLA+ + Z3 `P5` |
 | `LandedConsistentAtSteadyState` | Whenever sync is idle and local disk, CloudBase doc, and baseline match, `docs[id].landed` equals the content hash. | The admin console permanently shows a false "unlanded edit" indicator (or hides a real unlanded edit). | TLA+ |
@@ -26,7 +27,7 @@ This skill checks the safety promises of Starside's bidirectional sync between t
 - **Covered files and functions:**
   - `tools/sync.py`: `docs_in_db()`, `send()`, `plan()`, `recs_in_db()`, `_has_empty_local_rec()` / `_rec_plan()`, `sync_recs()`, `_recs_commit()`, `land()`, `deletions()`, `sweep()`, `sync()`, `take_docs()`
   - `functions/api/index.js`: `checked()`, `runTx()`, `LEVEL` / `route()`
-  - `functions/api/routes/builds.js`: `bsave()`, `bdiscard()`, `bdrop()`, `smark()`, `drop()` (transactional CAS + post-tx `subs` and `likes` cleanup)
+  - `functions/api/routes/builds.js`: `bsave()`, `bdiscard()`, `bdrop()`, `smark()`, `mark()`, `drop()` (check the document and approval version before removing approvals, document and likes atomically)
   - `functions/api/routes/edits.js`: `pull()` (`heads=1` strips `md` and `prevMd`), `push()` (clears `prevMd`, `runTx` CAS `baseHash`), `rpull()`, `rpush()`, `rdrop()` (`runTx` CAS), `rlanded()`, `landed()` (clears `prevMd`)
 
 Before trusting a pass, check whether any covered file changed after the sync commit:
@@ -78,12 +79,13 @@ Always read every TLA+ result through `/statechart`:
 
 - **What is verified:**
   - `plan(d, r, b)` is proved over **unbounded** hashes (`Int >= 0`) in Z3, and `tools/sync.py::plan` is tested on the complete 64-tuple equality quotient (`{None, 'h1', 'h2', 'h3'}^3`), which covers every possible string hash tuple.
-  - `SyncProtocol.tla` exhaustively checks all reachable interleavings (2,483 distinct states, depth 29) of 1 build document across initial version `v1`, local edit `vl`, two sequential online edits `vr1 -> vr2` (`bsave` saving `prevMd` on first edit from `landed`), `bdiscard` reverting unlanded edits via `prevMd`, local delete, `bdrop`/`smark(ok=1)` approval, `sync()` two-phase `pull(heads=1)` → `sweep`/`land` → conditional `pull(heads=0)` (`SyncFetchBodies`) → reconcile stages, post-tx crashes in `routes/builds.js::drop` and local delete in `tools/sync.py::sweep`, and `tools/sync.py::take_docs(--mine)` CAS `push` and CAS `drop`.
+  - `SyncProtocol.tla` checks one build document across initial version `v1`, local edit `vl`, two sequential online edits `vr1 -> vr2`, `bdiscard`, local delete, `bdrop`/`smark(ok=1)` approval, the sync snapshot and reconciliation stages, and `take_docs(--mine)` CAS `push` and `drop`. Deletion covers approval withdrawal, a new approval followed by a document revert, transaction interruption, lost acknowledgement and a crash before local deletion. A separate initial state covers an absent document and local file with a surviving baseline and approved submission; check both explicit cleanup and restoration.
   - `routes/builds.js::smark(ok=1)` with `cur.updates` on an existing `docs[id]` shares the exact same `docs[id]` state transition as `EditorBsave` (updating `md`/`hash`, preserving `landed`, saving `prevMd` iff `hash === landed`).
 - **What is left out:**
   - Multi-document cross-file interactions, CloudBase pagination/cursor logic (`edits`, `boot`, `closedSubsPage`), and network timeouts.
   - Online edit-proposal endpoints outside the sync/build-doc state machine: `chg`, `chg_batch`, `edrop`, `pend`, `emark`, `ssave`, `sdrop`.
-  - `routes/builds.js::smark(ok=1)` with `cur.updates` recreating a missing `docs[id]`, `routes/builds.js::smark` non-transactional slug duplicate check, `routes/edits.js::rpush` `baseHash === ''` non-transactional insert TOCTOU, `take_recs()`, `take_docs(--theirs)`, and `likes` side-effects inside `drop`.
+  - Exact submission counts, individual proposal payloads and the CloudBase transaction deadline. Run `node tools/check_quality.cjs api.cjs` for the offline transaction adapter and `python3 tools/check_quality.py --classes Deletion --json-summary` for local recovery.
+  - `routes/builds.js::smark(ok=1)` with `cur.updates` recreating a missing `docs[id]`, `routes/builds.js::smark` non-transactional slug duplicate check, `routes/edits.js::rpush` `baseHash === ''` non-transactional insert TOCTOU, `take_recs()`, `take_docs(--theirs)` outside interrupted deletion recovery, and `likes` side-effects inside `drop`.
   - `verify_sync.py` stubs the CloudBase HTTP boundary (`sync.api`) with exact `routes/{builds,edits}.js` CAS and projection semantics rather than calling production CloudBase.
 
 ## Telling a Real Bug from a Modeling Error

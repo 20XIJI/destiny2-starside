@@ -1129,8 +1129,23 @@ def _pack_build_entry(idx, season, m, pool_key, pack_one):
     return entry
 
 
+def _shard_dir():
+    return os.path.join(shell.SITE, OUT_DIR, "shards")
+
+
+def _prune_shards(shard_vers):
+    out_dir = _shard_dir()
+    if os.path.islink(out_dir) or os.path.islink(os.path.dirname(out_dir)):
+        return
+    with os.scandir(out_dir) as entries:
+        for entry in entries:
+            match = re.fullmatch(r"(s[0-9]+)\.json\.gz", entry.name)
+            if match and match[1] not in shard_vers and entry.is_file(follow_symlinks=False):
+                os.remove(entry.path)
+
+
 def render_shards(idx, descs, made):
-    """按赛季写出详情数据包 site/builds/shards/<season>.json.gz 与本地 .js 兜底。"""
+    """按赛季写出详情数据包 site/builds/shards/<season>.json.gz。"""
     mv = {n: os.path.normpath(p).replace("\\", "/") for n, p in extra("移动").items()}
     arts_raw = {
         items.norm(n): os.path.normpath(p).replace("\\", "/")
@@ -1140,7 +1155,7 @@ def render_shards(idx, descs, made):
     for m in made:
         by_season.setdefault(m["season"], []).append(m)
 
-    out_dir = os.path.join(shell.SITE, OUT_DIR, "shards")
+    out_dir = _shard_dir()
     os.makedirs(out_dir, exist_ok=True)
     vers = {}
     all_live_keys = set()
@@ -2600,6 +2615,7 @@ def main():
                 "builds/sets/index.html": ("合集", len([m for m in live if m["set"]])),
             }
         )
+        _prune_shards(shard_vers)
     live = [m for m in made if m["season"] == SEASON]
     print(
         "配装 %d 套，当前赛季 %s %d 套（其中 %d 个合集）"

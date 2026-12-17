@@ -707,6 +707,7 @@ test('mark() auto-chunks 35 distinct rec jobs into 20 + 15 batches with zero bat
   const fetch = async (_url, init) => {
     const body = JSON.parse(init.body)
     assert.equal(body.a, 'emark')
+    for (const job of body.jobs) assert.equal(job.version, 'seen-' + job.id)
     const recs = new Set(body.jobs.map((j) => 'rec-' + j.id))
     const txOps = 2 * body.jobs.length + 2 * recs.size + 2
     assert.ok(txOps <= 100, `batch tx ops ${txOps} exceeded 100 limit`)
@@ -718,10 +719,10 @@ test('mark() auto-chunks 35 distinct rec jobs into 20 + 15 batches with zero bat
   assert.equal(api.EMARK_CHUNK, 20)
   api._state.me = { uid: 'u1', name: '审校甲', lv: 2 }
   const edits = []
-  const jobs = []
   for (let i = 0; i < 35; i++) {
     const e = {
       _id: 'e' + i,
+      version: 'seen-e' + i,
       doc: 'keys/exotic-weapon',
       kind: 'rec',
       rec: 'inventory-items/' + (1000 + i),
@@ -732,7 +733,6 @@ test('mark() auto-chunks 35 distinct rec jobs into 20 + 15 batches with zero bat
       at: '2026-01-01T00:00:00.000Z',
     }
     edits.push(e)
-    jobs.push([e._id, 1])
   }
   const otherEdit = {
     _id: 'e_other',
@@ -750,12 +750,44 @@ test('mark() auto-chunks 35 distinct rec jobs into 20 + 15 batches with zero bat
   api._pend['keys/exotic-weapon'] = edits.slice(0, 35)
   api._pend['keys/exotic-weapons'] = [otherEdit]
 
-  await api.mark({ doc: 'keys/exotic-weapon', list: edits.slice(0, 35) }, jobs)
+  await api.mark({ doc: 'keys/exotic-weapon' }, edits.slice(0, 35), [])
   assert.deepEqual(batches, [20, 15], '35 条不同 rec 应自动拆为 20 + 15 两批提交')
   assert.ok(edits.slice(0, 35).every((e) => e.ok === 1 && e.okBy === '审校甲' && e.at > '2026-01-01T00:00:00.000Z'),
     '已通过条目应乐观更新 ok、okBy 与 at')
   assert.equal(api._pend['keys/exotic-weapon'], undefined, '本页 PEND 缓存应失效')
   assert.equal(api._pend['keys/exotic-weapons'], undefined, '命中同一 rec 的跨页 PEND 缓存应同步失效')
+})
+
+test('mark submits the rendered versions even after cross-page refresh and never retries a conflict', async () => {
+  const requests = []
+  const doc = makeFakeDom()
+  const head = doc.createElement('div')
+  doc._setId('stage-head', head)
+  const { api } = adminApi({
+    document: doc, localStorage: { getItem: () => 'tok' },
+    fetch: async (_url, init) => {
+      const body = JSON.parse(init.body)
+      requests.push(body)
+      if (body.a === 'boot') throw new Error('offline')
+      return { ok: false, status: 400, json: async () => ({ error: 'conflict' }) }
+    },
+  })
+  const chosen = { _id: 'a', doc: 'keys/first', ok: 0, version: 'shown-a' }
+  const other = { _id: 'b', doc: 'keys/second', ok: 0, version: 'shown-b' }
+  api._state.edits = [chosen, other]
+  api._pend[other.doc] = [{ ...other, version: 'unseen-b' }]
+  await api.mark({ doc: chosen.doc }, [chosen], [other])
+  assert.deepEqual(requests.map((r) => r.a), ['emark', 'boot'])
+  assert.deepEqual(requests[0].jobs, [
+    { id: 'a', ok: 1, version: 'shown-a' },
+    { id: 'b', ok: -1, version: 'shown-b' },
+  ])
+  assert.match(head.textContent, /已变更.*重新审核/)
+  assert.equal(chosen.ok, 0)
+  assert.equal(other.ok, 0)
+  await api.mark({ doc: chosen.doc }, [chosen], [{ ...other, version: undefined }])
+  assert.equal(requests.length, 2, '缺版本时整批不应发出')
+  assert.match(head.textContent, /刷新页面后重新审核/)
 })
 
 test('reorderDiff and rowView render human-readable rank delta without raw hash blobs', () => {

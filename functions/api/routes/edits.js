@@ -1,5 +1,6 @@
 'use strict'
 
+const crypto = require('crypto')
 const zlib = require('zlib')
 const REC_SCHEMA = require('../rec-schema.json')
 
@@ -362,6 +363,15 @@ async function edrop(ctx, body, me) {
   return { ok: 1 }
 }
 
+// 同一待审 ID 可原地改稿。按库中提案计算版本，不依赖时间戳唯一，也不要求旧记录补字段。
+function editVersion(e) {
+  return crypto.createHash('sha256').update(JSON.stringify([
+    e._id, e.uid, e.by, e.at, e.doc, e.kind, e.rec, e.path, e.label,
+    e.op, e.blk, e.cell, e.anchor?.sect, e.anchor?.rowId, e.before, e.after,
+    e.ctx?.head, e.ctx?.cells, e.ctx?.id,
+  ])).digest('hex')
+}
+
 async function pend(ctx, body) {
   const doc = String(body.doc || '')
   const want = body.recs && typeof body.recs === 'object'
@@ -388,6 +398,7 @@ async function pend(ctx, body) {
     const on = new Set(want)
     pending = pending.filter((e) => e.kind !== 'rec').concat(rp.filter((e) => on.has(e.rec)))
   }
+  for (const e of pending) e.version = editVersion(e)
   if (body.judge) {
     const ids = [...new Set(pending.filter((e) => e.kind === 'rec').map((e) => e.rec))]
     const now = ids.length ? await recsOf(ctx, ids) : {}
@@ -424,6 +435,7 @@ async function emark(ctx, body, me) {
   const jobs = body.jobs
   if (!Array.isArray(jobs) || !jobs.length
       || jobs.some((j) => !j || typeof j.id !== 'string' || !j.id.trim()
+        || typeof j.version !== 'string' || !/^[a-f0-9]{64}$/.test(j.version)
         || (j.ok !== 1 && j.ok !== -1))
       || new Set(jobs.map((j) => j.id)).size !== jobs.length) throw new Error('bad jobs')
   if (jobs.length > 49) throw new Error('batch too large')
@@ -437,7 +449,7 @@ async function emark(ctx, body, me) {
     for (const job of jobs) {
       const e = ctx.checked(await tx.collection('edits').doc(job.id).get()).data
       if (!e) throw new Error('no edit')
-      if (Number(e.ok) !== 0) throw new Error('conflict')
+      if (Number(e.ok) !== 0 || editVersion(e) !== job.version) throw new Error('conflict')
       if (job.ok === 1) {
         const into = e.kind === 'rec' ? cells : groups
         const key = e.kind === 'rec' ? e.rec : e.doc
@@ -647,4 +659,4 @@ async function landed(ctx, body) {
   return { ok: 1 }
 }
 
-module.exports = { hist, edits, chg, chgBatch, edrop, pend, emark, pull, push, rpull, rpush, rdrop, rlanded, landed, isValidPath, isNewLeaf }
+module.exports = { hist, edits, chg, chgBatch, edrop, pend, emark, pull, push, rpull, rpush, rdrop, rlanded, landed, isValidPath, isNewLeaf, editVersion }

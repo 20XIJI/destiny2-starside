@@ -1,7 +1,8 @@
 (function () {
   'use strict';
 
-  var DRAFT_KEY = 'ss_poster_draft_v1';
+  var LEGACY_DRAFT_KEY = 'ss_poster_draft_v1';
+  var IMAGE_DATA = /^data:image\/(png|jpeg|webp|gif);base64,/i;
   var SCALE = 2;
   var EXPORT_PAD = 28;
   var dlgMod = null;
@@ -159,49 +160,48 @@
     return ids;
   }
 
-  function loadDraft() {
-    try {
-      var raw = localStorage.getItem(DRAFT_KEY);
-      if (!raw) return;
-      var saved = JSON.parse(raw);
-      if (!saved || typeof saved !== 'object') return;
-      if (saved.variant === 'telemetry' || saved.variant === 'brief' || saved.variant === 'dispatch') state.variant = saved.variant;
-      if (typeof saved.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(saved.accent)) state.accent = saved.accent;
-      if (saved.width === 640 || saved.width === 760 || saved.width === 920) state.width = saved.width;
-      if (typeof saved.tag === 'string') state.tag = saved.tag;
-      if (typeof saved.date === 'string') state.date = saved.date;
-      if (typeof saved.pub === 'string') state.pub = saved.pub;
-      if (typeof saved.autoColor === 'boolean') state.autoColor = saved.autoColor;
-      if (typeof saved.md === 'string') state.md = saved.md;
-      if (saved.imgs && typeof saved.imgs === 'object') {
-        Object.keys(saved.imgs).forEach(function (k) {
-          var v = saved.imgs[k];
-          if (/^\d+$/.test(k) && typeof v === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/i.test(v)) {
-            imgStore[k] = v;
-          }
-        });
-      }
-      var maxId = 0;
-      Object.keys(usedImgIds(state.md)).concat(Object.keys(imgStore)).forEach(function (k) {
-        var n = Number(k);
-        if (n > maxId) maxId = n;
+  function restoreDraft(saved) {
+    if (!saved || typeof saved.md !== 'string') throw new Error('草稿格式错误');
+    if (saved.variant === 'telemetry' || saved.variant === 'brief' || saved.variant === 'dispatch') state.variant = saved.variant;
+    if (typeof saved.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(saved.accent)) state.accent = saved.accent;
+    if (saved.width === 640 || saved.width === 760 || saved.width === 920) state.width = saved.width;
+    if (typeof saved.tag === 'string') state.tag = saved.tag;
+    if (typeof saved.date === 'string') state.date = saved.date;
+    if (typeof saved.pub === 'string') state.pub = saved.pub;
+    if (typeof saved.autoColor === 'boolean') state.autoColor = saved.autoColor;
+    state.md = saved.md;
+    if (saved.imgs && typeof saved.imgs === 'object') {
+      Object.keys(saved.imgs).forEach(function (k) {
+        var v = saved.imgs[k];
+        if (/^\d+$/.test(k) && typeof v === 'string' && IMAGE_DATA.test(v)) imgStore[k] = v;
       });
-      imgSeq = maxId;
-    } catch {}
+    }
+    Object.keys(usedImgIds(state.md)).concat(Object.keys(imgStore)).forEach(function (k) {
+      var n = Number(k);
+      if (Number.isSafeInteger(n) && n > imgSeq) imgSeq = n;
+    });
   }
 
-  var saveTimer = 0;
-  function saveDraft(now) {
-    if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
-    if (!now) { saveTimer = setTimeout(function () { saveDraft(true); }, 500); return; }
-    try {
-      var used = usedImgIds(state.md);
-      var imgs = {};
-      Object.keys(used).forEach(function (k) { if (imgStore[k]) imgs[k] = imgStore[k]; });
-      localStorage.setItem(DRAFT_KEY, JSON.stringify(Object.assign({}, state, { imgs: imgs })));
-    } catch {
-      try { localStorage.setItem(DRAFT_KEY, JSON.stringify(state)); } catch {}
+  function draftSnapshot() {
+    var imgs = {};
+    for (var id of Object.keys(usedImgIds(state.md))) {
+      if (!imgStore[id]) return null;
+      imgs[id] = imgStore[id];
     }
+    return Object.assign({}, state, { imgs: imgs });
+  }
+
+  function openDraftDb() {
+    return new Promise(function (resolve, reject) {
+      var open = indexedDB.open('starside-poster', 1);
+      open.onupgradeneeded = function () { open.result.createObjectStore('drafts'); };
+      open.onerror = function () { reject(open.error); };
+      open.onsuccess = function () { resolve(open.result); };
+      open.onblocked = function () {
+        open.onsuccess = function () { open.result.close(); };
+        reject(new Error('本地草稿库被阻塞'));
+      };
+    });
   }
 
   function esc(s) {
@@ -284,7 +284,7 @@
   function resolveImgSrc(raw) {
     var s = String(raw || '').trim();
     if (s.indexOf('img://') === 0) return imgStore[s.slice(6)] || '';
-    if (/^data:image\/(png|jpeg|webp|gif);base64,/i.test(s)) return s;
+    if (IMAGE_DATA.test(s)) return s;
     if (/^https?:\/\//i.test(s)) return s;
     return '';
   }
@@ -794,32 +794,33 @@
     applyEdit(ta, lineStart, lineEnd, next, nextStart, nextEnd);
   }
 
-  function handlePasteImage(ta, file) {
-    var reader = new FileReader();
-    reader.onload = function () {
+  async function handlePasteImage(ta, file) {
+    var url = URL.createObjectURL(file);
+    try {
       var img = new Image();
-      img.onload = function () {
-        var maxW = 1280;
-        var ratio = img.width > maxW ? maxW / img.width : 1;
-        var cv = document.createElement('canvas');
-        cv.width = Math.round(img.width * ratio);
-        cv.height = Math.round(img.height * ratio);
-        var ctx = cv.getContext('2d');
-        if (!ctx) return;
-        ctx.drawImage(img, 0, 0, cv.width, cv.height);
-        var id = String(++imgSeq);
-        imgStore[id] = cv.toDataURL('image/webp', 0.88);
-        insertText(ta, '\n![截图 ' + id + '](img://' + id + ')\n');
-      };
-      img.src = typeof reader.result === 'string' ? reader.result : '';
-    };
-    reader.readAsDataURL(file);
+      img.src = url;
+      await img.decode();
+      var ratio = Math.min(1, 1280 / img.width);
+      var cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(img.width * ratio));
+      cv.height = Math.max(1, Math.round(img.height * ratio));
+      var ctx = cv.getContext('2d');
+      if (!ctx) throw new Error('无法创建画布');
+      ctx.drawImage(img, 0, 0, cv.width, cv.height);
+      var data = cv.toDataURL('image/webp', 0.88);
+      if (!IMAGE_DATA.test(data)) throw new Error('截图转码失败');
+      var id = String(++imgSeq);
+      imgStore[id] = data;
+      insertText(ta, '\n![截图 ' + id + '](img://' + id + ')\n');
+    } finally {
+      URL.revokeObjectURL(url);
+    }
   }
 
-  function mount() {
+  async function mount() {
     var host = document.getElementById('poster-workspace');
     if (!host) return;
-    loadDraft();
+    host.inert = true;
 
     host.innerHTML =
       '<div class="ps-bar">' +
@@ -852,10 +853,104 @@
       '</div>' +
       '<div class="ps-fmt" id="ps-fmt"></div>' +
       '<textarea class="ps-textarea" id="ps-md" spellcheck="false" aria-label="Markdown 编辑区"></textarea>' +
-      '<div class="ps-ed-foot"><span>选字点色块着色 · 支持贴图</span><span class="ps-dim" id="ps-dim"></span></div>' +
+      '<div class="ps-ed-foot"><span id="ps-hint">选字点色块着色 · 支持贴图</span><span class="ps-dim" id="ps-dim"></span></div>' +
       '</div>' +
-      '<div class="ps-stage" id="ps-stage"></div>' +
+      '<div class="ps-stage" id="ps-stage">正在读取本地草稿…</div>' +
       '</div>';
+
+    var warning = document.createElement('span');
+    warning.className = 'ps-draft-warning';
+    warning.setAttribute('role', 'alert');
+    document.querySelector('.site-nav').appendChild(warning);
+    var db, legacy;
+    var revision = 0, savedRevision = 0, saveTimer = 0, pendingPastes = 0;
+
+    function disableSaving() {
+      if (db) db.close();
+      db = null;
+      warning.textContent = '无法访问本地草稿，自动保存已停用。离开前请复制正文并导出图片。';
+    }
+
+    function writeDraft(migrate) {
+      var draft = draftSnapshot();
+      if (!draft) {
+        warning.textContent = '草稿未保存。请删除失效的贴图引用，重新粘贴截图。';
+        return;
+      }
+      var version = revision;
+      function failed() {
+        if (db && version === revision) {
+          warning.textContent = '草稿保存失败，当前修改尚未保存。请检查浏览器存储空间，离开前请复制正文并导出图片。';
+        }
+      }
+      try {
+        // IndexedDB 按创建顺序执行同一仓库的写事务；只认最新编辑对应的提交结果。
+        var tx = db.transaction('drafts', 'readwrite');
+        var store = tx.objectStore('drafts');
+        if (migrate) store.add(draft, 'current');
+        else store.put(draft, 'current');
+        tx.onabort = failed;
+        tx.oncomplete = function () {
+          if (version === revision) {
+            savedRevision = version;
+            if (db) warning.textContent = '';
+          }
+          if (legacy) {
+            try {
+              if (localStorage.getItem(LEGACY_DRAFT_KEY) === legacy) localStorage.removeItem(LEGACY_DRAFT_KEY);
+            } catch (err) { console.warn('旧草稿清理失败', err); }
+            legacy = null;
+          }
+        };
+        if (tx.commit) tx.commit();
+      } catch (err) {
+        failed();
+        console.error(err);
+      }
+    }
+
+    function flushDraft() {
+      if (!saveTimer) return;
+      clearTimeout(saveTimer);
+      saveTimer = 0;
+      if (db) writeDraft(false);
+    }
+
+    function saveDraft() {
+      revision++;
+      if (!db) return;
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(flushDraft, 500);
+    }
+
+    var saved;
+    try {
+      db = await openDraftDb();
+      db.onversionchange = db.onclose = disableSaving;
+      saved = await new Promise(function (resolve, reject) {
+        var tx = db.transaction('drafts');
+        var get = tx.objectStore('drafts').get('current');
+        tx.oncomplete = function () { resolve(get.result); };
+        tx.onabort = function () { reject(tx.error); };
+      });
+    } catch (err) {
+      console.error(err);
+      disableSaving();
+    }
+    try {
+      if (saved !== undefined) {
+        restoreDraft(saved);
+      } else {
+        legacy = localStorage.getItem(LEGACY_DRAFT_KEY);
+        if (legacy) {
+          restoreDraft(JSON.parse(legacy));
+          if (db) writeDraft(true);
+        }
+      }
+    } catch (err) {
+      console.error(err);
+      disableSaving();
+    }
 
     var swBox = document.getElementById('ps-sw');
     ACCENTS.forEach(function (a) {
@@ -932,6 +1027,8 @@
     var btnAuto = document.getElementById('ps-auto');
     var stage = document.getElementById('ps-stage');
     var dimEl = document.getElementById('ps-dim');
+    var hint = document.getElementById('ps-hint');
+    var defaultHint = hint.textContent;
     var activeTpl = '';
 
     function syncPressed(sel, pred) {
@@ -1012,9 +1109,14 @@
     window.addEventListener('resize', function () {
       if (!resizeRaf) resizeRaf = requestAnimationFrame(function () { resizeRaf = 0; fitStage(); });
     }, { passive: true });
-    var flushDraft = function () { if (saveTimer) saveDraft(true); };
     window.addEventListener('pagehide', flushDraft);
-    window.addEventListener('beforeunload', flushDraft);
+    window.addEventListener('beforeunload', function (e) {
+      flushDraft();
+      if (pendingPastes || revision !== savedRevision) {
+        e.preventDefault();
+        e.returnValue = true;
+      }
+    });
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flushDraft(); });
 
     function commit(sync) {
@@ -1102,7 +1204,7 @@
       }
     });
 
-    ta.addEventListener('paste', function (e) {
+    ta.addEventListener('paste', async function (e) {
       var items = e.clipboardData && e.clipboardData.items;
       if (!items) return;
       for (var i = 0; i < items.length; i++) {
@@ -1110,7 +1212,17 @@
           var file = items[i].getAsFile();
           if (file) {
             e.preventDefault();
-            handlePasteImage(ta, file);
+            pendingPastes++;
+            try {
+              await handlePasteImage(ta, file);
+              flushDraft();
+              hint.textContent = defaultHint;
+            } catch (err) {
+              hint.textContent = '贴图失败，请重新粘贴截图';
+              console.error(err);
+            } finally {
+              pendingPastes--;
+            }
             return;
           }
         }
@@ -1121,7 +1233,8 @@
 
     syncControls();
     renderPreview();
+    host.inert = false;
   }
 
-  mount();
+  void mount();
 })();

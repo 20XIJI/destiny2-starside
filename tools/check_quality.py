@@ -2556,6 +2556,7 @@ class Deployment(Isolated):
         self.heads = [self.TARGET] * 5
         self.files = "site/index.html\0"
         self.gone = "site/old/index.html\0"
+        self.tracked = None
         self.base = "0" * 40
         self.sync_code = 0
         self.fail_tcb = ""
@@ -2575,8 +2576,10 @@ class Deployment(Isolated):
             return self.statuses.pop(0)
         if args == ("rev-parse", "HEAD"):
             return self.heads.pop(0)
-        if args == ("ls-files", "-z"):
-            return self.files
+        if args == ("rev-parse", "--git-common-dir"):
+            return ".git"
+        if args == ("ls-tree", "-rz", "--name-only", self.TARGET, "--", deploy.PREFIX):
+            return self.files if self.tracked is None else self.tracked
         if args[:4] == ("diff", "--no-renames", "--name-only", "-z"):
             self.assertEqual(args[-2:], (self.base, self.TARGET))
             if args[4] == "--diff-filter=d":
@@ -2604,12 +2607,12 @@ class Deployment(Isolated):
             self.assertEqual(args[-2:], ["-e", "offline-fixture"])
             self.assertEqual(kw.get("input"), "y\n" if "--prune" in args else None)
             stage = Path(args[3])
-            self.uploaded = (stage / "index.html").read_text(encoding="utf-8")
             self.staged = {
                 p.relative_to(stage).as_posix(): p.read_text(encoding="utf-8")
                 for p in stage.rglob("*")
                 if p.is_file()
             }
+            self.uploaded = self.staged.get("index.html")
             return SimpleNamespace(returncode=int(self.fail_tcb == "deploy"))
         if args[:3] == ["tcb", "hosting", "delete"]:
             return SimpleNamespace(returncode=int(self.fail_tcb == "delete"))
@@ -2693,6 +2696,79 @@ class Deployment(Isolated):
         self.exits(deploy.main)
         self.assertEqual([args[2] for args in self.remote()], ["deploy", "delete"])
         self.assertEqual(self.refs(), [])
+
+    def _retry(self, tracked, *args):
+        self.statuses = [""] * 5
+        self.heads = [self.TARGET] * 5
+        self.files = self.gone = self.fail_tcb = ""
+        self.tracked = tracked
+        self.calls.clear()
+        self.staged.clear()
+        self.output.seek(0)
+        self.output.truncate()
+        sys.argv = ["deploy.py", *args]
+
+    def test_rollback_reconciles_partial_deploy_even_with_empty_diff(self):
+        self.file("site/new.html", "new in B")
+        self.files += "site/new.html\0site/rotation/likes.json\0"
+        self.gone += "site/rotation/xur.json\0"
+        self.fail_tcb = "delete"
+        self.exits(deploy.main)
+        self.assertEqual(self.staged, {"index.html": "published contents", "new.html": "new in B"})
+
+        self.file("site/index.html", "A")
+        self.file("site/old/index.html", "restored")
+        tracked = "site/index.html\0site/old/index.html\0site/untouched.html\0site/rotation/likes.json\0"
+        self._retry(tracked, "--dry-run")
+        deploy.main()
+        self.assertEqual((self.remote(), self.refs()), ([], []))
+        preview = self.output.getvalue()
+        self.assertIn("+ index.html", preview)
+        self.assertIn("+ old/index.html", preview)
+        self.assertIn("- new.html", preview)
+
+        self._retry(tracked)
+        deploy.main()
+        self.assertEqual(self.staged, {"index.html": "A", "old/index.html": "restored"})
+        self.assertEqual([c[3] for c in self.remote() if c[2] == "delete"], [deploy.CLOUD + "/new.html"])
+        self.assertEqual(self.refs(), [("update-ref", deploy.REF, self.TARGET)])
+        self._retry(tracked)
+        deploy.main()
+        self.assertEqual(self.remote(), [])
+
+    def test_repeated_failures_keep_both_uploads_and_delete_only_work(self):
+        self.files = ""
+        self.fail_tcb = "delete"
+        self.exits(deploy.main)
+        self._retry("site/index.html\0site/second.html\0site/old/index.html\0")
+        self.file("site/old/index.html", "restored")
+        self.file("site/second.html", "second attempt")
+        self.files = "site/second.html\0"
+        self.fail_tcb = "deploy"
+        self.exits(deploy.main)
+
+        self._retry("site/index.html\0site/old/index.html\0")
+        deploy.main()
+        self.assertEqual(self.staged, {"old/index.html": "restored"})
+        self.assertEqual([c[3] for c in self.remote() if c[2] == "delete"], [deploy.CLOUD + "/second.html"])
+
+    def test_failed_prune_restores_deleted_paths_and_republishes_on_incremental_retry(self):
+        self.stack.enter_context(patch.dict(sys.modules, {"sync": sync}))
+        republished = []
+        self.replace(sync, "api", lambda action, **kw: republished.append(action))
+        sys.argv = ["deploy.py", "--all", "--prune"]
+        self.files += "site/new.html\0"
+        self.file("site/new.html", "pruned release")
+        self.fail_tcb = "deploy"
+        self.exits(deploy.main)
+
+        self.file("site/old/index.html", "restored")
+        self._retry("site/index.html\0site/old/index.html\0")
+        deploy.main()
+        self.assertEqual(self.staged["old/index.html"], "restored")
+        self.assertNotIn("--prune", self.remote()[0])
+        self.assertEqual([c[3] for c in self.remote() if c[2] == "delete"], [deploy.CLOUD + "/new.html"])
+        self.assertEqual(republished, ["sync_rotation", "sync_xur", "stats", "likes"])
 
     def test_success_uploads_exact_contents_and_pins_target(self):
         deploy.main()
@@ -3330,6 +3406,68 @@ class Deletion(Isolated):
         self.assertEqual(self.drops(), [self.ID])
         self.assertNotIn(self.ID, self.db)
         self.assertNotIn(self.ID, sync.baseline())
+
+    def test_interrupted_legacy_drop_holds_baseline_until_explicit_cleanup(self):
+        self.subs = [self.subs[0], dict(self.subs[0], _id="another", md=self.B_MD)]
+        self.path.unlink()
+        self.db.clear()
+        for _ in range(2):
+            self.assertEqual(sync.sync(), 1)
+            self.assertFalse(self.path.exists())
+            self.assertEqual(sync.baseline()[self.ID], sync.sha1(self.A_DB))
+            self.assertFalse(self.db)
+        self.fail_drop = True
+        with self.assertRaisesRegex(RuntimeError, "injected drop"):
+            sync.take([self.ID], True)
+        self.assertEqual(sync.baseline()[self.ID], sync.sha1(self.A_DB))
+        self.fail_drop = False
+        sync.take([self.ID], True)
+        self.assertEqual([kw["baseHash"] for a, kw in self.calls if a == "drop"], ["", ""])
+        self.assertFalse(self.subs)
+        self.assertNotIn(self.ID, sync.baseline())
+        for _ in range(2):
+            self.assertEqual(sync.sync(), 0)
+            self.assertFalse(self.path.exists())
+            self.assertFalse(self.db)
+
+    def test_interrupted_legacy_drop_can_accept_latest_approval_instead(self):
+        self.subs = [self.subs[0], dict(self.subs[0], _id="new", md=self.B_MD, at="2")]
+        self.path.unlink()
+        self.db.clear()
+        self.fail_push = self.ID
+        with self.assertRaisesRegex(RuntimeError, "injected push"):
+            sync.take([self.ID], False)
+        self.assertFalse(self.path.exists())
+        self.assertEqual(sync.baseline()[self.ID], sync.sha1(self.A_DB))
+        self.fail_push = ""
+        self.calls.clear()
+        for _ in range(2):
+            sync.take([self.ID], False)
+            self.assertEqual(self.path.read_text(), self.B)
+            self.assertEqual(self.db[self.ID], self.B_DB)
+            self.assertEqual(sync.baseline()[self.ID], sync.sha1(self.B_DB))
+        self.assertEqual([kw["baseHash"] for a, kw in self.calls if a == "push"], [""])
+        self.assertEqual(sync.sync(), 0)
+        self.assertFalse(self.drops())
+
+    def test_local_drop_lost_acknowledgement_cannot_restore_on_next_two_runs(self):
+        self.subs = [self.subs[0]]
+        self.path.unlink()
+
+        def lost_ack(action, **kw):
+            result = self.api(action, **kw)
+            if action == "drop":
+                raise RuntimeError("lost acknowledgement")
+            return result
+
+        with patch.object(sync, "api", lost_ack), self.assertRaisesRegex(RuntimeError, "lost acknowledgement"):
+            sync.sync()
+        self.assertIn(self.ID, sync.baseline())
+        for _ in range(2):
+            self.assertEqual(sync.sync(), 0)
+            self.assertFalse(self.path.exists())
+            self.assertNotIn(self.ID, sync.baseline())
+            self.assertFalse(self.db)
 
     def test_land_picks_latest_submission_and_prefers_existing_docs_over_stale_sub(self):
         new_id = "builds/s29-fixture/two-titan"
@@ -4264,6 +4402,32 @@ class Generation(Isolated):
             'href="new/index.html"', (self.site / "builds/index.html").read_text()
         )
 
+    def test_only_successful_full_generation_removes_obsolete_season_shards(self):
+        source = self.build_file("references/builds/s27-extra/withdrawn.json", self.SOLO)
+        build.main()
+        shards = self.site / "builds/shards"
+        obsolete = shards / "s27.json.gz"
+        self.assertIn("withdrawn", io_util.read_json_gz(obsolete)["builds"])
+        source.unlink()
+        notes = self.file("site/builds/shards/s27-notes.json.gz", "keep")
+        link = shards / "s26.json.gz"
+        link.symlink_to(notes)
+
+        with patch.object(sys, "argv", ["convert-build.py", "alpha-hunter"]):
+            build.main()
+        self.assertTrue(obsolete.exists())
+        self.home(True)
+        self.assertIn("首页还挂着 builds/sets/index.html", self.exits(build.main))
+        self.assertTrue(obsolete.exists())
+
+        self.home(False)
+        build.main()
+        self.assertFalse(obsolete.exists())
+        self.assertIn("history-hunter", io_util.read_json_gz(shards / "s28.json.gz")["builds"])
+        self.assertIn("alpha-hunter", io_util.read_json_gz(shards / "s29.json.gz")["builds"])
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(notes.read_text(), "keep")
+
     def test_old_season_set_stays_without_creating_current_set_entry(self):
         self.build_file("references/builds/s28-history/history-hunter.json", self.SET)
         build.main()
@@ -4517,9 +4681,8 @@ class IncrementalBuild(Isolated):
         self.assertIn("site/eververse/app.js", gates)
         self.assertIn("site/assets/engine.js", gates)
 
-    def test_main_triggers_expected_rebuilds_and_gates_on_targeted_edits(self):
-        orch = load("quality_build_main", "build.py")
-        self.replace(orch, "ROOT", self.root)
+    def _build_fixture(self):
+        orch = self.bld
         self.replace(shell, "ROOT", str(self.root))
         self.replace(shell, "SITE", str(self.root / "site"))
         self.replace(shell, "DOC_DIR", str(self.root / "references/docs"))
@@ -4634,6 +4797,9 @@ class IncrementalBuild(Isolated):
 
             def build(self, slug: str):
                 calls.append(("convert-doc.build", (slug,)))
+                if slug == "test-raid":
+                    src = root_dir / "references/docs/test-raid.md"
+                    (root_dir / "site/test-raid.html").write_bytes(src.read_bytes())
 
             def unbuilt(self):
                 pass
@@ -4653,7 +4819,34 @@ class IncrementalBuild(Isolated):
 
         self.replace(_resolve, "shared", lambda: (None, None))
         self.replace(sys, "argv", ["build.py"])
+        return calls
 
+    def test_failed_gate_then_source_rollback_regenerates_the_page(self):
+        calls = self._build_fixture()
+        src = self.root / "references/docs/test-raid.md"
+        page = self.root / "site/test-raid.html"
+        original = src.read_bytes()
+        self.assertEqual(self.bld.main(), 0)
+        self.assertEqual(page.read_bytes(), original)
+        src.write_bytes(original + b"B")
+        with patch.object(self.bld, "_run_gates", side_effect=SystemExit(1)):
+            self.exits(self.bld.main)
+        self.assertEqual(page.read_bytes(), original + b"B")
+
+        src.write_bytes(original)
+        with patch.object(sys, "argv", ["build.py", "--normalize-only"]):
+            self.assertEqual(self.bld.main(), 0)
+        self.assertEqual(self.bld.main(), 0)
+        self.assertEqual(page.read_bytes(), original)
+        calls.clear()
+        with patch.object(sys, "argv", ["build.py", "--normalize-only"]):
+            self.assertEqual(self.bld.main(), 0)
+        self.assertEqual(self.bld.main(), 0)
+        self.assertEqual(calls, [])
+
+    def test_main_triggers_expected_rebuilds_and_gates_on_targeted_edits(self):
+        orch = self.bld
+        calls = self._build_fixture()
         self.assertEqual(orch.main(), 0)
         names = [c[0] for c in calls]
         self.assertLess(

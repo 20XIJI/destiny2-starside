@@ -1675,7 +1675,7 @@
     all.title = bad ? '存在 ' + bad + ' 处冲突，需逐处处理'
       : crossCount ? '存在 ' + crossCount + ' 处跨页冲突，需逐处处理'
         : pend.length > EMARK_CHUNK ? '超过 ' + EMARK_CHUNK + ' 处，将自动分批提交' : ''
-    all.onclick = function () { void mark(p, pend.map(function (e) { return [e._id, 1] })) }
+    all.onclick = function () { void mark(p, pend, []) }
     groups.forEach(function (g) {
       var many = g.list.length > 1
       var stale = g.list.some(function (e) { return e.stale })
@@ -1696,7 +1696,7 @@
                 h('div', { class: 'x-cross-val', html: paintCell(o.after, o.doc) })),
               h('div', { class: 'x-acts' },
                 btn('查看对方页面', 'quiet sm', { onclick: function () { open('p:' + o.doc) } }),
-                S.me && S.me.lv >= 2 ? btn('驳回对方', 'sm', { onclick: function () { void mark(p, [[o._id, -1]]) } }) : null))
+                S.me && S.me.lv >= 2 ? btn('驳回对方', 'sm', { onclick: function () { void mark(p, [], [o]) } }) : null))
           })) : null,
         g.list.map(function (e) {
           var docMd = PEND_MD[p.doc] || ''
@@ -1706,15 +1706,14 @@
             h('div', { class: 'x-cand-main' }, rowView(e, docMd), lintNode),
             h('div', { class: 'x-acts' },
               btn(many ? '采用此版' : '通过', 'go sm', { disabled: e.stale, onclick: function () {
-                void mark(p, [[e._id, 1]].concat(g.list.filter(function (x) { return x._id !== e._id })
-                  .map(function (x) { return [x._id, -1] })))
+                void mark(p, [e], g.list.filter(function (x) { return x._id !== e._id }))
               } }),
-              btn('驳回', 'sm', { onclick: function () { void mark(p, [[e._id, -1]]) } })))
+              btn('驳回', 'sm', { onclick: function () { void mark(p, [], [e]) } })))
         }),
         stale ? h('div', { class: 'x-stale' },
           h('span', { text: '原文已变更：提交之后，这一格已被其他改动修改，此改动不能通过。请在资料页按最新内容重新提交。' }),
           btn('保持现状', 'sm', { title: '驳回这一格的全部改动', onclick: function () {
-            void mark(p, g.list.map(function (e) { return [e._id, -1] }))
+            void mark(p, [], g.list)
           } })) : null))
     })
   }
@@ -1736,8 +1735,30 @@
     })
   }
 
-  function mark (p, jobs) {
+  function mark (p, approvals, rejections) {
     if (reviewBusy) return Promise.resolve()
+    var opsEl = opsOf()
+    var chunks = []
+    var touchedRecs = new Set()
+    // 只用画出按钮时的提案，跨页缓存可能已在后台刷新。
+    function enqueue (edits, ok) {
+      for (var i = 0; i < edits.length; i++) {
+        var e = edits[i]
+        if (!e.version) return false
+        var chunk = chunks[chunks.length - 1]
+        if (!chunk || chunk.length === EMARK_CHUNK) {
+          chunk = []
+          chunks.push(chunk)
+        }
+        chunk.push({ id: e._id, ok: ok, version: e.version })
+        if (e.kind === 'rec') touchedRecs.add(e.rec)
+      }
+      return true
+    }
+    if (!enqueue(approvals, 1) || !enqueue(rejections, -1)) {
+      if (opsEl) tip(opsEl, '未取得改动版本，请刷新页面后重新审核。', 1)
+      return Promise.resolve()
+    }
     reviewBusy = true
     var region = $('detail')
     var buttons = region ? Array.prototype.map.call(region.querySelectorAll('button'), function (b) {
@@ -1746,17 +1767,6 @@
       return [b, was]
     }) : []
     if (region && region.setAttribute) region.setAttribute('aria-busy', 'true')
-    var opsEl = opsOf()
-    var chunks = []
-    for (var ci = 0; ci < jobs.length; ci += EMARK_CHUNK) {
-      chunks.push(jobs.slice(ci, ci + EMARK_CHUNK))
-    }
-    var touchedRecs = new Set()
-    var jobSet = {}
-    jobs.forEach(function (j) { jobSet[j[0]] = 1 })
-    allPendingEdits().forEach(function (e) {
-      if (e && e.kind === 'rec' && jobSet[e._id] && e.rec) touchedRecs.add(e.rec)
-    })
     if (opsEl) tip(opsEl, chunks.length > 1 ? '正在提交审核（共 ' + chunks.length + ' 批）…' : '正在提交本批审核…')
     var order = typeof document !== 'undefined' && $('queue') ? queueIds() : []
     var sel = 'p:' + p.doc
@@ -1764,7 +1774,7 @@
       invalidateRecPages(p.doc, touchedRecs)
       if (typeof document === 'undefined' || !$('views')) return
       var it = lookup(sel)
-      if (!it) return advance(sel, order)
+      if (!it) return bad ? toList(msg) : advance(sel, order)
       render()
       if (msg) tip(opsOf(), msg, bad)
     }
@@ -1775,12 +1785,12 @@
         if (chunks.length > 1 && opsEl) {
           tip(opsEl, '正在提交审核（第 ' + (idx + 1) + '/' + chunks.length + ' 批）…')
         }
-        return call('emark', { jobs: chunk.map(function (j) { return { id: j[0], ok: j[1] } }) }).then(function (r) {
+        return call('emark', { jobs: chunk }).then(function (r) {
           if (!r || r.ok !== 1) throw new Error('unconfirmed')
           committedChunks++
           var nowIso = new Date().toISOString()
           var done = {}
-          chunk.forEach(function (j) { done[j[0]] = j[1] })
+          chunk.forEach(function (j) { done[j.id] = j.ok })
           S.edits.forEach(function (e) {
             if (done[e._id] === undefined) return
             e.ok = done[e._id]
@@ -1798,7 +1808,7 @@
         ? '第 ' + (committedChunks + 1) + '/' + chunks.length + ' 批未生效（前 ' + committedChunks + ' 批已生效）：'
         : '本次操作未生效：'
       var msg = e && e.message === 'conflict'
-        ? prefix + '有改动在本页打开后已被他人修改，请重新审核。'
+        ? prefix + '待审改动或原文已变更，请核对最新内容后重新审核。'
         : e && SH().MSG[e.message]
           ? prefix + SH().MSG[e.message]
           : '结果未确认，正在刷新队列'

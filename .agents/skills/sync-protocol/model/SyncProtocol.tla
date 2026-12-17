@@ -21,8 +21,10 @@
  *       * routes/builds.js::bsave/bdiscard/bdrop/smark(drop) — online editor actions
  *         interleaving at any syncPc. Note: smark(ok=1) with cur.updates on an existing
  *         doc shares the exact same docs[id] update + prevMd save transition as bsave.
- *       * routes/builds.js::drop      — runTx CAS removes docs[id], THEN non-tx cleanup
- *                                       removes ok=1 subs (and likes)
+ *       * routes/builds.js::drop      — validate approved snapshot, compare per-build
+ *                                       approval clock and doc hash, commit all removals together
+ *       * tools/sync.py::sync()       — retain ambiguous old interrupted deletion until
+ *                                       --mine clears remaining approvals or --theirs restores
  *       * routes/edits.js::push/landed — clears prevMd; push enforces runTx CAS baseHash
  *
  * Every action name maps directly to a concrete step in tools/sync.py or functions/api/.
@@ -40,20 +42,22 @@ VARIABLES
   doc,               \* CloudBase docs[id].md
   prevMd,            \* CloudBase docs[id].prevMd (saved on first edit from landed)
   landed,            \* CloudBase docs[id].landed
-  subOk,             \* CloudBase subs approved create submission (ok=1, drop=0)
+  subOk,             \* latest approved ordinary submission; NONE when all have been deleted
   dropSub,           \* CloudBase subs deletion request: "none" | "pending" | "approved"
   syncPc,            \* sync.py stage
   snapDoc,           \* db[doc_id] hash snapshot from tools/sync.py::sync (or ::take_docs)
   snapLanded,        \* landed[doc_id] snapshot from tools/sync.py::sync (or ::take_docs)
   snapSubOk,         \* approved create sub snapshot from tools/sync.py::sync
   snapDrop,          \* whether an approved drop sub existed in tools/sync.py::sync (or ::take_docs)
+  approvalChanged,   \* approval clock diverged since drop preflight, even if doc hash returned
   goneInRun,         \* doc_id in gone returned by tools/sync.py::sweep()
   conflictInRun,     \* doc_id in conflicts returned by tools/sync.py::sweep()
-  sweptClean,        \* ghost: TRUE after an approved deletion completes both remote & local delete
+  sweptClean,        \* ghost: local and remote deleted; only explicit --theirs may restore
   silentOverwrite,   \* ghost: TRUE if any sync/take write mutates an unseen remote doc
   unilateralLocalDel \* ghost: TRUE if local unchanged file is deleted merely because remote is NONE
 
-snapVars  == <<snapDoc, snapLanded, snapSubOk, snapDrop, goneInRun, conflictInRun>>
+requestVars == <<snapDoc, snapLanded, snapSubOk, snapDrop, goneInRun, conflictInRun>>
+snapVars  == <<requestVars, approvalChanged>>
 ghostVars == <<sweptClean, silentOverwrite, unilateralLocalDel>>
 vars      == <<disk, base, doc, prevMd, landed, subOk, dropSub, syncPc, snapVars, ghostVars>>
 
@@ -93,6 +97,7 @@ ResetSync ==
   /\ snapLanded' = NONE
   /\ snapSubOk' = NONE
   /\ snapDrop' = FALSE
+  /\ approvalChanged' = FALSE
   /\ goneInRun' = FALSE
   /\ conflictInRun' = FALSE
 
@@ -102,6 +107,7 @@ CaptureSnapshot(pc) ==
   /\ snapLanded' = landed
   /\ snapSubOk' = subOk
   /\ snapDrop' = (dropSub = "approved")
+  /\ approvalChanged' = FALSE
   /\ goneInRun' = FALSE
   /\ conflictInRun' = FALSE
   /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, dropSub, ghostVars>>
@@ -119,13 +125,13 @@ AbortTakeMine ==
   /\ ResetSync
   /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, ghostVars>>
 
-\* Initial steady state: build submitted, approved (ok=1), landed on disk, and synced.
+\* Also start from the old crash window: local delete, remote doc removed, approvals left.
 Init ==
-  /\ disk = V1
+  /\ disk \in {V1, NONE}
   /\ base = V1
-  /\ doc = V1
+  /\ doc = disk
   /\ prevMd = NONE
-  /\ landed = V1
+  /\ landed = disk
   /\ subOk = V1
   /\ dropSub = "none"
   /\ syncPc = "idle"
@@ -133,21 +139,37 @@ Init ==
   /\ snapLanded = NONE
   /\ snapSubOk = NONE
   /\ snapDrop = FALSE
+  /\ approvalChanged = FALSE
   /\ goneInRun = FALSE
   /\ conflictInRun = FALSE
-  /\ sweptClean = FALSE
+  /\ sweptClean = (disk = NONE)
   /\ silentOverwrite = FALSE
   /\ unilateralLocalDel = FALSE
 
 \* ── Online editor actions (functions/api/routes/builds.js) — interleave at any syncPc ──
 
-\* routes/builds.js::bsave (and ::smark(ok=1) with cur.updates on existing docs[id]):
-\* updates docs[id].md without touching landed; saves prevMd when transitioning away from landed.
-EditorBsave ==
+Dropping == syncPc \in {"drop_sweep", "drop_local", "drop_mine"}
+
+\* A monotonic per-build clock reduces to equality vs. the value read before listing.
+ApprovalMutation ==
+  /\ approvalChanged' = (approvalChanged \/ Dropping)
+  /\ UNCHANGED requestVars
+
+EditExistingDoc ==
   /\ \/ (doc = V1 /\ doc' = VR1)
      \/ (doc = VR1 /\ doc' = VR2)
   /\ prevMd' = IF landed # NONE /\ doc = landed /\ doc' # doc THEN doc ELSE prevMd
-  /\ UNCHANGED <<disk, base, landed, subOk, dropSub, syncPc, snapVars, ghostVars>>
+  /\ UNCHANGED <<disk, base, landed, dropSub, syncPc, ghostVars>>
+
+EditorBsave ==
+  /\ EditExistingDoc
+  /\ UNCHANGED <<subOk, snapVars>>
+
+\* smark(updates=1) also changes the approval set. bdiscard restores only docs[id].
+EditorApproveUpdate ==
+  /\ EditExistingDoc
+  /\ subOk' = doc'
+  /\ ApprovalMutation
 
 \* routes/builds.js::bdiscard:
 \* transactionally restores docs[id].md to prevMd (verified == landed) and clears prevMd.
@@ -172,7 +194,14 @@ EditorBdrop ==
 EditorApproveDrop ==
   /\ dropSub = "pending"
   /\ dropSub' = "approved"
-  /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, syncPc, snapVars, ghostVars>>
+  /\ ApprovalMutation
+  /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, syncPc, ghostVars>>
+
+EditorWithdrawDrop ==
+  /\ dropSub = "approved"
+  /\ dropSub' = "none"
+  /\ ApprovalMutation
+  /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, syncPc, ghostVars>>
 
 \* ── Local author actions (when sync.py is not running) ──
 
@@ -203,40 +232,58 @@ SweepConflict ==
   /\ conflictInRun' = TRUE
   /\ syncPc' = "after_sweep"
   /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, dropSub,
-                 snapDoc, snapLanded, snapSubOk, snapDrop, goneInRun, ghostVars>>
+                 snapDoc, snapLanded, snapSubOk, snapDrop, approvalChanged, goneInRun, ghostVars>>
 
-\* tools/sync.py::sweep() -> routes/builds.js::drop: calls drop with baseHash=snapDoc.
-SweepDropTxOk ==
+\* A newly approved deletion between list and drop changes subsHash. --mine first
+\* rejects the approved deletion requests in its own snapshot.
+StartDrop(pc) ==
+  IF snapDrop = (dropSub = "approved") /\ snapSubOk = subOk THEN
+    /\ syncPc' = pc
+    /\ dropSub' = IF pc = "drop_mine" /\ snapDrop THEN "none" ELSE dropSub
+    /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, snapVars, ghostVars>>
+  ELSE AbortSync
+
+SweepStartDrop ==
   /\ syncPc = "snap"
-  /\ snapDrop = TRUE
+  /\ snapDrop
   /\ ~SweepDirty(disk, snapDoc, base)
-  /\ CasAllows(snapDoc)
-  /\ silentOverwrite' = (silentOverwrite \/ SyncWriteOverwritesUnseen(snapDoc))
+  /\ StartDrop("drop_sweep")
+
+DropAllowed == CasAllows(snapDoc) /\ ~approvalChanged
+
+DropConflict ==
+  /\ Dropping
+  /\ ~DropAllowed
+  /\ AbortSync
+
+\* Timeout or interruption rolls back every approval, the clock and the document.
+DropInterrupted ==
+  /\ Dropping
+  /\ DropAllowed
+  /\ AbortSync
+
+DropCommit ==
+  /\ Dropping
+  /\ DropAllowed
+  /\ silentOverwrite' = (silentOverwrite \/
+       (IF syncPc = "drop_mine" THEN TakeMineOverwritesUnseen ELSE SyncWriteOverwritesUnseen(snapDoc)))
   /\ doc' = NONE
   /\ prevMd' = NONE
   /\ landed' = NONE
-  /\ syncPc' = "drop_doc_done"
-  /\ UNCHANGED <<disk, base, subOk, dropSub, snapVars, sweptClean, unilateralLocalDel>>
-
-\* routes/builds.js::drop: runTx rejects stale baseHash with conflict.
-SweepDropTxConflict ==
-  /\ syncPc = "snap"
-  /\ snapDrop = TRUE
-  /\ ~SweepDirty(disk, snapDoc, base)
-  /\ ~CasAllows(snapDoc)
-  /\ AbortSync
-
-\* routes/builds.js::drop: post-tx cleanup removes ok=1 subs (and likes).
-SweepDropCleanupSubs ==
-  /\ syncPc = "drop_doc_done"
   /\ subOk' = NONE
-  /\ dropSub' = IF dropSub = "approved" THEN "none" ELSE dropSub
-  /\ syncPc' = "drop_subs_done"
-  /\ UNCHANGED <<disk, base, doc, prevMd, landed, snapVars, ghostVars>>
+  /\ dropSub' = IF syncPc = "drop_sweep" THEN "none" ELSE dropSub
+  /\ sweptClean' = (disk = NONE)
+  /\ syncPc' = IF syncPc = "drop_sweep" THEN "drop_subs_done" ELSE "drop_committed"
+  /\ UNCHANGED <<disk, base, snapVars, unilateralLocalDel>>
 
-\* Crash window in routes/builds.js::drop between runTx commit and subs cleanup.
-SweepDropCrashBeforeSubs ==
-  /\ syncPc = "drop_doc_done"
+DropAck ==
+  /\ syncPc = "drop_committed"
+  /\ base' = NONE
+  /\ ResetSync
+  /\ UNCHANGED <<disk, doc, prevMd, landed, subOk, dropSub, ghostVars>>
+
+DropLostAck ==
+  /\ syncPc = "drop_committed"
   /\ AbortSync
 
 \* tools/sync.py::sweep(): deletes local file and pops baseline entry.
@@ -249,7 +296,7 @@ SweepRemoveLocal ==
   /\ sweptClean' = TRUE
   /\ syncPc' = "after_sweep"
   /\ UNCHANGED <<doc, prevMd, landed, subOk, dropSub,
-                 snapDoc, snapLanded, snapSubOk, snapDrop, conflictInRun, silentOverwrite>>
+                 snapDoc, snapLanded, snapSubOk, snapDrop, approvalChanged, conflictInRun, silentOverwrite>>
 
 \* Crash window between routes/builds.js::drop returning and tools/sync.py::sweep() os.remove.
 SweepCrashBeforeLocal ==
@@ -279,7 +326,7 @@ SyncFetchBodies ==
          /\ snapLanded' = IF goneInRun THEN NONE ELSE landed
          /\ syncPc' = "bodies_fetched"
          /\ UNCHANGED <<base, doc, prevMd, landed, subOk, dropSub,
-                        snapSubOk, snapDrop, goneInRun, conflictInRun, ghostVars>>
+                        snapSubOk, snapDrop, approvalChanged, goneInRun, conflictInRun, ghostVars>>
 
 \* tools/sync.py::sync(): reconcile same / push / drop / stuck / conflict-skip without pulling.
 LandAndFinishNoPull ==
@@ -295,7 +342,10 @@ LandAndFinishNoPull ==
          /\ CASE act = "skip" \/ act = "stuck" ->
                 AbortKeepDisk(landedDisk)
             [] act = "same" ->
-                IF landedDisk # NONE /\ snapLanded # landedDisk THEN
+                \* Both missing with an old baseline and approvals is a conflict, not a prune.
+                IF landedDisk = NONE /\ base # NONE /\ snapSubOk # NONE THEN
+                  AbortKeepDisk(landedDisk)
+                ELSE IF landedDisk # NONE /\ snapLanded # landedDisk THEN
                   \* tools/sync.py::sync() -> routes/edits.js::landed() updates landed & clears prevMd
                   IF doc # NONE THEN
                     /\ disk' = landedDisk
@@ -324,21 +374,7 @@ LandAndFinishNoPull ==
                   /\ UNCHANGED <<subOk, dropSub, sweptClean, unilateralLocalDel>>
                 ELSE
                   AbortKeepDisk(landedDisk)
-            [] act = "drop" ->
-                \* tools/sync.py::sync() -> routes/builds.js::drop() CAS with baseHash=r
-                IF CasAllows(r) THEN
-                  /\ silentOverwrite' = (silentOverwrite \/ SyncWriteOverwritesUnseen(r))
-                  /\ disk' = landedDisk
-                  /\ doc' = NONE
-                  /\ prevMd' = NONE
-                  /\ landed' = NONE
-                  /\ subOk' = NONE
-                  /\ dropSub' = IF dropSub = "approved" THEN "none" ELSE dropSub
-                  /\ base' = NONE
-                  /\ ResetSync
-                  /\ UNCHANGED <<sweptClean, unilateralLocalDel>>
-                ELSE
-                  AbortKeepDisk(landedDisk)
+            [] act = "drop" -> StartDrop("drop_local")
 
 \* tools/sync.py::sync(): pull writes remote body to disk.
 LandAndPullWriteDisk ==
@@ -371,9 +407,38 @@ PullCommitLanded ==
 \* Loads heads snapshot (md and prevMd stripped), marks approved drop ok=-1,
 \* drops remote with baseHash when disk=NONE, or pushes with baseHash otherwise.
 
+OrphanApproval == disk = NONE /\ doc = NONE /\ base # NONE /\ subOk # NONE
+
+\* --theirs first creates the missing doc with empty CAS, then writes disk and base.
+TakeTheirsApproval ==
+  /\ syncPc = "idle"
+  /\ OrphanApproval
+  /\ dropSub # "approved"
+  /\ CasAllows(NONE)
+  /\ doc' = subOk
+  /\ landed' = subOk
+  /\ prevMd' = NONE
+  /\ snapSubOk' = subOk
+  /\ syncPc' = "restore_doc"
+  /\ sweptClean' = FALSE
+  /\ UNCHANGED <<disk, base, subOk, dropSub, snapDoc, snapLanded, snapDrop, approvalChanged,
+                 goneInRun, conflictInRun, silentOverwrite, unilateralLocalDel>>
+
+TakeTheirsFinish ==
+  /\ syncPc = "restore_doc"
+  /\ disk' = snapSubOk
+  /\ base' = snapSubOk
+  /\ ResetSync
+  /\ UNCHANGED <<doc, prevMd, landed, subOk, dropSub, ghostVars>>
+
+TakeTheirsInterrupted ==
+  /\ syncPc = "restore_doc"
+  /\ AbortSync
+
 TakeMineLoad ==
   /\ syncPc = "idle"
-  /\ \/ Plan(disk, doc, base) = "stuck"
+  /\ \/ OrphanApproval
+     \/ Plan(disk, doc, base) = "stuck"
      \/ (dropSub = "approved" /\ SweepDirty(disk, doc, base))
   /\ CaptureSnapshot("take_mine_loaded")
 
@@ -397,38 +462,25 @@ TakeMineSend ==
 TakeMineDrop ==
   /\ syncPc = "take_mine_loaded"
   /\ disk = NONE
-  /\ IF snapDoc # NONE THEN
-       IF CasAllows(snapDoc) THEN
-         /\ silentOverwrite' = (silentOverwrite \/ TakeMineOverwritesUnseen)
-         /\ doc' = NONE
-         /\ prevMd' = NONE
-         /\ landed' = NONE
-         /\ subOk' = NONE
-         /\ dropSub' = IF snapDrop \/ dropSub = "approved" THEN "none" ELSE dropSub
-         /\ base' = NONE
-         /\ ResetSync
-         /\ UNCHANGED <<disk, sweptClean, unilateralLocalDel>>
-       ELSE
-         AbortTakeMine
-     ELSE
-       /\ dropSub' = IF snapDrop THEN "none" ELSE dropSub
-       /\ base' = NONE
-       /\ ResetSync
-       /\ UNCHANGED <<disk, doc, prevMd, landed, subOk, ghostVars>>
+  /\ StartDrop("drop_mine")
 
 Next ==
   \/ EditorBsave
+  \/ EditorApproveUpdate
   \/ EditorBdiscard
   \/ EditorBdrop
   \/ EditorApproveDrop
+  \/ EditorWithdrawDrop
   \/ LocalEdit
   \/ LocalDelete
   \/ SyncSnapshot
   \/ SweepConflict
-  \/ SweepDropTxOk
-  \/ SweepDropTxConflict
-  \/ SweepDropCleanupSubs
-  \/ SweepDropCrashBeforeSubs
+  \/ SweepStartDrop
+  \/ DropConflict
+  \/ DropInterrupted
+  \/ DropCommit
+  \/ DropAck
+  \/ DropLostAck
   \/ SweepRemoveLocal
   \/ SweepCrashBeforeLocal
   \/ SweepSkip
@@ -436,6 +488,9 @@ Next ==
   \/ LandAndFinishNoPull
   \/ LandAndPullWriteDisk
   \/ PullCommitLanded
+  \/ TakeTheirsApproval
+  \/ TakeTheirsFinish
+  \/ TakeTheirsInterrupted
   \/ TakeMineLoad
   \/ TakeMineSend
   \/ TakeMineDrop
@@ -451,12 +506,18 @@ TypeOK ==
   /\ prevMd \in Versions
   /\ landed \in Versions
   /\ subOk \in Versions
+  /\ approvalChanged \in BOOLEAN
   /\ dropSub \in {"none", "pending", "approved"}
-  /\ syncPc \in {"idle", "snap", "drop_doc_done", "drop_subs_done",
-                 "after_sweep", "bodies_fetched", "pulled_disk", "take_mine_loaded"}
+  /\ syncPc \in {"idle", "snap", "drop_sweep", "drop_local", "drop_mine",
+                 "drop_subs_done", "drop_committed", "after_sweep",
+                 "bodies_fetched", "pulled_disk", "take_mine_loaded", "restore_doc"}
 
 NoDeleteResurrection ==
-  sweptClean => disk = NONE
+  sweptClean => (disk = NONE /\ doc = NONE /\ (subOk = NONE \/ base # NONE))
+
+DropCommitConsistent ==
+  syncPc \in {"drop_subs_done", "drop_committed"} =>
+    (doc = NONE /\ subOk = NONE /\ ~approvalChanged)
 
 NoSilentOverwrite ==
   ~silentOverwrite

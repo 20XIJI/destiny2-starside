@@ -20,6 +20,8 @@ import time
 from pathlib import Path
 from types import ModuleType
 
+import io_util
+
 
 ROOT = Path(__file__).resolve().parent.parent
 _REAL_ROOT = ROOT
@@ -259,11 +261,7 @@ def load_stamp() -> dict:
 
 
 def save_stamp(stamp: dict) -> None:
-    path = stamp_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(stamp, indent=0, sort_keys=True) + "\n", encoding="utf-8"
-    )
+    io_util.atomic_write(stamp_path(), json.dumps(stamp, indent=0, sort_keys=True) + "\n")
 
 
 def load_tool(filename: str):
@@ -506,15 +504,12 @@ def main() -> int:
     else:
         skipped += 1
     if normalize_only:
-        merged_files = {**(stamp.get("_files") or {}), **next_stat}
-        save_stamp(
-            {
-                **stamp,
-                "_files": merged_files,
-                "orch": next_stamp["orch"],
-                "normalize": next_stamp["normalize"],
-            }
-        )
+        # 纠色只能更新已有的成功记录，不能把上次中断的构建标成成功。
+        if stamp and ran:
+            stat_cache.update(next_stat)
+            stamp["_files"] = stat_cache
+            stamp["normalize"] = next_stamp["normalize"]
+            save_stamp(stamp)
         return 0
 
     import shell
@@ -553,14 +548,20 @@ def main() -> int:
     )
 
     facts_loaded = False
+    started = False
 
-    def ensure_facts() -> None:
-        nonlocal facts_loaded
-        if not facts_loaded:
+    def generator(filename: str, needs_facts: bool):
+        nonlocal started, facts_loaded
+        if not started:
+            # 生成器原地写产物；中断后即使源稿回退，也必须重新生成。
+            stamp_path().unlink(missing_ok=True)
+            started = True
+        if needs_facts and not facts_loaded:
             import resolve
 
             resolve.shared()
             facts_loaded = True
+        return load_tool(filename)
 
     def run_step(
         is_dirty: bool,
@@ -573,9 +574,7 @@ def main() -> int:
         if not is_dirty:
             skipped += 1
             return False
-        if needs_facts:
-            ensure_facts()
-        invoke(load_tool(filename), extra_args)
+        invoke(generator(filename, needs_facts), extra_args)
         ran = True
         executed += 1
         return True
@@ -603,8 +602,7 @@ def main() -> int:
             page_dirty.append(slug)
 
     if page_dirty:
-        ensure_facts()
-        cdoc = load_tool("convert-doc.py")
+        cdoc = generator("convert-doc.py", needs_facts=True)
         t = time.perf_counter()
         if len(page_dirty) > 3:
             shell.hush_emit(True)

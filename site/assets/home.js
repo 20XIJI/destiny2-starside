@@ -329,7 +329,9 @@ export default function init(box, deps) {
     }
 
     var seq = 0;
-    function show(rows, q, terms) {
+    var queued = { rows: [], q: '', mode: mode, terms: [] };
+    function show(limit) {
+      var terms = queued.terms;
       var py = typeof window !== 'undefined' && window.starsidePy;
       var hlTerms = terms, exp = null;
       if (py && typeof py.expand === 'function' && terms.length) {
@@ -347,18 +349,17 @@ export default function init(box, deps) {
         if (extra.length) hlTerms = terms.concat(extra);
       }
       var frag = document.createDocumentFragment();
-      rows.forEach(function (r) {
-        var li = row(r, q, terms, hlTerms, exp);
+      for (; seq < limit; seq++) {
+        var li = row(queued.rows[seq], queued.q, terms, hlTerms, exp);
         var a = li.firstChild;
-        a.id = 'hero-hit-' + seq++;
+        a.id = 'hero-hit-' + seq;
         a.setAttribute('role', 'option');
         a.setAttribute('aria-selected', 'false');
         frag.appendChild(li);
-      });
+      }
       list.appendChild(frag);
     }
 
-    var queued = { rows: [], q: '', terms: [] };
     var active = -1;
     var px = -1, py = -1;
 
@@ -387,8 +388,7 @@ export default function init(box, deps) {
     }
 
     more.addEventListener('click', function () {
-      show(queued.rows, queued.q, queued.terms);
-      queued.rows = [];
+      show(queued.rows.length);
       more.hidden = true;
     });
 
@@ -438,6 +438,8 @@ export default function init(box, deps) {
       cancelDraw();
       syncClear();
       var q = input.value.trim();
+      var previous = active >= 0 && queued.q === q && queued.mode === mode && queued.rows[active];
+      var keep = previous && list.children[active].firstChild.href;
       list.textContent = '';
       seq = 0;
       active = -1;
@@ -459,18 +461,30 @@ export default function init(box, deps) {
 
       var terms = words(q);
       var all = ranked(index, pages, terms, hit, q, mode);
-      var n = 0, i;
-      for (i = 0; i < all.length; i++) if (!all[i].jump) n++;
-      show(all.slice(0, CAP), q, terms);
-      queued = { rows: all.slice(CAP), q: q, terms: terms };
-      more.hidden = !queued.rows.length;
-      more.textContent = '展开其余 ' + queued.rows.length + ' 条';
+      var n = 0, next = -1;
+      for (var i = 0; i < all.length; i++) {
+        if (!all[i].jump) n++;
+        if (previous && (all[i] === previous || (previous.jump && all[i].jump))) next = i;
+      }
+      queued = { rows: all, q: q, mode: mode, terms: terms };
+      // 拼音新增命中可能把已选项挤到首屏以外。
+      show(Math.min(all.length, Math.max(CAP, next + 1)));
+      more.hidden = seq === all.length;
+      more.textContent = '展开其余 ' + (all.length - seq) + ' 条';
       var emptyText = mode === 'name'
         ? '按名称没有命中'
         : (mode === 'body' ? '按详情没有命中' : '没有命中');
       count.textContent = n ? n + ' 条命中' : emptyText;
       box.toggleAttribute('data-miss', !n);
       setPanel(true);
+      if (keep) {
+        var hits = list.querySelectorAll('a.hit');
+        // 别名就绪后，同一条目的落地查询词可能已改写。
+        if (next < 0) {
+          next = Array.prototype.findIndex.call(hits, function (a) { return a.href === keep; });
+        }
+        if (next >= 0) markActive(hits, next, true);
+      }
     }
 
     input.addEventListener('pointerdown', function () {

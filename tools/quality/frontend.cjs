@@ -224,6 +224,8 @@ function domStub () {
   El.prototype.matches = function (sel) {
     const not = /^(.*?):not\(\[hidden\]\)$/.exec(sel)
     if (not) return this.matches(not[1]) && !this.hidden
+    const tagClass = /^(\w+)(\.[\w-]+)$/.exec(sel)
+    if (tagClass) return this.matches(tagClass[1]) && this.matches(tagClass[2])
     if (sel[0] === '.') return (' ' + this.className + ' ').includes(' ' + sel.slice(1) + ' ')
     const attr = /^\[data-([\w-]+)(?:="(.*)")?\]$/.exec(sel)
     if (attr) {
@@ -889,23 +891,15 @@ test('site-head toolbar docks reticle search into site-nav before admin chips, s
   assert.ok(b.nav.querySelector('.tool-search-wrap'), '无 chip 页的搜索框照样并入 site-nav')
 })
 
-test('home search defers index load until interaction, sets role=presentation, and rewrites alias ?q= targets', async () => {
+function homeSearchBox(sampleData) {
   const homeCode = fs.readFileSync(path.join(site, 'assets/home.js'), 'utf8')
     .replace('export default function init', 'function initHome')
   const El = domStub()
   const bootCalls = []
-  const inputListeners = {}
+  let onPyReady
   const body = new El('body')
   const box = body.appendChild(new El('div', 'hero-search'))
   box.setAttribute('data-search-ver', 'abcd1234')
-  const sampleData = [
-    { u: 'power-delta/index.html', t: '压光伤害', d: '压光对照表', ns: 1 },
-    { a: 'sec-1', l: '总览' },
-    ['枯萎囤积', '¶ 详情'],
-    { u: 'exotic-weapon/index.html', t: '异域武器详解', d: '全部异域', c: 1 },
-    { a: 'sec-2', l: '动能' },
-    ['枯萎囤积', '¶ 榴弹']
-  ]
   const ctx = {
     window: {
       starsideBoot: {
@@ -914,21 +908,16 @@ test('home search defers index load until interaction, sets role=presentation, a
           return Promise.resolve({ v: ver, data: sampleData })
         }
       },
-      starsidePy: {
-        hit(name, terms) {
-          return terms.every((t) => name.includes(t) || (name === '枯萎囤积' && t === 'witherhoard'))
-        }
-      },
       addEventListener() {}
     },
+    location: {},
     document: {
       readyState: 'complete',
       head: { appendChild() {} },
       createElement(tag) {
         const el = new El(tag)
-        if (tag === 'input') {
-          el.addEventListener = (k, fn) => { inputListeners[k] = fn }
-        }
+        el.listeners = {}
+        el.addEventListener = (k, fn) => { el.listeners[k] = fn }
         return el
       },
       createDocumentFragment() { return new El('frag') },
@@ -941,18 +930,51 @@ test('home search defers index load until interaction, sets role=presentation, a
   vm.runInContext(homeCode + '\nthis.initHome=initHome', ctx)
   const hit = (hay, terms) => terms.every((t) => hay.includes(t))
   const words = (q) => q.toLowerCase().trim().split(/\s+/).filter(Boolean)
-  ctx.initHome(box, { words, hit })
-  assert.equal(bootCalls.length, 0, '首屏加载完成不应提前请求 assets/search.json.gz')
-
+  ctx.initHome(box, { words, hit, ensurePinyin(cb) { onPyReady = cb } })
   const input = box.querySelector('.tool-search')
+  const press = (key) => input.listeners.keydown({ key, preventDefault() {} })
+  const selected = () => box.querySelectorAll('a.hit').find((a) => a.getAttribute('aria-selected') === 'true')
+  const scope = (mode) => box.querySelectorAll('.hero-scope-btn').find((btn) => btn.getAttribute('data-mode') === mode).listeners.click()
+  function readyPinyin() {
+    ctx.window.starsidePy = loadPinyin()
+    onPyReady()
+  }
+  return { box, input, bootCalls, press, selected, scope, readyPinyin, location: ctx.location }
+}
+
+test('home search loads on demand, keeps keyboard selection across pinyin reranking, and rewrites alias ?q= targets', async () => {
+  const { box, input, bootCalls, press, selected, scope, readyPinyin, location } = homeSearchBox([
+    { u: 'power-delta/index.html', t: '压光伤害', d: '压光对照表', ns: 1 },
+    { a: 'sec-1', l: '总览' },
+    ['枯萎囤积', '¶ 详情'],
+    { a: 'sec-a', l: '甲' },
+    ['witherhoard', '¶ 甲'],
+    { a: 'sec-b', l: '乙' },
+    ['witherhoard II', '¶ 乙'],
+    { u: 'exotic-weapon/index.html', t: '异域武器详解', d: '全部异域', c: 1 },
+    { a: 'sec-2', l: '动能' },
+    ['枯萎囤积', '¶ 榴弹'],
+    ...Array.from({ length: 40 }, (_, i) => ({ u: `builds/${i}/index.html`, t: `witherhoard ${i}`, d: '配装' }))
+  ])
+  assert.equal(bootCalls.length, 0, '首屏加载完成不应提前请求 assets/search.json.gz')
   input.value = 'witherhoard'
-  inputListeners.input()
+  input.listeners.input()
   assert.equal(bootCalls.length, 1, '首次输入时才触发加载 assets/search.json.gz')
   assert.deepEqual(bootCalls[0], {
     url: 'assets/search.json.gz',
     ver: 'abcd1234',
   })
   await new Promise((r) => setTimeout(r, 0))
+
+  box.querySelector('.hits-more').listeners.click()
+  press('ArrowUp')
+  const chosen = 'power-delta/index.html#sec-b'
+  assert.equal(selected().href, chosen)
+  readyPinyin()
+  press('Enter')
+  assert.equal(location.href, chosen, '拼音结果插到前面后，回车仍应打开已选链接')
+  assert.equal(selected().href, chosen)
+  assert.equal(input.getAttribute('aria-activedescendant'), selected().id)
 
   const lis = box.querySelector('.hits').children
   assert.ok(lis.length >= 2)
@@ -967,6 +989,38 @@ test('home search defers index load until interaction, sets role=presentation, a
     'exotic-weapon/index.html?q=' + encodeURIComponent('枯萎囤积') + '#sec-2',
     '英文/拼音别名命中非装备库页面时 ?q= 应当改传中文条目名'
   )
+
+  scope('all')
+  assert.equal(selected(), undefined, '切换搜索范围后不沿用旧选择')
+  box.querySelector('.hits-more').listeners.click()
+  press('ArrowUp')
+  assert.equal(selected().href, chosen)
+  input.value = 'wither'
+  input.listeners.input()
+  assert.equal(selected(), undefined, '搜索词变化后不沿用旧选择')
+})
+
+test('home search keeps the selected detail when pinyin rewrites its landing query', async () => {
+  const { input, press, selected, scope, readyPinyin, location } = homeSearchBox([
+    { u: 'armor-sets/index.html', t: '护甲套装', d: '套装效果' },
+    { a: 'set-1-10', l: '艾昂复兴' },
+    ['艾昂复兴', '¶ AION Renewal'],
+    { a: 'set-1-11', l: '艾昂适配' },
+    ['艾昂适配', '¶ AION Adapter'],
+  ])
+  scope('body')
+  input.value = 'aion'
+  input.listeners.input()
+  await new Promise((resolve) => setImmediate(resolve))
+  press('ArrowDown')
+  press('ArrowDown')
+  assert.equal(selected().href, 'armor-sets/index.html?q=aion#set-1-11')
+  readyPinyin()
+  press('Enter')
+  const expected = 'armor-sets/index.html?q=' + encodeURIComponent('艾昂适配') + '#set-1-11'
+  assert.equal(location.href, expected)
+  assert.equal(selected().href, expected)
+  assert.equal(input.getAttribute('aria-activedescendant'), selected().id)
 })
 
 test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, plain JSON, and __ssPre', async () => {

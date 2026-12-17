@@ -11,6 +11,7 @@ const path = require('node:path')
 const vm = require('node:vm')
 const crypto = require('node:crypto')
 const zlib = require('node:zlib')
+const { editVersion } = require('../../functions/api/routes/edits.js')
 const root = path.resolve(__dirname, '../..')
 const site = path.join(root, 'site')
 const source = fs.readFileSync(process.env.QUALITY_API_SOURCE || path.join(root, 'functions/api/index.js'), 'utf8')
@@ -229,13 +230,13 @@ function harness(seed = {}, hooks = {}) {
       if (name === 'path') return path
       if (name === './dialect.js') return require(path.join(root, 'functions/api/dialect.js'))
       if (name === './source.js') return require(path.join(root, 'functions/api/source.js'))
-      if (name === '../rec-schema.json' || name === './rec-schema.json') return require(path.join(root, 'functions/api/rec-schema.json'))
+      if (name === './rec-schema.json') return require(path.join(root, 'functions/api/rec-schema.json'))
       if (name === './eververse.js' || name === './xur.js' || name === './shop-common.js' || /^\.\/routes\/[\w-]+\.js$/.test(name)) {
         const modPath = path.join(root, 'functions/api', name.slice(2))
         const modCode = fs.readFileSync(modPath, 'utf8')
         const modBox = {
           module: { exports: {} }, exports: {}, Buffer, setTimeout: boxSetTimeout, clearTimeout: boxClearTimeout,
-          require: (n) => sandbox.require(n),
+          require: (n) => sandbox.require(n.startsWith('.') ? './' + path.posix.join(path.posix.dirname(name), n) : n),
           fetch: (...a) => sandbox.fetch(...a), process: sandbox.process, console, __dirname: path.join(root, 'functions/api')
         }
         vm.runInNewContext(modCode, modBox, { filename: 'functions/api/' + name.slice(2) })
@@ -289,7 +290,7 @@ function edit(id, blk, before, after, extra = {}) {
 function reviewSeed(text, rows) {
   return { docs: [{ _id: 'docs/example', md: text, hash: digest(text), by: 'original' }], edits: rows }
 }
-const jobs = (rows) => rows.map((e) => ({ id: e._id, ok: 1 }))
+const jobs = (rows, ok = 1) => rows.map((e) => ({ id: e._id, ok, version: editVersion(e) }))
 async function rejectedBatch(seed, body, error = 'conflict', hooks = {}) {
   const h = harness(seed, hooks)
   const before = h.snapshot()

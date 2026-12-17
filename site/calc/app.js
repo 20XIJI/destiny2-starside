@@ -116,6 +116,8 @@
   var curMode = 'wd';
   var payloads = { wd: null, dr: null };
   var states = { wd: null, dr: null };
+  var pendingShare = null;
+  var modeRequests = { wd: 0, dr: 0 };
   var ui = {
     query: { wd: '', dr: '' },
     cls: 'all',
@@ -490,9 +492,9 @@
     });
 
     document.addEventListener('keydown', function (ev) {
-      if (ev.key !== 'Enter' || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey || ev.isComposing || ev.keyCode === 229) return;
+      if (ev.defaultPrevented || ev.key !== 'Enter' || ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey || ev.isComposing || ev.keyCode === 229) return;
       if (document.querySelector('dialog[open]')) return;
-      var a = document.activeElement;
+      var a = ev.target;
       if (a && a !== document.body && a !== document.documentElement) {
         var tag = a.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' ||
@@ -579,13 +581,21 @@
     try { history.replaceState(null, '', next); } catch { return; }
   }
 
-  function loadModePayload(mode) {
+  function loadModePayload(mode, request) {
     if (payloads[mode]) return Promise.resolve(payloads[mode]);
     var url = mode === 'dr' ? 'dr.json.gz' : 'wd.json.gz';
     var ver = mode === 'dr' ? DR_VER : WD_VER;
     return BOOT.load(url, ver).then(function (data) {
-      payloads[mode] = data;
+      // 切走仍要初始化分享状态；只有同模式的新请求能取代它。
+      if (request && request !== modeRequests[mode]) return;
+      if (payloads[mode]) return payloads[mode];
       getModeMeta(mode, data);
+      payloads[mode] = data;
+      if (pendingShare && pendingShare.mode === mode) {
+        var decoded = E.decodeShare(data, pendingShare.token);
+        if (decoded.ok) states[mode] = decoded.state;
+        else pendingShare.error = { title: '分享链接无效', detail: '参数 ?s= 格式损坏或版本不兼容，已回退默认状态。', reset: true };
+      }
       if (!states[mode]) states[mode] = E.defaults(data);
       return data;
     });
@@ -2723,9 +2733,10 @@
     });
   }
 
-  function switchMode(mode) {
+  function switchMode(mode, initial) {
     if (mode !== 'wd' && mode !== 'dr') return;
-    if (mode === curMode && payloads[mode]) return;
+    if (mode === curMode && (ui.loading || payloads[mode])) return;
+    var request = ++modeRequests[mode];
     cancelSearchSchedule();
     curMode = mode;
     if (searchInputEl) {
@@ -2734,21 +2745,23 @@
     }
     ui.error = null;
     ui.loading = !payloads[mode];
-    updateModeButtons();
     if (ui.loading) renderAll();
-    loadModePayload(mode).then(function () {
-      if (curMode !== mode) return;
+    loadModePayload(mode, request).then(function () {
+      if (mode !== curMode || request !== modeRequests[mode]) return;
       ui.loading = false;
-      syncUrl();
+      if (pendingShare && pendingShare.mode === mode) {
+        ui.error = pendingShare.error;
+        pendingShare = null;
+      }
+      if (!initial) syncUrl();
       renderAll();
     }, function (err) {
-      if (curMode !== mode) return;
+      if (mode !== curMode || request !== modeRequests[mode]) return;
       ui.loading = false;
       ui.error = {
         title: '数据载入失败',
         detail: (err && err.message) ? err.message : '网络请求异常，请稍后重试。',
-        retry: function () { switchMode(mode); },
-        reset: false
+        retry: function () { switchMode(mode, initial); }
       };
       renderAll();
     });
@@ -3079,31 +3092,6 @@
     });
   }
 
-  function loadInitial(sParam) {
-    var mode = curMode;
-    ui.loading = true;
-    renderAll();
-    loadModePayload(mode).then(function (data) {
-      if (curMode !== mode) return;
-      ui.loading = false;
-      if (sParam) {
-        var dec = E.decodeShare(data, sParam);
-        if (!dec || !dec.ok) {
-          states[mode] = E.defaults(data);
-          ui.error = { title: '分享链接无效', detail: '参数 ?s= 格式损坏或版本不兼容，已回退默认状态。', reset: true };
-        } else {
-          states[mode] = E.sanitizeState(data, dec.state);
-        }
-      }
-      renderAll();
-    }, function (err) {
-      if (curMode !== mode) return;
-      ui.loading = false;
-      ui.error = { title: '数据载入失败', detail: (err && err.message) ? err.message : '无法加载计算器数据，请检查网络后重试。', retry: function () { loadInitial(sParam); } };
-      renderAll();
-    });
-  }
-
   function boot() {
     buildShellDom();
     if (!E || !BOOT) {
@@ -3122,9 +3110,9 @@
     } else {
       curMode = (sParam && typeof E.peekShareMode === 'function' && E.peekShareMode(sParam)) || 'wd';
     }
-    updateModeButtons();
     if (fromParam) { runBuildImport(fromParam, miParam); return; }
-    loadInitial(sParam);
+    if (sParam) pendingShare = { mode: curMode, token: sParam, error: null };
+    switchMode(curMode, true);
   }
 
   boot();
