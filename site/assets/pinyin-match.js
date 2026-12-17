@@ -71,35 +71,48 @@ window.starsidePyVer = "b965874f";
     function match(text, q) {
       q = String(q).toLowerCase();
       text = String(text).toLowerCase();
-      if (!q) return true;
-      var memo = {};
+      var qLen = q.length;
+      if (!qLen) return true;
+      var tLen = text.length;
+      if (!tLen) return false;
+      var memo = new Uint8Array(tLen * qLen);
       function walk(ti, qi) {
-        if (qi >= q.length) return true;
-        if (ti >= text.length) return false;
-        var key = ti + '/' + qi;
-        if (memo[key] !== undefined) return memo[key];
+        if (qi >= qLen) return true;
+        if (ti >= tLen) return false;
+        var idx = ti * qLen + qi;
+        var seen = memo[idx];
+        if (seen) return seen === 2;
         var ch = text.charAt(ti);
         var code = ch.charCodeAt(0);
         if (code < 48 || (code > 57 && code < 97) || (code > 122 && (code < 0x4e00 || code > 0x9fff))) {
-          return (memo[key] = walk(ti + 1, qi) || (ch === q.charAt(qi) && walk(ti + 1, qi + 1)));
+          var skipOk = walk(ti + 1, qi) || (ch === q.charAt(qi) && walk(ti + 1, qi + 1));
+          memo[idx] = skipOk ? 2 : 1;
+          return skipOk;
         }
-        if (ch === q.charAt(qi) && walk(ti + 1, qi + 1)) return (memo[key] = true);
+        if (ch === q.charAt(qi) && walk(ti + 1, qi + 1)) {
+          memo[idx] = 2;
+          return true;
+        }
         var pys = DPY[ch];
         if (pys) {
           for (var i = 0; i < pys.length; i++) {
             var py = pys[i], max = 0;
-            while (max < py.length && qi + max < q.length && py.charAt(max) === q.charAt(qi + max)) max++;
+            while (max < py.length && qi + max < qLen && py.charAt(max) === q.charAt(qi + max)) max++;
             for (var n = max; n >= 1; n--) {
-              var rest = qi + n === q.length;
+              var rest = qi + n === qLen;
               var full = n === py.length;
               var ini = n === 1 || (n === 2 && py.charAt(1) === 'h' && 'zcs'.indexOf(py.charAt(0)) >= 0);
-              if ((full || rest || ini) && walk(ti + 1, qi + n)) return (memo[key] = true);
+              if ((full || rest || ini) && walk(ti + 1, qi + n)) {
+                memo[idx] = 2;
+                return true;
+              }
             }
           }
         }
-        return (memo[key] = false);
+        memo[idx] = 1;
+        return false;
       }
-      for (var s = 0; s < text.length; s++) {
+      for (var s = 0; s < tLen; s++) {
         if (walk(s, 0)) return true;
       }
       return false;
@@ -124,9 +137,11 @@ window.starsidePyVer = "b965874f";
       }
     }
 
-    function expand(term) {
-      var q = String(term || '').trim().toLowerCase();
-      if (!q || !ALIAS_ROWS.length) return [];
+    var EXPAND_CACHE = Object.create(null);
+    var EXPAND_COUNT = 0;
+    function expandRaw(q) {
+      var cached = EXPAND_CACHE[q];
+      if (cached) return cached;
       var out = [], seen = Object.create(null);
       for (var i = 0; i < ALIAS_ROWS.length; i++) {
         var row = ALIAS_ROWS[i];
@@ -138,29 +153,95 @@ window.starsidePyVer = "b965874f";
           out.push(row.target);
         }
       }
+      if (EXPAND_COUNT >= 256) {
+        EXPAND_CACHE = Object.create(null);
+        EXPAND_COUNT = 0;
+      }
+      EXPAND_CACHE[q] = out;
+      EXPAND_COUNT++;
       return out;
     }
 
+    function expand(term) {
+      var q = String(term || '').trim().toLowerCase();
+      if (!q || !ALIAS_ROWS.length) return [];
+      return expandRaw(q).slice();
+    }
+
+    var NAME_META = Object.create(null);
+    function nameMeta(name) {
+      var key = String(name || '');
+      var m = NAME_META[key];
+      if (m) return m;
+      var bag = itemSet();
+      var py = !!bag[key];
+      var folded = null;
+      if (!py) {
+        folded = foldName(key);
+        if (folded !== key && bag[folded]) py = true;
+      }
+      var enInfo = null;
+      if (py) {
+        var em = enMap();
+        enInfo = em[key] || null;
+        if (!enInfo) {
+          if (folded === null) folded = foldName(key);
+          if (folded !== key && em[folded]) enInfo = em[folded];
+        }
+      }
+      m = {
+        low: key.toLowerCase(),
+        py: py,
+        enLow: enInfo ? enInfo.low : '',
+        enFolded: enInfo ? enInfo.folded : '',
+      };
+      NAME_META[key] = m;
+      return m;
+    }
+
+    var TERM_META = Object.create(null);
+    var TERM_COUNT = 0;
+    function termMeta(t) {
+      var m = TERM_META[t];
+      if (m) return m;
+      var q = String(t).trim().toLowerCase();
+      var alts = (q && ALIAS_ROWS.length) ? expandRaw(q) : [];
+      var altsLow = alts.length ? alts.map(function (a) { return a.toLowerCase(); }) : null;
+      m = {
+        tf: foldEn(t),
+        hasAscii: /[a-z]/.test(t),
+        altsLow: altsLow,
+      };
+      if (TERM_COUNT >= 256) {
+        TERM_META = Object.create(null);
+        TERM_COUNT = 0;
+      }
+      TERM_META[t] = m;
+      TERM_COUNT++;
+      return m;
+    }
+
     function hit(name, terms) {
-      var low = String(name || '').toLowerCase();
-      var py = isItem(name);
-      var enInfo = py ? enInfoOf(name) : null;
-      var enLow = enInfo ? enInfo.low : '';
-      var enFolded = enInfo ? enInfo.folded : '';
+      var m = nameMeta(name);
+      var low = m.low;
+      var py = m.py;
+      var enLow = m.enLow;
+      var enFolded = m.enFolded;
       for (var i = 0; i < terms.length; i++) {
         var t = terms[i];
         if (!t) continue;
         if (low.indexOf(t) !== -1) continue;
         if (enLow && enLow.indexOf(t) !== -1) continue;
-        var tf = foldEn(t);
-        if (tf && enFolded && enFolded.indexOf(tf) !== -1) continue;
-        var alts = expand(t);
-        var aliasOk = false;
-        for (var j = 0; j < alts.length; j++) {
-          if (low.indexOf(alts[j].toLowerCase()) !== -1) { aliasOk = true; break; }
+        var tm = termMeta(t);
+        if (tm.tf && enFolded && enFolded.indexOf(tm.tf) !== -1) continue;
+        if (tm.altsLow) {
+          var aliasOk = false;
+          for (var j = 0; j < tm.altsLow.length; j++) {
+            if (low.indexOf(tm.altsLow[j]) !== -1) { aliasOk = true; break; }
+          }
+          if (aliasOk) continue;
         }
-        if (aliasOk) continue;
-        if (py && /[a-z]/.test(t) && match(name, t)) continue;
+        if (py && tm.hasAscii && match(name, t)) continue;
         return false;
       }
       return true;

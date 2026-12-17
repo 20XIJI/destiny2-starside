@@ -329,6 +329,9 @@ export default function init(box, deps) {
     }
 
     var seq = 0;
+    var hitEls = [];
+    var hitIdx = new WeakMap();
+    var activeEl = null;
     var queued = { rows: [], q: '', mode: mode, terms: [] };
     function show(limit) {
       var terms = queued.terms;
@@ -355,6 +358,8 @@ export default function init(box, deps) {
         a.id = 'hero-hit-' + seq;
         a.setAttribute('role', 'option');
         a.setAttribute('aria-selected', 'false');
+        hitIdx.set(a, seq);
+        hitEls.push(a);
         frag.appendChild(li);
       }
       list.appendChild(frag);
@@ -376,12 +381,15 @@ export default function init(box, deps) {
       }
     }
 
-    function markActive(hits, next, scroll) {
-      active = next;
-      for (var i = 0; i < hits.length; i++) hits[i].setAttribute('aria-selected', i === active ? 'true' : 'false');
-      if (active >= 0 && hits[active]) {
-        input.setAttribute('aria-activedescendant', hits[active].id);
-        if (scroll && typeof hits[active].scrollIntoView === 'function') hits[active].scrollIntoView({ block: 'nearest' });
+    function markActive(next, scroll) {
+      var target = next >= 0 && hitEls[next] ? hitEls[next] : null;
+      if (activeEl && activeEl !== target) activeEl.setAttribute('aria-selected', 'false');
+      active = target ? next : -1;
+      activeEl = target;
+      if (activeEl) {
+        activeEl.setAttribute('aria-selected', 'true');
+        input.setAttribute('aria-activedescendant', activeEl.id);
+        if (scroll && typeof activeEl.scrollIntoView === 'function') activeEl.scrollIntoView({ block: 'nearest' });
       } else {
         input.removeAttribute('aria-activedescendant');
       }
@@ -439,10 +447,12 @@ export default function init(box, deps) {
       syncClear();
       var q = input.value.trim();
       var previous = active >= 0 && queued.q === q && queued.mode === mode && queued.rows[active];
-      var keep = previous && list.children[active].firstChild.href;
+      var keep = previous && activeEl && activeEl.href;
       list.textContent = '';
+      hitEls = [];
       seq = 0;
       active = -1;
+      activeEl = null;
       px = -1;
       py = -1;
       input.removeAttribute('aria-activedescendant');
@@ -478,12 +488,10 @@ export default function init(box, deps) {
       box.toggleAttribute('data-miss', !n);
       setPanel(true);
       if (keep) {
-        var hits = list.querySelectorAll('a.hit');
-        // 别名就绪后，同一条目的落地查询词可能已改写。
         if (next < 0) {
-          next = Array.prototype.findIndex.call(hits, function (a) { return a.href === keep; });
+          next = hitEls.findIndex(function (a) { return a.href === keep; });
         }
-        if (next >= 0) markActive(hits, next, true);
+        if (next >= 0) markActive(next, true);
       }
     }
 
@@ -510,10 +518,10 @@ export default function init(box, deps) {
       px = e.clientX;
       py = e.clientY;
       var a = e.target && typeof e.target.closest === 'function' ? e.target.closest('a.hit') : null;
-      if (!a) return;
-      var hits = list.querySelectorAll('a.hit');
-      var idx = Array.prototype.indexOf.call(hits, a);
-      if (idx >= 0 && idx !== active) markActive(hits, idx, false);
+      if (!a || a === activeEl) return;
+      var idx = hitIdx.get(a);
+      if (idx === undefined) idx = hitEls.indexOf(a);
+      if (idx >= 0 && idx !== active) markActive(idx, false);
     });
     if (typeof document.addEventListener === 'function') {
       document.addEventListener('pointerdown', function (e) {
@@ -531,18 +539,17 @@ export default function init(box, deps) {
         return;
       }
       if (drawTimer && (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp')) draw();
-      var hits = list.querySelectorAll('a.hit');
-      if (!hits.length) return;
+      if (!hitEls.length) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         if (panel.hidden) setPanel(true);
         var next = e.key === 'ArrowDown'
-          ? (active + 1) % hits.length
-          : (active <= 0 ? hits.length - 1 : active - 1);
-        markActive(hits, next, true);
+          ? (active + 1) % hitEls.length
+          : (active <= 0 ? hitEls.length - 1 : active - 1);
+        markActive(next, true);
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        location.href = hits[active >= 0 ? active : 0].href;
+        location.href = hitEls[active >= 0 ? active : 0].href;
       }
     });
 

@@ -629,7 +629,6 @@ video.hero-mark {
   padding: 10px 16px 10px 14px;
   border-left: 2px solid transparent;
   text-decoration: none;
-  transition: background-color .16s ease, border-color .16s ease;
 }
 
 .hits .hit:hover,
@@ -682,8 +681,7 @@ video.hero-mark {
 
 @media (prefers-reduced-motion: reduce) {
   .hero-shell,
-  .hero-search .tool-search,
-  .hits .hit {
+  .hero-search .tool-search {
     transition: none;
   }
 
