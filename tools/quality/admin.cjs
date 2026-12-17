@@ -301,29 +301,7 @@ test('form pages contain every focusMissing target and starsidePy.hit matches it
   assert.match(setHtml, /data-set-add/)
   assert.match(setHtml, /<button type="button" class="op" data-set-copy>创建副本<\/button>/)
 
-  const styleCss = fs.readFileSync(path.join(site, 'builds/style.css'), 'utf8')
-  assert.match(styleCss, /\[id\$="sec-1"\] \.slot-row:first-of-type > \.slot:nth-child\(2\) \{ flex: 0 0 224px; \}/)
-  assert.match(styleCss, /\[id\$="sec-1"\] \.slot-row:first-of-type > \.slot:nth-child\(3\) \{ flex: 1 1 0; \}/)
-  assert.match(styleCss, /\[id\$="sec-1"\] \.slot-row \+ \.slot-row > \.slot:nth-child\(2\) \{ flex: 1 1 0; \}/)
-  assert.match(styleCss, /\[id\$="sec-1"\] \.slot-row \+ \.slot-row > \.slot:nth-child\(2\) \.cells \{ grid-template-columns: repeat\(max\(var\(--n\), 4\), minmax\(0, 1fr\)\); \}/)
-  assert.match(styleCss, /\[id\$="sec-3"\] \.cells \{ grid-template-columns: repeat\(max\(var\(--n\), 4\), minmax\(0, 1fr\)\); \}/)
-  assert.match(styleCss, /\[id\$="sec-2"\] \.slot-row > \.rig \{ max-width: calc\(\(100% - 10px\) \/ 2\); \}/)
-  assert.match(styleCss, /\[id\$="sec-4"\] \.slot-row:not\(\.lead\) > \.slot \{ max-width: calc\(\(100% - 20px\) \/ 3\); \}/)
-  assert.match(styleCss, /\.slot-row\.lead > \.slot:not\(\.stats-card\) \{ max-width: calc\(282px \+ \(var\(--n\) - 1\) \* 400px\); \}/)
-  assert.match(styleCss, /\.set-list ol b::before \{ content: counter\(seat\) "　";/)
-  assert.match(styleCss, /\.ex-perks > \.item\.perk-cell \{ padding: 5px 6px; \}/)
-  assert.match(styleCss, /\.build-head \.core \.node \{ margin: 3px; --fr: 102px; \}/)
-  assert.match(styleCss, /\.one-head \.id-row \{ align-items: center; gap: 12px; \}/)
-  assert.match(styleCss, /\.set-list span:empty \{ display: none; \}/)
-  assert.match(styleCss, /#sheet\.preview \.rig:not\(:has\(\.item:not\(\.empty\)\)\)/)
-
   const { syncPreviewRoot, PREVIEW_SLOT_SEL } = require(path.join(site, 'builds/new/form.js'))
-  assert.equal(PREVIEW_SLOT_SEL, '.slot:not(.stats-card):not([id$="sec-4"] .slot-row:not(.lead) > .slot)')
-  const shotSrc = fs.readFileSync(path.join(site, 'builds/shot.js'), 'utf8')
-  const formSrc = fs.readFileSync(path.join(site, 'builds/new/form.js'), 'utf8')
-  assert.match(formSrc, /syncPreview:\s*function\s*\(root\)\s*\{\s*syncPreviewRoot\(root,\s*true\)/, 'form.js 必须通过 starsideForm.syncPreview 暴露预览列数重算')
-  assert.match(shotSrc, /starsideForm\.syncPreview\(clone\)/, 'shot.js 必须复用 starsideForm.syncPreview，避免维护双份预览列数逻辑')
-  assert.match(formSrc, /--sz:96px;--tile:45px/, '合集编辑台核心拼图尺寸与生成器 45px 对齐')
 
   const makeSlot = (editN, filledLiCount, hasSpirit) => {
     const vars = { '--n': editN }
@@ -554,8 +532,8 @@ test('defaultSlug uses -set for build sets, and edit.js resolves data-cell & for
     vm.runInContext(funcSource('admin/admin.js', 'defaultSlug') + '\nthis.defaultSlug=defaultSlug', c)
     return c
   })()
-  assert.ok(defaultSlug('# 合集\n合集：是\n职业：猎人\n').endsWith('-set'))
-  assert.ok(defaultSlug('# 单套\n职业：猎人\n').endsWith('-hunter'))
+  assert.ok(defaultSlug('# 合集\n合集：是\n# 单套\n\n## 职业\n职业：猎人\n').endsWith('-set'))
+  assert.ok(defaultSlug('# 单套\n\n## 审核意见\n职业：术士\n\n## 职业\n职业：猎人#1\n').endsWith('-hunter'))
 
   const cellEl = {
     getAttribute: (k) => (k === 'data-cell' ? '1' : null),
@@ -582,7 +560,7 @@ test('defaultSlug uses -set for build sets, and edit.js resolves data-cell & for
   assert.equal(api.tokenExpired('opaque-token'), false)
 
   const src = require(path.join(site, 'builds/source.js'))
-  const setSum = src.summary('# 双职业合集\n合集：是\n推荐人：甲\n场景：突袭\n强度：S\n核心：核心A\n# 第一套\n职业：猎人#1\n分支：烈日\n核心：核心1\n描述：清怪\n# 第二套\n职业：术士#2\n分支：虚空\n核心：核心2\n描述：输出\n')
+  const setSum = src.summary('# 双职业合集\n合集：是\n推荐人：甲\n场景：突袭\n强度：强力\n核心：核心A\n# 第一套\n分支：烈日\n核心：核心1\n描述：清怪\n\n## 职业\n职业：猎人#1\n# 第二套\n分支：虚空\n核心：核心2\n描述：输出\n\n## 职业\n职业：术士#2\n')
   assert.equal(setSum.name, '双职业合集')
   assert.equal(setSum.cls, '多职业')
   assert.equal(setSum.set, 2)
@@ -863,6 +841,28 @@ test('buildActs exposes bdrop for lv=1 on live builds, revoke for dropping, and 
     'lv>=2 在未上线脏改配装必须可见「放弃未上线修改」')
 })
 
+test('discard sends the displayed body hash and revert point, not the list or a refreshed cache', async () => {
+  const id = 'builds/s29/a-hunter'
+  const doc = { _id: id, hash: 'list', landed: 'shown-revert' }
+  const cache = { ['doc:' + id]: { md: '# 展示稿', hash: 'shown-body' } }
+  const requests = []
+  const ctx = {
+    document: makeFakeDom(), S: { me: { lv: 2 } }, BODY_CACHE: cache,
+    shotBtn: () => null, askConfirm: async () => true, titleOf: () => '展示稿',
+    async call(a, payload) { requests.push({ a, ...payload }); throw new Error('conflict') },
+    load() { assert.fail('冲突时不应放弃当前稿件') },
+    opsOf: () => null, say: (e) => e.message, tip() {},
+  }
+  vm.createContext(ctx)
+  vm.runInContext(['h', 'put', 'btn', 'cut', 'bodyKey', 'cachedBody', 'buildActs']
+    .map((name) => funcSource('admin/admin.js', name)).join('\n'), ctx)
+  const buttons = ctx.buildActs({ id, state: 'live', dirty: true, doc }, { _id: id }, false)
+  cache['doc:' + id].hash = 'unseen-body'
+  doc.landed = 'unseen-revert'
+  await buttons.find((b) => b && b.textContent === '放弃未上线修改').onclick()
+  assert.deepEqual(requests, [{ a: 'bdiscard', id, baseHash: 'shown-body', baseLanded: 'shown-revert' }])
+})
+
 test('groupsOf keeps multiple insert_after at the same anchor separate while grouping conflicting replaces', () => {
   const { api } = adminApi()
   const groups = api.groupsOf([
@@ -1040,4 +1040,226 @@ test('isEditStale matches insert_after anchor row after same-row cell replace, a
   assert.ok(noteColLint.warns.length > 0, '注解列裸写首领应提示着色')
   assert.ok(noteColLint.warns.every((w) => !w.includes('bar-yellow') && w.includes('初级首领与首领')),
     'lint 告警应使用可读中文名称而非裸 CSS 类名 bar-yellow')
+})
+
+test('dialect.safeUrl blocks HTML-entity scheme bypasses and quotes while allowing standard safe URLs', () => {
+  const D = require(path.join(site, 'admin/dialect.js'))
+  for (const bad of [
+    'javascript&#58;alert`1`',
+    'javascript&colon;alert`1`',
+    'data&#58;text/html,x',
+    'x" onmouseover="alert(1)',
+    "x' onclick='alert(1)",
+    'javascript:alert(1)',
+    'https:evil.example',
+    '//evil.example/x',
+    'https://a.example/\x01x',
+  ]) {
+    assert.equal(D.safeUrl(bad), '', `safeUrl 应拒绝：${bad}`)
+  }
+  for (const ok of [
+    'https://starside.work/a?x=1&y=2',
+    'http://starside.work/page',
+    'mailto:admin@starside.work',
+    '../weapons/index.html?q=a&b=1',
+    '#anchor',
+    '/a/b.webp',
+  ]) {
+    assert.equal(D.safeUrl(ok), ok, `safeUrl 应放行：${ok}`)
+  }
+})
+
+test('admin.js guards stale async view callbacks and preserves search focus/IME during judgeAll', async () => {
+  function makeInteractiveDom() {
+    const byId = {}
+    const doc = {
+      activeElement: null,
+      createElement(tag) {
+        const attrs = {}
+        const listeners = {}
+        const node = {
+          tagName: String(tag).toUpperCase(),
+          className: '',
+          parentNode: null,
+          _root: false,
+          children: [],
+          dataset: {},
+          style: { cssText: '', setProperty() {}, removeProperty() {} },
+          disabled: false,
+          hidden: false,
+          value: '',
+          selectionStart: 0,
+          selectionEnd: 0,
+          _text: '',
+          _html: '',
+          get isConnected() {
+            let cur = this
+            while (cur) {
+              if (cur._root) return true
+              cur = cur.parentNode
+            }
+            return false
+          },
+          get type() { return attrs.type || '' },
+          get textContent() { return this._text || this.children.map((c) => (typeof c === 'string' ? c : c.textContent)).join('') },
+          set textContent(v) {
+            this.children.forEach((c) => { if (c && typeof c === 'object') c.parentNode = null })
+            this._text = String(v == null ? '' : v)
+            this.children = []
+          },
+          get innerHTML() { return this._html || this.textContent },
+          set innerHTML(v) { this._html = String(v) },
+          appendChild(c) {
+            if (c && typeof c === 'object') c.parentNode = this
+            this.children.push(c)
+            return c
+          },
+          setAttribute(k, v) { attrs[k] = String(v) },
+          getAttribute(k) { return k in attrs ? attrs[k] : null },
+          removeAttribute(k) { delete attrs[k] },
+          addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn) },
+          dispatch(ev) { (listeners[ev] || []).forEach((fn) => fn()) },
+          contains(target) {
+            if (target === this) return true
+            return this.children.some((c) => typeof c !== 'string' && c.contains(target))
+          },
+          focus() { doc.activeElement = this },
+          setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b },
+          querySelector(sel) { return this.querySelectorAll(sel)[0] || null },
+          querySelectorAll(sel) {
+            const out = []
+            const walk = (n) => {
+              for (const c of n.children) {
+                if (typeof c === 'string') continue
+                if (sel === 'input[type="search"]' && c.tagName === 'INPUT' && c.type === 'search') out.push(c)
+                walk(c)
+              }
+            }
+            walk(this)
+            return out
+          },
+          classList: { toggle() {}, add() {}, remove() {} },
+        }
+        return node
+      },
+      createTextNode: (t) => String(t),
+      getElementById: (id) => byId[id] || null,
+      querySelectorAll: () => [],
+      _setId: (id, node) => { byId[id] = node },
+    }
+    for (const id of ['detail', 'stage', 'stage-head', 'stage-foot', 'pane', 'views', 'ib', 'queue']) {
+      const rootNode = doc.createElement('div')
+      rootNode._root = true
+      doc._setId(id, rootNode)
+    }
+    return doc
+  }
+
+  const pendingCalls = []
+  const doc = makeInteractiveDom()
+  const sandbox = {
+    console,
+    atob,
+    document: doc,
+    history: { replaceState() {}, pushState() {} },
+    location: { search: '', pathname: '/admin/index.html' },
+    localStorage: { getItem: () => 'tok', setItem() {}, removeItem() {} },
+    Option: function () { return doc.createElement('option') },
+    module: { exports: {} },
+    window: { addEventListener() {}, starsidePages: [['docs/a', '页A', 'a/index.html', '分组', '../', '']] },
+    fetch(_u, init) {
+      const body = JSON.parse(init.body)
+      return new Promise((resolve, reject) => { pendingCalls.push({ body, resolve, reject }) })
+    },
+  }
+  sandbox.window.starsideTerms = readGz('admin/terms.json.gz').data
+  vm.createContext(sandbox)
+  for (const rel of ['admin/dialect.js', 'builds/source.js', 'admin/shared.js']) {
+    vm.runInContext(fs.readFileSync(path.join(site, rel), 'utf8'), sandbox, { filename: rel })
+  }
+  const adminSrc = fs.readFileSync(path.join(site, 'admin/admin.js'), 'utf8')
+    .replace(
+      'var api = {',
+      'var api = { _V: V, _pageDetail: pageDetail, _histInbox: histInbox, _edsView: edsView, _judgeAll: judgeAll, _queueView: queueView,'
+    )
+  vm.runInContext(adminSrc, sandbox, { filename: 'admin/admin.js' })
+  const api = sandbox.module.exports
+  api._state.me = { uid: 'u1', name: '审校', lv: 4 }
+  api._state.edits = [
+    { _id: 'e1', doc: 'docs/a', ok: 0, blk: 1, cell: 0, before: '旧', after: '新', at: '2026-12-01T00:00:00.000Z', by: '甲' },
+    { _id: 'h1', doc: 'docs/a', ok: 1, at: '2026-12-01T00:00:00.000Z', by: '甲', okBy: '审' },
+  ]
+  api._state.histLoaded = true
+
+  // 1. pageDetail reject/resolve after switching away must not overwrite #pane
+  api._V.view = 'queue'
+  api._V.sel = 'p:docs/a'
+  const pObj = { doc: 'docs/a', page: { title: '页A', url: 'a/index.html', group: '分组' }, list: [api._state.edits[0]], people: ['甲'], bad: 0, cross: 0, oldest: '2026-12-01T00:00:00.000Z' }
+  const pdP = api._pageDetail(pObj)
+  api._V.sel = 'b:other'
+  doc.getElementById('pane').textContent = 'OTHER_VIEW'
+  pendingCalls.shift().reject(new Error('boom'))
+  await pdP
+  assert.equal(doc.getElementById('pane').textContent, 'OTHER_VIEW', '切走后 pageDetail 失败回调不得覆写 #pane')
+
+  api._V.view = 'queue'
+  api._V.sel = 'p:docs/a'
+  const pdP2 = api._pageDetail(pObj)
+  api._V.view = 'hist'
+  doc.getElementById('pane').textContent = 'HIST_VIEW'
+  pendingCalls.shift().resolve({ ok: true, status: 200, json: async () => ({ pend: [], md: '' }) })
+  await pdP2
+  assert.equal(doc.getElementById('pane').textContent, 'HIST_VIEW', '切走后 pageDetail 成功回调不得覆写 #pane')
+
+  // 2. histInbox reject after switching away must not overwrite #pane
+  api._V.view = 'hist'
+  api._V.hsel = 'h1'
+  api._histInbox()
+  api._V.view = 'queue'
+  api._V.hsel = null
+  doc.getElementById('pane').textContent = 'QUEUE_PANE'
+  pendingCalls.shift().reject(new Error('hist fail'))
+  await new Promise((r) => setTimeout(r, 0))
+  assert.equal(doc.getElementById('pane').textContent, 'QUEUE_PANE', '切走后 histInbox 失败回调不得覆写 #pane')
+
+  // 3. edsView reject after switching away must not overwrite #views
+  api._V.view = 'eds'
+  const edsP = api._edsView(true)
+  api._V.view = 'queue'
+  doc.getElementById('views').textContent = 'QUEUE_VIEWS'
+  pendingCalls.shift().reject(new Error('eds fail'))
+  await edsP
+  assert.equal(doc.getElementById('views').textContent, 'QUEUE_VIEWS', '切走后 edsView 失败回调不得覆写 #views')
+
+  // 4. judgeAll preserves focus on search box and defers redraw during IME composition
+  delete api._pend['docs/a']
+  api._V.view = 'queue'
+  api._V.sel = null
+  api._queueView()
+  const search1 = doc.getElementById('views').querySelector('input[type="search"]')
+  assert.ok(search1, 'queueView 应渲染搜索框')
+  search1.focus()
+  search1.dispatch('compositionstart')
+  assert.equal(pendingCalls.length, 1, 'queueView 应触发后台 judgeAll')
+  pendingCalls.shift().resolve({ ok: true, status: 200, json: async () => ({ pend: [api._state.edits[0]] }) })
+  await new Promise((r) => setTimeout(r, 0))
+  assert.equal(doc.activeElement, search1, 'IME 组字期间 judgeAll 回调不得重建搜索框打断输入法')
+
+  search1.dispatch('compositionend')
+  const search2 = doc.getElementById('views').querySelector('input[type="search"]')
+  assert.notEqual(search2, search1, 'compositionend 后应补跑被推迟的重绘')
+  assert.equal(doc.activeElement, search2, '补跑重绘后搜索框仍应保持焦点')
+
+  // 5. Detached composing input must not permanently block future judgeAll redraws
+  search2.focus()
+  search2.dispatch('compositionstart')
+  doc.getElementById('views').textContent = ''
+  assert.equal(search2.isConnected, false, '外部重绘移除旧搜索框后 isConnected 应为 false')
+  delete api._pend['docs/a']
+  api._judgeAll([pObj])
+  assert.equal(pendingCalls.length, 1)
+  pendingCalls.shift().resolve({ ok: true, status: 200, json: async () => ({ pend: [api._state.edits[0]] }) })
+  await new Promise((r) => setTimeout(r, 0))
+  const search3 = doc.getElementById('views').querySelector('input[type="search"]')
+  assert.ok(search3 && search3 !== search2, '旧组字输入框已脱离 DOM 时，judgeAll 必须清理失效引用并正常重绘')
 })

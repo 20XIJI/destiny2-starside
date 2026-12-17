@@ -25,7 +25,11 @@
  *                                       approval clock and doc hash, commit all removals together
  *       * tools/sync.py::sync()       — retain ambiguous old interrupted deletion until
  *                                       --mine clears remaining approvals or --theirs restores
- *       * routes/edits.js::push/landed — clears prevMd; push enforces runTx CAS baseHash
+ *       * routes/edits.js::push — checks approval before first publication and clears prevMd
+ *       * routes/edits.js::landed — records the verified disk snapshot if the doc moved
+ *
+ * One sync writer. FirstPublication checks the approval transaction against a
+ * competing writer and withdrawal. BuildReceipts checks delayed landed and bdiscard.
  *
  * Every action name maps directly to a concrete step in tools/sync.py or functions/api/.
  *)
@@ -112,23 +116,19 @@ CaptureSnapshot(pc) ==
   /\ conflictInRun' = FALSE
   /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, dropSub, ghostVars>>
 
-AbortKeepDisk(d) ==
-  /\ disk' = d
-  /\ ResetSync
-  /\ UNCHANGED <<base, doc, prevMd, landed, subOk, dropSub, ghostVars>>
-
 AbortSync ==
-  AbortKeepDisk(disk)
+  /\ ResetSync
+  /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, dropSub, ghostVars>>
 
 AbortTakeMine ==
   /\ dropSub' = IF snapDrop THEN "none" ELSE dropSub
   /\ ResetSync
   /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, ghostVars>>
 
-\* Also start from the old crash window: local delete, remote doc removed, approvals left.
+\* Missing file and doc: a new approval, or an old interrupted delete with a baseline.
 Init ==
   /\ disk \in {V1, NONE}
-  /\ base = V1
+  /\ base \in (IF disk = NONE THEN {NONE, V1} ELSE {V1})
   /\ doc = disk
   /\ prevMd = NONE
   /\ landed = disk
@@ -142,7 +142,7 @@ Init ==
   /\ approvalChanged = FALSE
   /\ goneInRun = FALSE
   /\ conflictInRun = FALSE
-  /\ sweptClean = (disk = NONE)
+  /\ sweptClean = (disk = NONE /\ base # NONE)
   /\ silentOverwrite = FALSE
   /\ unilateralLocalDel = FALSE
 
@@ -158,7 +158,8 @@ ApprovalMutation ==
 EditExistingDoc ==
   /\ \/ (doc = V1 /\ doc' = VR1)
      \/ (doc = VR1 /\ doc' = VR2)
-  /\ prevMd' = IF landed # NONE /\ doc = landed /\ doc' # doc THEN doc ELSE prevMd
+  /\ prevMd' = IF doc' = landed THEN NONE
+               ELSE IF doc = landed THEN doc ELSE prevMd
   /\ UNCHANGED <<disk, base, landed, dropSub, syncPc, ghostVars>>
 
 EditorBsave ==
@@ -171,8 +172,7 @@ EditorApproveUpdate ==
   /\ subOk' = doc'
   /\ ApprovalMutation
 
-\* routes/builds.js::bdiscard:
-\* transactionally restores docs[id].md to prevMd (verified == landed) and clears prevMd.
+\* Fresh bdiscard: the reviewer saw this doc hash and landed hash.
 EditorBdiscard ==
   /\ doc # NONE
   /\ landed # NONE
@@ -310,97 +310,112 @@ SweepSkip ==
   /\ syncPc' = "after_sweep"
   /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, dropSub, snapVars, ghostVars>>
 
-\* tools/sync.py::sync() / ::land(): writes approved create subs, then if pull/stuck/conflict
-\* needs remote bodies (r # NONE), sync() performs a second pull(heads=0) round-trip
-\* and filters out goneInRun before re-planning.
-SyncFetchBodies ==
-  /\ syncPc = "after_sweep"
-  /\ LET landedDisk ==
-           IF snapSubOk # NONE /\ ~goneInRun /\ ~conflictInRun /\ disk = NONE /\ base = NONE
-           THEN snapSubOk ELSE disk
-         r == IF goneInRun THEN NONE ELSE snapDoc
-         needBodies == r # NONE /\ (conflictInRun \/ Plan(landedDisk, r, base) \in {"pull", "stuck"})
-     IN  /\ needBodies
-         /\ disk' = landedDisk
-         /\ snapDoc' = IF goneInRun THEN NONE ELSE doc
-         /\ snapLanded' = IF goneInRun THEN NONE ELSE landed
-         /\ syncPc' = "bodies_fetched"
-         /\ UNCHANGED <<base, doc, prevMd, landed, subOk, dropSub,
-                        snapSubOk, snapDrop, approvalChanged, goneInRun, conflictInRun, ghostVars>>
+FirstLanding ==
+  snapSubOk # NONE /\ ~goneInRun /\ ~conflictInRun /\ disk = NONE /\ base = NONE
 
-\* tools/sync.py::sync(): reconcile same / push / drop / stuck / conflict-skip without pulling.
+\* Both land() and --theirs must create the remote document before writing disk.
+\* Here subOk denotes the body of the approved, non-drop submission for this target.
+CreateApproved(md) ==
+  /\ CasAllows(NONE)
+  /\ subOk = md
+  /\ doc' = md
+  /\ landed' = NONE
+  /\ prevMd' = NONE
+  /\ snapSubOk' = md
+  /\ syncPc' = "created"
+  /\ sweptClean' = FALSE
+  /\ UNCHANGED <<disk, base, subOk, dropSub, snapDoc, snapLanded, snapDrop, approvalChanged,
+                 goneInRun, conflictInRun, silentOverwrite, unilateralLocalDel>>
+
+LandApproval ==
+  /\ syncPc = "after_sweep"
+  /\ FirstLanding
+  /\ snapDoc = NONE
+  /\ CreateApproved(snapSubOk)
+
+Remote == IF goneInRun THEN NONE ELSE snapDoc
+
+\* _confirm_landed sends the content it hashed. Invalid snapshots abort without a write.
+\* Only sync writes landedVersion, so it still matches pull here, even after a bsave.
+ConfirmLanded(md) ==
+  /\ landed' = md
+  /\ prevMd' = IF doc = md THEN NONE ELSE md
+
+\* This projection has only approval creates and already canonical bodies.
+\* BuildPrewrite checks the actual landingPending flag independently of landed.
+PendingRestore(d, r, b, confirmed) ==
+  d = NONE /\ r # NONE /\ b # NONE /\ confirmed = NONE
+
+Reconcile ==
+  IF conflictInRun THEN "skip"
+  ELSE IF FirstLanding /\ Remote # NONE THEN "pull"
+  ELSE IF PendingRestore(disk, Remote, base, snapLanded) THEN "stuck"
+  ELSE Plan(disk, Remote, base)
+
+NeedsBodies ==
+  syncPc = "after_sweep" /\ Remote # NONE /\ Reconcile \in {"skip", "pull", "stuck"}
+
+SyncFetchBodies ==
+  /\ NeedsBodies
+  /\ snapDoc' = doc
+  /\ snapLanded' = landed
+  /\ syncPc' = "bodies_fetched"
+  /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, dropSub,
+                 snapSubOk, snapDrop, approvalChanged, goneInRun, conflictInRun, ghostVars>>
+
 LandAndFinishNoPull ==
   /\ syncPc \in {"after_sweep", "bodies_fetched"}
-  /\ LET landedDisk ==
-           IF syncPc = "after_sweep" /\ snapSubOk # NONE /\ ~goneInRun /\ ~conflictInRun /\ disk = NONE /\ base = NONE
-           THEN snapSubOk ELSE disk
-         r == IF goneInRun THEN NONE ELSE snapDoc
-         act == IF conflictInRun THEN "skip" ELSE Plan(landedDisk, r, base)
-         needBodies == syncPc = "after_sweep" /\ r # NONE /\ (conflictInRun \/ act \in {"pull", "stuck"})
-     IN  /\ ~needBodies
-         /\ act # "pull"
-         /\ CASE act = "skip" \/ act = "stuck" ->
-                AbortKeepDisk(landedDisk)
-            [] act = "same" ->
-                \* Both missing with an old baseline and approvals is a conflict, not a prune.
-                IF landedDisk = NONE /\ base # NONE /\ snapSubOk # NONE THEN
-                  AbortKeepDisk(landedDisk)
-                ELSE IF landedDisk # NONE /\ snapLanded # landedDisk THEN
-                  \* tools/sync.py::sync() -> routes/edits.js::landed() updates landed & clears prevMd
-                  IF doc # NONE THEN
-                    /\ disk' = landedDisk
-                    /\ prevMd' = NONE
-                    /\ landed' = landedDisk
-                    /\ base' = landedDisk
-                    /\ ResetSync
-                    /\ UNCHANGED <<doc, subOk, dropSub, ghostVars>>
-                  ELSE
-                    AbortKeepDisk(landedDisk)
-                ELSE
-                  /\ disk' = landedDisk
-                  /\ base' = landedDisk
-                  /\ ResetSync
-                  /\ UNCHANGED <<doc, prevMd, landed, subOk, dropSub, ghostVars>>
-            [] act = "push" ->
-                \* tools/sync.py::sync() -> routes/edits.js::push() CAS with baseHash=r, clears prevMd
-                IF CasAllows(r) THEN
-                  /\ silentOverwrite' = (silentOverwrite \/ SyncWriteOverwritesUnseen(r))
-                  /\ disk' = landedDisk
-                  /\ doc' = landedDisk
-                  /\ prevMd' = NONE
-                  /\ landed' = landedDisk
-                  /\ base' = landedDisk
-                  /\ ResetSync
-                  /\ UNCHANGED <<subOk, dropSub, sweptClean, unilateralLocalDel>>
-                ELSE
-                  AbortKeepDisk(landedDisk)
-            [] act = "drop" -> StartDrop("drop_local")
+  /\ ~(syncPc = "after_sweep" /\ FirstLanding /\ snapDoc = NONE)
+  /\ ~NeedsBodies
+  /\ Reconcile # "pull"
+  /\ CASE Reconcile \in {"skip", "stuck"} -> AbortSync
+       [] Reconcile = "same" ->
+            \* Both missing with an old baseline and approvals is a conflict, not a prune.
+            IF disk = NONE /\ base # NONE /\ snapSubOk # NONE THEN
+              AbortSync
+            ELSE IF disk # NONE /\ (snapLanded # disk \/ base # disk) THEN
+              IF doc # NONE THEN
+                /\ ConfirmLanded(disk)
+                /\ base' = disk
+                /\ ResetSync
+                /\ UNCHANGED <<disk, doc, subOk, dropSub, ghostVars>>
+              ELSE AbortSync
+            ELSE
+              /\ base' = disk
+              /\ ResetSync
+              /\ UNCHANGED <<disk, doc, prevMd, landed, subOk, dropSub, ghostVars>>
+       [] Reconcile = "push" ->
+            IF CasAllows(Remote) THEN
+              /\ silentOverwrite' = (silentOverwrite \/ SyncWriteOverwritesUnseen(Remote))
+              /\ doc' = disk
+              /\ prevMd' = NONE
+              /\ landed' = disk
+              /\ base' = disk
+              /\ ResetSync
+              /\ UNCHANGED <<disk, subOk, dropSub, sweptClean, unilateralLocalDel>>
+            ELSE AbortSync
+       [] Reconcile = "drop" -> StartDrop("drop_local")
 
-\* tools/sync.py::sync(): pull writes remote body to disk and records baseline immediately.
+WriteDisk(md) ==
+  /\ disk' = md
+  /\ base' = md
+  /\ syncPc' = "pulled_disk"
+  /\ UNCHANGED <<doc, prevMd, landed, subOk, dropSub, snapVars, ghostVars>>
+
 LandAndPullWriteDisk ==
   /\ syncPc = "bodies_fetched"
-  /\ ~conflictInRun
-  /\ LET r == IF goneInRun THEN NONE ELSE snapDoc
-     IN  /\ Plan(disk, r, base) = "pull"
-         /\ disk' = r
-         /\ base' = r
-         /\ syncPc' = "pulled_disk"
-         /\ UNCHANGED <<doc, prevMd, landed, subOk, dropSub, snapVars, ghostVars>>
+  /\ Reconcile = "pull"
+  /\ WriteDisk(Remote)
 
-\* tools/sync.py::sync(): if landed differed, call routes/edits.js::landed() (clears prevMd).
+\* Every actual build fetch confirms, even a return to the prior landed hash.
+\* After a normalization prewrite the receipt uses the returned token.
 PullCommitLanded ==
   /\ syncPc = "pulled_disk"
-  /\ IF snapLanded # disk THEN
-       IF doc # NONE THEN
-         /\ prevMd' = NONE
-         /\ landed' = disk
-         /\ ResetSync
-         /\ UNCHANGED <<disk, base, doc, subOk, dropSub, ghostVars>>
-       ELSE
-         AbortSync
-     ELSE
+  /\ IF doc # NONE THEN
+       /\ ConfirmLanded(disk)
        /\ ResetSync
-       /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, dropSub, ghostVars>>
+       /\ UNCHANGED <<disk, base, doc, subOk, dropSub, ghostVars>>
+     ELSE AbortSync
 
 \* ── Conflict resolution: tools/sync.py::take_docs(ids, mine=True) ──
 \* Loads heads snapshot (md and prevMd stripped), marks approved drop ok=-1,
@@ -413,30 +428,28 @@ TakeTheirsApproval ==
   /\ syncPc = "idle"
   /\ OrphanApproval
   /\ dropSub # "approved"
-  /\ CasAllows(NONE)
-  /\ doc' = subOk
-  /\ landed' = subOk
-  /\ prevMd' = NONE
-  /\ snapSubOk' = subOk
-  /\ syncPc' = "restore_doc"
-  /\ sweptClean' = FALSE
-  /\ UNCHANGED <<disk, base, subOk, dropSub, snapDoc, snapLanded, snapDrop, approvalChanged,
-                 goneInRun, conflictInRun, silentOverwrite, unilateralLocalDel>>
+  /\ CreateApproved(subOk)
 
-TakeTheirsFinish ==
-  /\ syncPc = "restore_doc"
-  /\ disk' = snapSubOk
-  /\ base' = snapSubOk
-  /\ ResetSync
-  /\ UNCHANGED <<doc, prevMd, landed, subOk, dropSub, ghostVars>>
+\* The approval push returns the token for the first landed receipt. On a retry
+\* after a lost response, --theirs reads the latest body and token from pull.
+FinishPublication ==
+  /\ syncPc = "created"
+  /\ WriteDisk(snapSubOk)
 
-TakeTheirsInterrupted ==
-  /\ syncPc = "restore_doc"
+TakeTheirsRetry ==
+  /\ syncPc = "idle"
+  /\ dropSub # "approved"
+  /\ PendingRestore(disk, doc, base, landed)
+  /\ WriteDisk(doc)
+
+InterruptPublication ==
+  /\ syncPc = "created"
   /\ AbortSync
 
 TakeMineLoad ==
   /\ syncPc = "idle"
   /\ \/ OrphanApproval
+     \/ PendingRestore(disk, doc, base, landed)
      \/ Plan(disk, doc, base) = "stuck"
      \/ (dropSub = "approved" /\ SweepDirty(disk, doc, base))
   /\ CaptureSnapshot("take_mine_loaded")
@@ -488,8 +501,10 @@ Next ==
   \/ LandAndPullWriteDisk
   \/ PullCommitLanded
   \/ TakeTheirsApproval
-  \/ TakeTheirsFinish
-  \/ TakeTheirsInterrupted
+  \/ TakeTheirsRetry
+  \/ LandApproval
+  \/ FinishPublication
+  \/ InterruptPublication
   \/ TakeMineLoad
   \/ TakeMineSend
   \/ TakeMineDrop
@@ -509,7 +524,13 @@ TypeOK ==
   /\ dropSub \in {"none", "pending", "approved"}
   /\ syncPc \in {"idle", "snap", "drop_sweep", "drop_local", "drop_mine",
                  "drop_subs_done", "drop_committed", "after_sweep",
-                 "bodies_fetched", "pulled_disk", "take_mine_loaded", "restore_doc"}
+                 "bodies_fetched", "pulled_disk", "take_mine_loaded", "created"}
+
+RemoteBeforeDisk ==
+  syncPc = "created" => (disk = NONE /\ doc # NONE /\ landed = NONE)
+
+NoAutomaticRedrop ==
+  syncPc = "drop_local" => snapLanded # NONE
 
 NoDeleteResurrection ==
   sweptClean => (disk = NONE /\ doc = NONE /\ (subOk = NONE \/ base # NONE))
@@ -529,5 +550,8 @@ LandedConsistentAtSteadyState ==
 
 PrevMdMatchesLanded ==
   (prevMd # NONE) => (doc # NONE /\ landed = prevMd)
+
+DirtyBuildCanDiscard ==
+  (doc # NONE /\ landed # NONE /\ doc # landed) => prevMd = landed
 
 =============================================================================

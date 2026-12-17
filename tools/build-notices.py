@@ -8,6 +8,7 @@ import json
 import os
 import re
 
+import io_util
 import markup
 import shell
 
@@ -69,8 +70,7 @@ def _sync_handwritten(tag: str) -> None:
         if n != 1:
             markup.die("%s 里找不到唯一一条 assets/notice.js 内联脚本" % rel)
         if new != src:
-            with open(path, "w", encoding="utf-8") as f:
-                f.write(new)
+            io_util.atomic_write(path, new)
 
 
 def main() -> int:
@@ -83,8 +83,7 @@ def main() -> int:
         with open(OUT, encoding="utf-8") as f:
             old = f.read()
     if old != payload:
-        with open(OUT, "w", encoding="utf-8") as f:
-            f.write(payload)
+        io_util.atomic_write(OUT, payload)
     _sync_handwritten(shell.announce_tag(latest["id"]))
     print("站内公告：已更新 assets/notice-data.js（当前 %s）" % latest["id"])
     return 0

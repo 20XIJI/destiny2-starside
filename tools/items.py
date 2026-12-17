@@ -776,7 +776,7 @@ def suggest(slug=None):
 
 def apply(slug=None):
     """把建议就地落进源稿。可重复跑——已经着色的那些下一趟自然跳过。"""
-    terms, _ = load()
+    terms = forward_terms()
     names = Names(terms)
     total = 0
     for rel in pages(slug):

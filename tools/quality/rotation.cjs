@@ -495,8 +495,143 @@ test('xur: timer trigger xur-sat-0103 syncs weekly inventory via Bungie official
   hStalePrev.signIn('lv2', 2)
   const forcedStaleRes = await hStalePrev.as('lv2', { a: 'sync_xur', force: true })
   assert.equal(forcedStaleRes.ok, 1)
+  assert.equal(forcedStaleRes.arrival, '2020-01-03T17:00:00Z')
+  assert.equal(forcedStaleRes.departure, '2020-01-07T17:00:00Z')
   assert.equal(hStalePrev.store.counters.get('xur').stale, null)
   assert.equal(hStalePrev.published['destiny2-starside/rotation/xur.json'].stale, undefined)
+})
+
+const xurWeek = { arrival: '2026-11-13T17:00:00Z', departure: '2026-11-17T17:00:00Z' }
+const xurTimer = { Type: 'Timer', TriggerName: 'xur-sat-0103' }
+const xurFile = 'destiny2-starside/rotation/xur.json'
+
+function xurHooks(feed) {
+  const { XUR_FEED_URL } = require(path.join(root, 'functions/api/xur.js'))
+  return {
+    Date: class Clock extends Date {
+      static time = Date.parse('2026-11-13T17:03:00Z')
+      static now() { return Clock.time }
+      constructor(...args) { super(...(args.length ? args : [Clock.time])) }
+    },
+    async fetch(url) {
+      if (url === XUR_FEED_URL) {
+        return okJson({ content: { rendered: `<script>window.KYBER_XUR_DATA = ${JSON.stringify(feed)};</script>` } })
+      }
+      if (url.includes('/Destiny2/Vendors/')) return xurVendorsRes()
+      const m = /DestinyInventoryItemDefinition\/(\d+)\//.exec(url)
+      assert.ok(m, 'unexpected url: ' + url)
+      return bungieItemRes({ displayProperties: { name: '物品' + m[1] }, itemTypeDisplayName: '手炮' })
+    },
+  }
+}
+
+test('xur: future arrivals are not published and a future fresh record cannot suppress a corrected retry', async () => {
+  const { xurSignature } = require(path.join(root, 'functions/api/xur.js'))
+  const feed = { ...xurWeek, slots: XUR_SLOTS.slice(0, 12), arrival: '2026-11-14T17:00:00Z' }
+  const hooks = xurHooks(feed)
+  const h = harness({}, hooks)
+  const future = await h.main(xurTimer)
+  assert.equal(future.ok, 0)
+  assert.match(future.error, /arrival/)
+  assert.equal(h.published[xurFile], undefined)
+  assert.equal(h.store.counters.has('xur'), false)
+
+  const entry = { arrival: feed.arrival, departure: feed.departure, sig: xurSignature(feed) }
+  const poisoned = harness({ counters: [{ _id: 'xur', ...entry, fresh: true, history: [entry], items: [{ hash: 1 }] }] }, hooks)
+  feed.arrival = xurWeek.arrival
+  const retry = await poisoned.main(xurTimer)
+  assert.equal(retry.ok, 1)
+  assert.equal(retry.skipped, undefined)
+  assert.equal(poisoned.published[xurFile].arrival, xurWeek.arrival)
+  assert.deepEqual(poisoned.store.counters.get('xur').history.map((h) => h.arrival), [xurWeek.arrival])
+})
+
+test('xur: same-week correction replaces the short window but the next week still rejects a repeated inventory', async () => {
+  const feed = { slots: XUR_SLOTS.slice(0, 12), arrival: xurWeek.arrival, departure: '2026-11-13T17:10:00Z' }
+  const hooks = xurHooks(feed)
+  const h = harness({}, hooks)
+  assert.equal((await h.main(xurTimer)).ok, 1)
+  hooks.Date.time = Date.parse('2026-11-13T18:03:00Z')
+  feed.arrival = '2026-11-13T17:01:00Z'
+  feed.departure = xurWeek.departure
+  const corrected = await h.main(xurTimer)
+  assert.equal(corrected.ok, 1, corrected.error)
+  assert.equal(h.published[xurFile].arrival, feed.arrival)
+  assert.equal(h.published[xurFile].departure, feed.departure)
+  assert.deepEqual(h.store.counters.get('xur').history.map((x) => x.arrival), [feed.arrival])
+  assert.equal((await h.main(xurTimer)).skipped, 1)
+
+  hooks.Date.time = Date.parse('2026-11-20T17:03:00Z')
+  feed.arrival = '2026-11-20T17:00:00Z'
+  feed.departure = '2026-11-24T17:00:00Z'
+  const duplicate = await h.main(xurTimer)
+  assert.equal(duplicate.ok, 0)
+  assert.match(duplicate.error, /重复/)
+  assert.equal(h.published[xurFile].departure, xurWeek.departure)
+})
+
+test('xur: padded Kyber hashes preserve the catalog item, currency, active and reusable perks, and signature', async () => {
+  const { xurSignature } = require(path.join(root, 'functions/api/xur.js'))
+  const slots = (key) => [{
+    hash: key(2779821308),
+    costs: [{ hash: key(800069450), quantity: 17 }],
+    sockets: [{ plugCategoryIdentifier: 'frames', plugHash: key(2272927194), reusablePlugs: [{ hash: key(3661387068) }] }],
+  }, ...XUR_SLOTS.slice(0, 10)]
+  const feed = { slots: slots((n) => ` ${n} `), arrival: '2026-11-06T17:00:00Z' }
+  const h = harness({}, xurHooks(feed))
+  h.signIn('lv2', 2)
+  const result = await h.as('lv2', { a: 'sync_xur', kyber: feed })
+  assert.equal(result.ok, 1, result.error)
+  assert.equal(result.departure, '2026-11-10T17:00:00Z')
+  const item = h.published[xurFile].items.find((it) => it.hash === 2779821308)
+  assert.equal(item?.n, '物品 2779821308')
+  assert.equal(item.cost.cur, '物品 800069450')
+  assert.equal(item.cols[0].act, 2272927194)
+  assert.deepEqual(item.cols[0].ops.map((p) => p.name), ['物品 2272927194', '物品 3661387068'])
+  assert.equal(h.store.counters.get('xur').sig, xurSignature(slots(Number)))
+})
+
+test('xur: an expired departure cannot become fresh through an arrival fallback or block a valid retry', async () => {
+  const { xurSignature } = require(path.join(root, 'functions/api/xur.js'))
+  const wk = xurWeek
+  const slots = XUR_SLOTS.slice(0, 12)
+  const expired = '2020-01-07T17:00:00Z'
+  const feed = { slots, arrival: 'bad-date', departure: expired }
+  const hooks = xurHooks(feed)
+  const h = harness({}, hooks)
+  const timer = xurTimer
+  const file = xurFile
+  const result = await h.main(timer)
+  assert.equal(result.ok, 0)
+  assert.match(result.error, /departure/)
+  assert.equal(h.published[file], undefined)
+  assert.equal(h.store.counters.has('xur'), false)
+
+  h.signIn('lv2', 2)
+  const manual = await h.as('lv2', { a: 'sync_xur', kyber: feed })
+  assert.match(manual.error, /departure/)
+  assert.equal(h.published[file], undefined)
+
+  // 旧版曾把倒置窗口写入 fresh 和 history，连相同签名的修正也不能跳过。
+  const invalid = { arrival: wk.arrival, departure: expired, sig: xurSignature(feed) }
+  const poisoned = harness({ counters: [{ _id: 'xur', ...invalid, fresh: true, history: [invalid], items: [{ hash: 1 }] }] }, hooks)
+  feed.departure = wk.arrival
+  const equal = await poisoned.main(timer)
+  assert.equal(equal.ok, 0)
+  assert.equal(poisoned.published[file].items[0].hash, 1)
+  assert.equal(poisoned.published[file].stale.arrival, wk.arrival)
+
+  feed.departure = wk.departure
+  for (const run of [h, poisoned]) {
+    const retry = await run.main({ Type: 'Timer', TriggerName: 'xur-sat-retry' })
+    assert.equal(retry.ok, 1)
+    assert.equal(retry.skipped, undefined)
+    assert.equal(run.published[file].arrival, wk.arrival)
+    assert.equal(run.published[file].departure, wk.departure)
+    assert.equal(run.published[file].items.length, slots.length)
+    assert.equal(run.store.counters.get('xur').stale, null)
+    assert.equal((await run.main(timer)).skipped, 1)
+  }
 })
 
 test('xur: 4-week history in counters/xur, idempotent retry, and duplicate signature rejection', async () => {
@@ -519,7 +654,7 @@ test('xur: 4-week history in counters/xur, idempotent retry, and duplicate signa
     'xurSignature 必须感知 sockets Perk 变化'
   )
   const preHistory = Array.from({ length: 4 }, (_, i) => ({
-    arrival: `2026-01-0${i + 1}T17:00:00Z`,
+    arrival: new Date(Date.parse(wk.arrival) - (4 - i) * 7 * 86400e3).toISOString(),
     sig: i === 3 ? xurSignature({ slots: altSlots, location: 'Bazaar, Tower' }) : ('old-xur-' + i),
     total: 47,
     updatedAt: '2026-01-01T17:03:00Z',
@@ -792,4 +927,115 @@ test('eververse & xur: adaError short-circuits Ada fetch, entities decode, and w
   const h = harness({}, { async fetch() { return okJson({}, 503) } })
   const authErr = await h.main({ body: JSON.stringify({ a: 'me' }), headers: { authorization: 'Bearer tok-503' } })
   assert.equal(JSON.parse(authErr.body).error, 'auth unavailable')
+})
+
+test('rotation hardening: Bungie HTTP-200 errors fail fast, empty tier falls back, hash/size/URL/arrival validated', async () => {
+  const { fetchManifestItem, absUrl, getApiKey } = require(path.join(root, 'functions/api/shop-common.js'))
+  const { cleanXur, collectHashes, currentXurWindow } = require(path.join(root, 'functions/api/xur.js'))
+
+  // 1. fetchManifestItem rejects non-digit hash and Bungie ErrorCode != 1 / missing Response
+  await assert.rejects(() => fetchManifestItem('../evil', 'k', 'ua', 'test'), /非法 hash/)
+  const prevFetch = global.fetch
+  try {
+    global.fetch = async () => okJson({ ErrorCode: 5, Message: 'SystemDisabled' })
+    await assert.rejects(() => fetchManifestItem('12345', 'k', 'ua', 'item'), /Error 5/)
+    global.fetch = async () => okJson({ ErrorCode: 1 })
+    await assert.rejects(() => fetchManifestItem('12345', 'k', 'ua', 'item'), /缺少 Response/)
+  } finally {
+    global.fetch = prevFetch
+  }
+
+  // 2. Xur Bungie Vendors HTTP-200 ErrorCode != 1 fails fast
+  const hErr = harness({}, {
+    async fetch(url) {
+      if (url.includes('/Destiny2/Vendors/')) return okJson({ ErrorCode: 5, Message: 'Maintenance' })
+      return okJson({ content: { rendered: `<script>window.KYBER_XUR_DATA = ${JSON.stringify({ slots: XUR_SLOTS, arrival: currentXurWindow().arrival })};</script>` } })
+    },
+  })
+  const vendorErr = await hErr.main({ Type: 'Timer', TriggerName: 'xur-sat-0103' })
+  assert.equal(vendorErr.ok, 0)
+  assert.match(vendorErr.error, /Error 5/)
+
+  // 3. absUrl drops non-Bungie URLs and strictCommon enforces /common/
+  assert.equal(absUrl('https://evil.example/a.png'), '')
+  assert.equal(absUrl('//evil.example/a.png'), '')
+  assert.equal(absUrl('javascript:alert(1)'), '')
+  assert.equal(absUrl('/common/../secret.png'), '')
+  assert.equal(absUrl('/icons/a.png', { strictCommon: true }), '')
+  assert.equal(absUrl('/common/destiny2_content/icons/a.jpg', { strictCommon: true }), 'https://www.bungie.net/common/destiny2_content/icons/a.jpg')
+  assert.equal(absUrl('https://www.bungie.net/common/a.jpg', { strictCommon: true }), 'https://www.bungie.net/common/a.jpg')
+
+  // 4. cleanXur: empty defMap tier falls back to TIER_ZH[src.tier] || '传说' and drops non-Bungie src URLs
+  assert.throws(() => collectHashes([{ hash: '123/../456' }]), /非法 hash/)
+  const cleaned = cleanXur(
+    {
+      arrival: 'not-a-valid-date',
+      slots: [{
+        hash: 1001,
+        name: '测试金枪',
+        subtype: '手炮',
+        tier: 'Exotic',
+        icon: 'https://evil.example/x.png',
+        screenshot: '//evil.example/s.png',
+        costs: [{ hash: 800069450, quantity: 23, icon: 'https://evil.example/c.png' }],
+      }],
+    },
+    new Map([['1001', { name: '测试金枪', type: '手炮', tier: '', icon: '', screenshot: '', classType: -1 }]]),
+    {}
+  )
+  assert.equal(cleaned.items[0].tier, '异域', 'Manifest tier 为空时应回退到 TIER_ZH[src.tier]')
+  assert.equal(cleaned.items[0].icon, '', '非 Bungie CDN 的 src.icon 必须被丢弃')
+  assert.equal(cleaned.items[0].shot, null, '非 Bungie CDN 的 src.screenshot 必须被丢弃')
+  assert.equal(cleaned.items[0].cost.icon, '', '非 Bungie CDN 的 cost.icon 必须被丢弃')
+  assert.equal(cleaned.arrival, currentXurWindow().arrival, '非法 arrival 必须回退到当前周期')
+
+  // 5. sync_rotation & sync_xur reject injected hashes, oversized payloads, and tolerate malformed arrival
+  const h = harness({}, {
+    async fetch(url) {
+      if (url.includes('/Destiny2/Vendors/')) return xurVendorsRes()
+      const m = /DestinyInventoryItemDefinition\/(\d+)\//.exec(url)
+      assert.ok(m, 'unexpected url: ' + url)
+      return bungieItemRes({
+        itemType: 19,
+        itemTypeDisplayName: '物品',
+        displayProperties: { name: '物品' + m[1], icon: '/common/destiny2_content/icons/a.jpg' },
+        inventory: { tierTypeName: '' },
+        classType: 3,
+      })
+    },
+  })
+  h.signIn('lv2', 2)
+  assert.equal((await h.as('lv2', { a: 'sync_rotation', slots: [{ hash: '../bad' }] })).error, 'bad slots')
+  assert.equal((await h.as('lv2', { a: 'sync_rotation', slots: Array.from({ length: 121 }, (_, i) => ({ hash: i + 1 })) })).error, 'bad slots')
+  assert.equal((await h.as('lv2', { a: 'sync_rotation', adaSlots: [{ hash: 'abc' }] })).error, 'bad adaSlots')
+  assert.equal((await h.as('lv2', { a: 'sync_xur', kyber: { slots: [{ hash: '1/2' }] } })).error, 'bad kyber')
+  assert.equal((await h.as('lv2', { a: 'sync_xur', kyber: { slots: Array.from({ length: 121 }, (_, i) => ({ hash: i + 1 })) } })).error, 'bad kyber')
+  for (const badKyber of [{ exoticArmor: 123 }, { strangeOffers: {} }, { slots: 'not-array' }]) {
+    const r = await h.as('lv2', { a: 'sync_xur', kyber: badKyber })
+    assert.equal(r.status, 400, `non-array group must return 400, got ${r.status}`)
+    assert.equal(r.error, 'bad kyber')
+  }
+
+  const nullableSlots = XUR_SLOTS.slice(0, 12).map((s, i) => (
+    i === 0
+      ? { ...s, costs: null, sockets: null }
+      : i === 1
+        ? { ...s, costs: [{ hash: '', quantity: 1 }], sockets: [{ plugHash: '', plugCategoryIdentifier: 'barrels', reusablePlugs: null }] }
+        : i === 2
+          ? { ...s, sockets: [{ plugHash: 3661387068, plugCategoryIdentifier: 'barrels', reusablePlugs: [{ hash: '' }] }] }
+          : s
+  ))
+  const nullableRes = await h.as('lv2', { a: 'sync_xur', kyber: { slots: nullableSlots } })
+  assert.equal(nullableRes.ok, 1, '合法 Kyber 载荷中的 null costs/sockets/reusablePlugs 与空串 hash 不应被误拒')
+
+  const badArrivalSync = await h.as('lv2', {
+    a: 'sync_xur',
+    kyber: { arrival: 'invalid-date', slots: XUR_SLOTS.slice(0, 12) },
+  })
+  assert.equal(badArrivalSync.ok, 1, '非法 arrival 不得触发 RangeError')
+  assert.equal(badArrivalSync.arrival, currentXurWindow().arrival)
+  assert.equal(h.published['destiny2-starside/rotation/xur.json'].items[0].tier, '传说', '缺失 tierTypeName 且无 src.tier 时应回退为传说而非基础')
+
+  // 6. getApiKey checks repo root .env.local path cleanly when env var absent
+  assert.equal(typeof getApiKey, 'function')
 })

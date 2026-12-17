@@ -8,8 +8,8 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 
 | 目录 / 文件 | 职责与改法 |
 |---|---|
-| `site/` | 唯一部署目录。手写文件仅包括：`index.html`、`404.html`、`sw.js`、全部页面 `*/style.css`（含共享样式全站共 60 份 `.css`）、`assets/`（含手写 `boot.js`、`engine.js`、`dialog.js`、`img-studio.js`、`test-notice.js`；不含生成物 `search.json.gz`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.json.gz`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含构建拼接物 `builds/view.bundle.js`）、`weapons/{app,pvp}.js`、`calc/{engine,app}.js`（不含生成物 `calc/index.html`、`calc/{dr,wd}.json.gz`）、`tier/{style.css,app.js}`（不含生成物 `tier/index.html`、`tier/pool.json.gz`）、`poster/{style.css,app.js}`（不含生成物 `poster/index.html`）与 `emblems/{style.css,app.js}`（不含生成物 `emblems/index.html`、`emblems/data.json.gz`）；其余 HTML、`site/{armor-mods,armor-sets,artifact-mods}/edit.json`（由 `tools/editmap.py` 生成）、数据载荷与拼接脚本均由生成器产出 |
-| `references/docs/` | 散文与表资料页源稿（46 篇），改文案直接改 `.md` |
+| `site/` | 唯一部署目录。手写文件仅包括：`index.html`、`404.html`、`sw.js`、全部页面 `*/style.css`（含共享样式全站共 61 份 `.css`）、`assets/`（含手写 `boot.js`、`engine.js`、`dialog.js`、`img-studio.js`、`test-notice.js`；不含生成物 `search.json.gz`、`pinyin-dict.json.gz`、`pinyin-match.js`、`notice-data.js`、`assets/packs/*` 与 `assets/rec/*.json.gz`）、`admin/`（不含 `terms.json.gz`、`pages.js`）、`eververse/`、`dps-ranking/filter.js`、`builds/{card,render,likes,tip,shot,set,source}.js`、`builds/card.css`、`builds/new/form.js`（不含构建拼接物 `builds/view.bundle.js`）、`weapons/{app,pvp}.js`、`calc/{engine,app}.js`（不含生成物 `calc/index.html`、`calc/{dr,wd}.json.gz`）、`tier/{style.css,app.js}`（不含生成物 `tier/index.html`、`tier/pool.json.gz`）、`poster/{style.css,app.js}`（不含生成物 `poster/index.html`）与 `emblems/{style.css,app.js}`（不含生成物 `emblems/index.html`、`emblems/data.json.gz`）；其余 HTML、`site/{armor-mods,armor-sets,artifact-mods}/edit.json`（由 `tools/editmap.py` 生成）、数据载荷与拼接脚本均由生成器产出 |
+| `references/docs/` | 散文与表资料页源稿（48 篇），改文案直接改 `.md` |
 | `references/keys/` | 主键骨架源稿（23 篇，含 `artifact-mods.md`、`armor-sets.md`），改行文案改 `data/` 记录 |
 | `references/builds/` | 按赛季存放配装源稿 JSON；`references/pages/` 存矩阵映射 |
 | `data/` | 构建输入层（不上线），按四层单向 DAG 组织：`data/catalog/`（纯只读 Manifest + `lookup/`）、`data/upstream/`（`ddc/`、`pinyin.json`、`type-icons.json`）、`data/authored/`（分域稀疏人工资产：`entities.json`、`aliases.json`、`ddc-ignore.json`、`schema/rec-fields.json`、`mechanics/*.json`、`reviews/{aegis,lgpig}.json`、`armory/*.json`、`calc/{wd,dr}.json`）、`data/derived/`（机器蒸馏缓存）与 `data/index/`（不入库）。读取统一走 `resolve.Facts`、`resolve.parse_ref()` 与 `Facts.canonical()` |
@@ -57,6 +57,7 @@ python3 tools/convert-build.py                # 推荐配装页、合集与词�
 python3 tools/build-weapons.py                # 装备库载荷与页壳
 python3 tools/build-calc.py                   # 增伤与减伤计算器载荷与页壳
 python3 tools/build-tier.py                   # T 级表生成器素材池与页壳
+python3 tools/build-poster.py                 # 公告图生成器页壳
 python3 tools/build-emblems.py                # 名片图鉴载荷与页壳
 python3 tools/build-home.py                   # 首页预览与 rota.js 攻略映射
 python3 tools/build-search.py                 # 全站搜索索引 search.json.gz 与裁切版 pinyin-dict.json.gz / pinyin-match.js

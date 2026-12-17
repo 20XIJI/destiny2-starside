@@ -21,6 +21,7 @@ import hashlib
 import http.client
 import json
 import os
+import re
 import sys
 import tempfile
 import urllib.error
@@ -31,6 +32,18 @@ PX_PER_CHAR = 7.0
 PT_PER_PX = 0.75
 MAX_COL_CHARS = 64
 MIN_ROW_PT = 15.0
+_CONTROL_SHEET_TITLE_RE = re.compile(r'[\x00-\x1f\x7f]')
+_ILLEGAL_SHEET_TITLE_RE = re.compile(r'[\\/*?:\[\]]')
+
+
+def sanitize_sheet_title(title):
+    """清洗 Excel 工作表非法字符并裁到 31 字符以内，清空时回退为 sheet。"""
+    cleaned = _CONTROL_SHEET_TITLE_RE.sub('', str(title or ''))
+    cleaned = _ILLEGAL_SHEET_TITLE_RE.sub('_', cleaned).strip().strip("'")
+    cleaned = cleaned[:31].strip().strip("'")
+    if not cleaned or not cleaned.strip('_'):
+        return 'sheet'
+    return cleaned
 
 
 def die(msg):
@@ -121,7 +134,7 @@ def main(argv):
     wb = Workbook()
     # 新建的 Workbook 一定有活动表，但 openpyxl 的类型标注写的是 Optional
     ws = wb.active if wb.active is not None else wb.create_sheet()
-    ws.title = (data.get('title') or 'sheet')[:31]
+    ws.title = sanitize_sheet_title(data.get('title'))
 
     published = False
     with tempfile.TemporaryDirectory(dir=parent) as cache:

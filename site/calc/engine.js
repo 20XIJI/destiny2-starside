@@ -1306,8 +1306,13 @@
       return /^\d+$/.test(h) ? h : null;
     }
 
+    function isExoticWpn(s) { return s.sub === '异域武器'; }
+    function isWdPerk(s) { return s.sub === '武器 Perk' || s.sub === '起源特性'; }
+    function isDrWpn(s) { return s.cat === 'weapons'; }
+    function isDrPerk(s) { return s.cat === 'origin' || isDrWpn(s); }
+
     function isWeaponSource(s, isDR) {
-      return isDR ? (s.cat === 'weapons' || s.cat === 'origin') : (s.sub === '异域武器' || s.cat === 'perks');
+      return isDR ? isDrPerk(s) : isExoticWpn(s) || isWdPerk(s);
     }
 
     const setBonuses = (params.setBonuses && typeof params.setBonuses === 'object') ? params.setBonuses : {};
@@ -1420,10 +1425,6 @@
         pushGunIds(drIds, drIdx.byName[name], drFilter);
       }
     };
-    const isExoticWpn = function (s) { return s.sub === '异域武器'; };
-    const isDrWpn = function (s) { return s.cat === 'weapons'; };
-    const isWdPerk = function (s) { return s.cat === 'perks'; };
-    const isDrPerk = function (s) { return s.cat === 'origin' || s.cat === 'weapons'; };
 
     const rawGuns = Array.isArray(slots.guns) ? slots.guns : [];
     for (let i = 0; i < rawGuns.length; i++) {
@@ -1451,8 +1452,8 @@
     const eqHashes = Object.keys(hashCounts);
     for (let i = 0; i < eqHashes.length; i++) {
       const h = eqHashes[i];
-      const wHits = (wdIdx.byHash[h] || []).filter(function (s) { return s.sub === '异域武器'; });
-      const dHits = (drIdx.byHash[h] || []).filter(function (s) { return s.cat === 'weapons'; });
+      const wHits = (wdIdx.byHash[h] || []).filter(isExoticWpn);
+      const dHits = (drIdx.byHash[h] || []).filter(isDrWpn);
       if (!wHits.length && !dHits.length) continue;
       const gName = (wHits[0] || dHits[0]).name;
       if (seenGunNames[gName]) continue;

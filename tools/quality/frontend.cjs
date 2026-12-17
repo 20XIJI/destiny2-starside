@@ -1281,11 +1281,12 @@ function createSwEnv(origin = 'https://starside.work') {
     async delete(name) { return store.delete(name) },
   }
 
-  function mount({ packVer, fetchImpl, exposeInternals = false }) {
+  function mount({ packVer, fetchImpl, exposeInternals = false, Date: dateImpl }) {
     const listeners = {}
     const state = { claimed: false, skipWaitingCalls: 0, updateCalls: 0 }
     const ctx = {
       self: null,
+      Date: dateImpl || Date,
       URL,
       Uint8Array,
       DataView,
@@ -1316,7 +1317,7 @@ function createSwEnv(origin = 'https://starside.work') {
     ctx.self = ctx
     vm.createContext(ctx)
     const tail = exposeInternals
-      ? '\nthis._sw = { PACK_VER, SEMANTIC_SKIP, HASHED_WEBP, FONT_WOFF2, MAX_MEM_PACKS, parsePack, expandManifest, lookupPack, pageKeyFromReferrer, allowColdPack, rememberPack, memPacks, memOrder, inflightPacks };'
+      ? '\nthis._sw = { PACK_VER, SEMANTIC_SKIP, HASHED_WEBP, FONT_WOFF2, MAX_MEM_PACKS, decodeGz, parsePack, expandManifest, lookupPack, pageKeyFromReferrer, allowColdPack, rememberPack, memPacks, memOrder, inflightPacks };'
       : ''
     vm.runInContext(swSrc + tail, ctx, { filename: 'sw.js' })
 
@@ -2073,4 +2074,376 @@ test('raid/dungeon search aliases expand cleanly in pinyin-match, home.js, and a
   assert.equal(t.sandbox.window.starsideFilter('地窖'), 1, '资料页工具条搜「地窖」应命中深岩墓室条目')
   assert.equal(t.sandbox.window.starsideFilter('深坑'), 1, '资料页工具条搜「深坑」应命中异端深渊条目')
   assert.equal(t.sandbox.window.starsideFilter('dsc'), 1, '资料页工具条搜 dsc 应命中深岩墓室条目')
+})
+
+test('engine.js inline() blocks unsafe URLs and HTML-entity schemes while escaping safe href attributes', () => {
+  const engine = require(path.join(site, 'assets/engine.js'))
+  for (const bad of [
+    '[点我](javascript:alert`1`)',
+    '[点我](javascript&#58;alert`1`)',
+    '[点我](javascript&colon;alert`1`)',
+    '[点我](data&#58;text/html,x)',
+    '[点我](x" onmouseover="alert`1`)',
+    '[点我](//evil.example/x)',
+    '[点我](java\tscript:alert`1`)',
+  ]) {
+    const html = engine.inline(bad, true)
+    assert.equal(html, '点我', `危险链接应退化为纯文本：${bad}`)
+    assert.doesNotMatch(html, /<a\b|href=|onmouseover=/i)
+  }
+  assert.doesNotMatch(engine.inline('[点我](javascript:alert(1))', true), /<a\b|href=/i)
+  assert.equal(
+    engine.inline('[武器库](../weapons/index.html?q=a&b=1)', true),
+    '<a href="../weapons/index.html?q=a&amp;b=1">武器库</a>'
+  )
+  assert.equal(
+    engine.inline('[锚点](#sec-1)', true),
+    '<a href="#sec-1">锚点</a>'
+  )
+  assert.equal(
+    engine.inline('[外链](https://starside.work/a?x=1&y=2)', true),
+    '<a href="https://starside.work/a?x=1&amp;y=2" target="_blank" rel="noopener">外链</a>'
+  )
+  assert.equal(
+    engine.inline('[邮件](mailto:test@example.com)', true),
+    '<a href="mailto:test@example.com">邮件</a>'
+  )
+  assert.equal(
+    engine.inline('[click](https://example.com/{void|x})', true),
+    '<a href="https://example.com/{void|x}" target="_blank" rel="noopener">click</a>',
+    '链接 href 内的花括号着色语法不得被展开破坏属性边界'
+  )
+  assert.equal(
+    engine.inline('[**{el-solar|烈日}**与~~旧~~](https://example.com/*a*~~b~~{el-arc|c})', true),
+    '<a href="https://example.com/*a*~~b~~{el-arc|c}" target="_blank" rel="noopener"><strong><span class="el-solar">烈日</span></strong>与<s>旧</s></a>',
+    '链接标签内仍应正常渲染粗体、删除线与着色，同时保护 href 不被后续格式化污染'
+  )
+})
+
+test('service worker retries update after cooldown, refreshes remoteNewVer after TTL, and handles short decodeGz buffers', async () => {
+  let now = 1_700_000_000_000
+  const FakeDate = Object.assign(function (...a) { return new Date(...(a.length ? a : [now])) }, {
+    now: () => now,
+  })
+  const VER1 = 'aaaa111100'
+  const VER2 = 'bbbb222200'
+  const VER3 = 'cccc333300'
+  const env = createSwEnv()
+  const { FakeResponse } = env
+  let remoteVer = VER2
+  let verProbes = 0
+  const sw = env.mount({
+    packVer: VER1,
+    Date: FakeDate,
+    exposeInternals: true,
+    async fetchImpl(req) {
+      const url = typeof req === 'string' ? req : req.url
+      const rel = new URL(url).pathname.replace(/^\//, '')
+      if (rel === 'assets/packs/sw-ver.js') {
+        verProbes += 1
+        return new FakeResponse(`self.SS_PACK_VER="${remoteVer}";`)
+      }
+      if (rel === 'assets/packs/index.json.gz') {
+        return new FakeResponse(JSON.stringify({ ver: VER1, packs: {}, dirs: {}, a: {}, m: {}, s: {} }))
+      }
+      return new FakeResponse('<html>ok</html>')
+    },
+  })
+
+  assert.equal(await sw.sw.decodeGz(new ArrayBuffer(0)), '', '0 字节缓冲区不应抛 RangeError')
+  assert.equal(await sw.sw.decodeGz(Uint8Array.from([65]).buffer), 'A', '1 字节缓冲区不应抛 RangeError')
+
+  const nav1 = await sw.fetchSw('index.html', { mode: 'navigate', resultingClientId: 't1' })
+  await nav1.waitBg()
+  assert.equal(sw.state.updateCalls, 1)
+  assert.equal(verProbes, 1)
+
+  now += 5000
+  const nav2 = await sw.fetchSw('index.html', { mode: 'navigate', resultingClientId: 't2' })
+  await nav2.waitBg()
+  assert.equal(sw.state.updateCalls, 1, '冷却期内不应重复触发 registration.update()')
+  assert.equal(verProbes, 1, 'TTL 内应复用 remoteNewVer')
+
+  now += 35000
+  const nav3 = await sw.fetchSw('index.html', { mode: 'navigate', resultingClientId: 't3' })
+  await nav3.waitBg()
+  assert.equal(sw.state.updateCalls, 2, '超过冷却期后应允许重试 registration.update()')
+  assert.equal(verProbes, 1, '60 秒 TTL 内仍不重复探测 sw-ver.js')
+
+  remoteVer = VER3
+  now += 30000
+  const nav4 = await sw.fetchSw('index.html', { mode: 'navigate', resultingClientId: 't4' })
+  await nav4.waitBg()
+  assert.equal(verProbes, 2, '超过 60 秒 TTL 后应重新探测 sw-ver.js')
+  assert.equal(sw.state.updateCalls, 3, '再次过冷却期后应再次尝试更新')
+})
+
+test('spark.js dropRects invalidates cached svgRect on parsed rows after scroll/resize', () => {
+  const src = fs.readFileSync(path.join(site, 'assets/spark.js'), 'utf8')
+    .replace(/^\s*export default function init/, 'function init')
+  let rectCalls = 0
+  const winListeners = {}
+  const tableListeners = {}
+  const mkAttrEl = () => ({
+    attrs: {},
+    setAttribute(k, v) { this.attrs[k] = String(v) },
+    removeAttribute(k) { delete this.attrs[k] },
+  })
+  const curEl = mkAttrEl()
+  const focusEl = mkAttrEl()
+  const svgEl = {
+    querySelector: (sel) => (sel === '.spk-cur' ? curEl : sel === '.spk-focus' ? focusEl : null),
+    getBoundingClientRect() { rectCalls += 1; return { left: 10, width: 86, top: 0, bottom: 26 } },
+  }
+  const td0 = {
+    textContent: '100',
+    dataset: {},
+    children: [],
+    appendChild(child) { this.children.push(child); return child },
+    getBoundingClientRect() { return { left: 10, width: 86, top: 0, bottom: 26 } },
+    closest: (s) => (s === 'td' ? td0 : null),
+  }
+  const td1 = { textContent: '120', dataset: {} }
+  const tr = { children: [td0, td1] }
+  const heads = [
+    { textContent: '10s', setAttribute() {} },
+    { textContent: '20s', setAttribute() {} },
+  ]
+  const table = {
+    querySelectorAll: (s) => (s === 'tbody tr' ? [tr] : []),
+    addEventListener(ev, fn) { (tableListeners[ev] = tableListeners[ev] || []).push(fn) },
+    setAttribute() {},
+  }
+  const rafQueue = []
+  const flushRaf = () => { while (rafQueue.length) rafQueue.shift()() }
+  const sandbox = {
+    window: {
+      innerWidth: 1280,
+      innerHeight: 720,
+      addEventListener(ev, fn) { (winListeners[ev] = winListeners[ev] || []).push(fn) },
+    },
+    document: {
+      querySelector: (s) => (s === '.gen' ? table : null),
+      createElement(tag) {
+        const el = {
+          tagName: tag.toUpperCase(),
+          className: '',
+          hidden: false,
+          children: [],
+          style: {},
+          offsetWidth: 60,
+          offsetHeight: 30,
+          setAttribute() {},
+          get firstChild() { return svgEl },
+        }
+        return el
+      },
+      body: { appendChild() {} },
+    },
+    requestAnimationFrame(fn) { rafQueue.push(fn); return rafQueue.length },
+    cancelAnimationFrame() { rafQueue.length = 0 },
+    Map, Math, Number, parseFloat, isNaN, Infinity, String,
+  }
+  vm.createContext(sandbox)
+  vm.runInContext(src + '\nthis.init = init;', sandbox)
+  sandbox.init(heads, [0, 1])
+
+  tableListeners.pointermove[0]({ target: td0, clientX: 20 })
+  flushRaf()
+  assert.equal(rectCalls, 1)
+  tableListeners.pointermove[0]({ target: td0, clientX: 60 })
+  flushRaf()
+  assert.equal(rectCalls, 1, '未滚动或缩放时应复用 svgRect 缓存')
+  winListeners.resize[0]()
+  tableListeners.pointermove[0]({ target: td0, clientX: 40 })
+  flushRaf()
+  assert.equal(rectCalls, 2, 'resize 调用 dropRects 后必须重新测量 parsed 行上的 svgRect')
+  winListeners.scroll[0]()
+  tableListeners.pointermove[0]({ target: td0, clientX: 50 })
+  flushRaf()
+  assert.equal(rectCalls, 3, 'scroll 调用 dropRects 后必须重新测量 parsed 行上的 svgRect')
+})
+
+test('sky-page resizes the starfield after a non-bubbling recpack event on document', () => {
+  const El = domStub()
+  const canvas = Object.assign(new El('canvas'), {
+    clientWidth: 320, clientHeight: 200,
+    getContext: () => ({ setTransform() {} }),
+  })
+  const header = new El('header')
+  header.offsetHeight = 40
+  const title = { textContent: '配装', getBoundingClientRect: () => ({ bottom: 120 }) }
+  const page = Object.assign(new El('div'), { querySelector: () => title })
+  const main = Object.assign(new El('main'), { getBoundingClientRect: () => ({ right: 300 }) })
+  const document = Object.assign(new EventTarget(), {
+    body: { prepend() {} },
+    fonts: { ready: new Promise(() => {}) },
+    createElement: () => canvas,
+    createRange: () => ({ selectNodeContents() {}, getBoundingClientRect: () => ({ right: 200 }) }),
+    querySelector: (s) => ({ '.site-head': header, '.page-head': page, main }[s]),
+    querySelectorAll: () => [],
+  })
+  const window = new EventTarget()
+  const core = fs.readFileSync(path.join(site, 'assets/sky-core.js'), 'utf8').replace(/^export /gm, '')
+  const sky = fs.readFileSync(path.join(site, 'assets/sky-page.js'), 'utf8').replace(/^import .*;/m, '')
+  vm.runInNewContext(core + '\n' + sky, {
+    document, window, addEventListener: window.addEventListener.bind(window),
+    performance, devicePixelRatio: 2, scrollX: 0, scrollY: 0,
+    getComputedStyle: () => ({ getPropertyValue: () => '#ffffff' }),
+    matchMedia: () => ({ matches: true }),
+    ResizeObserver: class { observe() {} },
+    requestAnimationFrame: () => 1,
+    setTimeout(fn) { fn() }, clearTimeout() {},
+  })
+  assert.equal(canvas.width, 640)
+  canvas.clientWidth = 460
+  document.dispatchEvent(new Event('starside:recpack'))
+  assert.equal(canvas.width, 920)
+})
+
+test('image studio closes only on uninterrupted backdrop presses released outside the dialog', () => {
+  const El = domStub()
+  const stage = new El('div')
+  stage.querySelector = () => new El('img')
+  const dialog = Object.assign(new EventTarget(), {
+    setAttribute() {},
+    querySelector: (s) => s === '.ss-studio-stage' ? stage : new El(),
+    getBoundingClientRect: () => ({ left: 50, right: 350, top: 50, bottom: 250 }),
+    showModal() { this.open = true },
+    close() { this.open = false; this.dispatchEvent(new Event('close')) },
+  })
+  const ctx = {
+    window: new EventTarget(), clearTimeout,
+    document: {
+      head: new El('head'), body: new El('body'),
+      getElementById: () => null,
+      createElement: (tag) => tag === 'dialog' ? dialog : new El(tag),
+    },
+  }
+  const studio = fs.readFileSync(path.join(site, 'assets/img-studio.js'), 'utf8').replace(/^export /gm, '')
+  vm.runInNewContext(studio, ctx)
+  const dlg = ctx.open({ title: '测试预览' })
+  const fire = (type, x) => dlg.dispatchEvent(Object.assign(new Event(type), { clientX: x, clientY: 100 }))
+  const release = (x) => { fire('pointerup', x); fire('click', x) }
+  fire('pointerdown', 100)
+  release(10)
+  assert.equal(dlg.open, true, '在对话框内按下，拖到遮罩上松开不关闭')
+  fire('pointerdown', 10)
+  release(100)
+  assert.equal(dlg.open, true, '从遮罩拖到对话框内不关闭')
+  fire('pointerdown', 10)
+  fire('pointercancel', 10)
+  fire('click', 10)
+  assert.equal(dlg.open, true, '取消的按压不能触发关闭')
+  fire('pointerdown', 10)
+  release(10)
+  assert.equal(dlg.open, false)
+})
+
+function xurPage() {
+  const El = domStub()
+  const head = new El('head')
+  head.removeChild = function (el) {
+    this.children.splice(this.children.indexOf(el), 1)
+    el.parentNode = null
+  }
+  const content = new El('div')
+  let host
+  Object.defineProperty(content, 'innerHTML', {
+    set(html) {
+      host = html.includes('id="xur-armor-calc"') ? new El('div') : null
+      if (!host) return
+      Object.defineProperty(host, 'innerHTML', {
+        get() { return this.html },
+        set(markup) {
+          this.html = markup
+          this.children = []
+          if (markup.includes('data-xur-retry')) {
+            const btn = this.appendChild(new El('button'))
+            btn.dataset.xurRetry = ''
+            btn.addEventListener = (event, fn) => { btn[event] = fn }
+          }
+        },
+      })
+    },
+  })
+  let send
+  const inventory = new Promise((resolve) => { send = resolve })
+  const ctx = {
+    location: { hash: '#xur' },
+    addEventListener() {}, setInterval() {},
+    document: {
+      head, body: new El('body'), readyState: 'complete',
+      createElement: (tag) => new El(tag),
+      getElementById: (id) => ({ 'xur-content': content, 'xur-armor-calc': host }[id]),
+      querySelector: (sel) => head.querySelector(sel),
+      querySelectorAll: () => [],
+    },
+    async fetch(url) {
+      return { ok: true, json: () => url.includes('xur.json') ? inventory : { items: [{}] } }
+    },
+  }
+  ctx.window = ctx
+  vm.createContext(ctx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'eververse/app.js'), 'utf8'), ctx)
+  const asset = (tag) => head.children.find((el) => el.tagName === tag)
+  const settle = () => new Promise((resolve) => setImmediate(resolve))
+  return {
+    get host() { return host },
+    async stock() {
+      send({ items: [{ sec: '异域护甲', cls: '泰坦', n: '陨星胸甲' }] })
+      await settle()
+    },
+    async finish(tag, failed = false) {
+      const el = asset(tag)
+      assert.ok(el, '缺少资源请求：' + tag)
+      if (failed) {
+        el.onerror()
+        assert.ok(!head.children.includes(el), '失败资源应移除，允许重新加载')
+      } else {
+        if (tag === 'SCRIPT') vm.runInContext(fs.readFileSync(path.join(site, 'assets/armor-rng.js'), 'utf8'), ctx)
+        el.onload()
+      }
+      await settle()
+    },
+    retry() {
+      const button = host.querySelector('[data-xur-retry]')
+      assert.ok(button && !button.disabled, '失败后应提供可用的重试按钮')
+      button.click()
+    },
+  }
+}
+
+test('Xur calculator recovers when CSS fails after the script and inventory have arrived', async () => {
+  const page = xurPage()
+  await page.finish('SCRIPT')
+  await page.stock()
+  const beforeStyle = page.host.innerHTML
+  await page.finish('LINK', true)
+  page.retry()
+  await page.finish('LINK')
+  assert.match(page.host.innerHTML, /泰坦 · 陨星胸甲/)
+  assert.doesNotMatch(beforeStyle || '', /陨星胸甲/, '样式未就绪前不应挂载')
+  assert.equal(page.host.querySelector('[data-xur-retry]'), null)
+})
+
+test('Xur calculator keeps pending CSS on script retry and waits for both resources', async () => {
+  const page = xurPage()
+  await page.finish('SCRIPT', true)
+  await page.stock()
+  page.retry()
+  await page.finish('SCRIPT')
+  assert.doesNotMatch(page.host.innerHTML, /陨星胸甲/)
+  await page.finish('LINK')
+  assert.match(page.host.innerHTML, /泰坦 · 陨星胸甲/)
+})
+
+test('Xur calculator shows retry instead of mounting when inventory arrives after CSS failure', async () => {
+  const page = xurPage()
+  await page.finish('LINK', true)
+  await page.finish('SCRIPT')
+  await page.stock()
+  page.retry()
+  await page.finish('LINK')
+  assert.match(page.host.innerHTML, /泰坦 · 陨星胸甲/)
 })

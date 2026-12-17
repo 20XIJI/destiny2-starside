@@ -13,6 +13,7 @@ import json
 import os
 import re
 
+import io_util
 import markup
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -291,10 +292,11 @@ INLINE_CSS_MAX = 1536
 
 def _inline_css(path: str) -> str:
     """读取 <= 1.5 KB 页面样式表并剥除块注释与冗余空白，供 <style> 内联。"""
+    import deploy
+
     with open(path, encoding="utf-8") as f:
         css = f.read()
-    css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
-    return "\n".join(ln.strip() for ln in css.splitlines() if ln.strip())
+    return deploy.minify_css(css)
 
 
 def emit_sspre(
@@ -522,8 +524,7 @@ def emit(outdir, out, detail=""):
     path = os.path.join(outdir, "index.html")
     rel = os.path.relpath(path, SITE)
     markup.assert_shape(out, rel)
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(out)
+    io_util.atomic_write(path, out)
 
     if not _EMIT_HUSH:
         print(

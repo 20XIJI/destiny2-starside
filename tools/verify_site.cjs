@@ -281,7 +281,7 @@ function selectChangedTargets(allRoutes, baseRef) {
         if (routeSet.has(cand)) routes.add(cand);
       }
       if (parts[0] === 'builds') {
-        for (const r of ['/builds/index.html', '/builds/sets/index.html', '/builds/view/index.html', '/builds/new/index.html']) {
+        for (const r of ['/builds/index.html', '/builds/sets/index.html', '/builds/view/index.html', '/builds/new/index.html', '/builds/new/set/index.html']) {
           if (routeSet.has(r)) routes.add(r);
         }
       }
@@ -912,6 +912,164 @@ async function checkRouteDialogs(page, route) {
   return { checked: true, issues };
 }
 
+async function checkSetHeader(page, published) {
+  await page.waitForSelector('.build-head .core-mosaic', { timeout: 5000 });
+  return page.evaluate((published) => {
+    const issues = [];
+    const mosaic = document.querySelector('.build-head .core-mosaic');
+    const tiles = [...mosaic.querySelectorAll('img')];
+    if (mosaic.offsetWidth !== 96 || mosaic.offsetHeight !== 96 || tiles.length < 2 ||
+        tiles.some((img) => img.offsetWidth !== 45 || img.offsetHeight !== 45)) {
+      issues.push('collection core should show 45px square tiles inside a 96px square');
+    }
+    if (published) {
+      const node = mosaic.closest('.node');
+      const frame = getComputedStyle(node, '::before');
+      if (frame.width !== '102px' || frame.height !== '102px' ||
+          getComputedStyle(node).position !== 'relative' || getComputedStyle(node).margin !== '3px') {
+        issues.push('published core frame must surround the mosaic with 3px clearance');
+      }
+    }
+    const title = getComputedStyle(document.querySelector('.one-head .id-row'));
+    if (title.alignItems !== 'center' || title.columnGap !== '12px') {
+      issues.push('collection member title and actions are not centered with a 12px gap');
+    }
+    const labels = [...document.querySelectorAll('.set-list li b')];
+    if (labels.length < 2 || labels.some((el) => {
+      const number = getComputedStyle(el, '::before');
+      return !number.content.startsWith('counter(') || number.display === 'none' ||
+        getComputedStyle(el.closest('li')).counterIncrement === 'none';
+    })) issues.push('collection navigation lost its member numbers');
+    if ([...document.querySelectorAll('.set-list span:empty')].some((el) => el.offsetWidth)) {
+      issues.push('collection navigation shows an empty tag');
+    }
+    return issues;
+  }, published);
+}
+
+async function checkSetEditor(page) {
+  await page.locator('#open-import').click();
+  await page.locator('#in').fill(`# 配装布局
+合集：是
+
+# 之灵
+分支：棱镜
+核心：相对主义
+
+## 职业
+职业：猎人
+碎片：保护琢面、孤独琢面
+
+## 武器
+异域武器：英勇利刃
+传说武器：红鲱鱼 | 重建、爆炸光能
+
+## 护甲
+异域护甲：相对主义、觅敌者之灵、矛隼之灵
+头盔：超能洗礼、特殊武器弹药搜寻者
+
+## 神器
+神器：废墟石板
+模组：电介质、不稳定神枪手
+
+# 词条
+分支：缚丝
+核心：中止之跃
+
+## 职业
+职业：泰坦
+
+## 武器
+异域武器：英勇利刃 | 超利刃、冲击核心
+
+## 护甲
+异域护甲：中止之跃`);
+  await page.locator('#do-import').click();
+  const issues = await checkSetHeader(page, false);
+  const layout = await page.evaluate(async () => {
+    const issues = [];
+    const sheet = document.querySelector('#sheet');
+    const preview = document.querySelector('#preview');
+    const [top, bottom] = sheet.querySelectorAll('#sec-1 .slot-row');
+    if (top.children[1].offsetWidth !== 224) issues.push('super slot should be 224px wide');
+    for (const row of [top, bottom]) {
+      const last = row.lastElementChild;
+      if (last.getBoundingClientRect().right !== row.getBoundingClientRect().right ||
+          getComputedStyle(last).flexGrow !== '1') {
+        issues.push(`${last.querySelector('h3').innerText} should fill the remaining row width`);
+      }
+    }
+
+    function checkColumns(root, stage, compact) {
+      const columns = (sel, expected) => {
+        const cells = root.querySelector(sel);
+        const actual = getComputedStyle(cells).gridTemplateColumns.split(' ').length;
+        if (!cells.offsetWidth || actual !== expected) {
+          issues.push(`${stage}: ${sel} expected ${expected} visible columns, got ${actual}`);
+        }
+      };
+      columns('#sec-1 .slot-row + .slot-row .slot:last-child .cells', compact ? 2 : 4);
+      columns('#sec-3 .cells', compact ? 2 : 7);
+      columns('#sec-4 .lead .cells', compact ? 2 : 4);
+      columns('#sec-4 .slot-row:not(.lead) .cells', 1);
+      const rigs = [...root.querySelectorAll('#sec-2 .rig')].filter((el) => el.offsetWidth);
+      if (rigs.length !== (compact ? 2 : 3)) {
+        issues.push(`${stage}: ${rigs.length} visible weapon groups`);
+        return;
+      }
+      const [exotic, legendary] = rigs;
+      const showPerks = Boolean(exotic.querySelector('.ex-perks')?.offsetWidth);
+      if (showPerks === compact) issues.push(`${stage}: empty exotic perk columns should appear only while editing`);
+      if (!compact) return;
+      if (exotic.offsetWidth !== 282 || legendary.offsetWidth !== (legendary.parentElement.offsetWidth - 10) / 2) {
+        issues.push(`${stage}: expected a single exotic and half-row legendary with perks`);
+      }
+      const helm = root.querySelector('#sec-4 .slot-row:not(.lead) .slot');
+      if (Math.abs(helm.offsetWidth - (helm.parentElement.offsetWidth - 20) / 3) > 0.5) {
+        issues.push(`${stage}: helmet should occupy one third of the armor row`);
+      }
+      if (!root.querySelector('.spirits')?.offsetWidth || root.querySelector('#sec-3 .empty')?.offsetWidth) {
+        issues.push(`${stage}: spirits should remain visible and unused artifact cells should collapse`);
+      }
+    }
+
+    checkColumns(sheet, 'editor', false);
+    preview.click();
+    checkColumns(sheet, 'preview', true);
+    preview.click();
+    checkColumns(sheet, 'exit preview', false);
+
+    // Export starts from edit mode. Inspect the actual offscreen frame before rasterization removes it.
+    let captured = false;
+    const observer = new MutationObserver(() => {
+      const frame = document.querySelector('.shot-root #sheet');
+      if (!frame) return;
+      captured = true;
+      checkColumns(frame, 'export', true);
+    });
+    observer.observe(document.body, { childList: true });
+    try {
+      const shot = await window.starsideForm.shot();
+      if (!captured || !shot.blob.size) issues.push('missing rendered build export');
+    } finally {
+      observer.disconnect();
+    }
+    return issues;
+  });
+  issues.push(...layout);
+
+  await page.locator('[data-go="1"]').click();
+  await page.locator('#preview').click();
+  const second = await page.evaluate(() => {
+    const perks = [...document.querySelectorAll('.ex-perks .perk-cell')];
+    const armor = document.querySelector('#sec-4 .lead .slot');
+    return perks.length === 2 && perks.every((el) => el.offsetWidth && getComputedStyle(el).padding === '5px 6px') &&
+      armor.offsetWidth === 282;
+  });
+  if (!second) issues.push('expected two compact exotic perks and 282px single-piece armor');
+  return issues;
+}
+
 async function verifyRoute(context, baseUrl, route, meta) {
   const t0 = Date.now();
   const page = await context.newPage();
@@ -946,6 +1104,12 @@ async function verifyRoute(context, baseUrl, route, meta) {
     issues.push(...filterRes.issues);
     const dlgRes = await checkRouteDialogs(page, route);
     issues.push(...dlgRes.issues);
+    if (route === '/builds/new/set/index.html') {
+      issues.push(...await checkSetEditor(page));
+    } else if (route === '/builds/sets/index.html') {
+      await page.locator('a.entry:has(.core-mosaic):visible').first().click({ timeout: 5000 });
+      issues.push(...await checkSetHeader(page, true));
+    }
   } catch (err) {
     issues.push(`navigation/ready error: ${err instanceof Error ? err.message : String(err)}`);
   } finally {
@@ -1250,14 +1414,22 @@ async function runProbePosterDraft(browser, baseUrl, noticeId) {
 
 function runProbeDeployDryRun() {
   const t0 = Date.now();
-  const proc = cp.spawnSync('python3', ['tools/deploy.py', '--dry-run'], {
-    cwd: REPO_ROOT,
-    encoding: 'utf8',
-    timeout: 30000,
-  });
   const issues = [];
-  if (proc.status !== 0) {
-    issues.push(`deploy.py --dry-run exited ${proc.status}: ${(proc.stderr || proc.stdout).trim().slice(0, 200)}`);
+  const opts = { cwd: REPO_ROOT, encoding: 'utf8', timeout: 30000 };
+  const ref = cp.spawnSync('git', ['rev-parse', '--verify', '--quiet', 'refs/deploy'], opts);
+  const args = ['tools/deploy.py', '--dry-run'];
+  if (ref.status === 1 && !ref.stderr) {
+    // A fresh clone has no local deployment baseline. Preview the initial full upload.
+    args.push('--all');
+  } else if (ref.status !== 0) {
+    issues.push(`git rev-parse refs/deploy failed: ${ref.error?.message || ref.stderr.trim()}`);
+  }
+  if (!issues.length) {
+    const proc = cp.spawnSync('python3', args, opts);
+    if (proc.status !== 0) {
+      const detail = proc.error?.message || (proc.stderr || proc.stdout).trim();
+      issues.push(`${args.join(' ')} exited ${proc.signal || proc.status}: ${detail}`);
+    }
   }
   return { name: 'deploy-dry-run', ok: issues.length === 0, ms: Date.now() - t0, issues };
 }

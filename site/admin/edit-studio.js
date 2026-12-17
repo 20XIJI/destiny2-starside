@@ -676,7 +676,7 @@
   const UI = {
     bar: null, drawer: null, toastEl: null, toastTimer: 0,
     drawerOpen: false, drawerTab: 'edit', palGroup: 'el', xray: true,
-    activeTarget: null, activeNode: null, drafts: {},
+    activeTarget: null, activeNode: null, drafts: {}, submitting: null,
     acState: null, icoState: null, injected: [], reorderBtns: [],
     weaponsCache: null, weaponsLoading: null, pagesLoading: null,
     chromeRO: null, onWinResize: null, jumpIdx: {},
@@ -775,14 +775,32 @@
     return set
   }
 
-  function withdrawProposal (id, btns, onOk) {
+  async function withdrawProposal (id, btns, onOk) {
     if (!id) return
+    const bridge = B
     const list = (Array.isArray(btns) ? btns : [btns]).filter(Boolean)
     list.forEach(b => { b.disabled = true })
-    B.call('edrop', { id }).then(() => B.reload()).then(() => { B.shade(); onOk() }, e => {
+    try { await bridge.call('edrop', { id }) }
+    catch (e) {
       list.forEach(b => { b.disabled = false })
       toast('撤回失败：' + sayErr(e))
-    })
+      return
+    }
+
+    // 重进编辑时服务端可能已列出待审，但本批的投稿回执还在路上。
+    UI.submitting?.withdrawn.add(id)
+    // 撤回已经生效，即使刷新失败，下一版也不能再更新这条待审。
+    const draft = Object.values(UI.drafts).find(d => d?.op === 'insert_after' && d.editId === id)
+    if (draft) { delete draft.editId; saveAllDrafts() }
+    let feedback = ''
+    try { await bridge.reload() }
+    catch (e) {
+      bridge.S.pend = bridge.S.pend.filter(p => p._id !== id)
+      feedback = '已撤回；刷新待审失败：' + sayErr(e)
+    }
+    if (B?.S === bridge.S) B.shade()
+    if (B === bridge) onOk()
+    if (feedback) toast(feedback)
   }
 
   function buildChrome () {
@@ -851,8 +869,8 @@
     setPill('#se-pill-wait', nWait, false)
     setPill('#se-pill-pass', nPass, false)
     const subBtn = UI.bar.querySelector('#se-btn-submit')
-    subBtn.disabled = nDraft === 0
-    subBtn.textContent = nDraft ? `提交审核 (${nDraft})` : '提交审核'
+    subBtn.disabled = Boolean(UI.submitting) || nDraft === 0
+    subBtn.textContent = UI.submitting ? '提交中…' : (nDraft ? `提交审核 (${nDraft})` : '提交审核')
     const cnt = UI.drawer?.querySelector('#se-tab-cnt')
     if (cnt) cnt.textContent = String(nDraft)
     syncChromeMetrics()
@@ -1284,6 +1302,7 @@
     }, true)
   }
 
+  let insertSerial = 0
   function startInsert (kind, cfg) {
     commitActiveDraftSilent()
     let draft
@@ -1297,7 +1316,7 @@
       while (headers.length < spans.length) headers.push(`第 ${headers.length + 1} 列`)
       const cells = cfg.duplicate ? spans.map(sp => rowLine.slice(sp[0], sp[1])) : spans.map(() => '')
       draft = {
-        key: `${B.DOC}::ins:${res.blk}:${Date.now()}`, doc: B.DOC, kind: 'doc', op: 'insert_after', blk: res.blk, cell: -1,
+        doc: B.DOC, kind: 'doc', op: 'insert_after', blk: res.blk, cell: -1,
         before: rowLine, after: '| ' + cells.join(' | ') + ' |', anchor: B.anchorFromLines(res.blk, 0),
         label: `${B.titleOf()} · 在第 ${res.blk + 1} 行后${cfg.duplicate ? '复制插入行' : '插入新行'}`,
         meta: { isTable: true, headers, cells, tierCols: tierColsOf(cfg.tbl) }
@@ -1306,12 +1325,13 @@
       const isChangelog = B.DOC === 'docs/changelog'
       const isList = cfg.tag === 'LI' || isChangelog
       draft = {
-        key: `${B.DOC}::ins:${cfg.blk}:${Date.now()}`, doc: B.DOC, kind: 'doc', op: 'insert_after', blk: cfg.blk, cell: -1,
+        doc: B.DOC, kind: 'doc', op: 'insert_after', blk: cfg.blk, cell: -1,
         before: B.S.lines.slice(cfg.blk, cfg.end + 1).join('\n'), after: isChangelog ? '- {act|新增}' : (isList ? '- ' : ''),
         anchor: B.anchorFromLines(cfg.blk, -1), label: `${B.titleOf()} · 在第 ${cfg.blk + 1} 行后新增${isList ? '条目' : '段落'}`,
         meta: { isTable: false, isChangelog, isList }
       }
     }
+    draft.key = `${draft.doc}::ins:${draft.blk}:${Date.now()}:${++insertSerial}`
     UI.drafts[draft.key] = draft; saveAllDrafts(); paintDrafts(); openInsertDraft(draft)
   }
 
@@ -1319,7 +1339,7 @@
     const isTbl = Boolean(draft.meta?.isTable)
     const { headers = [], cells = [], tierCols = {}, isChangelog = false } = draft.meta || {}
     openDrawer({
-      key: draft.key, kind: isTbl ? 'row-add' : 'blk-add', op: 'insert_after',
+      key: draft.key, kind: isTbl ? 'row-add' : 'blk-add', op: 'insert_after', draft,
       focusedColIdx: 0, isChangelog: Boolean(isChangelog), title: draft.label,
       sub: isTbl ? `逐列填写，共 ${headers.length} 列；聚焦到某一列时展开工具栏` : '填写完成后自动暂存进草稿篮',
       fields: isTbl
@@ -1495,12 +1515,17 @@
     const prefetchRec = aw => {
       const recId = 'reviews/lgpig/item:' + aw.hash
       aw.loading = true; aw.error = ''
+      const redraw = () => { if (UI.activeTarget === T && T.activeAddedHash === aw.hash) renderDrawer() }
       B.call('pend', { doc: B.DOC, recs: { [recId]: '' } }).then(r => {
         const entry = r?.recs?.[recId]
         B.S.recNow[recId] = { flat: entry?.json ? JSON.parse(entry.json) : {}, by: entry?.by || '' }
         aw.loading = false
-      }, e => { aw.loading = false; aw.error = '读取该武器当前站内字段失败：' + sayErr(e) })
-        .finally(() => { if (UI.activeTarget === T && T.activeAddedHash === aw.hash) renderDrawer() })
+        redraw()
+      }).catch(e => {
+        aw.loading = false
+        aw.error = '读取该武器当前站内字段失败：' + sayErr(e)
+        redraw()
+      })
     }
 
     let html = `<div class="se-ctx"><div class="se-ctx-title">${escHtml(T.title)}</div><div class="se-ctx-sub">${escHtml(T.sub)}</div>`
@@ -1576,7 +1601,7 @@
     roBtns.forEach((btn, idx) => {
       if (btn) btn.onclick = () => {
         const afterKeep = pendRo?.after
-        withdrawProposal(pendRo?._id, roBtns, () => {
+        return withdrawProposal(pendRo?._id, roBtns, () => {
           T.previewPend = false
           if (idx === 1 && afterKeep) { T.items = splitReorderVal(afterKeep, isCards); stageReorderDraft(T) }
           renderDrawer(); toast(idx === 1 ? '已撤回待审并保留至草稿篮' : '已撤回你的待审排序')
@@ -1663,7 +1688,7 @@
         else if (act === 'del' && T.items.length > 1) {
           const [removed] = T.items.splice(i, 1)
           li.remove(); syncCardRestore?.()
-          const rHash = !isCards ? String(removed || '').split('  ')[0] : ''
+          const rHash = !isCards ? String(removed || '').split('  ')[0].replace(/^item:/, '') : ''
           const ai = rHash ? addedList.findIndex(x => x.hash === rHash) : -1
           if (ai >= 0) {
             addedList.splice(ai, 1)
@@ -2898,12 +2923,12 @@
   function stageFieldDraft (T, f) {
     if (!B) return false
     if (T.kind === 'row-add' || T.kind === 'blk-add') {
-      const dr = UI.drafts[T.key]
-      if (dr) {
-        if (T.kind === 'row-add') { dr.meta.cells[f.colIdx] = f.value; dr.after = '| ' + dr.meta.cells.join(' | ') + ' |' }
-        else dr.after = f.value
-        delete dr.error; saveAllDrafts()
-      }
+      const dr = T.draft
+      if (T.kind === 'row-add') { dr.meta.cells[f.colIdx] = f.value; dr.after = '| ' + dr.meta.cells.join(' | ') + ' |' }
+      else dr.after = f.value
+      delete dr.error
+      UI.drafts[T.key] = dr
+      saveAllDrafts()
       return false
     }
     if (f.value === f.before) {
@@ -2925,8 +2950,10 @@
     UI.drawer.querySelectorAll('.se-field').forEach(blk => {
       const f = T.fields[Number(blk.getAttribute('data-fidx'))]
       if (!f) return
-      if (f.mode === 'rich') { const rich = blk.querySelector('.se-wysiwyg'); if (rich) f.value = richElToDialect(rich, { lineBreak: lineBreakForField(f) }) }
-      else if (f.mode === 'src') { const ta = blk.querySelector('.se-src-ta'); if (ta) f.value = ta.value }
+      const value = f.mode === 'rich' ? richElToDialect(blk.querySelector('.se-wysiwyg'), { lineBreak: lineBreakForField(f) })
+        : f.mode === 'src' ? blk.querySelector('.se-src-ta').value : f.value
+      if (value === f.value) return
+      f.value = value
       stageFieldDraft(T, f)
     })
   }
@@ -2967,40 +2994,83 @@
       if (UI.activeTarget?.key === k) UI.activeTarget = null
       B.shade(); renderDrawer(); toast('已撤销该条草稿')
     })
-    foot.innerHTML = `<button type="button" class="op is-primary se-btn" id="se-basket-submit">提交审核 (${items.length})</button>`
+    foot.innerHTML = `<button type="button" class="op is-primary se-btn" id="se-basket-submit"${UI.submitting ? ' disabled' : ''}>${UI.submitting ? '提交中…' : `提交审核 (${items.length})`}</button>`
       + '<span class="op-sep" aria-hidden="true"></span><button type="button" class="op se-btn" id="se-basket-clear">清空本页草稿</button>'
     foot.querySelector('#se-basket-submit').onclick = () => { void submitBasket() }
-    foot.querySelector('#se-basket-clear').onclick = () => { items.forEach(it => { delete UI.drafts[it.key] }); saveAllDrafts(); B.shade(); renderDrawer(); toast('已清空本页草稿篮') }
+    foot.querySelector('#se-basket-clear').onclick = () => {
+      items.forEach(it => { delete UI.drafts[it.key] })
+      UI.activeTarget = null
+      saveAllDrafts(); B.shade(); renderDrawer(); toast('已清空本页草稿篮')
+    }
   }
 
   async function submitBasket () {
-    if (!B) return
+    if (!B || UI.submitting) return
     commitActiveDraftSilent()
     const items = docDrafts()
     if (!items.length) return
-    const subBtn = UI.bar?.querySelector('#se-btn-submit')
-    if (subBtn) { subBtn.disabled = true; subBtn.textContent = '提交中…' }
+    // 新增行和块会原位修改，发首批前就要固定所有批次的提交内容。
+    const payloads = items.map(d => d.kind === 'rec'
+      ? { doc: d.doc, rec: d.rec, path: d.path, label: d.label || '', before: d.before, after: d.after }
+      : {
+          doc: d.doc, op: d.op || 'replace', blk: d.blk, cell: d.cell, before: d.before, after: d.after,
+          ...(d.anchor && { anchor: d.anchor }), ...(d.editId && { editId: d.editId })
+        })
+    UI.submitting = { withdrawn: new Set() }
+    updateBar()
+    const basketBtn = UI.drawer?.querySelector('#se-basket-submit')
+    if (basketBtn) { basketBtn.disabled = true; basketBtn.textContent = '提交中…' }
     let okCount = 0
     let failCount = 0
-    const toPayload = d => (d.kind === 'rec'
-      ? { doc: d.doc, rec: d.rec, path: d.path, label: d.label || '', before: d.before, after: d.after }
-      : Object.assign({ doc: d.doc, op: d.op || 'replace', blk: d.blk, cell: d.cell, before: d.before, after: d.after }, d.anchor ? { anchor: d.anchor } : null))
+    let withdrawnCount = 0
+    const feedback = []
     try {
       for (let off = 0; off < items.length; off += MAX_BATCH) {
-        const chunk = items.slice(off, off + MAX_BATCH)
-        const res = await B.call('chg_batch', { items: chunk.map(toPayload) })
+        const chunk = payloads.slice(off, off + MAX_BATCH)
+        let res
+        try { res = await B.call('chg_batch', { items: chunk }) }
+        catch (e) { feedback.push('批量提交失败：' + sayErr(e)); break }
         const results = Array.isArray(res?.results) ? res.results : []
-        chunk.forEach((it, i) => {
+        chunk.forEach((sent, i) => {
           const r = results[i]
-          if (r && r.ok === 1) { delete UI.drafts[it.key]; okCount++ }
-          else { const raw = r?.error || '未知错误'; it.error = window.starsideShared?.MSG?.[raw] || raw; failCount++ }
+          if (UI.submitting.withdrawn.has(r?.id || sent.editId)) {
+            withdrawnCount++
+            return
+          }
+          const draft = items[off + i]
+          const current = UI.drafts[draft.key]
+          // 退出再进入会重读草稿；按持久化键找回同一条，撤回后不再接收旧待审的回执。
+          const sameDraft = current && current.doc === sent.doc && current.op === draft.op
+            && current.before === sent.before && current.editId === sent.editId
+          const unchanged = sameDraft && current.after === sent.after
+          if (r?.ok === 1) {
+            okCount++
+            if (sameDraft && sent.op === 'insert_after') current.editId = r.id
+            if (unchanged) delete UI.drafts[draft.key]
+          } else {
+            failCount++
+            if (unchanged) current.error = window.starsideShared?.MSG?.[r?.error] || r?.error || '未知错误'
+          }
         })
+        saveAllDrafts()
       }
-      saveAllDrafts(); await B.reload(); B.shade()
-      if (failCount === 0) { toast(`已提交 ${okCount} 处改动，等待审核`); closeDrawer() }
-      else { toast(`已提交 ${okCount} 处，${failCount} 处需处理（保留在草稿篮）`); openDrawer(null, false, 'basket') }
-    } catch (e) { toast('批量提交失败：' + sayErr(e)) }
-    finally { updateBar() }
+      if (B && (okCount || failCount)) {
+        try { await B.reload() } catch (e) { feedback.push('刷新待审失败：' + sayErr(e)) }
+        B?.shade()
+      }
+    } finally {
+      UI.submitting = null
+      updateBar()
+    }
+    const left = docDrafts().length
+    if (failCount && left) openDrawer(null, false, 'basket')
+    else if (!left) closeDrawer()
+    else if (UI.drawerOpen && UI.drawerTab === 'basket') renderDrawer()
+    if (withdrawnCount) feedback.unshift(`已撤回 ${withdrawnCount} 处改动`)
+    if (failCount) feedback.unshift(`${failCount} 处提交失败`)
+    if (okCount) feedback.unshift(`已提交 ${okCount} 处改动，等待审核`)
+    if (left) feedback.push(`草稿篮还有 ${left} 处`)
+    toast(feedback.join('；'))
   }
 
   function mount (bridge) {

@@ -204,19 +204,42 @@ async function publishStats(force = false) {
   return v
 }
 
+const ADMIN_DIGEST = ADMIN ? crypto.createHash('sha256').update(ADMIN).digest() : null
+function isAdminToken(v) {
+  if (!ADMIN_DIGEST || typeof v !== 'string' || !v) return false
+  return crypto.timingSafeEqual(crypto.createHash('sha256').update(v).digest(), ADMIN_DIGEST)
+}
+
 function admin(body) {
-  if (!ADMIN || body.k !== ADMIN) throw new Error('forbidden')
+  if (!isAdminToken(body && body.k)) throw new Error('forbidden')
 }
 
 const wc = new Map()
+const WC_TTL = 3e5
+const WC_MAX = 200
+
+function jwtExpMs(token) {
+  const parts = String(token || '').split('.')
+  if (parts.length !== 3 || !parts[1]) return null
+  try {
+    const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'))
+    if (payload && typeof payload === 'object' && typeof payload.exp === 'number' && Number.isFinite(payload.exp)) {
+      return payload.exp * 1000
+    }
+  } catch {}
+  return null
+}
 
 async function who(event, need) {
   const t = String((event.headers || {}).authorization || '').replace(/^Bearer\s+/i, '')
   if (!t) throw new Error('forbidden')
-  if (ADMIN && t === ADMIN) return { uid: 'root', name: '本机', lv: 5 }
+  if (isAdminToken(t)) return { uid: 'root', name: '本机', lv: 5 }
 
+  const now = Date.now()
   const cached = wc.get(t)
-  let uid = cached && Date.now() - cached.t <= 3e5 ? cached.uid : ''
+  const valid = cached && (cached.exp !== undefined ? now <= cached.exp : now - cached.t <= WC_TTL)
+  let uid = valid ? cached.uid : ''
+  if (cached && !valid) wc.delete(t)
   if (!uid) {
     const sig = typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined
     let r
@@ -231,11 +254,22 @@ async function who(event, need) {
     }
     uid = String(((await r.json()) || {}).sub || '')
     if (!uid) throw new Error('forbidden')
-    if (wc.size > 200) {
-      const now = Date.now()
-      for (const [k, v] of wc) if (now - v.t > 3e5) wc.delete(k)
+    const now2 = Date.now()
+    const tokenExp = jwtExpMs(t)
+    const exp = tokenExp !== null ? Math.min(now2 + WC_TTL, tokenExp) : now2 + WC_TTL
+    if (exp > now2) {
+      if (wc.size >= WC_MAX) {
+        for (const [k, v] of wc) {
+          if (v.exp !== undefined ? now2 > v.exp : now2 - v.t > WC_TTL) wc.delete(k)
+        }
+        while (wc.size >= WC_MAX) {
+          const oldest = wc.keys().next().value
+          if (oldest === undefined) break
+          wc.delete(oldest)
+        }
+      }
+      wc.set(t, { t: now2, exp, uid })
     }
-    wc.set(t, { t: Date.now(), uid })
   }
   const row = (await eds.doc(uid).get()).data[0]
   const me = { uid, name: row ? row.name : '', lv: row ? Number(row.lv) || 0 : 0 }
@@ -258,7 +292,7 @@ async function guard(a, body, event) {
   const need = LEVEL[a]
   if (need === null) return null
   if (need === 'admin') { admin(body); return null }
-  if (ADMIN && body && body.k === ADMIN) return { uid: 'root', name: '本机', lv: 5 }
+  if (isAdminToken(body && body.k)) return { uid: 'root', name: '本机', lv: 5 }
   return who(event, need)
 }
 
@@ -307,8 +341,8 @@ async function route(a, body, event) {
   if (a === 'sub') {
     let subMe = null
     if (body.baseId !== undefined) {
-      subMe = (ADMIN && body && body.k === ADMIN) ? { uid: 'root', name: '本机', lv: 5 } : await who(event, 1)
-    } else if (ADMIN && body && body.k === ADMIN) {
+      subMe = isAdminToken(body && body.k) ? { uid: 'root', name: '本机', lv: 5 } : await who(event, 1)
+    } else if (isAdminToken(body && body.k)) {
       subMe = { uid: 'root', name: '本机', lv: 5 }
     } else if ((event.headers || {}).authorization) {
       try { subMe = await who(event, 1) } catch { subMe = null }
@@ -355,7 +389,8 @@ async function route(a, body, event) {
 
 const INTERNAL_NAMES = new Set(['TypeError', 'ReferenceError', 'RangeError', 'SyntaxError', 'URIError', 'EvalError'])
 function isInternalError(e) {
-  if (!e || typeof e !== 'object') return false
+  if (!e || typeof e !== 'object') return true
+  if (typeof e.code === 'string' && e.code.startsWith('ERR_')) return true
   return e instanceof TypeError || e instanceof ReferenceError || e instanceof RangeError
     || e instanceof SyntaxError || e instanceof URIError || e instanceof EvalError
     || INTERNAL_NAMES.has(e.name)
@@ -372,7 +407,7 @@ exports.main = async (event = {}) => {
     }
   }
   if (event.httpMethod === 'OPTIONS') return { statusCode: 204, headers: HEAD, body: '' }
-  const q = event.queryStringParameters || {}
+  const q = (event.queryStringParameters && typeof event.queryStringParameters === 'object') ? event.queryStringParameters : {}
   let body = {}
   try {
     const raw = event.isBase64Encoded ? Buffer.from(event.body || '', 'base64').toString() : event.body
@@ -380,14 +415,15 @@ exports.main = async (event = {}) => {
   } catch {
     body = {}
   }
-  const a = q.a || body.a
+  if (!body || typeof body !== 'object' || Array.isArray(body)) body = {}
   try {
+    const a = q.a || body.a
     const out = await route(a, body, event)
     return { statusCode: 200, headers: HEAD, body: JSON.stringify(out) }
   } catch (e) {
     if (isInternalError(e)) {
       console.error(e)
-      return { statusCode: 400, headers: HEAD, body: JSON.stringify({ error: 'server error' }) }
+      return { statusCode: 500, headers: HEAD, body: JSON.stringify({ error: 'server error' }) }
     }
     return { statusCode: 400, headers: HEAD, body: JSON.stringify({ error: String(e && e.message ? e.message : e) }) }
   }

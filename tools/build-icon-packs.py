@@ -19,6 +19,7 @@ import shell
 def _data_payload_version(site_root: Path) -> str:
     paths: list[Path] = []
     for rel in (
+        "assets/search.json.gz",
         "weapons/index.json.gz",
         "weapons/pool.json.gz",
         "weapons/text.json.gz",
@@ -28,6 +29,7 @@ def _data_payload_version(site_root: Path) -> str:
         "builds/desc-form.json.gz",
         "calc/dr.json.gz",
         "calc/wd.json.gz",
+        "tier/pool.json.gz",
         "emblems/data.json.gz",
     ):
         p = site_root / rel
@@ -51,8 +53,7 @@ def _data_payload_version(site_root: Path) -> str:
 def write_if_changed(path: Path, data: bytes) -> bool:
     if path.is_file() and path.read_bytes() == data:
         return False
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(data)
+    io_util.atomic_write(path, data)
     return True
 
 

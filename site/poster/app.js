@@ -239,7 +239,7 @@
       if (!VALID_TOKENS[tk]) return m;
       return holder('<span class="tk-' + tk + '">' + txt + '</span>');
     });
-    s = s.replace(/\[([^\]]+)\]\(((?:[^()]+|\([^()]*\))+)\)/g, function (_, label) {
+    s = s.replace(/\[([^\]]+)\]\(((?:[^()]|\([^()]*\))+)\)/g, function (_, label) {
       return holder('<span class="ps-link">' + label + '</span>');
     });
     s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
@@ -563,13 +563,12 @@
         '</div>';
     }
 
-    var body = parsed.html || '<p class="ps-lead">在左侧输入或粘贴 Markdown 内容即可实时排版。</p>';
     return (
       '<article class="' + cls + '" style="width:' + state.width + 'px;--p-accent:' + state.accent + '">' +
       skySvg +
       '<div class="ps-top-edge"></div>' +
       header +
-      '<div class="ps-body">' + body + '</div>' +
+      (parsed.html ? '<div class="ps-body">' + parsed.html + '</div>' : '') +
       '<div class="ps-ft">' +
       '<span class="ps-ft-disc"><span class="ps-mark" aria-hidden="true"><i></i><i></i><i></i></span>本图由 <b>Starside</b> 工具生成 · 内容与本站无关</span>' +
       '<span class="ps-ft-url">starside.work/poster</span>' +
@@ -610,7 +609,7 @@
           return typeof im.decode === 'function' ? im.decode().catch(function () {}) : Promise.resolve();
         });
       })).then(function () {
-        var height = Math.ceil(root.getBoundingClientRect().height);
+        var height = root.offsetHeight;
         var clone = root.cloneNode(true);
         host.remove();
         return studio.rasterizeForeignObject({
@@ -852,7 +851,7 @@
       '<label>署名<input id="ps-pub" maxlength="24" placeholder="选填"></label>' +
       '</div>' +
       '<div class="ps-fmt" id="ps-fmt"></div>' +
-      '<textarea class="ps-textarea" id="ps-md" spellcheck="false" aria-label="Markdown 编辑区"></textarea>' +
+      '<textarea class="ps-textarea" id="ps-md" spellcheck="false" aria-label="Markdown 编辑区" placeholder="输入或粘贴 Markdown 内容即可实时排版。"></textarea>' +
       '<div class="ps-ed-foot"><span id="ps-hint">选字点色块着色 · 支持贴图</span><span class="ps-dim" id="ps-dim"></span></div>' +
       '</div>' +
       '<div class="ps-stage" id="ps-stage">正在读取本地草稿…</div>' +

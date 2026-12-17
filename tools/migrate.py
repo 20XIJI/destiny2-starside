@@ -22,6 +22,7 @@ import os
 import re
 import sys
 
+import io_util
 import markup
 import shell
 from markup import die, must
@@ -161,6 +162,27 @@ def cut_set(seg):
     got = gun_of(hit.group(1).strip())
     got['件数'] = '%s 件' % hit.group(2)
     return got
+
+
+def parse_by(rec):
+    """校验配装推荐人，返回详情页用的 [名字] 或 [名字, 链接]。"""
+    out = []
+    for line in rec.get(PEOPLE) or ():
+        parts = [x.strip() for x in line.split('|')]
+        name, url = parts[0], parts[1] if len(parts) > 1 else ''
+        if not name:
+            die('「推荐人：」的名字不能空')
+        if len(parts) > 2:
+            die('「推荐人：」最多两段（名字 | 链接），源稿写的是 %r' % line)
+        if url:
+            safe = markup.safe_url(url)
+            if not safe or not safe.lower().startswith(('http://', 'https://')):
+                die('「推荐人：」的链接只允许 http:// 或 https://，源稿写的是 %r' % url)
+            url = safe
+        out.append([name, url] if url else [name])
+    if not out:
+        die('源稿缺「推荐人：」一行')
+    return out
 
 
 def parse(md):
@@ -410,8 +432,7 @@ def stamp(write_back=False, only=None):
                     put(str(keys[0]))
                     changed = True
         if write_back and changed:
-            with open(path, 'w', encoding='utf-8') as f:
-                f.write(dump(rec))
+            io_util.atomic_write(path, dump(rec))
             touched += 1
     print('槽位值 %d 个查得到主键，%d 个查不到%s'
           % (ok, miss, '；写回 %d 篇' % touched if write_back else '（没写盘）'))

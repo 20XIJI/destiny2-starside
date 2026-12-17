@@ -62,8 +62,19 @@ def terms_copy_rels() -> tuple[str, ...]:
     return tuple(_rel_to_root(src) for src, _dst in copies)
 
 
+def _git_dir(root: Path) -> Path:
+    dot_git = root / ".git"
+    if dot_git.is_file():
+        lines = dot_git.read_text(encoding="utf-8").splitlines()
+        first = lines[0].strip() if lines else ""
+        if first.startswith("gitdir:"):
+            target = Path(first[len("gitdir:") :].strip())
+            return target if target.is_absolute() else (root / target).resolve()
+    return dot_git
+
+
 def stamp_path() -> Path:
-    return Path(ROOT) / ".git" / "starside-build.json"
+    return _git_dir(Path(ROOT)) / "starside-build.json"
 
 
 SHARED = (
@@ -630,13 +641,16 @@ def main() -> int:
     )
     run_step(notices_dirty, "build-notices.py")
 
-    index_files = sorted((ROOT / "data" / "index").glob("*.json"))
-    index_files += sorted((ROOT / "data" / "index").glob("*/*.json"))
+    catalog_rel = "data/index/builds-catalog.json"
+    builds_catalog_idx = ROOT / catalog_rel
+    index_dir = builds_catalog_idx.parent
+    build_index_inputs = [p for p in index_dir.glob("*.json") if p != builds_catalog_idx]
+    build_index_inputs.extend(index_dir.glob("*/*.json"))
     build_json = sorted((ROOT / "references" / "builds").glob("*/*.json"))
     builds_dirty = dirty(
         "builds",
         build_json
-        + index_files
+        + build_index_inputs
         + under(
             "tools/convert-build.py",
             "tools/vocab.py",
@@ -654,8 +668,10 @@ def main() -> int:
         + shared
         + all_facts,
         extra=notice_id,
-    )
-    run_step(builds_dirty, "convert-build.py")
+    ) or not builds_catalog_idx.is_file()
+    if run_step(builds_dirty, "convert-build.py"):
+        file_cache.pop(str(builds_catalog_idx), None)
+        stat_cache.pop(catalog_rel, None)
 
     icon_files, css_files, pack_shell_files = _scan_site(ROOT / "site")
     wpn_icon_dirs = {
@@ -668,7 +684,7 @@ def main() -> int:
         dirty(
             "weapons",
             all_facts
-            + index_files
+            + build_index_inputs
             + build_json
             + wpn_icon_files
             + under(
@@ -680,7 +696,7 @@ def main() -> int:
                 "data/derived/term-perks.json",
                 "references/docs/ammo.md",
                 "references/docs/weapon-frames.md",
-                "data/index/builds-catalog.json",
+                catalog_rel,
             )
             + shared,
             extra=notice_id,
@@ -794,7 +810,7 @@ def main() -> int:
         "data/upstream/pinyin.json",
         "site/assets/pinyin-match.js",
         "site/eververse/index.html",
-        "data/index/builds-catalog.json",
+        catalog_rel,
     )
     search_dirty = (
         dirty("search", search_inputs)
@@ -809,7 +825,11 @@ def main() -> int:
         or emblems_dirty
     )
     if run_step(search_dirty, "build-search.py"):
-        for rel_out in ("site/index.html", "site/assets/pinyin-match.js"):
+        for rel_out in (
+            "site/index.html",
+            "site/assets/pinyin-match.js",
+            "site/assets/search.json.gz",
+        ):
             file_cache.pop(str(ROOT / rel_out), None)
             stat_cache.pop(rel_out, None)
         next_stamp["home"] = digest_files(home_inputs, file_cache, next_stat=next_stat)
@@ -828,14 +848,19 @@ def main() -> int:
                 "site/builds/catalog.json.gz",
                 "site/builds/desc-live.json.gz",
                 "site/builds/desc-form.json.gz",
-                "data/index/builds-catalog.json",
+                catalog_rel,
                 "site/weapons/index.json.gz",
                 "site/weapons/pool.json.gz",
                 "site/weapons/text.json.gz",
                 "site/calc/dr.json.gz",
                 "site/calc/wd.json.gz",
+                "site/tier/pool.json.gz",
             )
-            + [p for p in under("site/emblems/data.json.gz") if p.is_file()]
+            + [
+                p
+                for p in under("site/emblems/data.json.gz", "site/assets/search.json.gz")
+                if p.is_file()
+            ]
             + shard_gz_files
             + rec_gz_files
             + icon_files
@@ -848,6 +873,8 @@ def main() -> int:
         or builds_dirty
         or weapons_dirty
         or calc_dirty
+        or tier_dirty
+        or poster_dirty
         or emblems_dirty
         or home_dirty
         or search_dirty

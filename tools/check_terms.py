@@ -21,6 +21,7 @@ import re
 import sys
 
 import authored
+import io_util
 import items
 import markup
 import recpack
@@ -387,9 +388,7 @@ def _save_cache(cache: dict) -> None:
     path = _cache_path()
     if not path or not cache.get("rules"):
         return
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(cache, f, indent=0, sort_keys=True)
-        f.write("\n")
+    io_util.atomic_write(path, json.dumps(cache, indent=0, sort_keys=True) + "\n")
 
 
 def used_tokens(

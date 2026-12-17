@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """主键骨架 → markdown 表格：源稿只写主键，每一格从记录上取。
 
 资料页源稿的表区是「列：」那一行，加紧接着的连续非空行，遇空行或 `##` 结束：
@@ -962,12 +961,14 @@ def expand(
     dict[int, list[str]],
     dict[int, dict[str, str]],
     dict[int, list[tuple[str, str, str] | None]],
+    list[int],
 ]:
     """整篇源稿里的表区换成 markdown 表。
 
-    回 (新正文, {行号: 主键}, {行号: {PERK 名: 主键}}, {行号: [每格的出处]})，行号 0 起。
+    回 (新正文, {行号: 主键}, {行号: {PERK 名: 主键}}, {行号: [每格的出处]}, 展开行号映射)，行号 0 起。
     """
     out: list[str] = []
+    line_map: list[int] = []
     keys_at: dict[int, list[str]] = {}
     perks_at: dict[int, dict[str, str]] = {}
     spots_at: dict[int, list[tuple[str, str, str] | None]] = {}
@@ -980,13 +981,16 @@ def expand(
             section = markup.IMG.sub("", line[3:]).strip()
         if not line.startswith("列："):
             out.append(line)
+            line_map.append(i)
             i += 1
             continue
         spec = "| %s |" % line[len("列：") :].strip()
         head = [spec[a:b] for a, b in markup.cells(spec) or ()]
         table = Table(page, where, section, head, seen, state=state)
         out.append("| %s |" % " | ".join(head))
+        line_map.append(i)
         out.append("|%s|" % "|".join(["---"] * len(head)))
+        line_map.append(i)
         i += 1
         while i < len(lines) and lines[i].strip() and not lines[i].startswith("##"):
             for cells, keys, perks, spots in table.lines(lines[i]):
@@ -1000,5 +1004,6 @@ def expand(
                     "| %s |"
                     % " | ".join(c.replace("\n", markup.CELL_BREAK) for c in cells)
                 )
+                line_map.append(i)
             i += 1
-    return "\n".join(out), keys_at, perks_at, spots_at
+    return "\n".join(out), keys_at, perks_at, spots_at, line_map

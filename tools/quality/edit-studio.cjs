@@ -249,6 +249,12 @@ function parseHtmlDom(html) {
       getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null },
       hasAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) },
       setAttribute(k, v) { this.attrs[k] = String(v) },
+      focus() {},
+      addEventListener(type, listener) {
+        this.events ||= new EventTarget()
+        this.events.addEventListener(type, listener)
+      },
+      dispatchEvent(event) { return this.events.dispatchEvent(event) },
       removeAttribute(k) { delete this.attrs[k] },
       appendChild(c) { c.parentElement = this; c.parentNode = this; this.childNodes.push(c); return c },
       insertBefore(c, ref) {
@@ -269,6 +275,7 @@ function parseHtmlDom(html) {
         const i = this.parentElement.childNodes.indexOf(this)
         if (i >= 0) this.parentElement.childNodes.splice(i, 1)
       },
+      removeChild(c) { c.remove(); return c },
       cloneNode() {
         const copy = makeEl(this.tagName, this.attrs, null)
         copy.classList._set = new Set(this.classList._set)
@@ -1447,32 +1454,328 @@ runTest('Flat rec paths perk1 and masterwork open in perk mode with isMw flag', 
   const tdMw = d.querySelector('section') || d.querySelector('body')
   b.ORIGIN.set(tdP1, [0])
   b.ORIGIN.set(tdMw, [1])
-  const proto = Object.getPrototypeOf(tdP1)
-  const hadAdd = Object.prototype.hasOwnProperty.call(proto, 'addEventListener')
-  const hadRemove = Object.prototype.hasOwnProperty.call(proto, 'removeEventListener')
-  const hadFocus = Object.prototype.hasOwnProperty.call(proto, 'focus')
-  if (!hadAdd) proto.addEventListener = function () {}
-  if (!hadRemove) proto.removeEventListener = function () {}
-  if (!hadFocus) proto.focus = function () {}
-  try {
-    const { studio } = mountStudioDom(d, b)
+  const { studio } = mountStudioDom(d, b)
 
-    studio.openNode(tdP1)
-    const p1ModeBtn = d.querySelector('.se-mode-btn[data-mode="perk"]')
-    const p1Input = d.querySelector('.se-perk-in')
-    assert.ok(p1ModeBtn && p1ModeBtn.getAttribute('aria-pressed') === 'true', 'flat perk1 应触发 perk 模式')
-    assert.ok(p1Input && p1Input.getAttribute('placeholder').includes('Perk'), 'perk1 不应误判为 masterwork')
+  studio.openNode(tdP1)
+  const p1ModeBtn = d.querySelector('.se-mode-btn[data-mode="perk"]')
+  const p1Input = d.querySelector('.se-perk-in')
+  assert.ok(p1ModeBtn && p1ModeBtn.getAttribute('aria-pressed') === 'true', 'flat perk1 应触发 perk 模式')
+  assert.ok(p1Input && p1Input.getAttribute('placeholder').includes('Perk'), 'perk1 不应误判为 masterwork')
 
-    studio.openNode(tdMw)
-    const mwModeBtn = d.querySelector('.se-mode-btn[data-mode="perk"]')
-    const mwInput = d.querySelector('.se-perk-in')
-    assert.ok(mwModeBtn && mwModeBtn.getAttribute('aria-pressed') === 'true', 'flat masterwork 应触发 perk 模式')
-    assert.ok(mwInput && mwInput.getAttribute('placeholder').includes('大师属性'), 'flat masterwork 应置 isMw: true')
-  } finally {
-    if (!hadAdd) delete proto.addEventListener
-    if (!hadRemove) delete proto.removeEventListener
-    if (!hadFocus) delete proto.focus
+  studio.openNode(tdMw)
+  const mwModeBtn = d.querySelector('.se-mode-btn[data-mode="perk"]')
+  const mwInput = d.querySelector('.se-perk-in')
+  assert.ok(mwModeBtn && mwModeBtn.getAttribute('aria-pressed') === 'true', 'flat masterwork 应触发 perk 模式')
+  assert.ok(mwInput && mwInput.getAttribute('placeholder').includes('大师属性'), 'flat masterwork 应置 isMw: true')
+})
+
+function submissionPage(count = 0) {
+  const rows = Array.from({ length: count || 1 }, (_, i) => `甲${i}`)
+  const { bridge: b, dom: d } = loadEditCoreWithDom(`
+    <link rel="stylesheet" href="../assets/site.css">
+    <main data-src="docs/demo" data-src-hash="h1">
+      <p data-b="1">原段落</p>
+      <table><tbody>${rows.map(label => `<tr data-b="1"><th>${label}</th><td>原值</td></tr>`).join('')}</tbody></table>
+    </main>`)
+  b.decode()
+  const md = '# 演示\n原段落\n' + rows.map(label => `| ${label} | 原值 |`).join('\n')
+  Object.assign(b.S, { me: { uid: 'u1', lv: 1 }, md, lines: md.split('\n'), hash: 'h1', on: true, pend: [], done: [] })
+  const drafts = {}
+  for (let i = 0; i < count; i++) {
+    const key = `docs/demo::blk:${i + 2}:cell:1`
+    drafts[key] = { key, doc: b.DOC, kind: 'doc', op: 'replace', blk: i + 2, cell: 1, before: '原值', after: `改动${i}` }
   }
+  const store = { sa_studio_drafts_v1: JSON.stringify(drafts) }
+  const requests = []
+  const pending = new Map()
+  let nextId = 0
+  b.call = (action, body) => new Promise((resolve, reject) => {
+    if (action === 'edrop') {
+      if (pending.delete(body.id)) resolve({ ok: 1 })
+      else reject(new Error('conflict'))
+      return
+    }
+    assert.equal(action, 'chg_batch')
+    requests.push({ items: body.items, resolve, reject })
+  })
+  b.reload = async () => { b.S.pend = [...pending.values()] }
+  const { studio } = mountStudioDom(d, b, { store })
+  b.shade = studio.paintDrafts
+  const $ = sel => d.querySelector(sel)
+  const input = (value, idx = 0) => {
+    const field = $(`.se-field[data-fidx="${idx}"]`)
+    field.querySelector('[data-mode="src"]').onclick()
+    const ta = field.querySelector('.se-src-ta')
+    ta.value = value
+    ta.dispatchEvent(new Event('input'))
+  }
+  const accept = (errors = {}) => {
+    const req = requests.at(-1)
+    const results = req.items.map((item, i) => {
+      if (errors[i]) return { ok: 0, error: errors[i] }
+      const id = item.editId || `edit-${nextId++}`
+      if (item.editId && !pending.has(id)) return { ok: 0, error: 'conflict' }
+      pending.set(id, { ...item, _id: id, ok: 0, uid: b.S.me.uid })
+      return { ok: 1, id }
+    })
+    return async () => {
+      req.resolve({ results })
+      await new Promise(setImmediate)
+    }
+  }
+  const reply = errors => accept(errors)()
+  return { $, input, studio, bridge: b, requests, accept, reply, drafts: () => Object.values(JSON.parse(store.sa_studio_drafts_v1)) }
+}
+
+for (const failLast of [true, false]) {
+  runTest(`submitBasket preserves same-cell edits made in flight when chunk 2 ${failLast ? 'fails' : 'succeeds'}`, async () => {
+    const { $, input, studio, requests, reply, drafts } = submissionPage(31)
+    $('#se-pill-draft').onclick()
+    $('#se-btn-submit').onclick()
+    $('#se-basket-submit').onclick()
+    assert.equal(requests.length, 1, '并发点击不得重复发包')
+    assert.equal(requests[0].items.length, 30)
+    assert.equal(requests[0].items[0].after, '改动0')
+    assert.equal($('#se-btn-submit').disabled, true)
+    assert.equal($('#se-basket-submit').disabled, true)
+
+    studio.openNode($('main td'))
+    input('新草稿')
+    $('#se-close-drawer').onclick()
+    await reply()
+    assert.equal(requests[1].items.length, 1)
+    assert.equal(requests[1].items[0].after, '改动30')
+    assert.deepEqual(drafts().map(it => it.after), ['新草稿', '改动30'], '已确认的改动不应滞留到下一批返回')
+    if (failLast) {
+      requests[1].reject(new Error('network reset'))
+      await new Promise(setImmediate)
+      assert.match($('.se-toast').textContent, /network reset/)
+    } else await reply()
+
+    const left = failLast ? ['新草稿', '改动30'] : ['新草稿']
+    assert.deepEqual(drafts().map(it => it.after), left)
+    assert.equal($('#se-pill-wait b').textContent, failLast ? '30' : '31')
+    assert.match($('main td').textContent, /新草稿/)
+    assert.equal($('#se-btn-submit').disabled, false)
+    $('#se-pill-draft').onclick()
+    const retry = $('#se-basket-submit')
+    assert.equal(Boolean(retry.disabled) || retry.hasAttribute('disabled'), false)
+    assert.ok(retry.textContent.includes(`(${left.length})`))
+    retry.onclick()
+    assert.deepEqual(Array.from(requests[2].items, it => it.after), left)
+    await reply()
+    assert.deepEqual(drafts(), [])
+    assert.equal($('#se-btn-submit').disabled, true)
+  })
+}
+
+runTest('submitBasket applies failures only to the submitted version and does not re-stage the active editor', async () => {
+  const { $, input, studio, requests, reply, drafts } = submissionPage(3)
+  $('#se-btn-submit').onclick()
+  studio.openNode($('main td'))
+  input('新草稿')
+  await reply({ 0: 'stale', 2: 'bad cell' })
+  assert.deepEqual(drafts().map(d => [d.after, d.error]), [['新草稿', undefined], ['改动2', '格号不合法']])
+  $('#se-pill-draft').onclick()
+  assert.match($('.se-basket-err').textContent, /格号不合法/)
+  studio.openNode($('main td'))
+  $('#se-btn-submit').onclick()
+  assert.deepEqual(Array.from(requests[1].items, it => it.after), ['新草稿', '改动2'])
+  await reply()
+  assert.deepEqual(drafts(), [], '成功后收起仍打开的编辑器不得重新暂存旧值')
+})
+
+runTest('submitBasket preserves updated row and block insertions and resubmits against their accepted IDs', async () => {
+  const { $, studio, input, requests, reply, drafts } = submissionPage()
+  studio.openNode($('main td'))
+  $('[data-sact="dup-row"]').onclick()
+  studio.openNode($('main p'))
+  $('[data-sact="ins-blk"]').onclick()
+  input('新增段落')
+  $('#se-btn-submit').onclick()
+  assert.deepEqual(Array.from(requests[0].items, it => it.after), ['| 甲0 | 原值 |', '新增段落'])
+  $('.se-row-added').onclick()
+  input('新版行', 1)
+  $('.se-blk-added').onclick()
+  input('新版块')
+  $('#se-close-drawer').onclick()
+  await reply()
+  assert.deepEqual(drafts().map(d => d.after), ['| 甲0 | 新版行 |', '新版块'])
+  assert.deepEqual(drafts()[0].meta.cells, ['甲0', '新版行'])
+  $('#se-btn-submit').onclick()
+  assert.deepEqual(Array.from(requests[1].items, it => [it.editId, it.after]), [
+    ['edit-0', '| 甲0 | 新版行 |'], ['edit-1', '新版块'],
+  ])
+  await reply()
+  assert.deepEqual(drafts(), [])
+})
+
+runTest('submitBasket links receipts across remounts without reviving a discarded insertion or binding its replacement', async () => {
+  const { $, studio, bridge, input, requests, reply, drafts } = submissionPage()
+  studio.openNode($('main td'))
+  $('[data-sact="dup-row"]').onclick()
+  studio.openNode($('main p'))
+  $('[data-sact="ins-blk"]').onclick()
+  input('旧段落')
+  $('#se-btn-submit').onclick()
+  studio.unmount()
+  studio.mount({ ...bridge })
+  $('.se-row-added').onclick()
+  input('重进后改行', 1)
+  $('.se-blk-added').onclick()
+  $('#se-revert-cur').onclick()
+  studio.openNode($('main p'))
+  $('[data-sact="ins-blk"]').onclick()
+  input('另一个段落')
+  await reply()
+  assert.deepEqual(drafts().map(d => [d.after, d.editId]), [
+    ['| 甲0 | 重进后改行 |', 'edit-0'], ['另一个段落', undefined],
+  ])
+  $('#se-btn-submit').onclick()
+  assert.deepEqual(Array.from(requests[1].items, d => [d.after, d.editId]), [
+    ['| 甲0 | 重进后改行 |', 'edit-0'], ['另一个段落', undefined],
+  ])
+  await reply()
+  assert.deepEqual(bridge.S.pend.map(p => p.after), ['| 甲0 | 重进后改行 |', '旧段落', '另一个段落'])
+})
+
+for (const failRefresh of [false, true]) {
+  runTest(`withdrawProposal releases only the withdrawn insertion when refresh ${failRefresh ? 'fails' : 'succeeds'}`, async () => {
+    const { $, studio, bridge, input, requests, reply, drafts } = submissionPage()
+    studio.openNode($('main td'))
+    $('[data-sact="dup-row"]').onclick()
+    studio.openNode($('main p'))
+    $('[data-sact="ins-blk"]').onclick()
+    input('旧段落')
+    $('#se-btn-submit').onclick()
+    $('.se-row-added').onclick()
+    input('新版行', 1)
+    $('.se-blk-added').onclick()
+    input('新版块')
+    await reply()
+
+    $('.se-blk-added.se-wait').onclick()
+    const reload = bridge.reload
+    if (failRefresh) bridge.reload = async () => { throw new Error('refresh unavailable') }
+    $('#se-srv-withdraw').onclick()
+    await new Promise(setImmediate)
+    assert.deepEqual(drafts().map(d => [d.after, d.editId]), [
+      ['| 甲0 | 新版行 |', 'edit-0'], ['新版块', undefined],
+    ])
+    assert.equal($('.se-blk-added.se-wait'), null)
+    if (failRefresh) assert.match($('.se-toast').textContent, /已撤回.*刷新待审失败.*refresh unavailable/)
+
+    bridge.reload = reload
+    studio.unmount()
+    studio.mount({ ...bridge })
+    $('#se-btn-submit').onclick()
+    assert.deepEqual(Array.from(requests[1].items, d => [d.after, d.editId]), [
+      ['| 甲0 | 新版行 |', 'edit-0'], ['新版块', undefined],
+    ])
+    await reply()
+    assert.deepEqual(drafts(), [])
+    assert.deepEqual(bridge.S.pend.map(p => p.after), ['| 甲0 | 新版行 |', '新版块'])
+  })
+}
+
+for (const action of ['edit', 'keep', 'clear', 'reject withdrawal']) {
+  runTest(`submitBasket handles withdrawal before the insertion receipt after remount: ${action}`, async () => {
+    const { $, studio, bridge, input, requests, accept, reply, drafts } = submissionPage()
+    studio.openNode($('main p'))
+    $('[data-sact="ins-blk"]').onclick()
+    input('初稿')
+    $('#se-btn-submit').onclick()
+    if (action !== 'keep') input('新版')
+    const deliver = accept()
+    studio.unmount()
+    await bridge.reload()
+    const remounted = { ...bridge }
+    studio.mount(remounted)
+    $('.se-blk-added.se-wait').onclick()
+    if (action === 'reject withdrawal') remounted.call = async () => { throw new Error('permission denied') }
+    await $('#se-srv-withdraw').onclick()
+    remounted.call = bridge.call
+    if (action === 'clear') {
+      $('#se-pill-draft').onclick()
+      $('#se-basket-clear').onclick()
+    }
+    await deliver()
+    if (action === 'clear') {
+      assert.deepEqual(drafts(), [])
+      assert.equal($('#se-btn-submit').disabled, true)
+      return
+    }
+    const next = action === 'keep' ? '初稿' : '新版'
+    const id = action === 'reject withdrawal' ? 'edit-0' : undefined
+    assert.deepEqual(drafts().map(d => [d.after, d.editId]), [[next, id]])
+    $('#se-btn-submit').onclick()
+    assert.deepEqual(Array.from(requests[1].items, d => [d.after, d.editId]), [[next, id]])
+    await reply()
+    assert.deepEqual(drafts(), [])
+    assert.deepEqual(bridge.S.pend.map(p => p.after), [next])
+  })
+}
+
+runTest('submitBasket snapshots queued insertions and reports refresh errors separately from accepted writes', async () => {
+  const { $, studio, input, requests, reply, drafts, bridge } = submissionPage(30)
+  studio.openNode($('main p'))
+  $('[data-sact="ins-blk"]').onclick()
+  input('提交时的段落')
+  $('#se-btn-submit').onclick()
+  input('下一版段落')
+  await reply()
+  assert.equal(requests[1].items[0].after, '提交时的段落')
+  bridge.reload = async () => { throw new Error('refresh unavailable') }
+  await reply()
+  assert.deepEqual(drafts().map(d => d.after), ['下一版段落'])
+  assert.match($('.se-toast').textContent, /已提交 31 处.*刷新待审失败.*refresh unavailable/)
+  assert.doesNotMatch($('.se-toast').textContent, /提交失败/)
+  assert.equal($('#se-btn-submit').disabled, false)
+})
+
+runTest('Reorder view strips item: prefix on added weapon delete and prefetchRec catches JSON.parse throw', async () => {
+  const wData = readGz('weapons/index.json.gz')
+  const sampleLeg = wData.w.find((r) => String(r[8]) === '5')
+  assert.ok(sampleLeg)
+  const [wHash, wName] = sampleLeg
+  const recId = 'reviews/lgpig/item:' + wHash
+
+  const { bridge: b, dom: d } = loadEditCoreWithDom(KEYS_DEMO_HTML)
+  b.decode()
+  b.S.me = { uid: 'u1', lv: 1 }
+  b.S.md = KEYS_DEMO_MD
+  b.S.lines = b.S.md.split('\n')
+  b.S.hash = 'h1'
+  b.S.on = true
+  b.S.pend = []
+  b.S.done = []
+  b.call = (action) => {
+    if (action === 'pend') {
+      return Promise.resolve({ recs: { [recId]: { json: '{broken-json', by: '甲' } } })
+    }
+    return Promise.resolve({})
+  }
+
+  mountStudioDom(d, b, { win: { starsideBoot: { load: () => Promise.resolve(wData) } } })
+  d.querySelector('.se-sect-btn').onclick({ stopPropagation() {} })
+  await Promise.resolve()
+  await Promise.resolve()
+
+  const wq = d.querySelector('#se-wpn-q')
+  wq.value = wName
+  wq.oninput()
+  d.querySelector('[data-whash="' + wHash + '"]').onclick()
+  await new Promise((r) => setTimeout(r, 0))
+
+  // prefetchRec must catch JSON.parse error, reset loading, and render error + retry button
+  assert.ok(d.querySelector('#se-nw-retry'), 'JSON.parse 异常应被 catch 并显示重试按钮而非卡死在 loading')
+  assert.doesNotMatch(d.querySelector('#se-drawer-body').textContent, /正在读取该武器当前站内字段/)
+
+  // Delete newly added weapon from reorder list -> must strip item: prefix and remove backfill card
+  const delBtns = d.querySelectorAll('[data-ro-act="del"]')
+  assert.ok(delBtns.length >= 3)
+  delBtns[delBtns.length - 1].onclick()
+  assert.equal(d.querySelector('.se-new-wpn-card'), null, '删除刚加入的武器后须剥离 item: 前缀并移除补录卡片')
 })
 
 if (require.main === module && !process.execArgv.includes('--test')) {

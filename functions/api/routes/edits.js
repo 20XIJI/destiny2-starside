@@ -7,11 +7,13 @@ const REC_SCHEMA = require('../rec-schema.json')
 const MAX_ONE = 8 * 1024
 const MAX_BATCH = 30
 const REC_ID = new RegExp(REC_SCHEMA.idPattern)
+const DOC_ID = /^(?:docs|keys)\/[\w-]+$/
 const REC_DROP_ID = /^[a-z0-9][a-z0-9/_:-]*$/
 const OP_SET = new Set(['replace', 'insert_after', 'delete', 'reorder'])
 const KEY_ROW_RE = /^(?:(?:item|perk|trait|stat|set):\d+|site:[a-z0-9][a-z0-9-]+) {2}\S/
 const NEW_WEAPON_ROW_RE = /^item:\d+ {2}\S+/
 const CARD_LINE_RE = /^卡片：[\w-]+(?:、[\w-]+)*$/
+const EXTRA_LINE_BREAKS = '\r\v\f\u001c\u001d\u001e\u0085\u2028\u2029'
 const REC_BATCH = 500
 
 function compileGlob(pat) {
@@ -132,11 +134,52 @@ function checkRecRequired(doc, rec, path, text) {
   }
 }
 
+// 每个年份必须仍有一张五列表和至少一季。审核还要检查整批合并后的结果。
+function checkChronicle(ctx, md) {
+  let rows = -1
+  for (const raw of md.split('\n')) {
+    if (raw.startsWith('## ')) {
+      if (rows !== -1 && rows < 3) throw new Error('bad heading')
+      rows = 0
+      continue
+    }
+    const line = raw.trim()
+    if (!line || rows === -1) continue
+    const spans = ctx.cellSpans(line)
+    if (spans?.length !== 5 || (rows === 1 && !ctx.isTableRule(line))) throw new Error('bad cols')
+    if (rows >= 2 && (!/^S\d+$/.test(line.slice(...spans[0])) || !line.slice(...spans[1]).trim())) {
+      throw new Error('bad cols')
+    }
+    rows++
+  }
+  if (rows < 3) throw new Error('bad heading')
+}
+
 function validateDocOp(ctx, doc, lines, op, at, cell, before, rawAfter, checkNoop) {
+  if (!DOC_ID.test(doc)) throw new Error('bad doc')
   const line0 = lines[at.line] || ''
+  const text = op === 'replace' || op === 'insert_after'
+    ? normDocAfter(rawAfter, line0.startsWith('|')) : ''
+  if (doc === 'docs/seasons') {
+    // Python splitlines() 还会把这些字符当作换行。
+    for (const sep of EXTRA_LINE_BREAKS) {
+      if (text.includes(sep)) throw new Error('bad heading')
+    }
+    const rename = op === 'replace' && !at.span && /^#{1,6}[ \t]/.test(line0)
+    if ((op === 'delete' && /^##[ \t]/m.test(before))
+        || (!rename && !at.span && /^#{1,6}(?:[ \t]|$)/m.test(text))) throw new Error('bad heading')
+  }
   if (op === 'replace') {
-    const text = normDocAfter(rawAfter, line0.startsWith('|'))
     if (checkNoop && text === before) throw new Error('没改动')
+    const heading = !at.span && /^(#{1,6})[ \t]/m.exec(before)
+    if (heading) {
+      const prefix = heading[1] + ' '
+      if (at.len !== 1 || !text.startsWith(prefix) || /[\r\n\u2028\u2029]/.test(text)) throw new Error('bad heading')
+      const title = text.slice(prefix.length).trim()
+      if (!title || /^#+$/.test(title) || (doc === 'docs/seasons' && prefix === '## ' && title.endsWith('·'))) {
+        throw new Error('bad heading')
+      }
+    }
     if (at.span && cell === 0 && text.trim() === '' && isGroupFirstRow(ctx, lines, at.line)) {
       throw new Error('empty forbidden')
     }
@@ -163,7 +206,6 @@ function validateDocOp(ctx, doc, lines, op, at, cell, before, rawAfter, checkNoo
       }
       return text
     }
-    const text = normDocAfter(rawAfter, false)
     if (!text.trim()) throw new Error('empty forbidden')
     const unsafe = ctx.cellSafe(text, false)
     if (unsafe) throw new Error(unsafe)
@@ -290,6 +332,7 @@ async function chg(ctx, body, me) {
   }
 
   const doc = String(body.doc || '')
+  if (!DOC_ID.test(doc)) throw new Error('bad doc')
   const cur = (await ctx.docs.doc(doc).get()).data[0]
   if (!cur) throw new Error('no doc')
   const before = String(body.before ?? '')
@@ -307,6 +350,7 @@ async function chg(ctx, body, me) {
   if (!at0) throw new Error('stale')
   const at = new Date().toISOString()
   const text = validateDocOp(ctx, doc, lines, op, at0, cell, before, after, true)
+  if (doc === 'docs/seasons') checkChronicle(ctx, patch(cur.md, at0, text, op))
   const set = {
     doc, blk, cell, before, after: text, ok: 0, at, by: me.name, uid: me.uid,
     ...(op !== 'replace' ? { op } : {}),
@@ -380,7 +424,7 @@ async function pend(ctx, body) {
     const parts = []
     for (let i = 0; i < ids.length; i += 100) parts.push(ids.slice(i, i + 100))
     const got = await Promise.all(parts.map((part) =>
-      ctx.edits.where({ kind: 'rec', ok: 0, rec: ctx._.in(part) }).limit(500).get()))
+      ctx.allDocs(ctx.edits.where({ kind: 'rec', ok: 0, rec: ctx._.in(part) }), 500)))
     const rows = []
     for (const x of got) rows.push(...x.data)
     return rows
@@ -425,8 +469,7 @@ async function pend(ctx, body) {
   }
   if (body.md) { out.md = md; out.hash = cur ? cur.hash : '' }
   if (body.stale || (body.hash && out.hash && body.hash !== out.hash)) {
-    out.done = (await ctx.edits.where({ doc, ok: 1 }).orderBy('at', 'desc').limit(500).get()).data
-      .filter((e) => e.kind !== 'rec')
+    out.done = (await ctx.edits.where({ doc, ok: 1, kind: ctx._.neq('rec') }).orderBy('at', 'desc').limit(500).get()).data
   }
   return out
 }
@@ -485,6 +528,7 @@ async function emark(ctx, body, me) {
     }
     const changes = []
     for (const [id, proposals] of groups) {
+      if (!DOC_ID.test(String(id || ''))) throw new Error('bad doc')
       const cur = ctx.checked(await tx.collection('docs').doc(id).get()).data
       if (!cur) throw new Error('no doc')
       const lines = cur.md.split('\n')
@@ -522,6 +566,7 @@ async function emark(ctx, body, me) {
       }
       let md = cur.md
       for (let i = hits.length - 1; i >= 0; i--) md = patch(md, hits[i].hit, hits[i].text, hits[i].op)
+      if (id === 'docs/seasons') checkChronicle(ctx, md)
       changes.push({ id, md, by: proposals[proposals.length - 1].by })
     }
     for (const change of changes) {
@@ -551,29 +596,69 @@ async function emark(ctx, body, me) {
 async function pull(ctx, body) {
   const q = body.heads ? ctx.docs.field({ md: false, prevMd: false }) : ctx.docs
   const r = await ctx.allDocs(q, 500)
-  return { docs: r.data, more: r.more }
+  for (const doc of r.data) {
+    if (!doc._id.startsWith('builds/')) continue
+    doc.landedVersion ??= ''
+    if (!body.heads) {
+      const errors = ctx.lacking(doc.md)
+      if (!doc.md?.startsWith('# ')) errors.push('配装名')
+      if (errors.length) doc.buildErrors = errors
+    }
+  }
+  return { docs: r.data, more: r.more, landedSnapshot: 2 }
+}
+
+function buildRevision(cur, patch) {
+  if (cur.landed && cur.landed === patch.hash) patch.prevMd = ''
+  else if (cur.landed && cur.landed === cur.hash) patch.prevMd = cur.md
+  return patch
 }
 
 async function push(ctx, body) {
   const md = body.gz ? zlib.gunzipSync(ctx.Buffer.from(body.gz, 'base64')).toString() : String(body.md || '')
   const id = String(body.id || '')
   if (!id || md.length > ctx.MAX_MD) throw new Error('bad md')
-  const hash = ctx.sha1(md)
   const meta = ctx.buildMeta(id, md)
-  const set = { md, hash, ...(meta ? { meta } : {}), prevMd: '', at: new Date().toISOString(), by: '本机', landed: hash }
+  if (id.startsWith('builds/') && (!meta || !md.startsWith('# ') || meta.miss.length)) throw new Error('bad md')
+  const { approval } = body
+  if (approval !== undefined && (body.baseHash !== '' || !meta || typeof approval?.id !== 'string'
+      || !approval.id || typeof approval.hash !== 'string' || !/^[0-9a-f]{40}$/.test(approval.hash))) {
+    throw new Error('conflict')
+  }
+  const normalize = body.baseLandedVersion !== undefined
+  if (normalize && (!meta || typeof body.baseLandedVersion !== 'string'
+      || typeof body.baseHash !== 'string' || !body.baseHash)) throw new Error('conflict')
+  // 投稿建档与规范化回推都先于写盘，须等 landed 才能移动回退点。
+  const landingPending = Boolean(approval) || normalize
+  const hash = ctx.sha1(md)
+  const set = {
+    md, hash, at: new Date().toISOString(), by: '本机',
+    ...(normalize ? {} : { prevMd: '', landed: approval ? '' : hash }),
+    ...(meta ? { meta, key: ctx.fingerprint(md), landedVersion: crypto.randomUUID(), landingPending } : {}),
+  }
   if (body.baseHash !== undefined) {
     const expected = String(body.baseHash)
     await ctx.runTx(async (tx) => {
       const cur = ctx.checked(await tx.collection('docs').doc(id).get()).data
       if (expected === '') {
         if (cur) throw new Error('conflict')
+        if (approval) {
+          const sub = ctx.checked(await tx.collection('subs').doc(approval.id).get()).data
+          if (!sub || sub.ok !== 1 || sub.drop || sub.season !== meta.season || sub.slug !== meta.slug
+              || typeof sub.md !== 'string' || ctx.sha1(sub.md) !== approval.hash) throw new Error('conflict')
+          if (!sub.md.startsWith('# ') || ctx.lacking(sub.md).length) throw new Error('bad md')
+        }
         ctx.checked(await tx.collection('docs').doc(id).set(set))
       } else {
         if (!cur || cur.hash !== expected) throw new Error('conflict')
+        if (normalize) {
+          if ((cur.landedVersion ?? '') !== body.baseLandedVersion) throw new Error('conflict')
+          buildRevision(cur, set)
+        }
         ctx.checked(await tx.collection('docs').doc(id).update(set))
       }
     })
-    return { ok: 1 }
+    return landingPending ? { ok: 1, landedVersion: set.landedVersion } : { ok: 1 }
   }
   const r = await ctx.docs.doc(id).update(set)
   if (!r.updated) await ctx.docs.doc(id).set(set)
@@ -605,9 +690,12 @@ async function rpush(ctx, body) {
     await Promise.all(sets.slice(i, i + 20).map(async ([id, set, baseHash]) => {
       if (baseHash === undefined) return ctx.recs.doc(id).set(set)
       if (baseHash === '') {
-        const cur = (await ctx.recs.doc(id).get()).data[0]
-        if (cur) throw new Error('conflict')
-        return ctx.recs.doc(id).set(set)
+        await ctx.runTx(async (tx) => {
+          const cur = ctx.checked(await tx.collection('recs').doc(id).get()).data
+          if (cur) throw new Error('conflict')
+          ctx.checked(await tx.collection('recs').doc(id).set(set))
+        })
+        return
       }
       const r = await ctx.recs.where({ _id: id, hash: baseHash }).update(set)
       if (r.updated !== 1) throw new Error('conflict')
@@ -651,12 +739,44 @@ async function rlanded(ctx, body) {
 }
 
 async function landed(ctx, body) {
-  const id = String(body.id || '')
-  const hash = String(body.hash || '')
-  if (!id || !/^[0-9a-f]{40}$/.test(hash)) throw new Error('bad landed')
-  const r = await ctx.docs.doc(id).update({ landed: hash, prevMd: '' })
-  if (!r.updated) throw new Error('no doc')
+  const { id, hash, gz } = body
+  if (typeof id !== 'string' || !id || typeof hash !== 'string' || !/^[0-9a-f]{40}$/.test(hash)) throw new Error('bad landed')
+  const build = id.startsWith('builds/')
+  if (build && typeof body.baseLandedVersion !== 'string') throw new Error('bad landed')
+  let snapshot = ''
+  if (gz !== undefined) {
+    if (!build || typeof gz !== 'string') throw new Error('bad landed')
+    try {
+      snapshot = zlib.gunzipSync(ctx.Buffer.from(gz, 'base64'), { maxOutputLength: 3 * ctx.MAX_MD }).toString()
+    } catch (err) {
+      if (err.code === 'ERR_BUFFER_TOO_LARGE' || err.code?.startsWith('Z_')) throw new Error('bad landed')
+      throw err
+    }
+    if (snapshot.length > ctx.MAX_MD || !snapshot.startsWith('# ') || ctx.sha1(snapshot) !== hash || ctx.lacking(snapshot).length) {
+      throw new Error('bad landed')
+    }
+  }
+  await ctx.runTx(async (tx) => {
+    const ref = tx.collection('docs').doc(id)
+    const cur = ctx.checked(await ref.get()).data
+    if (!cur) throw new Error('no doc')
+    const patch = { landed: hash, prevMd: '' }
+    if (build) {
+      if ((cur.landedVersion ?? '') !== body.baseLandedVersion) throw new Error('conflict')
+      if (cur.hash !== hash) {
+        if (!snapshot) throw new Error('conflict')
+        patch.prevMd = snapshot
+      } else if (!snapshot && (!cur.md?.startsWith('# ') || ctx.lacking(cur.md).length)) {
+        throw new Error('bad landed')
+      }
+      patch.landedVersion = crypto.randomUUID()
+      patch.landingPending = false
+    }
+    if (ctx.checked(await ref.update(patch)).updated !== 1) {
+      throw new Error('conflict')
+    }
+  })
   return { ok: 1 }
 }
 
-module.exports = { hist, edits, chg, chgBatch, edrop, pend, emark, pull, push, rpull, rpush, rdrop, rlanded, landed, isValidPath, isNewLeaf, editVersion }
+module.exports = { hist, edits, chg, chgBatch, edrop, pend, emark, pull, push, rpull, rpush, rdrop, rlanded, landed, isValidPath, isNewLeaf, editVersion, buildRevision }

@@ -9,7 +9,6 @@ paths:
   - "tools/convert-armor-sets.py"
   - "tools/markup.py"
   - "tools/shell.py"
-  - "references/*.md"
   - "references/docs/*.md"
   - "references/keys/*.md"
 ---
@@ -158,7 +157,7 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 产出里读这些元素的正则要容得下属性（`<b class="r-tag"[^>]*>`），写成裸标签会被
 `data-e` 打断。
 
-`rows.expand()` 返回 `(正文, keys_at, perks_at, spots_at)` 挂入 `convert-doc.py` 的 `BuildContext` 供页面索引消费：源稿行里写的主键走 `keys_at`，「异域 PERK」格里每个名字的主键走 `perks_at`，两者都不按名字反查（催化剂给的效果不在武器自己的插件池里，按名字查不到）。索引里的图标路径一律相对站根，由 `pagedex.site_path()` 从 `<img src>` 换算。
+`rows.expand()` 返回 `(正文, keys_at, perks_at, spots_at, line_map)` 挂入 `convert-doc.py` 的 `BuildContext` 供页面索引消费：源稿行里写的主键走 `keys_at`，「异域 PERK」格里每个名字的主键走 `perks_at`，两者都不按名字反查（催化剂给的效果不在武器自己的插件池里，按名字查不到）。索引里的图标路径一律相对站根，由 `pagedex.site_path()` 从 `<img src>` 换算。
 增强条目的索引 `desc` 取它自己的 `enhanced/<序号>/realgame_details`，不是父技能正文；主键、星相名、图标与父技能筛选关联保留。网页上的编辑出处仍指向该增强字段。
 
 ### 副本详情页（`tools/raid.py`）
@@ -338,7 +337,7 @@ python3 tools/convert-armor-sets.py --fill-icons   # 按 manifest 效果图标�
 - 纵向合并的格子只在首行有 `<td>`。Google 表格把一族行的图标列并成一格时，
   后续行少一个 `<td>`，不补位整行就往左错一列：护甲模组表的框架族就是这么把说明
   挤进图标列的。`sheet-grab` 的 `spread()` 用 carry 表同时补 colspan 与 rowspan，
-  离线断言在 scratchpad 里跑，读脚本现取那个纯函数，不复制副本。
+  修改后可直接用 Node 加载脚本现取该纯函数做离线断言，不复制副本。
 - 图片 URL 有寿命，抓完立刻取。异域护甲那张表抓完 57 分钟内 273 张全部下到，
   隔 29 小时再试，`lh3.googleusercontent.com/docsubipk/…` 那批（132 张）整批 403，
   `docs.google.com/sheets-images-rt/…` 那批（141 张）还活着。过期、出口 IP、登录态

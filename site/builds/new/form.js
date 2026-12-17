@@ -471,7 +471,6 @@
   var BRANCH = { 电弧: 'arc', 烈日: 'solar', 虚空: 'void',
                  冰影: 'stasis', 缚丝: 'strand', 棱镜: 'prismatic' };
   var PARTS = ['头盔', '护臂', '胸甲', '腿部', '职业物品'];
-  var STATS = ['生命', '近战', '手雷', '超能', '职业', '武器'];
   var KIND = { 超能: '超能技能', 手雷: '手雷技能', 近战: '近战技能',
                星相: '星相', 碎片: '碎片', 职业: '分节' };
   var BY_CLASS = { 职业技能: 1, 异域护甲: 1 };
@@ -1486,7 +1485,7 @@
       body = body.slice(0, vcut) + (rest < 0 ? '' : body.slice(vcut + 1 + rest));
     }
     var title = /^#[ \t]+(.+)$/m.exec(body);
-    var head = {};
+    var head = Object.create(null);
     body.split('\n').forEach(function (line) {
       var m = /^([^：#|｜]{1,8})：(.*)$/.exec(line.trim());
       if (m) (head[m[1].trim()] = head[m[1].trim()] || []).push(m[2].trim());
@@ -1560,14 +1559,16 @@
     神器: 1, 模组: 1, 六维: 1
   };
 
-  function hasBuildFields(got) {
+  function hasBuildFields(got, allowDraft) {
     if (got.notes || got.verdict) return true;
-    return Object.keys(got.head).some(function (k) { return !!BUILD_MD_KEYS[k]; });
+    var keys = Object.keys(got.head);
+    if (!keys.length) return !!(allowDraft && got.name);
+    return keys.some(function (k) { return Object.prototype.hasOwnProperty.call(BUILD_MD_KEYS, k); });
   }
 
   function importMd(text, allowDraft) {
     var got = parseMd(text), skip = [];
-    if (!hasBuildFields(got) && !(allowDraft && got.name)) {
+    if (!hasBuildFields(got, allowDraft)) {
       throw new Error('未识别到有效的配装内容');
     }
     var one = function (k) { return (got.head[k] || [''])[0].trim(); };
@@ -1775,10 +1776,7 @@
       return importMd(norm);
     }
     var members = parts.slice(1);
-    var validSet = isMarkedSet
-      ? members.every(function (p) { var g = parseMd(p); return !!g.name || hasBuildFields(g); })
-      : (members.length > 0 && members.every(function (p) { return hasBuildFields(parseMd(p)); }));
-    if (!validSet) {
+    if (!members.every(function (p) { return hasBuildFields(parseMd(p), isMarkedSet); })) {
       throw new Error('未识别到有效的合集或配装内容');
     }
     function put(key, v) {
@@ -1944,7 +1942,7 @@
       .map(srcName).join('、'));
 
     md += '\n## 六维\n\n';
-    md += '六维：' + STATS.map(function (s) {
+    md += '六维：' + B.STATS.map(function (s) {
       return s + ' ' + statText(pen.querySelector('.stat[data-stat="' + s + '"]'));
     }).join(' ｜ ') + '\n';
 
@@ -1955,6 +1953,8 @@
   function oneMd() { return (SETS ? oneHead() : soloHead()) + slotsMd(); }
 
   function write() {
+    // 编辑、切换成员和审核台载入都会重写当前配装。
+    cancelDim();
     syncCore();
     if (!SETS) { out.value = oneMd(); return; }
     sets[cur] = oneMd();
@@ -2358,7 +2358,7 @@
     }
     navigator.clipboard.writeText(out.value).then(function () {
       tip.textContent = '已复制';
-      setTimeout(function () { tip.textContent = ''; }, 1600);
+      setTimeout(function () { if (tip.textContent === '已复制') tip.textContent = ''; }, 1600);
     }, function (err) {
       if (src) src.open = true;
       out.focus();
@@ -2435,17 +2435,19 @@
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ a: 'sub', md: md })
-    }).then(function (r) {
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return r.json();
-    }).then(function (s) {
+    }).then(async function (r) {
+      var s = await r.json().catch(function () { return null; });
+      if (!r.ok || !s || s.ok !== 1 || s.error) {
+        var reason = s && typeof s.error === 'string' && s.error.trim();
+        throw new Error(reason || (r.ok ? '响应格式错误' : 'HTTP ' + r.status));
+      }
+      blank = md;
+      var sent = s.dup === 1 ? '相同内容的投稿已收到，等待审核' : '投稿成功，等待审核';
+      tip.textContent = sent + (out.value === md ? '' : '；后续修改尚未提交');
+    }).catch(function (err) {
+      tip.textContent = '投稿失败：' + (err.message || err);
+    }).finally(function () {
       send.disabled = false;
-      if (!s || s.error) { tip.textContent = '投稿失败：' + ((s && s.error) || '响应格式错误'); return; }
-      blank = out.value;
-      tip.textContent = s.dup ? '已更新此前投稿的同一套配装' : '投稿成功，等待审核';
-    }, function (err) {
-      send.disabled = false;
-      tip.textContent = '投稿失败：' + err;
     });
   });
 
@@ -2516,6 +2518,32 @@
     showFormNotice(parts.join('；'));
   }
 
+  function importDim(loadout) {
+    try {
+      var res = dimToMd(loadout, V);
+      var skip = importMd(res.md).concat(res.skip);
+      finishImport(skip, true, res.hasLegGuns);
+    } catch (e) {
+      if (impTip) impTip.textContent = 'DIM 配装解析失败：' + (e && e.message ? e.message : String(e));
+    }
+  }
+
+  var pendingDim = null;
+
+  function releaseDim(req, abort) {
+    if (!req || pendingDim !== req) return false;
+    pendingDim = null;
+    clearTimeout(req.timer);
+    if (abort && req.ctrl) req.ctrl.abort();
+    if (doImp) doImp.disabled = false;
+    if (impTip) impTip.textContent = '';
+    return impDlg.open;
+  }
+
+  function cancelDim() {
+    releaseDim(pendingDim, true);
+  }
+
   function runImport() {
     if (doImp && doImp.disabled) return;
     if (sheet.classList.contains('preview')) preview.click();
@@ -2531,47 +2559,37 @@
       return;
     }
     if (dimReq && dimReq.kind === 'json') {
-      try {
-        var res = dimToMd(dimReq.loadout, V);
-        var skip = importMd(res.md).concat(res.skip);
-        finishImport(skip, true, res.hasLegGuns);
-      } catch (e) {
-        if (impTip) impTip.textContent = 'DIM 配装解析失败：' + (e && e.message ? e.message : String(e));
-      }
+      importDim(dimReq.loadout);
       return;
     }
     if (dimReq && dimReq.kind === 'share') {
       if (doImp) doImp.disabled = true;
       if (impTip) impTip.textContent = '正在读取 DIM 分享…';
       var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-      var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 15000) : 0;
+      var req = { ctrl: ctrl, timer: 0 };
+      pendingDim = req;
+      req.timer = setTimeout(function () {
+        if (releaseDim(req, true) && impTip) {
+          impTip.textContent = 'DIM 接口请求超时（15 秒），请检查网络/代理或直接粘贴 DIM 导出 URL';
+        }
+      }, 15000);
       fetch(
         'https://api.destinyitemmanager.com/loadout_share?shareId=' + encodeURIComponent(dimReq.id),
         ctrl ? { signal: ctrl.signal } : undefined
       )
         .then(function (r) {
+          if (pendingDim !== req) return;
           if (!r.ok) throw new Error('DIM 接口返回 ' + r.status + '（分享链接可能无效或已过期）');
           return r.json();
         })
         .then(function (data) {
-          var loadout = (data && data.loadout) || data;
-          var res = dimToMd(loadout, V);
-          var skip = importMd(res.md).concat(res.skip);
-          finishImport(skip, true, res.hasLegGuns);
-        })
-        .catch(function (e) {
-          if (impTip) {
-            var msg = e && e.name === 'AbortError'
-              ? 'DIM 接口请求超时（15 秒），请检查网络/代理或直接粘贴 DIM 导出 URL'
-              : (e && e.message ? e.message : '网络请求失败');
-            impTip.textContent = /Failed to fetch|NetworkError/i.test(msg)
-              ? '无法连接 DIM 接口，请检查网络/代理，或直接粘贴 DIM 导出 URL'
-              : msg;
-          }
-        })
-        .finally(function () {
-          if (timer) clearTimeout(timer);
-          if (doImp) doImp.disabled = false;
+          if (releaseDim(req)) importDim((data && data.loadout) || data);
+        }, function (e) {
+          if (!releaseDim(req) || !impTip) return;
+          var msg = e && e.message ? e.message : '网络请求失败';
+          impTip.textContent = /Failed to fetch|NetworkError/i.test(msg)
+            ? '无法连接 DIM 接口，请检查网络/代理，或直接粘贴 DIM 导出 URL'
+            : msg;
         });
       return;
     }
@@ -2590,25 +2608,30 @@
       return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     };
     impOpen.addEventListener('click', function () {
+      cancelDim();
       if (impTip) impTip.textContent = '';
       impDlg.showModal();
       if (impIn) impIn.focus();
+    });
+    impDlg.addEventListener('cancel', cancelDim);
+    impDlg.addEventListener('close', function () {
+      // close 事件异步派发，此时可能已经重新打开。
+      if (!impDlg.open) cancelDim();
     });
     impDlg.addEventListener('pointerdown', function (e) {
       impDownOut = e.target === impDlg && impOutside(e);
     });
     impDlg.addEventListener('click', function (e) {
-      if (e.target.closest('[data-imp-close]')) {
-        impDownOut = false;
+      if (e.target.closest('[data-imp-close]') || (impDownOut && e.target === impDlg && impOutside(e))) {
+        cancelDim();
         impDlg.close();
-        return;
       }
-      if (impDownOut && e.target === impDlg && impOutside(e)) impDlg.close();
       impDownOut = false;
     });
   }
   if (doImp) doImp.addEventListener('click', runImport);
   if (impIn) {
+    impIn.addEventListener('input', cancelDim);
     impIn.addEventListener('keydown', function (e) {
       if (e.key !== 'Enter') return;
       var singleLine = impIn.value.indexOf('\n') === -1;

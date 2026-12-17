@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """分域人工数据（data/authored/）的加载、确定性分片路由、稀疏校验与原子写回。"""
 
 from __future__ import annotations
@@ -337,7 +336,6 @@ _SCHEMA_CACHE: dict[str, Any] | None = None
 _REC_ID_RE: re.Pattern[str] | None = None
 _NESTED_RES: dict[str, tuple[re.Pattern[str], ...]] = {}
 _PROSE_RES: dict[str, tuple[re.Pattern[str], ...]] = {}
-_REQUIRED_RES: dict[str, tuple[tuple[re.Pattern[str], str], ...]] = {}
 
 
 def _compile_glob(pattern: str) -> re.Pattern[str]:
@@ -355,9 +353,6 @@ def load_schema() -> dict[str, Any]:
         for dom, spec in schema["domains"].items():
             _NESTED_RES[dom] = tuple(_compile_glob(p) for p in spec.get("nested") or ())
             _PROSE_RES[dom] = tuple(_compile_glob(p) for p in spec.get("prose") or ())
-            _REQUIRED_RES[dom] = tuple(
-                (_compile_glob(pat), rule) for pat, rule in (spec.get("required") or {}).items()
-            )
     return _SCHEMA_CACHE
 
 
@@ -396,20 +391,6 @@ def is_valid_field(domain: str, path: str) -> bool:
 def is_prose_field(domain: str, path: str) -> bool:
     load_schema()
     return any(rx.match(path) for rx in _PROSE_RES.get(domain, ()))
-
-
-def is_required_field(domain: str, ref: str, path: str) -> bool:
-    load_schema()
-    for rx, rule in _REQUIRED_RES.get(domain, ()):
-        if not rx.match(path):
-            continue
-        if rule == "*":
-            return True
-        if rule.endswith("*") and ref.startswith(rule[:-1]):
-            return True
-        if ref == rule:
-            return True
-    return False
 
 
 def domain_flat(facts: Any, domain: str, ref: str) -> dict[str, str]:

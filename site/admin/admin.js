@@ -819,26 +819,52 @@
      compositionend 之后字已上屏，那时再过一遍。redraw 是这一框该重画的那一块：
      收件箱里只重画队列，不动右边的详情。 */
   var typing = null
+  var searchImeEl = null
+  var judgeRedrawPending = false
   function searchBox (key, holder, redraw) {
+    if (searchImeEl && (!searchImeEl.isConnected || (searchImeEl.dataset && searchImeEl.dataset.searchKey === key))) {
+      searchImeEl = null
+    }
     var box = h('input', { class: 'x-in', type: 'search', placeholder: holder, 'aria-label': holder })
     box.value = V[key]
+    box.dataset.searchKey = key
     var ime = false
     var onPy = function () {
-      if (!V[key]) return
-      if (document.activeElement === box) typing = { key: key, at: box.selectionStart }
+      if (!V[key] || ime) return
+      if (document.activeElement === box) typing = { key: key, at: box.selectionStart, end: box.selectionEnd }
       redraw()
     }
     var apply = function () {
       if (V[key] === box.value) return
       V[key] = box.value
       ensurePinyin(onPy)
-      typing = { key: key, at: box.selectionStart }
+      typing = { key: key, at: box.selectionStart, end: box.selectionEnd }
       redraw()
     }
     box.onfocus = function () { ensurePinyin(onPy) }
     box.oninput = function (ev) { if (!ime && !(ev && ev.isComposing)) apply() }
-    box.addEventListener('compositionstart', function () { ime = true })
-    box.addEventListener('compositionend', function () { ime = false; apply() })
+    box.addEventListener('compositionstart', function () { ime = true; searchImeEl = box })
+    box.addEventListener('compositionend', function () {
+      ime = false
+      if (searchImeEl === box) searchImeEl = null
+      if (V[key] !== box.value) {
+        judgeRedrawPending = false
+        apply()
+      } else if (judgeRedrawPending) {
+        judgeRedrawPending = false
+        if (document.activeElement === box) typing = { key: key, at: box.selectionStart, end: box.selectionEnd }
+        redraw()
+      }
+    })
+    box.addEventListener('blur', function () {
+      if (!ime) return
+      ime = false
+      if (searchImeEl === box) searchImeEl = null
+      if (judgeRedrawPending) {
+        judgeRedrawPending = false
+        if (V.view === 'queue') { if (inbox()) drawQueue(); else render() }
+      }
+    })
     return box
   }
   function refocus (root) {
@@ -846,10 +872,29 @@
     var box = root.querySelector('input[type="search"]')
     if (box) {
       box.focus()
-      var at = Math.min(typing.at, box.value.length)
-      box.setSelectionRange(at, at)
+      var len = String(box.value || '').length
+      var at = typing.at != null ? Math.min(typing.at, len) : len
+      var end = typing.end != null ? Math.min(typing.end, len) : at
+      if (box.setSelectionRange) box.setSelectionRange(at, end)
     }
     typing = null
+  }
+  function flushJudgeRedraw () {
+    if (V.view !== 'queue') return
+    if (searchImeEl) {
+      if (searchImeEl.isConnected) { judgeRedrawPending = true; return }
+      searchImeEl = null
+    }
+    var host = inbox() ? $('queue') : $('views')
+    var active = document.activeElement
+    var isSearch = active && active.tagName === 'INPUT'
+      && (active.type === 'search' || (active.getAttribute && active.getAttribute('type') === 'search'))
+      && (!host || !host.contains || host.contains(active))
+    if (isSearch) {
+      typing = { key: (active.dataset && active.dataset.searchKey) || 'q', at: active.selectionStart, end: active.selectionEnd }
+    }
+    if (inbox()) drawQueue()
+    else render()
   }
 
   function select (label, value, options, on) {
@@ -1015,7 +1060,7 @@
         PEND[p.doc] = r.pend.map(function (e) { e.ok = Number(e.ok); return e })
       }, function (e) { judgeErr[p.doc] = SH().MSG[e.message] || e.message }).then(function () { delete judging[p.doc] })
     })).then(function () {
-      if (V.view === 'queue') { if (inbox()) drawQueue(); else render() }
+      flushJudgeRedraw()
     })
   }
 
@@ -1443,11 +1488,11 @@
         }).join('')
       })
     }
+    var shown = cachedBody(b)
+    var baseHash = (shown && shown.hash) || (b.doc ? b.doc.hash : s.hash)
+    var baseOk = Number(s.ok)
     var subHashOf = function () {
-      var c = cachedBody(b)
-      if (c && c.hash) return Promise.resolve(c.hash)
-      if (b.sub && b.sub.hash) return Promise.resolve(b.sub.hash)
-      return sha1Hex(mdOf(b))
+      return baseHash ? Promise.resolve(baseHash) : sha1Hex(mdOf(b))
     }
     var keep = btn('保存', '')
     keep.onclick = function () {
@@ -1457,11 +1502,10 @@
       var payload = { id: b.state === 'live' ? b.id : s._id, md: md }
       Promise.resolve().then(function () {
         if (b.state === 'live') {
-          var c = cachedBody(b)
-          var bh = (c && c.hash) || (b.doc && b.doc.hash)
-          if (bh) payload.baseHash = bh
+          if (baseHash) payload.baseHash = baseHash
           return
         }
+        payload.baseOk = baseOk
         return subHashOf().then(function (h) { if (h) payload.baseHash = h })
       }).then(function () {
         return call(act, payload)
@@ -1537,6 +1581,7 @@
       } }))
     }
     if (b.state === 'live' && b.dirty) {
+      var baseLanded = b.doc.landed
       out.push(cut(), btn('放弃未上线修改', '', { onclick: async function () {
         if (!(await askConfirm({
           title: '放弃未上线修改',
@@ -1546,7 +1591,7 @@
           destructive: true
         }))) return
         busy(true)
-        call('bdiscard', { id: b.id }).then(load).then(function () {
+        return call('bdiscard', { id: b.id, baseHash: baseHash, baseLanded: baseLanded }).then(load).then(function () {
           formFed = null
           formBase = null
           render()
@@ -1637,12 +1682,12 @@
         if (r.md && e.kind !== 'rec') e.stale = isEditStale(e, r.md)
         return e
       })
-      if (turn !== pageTurn) return
+      if (turn !== pageTurn || V.view !== 'queue' || V.sel !== 'p:' + p.doc) return
       drawPend(p, PEND[p.doc], all, ops)
-      drawQueue()
+      flushJudgeRedraw()
     }, function (err) {
       delete judging[p.doc]
-      if (turn !== pageTurn) return
+      if (turn !== pageTurn || V.view !== 'queue' || V.sel !== 'p:' + p.doc) return
       pane.textContent = ''
       pane.appendChild(h('div', { class: 'x-alert', role: 'alert' },
         h('p', null, h('b', { text: '读取待审改动失败：' }), say(err)),
@@ -2088,8 +2133,9 @@
     pane.hidden = false
     pane.textContent = ''
     histBody(e0).then(function (node) {
-      if (V.hsel === e0._id) { pane.textContent = ''; pane.appendChild(node) }
+      if (V.view === 'hist' && V.hsel === e0._id) { pane.textContent = ''; pane.appendChild(node) }
     }, function (err) {
+      if (V.view !== 'hist' || V.hsel !== e0._id) return
       pane.textContent = ''
       pane.appendChild(h('div', { class: 'x-alert', role: 'alert' }, h('p', null, h('b', { text: '读取失败。' }), ' ' + err.message)))
     })
@@ -2144,8 +2190,9 @@
   var RAND = 'abcdefghijklmnopqrstuvwxyz0123456789'
 
   function defaultSlug (md) {
-    var m = /^职业：\s*([^#\s]+)/m.exec(md)
-    var tail = B().isSet(md) ? 'set' : ((m && LATIN[m[1]]) || 'build')
+    var fields = B().head(md)
+    var cls = (fields['职业'] || '').split('#')[0].trim()
+    var tail = fields['合集'] === '是' ? 'set' : (LATIN[cls] || 'build')
     var head = ''
     for (var i = 0; i < 8; i++) head += RAND.charAt(Math.floor(Math.random() * RAND.length))
     return head + '-' + tail
@@ -2188,6 +2235,7 @@
         edsCache = r[0].eds
         if (V.view === 'eds') void edsView()
       }, function (e) {
+        if (V.view !== 'eds') return
         box.textContent = ''
         box.appendChild(h('div', { class: 'x-alert', role: 'alert' }, h('p', null, h('b', { text: '读取编辑者名单失败。' }), ' ' + edSay(e)),
           btn('重试', '', { onclick: function () { void edsView(true) } })))

@@ -54,9 +54,11 @@ ALLOWED_UNTRACKED_PREFIXES = (
     "tools/",
     "functions/",
     ".agents/",
+    ".github/",
 )
 FORBIDDEN_UNTRACKED_RE = re.compile(
-    r"(^|/)\.env(\.|$)|(^|/)\.DS_Store$|\.(log|tmp|bak|swp)$", re.I
+    r"(^|/)\.env(\.|$)|(^|/)\.DS_Store$|\.(log|tmp|bak|swp)$|(^|/)(\.ruff_cache|\.hypothesis|__pycache__)(/|$)",
+    re.I,
 )
 
 
@@ -170,6 +172,9 @@ def _run_build() -> tuple[int, str, str, float]:
 
 def main() -> int:
     t_total = time.perf_counter()
+    prev_deploy = git_out("rev-parse", "--verify", "refs/deploy")
+    if not prev_deploy:
+        return fail("ship", time.perf_counter() - t_total, "无法读取 refs/deploy，请先恢复部署基线")
     msg = sys.argv[1] if len(sys.argv) > 1 else ""
 
     t0 = time.perf_counter()
@@ -246,7 +251,6 @@ def main() -> int:
     else:
         row("·", "commit", time.perf_counter() - t0, "无改动")
 
-    prev_deploy = git_out("rev-parse", "--verify", "refs/deploy")
     with ThreadPoolExecutor(max_workers=2) as pool:
         f_dep = pool.submit(run_cmd, [sys.executable, "tools/deploy.py", "--no-sync"])
         f_push = pool.submit(run_cmd, ["git", "push", "--porcelain"])
@@ -254,8 +258,13 @@ def main() -> int:
         pc, pout, perr, pdt = f_push.result()
 
     if dc != 0:
-        push_note = "git push 已完成" if pc == 0 else "git push 也失败（exit %d）" % pc
-        return fail("deploy", ddt, "部署失败（%s）" % push_note, dout, derr)
+        if pc == 0:
+            return fail("deploy", ddt, "部署失败（git push 已完成）", dout, derr)
+        push_detail = "\n".join(x for x in (pout.rstrip(), perr.rstrip()) if x)
+        err_all = derr.rstrip()
+        if push_detail:
+            err_all = (err_all + "\n" if err_all else "") + "[git push]\n" + push_detail
+        return fail("deploy", ddt, "部署失败（git push 也失败，exit %d）" % pc, dout, err_all)
     dep_items = [ln.strip() for ln in dout.splitlines() if re.match(r"^\s+[+-]\s+", ln)]
     ref_m = re.search(r"refs/deploy = ([0-9a-f]+)", dout)
     if dep_items:
@@ -279,9 +288,7 @@ def main() -> int:
         brief = push_lines[0].split("\t")[-1] if push_lines else "main -> origin/main"
         row("✓", "push", pdt, brief)
 
-    if prev_deploy and git_out(
-        "diff", "--name-only", "%s..HEAD" % prev_deploy, "--", "functions/api/"
-    ):
+    if git_out("diff", "--name-only", "%s..HEAD" % prev_deploy, "--", "functions/api/"):
         print(
             "! %-6s         functions/api/ 有改动，按需执行：tcb fn deploy api --force"
             % "api",

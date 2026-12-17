@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import colorsys
 import hashlib
 import json
@@ -19,14 +20,17 @@ PAGE_TITLE = "名片图鉴 · Starside"
 PAGE_DESC_TMPL = "Destiny 2 全量 %s 张名片中英双语图鉴：支持中文、英文原名与拼音检索、官方收藏分类、主色色系筛选、一键复制名片名与游戏名片预览。"
 STAMP = "2026.12.11"
 
-MANIFEST_ROOT = Path(
-    os.environ.get(
-        "D2_MANIFEST_DIR",
-        "/Users/eliver/code/github/Destiny-item-list/manifest_raw",
-    )
-)
 ICON_MAP_PATH = os.path.join(shell.ROOT, "data", "catalog", "emblem-icons.json")
 EMBLEM_DATA_CACHE = os.path.join(shell.ROOT, "data", "catalog", "emblems.json")
+
+
+def _resolve_manifest_root(manifest_dir: str | Path | None = None) -> Path:
+    raw = str(manifest_dir or os.environ.get("D2_MANIFEST_DIR") or "").strip()
+    if not raw:
+        raise FileNotFoundError(
+            "缺少 Manifest 目录：请设置环境变量 D2_MANIFEST_DIR 或传入 --manifest-dir <manifest_raw 目录>"
+        )
+    return Path(raw)
 
 CAT_ORDER = (
     "突袭",
@@ -194,14 +198,19 @@ def _hue_bucket(r: int, g: int, b: int) -> int:
     return 6
 
 
-def _extract_from_manifest(refresh: bool = False) -> list[list[Any]]:
+def _extract_from_manifest(
+    refresh: bool = False, manifest_dir: str | Path | None = None
+) -> list[list[Any]]:
     if not refresh and os.path.exists(EMBLEM_DATA_CACHE):
         with open(EMBLEM_DATA_CACHE, encoding="utf-8") as f:
             return json.load(f)
-    zh_dir = MANIFEST_ROOT / "zh-chs"
-    en_dir = MANIFEST_ROOT / "en"
+    manifest_root = _resolve_manifest_root(manifest_dir)
+    zh_dir = manifest_root / "zh-chs"
+    en_dir = manifest_root / "en"
     if not (zh_dir / "DestinyInventoryItemDefinition.json").exists():
-        raise FileNotFoundError(f"缺少 Manifest 目录 {zh_dir} 且无离线缓存 {EMBLEM_DATA_CACHE}")
+        raise FileNotFoundError(
+            f"缺少 Manifest 目录 {zh_dir}（检查 D2_MANIFEST_DIR 或 --manifest-dir）且无离线缓存 {EMBLEM_DATA_CACHE}"
+        )
 
     with open(ICON_MAP_PATH, encoding="utf-8") as f:
         icon_map: dict[str, str] = json.load(f)
@@ -257,8 +266,12 @@ def _extract_from_manifest(refresh: bool = False) -> list[list[Any]]:
     return rows
 
 
-def build_data() -> tuple[str, bytes, list[list[Any]]]:
-    rows = _sort_rows(_extract_from_manifest())
+def build_data(
+    *, refresh: bool = False, manifest_dir: str | Path | None = None
+) -> tuple[str, bytes, list[list[Any]]]:
+    rows = _sort_rows(
+        _extract_from_manifest(refresh=refresh, manifest_dir=manifest_dir)
+    )
     used_codes: set[str] = set()
     out_rows: list[list[Any]] = []
     for r in rows:
@@ -315,8 +328,13 @@ def render_html(ver: str, total: int) -> str:
     )
 
 
-def build(outdir: str = OUT_DIR) -> tuple[str, int]:
-    ver, gz, rows = build_data()
+def build(
+    outdir: str = OUT_DIR,
+    *,
+    refresh: bool = False,
+    manifest_dir: str | Path | None = None,
+) -> tuple[str, int]:
+    ver, gz, rows = build_data(refresh=refresh, manifest_dir=manifest_dir)
     total = len(rows)
     page_html = render_html(ver, total)
     markup.assert_shape(page_html, "emblems/index.html")
@@ -336,7 +354,19 @@ def build(outdir: str = OUT_DIR) -> tuple[str, int]:
 
 
 def main() -> None:
-    build()
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument(
+        "--refresh",
+        action="store_true",
+        help="忽略离线缓存，从 Manifest 目录重抽 data/catalog/emblems.json",
+    )
+    ap.add_argument(
+        "--manifest-dir",
+        default=None,
+        help="manifest_raw 目录（缺省读环境变量 D2_MANIFEST_DIR）",
+    )
+    args = ap.parse_args()
+    build(refresh=args.refresh, manifest_dir=args.manifest_dir)
 
 
 if __name__ == "__main__":

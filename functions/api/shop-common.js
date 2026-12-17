@@ -6,9 +6,16 @@ const path = require('path')
 const BUNGIE_API_ROOT = 'https://www.bungie.net/Platform'
 const BUNGIE_CDN_ROOT = 'https://www.bungie.net'
 
-function absUrl(p) {
-  if (!p) return ''
-  return p.startsWith('http') ? p : BUNGIE_CDN_ROOT + (p.startsWith('/') ? '' : '/') + p
+const HASH_RE = /^\d+$/
+
+function absUrl(p, { strictCommon = false } = {}) {
+  if (!p || typeof p !== 'string') return ''
+  const s = p.trim()
+  if (!s || /[\s"'<>\\]/.test(s) || s.includes('..')) return ''
+  if (s.startsWith(BUNGIE_CDN_ROOT + '/')) return s
+  if (strictCommon) return s.startsWith('/common/') ? BUNGIE_CDN_ROOT + s : ''
+  if (/^\/(?!\/)/.test(s)) return BUNGIE_CDN_ROOT + s
+  return ''
 }
 
 function isoSec(d = new Date()) {
@@ -17,11 +24,13 @@ function isoSec(d = new Date()) {
 
 function getApiKey() {
   if (process.env.BUNGIE_API_KEY) return process.env.BUNGIE_API_KEY
-  const envPath = path.resolve(__dirname, '../.env.local')
-  if (fs.existsSync(envPath)) {
-    const text = fs.readFileSync(envPath, 'utf8')
-    const match = text.match(/^\s*BUNGIE_API_KEY\s*=\s*(.+)$/m)
-    if (match) return match[1].trim()
+  for (const rel of ['../../.env.local', '../.env.local']) {
+    const envPath = path.resolve(__dirname, rel)
+    if (fs.existsSync(envPath)) {
+      const text = fs.readFileSync(envPath, 'utf8')
+      const match = text.match(/^\s*BUNGIE_API_KEY\s*=\s*(.+)$/m)
+      if (match) return match[1].trim()
+    }
   }
   return null
 }
@@ -72,8 +81,21 @@ async function fetchWpHtml(url, ua, label) {
   return html
 }
 
+function assertBungieResponse(data, errLabel) {
+  if (data && data.ErrorCode != null && data.ErrorCode !== 1) {
+    const msg = data.Message || data.ErrorStatus || 'unknown'
+    throw new Error(`${errLabel} Bungie Error ${data.ErrorCode}: ${msg}`)
+  }
+  if (!data || !data.Response || typeof data.Response !== 'object' || Array.isArray(data.Response)) {
+    throw new Error(`${errLabel} 响应缺少 Response`)
+  }
+  return data.Response
+}
+
 async function fetchManifestItem(hash, apiKey, ua, errLabel) {
-  const url = `${BUNGIE_API_ROOT}/Destiny2/Manifest/DestinyInventoryItemDefinition/${hash}/?lc=zh-chs`
+  const h = String(hash ?? '').trim()
+  if (!HASH_RE.test(h)) throw new Error(`${errLabel} 非法 hash: ${h}`)
+  const url = `${BUNGIE_API_ROOT}/Destiny2/Manifest/DestinyInventoryItemDefinition/${h}/?lc=zh-chs`
   const res = await fetchWithRetry(url, {
     headers: {
       'X-API-Key': apiKey,
@@ -82,11 +104,11 @@ async function fetchManifestItem(hash, apiKey, ua, errLabel) {
   })
   if (!res.ok) throw new Error(`${errLabel} HTTP ${res.status}`)
   const data = await res.json()
-  return data?.Response || {}
+  return assertBungieResponse(data, errLabel)
 }
 
 module.exports = {
-  BUNGIE_API_ROOT, BUNGIE_CDN_ROOT,
+  BUNGIE_API_ROOT, BUNGIE_CDN_ROOT, HASH_RE,
   getApiKey, sleep, fetchWithRetry, formatName,
-  absUrl, isoSec, fetchWpHtml, fetchManifestItem,
+  absUrl, isoSec, fetchWpHtml, assertBungieResponse, fetchManifestItem,
 }

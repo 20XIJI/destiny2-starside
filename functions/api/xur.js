@@ -51,7 +51,13 @@ const LOCATION_ZH = {
   Tower: "高塔"
 }
 
-const { BUNGIE_API_ROOT, getApiKey, fetchWithRetry, formatName, absUrl, isoSec, fetchWpHtml, fetchManifestItem } = require("./shop-common.js")
+const MAX_XUR_SLOTS = 120
+const MAX_XUR_HASHES = 500
+const XUR_STAY_MS = 4 * 86400e3
+const {
+  BUNGIE_API_ROOT, HASH_RE, getApiKey, fetchWithRetry, formatName,
+  absUrl, isoSec, fetchWpHtml, assertBungieResponse, fetchManifestItem
+} = require("./shop-common.js")
 
 function xurSec(tier, ty, name) {
   if (!ty.includes("任务") && (name.endsWith("催化") || ty.includes("催化"))) {
@@ -78,8 +84,7 @@ function xurSec(tier, ty, name) {
   return "其他"
 }
 
-function currentXurWindow() {
-  const now = new Date()
+function currentXurWindow(now = new Date()) {
   // 仄每周五 17:00 UTC（北京时间周六 01:00）抵达，周二 17:00 UTC（北京时间周三 01:00）离开
   const day = now.getUTCDay()
   const hour = now.getUTCHours()
@@ -88,21 +93,37 @@ function currentXurWindow() {
   let diff = (day - 5 + 7) % 7
   if (diff === 0 && hour < 17) diff = 7
   arrival.setUTCDate(arrival.getUTCDate() - diff)
-  const departure = new Date(arrival.getTime() + 4 * 86400e3)
+  const departure = new Date(arrival.getTime() + XUR_STAY_MS)
   return {
     arrival: isoSec(arrival),
     departure: isoSec(departure)
   }
 }
 
-function arrivalStaleReason(input) {
-  const norm = normalizeInput(input)
-  if (!norm.arrival) return null
-  const expectedArrival = currentXurWindow().arrival
-  const feedArrivalMs = Date.parse(norm.arrival)
-  const expectedArrivalMs = Date.parse(expectedArrival)
-  if (Number.isFinite(feedArrivalMs) && Number.isFinite(expectedArrivalMs) && feedArrivalMs < expectedArrivalMs) {
-    return `仄轮换源尚未刷新至本周周期（源 arrival=${norm.arrival}，期望 >= ${expectedArrival}）`
+function resolveXurWindow(input, win) {
+  const start = Date.parse(input.arrival)
+  const end = Date.parse(input.departure)
+  const arrival = Number.isFinite(start) ? isoSec(start) : win.arrival
+  // 手动补录历史轮换时，缺失的离开时间也要跟随抵达周，而非本周。
+  const departure = Number.isFinite(end) ? isoSec(end)
+    : arrival === win.arrival ? win.departure : isoSec(start + XUR_STAY_MS)
+  if (departure <= arrival) {
+    return { error: `仄轮换源时间窗口无效（departure=${departure} 必须晚于 arrival=${arrival}）` }
+  }
+  return { arrival, departure }
+}
+
+function arrivalStaleReason(input, win = currentXurWindow(), now = Date.now()) {
+  const { arrival, departure, error } = resolveXurWindow(input, win)
+  if (error) return error
+  if (arrival < win.arrival || arrival >= win.departure) {
+    return `仄轮换源尚未刷新至本周周期（源 arrival=${arrival}，期望 ${win.arrival} 至 ${win.departure}）`
+  }
+  if (Date.parse(arrival) > now) {
+    return `仄轮换源尚未抵达（arrival=${arrival}）`
+  }
+  if (departure < win.departure && Date.parse(departure) <= now) {
+    return `仄轮换源已过期（departure=${departure}）`
   }
   return null
 }
@@ -133,8 +154,9 @@ async function fetchBungieVendorState(apiKey) {
   })
   if (!res.ok) throw new Error(`Bungie Vendors HTTP ${res.status}`)
   const data = await res.json()
-  const v = data?.Response?.vendors?.data?.[String(XUR_VENDOR_HASH)] || null
-  const sales = data?.Response?.sales?.data?.[String(XUR_VENDOR_HASH)]?.saleItems || {}
+  const resp = assertBungieResponse(data, "Bungie Vendors")
+  const v = resp.vendors?.data?.[String(XUR_VENDOR_HASH)] || null
+  const sales = resp.sales?.data?.[String(XUR_VENDOR_HASH)]?.saleItems || {}
   const liveCostByHash = new Map()
   for (const s of Object.values(sales)) {
     if (s.itemHash && Array.isArray(s.costs) && s.costs.length) {
@@ -150,11 +172,10 @@ async function fetchBungieVendorState(apiKey) {
 }
 
 async function fetchDefMap(hashes, apiKey) {
-  const unique = [...new Set(hashes.map(String).filter((h) => h && h !== "0"))]
   const map = new Map()
   const BATCH = 4
-  for (let i = 0; i < unique.length; i += BATCH) {
-    const slice = unique.slice(i, i + BATCH)
+  for (let i = 0; i < hashes.length; i += BATCH) {
+    const slice = hashes.slice(i, i + BATCH)
     await Promise.all(
       slice.map(async (h) => {
         const r = await fetchManifestItem(h, apiKey, UA, `Bungie Manifest Hash ${h}`)
@@ -167,7 +188,11 @@ async function fetchDefMap(hashes, apiKey) {
             ? "传说"
             : tierRaw.includes("稀有")
               ? "稀有"
-              : "基础"
+              : tierRaw.includes("罕见")
+                ? "罕见"
+                : (tierRaw.includes("基础") || tierRaw.includes("普通"))
+                  ? "基础"
+                  : ""
         map.set(h, {
           name: formatName(dp.name || ""),
           rawName: dp.name || "",
@@ -215,38 +240,57 @@ function normalizeInput(input) {
   return { slots: [], arrival: null, departure: null, location: null }
 }
 
+function xurHash(raw) {
+  return String(raw ?? "").trim()
+}
+
+function addValidHash(set, raw, label) {
+  if (raw == null || raw === "") return
+  const s = xurHash(raw)
+  if (s === "0") return
+  if (!HASH_RE.test(s)) throw new Error(`${label} 非法 hash: ${s}`)
+  set.add(s)
+}
+
 function collectHashes(input) {
   const { slots } = normalizeInput(input)
+  if (slots.length > MAX_XUR_SLOTS) throw new Error("仄周货槽位过多")
   const hashes = new Set(["800069450"])
   for (const src of slots) {
-    if (src.hash) hashes.add(String(src.hash))
-    for (const c of src.costs || []) {
-      if (c.hash) hashes.add(String(c.hash))
+    if (!src || typeof src !== "object") throw new Error("仄周货槽位格式错误")
+    addValidHash(hashes, src.hash, "仄商品")
+    for (const c of Array.isArray(src.costs) ? src.costs : []) {
+      if (c && typeof c === "object") addValidHash(hashes, c.hash, "仄货币")
     }
-    for (const s of src.sockets || []) {
+    for (const s of Array.isArray(src.sockets) ? src.sockets : []) {
+      if (!s || typeof s !== "object") continue
       const cat = String(s.plugCategoryIdentifier || "")
       const tail = cat.split(".").pop()
       if (!cat.includes("masterworks.stat") && !COL_LB[tail]) continue
-      if (s.plugHash) hashes.add(String(s.plugHash))
-      for (const r of s.reusablePlugs || []) {
-        if (r.hash) hashes.add(String(r.hash))
+      addValidHash(hashes, s.plugHash, "仄特性")
+      for (const r of Array.isArray(s.reusablePlugs) ? s.reusablePlugs : []) {
+        if (r && typeof r === "object") addValidHash(hashes, r.hash, "仄特性")
       }
     }
   }
+  if (hashes.size > MAX_XUR_HASHES) throw new Error("仄周货 hash 数量过多")
   return [...hashes]
 }
 
 function cleanXur(input, defMap, recs, liveCostByHash = null) {
   const norm = normalizeInput(input)
+  const win = resolveXurWindow(norm, currentXurWindow())
+  if (win.error) throw new Error(win.error)
   function resolvePlug(ph, fallbackName, fallbackIcon, wRecBits) {
     if (!ph) return null
-    const d = defMap.get(String(ph))
+    const hash = xurHash(ph)
+    const d = defMap.get(hash)
     const name = (d && d.name) || formatName(fallbackName || "")
     if (!name || SKIP_KW.some((k) => name.includes(k))) return null
-    const icon = (d && d.icon) || absUrl(fallbackIcon || "")
+    const icon = (d && d.icon) || absUrl(fallbackIcon || "", { strictCommon: true })
     const key = name.replace(/\s+/g, "")
     const rec = wRecBits ? (wRecBits[key] || 0) : 0
-    const out = { h: Number(ph), name, icon }
+    const out = { h: Number(hash), name, icon }
     if (rec) out.rec = rec
     return out
   }
@@ -317,7 +361,7 @@ function cleanXur(input, defMap, recs, liveCostByHash = null) {
   const items = []
   let idx = 0
   for (const src of norm.slots) {
-    const h = String(src.hash || "")
+    const h = xurHash(src.hash)
     if (h === "3581456570") continue
     const d = defMap.get(h)
     const name = (d && d.name) || formatName(src.name || "")
@@ -328,8 +372,8 @@ function cleanXur(input, defMap, recs, liveCostByHash = null) {
     const cls = CLASS_ZH[clsNum] !== undefined && clsNum !== -1
       ? CLASS_ZH[clsNum]
       : (CLS_EN_ZH[src.classType] || "通用")
-    const icon = (d && d.icon) || absUrl(src.icon || "")
-    const shot = (d && d.screenshot) || absUrl(src.screenshot || "")
+    const icon = (d && d.icon) || absUrl(src.icon || "", { strictCommon: true })
+    const shot = (d && d.screenshot) || absUrl(src.screenshot || "", { strictCommon: true })
 
     let cost = null
     const rawQueue = liveCostByHash && liveCostByHash.get(Number(h))
@@ -344,11 +388,11 @@ function cleanXur(input, defMap, recs, liveCostByHash = null) {
     const rawCosts = liveCost ? [liveCost] : (src.costs || [])
     const cc = rawCosts[0]
     if (cc) {
-      const cd = defMap.get(String(cc.hash || "800069450"))
+      const cd = defMap.get(xurHash(cc.hash) || "800069450")
       cost = {
         n: Number(cc.quantity || 0),
         cur: (cd && cd.name) || cc.name || "奇异硬币",
-        icon: (cd && cd.icon) || absUrl(cc.icon || "")
+        icon: (cd && cd.icon) || absUrl(cc.icon || "", { strictCommon: true })
       }
     }
 
@@ -402,14 +446,12 @@ function cleanXur(input, defMap, recs, liveCostByHash = null) {
     armorSetName = (stem.length >= 2 ? stem : firstLegArmor.n.slice(0, 2)) + "套装"
   }
 
-  const win = currentXurWindow()
   const rawLoc = norm.location || "Bazaar, Tower"
   const locZh = LOCATION_ZH[rawLoc] || rawLoc || "高塔 · 集市"
 
   return {
     updatedAt: isoSec(),
-    arrival: norm.arrival || win.arrival,
-    departure: norm.departure || win.departure,
+    ...win,
     location: locZh,
     cycleNote: "每周六 01:00 抵达 · 周三 01:00 离开",
     armorSetName,
@@ -460,19 +502,19 @@ function xurSignature(input) {
   const parts = (norm.slots || []).map((s) => {
     const sec = s.forceSec || s.section || s.sec || ""
     const costs = Array.isArray(s.costs)
-      ? s.costs.map((c) => `${c.hash || ""}:${c.quantity ?? ""}`).join(",")
+      ? s.costs.map((c) => `${xurHash(c.hash)}:${c.quantity ?? ""}`).join(",")
       : (s.cost ?? "")
     const socks = (s.sockets || []).map((sk) => {
-      const plugs = (sk.reusablePlugs || []).map((r) => r.hash || "").filter(Boolean).join(",")
-      return `${sk.plugHash || ""}[${plugs}]`
+      const plugs = (sk.reusablePlugs || []).map((r) => xurHash(r.hash)).filter(Boolean).join(",")
+      return `${xurHash(sk.plugHash)}[${plugs}]`
     }).join(";")
-    return `${s.hash}:${sec}:${costs}:${socks}`
+    return `${xurHash(s.hash)}:${sec}:${costs}:${socks}`
   }).sort()
   const raw = `${norm.location || ""}|${parts.join("|")}`
   return crypto.createHash("sha1").update(raw).digest("hex")
 }
 
-module.exports = { XUR_FEED_URL, currentXurWindow, xurSignature, arrivalStaleReason, fetchLiveXurInput, syncXur, cleanXur, collectHashes }
+module.exports = { XUR_FEED_URL, currentXurWindow, xurHash, xurSignature, arrivalStaleReason, fetchLiveXurInput, syncXur, cleanXur, collectHashes, normalizeInput }
 
 if (require.main === module) {
   run().catch((err) => {

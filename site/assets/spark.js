@@ -139,7 +139,7 @@ export default function init(heads, spk) {
   var moveRaf = 0, pendingX = 0, pendingCell = null;
 
   function dropRects() {
-    rows.forEach(function (r) { r.svgRect = null; });
+    parsed.forEach(function (r) { r.svgRect = null; });
   }
 
   function clearRow() {

@@ -44,13 +44,15 @@ def shipped_size(rel):
     raw = os.path.join(shell.SITE, rel)
     with open(raw, "rb") as f:
         blob = f.read()
-    if rel.endswith((".css", ".js")):
+    if rel.endswith(".css"):
+        blob = deploy.minify_css(blob.decode("utf-8")).encode("utf-8")
+    elif rel.endswith(".js"):
         blob = deploy.uncomment(blob.decode("utf-8")).encode("utf-8")
     return len(gzip.compress(blob, 9))
 
 
 def check_weight():
-    """外壳三件合起来不许超预算。超了说明每一页都变重了。"""
+    """外壳四件合起来不许超预算。超了说明每一页都变重了。"""
     sizes = {rel: shipped_size(rel) for rel in SHELL_PARTS}
     total = sum(sizes.values())
     if total <= SHELL_BUDGET:
@@ -60,7 +62,7 @@ def check_weight():
     )
     return (
         [
-            "外壳三件 %.1fK gzip，超出预算 %.1fK（%s）。撑不下就改 check_shell.SHELL_BUDGET"
+            "外壳四件 %.1fK gzip，超出预算 %.1fK（%s）。撑不下就改 check_shell.SHELL_BUDGET"
             % (total / 1024, SHELL_BUDGET / 1024, detail)
         ],
         total,
@@ -248,7 +250,7 @@ def main() -> int:
                 % rel
             )
 
-        has_search = shell.has_search(src)
+        has_search = shell.has_search(src, rel)
         if "assets/pinyin.js" in src or "assets/pinyin-match.js" in src:
             bad.append("%s：pinyin 已改为交互按需加载，不应在 HTML 中首屏硬引" % rel)
         pinyin_checks: list[tuple[str, tuple[str, ...], str]] = []
@@ -287,7 +289,7 @@ def main() -> int:
         % (len(listed), len(invariants()))
     )
     print(
-        "外壳三件 %.1fK / %.0fK gzip（%s）"
+        "外壳四件 %.1fK / %.0fK gzip（%s）"
         % (
             total / 1024,
             SHELL_BUDGET / 1024,

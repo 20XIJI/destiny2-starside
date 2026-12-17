@@ -1,7 +1,11 @@
 {
   "name": "starside-api",
   "version": "1.0.0",
+  "license": "MIT",
   "main": "index.js",
+  "engines": {
+    "node": "20.x"
+  },
   "dependencies": {
     "@cloudbase/manager-node": "^5.9.1",
     "@cloudbase/node-sdk": "^3.18.3"

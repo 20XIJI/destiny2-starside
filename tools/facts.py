@@ -79,8 +79,6 @@ from markup import REC_ROW, die
 
 OUT_DIR = os.path.join(shell.ROOT, 'data', 'catalog')
 LOOKUP_DIR = os.path.join(OUT_DIR, 'lookup')
-SRC = os.path.join(os.path.dirname(shell.ROOT), '..', 'github',
-                   'Destiny-item-list', 'manifest_raw')
 
 DIRS = {'zh': 'zh-chs', 'en': 'en'}
 
@@ -930,19 +928,6 @@ def dump(path, payload):
     return os.path.getsize(path)
 
 
-TABLES = ('inventory-items', 'sandbox-perks', 'traits', 'stats', 'equipable-item-sets',
-          'minted')
-
-MANIFEST_TEXT = frozenset({'name', 'itemTypeDisplayName', 'itemTypeAndTierDisplayName',
-                           'flavorText', 'sourceString', 'displaySource', 'database_details'})
-
-SITE_ROOT = ('enhanced', 'weaponTypes', 'authors')
-
-
-def table_file(table):
-    return os.path.join(OUT_DIR, table + '.json')
-
-
 def canon(flat):
     """扁平表的规范文本。库里存它、hash 算它；云函数那一侧的 canon() 与它逐字节相同。"""
     return json.dumps(flat, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
@@ -1345,10 +1330,13 @@ def distill(src):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--distill', action='store_true', help='从 manifest 重蒸五张实体表与三份字典')
-    ap.add_argument('--src', default=SRC, help='manifest_raw 目录')
+    ap.add_argument('--src', default='', help='manifest_raw 目录（缺省读环境变量 D2_MANIFEST_DIR）')
     a = ap.parse_args()
     if a.distill:
-        distill(os.path.realpath(a.src))
+        src = (a.src or os.environ.get('D2_MANIFEST_DIR', '')).strip()
+        if not src:
+            ap.error('缺少 manifest_raw 目录：请设置环境变量 D2_MANIFEST_DIR 或显式传入 --src <目录>')
+        distill(os.path.realpath(src))
     else:
         ap.error('要做什么？--distill')
 

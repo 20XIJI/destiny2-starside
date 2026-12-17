@@ -3053,8 +3053,8 @@ class Deployment(Isolated):
 
 class Deletion(Isolated):
     ID = "builds/s29-fixture/one-hunter"
-    A_MD = "# A\n"
-    B_MD = "# B\n"
+    A_MD = "# A\n推荐人：甲\n"
+    B_MD = "# B\n推荐人：甲\n"
     A = migrate.dump(migrate.parse(A_MD))
     B = migrate.dump(migrate.parse(B_MD))
     A_DB = migrate.write(migrate.parse(A_MD))
@@ -3071,6 +3071,9 @@ class Deletion(Isolated):
         )
         self.db = {self.ID: self.A_DB}
         self.landed = {self.ID: sync.sha1(self.A_DB)}
+        self.versions = {}
+        self.landing_pending = set()
+        self.build_errors = {}
         self.replace(sync, "recs_on_disk", dict)
         self.subs = [
             {
@@ -3102,12 +3105,21 @@ class Deletion(Isolated):
             return {"recs": [], "more": 0}
         if action == "pull":
             return {
+                "landedSnapshot": 2,
                 "docs": [
-                    {"_id": key, "md": md, "landed": self.landed.get(key, "")}
+                    {"_id": key, "hash": sync.sha1(md), "landed": self.landed.get(key, ""),
+                     **({"landedVersion": self.versions[key]} if key in self.versions else {}),
+                     "landingPending": key in self.landing_pending,
+                     **({} if kw.get("heads") else {"md": md, "buildErrors": self.build_errors.get(key, [])})}
                     for key, md in self.db.items()
                 ]
             }
         if action == "landed":
+            if sync.is_build(kw["id"]):
+                if kw.get("baseLandedVersion") != self.versions.get(kw["id"], ""):
+                    raise RuntimeError("conflict")
+                self.versions[kw["id"]] = f"landed-{len(self.calls)}"
+                self.landing_pending.discard(kw["id"])
             self.landed[kw["id"]] = kw["hash"]
             return {"ok": 1}
         if action == "list":
@@ -3137,8 +3149,19 @@ class Deletion(Isolated):
             if kw["id"] == self.fail_push:
                 raise RuntimeError("injected push failure")
             md = gzip.decompress(base64.b64decode(kw["gz"])).decode()
-            self.db[kw["id"]] = md
-            self.landed[kw["id"]] = sync.sha1(md)
+            key = kw["id"]
+            if "baseLandedVersion" in kw and kw["baseLandedVersion"] != self.versions.get(key, ""):
+                raise RuntimeError("conflict")
+            self.db[key] = md
+            if sync.is_build(key):
+                self.versions[key] = f"push-{len(self.calls)}"
+            if "approval" in kw or "baseLandedVersion" in kw:
+                if "approval" in kw:
+                    self.landed[key] = ""
+                self.landing_pending.add(key)
+                return {"ok": 1, "landedVersion": self.versions[key]}
+            self.landing_pending.discard(key)
+            self.landed[key] = sync.sha1(md)
             return {"ok": 1}
         return forbidden(action, kw)
 
@@ -3341,20 +3364,24 @@ class Deletion(Isolated):
         self.subs = []
         self.landed = {}
         self.assertEqual(sync.sync(), 0)
-        self.assertEqual(
-            [kw for action, kw in self.calls if action == "landed"],
-            [{"id": self.ID, "hash": sync.sha1(self.A_DB)}],
-        )
+        landed = [kw for action, kw in self.calls if action == "landed"]
+        self.assertEqual(len(landed), 1)
+        self.assertEqual(landed[0]["id"], self.ID)
+        self.assertEqual(landed[0]["hash"], sync.sha1(self.A_DB))
+        self.assertEqual(landed[0]["baseLandedVersion"], "")
+        self.assertEqual(gzip.decompress(base64.b64decode(landed[0]["gz"])).decode(), self.A_DB)
 
         self.calls.clear()
         self.assertEqual(sync.sync(), 0)
         self.assertEqual([kw for action, kw in self.calls if action == "landed"], [])
 
         self.db[self.ID] = self.B_DB
+        self.versions[self.ID] = "first-landing"
         self.calls.clear()
         self.assertEqual(sync.sync(), 0)
         self.assertEqual(self.path.read_text(), self.B)
         self.assertEqual(self.landed[self.ID], sync.sha1(self.B_DB))
+        self.assertEqual([kw["baseLandedVersion"] for a, kw in self.calls if a == "landed"], ["first-landing"])
 
         self.path.write_text(self.A, encoding="utf-8")
         self.calls.clear()
@@ -3366,15 +3393,59 @@ class Deletion(Isolated):
         """--theirs 接受库里那份，landed 跟着走，不留一套常挂「已改」的配装。"""
         self.subs = []
         self.db[self.ID] = self.B_DB
-        self.path.write_text(migrate.dump(migrate.parse("# C\n")), encoding="utf-8")
+        self.path.write_text(as_record("# C\n推荐人：甲\n"), encoding="utf-8")
         self.assertEqual(sync.sync(), 1)
         self.calls.clear()
+        self.versions[self.ID] = "before-take"
         sync.take([self.ID], False)
+        self.assertEqual([kw["baseLandedVersion"] for a, kw in self.calls if a == "landed"], ["before-take"])
         self.assertEqual(self.path.read_text(), self.B)
         self.assertEqual(self.landed[self.ID], sync.sha1(self.B_DB))
+        previous = self.versions[self.ID]
         self.calls.clear()
         sync.take([self.ID], False)
-        self.assertEqual([kw for action, kw in self.calls if action == "landed"], [])
+        self.assertEqual([kw["baseLandedVersion"] for a, kw in self.calls if a == "landed"], [previous])
+
+    def test_reaccepting_discarded_build_fences_delayed_landing(self):
+        # A 落盘，B 的确认在途；作者放弃 B 后另一轮又把 A 写回磁盘。
+        for mode in ("pull", "theirs", "land_from_db", "same_new_base"):
+            with self.subTest(mode=mode):
+                self.subs = []
+                self.path.write_text(self.A, encoding="utf-8")
+                sync.baseline({self.ID: sync.sha1(self.A_DB)})
+                self.versions[self.ID] = "initial"
+                self.db[self.ID] = self.B_DB
+                delayed = []
+
+                def delay(action, **kw):
+                    if action == "landed":
+                        delayed.append(kw)
+                        return {"ok": 1}
+                    return self.api(action, **kw)
+
+                with patch.object(sync, "api", delay):
+                    self.assertEqual(sync.sync(), 0)
+                self.assertEqual(self.path.read_text(), self.B)
+                self.assertEqual(sync.baseline()[self.ID], sync.sha1(self.B_DB))
+                self.db[self.ID] = self.A_DB
+                if mode == "land_from_db":
+                    self.path.unlink()
+                    sync.baseline({})
+                    self.subs = [{"_id": "a", "ok": 1, "season": "s29-fixture",
+                                  "slug": "one-hunter", "md": self.A_MD}]
+                elif mode == "same_new_base":
+                    self.path.write_text(self.A, encoding="utf-8")
+                self.calls.clear()
+                if mode == "theirs":
+                    sync.take([self.ID], False)
+                else:
+                    self.assertEqual(sync.sync(), 0)
+                self.assertEqual(self.path.read_text(), self.A)
+                self.assertEqual(sync.sync(), 0)
+                self.assertEqual([kw["baseLandedVersion"] for a, kw in self.calls if a == "landed"], ["initial"])
+                with self.assertRaisesRegex(RuntimeError, "conflict"):
+                    self.api("landed", **delayed[0])
+                self.assertEqual(self.landed[self.ID], sync.sha1(self.A_DB))
 
     def test_docs_are_pulled_once_per_sync(self):
         self.subs = []
@@ -3384,7 +3455,7 @@ class Deletion(Isolated):
 
     def test_fetch_normalizes_and_pushes_before_touching_disk(self):
         self.subs = []
-        raw_remote = "# B\r\n\r\n"
+        raw_remote = self.B_MD.replace("\n", "\r\n") + "\r\n"
         self.db[self.ID] = raw_remote
         self.fail_push = self.ID
         with self.assertRaisesRegex(RuntimeError, "injected push"):
@@ -3397,6 +3468,40 @@ class Deletion(Isolated):
         self.assertEqual(self.path.read_text(), self.B)
         self.assertEqual(self.db[self.ID], self.B_DB)
         self.assertEqual(sync.baseline()[self.ID], sync.sha1(self.B_DB))
+        self.assertEqual([kw["baseLandedVersion"] for a, kw in self.calls if a == "push"], [""])
+        self.assertEqual(sum(a == "landed" for a, _ in self.calls), 1)
+        self.assertNotIn(self.ID, self.landing_pending)
+
+    def test_pending_normalization_cannot_delete_or_advance_the_last_landed_build(self):
+        self.subs = [self.subs[0]]
+        self.path.unlink()
+        self.db[self.ID] = self.A_DB.rstrip()
+        self.versions[self.ID] = "before-normalization"
+        for landed in ("", sync.sha1(self.A_DB)):
+            with self.subTest(landed=landed):
+                self.landed[self.ID] = landed
+                self.db[self.ID] = self.A_DB.rstrip()
+                with patch.object(sync, "put", side_effect=RuntimeError("disk full")), self.assertRaisesRegex(RuntimeError, "disk full"):
+                    sync.take([self.ID], False)
+                self.assertEqual(self.db[self.ID], self.A_DB)
+                self.assertEqual(self.landed[self.ID], landed)
+                self.assertFalse(self.path.exists())
+                self.assertEqual(sync.sync(), 1)
+                self.assertFalse(self.drops())
+                self.assertIn(self.ID, self.landing_pending)
+                self.assertEqual(sync.baseline()[self.ID], sync.sha1(self.A_DB))
+        sync.take([self.ID], False)
+        self.assertEqual(self.path.read_text(), self.A)
+        self.assertEqual(self.landed[self.ID], sync.sha1(self.A_DB))
+        self.assertNotIn(self.ID, self.landing_pending)
+
+    def test_same_build_finishes_a_pending_normalization_once(self):
+        self.subs.clear()
+        self.versions[self.ID] = "normalization"
+        self.landing_pending.add(self.ID)
+        self.assertEqual(sync.sync(), 0)
+        self.assertEqual(sync.sync(), 0)
+        self.assertEqual([kw["baseLandedVersion"] for a, kw in self.calls if a == "landed"], ["normalization"])
 
     def test_local_delete_is_not_resurrected_by_old_approved_submission(self):
         self.subs = [self.subs[0]]
@@ -3446,9 +3551,97 @@ class Deletion(Isolated):
             self.assertEqual(self.path.read_text(), self.B)
             self.assertEqual(self.db[self.ID], self.B_DB)
             self.assertEqual(sync.baseline()[self.ID], sync.sha1(self.B_DB))
-        self.assertEqual([kw["baseHash"] for a, kw in self.calls if a == "push"], [""])
+        pushes = [kw for a, kw in self.calls if a == "push"]
+        self.assertEqual([kw["baseHash"] for kw in pushes], [""])
+        self.assertEqual(pushes[0]["approval"], {"id": "new", "hash": sync.sha1(self.B_MD)})
         self.assertEqual(sync.sync(), 0)
         self.assertFalse(self.drops())
+
+    def test_first_approval_conflict_never_leaves_a_publishable_local_copy(self):
+        self.path.unlink()
+        sync.baseline({})
+        self.db.clear()
+        self.subs = [self.subs[0]]
+        self.fail_push = self.ID
+        with self.assertRaisesRegex(RuntimeError, "injected push"):
+            sync.sync()
+        self.assertFalse(self.path.exists())
+        self.assertFalse(sync.baseline())
+        self.assertFalse(self.db)
+        self.assertEqual([kw["approval"] for a, kw in self.calls if a == "push"],
+                         [{"id": "approved", "hash": sync.sha1(self.A_MD)}])
+        self.subs.clear()
+        self.fail_push = ""
+        self.assertEqual(sync.sync(), 0)
+        self.assertFalse(self.db)
+
+    def test_first_approval_remote_commit_recovers_after_disk_failure(self):
+        self.path.unlink()
+        sync.baseline({})
+        self.db.clear()
+        self.subs = [self.subs[0]]
+        with patch.object(sync, "put", side_effect=RuntimeError("disk full")), self.assertRaisesRegex(RuntimeError, "disk full"):
+            sync.sync()
+        self.assertEqual(self.db, {self.ID: self.A_DB})
+        self.assertFalse(self.path.exists())
+        self.assertFalse(sync.baseline())
+        self.assertEqual(sync.sync(), 0)
+        self.assertEqual(self.path.read_text(), self.A)
+        self.assertEqual(sync.baseline(), {self.ID: sync.sha1(self.A_DB)})
+        self.assertEqual([kw["baseHash"] for a, kw in self.calls if a == "push"], [""])
+
+    def test_theirs_lost_restore_receipt_does_not_delete_matching_old_baseline(self):
+        self.path.unlink()
+        self.db.clear()
+        self.subs = [self.subs[0]]
+
+        def lost_ack(action, **kw):
+            response = self.api(action, **kw)
+            if action == "push":
+                raise RuntimeError("lost acknowledgement")
+            return response
+
+        with patch.object(sync, "api", lost_ack), self.assertRaisesRegex(RuntimeError, "lost acknowledgement"):
+            sync.take([self.ID], False)
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.landed[self.ID], "")
+        self.assertEqual(sync.sync(), 1)
+        self.assertEqual(self.db[self.ID], self.A_DB)
+        self.assertFalse(self.drops())
+        sync.take([self.ID], False)
+        self.assertEqual(self.path.read_text(), self.A)
+        self.assertEqual(self.landed[self.ID], sync.sha1(self.A_DB))
+
+    def test_ordinary_local_build_needs_no_approval(self):
+        sync.baseline({})
+        self.db.clear()
+        self.subs.clear()
+        self.assertEqual(sync.sync(), 0)
+        self.assertEqual(self.db, {self.ID: self.A_DB})
+        self.assertNotIn("approval", next(kw for a, kw in self.calls if a == "push"))
+
+    def test_invalid_historical_build_cannot_replace_source_or_baseline(self):
+        self.subs.clear()
+        self.db[self.ID] = "# B\n推荐人：甲 | example.com\n"
+        self.assertEqual(sync.sync(), 1)
+        with self.assertRaisesRegex(SystemExit, "推荐人"):
+            sync.take([self.ID], False)
+        self.assertEqual(self.path.read_text(), self.A)
+        self.assertEqual(sync.baseline(), {self.ID: sync.sha1(self.A_DB)})
+        self.assertFalse(any(a in ("landed", "push", "drop") for a, _ in self.calls))
+
+    def test_cloud_validation_errors_are_not_a_missing_or_deletable_build(self):
+        self.subs.clear()
+        self.db[self.ID] = self.B_DB
+
+        self.build_errors[self.ID] = ["核心"]
+        self.assertEqual(sync.sync(), 1)
+        with self.assertRaisesRegex(SystemExit, "核心"):
+            sync.take([self.ID], False)
+        self.assertIn("核心", self.output.getvalue())
+        self.assertEqual(self.path.read_text(), self.A)
+        self.assertEqual(sync.baseline(), {self.ID: sync.sha1(self.A_DB)})
+        self.assertFalse(any(a in ("landed", "push", "drop") for a, _ in self.calls))
 
     def test_local_drop_lost_acknowledgement_cannot_restore_on_next_two_runs(self):
         self.subs = [self.subs[0]]
@@ -3491,7 +3684,7 @@ class Deletion(Isolated):
                 "md": self.B_MD,
             },
         ]
-        self.db[new_id] = "# B\r\n\r\n"
+        self.db[new_id] = self.B_MD.replace("\n", "\r\n") + "\r\n"
         self.landed[new_id] = ""
         self.assertEqual(sync.sync(), 0)
         p = self.root / ("references/" + new_id + ".json")
@@ -3709,6 +3902,10 @@ class RecordSync(Isolated):
         self.assertEqual(f.reviews["lgpig"]["item:" + self.KEY]["tier"], "T0")
 
 
+def deployed_ref(*args):
+    return "1" * 40 if args == ("rev-parse", "--verify", "refs/deploy") else ""
+
+
 class ShipResync(Isolated):
     """build.py 纠色改写源稿后 ship.py 自动补跑一轮 sync；若二次 sync 又拉回新稿则重建一次。"""
 
@@ -3716,8 +3913,18 @@ class ShipResync(Isolated):
         super().setUp()
         self.ship = load("quality_ship", "ship.py")
         self.replace(self.ship, "ROOT", self.root)
+        self.replace(self.ship, "git_out", deployed_ref)
         self.doc = self.file("references/docs/a.md", "# A\n")
         self.file("data/catalog/items.json", "{}\n")
+
+    def test_missing_deployment_baseline_blocks_every_shipping_step(self):
+        self.replace(self.ship, "git_out", lambda *args: "")
+        self.replace(self.ship, "run_cmd", forbidden)
+        self.replace(self.ship, "_git_status", forbidden)
+        self.replace(sys, "argv", ["ship.py", "msg"])
+        with redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(self.ship.main(), 1)
+        self.assertIn("refs/deploy", self.output.getvalue() + err.getvalue())
 
     def test_ship_resyncs_after_build_normalizes_and_rebuilds_if_resync_pulls(self):
         seen = []
@@ -3743,7 +3950,6 @@ class ShipResync(Isolated):
 
         self.replace(self.ship, "run_cmd", fake_run)
         self.replace(self.ship, "_git_status", lambda: (0, [], [], "", ""))
-        self.replace(self.ship, "git_out", lambda *a: "")
         self.replace(sys, "argv", ["ship.py"])
         self.assertEqual(self.ship.main(), 0)
         self.assertEqual(sync_n, 2)
@@ -3761,9 +3967,9 @@ class ShipResync(Isolated):
 
         self.replace(self.ship, "run_cmd", fake_run)
         self.replace(self.ship, "_git_status", lambda: (0, ["site/index.html"], [], "", ""))
-        self.replace(self.ship, "git_out", lambda *a: "")
         self.replace(sys, "argv", ["ship.py", "msg"])
         self.assertEqual(self.ship.main(), 1)
+        self.assertIn(["node", "tools/verify_site.cjs", "--all"], seen)
         self.assertFalse(any(c[:2] == ["git", "commit"] for c in seen))
 
 
@@ -4013,6 +4219,14 @@ class BuildSourceShape(unittest.TestCase):
 
 
 class SyncErrors(Isolated):
+    def test_pull_requires_versioned_landing_support(self):
+        self.replace(sync, "token", lambda: "fixture")
+        for old in ({}, {"landedSnapshot": 1}):
+            with self.subTest(old=old), patch.object(
+                urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(old).encode())
+            ), self.assertRaisesRegex(RuntimeError, "云函数"):
+                sync.api("pull", heads=1)
+
     def test_api_failure_context_does_not_leak_request_or_response(self):
         self.replace(sync, "token", lambda: "secret-token")
         for outcome in (
@@ -4079,6 +4293,15 @@ class BadSubmission(Isolated):
         self.replace(sync, "REFS", str(self.root / "references"))
         (self.root / "references" / "builds" / self.SEASON).mkdir(parents=True)
 
+        def offline(action, **kw):
+            if action == "push":
+                return {"ok": 1, "landedVersion": "published"}
+            if action == "landed" and kw["baseLandedVersion"] == "published":
+                return {"ok": 1}
+            return forbidden(action, kw)
+
+        self.replace(sync, "api", offline)
+
     def subs(self, *pairs):
         return [
             {
@@ -4097,7 +4320,7 @@ class BadSubmission(Isolated):
             self.subs(("bad-hunter", self.BAD), ("good-hunter", self.GOOD))
         )
         self.assertEqual(
-            wrote,
+            list(wrote),
             ["builds/%s/good-hunter" % self.SEASON],
             "坏的那一篇应当跳过，好的那一篇照常落盘",
         )
@@ -4110,6 +4333,13 @@ class BadSubmission(Isolated):
             ).exists(),
             "解析不了就不该留半截文件",
         )
+
+    def test_invalid_recommender_is_rejected_before_publication(self):
+        self.replace(sync, "api", forbidden)
+        failed = []
+        self.assertFalse(sync.land(self.subs(("bad-hunter", "# 错误\n推荐人：甲 | example.com\n")), failed=failed))
+        self.assertIn("推荐人", failed[0][2])
+        self.assertFalse((self.root / "references/builds" / self.SEASON / "bad-hunter.json").exists())
 
     def test_other_failures_still_surface(self):
         """只接 markup.die() 那一种中止，别的异常照旧抛出去，不许被这层吞掉。"""
@@ -4706,6 +4936,8 @@ class IncrementalBuild(Isolated):
         self.replace(shell, "KEY_DIR", str(self.root / "references/keys"))
         self.replace(shell, "BUILD_DIR", str(self.root / "references/builds"))
         self.replace(shell, "notice_id", lambda: "notice-fixture")
+        self.replace(build, "SRC_DIR", shell.BUILD_DIR)
+        (Path(shell.BUILD_DIR) / f"{build.SEASON}-样例").mkdir(parents=True)
 
         for rel in (
             *orch.SHARED,
@@ -4714,7 +4946,6 @@ class IncrementalBuild(Isolated):
             *orch.SET_FACTS,
             *orch.LOOKUP_FACTS,
             "data/index/armor-sets.json",
-            "data/index/builds-catalog.json",
             "references/pages/prismatic.json",
             "tools/items.py",
             "data/derived/term-items.json",
@@ -4829,6 +5060,8 @@ class IncrementalBuild(Isolated):
 
         def fake_invoke(mod, extra_args: tuple[str, ...] = ()):
             calls.append((mod._name, extra_args))
+            if mod._name == "convert-build.py":
+                build.render_catalog({}, [])
 
         self.replace(orch, "load_tool", fake_load_tool)
         self.replace(orch, "invoke", fake_invoke)
@@ -4837,6 +5070,28 @@ class IncrementalBuild(Isolated):
         self.replace(_resolve, "shared", lambda: (None, None))
         self.replace(sys, "argv", ["build.py"])
         return calls
+
+    def test_missing_builds_catalog_is_restored_without_self_dependency(self):
+        calls = self._build_fixture()
+        catalog = self.root / "data/index/builds-catalog.json"
+        self.assertEqual(self.bld.main(), 0)
+        original = catalog.read_bytes()
+        calls.clear()
+        self.assertEqual(self.bld.main(), 0)
+        self.assertEqual(calls, [])
+
+        catalog.unlink()
+        self.assertEqual(self.bld.main(), 0)
+        self.assertIn(("convert-build.py", ()), calls)
+        self.assertEqual(catalog.read_bytes(), original)
+        calls.clear()
+        self.assertEqual(self.bld.main(), 0)
+        self.assertEqual(calls, [])
+
+        catalog.write_bytes(original + b"\n")
+        self.assertEqual(self.bld.main(), 0)
+        self.assertNotIn(("convert-build.py", ()), calls)
+        self.assertIn(("build-search.py", ()), calls)
 
     def test_failed_gate_then_source_rollback_regenerates_the_page(self):
         calls = self._build_fixture()
@@ -5549,6 +5804,313 @@ class DataLayerInvariants(unittest.TestCase):
         exo_md = (Path(shell.ROOT) / "references/keys/exotic-armor.md").read_text(encoding="utf-8")
         self.assertIn("../armor-rng/index.html#sec-5", exo_md)
         self.assertNotIn("gid=20898389", exo_md)
+
+
+class PipelineGuards(Isolated):
+    """构建管线安全、行号映射、缓存失效与边界解析回归。"""
+
+    def test_markup_safe_url_and_attr_escape(self):
+        self.assertEqual(markup.safe_url("https://example.com/a?x=1&y=2"), "https://example.com/a?x=1&y=2")
+        self.assertEqual(markup.safe_url("http://example.com"), "http://example.com")
+        self.assertEqual(markup.safe_url("mailto:test@example.com"), "mailto:test@example.com")
+        self.assertEqual(markup.safe_url("../calc/index.html?m=wd&k=1"), "../calc/index.html?m=wd&k=1")
+        self.assertEqual(markup.safe_url("#sec-1"), "#sec-1")
+        for bad in (
+            "javascript:alert(1)",
+            "JaVaScRiPt:alert(1)",
+            "data:text/html,<svg>",
+            "java&#x0a;script:alert(1)",
+            "foo&bar/x",
+            "https:no-slashes",
+            "//evil.example/x",
+            'https://a.com/"onclick="x',
+            "https://a.com/'x",
+            "https://a.com/<x>",
+            "https://a.com/\nx",
+            "https://a.com/\x7fx",
+            "https://a.com/ space",
+        ):
+            self.assertEqual(markup.safe_url(bad), "", f"应当拦截不安全 URL：{bad!r}")
+
+        ok_html = markup.inline("[链接](https://a.com/p?x=1&y=2)", rich=True)
+        self.assertEqual(
+            ok_html,
+            '<a href="https://a.com/p?x=1&amp;y=2" target="_blank" rel="noopener">链接</a>',
+        )
+        rel_html = markup.inline("[内链](../calc/index.html?a=1&b=2)", rich=True)
+        self.assertEqual(rel_html, '<a href="../calc/index.html?a=1&amp;b=2">内链</a>')
+        protected = markup.inline(
+            "[{el-void|虚空} **强** *斜* ~~删~~](https://example.com/{el-arc|x}/*a*~~b~~)",
+            rich=True,
+        )
+        self.assertEqual(
+            protected,
+            '<a href="https://example.com/{el-arc|x}/*a*~~b~~" target="_blank" rel="noopener">'
+            '<span class="el-void">虚空</span> <strong>强</strong> <em>斜</em> <s>删</s></a>',
+        )
+        bad_html = markup.inline("[点我](javascript:void)", rich=True)
+        self.assertEqual(bad_html, "点我")
+        self.assertNotIn("<a", markup.inline("[点我](javascript:alert(1))", rich=True))
+
+    def test_convert_build_parse_by_url_scheme(self):
+        self.assertEqual(
+            migrate.parse_by({"推荐人": ["甲 | https://space.bilibili.com/1", "乙"]}),
+            [["甲", "https://space.bilibili.com/1"], ["乙"]],
+        )
+        for bad_url in (
+            "javascript:alert(1)",
+            "mailto:a@b.com",
+            "../calc/index.html",
+            "//evil.example/x",
+            'https://a.com/"x',
+        ):
+            with self.assertRaises(SystemExit, msg=f"应拒绝非法推荐人链接：{bad_url!r}"):
+                migrate.parse_by({"推荐人": [f"甲 | {bad_url}"]})
+
+    def test_rows_expand_line_map_and_armor_mods_bmarks(self):
+        import editmap
+
+        cdoc = load("quality_cdoc_linemap", "convert-doc.py")
+        src_path = TOOLS.parent / "references/keys/armor-mods.md"
+        md = src_path.read_text(encoding="utf-8")
+        orig_lines = md.split("\n")
+        expanded, row_keys, _, row_spots, line_map = rows.expand(md, "armor-mods", "armor-mods")
+        exp_lines = expanded.split("\n")
+        self.assertEqual(len(exp_lines), len(line_map))
+        for ei, line in enumerate(exp_lines):
+            if line.startswith("## "):
+                si = line_map[ei]
+                self.assertEqual(orig_lines[si], line)
+        origins = editmap.Origins()
+        _, _, _, ctx = cdoc._prepare_build_context(
+            expanded,
+            "armor-mods",
+            "armor-mods",
+            origins,
+            row_keys=row_keys,
+            row_spots=row_spots,
+            line_map=line_map,
+        )
+        out, _ = cdoc.render(expanded, "armor-mods", markup.src_hash(md), ctx=ctx)
+        h2_bmarks = [int(m.group(1)) for m in re.finditer(r'<h2 class="sect-label" data-b="(\d+)"', out)]
+        expected_h2 = [i for i, ln in enumerate(orig_lines) if ln.startswith("## ")]
+        self.assertEqual(h2_bmarks, expected_h2)
+        markup.delta_bmarks(out)
+
+    def test_editorial_chronicle_zero_based_bmark_and_src_hash(self):
+        import editmap
+        import editorial
+
+        cdoc = load("quality_cdoc_editorial", "convert-doc.py")
+        src_path = TOOLS.parent / "references/docs/seasons.md"
+        md = src_path.read_text(encoding="utf-8")
+        orig_lines = md.split("\n")
+        expected_h2 = [i for i, ln in enumerate(orig_lines) if ln.startswith("## ")]
+        origins = editmap.Origins()
+        _, _, _, ctx = cdoc._prepare_build_context(md, "seasons", "seasons", origins)
+        digest = markup.src_hash(md)
+        out, _ = editorial.render_chronicle(md, "seasons", digest, ctx.raid_hooks())
+        editorial.check(md, out, "seasons", ctx.raid_hooks())
+        self.assertIn(f'data-src-hash="{digest}"', out)
+        self.assertNotIn(' data-hash="', out)
+        h2_bmarks = [int(m.group(1)) for m in re.finditer(r'<h2 class="sect-label" data-b="(\d+)"', out)]
+        self.assertEqual(h2_bmarks, expected_h2)
+
+    def test_chronicle_requires_one_heading_per_season_table(self):
+        import editmap
+        import editorial
+
+        meta = "# 编年史\n描述：测试\n更新：2026.1.1\n版式：编年史\n"
+        header = "| 赛季 | 名称 | 日期 | 天数 | 简介 |\n|---|---|---|---|---|\n"
+        first = "## 起点\n" + header + "| S7 | 起点 | 2020 | 30 天 | 简介 |\n"
+        second = "## 后续\n" + header + "| S8 | 起点 | 2021 | 10 天 | 简介 |\n"
+        md = meta + first + second
+        _, _, _, ctx = doc._prepare_build_context(md, "seasons", "seasons", editmap.Origins())
+        hooks = ctx.raid_hooks()
+
+        def render(source):
+            return editorial.render_chronicle(source, "seasons", markup.src_hash(source), hooks)[0]
+
+        out = render(md)
+        editorial.check(md, out, "seasons", hooks)
+        for title in ("## 第 1 年 · {note|猩红战争}", "## {note|第 1 年 · 猩红战争}"):
+            with self.subTest(title=title):
+                colored = md.replace("## 起点", title)
+                colored_out = render(colored)
+                editorial.check(colored, colored_out, "seasons", hooks)
+                self.assertIn('data-chip="Y1 猩红战争"', colored_out)
+                self.assertRegex(colored_out, r'<h2 [^>]*><span [^>]*>猩红战争</span></h2>')
+        for broken in (
+            md.replace("## 起点", "起点"),
+            md.replace("## 后续", ""),
+            md.replace("## 后续", "## "),
+            md.replace("## ", ""),
+            md.replace("## 后续", "## 空节\n## 后续"),
+            md.replace(" | 30 天 | 简介 |", " | 30 天 |"),
+        ):
+            with self.subTest(source=broken), self.assertRaises(SystemExit):
+                render(broken)
+
+        # 模拟渲染器漏掉首张表或重复了同名赛季；不能靠在正文里搜到名字放行。
+        missing = render(meta + second)
+        with self.assertRaises(SystemExit):
+            editorial.check(md.replace("## 起点", "起点"), missing, "seasons", hooks)
+        with self.assertRaises(SystemExit):
+            editorial.check(md, render(md.replace("S7", "S8")), "seasons", hooks)
+
+    def test_items_apply_uses_forward_terms(self):
+        no_fwd = items.no_forward()
+        fwd = items.forward_terms()
+        all_terms, _ = items.load()
+        skip_word = next(w for w in sorted(no_fwd) if w in all_terms and len(w) >= 2)
+        keep_word = next(w for w in sorted(fwd) if w not in no_fwd and len(w) >= 2)
+        rel = "references/docs/sample.md"
+        doc_path = self.file(rel, f"# 样例\n\n这里包含 {skip_word} 与 {keep_word}。\n")
+        self.replace(shell, "ROOT", str(self.root))
+        self.replace(items, "pages", lambda slug=None: [rel])
+        self.replace(items, "forward_terms", lambda: fwd)
+        self.replace(items, "load", lambda: self.fail("apply() 不应调用 load()"))
+        items.apply()
+        after = doc_path.read_text(encoding="utf-8")
+        tok = fwd[keep_word][0]
+        self.assertIn(f"{{{tok}|{keep_word}}}", after)
+        self.assertNotIn(f"|{skip_word}}}", after)
+
+    def test_raid_set_info_reads_mechanic_tags(self):
+        import raid
+
+        raid._CACHE.pop("sets", None)
+        info = raid._set_info()
+        tagged = [k for k, v in info.items() if v.get("tags")]
+        self.assertGreater(len(tagged), 10)
+
+    def test_recpack_aeon_slot_attr(self):
+        import recpack
+
+        for ref in (
+            "item:796577360",
+            "item:859709617",
+            "item:2615220262",
+            "site:group-exotic-aeon",
+        ):
+            self.assertEqual(
+                recpack._exotic_slot_attr(ref, {"itemTypeDisplayName": "臂铠"}),
+                ["臂铠", "永劫教派"],
+            )
+            self.assertEqual(recpack._exotic_slot_attr(ref, {}), ["永劫教派"])
+
+    def test_icon_packs_payload_version_tracks_tier_and_search(self):
+        bip = load("quality_bip_ver", "build-icon-packs.py")
+        site_dir = self.root / "site"
+        tier = self.file("site/tier/pool.json.gz", "tier-v1")
+        search = self.file("site/assets/search.json.gz", "search-v1")
+        v1 = bip._data_payload_version(site_dir)
+        self.assertTrue(v1)
+        tier.write_bytes(b"tier-v2")
+        v2 = bip._data_payload_version(site_dir)
+        self.assertNotEqual(v1, v2)
+        search.write_bytes(b"search-v2")
+        v3 = bip._data_payload_version(site_dir)
+        self.assertNotEqual(v2, v3)
+
+    def test_ship_forbidden_untracked_and_dual_failure_output(self):
+        from contextlib import redirect_stderr
+
+        ship = load("quality_ship_guards", "ship.py")
+        for path in (
+            ".ruff_cache/0.5.0/abc",
+            "tools/__pycache__/foo.pyc",
+            ".hypothesis/constants/x",
+            "sub/.ruff_cache",
+        ):
+            self.assertIsNotNone(ship.FORBIDDEN_UNTRACKED_RE.search(path), path)
+        self.assertIn(".github/", ship.ALLOWED_UNTRACKED_PREFIXES)
+        self.assertIsNone(ship.FORBIDDEN_UNTRACKED_RE.search("tools/build.py"))
+
+        self.replace(ship, "ROOT", self.root)
+        self.replace(ship, "_git_status", lambda: (0, [], [], "", ""))
+        self.replace(ship, "git_out", deployed_ref)
+        self.replace(ship, "_tree_digest", lambda include_data=False: "stable")
+        self.replace(sys, "argv", ["ship.py"])
+
+        def fake_run(cmd):
+            if "deploy.py" in " ".join(cmd):
+                return 1, "dep-out", "dep-err", 0.1
+            if cmd[:2] == ["git", "push"]:
+                return 2, "push-out-msg", "push-err-msg", 0.1
+            return 0, "", "", 0.01
+
+        self.replace(ship, "run_cmd", fake_run)
+        buf = io.StringIO()
+        with redirect_stderr(buf):
+            rc = ship.main()
+        self.assertEqual(rc, 1)
+        err_text = buf.getvalue()
+        self.assertIn("dep-err", err_text)
+        self.assertIn("push-out-msg", err_text)
+        self.assertIn("push-err-msg", err_text)
+
+    def test_markup_img_size_jpeg_and_webp_edges(self):
+        sof0 = (
+            b"\xff\xd8"
+            b"\xff\x01"
+            b"\xff\xd0"
+            b"\xff\xff\xff\xe0\x00\x04\x00\x00"
+            b"\xff\xff\xc0\x00\x0b\x08\x00\x30\x00\x40\x01\x01\x11\x00"
+            b"\xff\xd9"
+        )
+        self.assertEqual(markup.img_size(sof0), (64, 48))
+
+        vp8l_bits = ((32 - 1) & 0x3FFF) | (((16 - 1) & 0x3FFF) << 14)
+        vp8l_25 = b"RIFF\x11\x00\x00\x00WEBPVP8L\x05\x00\x00\x00\x2f" + vp8l_bits.to_bytes(4, "little")
+        self.assertEqual(len(vp8l_25), 25)
+        self.assertEqual(markup.img_size(vp8l_25), (32, 16))
+        with self.assertRaises(SystemExit):
+            markup.img_size(vp8l_25[:24])
+        with self.assertRaises(SystemExit):
+            markup.img_size(b"RIFF\x15\x00\x00\x00WEBPVP8 " + b"\x00" * 13)
+        with self.assertRaises(SystemExit):
+            markup.img_size(b"RIFF\x15\x00\x00\x00WEBPVP8X" + b"\x00" * 13)
+
+    def test_json2xlsx_sanitize_sheet_title(self):
+        j2x = load("quality_j2x_title", "json2xlsx.py")
+        self.assertEqual(j2x.sanitize_sheet_title("武器/护甲:测试[1]?*\\"), "武器_护甲_测试_1____")
+        self.assertEqual(j2x.sanitize_sheet_title("???///[]"), "sheet")
+        self.assertEqual(j2x.sanitize_sheet_title(""), "sheet")
+        self.assertEqual(len(j2x.sanitize_sheet_title("a" * 50)), 31)
+        self.assertEqual(j2x.sanitize_sheet_title("a" * 30 + "'b"), "a" * 30)
+        self.assertEqual(j2x.sanitize_sheet_title("a\x00b\x1fc\x7fd"), "abcd")
+        self.assertEqual(j2x.sanitize_sheet_title("\x00\x01'"), "sheet")
+
+    def test_build_stamp_path_supports_git_worktree(self):
+        bld = load("quality_bld_worktree", "build.py")
+        self.replace(bld, "ROOT", self.root)
+        wt_dir = self.root / "real_git" / "worktrees" / "wt1"
+        wt_dir.mkdir(parents=True)
+        (self.root / ".git").write_text(f"gitdir: {wt_dir}\n", encoding="utf-8")
+        self.assertEqual(bld.stamp_path(), wt_dir / "starside-build.json")
+
+
+class SheetGrabSpread(unittest.TestCase):
+    """sheet-grab.user.js 的 spread() 在短行 rowspan carry 下不泄漏。"""
+
+    def test_spread_ragged_rowspan_carry(self):
+        js = (TOOLS / "sheet-grab.user.js").read_text(encoding="utf-8")
+        m = re.search(r"function spread\(items, carry\) \{.*?\n  \}", js, re.S)
+        self.assertIsNotNone(m)
+        assert m is not None
+        probe = (
+            m.group(0)
+            + "\n"
+            + "const carry = new Map();\n"
+            + "const r0 = spread([{t:'a',img:[],cspan:1,rspan:1},{t:'b',img:[],cspan:1,rspan:1},{t:'c',img:[],cspan:1,rspan:3}], carry);\n"
+            + "const r1 = spread([{t:'d',img:[],cspan:1,rspan:1}], carry);\n"
+            + "const r2 = spread([{t:'e',img:[],cspan:1,rspan:1}], carry);\n"
+            + "console.log(JSON.stringify({r0:r0.length, r1:r1.length, r2:r2.length, left:Array.from(carry.entries())}));\n"
+        )
+        proc = subprocess.run(["node", "-e", probe], capture_output=True, text=True, check=True)
+        got = json.loads(proc.stdout)
+        self.assertEqual(got, {"r0": 3, "r1": 3, "r2": 3, "left": []})
 
 
 def _corpus_digests(root: Path) -> dict[str, str]:

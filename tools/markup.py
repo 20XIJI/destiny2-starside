@@ -235,29 +235,55 @@ def img_size(data):
         # VP8 存的是原值——按同一条规则读会让有损那一支整批少一像素。
         tag = data[12:16]
         if tag == b'VP8 ':                             # 有损：帧头 keyframe 起第 6 字节
+            if len(data) < 30:
+                die('WebP 文件头不完整（只有 %d 字节），取不到尺寸' % len(data))
             return (int.from_bytes(data[26:28], 'little') & 0x3FFF,
                     int.from_bytes(data[28:30], 'little') & 0x3FFF)
         if tag == b'VP8L':                             # 无损：14 位宽 + 14 位高，紧挨着打包
+            if len(data) < 25:
+                die('WebP 文件头不完整（只有 %d 字节），取不到尺寸' % len(data))
             n = int.from_bytes(data[21:25], 'little')
             return (n & 0x3FFF) + 1, ((n >> 14) & 0x3FFF) + 1
         if tag == b'VP8X':                             # 扩展（带 alpha 或动画）：各 24 位
+            if len(data) < 30:
+                die('WebP 文件头不完整（只有 %d 字节），取不到尺寸' % len(data))
             return (int.from_bytes(data[24:27], 'little') + 1,
                     int.from_bytes(data[27:30], 'little') + 1)
         die('WebP 的第一个块是 %r，认不出尺寸' % tag)
     if data[:8] == b'\x89PNG\r\n\x1a\n':
-        if data[12:16] != b'IHDR':
+        if len(data) < 24 or data[12:16] != b'IHDR':
             die('PNG 的第一个块不是 IHDR，取不到尺寸')
         return int.from_bytes(data[16:20], 'big'), int.from_bytes(data[20:24], 'big')
     if data[:2] == b'\xff\xd8':
         i = 2
-        while i + 9 < len(data):
+        n = len(data)
+        while i < n:
             if data[i] != 0xFF:
                 i += 1
                 continue
-            if data[i + 1] in (0xC0, 0xC1, 0xC2):       # SOF0/1/2 里才有尺寸
-                return (int.from_bytes(data[i + 7:i + 9], 'big'),
-                        int.from_bytes(data[i + 5:i + 7], 'big'))
-            i += 2 + int.from_bytes(data[i + 2:i + 4], 'big')
+            while i < n and data[i] == 0xFF:
+                i += 1
+            if i >= n:
+                break
+            marker = data[i]
+            i += 1
+            if marker == 0x00 or marker == 0x01 or 0xD0 <= marker <= 0xD9:
+                if marker == 0xD9:
+                    break
+                continue
+            if i + 2 > n:
+                break
+            seg_len = int.from_bytes(data[i:i + 2], 'big')
+            if seg_len < 2 or i + seg_len > n:
+                break
+            if marker in (0xC0, 0xC1, 0xC2):           # SOF0/1/2 里才有尺寸
+                if seg_len < 7:
+                    die('JPEG SOF 段不完整，取不到尺寸')
+                return (int.from_bytes(data[i + 5:i + 7], 'big'),
+                        int.from_bytes(data[i + 3:i + 5], 'big'))
+            if marker == 0xDA:
+                break
+            i += seg_len
         die('JPEG 里没找到 SOF 段，取不到尺寸')
     die('只认得 PNG、JPEG 与 WebP，这个文件都不是')
 
@@ -367,6 +393,29 @@ STRIKE = re.compile(r'~~(.+?)~~')
 BOLD = re.compile(r'\*\*(.+?)\*\*')
 EM = re.compile(r'(?<!\*)\*([^*]+)\*(?!\*)')
 COLOR_TOKEN = re.compile(OPEN.pattern + r'|\}')
+_BAD_URL_CHARS = re.compile(r'["\'<>\\]')
+_URL_HEAD_SPLIT = re.compile(r'[/?#]')
+
+
+def safe_url(u: str) -> str:
+    """校验链接地址，与 admin/dialect.js 的 safeUrl() 对齐；不安全返回空串。"""
+    s = (u or '').strip()
+    if not s or _BAD_URL_CHARS.search(s) or s.startswith('//'):
+        return ''
+    if any(ord(c) <= 0x20 or ord(c) == 0x7F for c in s):
+        return ''
+    head = _URL_HEAD_SPLIT.split(s, 1)[0]
+    if '&' in head:
+        return ''
+    if ':' in head:
+        low = s.lower()
+        if not (
+            low.startswith('https://')
+            or low.startswith('http://')
+            or low.startswith('mailto:')
+        ):
+            return ''
+    return s
 
 
 def inline(md, rich=False):
@@ -374,12 +423,27 @@ def inline(md, rich=False):
 
     rich 开启 **粗体**、*强调*、~~划掉~~ 与 [文字](链接)。
     """
+    stash: list[str] = []
+    sentinel = '\x00'
     if rich:
-        def link(m):
-            ext = ' target="_blank" rel="noopener"' if m.group(2).startswith('http') else ''
-            return '<a href="%s"%s>%s</a>' % (m.group(2), ext, m.group(1))
-
         if '](' in md:
+            while sentinel in md:
+                sentinel += '\x00'
+
+            def link(m):
+                url = safe_url(m.group(2))
+                if not url:
+                    return m.group(1)
+                ext = (
+                    ' target="_blank" rel="noopener"'
+                    if url.lower().startswith(('http://', 'https://'))
+                    else ''
+                )
+                tag = '<a href="%s"%s>' % (htmllib.escape(url, quote=True), ext)
+                idx = len(stash)
+                stash.append(tag)
+                return '%sL%d%s%s</a>' % (sentinel, idx, sentinel, m.group(1))
+
             md = LINK.sub(link, md)
         if '~~' in md:
             md = STRIKE.sub(r'<s>\1</s>', md)
@@ -387,25 +451,28 @@ def inline(md, rich=False):
             md = BOLD.sub(r'<strong>\1</strong>', md)
             md = EM.sub(r'<em>\1</em>', md)
 
-    if '{' not in md:
-        return md
-    out, pos, depth = [], 0, 0
-    for m in COLOR_TOKEN.finditer(md):
-        if m.group(1):
-            out.append(md[pos:m.start()])
-            out.append('<span class="%s">' % m.group(1))
-            depth += 1
-        elif depth:
-            out.append(md[pos:m.start()])
-            out.append('</span>')
-            depth -= 1
-        else:
-            continue
-        pos = m.end()
-    out.append(md[pos:])
-    if depth:
-        die('着色标记未闭合：%r' % md[:120])
-    return ''.join(out)
+    if '{' in md:
+        out, pos, depth = [], 0, 0
+        for m in COLOR_TOKEN.finditer(md):
+            if m.group(1):
+                out.append(md[pos:m.start()])
+                out.append('<span class="%s">' % m.group(1))
+                depth += 1
+            elif depth:
+                out.append(md[pos:m.start()])
+                out.append('</span>')
+                depth -= 1
+            else:
+                continue
+            pos = m.end()
+        out.append(md[pos:])
+        if depth:
+            die('着色标记未闭合：%r' % md[:120])
+        md = ''.join(out)
+
+    for idx, tag in enumerate(stash):
+        md = md.replace('%sL%d%s' % (sentinel, idx, sentinel), tag, 1)
+    return md
 
 
 BLANK_LINE = re.compile(r'\s*<br>\s*<br>\s*')

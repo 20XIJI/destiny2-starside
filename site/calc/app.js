@@ -518,7 +518,7 @@
     if (ui.error) {
       var btns = '';
       if (ui.error.retry) btns += '<button type="button" class="op is-primary" data-err-act="retry">重试</button>';
-      if (ui.error.reset) btns += '<button type="button" class="op" data-err-act="reset">重置为默认状态</button>';
+      if (ui.error.reset && !ui.loading) btns += '<button type="button" class="op" data-err-act="reset">重置为默认状态</button>';
       if (ui.error.dismiss) btns += '<button type="button" class="op is-quiet" data-err-act="dismiss">关闭</button>';
       errBannerEl.innerHTML =
         '<div class="calc-banner-main">' +
@@ -2608,7 +2608,7 @@
 
   function resetCurrentMode() {
     var data = curData();
-    if (!data) return;
+    if (!data) { switchMode(curMode); return; }
     states[curMode] = E.defaults(data);
     ui.error = null;
     syncUrl();
@@ -2997,17 +2997,38 @@
     var mi = miRaw !== null && miRaw !== '' ? Number(miRaw) : 0;
     var shardVer = SHARDS[season] || '';
     if (!season || !slug || isNaN(mi) || mi < 0) {
+      var badMode = curMode;
+      var badReq = ++modeRequests[badMode];
       ui.error = { title: '配装导入参数无效', detail: '无法解析配装标识：' + fromParam, reset: true };
-      return loadModePayload(curMode).then(function () { renderAll(); });
+      ui.loading = !payloads[badMode];
+      renderAll();
+      return loadModePayload(badMode, badReq).then(function () {
+        if (badMode !== curMode || badReq !== modeRequests[badMode]) return;
+        ui.loading = false;
+        renderAll();
+      }, function (err) {
+        if (badMode !== curMode || badReq !== modeRequests[badMode]) return;
+        ui.loading = false;
+        ui.error = {
+          title: '数据载入失败',
+          detail: (err && err.message) ? err.message : '网络请求异常，请稍后重试。',
+          retry: function () { runBuildImport(fromParam, miRaw); }
+        };
+        renderAll();
+      });
     }
+    var importMode = curMode;
+    var drReq = ++modeRequests.dr;
+    var wdReq = ++modeRequests.wd;
     ui.loading = true;
     renderAll();
     var shardUrl = '../builds/shards/' + encodeURIComponent(season) + '.json.gz';
     return Promise.all([
       BOOT.load(shardUrl, shardVer, { cache: 'starside-builds-v1' }),
-      loadModePayload('dr'),
-      loadModePayload('wd')
+      loadModePayload('dr', drReq),
+      loadModePayload('wd', wdReq)
     ]).then(function (arr) {
+      if (curMode !== importMode || drReq !== modeRequests.dr || wdReq !== modeRequests.wd) return;
       ui.loading = false;
       var imported = E.importBuild(arr[0], slug, mi, arr[1], arr[2]);
       if (!imported || !imported.ok) {
@@ -3032,6 +3053,7 @@
       syncUrl();
       renderAll();
     }, function (err) {
+      if (curMode !== importMode || drReq !== modeRequests.dr || wdReq !== modeRequests.wd) return;
       ui.loading = false;
       ui.error = {
         title: '配装数据载入失败',
@@ -3062,7 +3084,7 @@
       if (!b || !ui.error) return;
       var act = b.getAttribute('data-err-act');
       if (act === 'retry' && typeof ui.error.retry === 'function') { var fn = ui.error.retry; ui.error = null; fn(); }
-      else if (act === 'reset') { ui.error = null; resetCurrentMode(); }
+      else if (act === 'reset') resetCurrentMode();
       else if (act === 'dismiss') { ui.error = null; renderBanners(); }
     });
 

@@ -36,6 +36,7 @@ import json
 import os
 import re
 
+import io_util
 import markup
 import pagedex
 import pinyin
@@ -342,8 +343,7 @@ def main() -> int:
     ver = hashlib.md5(raw_data).hexdigest()[:8]
     gz_payload = ('{"v":"%s","data":' % ver).encode("utf-8") + raw_data + b"}"
     gz_bytes = gzip.compress(gz_payload, compresslevel=9, mtime=0)
-    with open(OUT_GZ, "wb") as f:
-        f.write(gz_bytes)
+    io_util.atomic_write(OUT_GZ, gz_bytes)
     home_path = os.path.join(shell.SITE, shell.HOME)
     if os.path.isfile(home_path):
         with open(home_path, encoding="utf-8") as f:
@@ -354,8 +354,7 @@ def main() -> int:
         if hits != 1:
             markup.die("site/index.html 找不到唯一的 .hero-search 容器")
         if updated != home_html:
-            with open(home_path, "w", encoding="utf-8") as f:
-                f.write(updated)
+            io_util.atomic_write(home_path, updated)
     pinyin.emit()
     names, ens = pinyin.item_catalog()
     print(

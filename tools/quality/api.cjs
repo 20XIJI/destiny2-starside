@@ -1,7 +1,7 @@
 'use strict'
 const {
   assert, fs, path, vm, crypto, zlib, root, site, copy, digest,
-  test, harness, md, submission, edit, reviewSeed, jobs, rejectedBatch,
+  test, harness, md, FULL_BUILD, submission, edit, reviewSeed, jobs, rejectedBatch,
 } = require('./harness.cjs')
 
 test('likes: lost acknowledgements, replay, and legacy unlikes preserve counts', async () => {
@@ -67,18 +67,7 @@ function makeStorage(init = {}) {
   }
 }
 
-const FULL_BUILD = (name, note = '说明') => [
-  `# ${name}`,
-  '推荐人：甲',
-  '职业：猎人',
-  '分支：棱镜',
-  '场景：突袭',
-  '强度：强力',
-  '核心：装备',
-  '',
-  '## 注解',
-  note,
-].join('\n')
+const gzipMd = (text) => zlib.gzipSync(text).toString('base64')
 
 test('likes: refresh retries an unacknowledged write without counting twice', async () => {
   const html = fs.readFileSync(path.join(site, 'builds/view/index.html'), 'utf8')
@@ -126,54 +115,58 @@ test('likes: refresh retries an unacknowledged write without counting twice', as
 
 test('ordinary submission cannot overwrite a pending deletion snapshot', async () => {
   const h = harness()
-  const drop = submission(h, 'delete', { drop: 1, by: '申请人', uid: 'u' })
+  const subMd = FULL_BUILD('配装', '旧文')
+  const drop = submission(h, 'delete', { md: subMd, drop: 1, by: '申请人', uid: 'u' })
   h.store.subs.set(drop._id, copy(drop))
-  const result = await h.request({ a: 'sub', md: md.replace('旧文', '新文') }, false)
+  const result = await h.request({ a: 'sub', md: subMd.replace('旧文', '新文') }, false)
   assert.equal(result.dup, 0)
   assert.equal(result.updates, 0)
   assert.deepEqual(h.store.subs.get('delete'), drop)
   const normal = [...h.store.subs.values()].find((r) => r._id !== 'delete')
-  assert.equal(normal.md, md.replace('旧文', '新文'))
+  assert.equal(normal.md, subMd.replace('旧文', '新文'))
   assert.equal(normal.drop, 0)
 })
 
 test('normal query includes missing/zero drop and filters deletion before limit', async () => {
+  const subMd = FULL_BUILD('配装', '旧文')
   for (const fields of [{}, { drop: 0 }]) {
     const h = harness()
     h.signIn('author', 1, 'u-author')
-    const drop = submission(h, 'first', { drop: 1, uid: 'u-author' })
-    const normal = submission(h, 'normal', { ...fields, uid: 'u-author' })
+    const drop = submission(h, 'first', { md: subMd, drop: 1, uid: 'u-author' })
+    const normal = submission(h, 'normal', { md: subMd, ...fields, uid: 'u-author' })
     h.store.subs.set('first', copy(drop))
     h.store.subs.set('normal', copy(normal))
-    assert.equal((await h.as('author', { a: 'sub', md: md.replace('旧文', '新文') })).dup, 1)
+    assert.equal((await h.as('author', { a: 'sub', md: subMd.replace('旧文', '新文') })).dup, 1)
     assert.equal(h.store.subs.size, 2)
     assert.deepEqual(h.store.subs.get('first'), drop)
-    assert.equal(h.store.subs.get('normal').md, md.replace('旧文', '新文'))
+    assert.equal(h.store.subs.get('normal').md, subMd.replace('旧文', '新文'))
   }
 })
 
 test('only normal approved submissions may supply update destinations', async () => {
+  const subMd = FULL_BUILD('配装', '旧文')
   const h = harness()
-  h.store.subs.set('delete', submission(h, 'delete', { ok: 1, drop: 1 }))
-  assert.equal((await h.request({ a: 'sub', md }, false)).updates, 0)
+  h.store.subs.set('delete', submission(h, 'delete', { md: subMd, ok: 1, drop: 1 }))
+  assert.equal((await h.request({ a: 'sub', md: subMd }, false)).updates, 0)
   assert.equal([...h.store.subs.values()].find((r) => r.ok === 0).updates, undefined)
   const other = harness()
-  other.store.subs.set('delete', submission(other, 'delete', { ok: 1, drop: 1, slug: 'wrong' }))
-  other.store.subs.set('normal', submission(other, 'normal', { ok: 1 }))
-  assert.equal((await other.request({ a: 'sub', md }, false)).updates, 1)
+  other.store.subs.set('delete', submission(other, 'delete', { md: subMd, ok: 1, drop: 1, slug: 'wrong' }))
+  other.store.subs.set('normal', submission(other, 'normal', { md: subMd, ok: 1 }))
+  assert.equal((await other.request({ a: 'sub', md: subMd }, false)).updates, 1)
   assert.equal([...other.store.subs.values()].find((r) => r.ok === 0).slug, 'a-hunter')
 })
 
 test('submission compare-and-update rejects concurrent status/type/key changes', async () => {
+  const subMd = FULL_BUILD('配装', '旧文')
   for (const change of [{ ok: 1 }, { drop: 1 }, { key: 'another' }]) {
     const h = harness({}, { query({ name, query, store }) {
       if (name === 'subs' && query.ok === 0) Object.assign(store.subs.get('normal'), change)
     } })
     h.signIn('author', 1, 'u-author')
-    h.store.subs.set('normal', submission(h, 'normal', { uid: 'u-author' }))
-    const result = await h.as('author', { a: 'sub', md: md.replace('旧文', '新文') })
+    h.store.subs.set('normal', submission(h, 'normal', { md: subMd, uid: 'u-author' }))
+    const result = await h.as('author', { a: 'sub', md: subMd.replace('旧文', '新文') })
     assert.equal(result.error, 'conflict')
-    assert.equal(h.store.subs.get('normal').md, md)
+    assert.equal(h.store.subs.get('normal').md, subMd)
     assert.equal(h.store.subs.size, 1)
   }
 })
@@ -191,6 +184,92 @@ test('editor save and explicit smark md cannot alter deletion snapshots', async 
   assert.equal((await h.request({ a: 'smark', id: 'delete', ok: 1 })).ok, 1)
   assert.equal(h.store.subs.get('delete').ok, 1)
   assert.equal(h.store.subs.get('delete').md, md)
+})
+
+test('only drafts may be incomplete: saving, approving, pushing and confirming use the same build rules', async () => {
+  const k = 'isolated-quality-token'
+  const season = 's29-test', slug = 'draft', id = `builds/${season}/${slug}`
+  const full = FULL_BUILD('投稿')
+  for (const invalid of [
+    '# 投稿\n未填完',
+    full.replace('推荐人：甲', '推荐人：甲 | example.com'),
+    full.replace('推荐人：甲\n', '') + '\n推荐人：甲',
+    full.replace('## 职业', '## 审核意见'),
+    full.replace('## 职业\n\n', ''),
+    full.replace('更新：2026.9.1\n', ''),
+    full.replace('2026.9.1', '2026-9-1'),
+    full.replace('星相：\n', '') + '\n星相：',
+    full.replace('## 六维', '## 审核意见'),
+    full.replace(' ｜ 职业 ~', ''),
+    full.replace('近战 ~ ｜ 手雷 ~', '手雷 ~ ｜ 近战 ~'),
+  ]) {
+    const h = harness({ subs: [{ _id: 's', season, slug, ok: 0, md: full }] })
+    const save = { a: 'ssave', id: 's', md: invalid }
+    assert.equal((await h.request({ a: 'sub', md: invalid }, false)).error, 'bad md')
+    assert.equal((await h.request(save)).ok, 1)
+    assert.equal(h.store.subs.get('s').md, invalid)
+    for (const a of ['mark', 'smark']) {
+      assert.equal((await h.request({ a, k, id: 's', ok: 1 })).error, 'bad md')
+      assert.equal(h.store.subs.get('s').ok, 0)
+    }
+    assert.equal((await h.request({ a: 'smark', id: 's', ok: 1, md: full })).ok, 1)
+    const approved = h.snapshot()
+    assert.equal((await h.request({ ...save, baseHash: digest(full) })).error, 'bad md')
+    assert.equal((await h.request({ a: 'push', id, k, gz: gzipMd(invalid), baseHash: '' })).error, 'bad md')
+    assert.deepEqual(h.snapshot(), approved)
+    const revised = FULL_BUILD('改名')
+    assert.equal((await h.request({ ...save, md: revised, baseOk: 1, baseHash: digest(full) })).ok, 1)
+    assert.equal((await h.request({ a: 'sub', md: revised }, false)).updates, 1)
+    h.store.docs.set(id, { _id: id, md: revised, hash: digest(revised), landed: digest(revised) })
+    const live = h.snapshot()
+    assert.equal((await h.request({ ...save, md: full, baseHash: digest(revised) })).error, 'conflict')
+    const ack = { a: 'landed', id, k, gz: gzipMd(invalid), hash: digest(invalid), baseLandedVersion: '' }
+    assert.equal((await h.request(ack)).error, 'bad landed')
+    assert.deepEqual(h.snapshot(), live)
+  }
+})
+
+test('pull flags invalid legacy builds without blocking access to valid bodies', async () => {
+  const valid = FULL_BUILD('合规')
+  const invalid = valid.replace('推荐人：甲', '推荐人：甲 | example.com')
+  const h = harness({ docs: [
+    { _id: 'builds/s29-test/good', md: valid, hash: digest(valid) },
+    { _id: 'builds/s29-test/bad', md: invalid, hash: digest(invalid) },
+  ] })
+  const pull = await h.request({ a: 'pull', k: 'isolated-quality-token' })
+  const good = pull.docs.find((d) => d.md === valid)
+  const bad = pull.docs.find((d) => d.md === invalid)
+  assert.equal(good.buildErrors, undefined)
+  assert.match(bad.buildErrors.join('、'), /推荐人链接/)
+  assert.equal(bad.landedVersion, '')
+})
+
+test('saving a submission cannot cross approval, withdrawal or the creation of its live document', async () => {
+  const season = 's29-test', slug = 'stale', id = `builds/${season}/${slug}`
+  const original = FULL_BUILD('投稿')
+  const row = { _id: 's', season, slug, md: original, ok: 0 }
+  const save = { a: 'ssave', id: 's', md: FULL_BUILD('修改'), baseHash: digest(original) }
+  for (const ok of [0, 1]) {
+    const h = harness({ subs: [{ ...row, ok }] })
+    assert.equal((await h.request({ ...save, baseOk: 1 - ok })).error, 'conflict')
+    assert.equal(h.store.subs.get('s').md, original)
+  }
+  const approving = harness({ subs: [row] }, {
+    get({ name, store }) { if (name === 'subs') store.subs.get('s').ok = 1 },
+  })
+  assert.equal((await approving.request({ a: 'ssave', id: 's', md: '# 半稿' })).error, 'conflict')
+  assert.equal(approving.store.subs.get('s').md, original)
+  const landing = harness({ subs: [{ ...row, ok: 1 }] }, {
+    get({ name, store }) { if (name === 'docs') store.docs.set(id, { _id: id, md: original, hash: digest(original) }) },
+  })
+  assert.equal((await landing.request(save)).error, 'conflict')
+  assert.equal(landing.store.subs.get('s').md, original)
+  const editing = harness({ subs: [row] }, {
+    get({ name, tx, store }) { if (name === 'subs' && !tx) store.subs.get('s').md = save.md },
+  })
+  assert.equal((await editing.request({ a: 'smark', id: 's', ok: 1 })).error, 'conflict')
+  assert.equal(editing.store.subs.get('s').ok, 0)
+  assert.equal(editing.store.subs.get('s').md, save.md)
 })
 
 test('both verdicts withdraw back to pending, an approval only before it lands', async () => {
@@ -647,6 +726,38 @@ async function change(after, before = '旧文', blk = 6, cell = 1) {
   return { h, result, queued: [...h.store.edits.values()] }
 }
 
+test('section replacements preserve Markdown level and structure at submission and approval', async () => {
+  const doc = 'docs/seasons'
+  const before = '## 第 1 年 · 猩红战争'
+  const source = fs.readFileSync(path.join(root, 'references', doc + '.md'), 'utf8')
+  const blk = source.split('\n').indexOf(before)
+  assert.ok(blk > 0)
+  const docs = [{ _id: doc, md: source, hash: digest(source) }]
+  const h = harness({ docs })
+  const invalid = ['猩红战争', '### 猩红战争', '##\t猩红战争', '##  ', '## 第 1 年 · ',
+    '## 改名\n新行', '## 改名\\\\正文', '## 改名\r正文']
+  const batch = await h.request({ a: 'chg_batch', items: invalid.map((after) => ({ doc, blk, before, after })) })
+  assert.deepEqual(batch.results.map((r) => r.error), invalid.map(() => 'bad heading'))
+  const block = { blk: blk - 1, before: '\n' + before, after: '\n改成正文' }
+  assert.equal((await h.request({ a: 'chg', doc, ...block })).error, 'bad heading')
+  assert.equal(h.store.edits.size, 0)
+
+  for (const [line, text] of [[blk, before], [blk - 1, '\n' + before + '\n']]) {
+    const deletion = edit('delete', line, text, '', { doc, op: 'delete' })
+    const queued = await h.request({ a: 'chg', doc, op: 'delete', blk: line, before: text, after: '' })
+    assert.match(queued.error, /bad heading/)
+    assert.equal(h.store.edits.size, 0)
+    await rejectedBatch({ docs, edits: [deletion] }, { jobs: jobs([deletion]) }, 'bad heading')
+  }
+  const legacy = edit('old', blk, before, '### 改层级', { doc })
+  await rejectedBatch({ docs, edits: [legacy] }, { jobs: jobs([legacy]) }, 'bad heading')
+  const after = '## 第 1 年 · 猩红战争（修订）'
+  const change = await h.request({ a: 'chg', doc, blk, before, after })
+  assert.equal(change.ok, 1)
+  assert.equal((await h.request({ a: 'emark', jobs: approvals(h, change.id) })).ok, 1)
+  assert.equal(h.store.docs.get(doc).md, source.replace(before, after))
+})
+
 test('a table cell change carries its row, and the queue reads the row as it is now', async () => {
   const md = '# 标题\n\n| 副本 | 首领 | 生命值 |\n|---|---|---|\n| 甲本 | 首领一 | 100 |\n|  | 首领二 | 200 |\n\n正文一段\n'
   const h = harness({ docs: [{ _id: 'docs/example', md, hash: digest(md), by: 'o' }] })
@@ -1046,7 +1157,7 @@ test('drop: approval followed by bdiscard invalidates the original snapshot even
     async query({ name, query }) {
       if (name === 'subs' && query.slug === slug) {
         assert.equal((await h.request({ a: 'smark', id: 'revision', ok: 1 })).ok, 1)
-        assert.equal((await h.request({ a: 'bdiscard', id })).ok, 1)
+        assert.equal((await h.request({ a: 'bdiscard', id, baseHash: digest(changed), baseLanded: digest(original) })).ok, 1)
       }
     },
   })
@@ -1062,7 +1173,7 @@ test('drop: mark of a new approval conflicts only for the destination being dele
   for (const destination of [slug, 'other']) {
     const h = harness({
       docs: [{ _id: id, md, hash: digest(md) }],
-      subs: [{ _id: 'moved', season, slug: 'previous', md, ok: 1 }],
+      subs: [{ _id: 'moved', season, slug: 'previous', md: FULL_BUILD('已通过'), ok: 1 }],
     }, {
       async query({ name, query }) {
         if (name === 'subs' && query.slug === slug) {
@@ -1132,12 +1243,119 @@ test('drop: a changed approval and a recreated document both invalidate orphan c
   assert.equal(h.store.subs.get('old').md, md + '已修订')
 })
 
+test('sync: first publication binds the normalized push to the live approval and original text', async () => {
+  const { execFileSync } = require('node:child_process')
+  const season = 's29-test', slug = 'first', id = `builds/${season}/${slug}`
+  const sub = { _id: 'approved', season, slug, md: FULL_BUILD('首次落盘'), ok: 1 }
+  const [request, confirmation] = JSON.parse(execFileSync('python3', ['-B', '-c', `
+import contextlib, io, json, pathlib, sys, tempfile
+import sync
+sub = json.load(sys.stdin)
+requests = []
+def offline(action, **kw):
+    if action == 'pull':
+        return {'docs': [], 'landedSnapshot': 2}
+    if action == 'list':
+        return {'subs': [sub]}
+    requests.append(dict(kw, a=action))
+    if action == 'push':
+        assert kw['id'] not in sync.on_disk()
+        return {'ok': 1, 'landedVersion': 'created'}
+    assert action == 'landed', action
+    assert sync.sha1(sync.on_disk()[kw['id']]) == kw['hash']
+    return {'ok': 1}
+with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+    sync.api = offline
+    sync.sync_recs = lambda base: []
+    sync.REFS = tmp
+    sync.BASE = tmp + '/baseline.json'
+    (pathlib.Path(tmp) / 'builds' / sub['season']).mkdir(parents=True)
+    assert sync.sync() == 0
+    assert [req['a'] for req in requests] == ['push', 'landed']
+print(json.dumps(requests))
+`], { cwd: path.join(root, 'tools'), input: JSON.stringify(sub), encoding: 'utf8' }))
+  request.k = 'isolated-quality-token'
+  assert.equal(request.id, id)
+  assert.equal(request.baseHash, '')
+  assert.deepEqual(request.approval, { id: sub._id, hash: digest(sub.md) })
+  const canonical = zlib.gunzipSync(Buffer.from(request.gz, 'base64')).toString()
+  assert.notEqual(canonical, sub.md)
+  for (const change of [null, { ok: 0 }, { ok: -1 }, { drop: 1 }, { season: 's30-next' }, { slug: 'other' }, { md: sub.md + '\n' }]) {
+    const h = harness({ subs: change ? [{ ...sub, ...change }] : [] })
+    assert.equal((await h.request(request)).error, 'conflict')
+    assert.equal(h.store.docs.has(id), false)
+  }
+  const race = harness({ subs: [sub] }, {
+    get({ name, store }) { if (name === 'subs') store.subs.get(sub._id).ok = 0 },
+  })
+  assert.equal((await race.request(request)).error, 'conflict')
+  assert.equal(race.store.docs.has(id), false)
+  const h = harness({ subs: [sub] })
+  const created = await h.request(request)
+  assert.equal(created.ok, 1)
+  assert.ok(created.landedVersion)
+  const doc = h.store.docs.get(id)
+  assert.equal(doc.md, canonical)
+  assert.equal(doc.landed, '')
+  assert.equal(doc.landingPending, true)
+  assert.equal(doc.landedVersion, created.landedVersion)
+  assert.equal((await h.request(request)).error, 'conflict')
+  assert.equal(confirmation.baseLandedVersion, 'created')
+  const ack = { ...confirmation, k: request.k, baseLandedVersion: created.landedVersion }
+  assert.equal((await h.request(ack)).ok, 1)
+  assert.equal(h.store.docs.get(id).landed, digest(canonical))
+  assert.equal(h.store.docs.get(id).landingPending, false)
+  assert.notEqual(h.store.docs.get(id).landedVersion, created.landedVersion)
+})
+
+test('sync: lost approval push receipt protects the restored document without blocking deletion of legacy builds', async () => {
+  const { execFileSync } = require('node:child_process')
+  const season = 's29-test', slug = 'restored', id = `builds/${season}/${slug}`
+  const k = 'isolated-quality-token', legacy = `builds/${season}/legacy`
+  const body = FULL_BUILD('同一份正文')
+  const sub = { _id: 'approved', season, slug, ok: 1, md: body }
+  const h = harness({ subs: [sub], docs: [{ _id: legacy, md: body, hash: digest(body), landed: '' }] })
+  const approval = { id: sub._id, hash: digest(body) }
+  assert.equal((await h.request({ a: 'push', k, id, gz: gzipMd(body), baseHash: '', approval })).ok, 1)
+  const heads = await h.request({ a: 'pull', k, heads: 1 })
+  const full = await h.request({ a: 'pull', k })
+  const drop = JSON.parse(execFileSync('python3', ['-B', '-c', `
+import contextlib, io, json, pathlib, sys, tempfile
+import sync
+heads, full, sub = json.load(sys.stdin)
+drops = []
+def offline(action, **kw):
+    if action == 'pull':
+        return heads if kw.get('heads') else full
+    if action == 'list':
+        return {'subs': [sub]}
+    assert action == 'drop', action
+    drops.append(dict(kw, a=action))
+    return {'ok': 1}
+with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()):
+    sync.api = offline
+    sync.sync_recs = lambda base: []
+    sync.REFS = tmp
+    sync.BASE = tmp + '/baseline.json'
+    (pathlib.Path(tmp) / 'builds' / sub['season']).mkdir(parents=True)
+    sync.baseline({d['_id']: d['hash'] for d in heads['docs']})
+    assert sync.sync() != 0
+    assert len(drops) == 1
+print(json.dumps(drops[0]))
+`], { cwd: path.join(root, 'tools'), input: JSON.stringify([heads, full, sub]), encoding: 'utf8' }))
+  assert.equal(drop.id, legacy)
+  assert.equal((await h.request({ ...drop, k })).ok, 1)
+  assert.equal(h.store.docs.has(legacy), false)
+  assert.equal(h.store.docs.get(id).md, body)
+  assert.equal(h.store.subs.get(sub._id).ok, 1)
+})
+
 test('conditional push, drop, rpush, rdrop, smark, and live role lookup', async () => {
   const oldMd = '# 原文'
   const recJson1 = '{"details":"旧"}'
   const recJson2 = '{"details":"新"}'
-  const subOld = '# 标题\n推荐人：甲\n职业：猎人\n分支：棱镜\n场景：突袭\n强度：强力\n核心：装备\n旧'
-  const subNew = '# 标题\n推荐人：甲\n职业：猎人\n分支：棱镜\n场景：突袭\n强度：强力\n核心：装备\n改'
+  const subOld = FULL_BUILD('标题', '旧')
+  const subNew = FULL_BUILD('标题', '改')
   const h = harness({
     docs: [{ _id: 'docs/x', md: oldMd, hash: digest(oldMd) }],
     recs: [{ _id: 'mechanics/item:1', json: recJson1, hash: digest(recJson1) }],
@@ -1186,8 +1404,8 @@ test('conditional push, drop, rpush, rdrop, smark, and live role lookup', async 
 })
 
 test('boot returns lightweight summaries, pending edits only, body fetches single md, and CORS caches preflight', async () => {
-  const buildMd = '# 火刀猎\n推荐人：张三\n职业：猎人#1\n分支：烈日\n场景：突袭\n强度：S\n核心：星界夜鹰\n\n## 审核意见\n注意换弹'
-  const subMd = '# 新投稿\n推荐人：李四\n职业：术士\n分支：虚空\n场景：地牢\n强度：A\n核心：反转之握\n'
+  const buildMd = FULL_BUILD('火刀猎').replace('## 职业', '## 审核意见\n\n注意换弹\n\n## 职业').replace('职业：猎人', '职业：猎人#1')
+  const subMd = FULL_BUILD('新投稿')
   const h = harness({
     docs: [
       { _id: 'builds/s29-test/a-hunter', md: buildMd, hash: digest(buildMd), landed: digest(buildMd), at: '2' },
@@ -1261,6 +1479,7 @@ test('unexpected TypeError is sanitized to server error and boot prefers persist
   })
   hErr.signIn('ed', 2, 'u2')
   const res = await hErr.as('ed', { a: 'edits' })
+  assert.equal(res.status, 500, '非预期内部 TypeError 必须返回 HTTP 500')
   assert.equal(res.error, 'server error', '非预期内部 TypeError 必须脱敏为 server error')
 })
 
@@ -1384,18 +1603,41 @@ test('I1: smark(ok=1, updates=1) preserves docs.landed and bdiscard reverts dirt
   const saved = await h.as('rev', { a: 'bsave', id: docId, md: renamedMd })
   assert.equal(saved.ok, 1)
   assert.equal(h.store.docs.get(docId).prevMd, origMd, '二次脏改不应覆盖首次记录的 prevMd')
-  assert.equal(h.store.subs.get('s-orig').key, h.fingerprint(renamedMd))
+  assert.equal(h.store.docs.get(docId).key, h.fingerprint(renamedMd))
 
-  const disc = await h.as('rev', { a: 'bdiscard', id: docId })
+  const disc = await h.as('rev', { a: 'bdiscard', id: docId, baseHash: saved.hash, baseLanded: origHash })
   assert.equal(disc.ok, 1)
   assert.equal(disc.hash, origHash)
   assert.equal(h.store.docs.get(docId).md, origMd)
   assert.equal(h.store.docs.get(docId).hash, origHash)
   assert.equal(h.store.docs.get(docId).landed, origHash)
   assert.equal(h.store.docs.get(docId).prevMd, '')
-  assert.equal(h.store.subs.get('s-orig').key, h.fingerprint(origMd))
+  assert.equal(h.store.docs.get(docId).key, h.fingerprint(origMd))
+  assert.equal(h.store.subs.get('s-orig').key, 'old')
 
-  assert.equal((await h.as('rev', { a: 'bdiscard', id: docId })).error, 'conflict', '干净文档不可再丢弃')
+  const clean = { a: 'bdiscard', id: docId, baseHash: origHash, baseLanded: origHash }
+  assert.equal((await h.as('rev', clean)).error, 'conflict', '干净文档不可再丢弃')
+})
+
+test('bdiscard requires the exact draft and revert point displayed to the reviewer', async () => {
+  const id = 'builds/s29-test/discard'
+  const orig = FULL_BUILD('原稿'), first = FULL_BUILD('编辑甲'), second = FULL_BUILD('编辑乙')
+  const h = harness({ docs: [{ _id: id, md: first, hash: digest(first), landed: digest(orig), prevMd: orig }] })
+  const discard = { a: 'bdiscard', id, baseHash: digest(first), baseLanded: digest(orig) }
+  const save = await h.request({ a: 'bsave', id, md: second, baseHash: digest(first) })
+  assert.equal(save.ok, 1)
+  const current = { ...discard, baseHash: save.hash }
+  const snapshot = h.snapshot()
+  for (const req of [discard, { ...current, baseHash: undefined }, { ...current, baseLanded: undefined }]) {
+    assert.equal((await h.request(req)).error, 'conflict')
+    assert.deepEqual(h.snapshot(), snapshot)
+  }
+  const ack = { a: 'landed', k: 'isolated-quality-token', id, hash: digest(first), gz: gzipMd(first), baseLandedVersion: '' }
+  assert.equal((await h.request(ack)).ok, 1)
+  assert.equal((await h.request(current)).error, 'conflict')
+  assert.equal(h.store.docs.get(id).md, second)
+  assert.equal((await h.request({ ...current, baseLanded: digest(first) })).ok, 1)
+  assert.equal(h.store.docs.get(id).md, first)
 })
 
 test('I2: anonymous sub never overwrites pending ok=0; bsave rename and local-first docs match updates=1', async () => {
@@ -2063,10 +2305,742 @@ test('boot and pull(heads) exclude prevMd, while landed and push clear prevMd', 
   assert.equal(Object.hasOwn(headDoc, 'md'), false)
   assert.equal(Object.hasOwn(headDoc, 'prevMd'), false, 'pull({heads:1}) 投影必须排除 prevMd')
 
-  assert.equal((await h.request({ a: 'landed', id: docId, hash: digest(dirtyMd), k: 'isolated-quality-token' })).ok, 1)
+  assert.equal(pulled.landedSnapshot, 2)
+  assert.equal(headDoc.landedVersion, '')
+  assert.equal((await h.request({ a: 'landed', id: docId, hash: digest(dirtyMd), baseLandedVersion: headDoc.landedVersion, k: 'isolated-quality-token' })).ok, 1)
   assert.equal(h.store.docs.get(docId).prevMd, '', 'landed() 后必须清空 prevMd')
 
   h.store.docs.get(docId).prevMd = origMd
   assert.equal((await h.request({ a: 'push', id: docId, md: pushedMd, k: 'isolated-quality-token' })).ok, 1)
   assert.equal(h.store.docs.get(docId).prevMd, '', 'push() 后必须清空 prevMd')
+})
+
+test('hardening: JSON null/primitive/array bodies return 400 bad action without TypeError', async () => {
+  const h = harness()
+  for (const raw of ['null', '123', '"hello"', 'true', '[1,2,3]']) {
+    const res = await h.main({ httpMethod: 'POST', body: raw })
+    assert.equal(res.statusCode, 400, `body=${raw} must return 400`)
+    assert.equal(JSON.parse(res.body).error, 'bad action')
+  }
+})
+
+test('hardening: chg and emark forbid targeting builds/* or invalid doc prefixes', async () => {
+  const buildId = 'builds/s29-test/protected'
+  const buildMd = FULL_BUILD('受保护配装', '原注解')
+  const h = harness({
+    docs: [{ _id: buildId, md: buildMd, hash: digest(buildMd) }],
+    edits: [edit('bad-doc-edit', 0, '# 受保护配装', '# 篡改配装', { doc: buildId })],
+  })
+  h.signIn('ed', 1, 'u-ed')
+  h.signIn('rev', 2, 'u-rev')
+
+  const chgRes = await h.as('ed', { a: 'chg', doc: buildId, blk: 0, cell: -1, before: '# 受保护配装', after: '# 篡改' })
+  assert.equal(chgRes.error, 'bad doc')
+  const badPrefix = await h.as('ed', { a: 'chg', doc: 'other/foo', blk: 0, cell: -1, before: 'a', after: 'b' })
+  assert.equal(badPrefix.error, 'bad doc')
+
+  const emRes = await h.as('rev', { a: 'emark', jobs: approvals(h, 'bad-doc-edit') })
+  assert.equal(emRes.error, 'bad doc')
+  assert.equal(h.store.docs.get(buildId).md, buildMd)
+  assert.equal(h.store.edits.get('bad-doc-edit').ok, 0)
+})
+
+test('hardening: smark serializes new-build slug collisions via approvalClock and rechecks docs inside tx', async () => {
+  const season = 's29-test', slug = 'race-hunter', targetId = `builds/${season}/${slug}`
+  const b1 = FULL_BUILD('抢占甲', '甲')
+  const b2 = FULL_BUILD('抢占乙', '乙')
+  let fired = false
+  const h = harness({
+    subs: [
+      { _id: 'sub-a', md: b1, ok: 0, drop: 0, key: 'k1' },
+      { _id: 'sub-b', md: b2, ok: 0, drop: 0, key: 'k2' },
+    ],
+  }, {
+    async query({ name, query }) {
+      if (!fired && name === 'subs' && query.slug === slug && query.ok === 1) {
+        fired = true
+        const second = await h.request({ a: 'smark', id: 'sub-b', ok: 1, season, slug })
+        assert.equal(second.ok, 1)
+      }
+    },
+  })
+  const first = await h.request({ a: 'smark', id: 'sub-a', ok: 1, season, slug })
+  assert.equal(first.error, 'conflict', '并发抢注同一 slug 必须被 approvalClock 拦住')
+  assert.equal(h.store.subs.get('sub-a').ok, 0)
+  assert.equal(h.store.subs.get('sub-b').ok, 1)
+
+  let insertedDoc = false
+  const hDocRace = harness({
+    subs: [{ _id: 'sub-c', md: b1, ok: 0, drop: 0, key: 'k1' }],
+  }, {
+    get({ name, id, tx, store }) {
+      if (!insertedDoc && !tx && name === 'docs' && id === targetId) {
+        insertedDoc = true
+        store.docs.set(targetId, { _id: targetId, md: b2, hash: digest(b2) })
+        return { data: [] }
+      }
+    },
+  })
+  const docRaceRes = await hDocRace.request({ a: 'smark', id: 'sub-c', ok: 1, season, slug })
+  assert.equal(docRaceRes.error, 'slug 重了')
+  assert.equal(hDocRace.store.subs.get('sub-c').ok, 0)
+
+  let insertedLive = false
+  const hRevRace = harness({
+    subs: [{ _id: 'sub-live', md: b1, ok: 1, drop: 0, season, slug, key: 'k1' }],
+  }, {
+    get({ name, id, tx, store }) {
+      if (!insertedLive && !tx && name === 'docs' && id === targetId) {
+        insertedLive = true
+        store.docs.set(targetId, { _id: targetId, md: b1, hash: digest(b1) })
+        return { data: [] }
+      }
+    },
+  })
+  const revRaceRes = await hRevRace.request({ a: 'smark', id: 'sub-live', ok: 0 })
+  assert.equal(revRaceRes.error, '已上站，请走申请移除')
+  assert.equal(hRevRace.store.subs.get('sub-live').ok, 1)
+})
+
+test('rename and discard keep historical approvals frozen and route updates by the current document', async () => {
+  const season = 's29-test', slug = 'rename-1', docId = `builds/${season}/${slug}`
+  const oldMd = FULL_BUILD('旧名字', '旧')
+  const newMd = FULL_BUILD('新名字', '新')
+  const h = harness()
+  const oldKey = h.fingerprint(oldMd), newKey = h.fingerprint(newMd)
+  h.store.docs.set(docId, { _id: docId, md: oldMd, hash: digest(oldMd), landed: digest(oldMd), key: oldKey })
+  h.store.subs.set('s-orig', { _id: 's-orig', md: oldMd, ok: 1, season, slug, key: oldKey })
+  h.store.subs.set('s-upd', { _id: 's-upd', md: newMd, ok: 0, updates: 1, season, slug, key: newKey })
+  assert.equal((await h.request({ a: 'smark', id: 's-upd', ok: 1 })).ok, 1)
+  const submit = (md) => h.request({ a: 'sub', md }, false)
+  assert.equal(h.store.docs.get(docId).key, newKey)
+  assert.equal(h.store.subs.get('s-orig').key, oldKey)
+  assert.equal((await submit(oldMd)).updates, 0)
+  assert.equal((await submit(newMd)).updates, 1)
+  h.signIn('author', 1, 'u-author')
+  assert.equal((await h.as('author', { a: 'sub', md: newMd })).updates, 1)
+  const discard = { a: 'bdiscard', id: docId, baseHash: digest(newMd), baseLanded: digest(oldMd) }
+  assert.equal((await h.request(discard)).ok, 1)
+  assert.equal(h.store.subs.get('s-upd').key, newKey)
+  assert.equal((await submit(newMd + '再投')).updates, 0)
+  assert.equal((await submit(oldMd + '再投')).updates, 1)
+  const renewed = await h.as('author', { a: 'sub', md: newMd + '二稿' })
+  assert.equal(renewed.updates, 0)
+  const pending = [...h.store.subs.values()].find((s) => s.uid === 'u-author')
+  assert.equal(pending.md, newMd + '二稿')
+  assert.ok(!pending.updates && !pending.slug && !pending.season)
+})
+
+test('stale approved keys cannot hide a matching legacy document or a different unlanded approval', async () => {
+  const h = harness()
+  const season = 's29-test', original = FULL_BUILD('原名'), renamed = FULL_BUILD('改名')
+  const key = h.fingerprint(original)
+  const stale = { _id: 'a', season, slug: 'renamed', key, md: original, ok: 1 }
+  h.store.subs.set('a', stale)
+  h.store.docs.set(`builds/${season}/renamed`, { _id: `builds/${season}/renamed`, md: renamed })
+  h.store.subs.set('b', { ...stale, _id: 'b', slug: 'unlanded' })
+  const destination = async (md) => {
+    assert.equal((await h.request({ a: 'sub', md }, false)).updates, 1)
+    return [...h.store.subs.values()].find((s) => s.ok === 0 && s.md === md).slug
+  }
+  assert.equal(await destination(original), 'unlanded')
+  h.store.docs.set(`builds/${season}/legacy`, { _id: `builds/${season}/legacy`, md: original })
+  assert.equal(await destination(original + '修订'), 'legacy')
+  assert.equal(await destination(renamed), 'renamed')
+})
+
+test('unpublished updates use the latest approved body per target, not a stale or superseded key', async () => {
+  const season = 's29-test', slug = 'waiting', id = `builds/${season}/${slug}`
+  const a = FULL_BUILD('旧名'), b = FULL_BUILD('新名')
+  for (const history of ['stale key', 'newer date', 'same date']) {
+    const h = harness()
+    const old = { _id: 'old', season, slug, md: a, ok: 1, key: h.fingerprint(a), at: '1' }
+    const latest = { ...old, md: b }
+    if (history !== 'stale key') {
+      h.store.subs.set(old._id, old)
+      latest.key = h.fingerprint(b)
+      latest.at = history === 'same date' ? '1' : '2'
+      latest._id = history === 'same date' ? 'z' : 'a'
+    }
+    h.store.subs.set(latest._id, latest)
+    assert.equal((await h.request({ a: 'sub', md: a }, false)).updates, 0, history)
+    const stale = [...h.store.subs.values()].find(s => !s.ok)
+    assert.equal((await h.request({ a: 'smark', id: stale._id, season, slug, ok: 1 })).error, 'slug 重了')
+    assert.equal(h.store.docs.has(id), false)
+    assert.equal((await h.request({ a: 'sub', md: b }, false)).updates, 1, history)
+    const current = [...h.store.subs.values()].find(s => !s.ok && s.md === b)
+    assert.equal((await h.request({ a: 'smark', id: current._id, ok: 1 })).ok, 1)
+    assert.equal(h.store.docs.get(id).md, b)
+  }
+})
+
+test('hardening: rpush empty baseHash is transactional', async () => {
+  const KEY = 'isolated-quality-token'
+  const recId = 'mechanics/item:9001'
+  const recJson = '{"details":"初版"}'
+  const gz = zlib.gzipSync(Buffer.from(JSON.stringify([[recId, recJson, '']]))).toString('base64')
+  const h = harness()
+  assert.equal((await h.request({ a: 'rpush', k: KEY, gz })).ok, 1)
+  assert.ok(h.calls.some((c) => c.op === 'begin'), 'rpush(baseHash="") 必须走 runTx')
+  assert.equal((await h.request({ a: 'rpush', k: KEY, gz })).error, 'conflict')
+})
+
+function syncBuildWrites(pull, previous, theirs) {
+  const { execFileSync } = require('node:child_process')
+  assert.equal(pull.landedSnapshot, 2)
+  const receipts = JSON.parse(execFileSync('python3', ['-B', '-c', `
+import contextlib, io, json, pathlib, sys, tempfile
+import sync
+pull, previous, theirs = json.load(sys.stdin)
+doc = pull['docs'][0]
+key = doc['_id']
+receipts = []
+def respond(req, timeout):
+    body = json.loads(req.data)
+    action = body['a']
+    if action == 'push':
+        assert sync.on_disk()[key] == previous
+        receipts.append(body)
+        out = {'ok': 1, 'landedVersion': 'normalized'}
+    elif action == 'landed':
+        assert sync.sha1(sync.on_disk()[key]) == body['hash']
+        receipts.append(body)
+        out = {'ok': 1}
+    elif action == 'pull':
+        out = pull
+    elif action == 'list':
+        out = {'subs': []}
+    else:
+        raise AssertionError(action)
+    return io.BytesIO(json.dumps(out).encode())
+
+sync.urllib.request.urlopen = respond
+sync.token = lambda: 'isolated-quality-token'
+sync.sync_recs = lambda base: []
+capability = pull.pop('landedSnapshot')
+for version in (None, 1):
+    if version:
+        pull['landedSnapshot'] = version
+    try:
+        sync.api('pull', heads=1)
+    except RuntimeError as e:
+        assert '云函数' in str(e)
+    else:
+        raise AssertionError('an old cloud function would ignore the snapshot version')
+pull['landedSnapshot'] = capability
+with tempfile.TemporaryDirectory() as td, contextlib.redirect_stdout(io.StringIO()):
+    sync.REFS = td
+    sync.BASE = td + '/baseline.json'
+    path = pathlib.Path(sync.path_of(key))
+    path.parent.mkdir(parents=True)
+    path.write_text(sync.as_source(key, previous), encoding='utf8')
+    assert sync.on_disk()[key] == previous
+    sync.baseline({key: sync.sha1(previous)})
+    if theirs:
+        sync.take_docs([key], False)
+    else:
+        assert sync.sync() == 0
+    canonical = sync.db_form(key, sync.as_source(key, doc['md']))
+    assert sync.on_disk()[key] == canonical
+    assert sync.baseline()[key] == sync.sha1(canonical)
+print(json.dumps(receipts))
+`], { cwd: path.join(root, 'tools'), input: JSON.stringify([pull, previous, theirs]), encoding: 'utf8' }))
+  return receipts
+}
+
+function syncBuildReceipt(pull, previous, theirs) {
+  const receipts = syncBuildWrites(pull, previous, theirs)
+  assert.equal(receipts.length, 1, `${theirs ? '--theirs' : 'sync'} 写盘后必须确认一次，即使恢复到上次 landed 的正文`)
+  const ack = receipts[0]
+  assert.equal(ack.baseLandedVersion, pull.docs[0].landedVersion)
+  assert.equal(ack.hash, pull.docs[0].hash)
+  return ack
+}
+
+test('sync: normalizing a remote edit reserves its version without moving the revert point until disk acknowledgement', async () => {
+  const k = 'isolated-quality-token', id = 'builds/s29-test/normalize'
+  const disk = FULL_BUILD('落盘') + '\n', raw = FULL_BUILD('库稿'), canonical = raw + '\n'
+  const h = harness()
+  assert.equal((await h.request({ a: 'push', k, id, md: disk, baseHash: '' })).ok, 1)
+  assert.equal((await h.request({ a: 'bsave', id, baseHash: digest(disk), md: raw })).ok, 1)
+  const pull = await h.request({ a: 'pull', k })
+  const writes = syncBuildWrites(pull, disk, false)
+  assert.deepEqual(writes.map(w => w.a), ['push', 'landed'])
+  const [push, ack] = writes
+  assert.equal(push.baseHash, digest(raw))
+  assert.equal(push.baseLandedVersion, pull.docs[0].landedVersion)
+  assert.equal(zlib.gunzipSync(Buffer.from(push.gz, 'base64')).toString(), canonical)
+  const before = h.snapshot()
+  for (const stale of [{ baseHash: digest(disk) }, { baseLandedVersion: '' }]) {
+    assert.equal((await h.request({ ...push, ...stale })).error, 'conflict')
+    assert.deepEqual(h.snapshot(), before)
+  }
+
+  const reserved = await h.request(push)
+  assert.equal(reserved.ok, 1)
+  assert.ok(reserved.landedVersion)
+  assert.notEqual(reserved.landedVersion, push.baseLandedVersion)
+  const pending = h.store.docs.get(id)
+  assert.equal(pending.md, canonical)
+  assert.equal(pending.landed, digest(disk))
+  assert.equal(pending.prevMd, disk)
+  assert.equal(pending.landingPending, true)
+  assert.equal(pending.landedVersion, reserved.landedVersion)
+  const interrupted = harness({ docs: [pending] })
+  assert.equal((await interrupted.request({ a: 'bdiscard', id, baseHash: digest(canonical), baseLanded: digest(disk) })).ok, 1)
+  assert.equal(interrupted.store.docs.get(id).md, disk)
+
+  assert.equal(ack.baseLandedVersion, 'normalized')
+  assert.equal(ack.hash, digest(canonical))
+  assert.equal((await h.request({ ...ack, baseLandedVersion: push.baseLandedVersion })).error, 'conflict')
+  assert.equal((await h.request({ ...ack, baseLandedVersion: reserved.landedVersion })).ok, 1)
+  const done = h.store.docs.get(id)
+  assert.equal(done.landed, digest(canonical))
+  assert.equal(done.prevMd, '')
+  assert.equal(done.landingPending, false)
+  assert.notEqual(done.landedVersion, reserved.landedVersion)
+})
+
+test('sync and --theirs: bdiscard restores what reached disk even if a second edit beat landed', async () => {
+  const k = 'isolated-quality-token'
+  const id = 'builds/s29-test/landed-race'
+  const v0 = FULL_BUILD('并发落盘', 'v0') + '\n'
+  const v1 = FULL_BUILD('并发落盘', 'v1') + '\n'
+  const v2 = FULL_BUILD('并发落盘', 'v2')
+  const h = harness()
+  assert.equal((await h.request({ a: 'push', k, id, md: v0 })).ok, 1)
+  assert.equal((await h.request({ a: 'bsave', id, md: v1 })).ok, 1)
+  const pull = await h.request({ a: 'pull', k })
+  for (const theirs of [false, true]) {
+    const ack = syncBuildReceipt(pull, v0, theirs)
+    const replay = harness({ docs: pull.docs })
+    assert.equal((await replay.request({ a: 'bsave', id, md: v2 })).ok, 1)
+    assert.equal((await replay.request(ack)).ok, 1)
+    const live = replay.store.docs.get(id)
+    assert.equal(live.md, v2)
+    assert.equal(live.landed, digest(v1))
+    assert.equal(live.prevMd, v1)
+    const discard = { a: 'bdiscard', id, baseHash: digest(v2), baseLanded: digest(v1) }
+    assert.equal((await replay.request(discard)).hash, digest(v1))
+    assert.equal(replay.store.docs.get(id).md, v1)
+    assert.equal(replay.store.docs.get(id).prevMd, '')
+  }
+})
+
+for (const theirs of [false, true]) {
+  test(`${theirs ? '--theirs' : 'sync'}: writing A again after bdiscard fences the delayed B receipt`, async () => {
+    const k = 'isolated-quality-token', id = 'builds/s29-test/rewrite-after-discard'
+    const [a, b, c] = ['A', 'B', 'C'].map(text => FULL_BUILD('恢复原文', text) + '\n')
+    const h = harness()
+    const discard = async () => {
+      const { hash, landed } = (await h.request({ a: 'pull', k, heads: 1 })).docs[0]
+      assert.equal((await h.request({ a: 'bdiscard', id, baseHash: hash, baseLanded: landed })).ok, 1)
+      assert.equal(h.store.docs.get(id).md, a)
+    }
+    assert.equal((await h.request({ a: 'push', k, id, md: a, baseHash: '' })).ok, 1)
+    assert.equal((await h.request({ a: 'bsave', id, md: b, baseHash: digest(a) })).ok, 1)
+    const delayed = syncBuildReceipt(await h.request({ a: 'pull', k }), a, false)
+    await discard()
+
+    const restored = await h.request({ a: 'pull', k })
+    assert.equal(restored.docs[0].landed, digest(a))
+    const ack = syncBuildReceipt(restored, b, theirs)
+    assert.equal((await h.request(ack)).ok, 1)
+    const before = h.snapshot()
+    assert.equal((await h.request(delayed)).error, 'conflict')
+    assert.deepEqual(h.snapshot(), before)
+
+    assert.equal((await h.request({ a: 'bsave', id, md: c, baseHash: digest(a) })).ok, 1)
+    await discard()
+  })
+}
+
+test('each push and landed replaces the version even at the same hash; delayed receipts cannot move the revert point', async () => {
+  const id = 'builds/s29-test/order', k = 'isolated-quality-token'
+  const a = FULL_BUILD('初版'), b = FULL_BUILD('第二版'), c = FULL_BUILD('第三版'), d = FULL_BUILD('当前草稿')
+  const h = harness()
+  const push = { a: 'push', k, id, md: a }
+  const version = async () => {
+    const head = (await h.request({ a: 'pull', k, heads: 1 })).docs[0]
+    assert.equal(typeof head.landedVersion, 'string')
+    assert.ok(head.landedVersion)
+    return head.landedVersion
+  }
+  assert.equal((await h.request(push)).ok, 1)
+  assert.equal(h.store.docs.get(id).landed, digest(a))
+  const first = await version()
+  assert.equal((await h.request({ ...push, baseHash: digest(a) })).ok, 1)
+  const base = await version()
+  assert.notEqual(base, first)
+  const receipt = (text, baseLandedVersion) => ({ a: 'landed', k, id, hash: digest(text), gz: gzipMd(text), baseLandedVersion })
+  for (const invalid of [undefined, 0, null]) assert.equal((await h.request(receipt(a, invalid))).error, 'bad landed')
+  assert.equal((await h.request(receipt(a, first))).error, 'conflict')
+  assert.equal((await h.request(receipt(a, base))).ok, 1)
+  const current = await version()
+  assert.notEqual(current, base)
+  for (const md of [b, c, d]) assert.equal((await h.request({ a: 'bsave', id, md })).ok, 1)
+  const delayed = receipt(b, current)
+  assert.equal((await h.request(receipt(c, current))).ok, 1)
+  assert.notEqual(await version(), current)
+  const before = h.snapshot()
+  assert.equal((await h.request(delayed)).error, 'conflict')
+  assert.deepEqual(h.snapshot(), before)
+  assert.equal((await h.request({ a: 'bdiscard', id, baseHash: digest(d), baseLanded: digest(c) })).ok, 1)
+  assert.equal(h.store.docs.get(id).md, c)
+})
+
+test('approving an update after deletion does not inherit the old document’s empty receipt version', async () => {
+  const season = 's29-test', slug = 'recreated', id = `builds/${season}/${slug}`
+  const k = 'isolated-quality-token'
+  const original = FULL_BUILD('原稿'), replacement = FULL_BUILD('重建稿')
+  const h = harness({
+    docs: [{ _id: id, md: original, hash: digest(original), landed: digest(original) }],
+    subs: [{ _id: 'revision', season, slug, md: replacement, ok: 0, updates: 1 }],
+  })
+  const delayed = { a: 'landed', k, id, hash: digest(original), gz: gzipMd(original), baseLandedVersion: '' }
+  assert.equal((await h.request({ a: 'drop', k, id, baseHash: digest(original) })).ok, 1)
+  assert.equal((await h.request({ a: 'smark', id: 'revision', ok: 1 })).ok, 1)
+  assert.equal((await h.request(delayed)).error, 'conflict')
+  const doc = h.store.docs.get(id)
+  assert.equal(doc.md, replacement)
+  assert.equal(doc.landed, '')
+  assert.ok(doc.landedVersion)
+  const ack = { a: 'landed', k, id, hash: doc.hash, baseLandedVersion: doc.landedVersion }
+  assert.equal((await h.request(ack)).ok, 1)
+  assert.equal(h.store.docs.get(id).landed, digest(replacement))
+})
+
+test('a save racing a landed-only update cannot erase the new revert point', async () => {
+  const id = 'builds/s29-test/save-race'
+  const v0 = FULL_BUILD('已落盘')
+  const v1 = FULL_BUILD('首次编辑')
+  const v2 = FULL_BUILD('二次编辑')
+  let confirm = true
+  const h = harness({
+    docs: [{ _id: id, md: v1, hash: digest(v1), landed: digest(v0), prevMd: v0 }],
+  }, {
+    async get({ name }) {
+      if (!confirm || name !== 'docs') return
+      confirm = false
+      const ack = await h.request({ a: 'landed', id, hash: digest(v1), baseLandedVersion: '', k: 'isolated-quality-token' })
+      assert.equal(ack.ok, 1)
+    },
+  })
+  const save = { a: 'bsave', id, md: v2, baseHash: digest(v1) }
+  assert.equal((await h.request(save)).error, 'conflict')
+  assert.equal((await h.request(save)).ok, 1)
+  assert.equal((await h.request({ a: 'bdiscard', id, baseHash: digest(v2), baseLanded: digest(v1) })).hash, digest(v1))
+  assert.equal(h.store.docs.get(id).md, v1)
+})
+
+test('landed refuses missing or corrupt snapshots and never commits half a revert point', async () => {
+  const id = 'builds/s29-test/refuse'
+  const orig = FULL_BUILD('原配装')
+  const next = FULL_BUILD('改名')
+  const ack = { a: 'landed', k: 'isolated-quality-token', id, hash: digest(next), baseLandedVersion: '' }
+  const seed = { docs: [{ _id: id, md: orig, hash: digest(orig), landed: digest(orig) }] }
+  const h = harness(seed)
+  const start = h.snapshot()
+  for (const bad of [{}, { gz: 'bad' }, { gz: gzipMd(orig) }, { gz: gzipMd(next), hash: digest(orig) },
+    { gz: gzipMd('not markdown'), hash: digest('not markdown') }]) {
+    assert.equal((await h.request({ ...ack, ...bad })).status, 400)
+    assert.deepEqual(h.snapshot(), start)
+  }
+  const failed = harness(seed, { commit() { throw new Error('interrupted') } })
+  assert.equal((await failed.request({ ...ack, gz: gzipMd(next) })).error, 'interrupted')
+  assert.deepEqual(failed.snapshot(), start)
+})
+
+test('anonymous submissions deduplicate and enforce both caps behind signed-in submissions', async () => {
+  const h = harness()
+  const build = (note) => FULL_BUILD('同一套', note)
+  const submit = (md) => h.request({ a: 'sub', md }, false)
+  const key = h.fingerprint(build('初稿'))
+  for (let i = 0; i < 501; i++) {
+    const uid = `editor-${i}`
+    h.store.subs.set(uid, { _id: uid, key, uid, md: build('登录稿'), ok: 0 })
+  }
+  for (const [i, fields] of [{}, { uid: '' }, { uid: null }].entries()) {
+    const id = `old-${i}`
+    h.store.subs.set(id, { _id: id, md: build(`旧稿${i}`), key, ok: 0, ...fields })
+  }
+  assert.equal((await submit(build('旧稿2'))).dup, 1)
+  assert.match((await submit(build('第四稿'))).error, /待审投稿过多/)
+  for (let i = 0; i < 196; i++) {
+    const id = `pending-${i}`
+    h.store.subs.set(id, { _id: id, key: id, ok: 0 })
+  }
+  h.store.subs.set('remove', { _id: 'remove', ok: 0, drop: 1 })
+  h.store.subs.set('done', { _id: 'done', ok: 1 })
+  assert.equal((await submit(FULL_BUILD('第200套'))).dup, 0)
+  assert.match((await submit(FULL_BUILD('第201套'))).error, /待审投稿过多/)
+  assert.equal((await submit(build('旧稿0'))).dup, 1)
+  assert.equal((await h.request({ a: 'sdrop', id: 'old-1' })).ok, 1)
+  assert.equal((await submit(build('替补稿'))).dup, 0)
+  h.signIn('author', 1)
+  assert.equal((await h.as('author', { a: 'sub', md: build('新登录稿') })).dup, 0)
+})
+
+test('concurrent anonymous submissions cannot both take the final slot', async () => {
+  for (const global of [false, true]) {
+    const h = harness()
+    const name = '并发投稿'
+    const key = h.fingerprint(FULL_BUILD(name))
+    for (let i = 0; i < (global ? 199 : 2); i++) {
+      const id = `pending-${i}`
+      h.store.subs.set(id, { _id: id, key: global ? id : key, md: FULL_BUILD(name, id), ok: 0 })
+    }
+    const replies = await Promise.all([0, 1].map((i) => h.request({
+      a: 'sub', md: FULL_BUILD(global ? name + i : name, `新稿${i}`),
+    }, false)))
+    assert.equal(replies.filter((r) => r.ok).length, 1)
+    assert.match(replies.find((r) => !r.ok).error, /conflict|待审投稿过多/)
+    assert.equal(h.store.subs.size, global ? 200 : 3)
+  }
+})
+
+test('hardening: sub validates lacking(), uses persisted docs.key without full scan, and caps anonymous spam', async () => {
+  const KEY = 'isolated-quality-token'
+  const docId = 'builds/s29-test/indexed-key'
+  const liveMd = FULL_BUILD('索引配装', '初版')
+  const h = harness()
+  assert.equal((await h.request({ a: 'push', k: KEY, id: docId, md: liveMd })).ok, 1)
+  assert.equal(h.store.docs.get(docId).key, h.fingerprint(liveMd))
+
+  assert.equal((await h.request({ a: 'sub', md: '# 缺字段\n推荐人：甲\n' }, false)).error, 'bad md')
+
+  h.calls.length = 0
+  const upd = await h.request({ a: 'sub', md: FULL_BUILD('索引配装', '新版') }, false)
+  assert.equal(upd.ok, 1)
+  assert.equal(upd.updates, 1)
+  assert.equal(
+    h.calls.some((c) => c.op === 'query' && c.name === 'docs' && c.field && c.field.md === true),
+    false,
+    '全部 docs 均已持久化 key 时不得回退全量扫 allBuildBodies()'
+  )
+
+  const exactDup = await h.request({ a: 'sub', md: FULL_BUILD('索引配装', '新版') }, false)
+  assert.equal(exactDup.ok, 1)
+  assert.equal(exactDup.dup, 1, '匿名重复提交相同正文应幂等去重')
+
+  assert.equal((await h.request({ a: 'sub', md: FULL_BUILD('索引配装', '版2') }, false)).ok, 1)
+  assert.equal((await h.request({ a: 'sub', md: FULL_BUILD('索引配装', '版3') }, false)).ok, 1)
+  const overKey = await h.request({ a: 'sub', md: FULL_BUILD('索引配装', '版4') }, false)
+  assert.match(overKey.error, /待审投稿过多/)
+
+  const hCap = harness({
+    subs: [
+      ...Array.from({ length: 505 }, (_, i) => ({
+        _id: `auth-${String(i).padStart(3, '0')}`, md: FULL_BUILD(`认证${i}`), key: `ak-${i}`, uid: `u-${i}`, ok: 0, drop: 0, at: '2026-12-01T00:00:00Z',
+      })),
+      ...Array.from({ length: 200 }, (_, i) => ({
+        _id: `anon-${String(i).padStart(3, '0')}`, md: FULL_BUILD(`占位${i}`), key: `k-${i}`, ok: 0, drop: 0, at: '2026-12-01T00:00:00Z',
+      })),
+    ],
+  })
+  const overTotal = await hCap.request({ a: 'sub', md: FULL_BUILD('新投稿') }, false)
+  assert.match(overTotal.error, /待审投稿过多/, '505 条已认证待审不得挤掉 200 条匿名配额限制')
+
+  const crowdMd = FULL_BUILD('同键挤占', '匿名甲')
+  const hCrowd = harness({
+    subs: [
+      ...Array.from({ length: 6 }, (_, i) => ({
+        _id: `a-key-${i}`, md: FULL_BUILD('同键挤占', `认证${i}`), key: h.fingerprint(crowdMd), uid: `u-${i}`, ok: 0, drop: 0, at: '2026-12-01T00:00:00Z',
+      })),
+      { _id: 'z-anon-0', md: crowdMd, key: h.fingerprint(crowdMd), ok: 0, drop: 0, at: '2026-12-01T00:00:00Z' },
+      { _id: 'z-anon-1', md: FULL_BUILD('同键挤占', '匿名乙'), key: h.fingerprint(crowdMd), ok: 0, drop: 0, at: '2026-12-01T00:00:00Z' },
+      { _id: 'z-anon-2', md: FULL_BUILD('同键挤占', '匿名丙'), key: h.fingerprint(crowdMd), ok: 0, drop: 0, at: '2026-12-01T00:00:00Z' },
+    ],
+  })
+  const dedupCrowd = await hCrowd.request({ a: 'sub', md: crowdMd }, false)
+  assert.equal(dedupCrowd.ok, 1)
+  assert.equal(dedupCrowd.dup, 1, '已认证同键待审不得导致匿名相同正文去重失效')
+  const capCrowd = await hCrowd.request({ a: 'sub', md: FULL_BUILD('同键挤占', '匿名丁') }, false)
+  assert.match(capCrowd.error, /待审投稿过多/, '已认证同键待审不得导致 ANON_KEY_CAP 失效')
+})
+
+test('hardening: eds whitelists op, requires integer lv, and runs inside transaction', async () => {
+  const h = harness({ editors: [{ _id: 'u4', name: '四级', lv: 4 }, { _id: 'u2', name: '二级', lv: 2 }] })
+  h.signIn('lv4', 4, 'u4')
+  assert.equal((await h.as('lv4', { a: 'eds', op: 'invalid', uid: 'u2', lv: 1 })).error, 'bad op')
+  assert.equal((await h.as('lv4', { a: 'eds', op: '', uid: 'u2', lv: 1 })).error, 'bad op')
+  assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'u2', lv: 1.5 })).error, 'bad lv')
+  h.calls.length = 0
+  assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'u2', lv: 3, name: '三级' })).ok, 1)
+  assert.ok(h.calls.some((c) => c.op === 'begin' || c.op === 'commit'), 'eds 写操作必须走 runTx')
+  assert.equal(h.store.editors.get('u2').lv, 3)
+})
+
+test('hardening: pend filters kind!=rec in DB before limit and paginates pendRecsOf past 500', async () => {
+  const doc = 'keys/legendary-primary'
+  const rec = 'reviews/lgpig/item:999767358'
+  const closedRecEdits = Array.from({ length: 505 }, (_, i) => ({
+    _id: `rec-done-${String(i).padStart(3, '0')}`,
+    doc, rec, kind: 'rec', ok: 1,
+    at: `2026-12-02T00:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}.000Z`,
+  }))
+  const closedDocEdit = {
+    _id: 'doc-done-old', doc, ok: 1, at: '2026-12-01T00:00:00.000Z', before: 'a', after: 'b',
+  }
+  const pendingRecEdits = Array.from({ length: 505 }, (_, i) => ({
+    _id: `rec-pend-${String(i).padStart(3, '0')}`,
+    doc, rec, path: 'tier', kind: 'rec', ok: 0, before: 'T1', after: `T${i}`, at: '2026-12-01T00:00:00.000Z',
+  }))
+  const h = harness({
+    docs: [{ _id: doc, md: '# 页', hash: digest('# 页') }],
+    edits: [...closedRecEdits, closedDocEdit, ...pendingRecEdits],
+  })
+  h.signIn('rev', 2, 'u-rev')
+  const res = await h.as('rev', { a: 'pend', doc, stale: 1, recs: { [rec]: 'old' } })
+  assert.equal(res.done.length, 1, '505 条 rec 已审记录不得挤掉文档已审记录')
+  assert.equal(res.done[0]._id, 'doc-done-old')
+  assert.equal(res.pend.length, 505, 'pendRecsOf 必须翻页拿齐超过 500 条待审记录')
+})
+
+test('hardening: who clamps JWT cache TTL to exp and caps cache size at 200', async () => {
+  let fetchCount = 0
+  const makeJwt = (expSec) => {
+    const hdr = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url')
+    const pay = Buffer.from(JSON.stringify({ sub: 'u1', exp: expSec })).toString('base64url')
+    return `${hdr}.${pay}.sig`
+  }
+  const h = harness({ editors: [{ _id: 'u1', name: '一', lv: 1 }] }, {
+    async fetch() {
+      fetchCount++
+      return { ok: true, status: 200, async json() { return { sub: 'u1' } } }
+    },
+  })
+  const expiredJwt = makeJwt(Math.floor(Date.now() / 1000) - 10)
+  assert.equal((await h.as(expiredJwt, { a: 'me' })).uid, 'u1')
+  assert.equal((await h.as(expiredJwt, { a: 'me' })).uid, 'u1')
+  assert.equal(fetchCount, 2, '已过期的 JWT exp 不得写入缓存')
+
+  const validJwt = makeJwt(Math.floor(Date.now() / 1000) + 60)
+  assert.equal((await h.as(validJwt, { a: 'me' })).uid, 'u1')
+  assert.equal((await h.as(validJwt, { a: 'me' })).uid, 'u1')
+  assert.equal(fetchCount, 3, '有效 JWT 应命中缓存')
+
+  for (let i = 0; i < 210; i++) {
+    const tok = makeJwt(Math.floor(Date.now() / 1000) + 300 + i)
+    assert.equal((await h.as(tok, { a: 'me' })).uid, 'u1')
+  }
+  const prevFetches = fetchCount
+  assert.equal((await h.as(validJwt, { a: 'me' })).uid, 'u1')
+  assert.equal(fetchCount, prevFetches + 1, '超过 200 条后最早缓存的令牌应被淘汰')
+})
+
+test('hardening: sync.py _rec_plan cleared {}, path_of whitelist, docs_in_db more guard, and take_docs --mine CAS order', () => {
+  const { execFileSync } = require('node:child_process')
+  const out = execFileSync('python3', ['-B', '-c', `
+import json, os, pathlib, sys, tempfile
+from unittest import mock
+import sync
+
+# 1. path_of whitelist & symlink check
+for bad in ('other/foo', 'builds/badseason/slug', 'docs/a/b', 'builds/s29-test/BadSlug', '../escape'):
+    try:
+        sync.path_of(bad)
+        raise AssertionError('should reject ' + bad)
+    except RuntimeError as e:
+        assert 'references/ 外面' in str(e)
+
+with tempfile.TemporaryDirectory() as td:
+    root = pathlib.Path(td).resolve()
+    refs = root / 'references'
+    (refs / 'docs').mkdir(parents=True)
+    outside = root / 'outside.md'
+    outside.write_text('secret', encoding='utf-8')
+    os.symlink(outside, refs / 'docs' / 'link.md')
+    with mock.patch.object(sync, 'REFS', str(refs)):
+        try:
+            sync.path_of('docs/link')
+            raise AssertionError('symlink escape should fail')
+        except RuntimeError:
+            pass
+
+# 2. docs_in_db fails loud when more=1
+with mock.patch.object(sync, 'api', return_value={'docs': [], 'more': 1}):
+    try:
+        sync.docs_in_db(heads=True)
+        raise AssertionError('more=1 should raise')
+    except RuntimeError:
+        pass
+
+# 3. _rec_plan handles remote cleared {} record without false rdrop or stuck
+with tempfile.TemporaryDirectory() as td:
+    root = pathlib.Path(td)
+    for rel in (
+        'catalog/items.json', 'catalog/perks.json', 'catalog/traits.json',
+        'catalog/stats.json', 'catalog/sets.json',
+        'catalog/lookup/stat-groups.json', 'catalog/lookup/plug-sets.json',
+        'catalog/lookup/socket-types.json',
+        'authored/entities.json', 'authored/reviews/lgpig.json',
+    ):
+        p = root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text('{}\\n', encoding='utf-8')
+    (root / 'catalog/items.json').write_text(json.dumps({'100': {'itemType': 3, 'i18n': {'zh-CN': {'name': '枪'}}}}), encoding='utf-8')
+    rid = 'reviews/lgpig/item:100'
+    db_rec = {rid: '{}'}
+    base = {rid: sync.EMPTY_REC_HASH}
+    calls = []
+    def fake_api(action, **kw):
+        calls.append(action)
+        if action == 'rpull':
+            rows = [{'_id': k, 'hash': sync.sha1(v), 'json': v, 'landed': sync.sha1(v)} for k, v in db_rec.items()]
+            return {'recs': rows, 'more': 0}
+        if action == 'rlanded':
+            return {'ok': 1}
+        raise AssertionError('unexpected ' + action)
+    with mock.patch.object(sync, '_data_root', return_value=str(root)), \\
+         mock.patch.object(sync, 'api', side_effect=fake_api), \\
+         mock.patch.object(sync, 'baseline', side_effect=lambda save=None: base):
+        assert sync.sync_recs(base) == []
+        assert 'rdrop' not in calls
+        db_rec[rid] = sync.facts.canon({'notes': '回填'})
+        assert sync.sync_recs(base) == []
+        assert base[rid] == sync.sha1(db_rec[rid])
+
+# 4. take_docs --mine: doc_id in disk marks drop ok=-1 before push CAS; missing disk drops with targets directly
+doc_id = 'builds/s29-test/cas-order'
+subs = [{'_id': 'd1', 'ok': 1, 'drop': 1, 'season': 's29-test', 'slug': 'cas-order', 'md': '# a'}]
+seen = []
+def mark_then_push_api(action, **kw):
+    seen.append(action)
+    if action == 'pull':
+        return {'docs': [{'_id': doc_id, 'hash': 'h1', 'landed': 'h1'}], 'more': 0}
+    if action == 'list':
+        return {'subs': subs}
+    if action == 'mark':
+        return {'ok': 1}
+    if action == 'push':
+        assert kw.get('baseHash') == 'h1'
+        return {'ok': 1}
+    raise AssertionError('unexpected ' + action)
+with mock.patch.object(sync, 'api', side_effect=mark_then_push_api), \\
+     mock.patch.object(sync, 'on_disk', return_value={doc_id: '# local'}), \\
+     mock.patch.object(sync, 'baseline', return_value={doc_id: 'h0'}), \\
+     mock.patch.object(sync, 'path_of', return_value='/tmp/nonexistent.json'):
+    sync.take_docs([doc_id], True)
+assert seen == ['pull', 'list', 'mark', 'push']
+
+seen2 = []
+def drop_direct_api(action, **kw):
+    seen2.append((action, kw))
+    if action == 'pull':
+        return {'docs': [{'_id': doc_id, 'hash': 'h1', 'landed': 'h1'}], 'more': 0}
+    if action == 'list':
+        return {'subs': subs}
+    if action == 'drop':
+        return {'ok': 1}
+    raise AssertionError('unexpected ' + action)
+with mock.patch.object(sync, 'api', side_effect=drop_direct_api), \\
+     mock.patch.object(sync, 'on_disk', return_value={}), \\
+     mock.patch.object(sync, 'baseline', return_value={doc_id: 'h0'}), \\
+     mock.patch.object(sync, 'path_of', return_value='/tmp/nonexistent.json'):
+    sync.take_docs([doc_id], True)
+assert [a for a, _ in seen2] == ['pull', 'list', 'drop']
+print('OK')
+`], { cwd: path.join(root, 'tools'), encoding: 'utf8' })
+  assert.equal(out.trim().split('\n').pop(), 'OK')
 })

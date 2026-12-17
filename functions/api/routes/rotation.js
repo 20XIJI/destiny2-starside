@@ -3,8 +3,76 @@
 const fs = require('fs')
 const path = require('path')
 
+const { HASH_RE } = require('../shop-common.js')
+
 const HOSTING_ROOT = 'destiny2-starside'
+const MAX_CUSTOM_ITEMS = 120
 let mgr = null
+
+function validateCustomSlots(list, label) {
+  if (!Array.isArray(list) || !list.length || list.length > MAX_CUSTOM_ITEMS) {
+    throw new Error(`bad ${label}`)
+  }
+  for (const s of list) {
+    if (!s || typeof s !== 'object' || Array.isArray(s) || !HASH_RE.test(String(s.hash ?? ''))) {
+      throw new Error(`bad ${label}`)
+    }
+  }
+}
+
+function validateCustomAdaSlots(list) {
+  if (!Array.isArray(list) || list.length > MAX_CUSTOM_ITEMS) {
+    throw new Error('bad adaSlots')
+  }
+  for (const s of list) {
+    if (!s || typeof s !== 'object' || Array.isArray(s) || !HASH_RE.test(String(s.hash ?? ''))) {
+      throw new Error('bad adaSlots')
+    }
+  }
+}
+
+const KYBER_GROUP_KEYS = [
+  'slots', 'exoticArmor', 'hawkmoon', 'exoticWeapons',
+  'catalysts', 'legendaryWeapons', 'legendaryArmor', 'strangeOffers'
+]
+
+function validateCustomKyber(raw, { normalizeInput, xurHash }) {
+  const isOptHash = (v) => v == null || v === '' || HASH_RE.test(xurHash(v))
+  if (!raw || typeof raw !== 'object') throw new Error('bad kyber')
+  if (!Array.isArray(raw)) {
+    for (const k of KYBER_GROUP_KEYS) {
+      if (raw[k] != null && !Array.isArray(raw[k])) throw new Error('bad kyber')
+    }
+  }
+  const { slots } = normalizeInput(raw)
+  if (!Array.isArray(slots) || !slots.length || slots.length > MAX_CUSTOM_ITEMS) {
+    throw new Error('bad kyber')
+  }
+  for (const s of slots) {
+    if (!s || typeof s !== 'object' || Array.isArray(s) || !HASH_RE.test(xurHash(s.hash))) {
+      throw new Error('bad kyber')
+    }
+    if (s.costs != null && (!Array.isArray(s.costs) || s.costs.length > 10)) throw new Error('bad kyber')
+    if (s.sockets != null && (!Array.isArray(s.sockets) || s.sockets.length > 30)) throw new Error('bad kyber')
+    for (const c of s.costs || []) {
+      if (!c || typeof c !== 'object' || !isOptHash(c.hash)) {
+        throw new Error('bad kyber')
+      }
+    }
+    for (const sk of s.sockets || []) {
+      if (!sk || typeof sk !== 'object') throw new Error('bad kyber')
+      if (!isOptHash(sk.plugHash)) throw new Error('bad kyber')
+      if (sk.reusablePlugs != null && (!Array.isArray(sk.reusablePlugs) || sk.reusablePlugs.length > 20)) {
+        throw new Error('bad kyber')
+      }
+      for (const r of sk.reusablePlugs || []) {
+        if (!r || typeof r !== 'object' || !isOptHash(r.hash)) {
+          throw new Error('bad kyber')
+        }
+      }
+    }
+  }
+}
 
 async function publish(ctx, name, payload) {
   if (!mgr) {
@@ -23,11 +91,20 @@ async function publish(ctx, name, payload) {
   }
 }
 
-const normIsoSec = (s) => (s ? new Date(s).toISOString().replace(/\.\d{3}Z$/, 'Z') : '')
+function normIsoSec(s) {
+  if (!s) return ''
+  const ms = s instanceof Date ? s.getTime() : Date.parse(String(s))
+  return Number.isFinite(ms) ? new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z') : ''
+}
 
-function keepHistory(list, entry, key, limit) {
-  const k = entry[key]
-  const rest = (Array.isArray(list) ? list : []).filter((it) => it && it[key] !== k)
+function keepHistory(list, entry, key, limit, period = (value) => value) {
+  const seen = new Set([period(entry[key])])
+  const rest = list.filter((it) => {
+    const cycle = it && period(it[key])
+    if (!cycle || seen.has(cycle)) return false
+    seen.add(cycle)
+    return true
+  })
   return [entry, ...rest].sort((a, b) => String(b[key] || '').localeCompare(String(a[key] || ''))).slice(0, limit)
 }
 
@@ -103,8 +180,10 @@ async function shopStale(ctx) {
 async function syncRotation(ctx, customSlots, customAdaSlots, opts = {}) {
   const { syncEververse, fetchLiveFeed, fetchAdaSlots, eververseWindow, weeklyCycleRange, slotsSignature, adaSignature } = ctx.eververseMod()
   const force = Boolean(opts && opts.force)
-  const hasCustom = Array.isArray(customSlots) && customSlots.length > 0
-  const hasCustomAda = Array.isArray(customAdaSlots)
+  const hasCustom = customSlots !== undefined && customSlots !== null
+  const hasCustomAda = customAdaSlots !== undefined && customAdaSlots !== null
+  if (hasCustom) validateCustomSlots(customSlots, 'slots')
+  if (hasCustomAda) validateCustomAdaSlots(customAdaSlots)
   const now = new Date()
   const win = eververseWindow(now)
   const wk = weeklyCycleRange(now)
@@ -244,41 +323,43 @@ async function syncRotation(ctx, customSlots, customAdaSlots, opts = {}) {
 }
 
 async function syncXurInventory(ctx, rawKyberData, opts = {}) {
-  const { syncXur, arrivalStaleReason, fetchLiveXurInput, currentXurWindow, xurSignature } = ctx.xurMod()
+  const xur = ctx.xurMod()
+  const { syncXur, arrivalStaleReason, fetchLiveXurInput, currentXurWindow, xurSignature } = xur
   const force = Boolean(opts && opts.force)
-  const hasCustom = Boolean(rawKyberData && typeof rawKyberData === 'object')
+  const hasCustom = rawKyberData !== undefined && rawKyberData !== null
+  if (hasCustom) validateCustomKyber(rawKyberData, xur)
   const now = new Date()
-  const win = currentXurWindow()
+  const win = currentXurWindow(now)
   const prev = (await ctx.xurDoc.get()).data[0] || null
   if (opts && opts.republish && prev && Array.isArray(prev.items) && prev.items.length) {
     await publish(ctx, 'xur.json', publicXur(prev))
     return { ok: 1, republished: 1, total: prev.total }
   }
   const history = Array.isArray(prev && prev.history) ? prev.history : []
-  const xurSkipRes = () => ({
-    ok: 1,
-    skipped: 1,
-    total: prev.total,
-    updatedAt: prev.updatedAt,
-    arrival: prev.arrival,
-    departure: prev.departure
-  })
-
-  if (!force && !hasCustom && prev && prev.fresh === true && !prev.stale && normIsoSec(prev.arrival) === win.arrival) {
-    return xurSkipRes()
+  const automatic = !force && !hasCustom
+  if (automatic && prev && prev.fresh === true && !prev.stale &&
+      normIsoSec(prev.arrival) && normIsoSec(prev.departure) && !arrivalStaleReason(prev, win, now)) {
+    return {
+      ok: 1,
+      skipped: 1,
+      total: prev.total,
+      updatedAt: prev.updatedAt,
+      arrival: prev.arrival,
+      departure: prev.departure
+    }
   }
 
   const input = hasCustom ? rawKyberData : await fetchLiveXurInput({ allowStale: true })
   const sig = xurSignature(input)
-  const inArrival = normIsoSec(input.arrival || win.arrival)
+  // 源可更正实际抵达时刻；历史与防重按周五重置点归档。
+  function cycleStart(arrival) {
+    const ms = Date.parse(arrival)
+    return Number.isFinite(ms) ? currentXurWindow(new Date(ms)).arrival : ''
+  }
 
-  if (!force && !hasCustom) {
-    const arrReason = arrivalStaleReason(input)
-    const curEntry = history.find((h) => normIsoSec(h.arrival) === inArrival)
-    if (!arrReason && curEntry && curEntry.sig === sig && prev && prev.fresh === true && !prev.stale) {
-      return xurSkipRes()
-    }
-    const dupSig = !curEntry && history.some((h) => h.sig === sig)
+  if (automatic) {
+    const arrReason = arrivalStaleReason(input, win, now)
+    const dupSig = history.some((h) => h && h.sig === sig && cycleStart(h.arrival) !== win.arrival)
     if (arrReason || dupSig) {
       const reason = arrReason || '仄轮换源与前几周重复，疑似尚未刷新'
       await recordStale(ctx, ctx.xurDoc, 'xur.json', publicXur, prev, 'arrival', win.arrival, reason, now)
@@ -288,12 +369,12 @@ async function syncXurInventory(ctx, rawKyberData, opts = {}) {
 
   const payload = await syncXur(ctx.BUNGIE_KEY, input)
   const nextHistory = keepHistory(history, {
-    arrival: normIsoSec(payload.arrival),
-    departure: normIsoSec(payload.departure),
+    arrival: payload.arrival,
+    departure: payload.departure,
     sig,
     total: payload.total,
     updatedAt: payload.updatedAt
-  }, 'arrival', 4)
+  }, 'arrival', 4, cycleStart)
 
   await publish(ctx, 'xur.json', publicXur(payload))
   await ctx.xurDoc.set({

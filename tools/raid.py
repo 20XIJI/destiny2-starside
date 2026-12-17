@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """突袭与地牢（Raid & 地牢）详情页渲染与校对：HERO 顶栏 + 双列首领数值卡 + 对称关卡掉落卡。
 
 由 tools/convert-doc.py 在源稿声明「版式：副本」时调起，保留 `## 首领数值` 与
@@ -183,13 +182,14 @@ def _set_info() -> dict[str, dict[str, Any]]:
         nm = zh.get("name")
         if not nm:
             continue
+        tags = facts.mechanic("set:" + h).get("tags") or ""
         if nm in out:
-            out[nm]["tags"] = zh.get("标签") or ""
+            out[nm]["tags"] = tags
         else:
             out[nm] = {
                 "href": "weapons/index.html?s=sets&w=" + h,
                 "bonuses": [],
-                "tags": zh.get("标签") or "",
+                "tags": tags,
             }
     _CACHE["sets"] = out
     return out

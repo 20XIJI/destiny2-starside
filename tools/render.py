@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """记录语义与公共上下文：种类判定、字段映射、悬停面板与作者元信息。
 
 RecPack 编译器（tools/recpack.py）与资料生成器（tools/convert-doc.py）共用本模块。

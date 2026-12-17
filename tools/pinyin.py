@@ -258,23 +258,30 @@ def build_split() -> tuple[bytes, str, str]:
     return gz, match_out, ver
 
 
+DISTILL_TIMEOUT = 30
+
+
 def emit(dest: str = OUT_DICT) -> bytes:
     gz, match_out, _ = build_split()
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    with open(dest, 'wb') as f:
-        f.write(gz)
+    io_util.atomic_write(dest, gz)
     if os.path.abspath(dest) == os.path.abspath(OUT_DICT):
-        with open(OUT_MATCH, 'w', encoding='utf-8') as f:
-            f.write(match_out)
+        io_util.atomic_write(OUT_MATCH, match_out)
     return gz
 
 
 def distill() -> None:
     """从 pinyin-data 蒸一份无声调、带 ü→v/u/yu 的全表。要联网。"""
-    raw = subprocess.check_output(
-        ['gh', 'api', 'repos/mozillazg/pinyin-data/contents/pinyin.txt',
-         '--jq', '.content'],
-        text=True)
+    try:
+        raw = subprocess.check_output(
+            ['gh', 'api', 'repos/mozillazg/pinyin-data/contents/pinyin.txt',
+             '--jq', '.content'],
+            text=True,
+            timeout=DISTILL_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        raise SystemExit(
+            f"拉取 pinyin-data 超时（>{DISTILL_TIMEOUT}s），请检查网络或 gh 登录状态"
+        ) from None
     src = base64.b64decode(''.join(raw.split())).decode('utf-8')
     table: dict[str, str] = {}
     for line in src.splitlines():

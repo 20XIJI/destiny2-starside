@@ -32,6 +32,8 @@ var HASHED_WEBP = /^(?:assets\/icons\/[A-Za-z0-9_-]{16,}\.webp|(?:[a-z0-9-]+\/)+
 var FONT_WOFF2 = /^assets\/fonts\/[^/]+\.woff2$/;
 var MAX_MEM_PACKS = 5;
 var MAX_FRESH_CLIENTS = 32;
+var UPDATE_COOLDOWN_MS = 30000;
+var REMOTE_VER_TTL_MS = 60000;
 var VER_RE = /SS_PACK_VER\s*=\s*["']([0-9A-Za-z_-]{6,32})["']/;
 
 var manifestMem = null;
@@ -40,7 +42,9 @@ var memPacks = Object.create(null);
 var memOrder = [];
 var inflightPacks = Object.create(null);
 var remoteNewVer = '';
+var remoteNewVerAt = 0;
 var updatePending = false;
+var lastUpdateTryAt = 0;
 var freshClients = Object.create(null);
 var freshClientOrder = [];
 var fallbackFreshVer = '';
@@ -97,8 +101,8 @@ function putIfBasic(cacheOrName, key, net) {
 }
 
 function decodeGz(buf) {
-  var head = new Uint8Array(buf, 0, 2);
-  if (head[0] !== 31 || head[1] !== 139) {
+  var head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (head.length < 2 || head[0] !== 31 || head[1] !== 139) {
     return Promise.resolve(new TextDecoder().decode(buf));
   }
   if (typeof DecompressionStream !== 'function') {
@@ -303,18 +307,34 @@ function markFreshClient(event, ver) {
   }
 }
 
+function hasFreshRemoteVer() {
+  return !!(remoteNewVer && Date.now() - remoteNewVerAt < REMOTE_VER_TTL_MS);
+}
+
+function rememberRemoteVer(ver) {
+  remoteNewVer = ver;
+  remoteNewVerAt = ver ? Date.now() : 0;
+}
+
 function triggerUpdate() {
   if (updatePending || !self.registration || typeof self.registration.update !== 'function') {
     return Promise.resolve();
   }
+  var now = Date.now();
+  if (lastUpdateTryAt && now - lastUpdateTryAt < UPDATE_COOLDOWN_MS) {
+    return Promise.resolve();
+  }
   updatePending = true;
-  return Promise.resolve(self.registration.update()).catch(function () {
+  lastUpdateTryAt = now;
+  return Promise.resolve().then(function () {
+    return self.registration.update();
+  }).catch(function () {}).finally(function () {
     updatePending = false;
   });
 }
 
 function checkRemoteVer() {
-  if (remoteNewVer) { return Promise.resolve(remoteNewVer); }
+  if (hasFreshRemoteVer()) { return Promise.resolve(remoteNewVer); }
   var probeUrl = scopeUrl() + 'assets/packs/sw-ver.js?_=' + Date.now() + '_' + (++verProbeSeq);
   return fetch(probeUrl, { cache: 'no-store' }).then(function (res) {
     if (!res || !res.ok || res.type !== 'basic' || res.redirected) { return null; }
@@ -322,7 +342,13 @@ function checkRemoteVer() {
   }).then(function (txt) {
     if (!txt) { return null; }
     var m = VER_RE.exec(txt);
-    return m ? m[1] : null;
+    var ver = m ? m[1] : null;
+    if (ver === PACK_VER) {
+      rememberRemoteVer('');
+    } else if (ver) {
+      rememberRemoteVer(ver);
+    }
+    return ver;
   }).catch(function () {
     return null;
   });
@@ -385,7 +411,6 @@ function fetchHtmlCoherent(event, request, key, bg, onOffline) {
         var put = putIfBasic(CACHE_SHELL, key, net);
         if (put) { bg(put); }
       } else if (remoteVer) {
-        remoteNewVer = remoteVer;
         markFreshClient(event, remoteVer);
         bg(triggerUpdate());
       } else {
@@ -423,7 +448,6 @@ function serveHtml(event, request, rel) {
               });
             }
             if (remoteVer) {
-              remoteNewVer = remoteVer;
               return triggerUpdate();
             }
           }));

@@ -615,16 +615,16 @@ def traits_of(F, h, r, precise):
 
 
 def fits(scope, w):
-    """site_weapons 上写的每个键都要对上才算能用：极寒凝视写着冰影与精准，冰影刀剑
+    """weapon-meta.weapons 上写的每个键都要对上才算能用：极寒凝视写着冰影与精准，冰影刀剑
     不算。一个键写几个值是其一即可（远距填装：狙击枪或弓）。"""
     return all(w[k] is v if k == "precision" else w[k] in v for k, v in scope.items())
 
 
 def artifact_mods(F):
-    """写了 site_weapons 的神器模组：`(模组表, 神器表, {主键: 适用范围})`。
+    """写了 weapon-meta.weapons 的神器模组：`(模组表, 神器表, {主键: 适用范围})`。
 
     模组表一枚一行 `[名字, 图标, [[神器下标, 档位]…], 通用, 说明 HTML, 适用范围]`，
-    神器表 `[[神器名, 锚点]…]`，顺序照神器模组页。`site_weapons` 写成 `{}` 的是
+    神器表 `[[神器名, 锚点]…]`，顺序照神器模组页。`weapon-meta.weapons` 写成 `{}` 的是
     通用：任何武器都触发得了（「武器击杀」那一类）。适用范围里的框架换成名字，
     与 traits_of() 同一种比法。
 
@@ -655,7 +655,7 @@ def artifact_mods(F):
             for h in scope.get("archetype") or ():
                 names[h] = F.name(h)
                 if not names[h]:
-                    markup.die("%s 的 site_weapons 写的框架 %s 库里没有名字" % (key, h))
+                    markup.die("%s 的 weapon-meta.weapons 写的框架 %s 库里没有名字" % (key, h))
             at[key] = len(mods)
             mods.append(
                 [
@@ -1884,8 +1884,7 @@ def main() -> int:
                 % (stats["weapons"], stats["cards"], stats["armor"]),
             )
             continue
-        with open(path, "wb") as f:
-            f.write(body)
+        io_util.atomic_write(path, body)
         print("%s —— %.0f KB" % (rel, len(body) / 1024))
     print(
         "作者推荐落不到池里的词条名 %d 个（基线 %d）"
@@ -1894,8 +1893,9 @@ def main() -> int:
     home = os.path.join(shell.SITE, shell.HOME)
     with open(home, encoding="utf-8") as f:
         src = f.read()
-    with open(home, "w", encoding="utf-8") as f:
-        f.write(shell.sync_card(src, "weapons/index.html", ("武器", stats["cards"])))
+    io_util.atomic_write(
+        home, shell.sync_card(src, "weapons/index.html", ("武器", stats["cards"]))
+    )
     return 0
 
 

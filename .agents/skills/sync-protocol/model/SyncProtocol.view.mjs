@@ -11,16 +11,21 @@ const deletionFailure = (v) => {
   return null;
 };
 
+const brokenRevert = (v) =>
+  (v.prevMd !== "NONE" && (v.doc === "NONE" || v.landed !== v.prevMd)) ||
+  (v.doc !== "NONE" && v.landed !== "NONE" && v.doc !== v.landed && v.prevMd !== v.landed);
+
 export const state = (v) => {
   if (v.silentOverwrite) return "Unseen remote edit overwritten";
   const failure = deletionFailure(v);
   if (failure) return failure;
-  if (v.prevMd !== "NONE" && (v.doc === "NONE" || v.landed !== v.prevMd)) {
-    return "Stale prevMd snapshot";
-  }
+  if (brokenRevert(v)) return "Missing or stale revert snapshot";
   if (v.syncPc === "idle") {
+    if (v.disk === "NONE" && v.doc !== "NONE" && v.landed === "NONE") {
+      return v.base === "NONE" ? "Awaiting first local copy" : "Interrupted restore: choose a side";
+    }
     if (v.disk === "NONE" && v.doc === "NONE") {
-      if (v.subOk !== "NONE") return "Old interruption: choose cleanup or restore";
+      if (v.subOk !== "NONE") return v.base === "NONE" ? "Approved, awaiting publication" : "Old interruption: choose cleanup or restore";
       return v.base === "NONE" ? "Deleted cleanly" : "Deleted, baseline still pending";
     }
     if (v.disk === v.doc && v.doc === v.base) {
@@ -36,7 +41,7 @@ export const state = (v) => {
   if (["drop_sweep", "drop_local", "drop_mine"].includes(v.syncPc)) {
     return v.approvalChanged ? "Delete: approvals changed" : "Delete: snapshot ready";
   }
-  if (v.syncPc === "restore_doc") return "Restored remotely, disk and baseline pending";
+  if (v.syncPc === "created") return "Created remotely, disk and baseline pending";
   if (v.syncPc === "drop_committed") return "Deleted remotely, awaiting acknowledgement";
   if (v.syncPc === "drop_subs_done") return "Sync: remote doc and subs deleted (local file left)";
   if (v.syncPc === "after_sweep") return "Sync: ready to land and reconcile";
@@ -70,10 +75,12 @@ export const step = (action) => {
     case "SyncFetchBodies": return "sync fetches full remote bodies";
     case "LandAndFinishNoPull": return "reconcile (same/push/drop/stuck)";
     case "LandAndPullWriteDisk": return "pull writes remote to disk";
-    case "PullCommitLanded": return "pull records landed and baseline";
+    case "PullCommitLanded": return "confirm disk version and preserve its body if the remote changed";
     case "TakeTheirsApproval": return "operator accepts latest approval";
-    case "TakeTheirsFinish": return "write restored file and baseline";
-    case "TakeTheirsInterrupted": return "interrupt after creating the document";
+    case "TakeTheirsRetry": return "operator restores the current remote file";
+    case "LandApproval": return "publish approved submission";
+    case "FinishPublication": return "write approved file and baseline";
+    case "InterruptPublication": return "interrupt after creating the document";
     case "TakeMineLoad": return "operator starts --mine";
     case "TakeMineSend": return "operator pushes --mine (CAS)";
     case "TakeMineDrop": return "operator drops --mine (CAS)";
@@ -85,7 +92,7 @@ export const group = (v) => {
   if (
     v.silentOverwrite ||
     deletionFailure(v) ||
-    (v.prevMd !== "NONE" && (v.doc === "NONE" || v.landed !== v.prevMd))
+    brokenRevert(v)
   ) {
     return "broken";
   }

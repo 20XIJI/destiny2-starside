@@ -459,7 +459,7 @@ test('calc I5: exhaustive importBuild across all s29 builds/members + concrete 0
       assert.ok(drArts.size <= 1, `${slug}[${mi}] multiple DR artifacts`)
       assert.ok(wdArts.size <= 1, `${slug}[${mi}] multiple WD artifacts`)
       assert.ok(Array.isArray(res.guns), `${slug}[${mi}] missing guns array`)
-      const leakedWdWpn = wd.sources.filter((s) => (s.cat === 'perks' || s.sub === '异域武器') && eng.isActive(s, res.wdState))
+      const leakedWdWpn = wd.sources.filter((s) => (s.sub === '武器 Perk' || s.sub === '起源特性' || s.sub === '异域武器') && eng.isActive(s, res.wdState))
       assert.equal(leakedWdWpn.length, 0, `${slug}[${mi}] default wdState leaked weapon sources: ${leakedWdWpn.map((s) => s.id)}`)
       if (members[mi].slots && members[mi].slots.art) {
         for (const a of drArts) assert.equal(a, members[mi].slots.art)
@@ -486,9 +486,41 @@ test('calc I5: exhaustive importBuild across all s29 builds/members + concrete 0
   assert.ok(sample.guns.some((g) => g.wdIds.includes('chaos-reshaped')), 'chaos-reshaped grouped into per-gun switcher')
 })
 
+test('calc I5: 食莲者 owns 枯萎凝视, independent of 狼毒 and the character’s artifact', () => {
+  for (const mi of [3, 4]) {
+    const { guns, wdState } = eng.importBuild(s29, '5nunme89-hunter', mi, dr, wd)
+    const lotus = guns.find((g) => g.name === '食莲者')
+    assert.deepEqual(lotus?.wdIds, ['withering-gaze'])
+    assert.ok(guns.some((g) => g.name === '狼毒' && g.wdIds.includes('wolfsbane')))
+    assert.ok(!wdState['withering-gaze'])
+    assert.equal(eng.makeWDContext(wd, wdState).baseWeaken, mi === 3 ? 15 : 0)
+    const selected = { ...wdState, [lotus.wdIds[0]]: true }
+    const weaken = eng.computeWD(wd, selected).rows.find((r) => r.id === 'weaken')
+    assert.equal(weaken.effectiveVal, 0.15)
+    assert.equal(weaken.perTarget.construct, 0)
+  }
+})
+
+test('calc I5: perk hashes in DIM sockets stay off until their gun is selected; unrelated debuffs are not perks', () => {
+  const pool = {
+    a: ['甲'], b: ['乙'], gaze: ['枯萎凝视'], origin: ['加速突击'], fragment: ['弱化回声'],
+    demoralize: ['Demoralize', 'weapon-perks', 'sec-1', '瓦解', '', 'perk', '', '武器 PERK', '瓦解#2813913866'],
+  }
+  const build = {
+    slots: { guns: [['a', ['gaze']], ['b', ['demoralize', 'origin', 'fragment']]] },
+    dim: { equipped: [{ socketOverrides: { 1: 2904194311, 2: 2813913866, 3: 2697390518, 4: 2272984668 } }] },
+  }
+  const { guns, matchedWD, wdState } = eng.importBuild({ pool, builds: { build } }, 'build', 0, dr, wd)
+  assert.deepEqual(matchedWD, ['echo-of-undermining'])
+  assert.equal(wdState['echo-of-undermining'], true)
+  assert.deepEqual(guns.map((g) => [g.name, g.wdIds]), [
+    ['甲', ['withering-gaze']], ['乙', ['demoralize', 'accelerated-assault']],
+  ])
+})
+
 function openCalculator(search) {
   const location = new URL('https://starside.work/calc/index.html' + search)
-  const requests = { wd: [], dr: [] }
+  const requests = { wd: [], dr: [], shard: [] }
   const nodes = {}
   class El {
     listeners = {}
@@ -510,9 +542,12 @@ function openCalculator(search) {
   const window = Object.assign(new El(), {
     starsideCalcEngine: eng,
     starsideBoot: { load(url) {
-      const request = Promise.withResolvers()
-      requests[url.split('.')[0]].push(request)
-      return request.promise
+      let resolve, reject
+      const promise = new Promise((res, rej) => { resolve = res; reject = rej })
+      const request = { promise, resolve, reject }
+      const key = String(url).includes('shards/') ? 'shard' : url.split('.')[0]
+      requests[key].push(request)
+      return promise
     } },
   })
   vm.runInNewContext(fs.readFileSync(path.join(site, 'calc/app.js'), 'utf8'), {
@@ -661,4 +696,56 @@ test('calc/app.js activeGrantProviders respects superActive, isBlocked, and isMi
     spec
   )
   assert.deepEqual(Array.from(reqSatisfied, (p) => p.src.id), ['syn-blocked-res', 'syn-req-res'])
+})
+
+test('calc: reset for a malformed import becomes available with the mode data and clears the broken URL', async () => {
+  const { nodes, requests, location } = openCalculator('?from=invalid-only-season')
+  const error = nodes['#calc-error']
+  assert.match(error.innerHTML, /配装导入参数无效/)
+  assert.doesNotMatch(error.innerHTML, /data-err-act="reset"/)
+  requests.wd[0].resolve({ ...wd, sources: [] })
+  await settle()
+  assert.match(error.innerHTML, /data-err-act="reset"/)
+  error.listeners.click({ target: { closest: () => ({ getAttribute: () => 'reset' }) } })
+  assert.equal(error.hidden, true)
+  assert.equal(location.searchParams.has('from'), false)
+  assert.equal(location.searchParams.get('m'), 'wd')
+  assert.equal(location.searchParams.get('s'), eng.encodeShare(wd, eng.defaults(wd)))
+})
+
+test('calc: reset after import data fails loads the current mode without retrying the build', async () => {
+  const { nodes, requests, location } = openCalculator('?m=dr&from=s29/00vivy2a-hunter')
+  const error = nodes['#calc-error']
+  requests.dr[0].reject(new Error('offline'))
+  await settle()
+  assert.match(error.innerHTML, /data-err-act="reset"/)
+  error.listeners.click({ target: { closest: () => ({ getAttribute: () => 'reset' }) } })
+  requests.dr.at(-1).resolve({ ...dr, sources: [] })
+  await settle()
+  assert.equal(error.hidden, true)
+  assert.equal(location.searchParams.has('from'), false)
+  assert.equal(location.searchParams.get('m'), 'dr')
+  assert.equal(requests.shard.length, 1)
+})
+
+test('calc: invalid ?from= handles payload rejection cleanly and concurrent switchMode blocks stale runBuildImport', async () => {
+  const bad = openCalculator('?from=invalid-only-season')
+  assert.equal(bad.nodes['#calc-error'].hidden, false)
+  bad.requests.wd[0].reject(new Error('network down'))
+  await settle()
+  assert.equal(bad.nodes['#calc-error'].hidden, false)
+  assert.match(bad.nodes['#calc-error'].innerHTML, /数据载入失败/)
+
+  const raced = openCalculator('?from=s29/00vivy2a-hunter')
+  raced.select('dr')
+  raced.requests.dr.at(-1).resolve({ ...dr, sources: [] })
+  await settle()
+  const drUrl = raced.location.href
+  assert.equal(raced.location.searchParams.get('m'), 'dr')
+  raced.requests.shard[0].resolve(s29)
+  raced.requests.dr[0].resolve(dr)
+  raced.requests.wd[0].resolve(wd)
+  await settle()
+  assert.equal(raced.location.href, drUrl, '过期配装导入完成时不得覆盖已切换的 dr 模式')
+  assert.equal(raced.nodes['#calc-error'].hidden, true)
 })

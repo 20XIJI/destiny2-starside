@@ -145,7 +145,7 @@ const rebuild = () => {
 };
 addEventListener('resize', rebuild);
 addEventListener('load', rebuild);
-addEventListener('starside:recpack', rebuild);
+document.addEventListener('starside:recpack', rebuild);
 document.fonts.ready.then(rebuild).catch(() => {});
 const ro = new ResizeObserver(rebuild);
 ro.observe(ph);

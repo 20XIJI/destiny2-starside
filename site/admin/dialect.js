@@ -262,8 +262,9 @@
       var code = s.charCodeAt(i)
       if (code <= 0x20 || code === 0x7f) return ''
     }
-    var head = s.replace(/&[#a-z0-9]+;?/gi, '').split(/[/?#]/, 1)[0]
-    if (head.indexOf(':') !== -1 && !/^https?:$/i.test(head) && !/^mailto:/i.test(head)) return ''
+    var head = s.split(/[/?#]/, 1)[0]
+    if (head.indexOf('&') !== -1) return ''
+    if (head.indexOf(':') !== -1 && !/^https?:\/\//i.test(s) && !/^mailto:/i.test(s)) return ''
     return s
   }
 

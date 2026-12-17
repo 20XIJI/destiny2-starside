@@ -8,7 +8,8 @@ const EVERVERSE_FEED_URL = 'https://public-api.wordpress.com/wp/v2/sites/kybersc
 const ADA_FEED_URL = 'https://public-api.wordpress.com/wp/v2/sites/kyberscorner.com/pages/235055?_fields=modified,content'
 const UA = 'StarsideCloudEververse/1.0'
 
-const { getApiKey, formatName, absUrl, isoSec, fetchWpHtml, fetchManifestItem } = require('./shop-common.js')
+const MAX_CUSTOM_SLOTS = 120
+const { HASH_RE, getApiKey, formatName, absUrl, isoSec, fetchWpHtml, fetchManifestItem } = require('./shop-common.js')
 
 function mapExpectedType(enType = '', category = '') {
   const t = enType.toLowerCase()
@@ -134,7 +135,9 @@ async function fetchAdaSlots() {
   const secHtml = secMatch[0]
   const hashes = []
   const pushHash = (rawHash) => {
-    const h = Number(rawHash)
+    const s = String(rawHash ?? '').trim()
+    if (!HASH_RE.test(s)) return
+    const h = Number(s)
     if (h && !hashes.includes(h)) hashes.push(h)
   }
   const previewRe = /data-kdh-preview=(?:"([^"]+)"|'([^']+)')/g
@@ -194,6 +197,9 @@ function eververseWindow(now = new Date()) {
 }
 
 async function fetchItem(slot, idx, apiKey) {
+  if (!slot || typeof slot !== 'object' || !HASH_RE.test(String(slot.hash ?? ''))) {
+    throw new Error(`槽位 #${idx + 1} 非法 hash`)
+  }
   const r = await fetchManifestItem(slot.hash, apiKey, UA, `槽位 #${idx + 1} (${slot.hash})`)
   const dp = r.displayProperties || {}
   const inv = r.inventory || {}
@@ -242,6 +248,9 @@ async function syncEververse(apiKey, customSlots = null, customAdaSlots = null, 
     : (Array.isArray(customSlots) && customSlots.length ? customSlots : (await fetchLiveFeed()).slots)
   if (!Array.isArray(slots) || !slots.length) {
     throw new Error('永恒之诗轮换槽位为空')
+  }
+  if (slots.length > MAX_CUSTOM_SLOTS) {
+    throw new Error('永恒之诗轮换槽位过多')
   }
   const BATCH = 4
   const fetchBatch = async (list, offset = 0) => {

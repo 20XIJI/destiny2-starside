@@ -43,6 +43,8 @@ import gzip
 import hashlib
 import json
 import os
+import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -58,9 +60,26 @@ import resolve
 import shell
 
 ROOT = shell.ROOT
-REFS = os.path.join(ROOT, 'references')
+REFS = os.path.realpath(os.path.join(ROOT, 'references'))
+DOC_ID_RE = re.compile(r'^(?:(?:docs|keys)/[\w-]+|builds/s\d+-[^\s/\\]+/[a-z0-9][a-z0-9-]*)$')
 
-BASE = os.path.join(ROOT, '.git', 'starside-sync.json')
+
+def _git_dir():
+    try:
+        out = subprocess.check_output(
+            ['git', 'rev-parse', '--git-dir'],
+            cwd=ROOT,
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+        if out:
+            return out if os.path.isabs(out) else os.path.normpath(os.path.join(ROOT, out))
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return os.path.join(ROOT, '.git')
+
+
+BASE = os.path.join(_git_dir(), 'starside-sync.json')
 
 
 def token():
@@ -106,6 +125,8 @@ def api(action, **kw):
             raise RuntimeError('%s：%s；写请求结果可能未知' % (target, type(e).__name__)) from None
         if isinstance(out, dict) and out.get('error'):
             raise RuntimeError('后端拒了 %s：%s' % (target, out['error']))
+        if action == 'pull' and out.get('landedSnapshot') != 2:
+            raise RuntimeError('云函数不支持带版本的配装落盘快照，请先更新 api 云函数再对账')
         return out
     raise RuntimeError('%s 一直被限流挡着' % action)
 
@@ -128,7 +149,14 @@ def db_form(doc_id, text):
     """盘上那一份 → 库里存的那一份。配装盘上是记录，库里、编辑台与填表页用 markdown：
     编辑台读头部那几行、云函数按头部算指纹、填表页灌入与导出，认的都是 markdown。
     三方比的 hash 一律按这一份算。"""
-    return migrate.write(json.loads(text)) if is_build(doc_id) else text
+    if not is_build(doc_id):
+        return text
+    rec = json.loads(text)
+    migrate.parse_by(rec)
+    for member in rec.get('成员', ()):
+        if migrate.PEOPLE in member:
+            migrate.parse_by(member)
+    return migrate.write(rec)
 
 
 def as_source(doc_id, text):
@@ -145,9 +173,12 @@ def id_of(path):
 def path_of(doc_id):
     """库里的 _id → 绝对路径。**必须落在 references/ 之内**，realpath 挡穿越——
     _id 从库里来，而库是联网的那一侧。"""
+    if not isinstance(doc_id, str) or not DOC_ID_RE.match(doc_id) or '..' in doc_id:
+        raise RuntimeError('这个 _id 不合法或指到 references/ 外面去了：%s' % doc_id)
     ext = '.json' if is_build(doc_id) else '.md'
-    p = os.path.realpath(os.path.join(REFS, doc_id + ext))
-    if not p.startswith(REFS + os.sep):
+    refs = os.path.realpath(REFS)
+    p = os.path.realpath(os.path.join(refs, doc_id + ext))
+    if not p.startswith(refs + os.sep):
         raise RuntimeError('这个 _id 指到 references/ 外面去了：%s' % doc_id)
     return p
 
@@ -175,20 +206,18 @@ def on_disk():
 
 
 def docs_in_db(raw=None, *, heads=False):
-    """库里每篇的 (hashes, bodies, landed)。heads=True 时尽量只拉元信息，不传正文。"""
+    """库里每篇的 (hashes, docs)。正文与落盘版本始终取自同一次拉取。"""
     if raw is None:
-        raw = api('pull', **({'heads': 1} if heads else {}))['docs']
-    hashes, bodies, landed = {}, {}, {}
+        got = api('pull', **({'heads': 1} if heads else {}))
+        if got.get('more'):
+            raise RuntimeError('云端 docs 数量超过单次拉取上限，已中止对账以防截断')
+        raw = got['docs']
+    hashes, docs = {}, {}
     for d in raw:
         doc_id = d['_id']
-        landed[doc_id] = d.get('landed') or ''
-        if 'md' in d:
-            md = d.get('md') or ''
-            bodies[doc_id] = md
-            hashes[doc_id] = sha1(md)
-        else:
-            hashes[doc_id] = d.get('hash') or ''
-    return hashes, bodies, landed
+        docs[doc_id] = d
+        hashes[doc_id] = sha1(d.get('md') or '') if 'md' in d else d.get('hash') or ''
+    return hashes, docs
 
 
 def _drop_remote(doc_id):
@@ -231,27 +260,56 @@ def put(path, md):
         raise RuntimeError('落盘失败 %s：%s' % (os.path.abspath(path), e)) from None
 
 
-def send(doc_id, md, base_hash=None):
+def _compress_md(md):
     # 网关的请求体上限 100 KB，最长那篇源稿 159 KB，所以一律压过再发。
-    kw = {'id': doc_id, 'gz': base64.b64encode(gzip.compress(md.encode(), 9)).decode()}
+    return base64.b64encode(gzip.compress(md.encode(), 9)).decode()
+
+
+def send(doc_id, md, base_hash=None):
+    kw = {'id': doc_id, 'gz': _compress_md(md)}
     if base_hash is not None:
         kw['baseHash'] = base_hash
     api('push', **kw)
 
 
-def fetch(doc_id, text, *, create=False):
-    """库里那一份落盘，回盘上此刻那一份（库里的写法）。
+def _confirm_landed(doc_id, md, digest, doc, gz=None):
+    # 正文可以再改，回退点不能被另一轮对账更新后再由旧回执覆盖。
+    snapshot = {}
+    if is_build(doc_id):
+        snapshot = {'gz': gz or _compress_md(md), 'baseLandedVersion': doc.get('landedVersion', '')}
+    api('landed', id=doc_id, hash=digest, **snapshot)
 
-    先校验父目录并在内存中完成规范化（配装经 markdown → 记录 → markdown 互转，
-    资料页统一 LF 与末尾单换行）；规范后与库里不同时先带 baseHash CAS 推回云端，
-    成功后再原子落盘，避免半途断网或并发冲突在本地留下未记基线的脏文件。"""
+
+def fetch(doc_id, doc, base, *, approved=False):
+    """投稿建档和配装规范化都只预写正文；原子落盘后才确认回退点。"""
+    if doc.get('buildErrors'):
+        sys.exit('%s 配装缺项：%s' % (doc_id, '、'.join(doc['buildErrors'])))
     p = path_of(doc_id)
     _require_parent_dir(p)
+    text = doc['md']
     src = _norm_lf(as_source(doc_id, text))
     now = db_form(doc_id, src)
-    if create or now != text:
-        send(doc_id, now, base_hash='' if create else sha1(text))
+    build = is_build(doc_id)
+    gz = None
+    if build and (approved or now != text):
+        if approved:
+            precondition = {'baseHash': '', 'approval': {'id': doc['_id'], 'hash': sha1(text)}}
+        else:
+            precondition = {'baseHash': sha1(text), 'baseLandedVersion': doc.get('landedVersion', '')}
+        gz = _compress_md(now)
+        doc = api('push', id=doc_id, gz=gz, **precondition)
+        if not doc.get('landedVersion'):
+            raise RuntimeError('%s 未收到配装预写版本，请更新 api 云函数再对账' % doc_id)
+    elif now != text:
+        send(doc_id, now, base_hash=sha1(text))
     put(p, src)
+    digest = sha1(now)
+    if base is not None and base.get(doc_id) != digest:
+        base[doc_id] = digest
+        baseline(base)
+    # 作者放弃 B 回到 A 后，落盘 hash 仍是 A；重新接受 A 必须挡住迟到的 B 回执。
+    if build or (now == text and doc.get('landed') != digest):
+        _confirm_landed(doc_id, now, digest, doc, gz)
     return now
 
 
@@ -390,8 +448,10 @@ def _has_empty_local_rec(rid, table_cache):
 def _rec_plan(rid, d, r_hash, b, table_cache):
     dh = sha1(d) if d is not None else None
     bh = b
-    if dh is None and bh is None and r_hash is not None and _has_empty_local_rec(rid, table_cache):
-        dh = bh = EMPTY_REC_HASH
+    if dh is None and bh in (None, EMPTY_REC_HASH) and r_hash is not None and _has_empty_local_rec(rid, table_cache):
+        dh = EMPTY_REC_HASH
+        if bh is None:
+            bh = EMPTY_REC_HASH
     return plan(dh, r_hash, bh), dh
 
 
@@ -503,9 +563,9 @@ def land(subs, dropped=(), failed=None, base=None, db_hashes=None, from_db=None)
         if prev is None or rank >= prev[0]:
             latest[doc_id] = (rank, sub)
 
-    wrote = []
+    wrote = {}
     for doc_id, (_, sub) in sorted(latest.items()):
-        season, slug = sub['season'], sub['slug']
+        season = sub['season']
         if doc_id in dropped:
             continue
         if base is not None and doc_id in base:
@@ -525,15 +585,13 @@ def land(subs, dropped=(), failed=None, base=None, db_hashes=None, from_db=None)
             print('  ? 投稿 %s 首行不是配装名，跳过' % sub['_id'])
             continue
         try:
-            body = as_source(doc_id, md)
+            wrote[doc_id] = fetch(doc_id, sub, base, approved=True)
         except SystemExit as why:
             print('  ? 投稿 %s（%s）解析不了，跳过：%s' % (sub['_id'], doc_id, why))
             if failed is not None:
                 failed.append((sub['_id'], doc_id, str(why)))
             continue
-        put(p, body)
-        wrote.append(doc_id)
-        print('已落盘配装 %s' % wrote[-1], flush=True)
+        print('已落盘配装 %s' % doc_id, flush=True)
     if wrote:
         print('落盘 %d 套配装' % len(wrote))
     return wrote
@@ -608,10 +666,13 @@ def sync():
     with ThreadPoolExecutor(max_workers=2) as pool:
         pulled = pool.submit(api, 'pull', heads=1)
         listed = pool.submit(api, 'list')
-        raw = pulled.result()['docs']
+        pulled_res = pulled.result()
+        if pulled_res.get('more'):
+            raise RuntimeError('云端 docs 数量超过单次拉取上限，已中止对账以防截断')
+        raw = pulled_res['docs']
         subs = listed.result()['subs']
     disk, base = on_disk(), baseline()
-    hashes, bodies, landed = docs_in_db(raw)
+    hashes, docs = docs_in_db(raw)
     gone, conflicts = sweep(subs, disk, base, db_hashes=hashes)
     land_failed = []
     land_from_db = []
@@ -626,78 +687,70 @@ def sync():
     for doc_id in gone:
         disk.pop(doc_id, None)
         hashes.pop(doc_id, None)
-        bodies.pop(doc_id, None)
-        landed.pop(doc_id, None)
-    for doc_id in wrote:
-        with open(path_of(doc_id), encoding='utf-8') as f:
-            disk[doc_id] = db_form(doc_id, f.read())
+        docs.pop(doc_id, None)
+    disk.update(wrote)
 
-    actions = {}
-    need_bodies = any(doc_id in hashes and doc_id not in bodies for _, doc_id in land_from_db)
-    for doc_id in sorted(set(disk) | set(hashes)):
-        if doc_id in conflicts:
-            if doc_id in hashes and doc_id not in bodies:
-                need_bodies = True
-            continue
-        d = disk.get(doc_id)
-        dh = sha1(d) if d is not None else None
-        act = plan(dh, hashes.get(doc_id), base.get(doc_id))
-        actions[doc_id] = (act, dh)
-        if act in ('pull', 'stuck') and doc_id in hashes and doc_id not in bodies:
-            need_bodies = True
+    def planned():
+        actions = {}
+        for doc_id in sorted(disk.keys() | hashes.keys()):
+            if doc_id in conflicts or doc_id in wrote:
+                continue
+            d = disk.get(doc_id)
+            dh = sha1(d) if d is not None else None
+            act = plan(dh, hashes.get(doc_id), base.get(doc_id))
+            # 预写后可能丢回执或写盘失败；旧基线恰好同文不代表要删新稿。
+            if act == 'drop' and docs[doc_id].get('landingPending'):
+                act = 'stuck'
+            actions[doc_id] = (act, dh)
+        return actions
 
+    actions = planned()
+    need_bodies = any(
+        'md' not in doc and (doc_id in conflicts or actions[doc_id][0] in ('pull', 'stuck'))
+        for doc_id, doc in docs.items()
+    )
     if need_bodies:
-        full_hashes, full_bodies, full_landed = docs_in_db(heads=False)
+        hashes, docs = docs_in_db(heads=False)
         for doc_id in gone:
-            full_hashes.pop(doc_id, None)
-            full_bodies.pop(doc_id, None)
-            full_landed.pop(doc_id, None)
-        hashes, bodies, landed = full_hashes, full_bodies, full_landed
+            hashes.pop(doc_id, None)
+            docs.pop(doc_id, None)
 
     landed_from_db = []
     for sid, doc_id in land_from_db:
-        if doc_id not in bodies:
+        if doc_id not in docs:
             continue
-        r = bodies[doc_id]
+        doc = docs[doc_id]
         try:
-            now = fetch(doc_id, r)
+            now = fetch(doc_id, doc, base)
         except SystemExit as why:
             print('  ? 投稿 %s（%s）解析不了，跳过：%s' % (sid, doc_id, why))
             land_failed.append((sid, doc_id, str(why)))
             continue
-        nh = sha1(now)
-        disk[doc_id] = now
-        if now != r:
-            hashes[doc_id] = nh
-            landed[doc_id] = nh
-        base[doc_id] = nh
-        baseline(base)
+        disk[doc_id] = wrote[doc_id] = now
         landed_from_db.append(doc_id)
         print('已落盘配装 %s' % doc_id, flush=True)
     if landed_from_db:
         print('落盘 %d 套配装' % len(landed_from_db))
 
     if need_bodies or landed_from_db:
-        actions = {}
-        for doc_id in sorted(set(disk) | set(hashes)):
-            if doc_id in conflicts:
-                continue
-            d = disk.get(doc_id)
-            dh = sha1(d) if d is not None else None
-            actions[doc_id] = (plan(dh, hashes.get(doc_id), base.get(doc_id)), dh)
+        actions = planned()
 
     pushed, pulled, dropped, stuck = [], [], [], list(conflicts)
 
     for doc_id, (act, dh) in actions.items():
         d = disk.get(doc_id)
         b = base.get(doc_id)
+        doc = docs.get(doc_id)
+        if doc and doc.get('buildErrors'):
+            print('  ? %s 配装缺项：%s' % (doc_id, '、'.join(doc['buildErrors'])))
+            stuck.append(doc_id)
+            continue
         completed = ''
         if act == 'stuck':
             stuck.append(doc_id)
             continue
         if act == 'push':
             send(doc_id, d, base_hash=hashes.get(doc_id, ''))
-            landed[doc_id] = dh
             pushed.append(doc_id)
             completed = '已推送'
         elif act == 'drop':
@@ -705,22 +758,19 @@ def sync():
             dropped.append(doc_id)
             completed = '已删除库稿'
         elif act == 'pull':
-            r = bodies[doc_id]
             try:
-                dh = sha1(fetch(doc_id, r))
+                fetch(doc_id, doc, base)
             except SystemExit as why:
                 print('  ? %s 拉取后解析失败，留在冲突列表：%s' % (doc_id, why))
                 stuck.append(doc_id)
                 continue
-            landed[doc_id] = dh if dh != hashes[doc_id] else landed.get(doc_id)
-            if dh != b:
-                base[doc_id] = dh
-                baseline(base)
-                b = dh
             pulled.append(doc_id)
-            completed = '已拉取'
-        if dh is not None and landed.get(doc_id) != dh:
-            api('landed', id=doc_id, hash=dh)
+            print('已拉取 %s' % doc_id, flush=True)
+            continue
+        elif act == 'same':
+            doc = docs[doc_id]
+            if doc.get('landed') != dh or doc.get('landingPending') or (is_build(doc_id) and dh != b):
+                _confirm_landed(doc_id, d, dh, doc)
 
         if dh != b:
             if dh is None:
@@ -749,13 +799,16 @@ def sync():
     rec_stuck = sync_recs(base)
 
     if stuck:
+        sidecars = set()
         for doc_id in stuck:
-            if doc_id in bodies:
-                put(path_of(doc_id) + '.remote', bodies[doc_id])
+            doc = docs.get(doc_id)
+            if doc and 'md' in doc and not doc.get('buildErrors'):
+                put(path_of(doc_id) + '.remote', doc['md'])
+                sidecars.add(doc_id)
         print('\n冲突 %d 篇：这些源稿未改动；其他已完成项见上方回执' % len(stuck))
         for doc_id in stuck:
             print('  %s' % doc_id + ('  库里那份写在 %s' % os.path.relpath(path_of(doc_id) + '.remote', ROOT)
-                                     if doc_id in bodies else ''))
+                                     if doc_id in sidecars else ''))
         print('比过之后择一：')
         print('  python3 tools/sync.py --mine   ' + ' '.join(stuck))
         print('  python3 tools/sync.py --theirs ' + ' '.join(stuck))
@@ -816,44 +869,41 @@ def take_recs(ids, mine):
 
 
 def take_docs(ids, mine):
-    hashes, bodies, landed = docs_in_db(heads=mine)
+    hashes, docs = docs_in_db(heads=mine)
     disk, base = on_disk(), baseline()
     subs = api('list')['subs']
     targets = deletions(subs)
     for doc_id in ids:
         path_of(doc_id)
         approved = _approved_for(subs, doc_id)
-        if doc_id in targets:
-            if mine:
-                for sub in targets[doc_id]:
-                    api('mark', id=sub['_id'], ok=-1)
-                approved = [s for s in approved if not s.get('drop')]
-            else:
-                sweep(approved, disk, base, force={doc_id}, db_hashes=hashes)
-                _drop_remote(doc_id)
-                print('%s ← 接受删除' % doc_id, flush=True)
-                continue
+        if doc_id in targets and not mine:
+            sweep(approved, disk, base, force={doc_id}, db_hashes=hashes)
+            _drop_remote(doc_id)
+            print('%s ← 接受删除' % doc_id, flush=True)
+            continue
         if mine:
             if doc_id not in disk:
-                if doc_id in hashes or (doc_id in base and approved):
+                if doc_id in hashes or (doc_id in base and approved) or doc_id in targets:
                     _drop_doc(doc_id, hashes.get(doc_id, ''), approved)
                 base.pop(doc_id, None)
             else:
+                if doc_id in targets:
+                    for sub in targets[doc_id]:
+                        api('mark', id=sub['_id'], ok=-1)
                 send(doc_id, disk[doc_id], base_hash=hashes.get(doc_id, ''))
                 base[doc_id] = sha1(disk[doc_id])
         else:
-            if doc_id not in bodies:
-                if doc_id not in disk and doc_id not in base:
-                    sys.exit('%s 库里没有，谈不上以库里的为准' % doc_id)
+            if doc_id not in docs:
                 if doc_id not in disk and approved:
-                    md = max(approved, key=_submission_rank).get('md') or ''
-                    if not md.startswith('# '):
+                    sub = max(approved, key=_submission_rank)
+                    if not (sub.get('md') or '').startswith('# '):
                         raise RuntimeError('%s 最新通过稿首行不是配装名' % doc_id)
-                    base[doc_id] = sha1(fetch(doc_id, md, create=True))
-                    baseline(base)
+                    fetch(doc_id, sub, base, approved=True)
                     _drop_remote(doc_id)
                     print('%s ← 最新通过稿' % doc_id, flush=True)
                     continue
+                if doc_id not in disk and doc_id not in base:
+                    sys.exit('%s 库里没有，谈不上以库里的为准' % doc_id)
                 p = path_of(doc_id)
                 if os.path.exists(p):
                     os.remove(p)
@@ -862,13 +912,9 @@ def take_docs(ids, mine):
                 baseline(base)
                 print('%s ← 库里那份（接受删除）' % doc_id, flush=True)
                 continue
-            now = fetch(doc_id, bodies[doc_id])
-            base[doc_id] = sha1(now)
-            if now != bodies[doc_id]:
-                landed[doc_id] = base[doc_id]
-            if landed.get(doc_id) != base[doc_id]:
-                api('landed', id=doc_id, hash=base[doc_id])
-        baseline(base)
+            fetch(doc_id, docs[doc_id], base)
+        if mine:
+            baseline(base)
         _drop_remote(doc_id)
         print('%s ← %s' % (doc_id, '盘上那份' if mine else '库里那份'), flush=True)
     baseline(base)

@@ -833,8 +833,8 @@
   function mountShell() {
     appEl.innerHTML =
       '<section class="tier-bar" aria-label="梯队工具栏"></section>' +
-      '<section id="tier-board" class="tier-board-shell" aria-label="T 级表画布"></section>' +
       '<section id="tier-dock" class="tier-dock">' +
+        '<section id="tier-board" class="tier-board-shell" aria-label="T 级表画布"></section>' +
         '<div class="dock-panel bench-panel">' +
           '<div class="dock-head">' +
             '<h2 class="dock-title">待选池<span class="dock-cnt" data-r="bcnt"></span></h2>' +
@@ -1356,15 +1356,21 @@
   }
 
   async function addFilteredToBench() {
+    if (confirming) return;
     var list = filteredItems();
     if (!list.length) { showToast('当前筛选没有可加入的条目'); return; }
     if (list.length > 200) {
-      var ok = await (await getDialog()).confirm({
-        title: '批量放入待选池',
-        message: '当前命中 ' + list.length + ' 项，数量较多。确定全部放入吗？',
-        okText: '全部放入', cancelText: '取消'
-      });
-      if (!ok) return;
+      confirming = true;
+      try {
+        var ok = await (await getDialog()).confirm({
+          title: '批量放入待选池',
+          message: '当前命中 ' + list.length + ' 项，数量较多。确定全部放入吗？',
+          okText: '全部放入', cancelText: '取消'
+        });
+        if (!ok) return;
+      } finally {
+        confirming = false;
+      }
     }
     var frag = document.createDocumentFragment(), added = 0;
     for (var i = 0; i < list.length; i++) {
@@ -1406,16 +1412,24 @@
     return new Promise(function (resolve) {
       var reader = new FileReader();
       reader.onload = function () {
+        if (typeof reader.result !== 'string' || !reader.result) { resolve(null); return; }
         var img = new Image();
         img.onload = function () {
+          var side = Math.min(img.width, img.height);
+          if (!(side > 0)) { resolve(null); return; }
           var cv = document.createElement('canvas');
           cv.width = cv.height = 160;
-          var side = Math.min(img.width, img.height);
-          cv.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 160, 160);
-          resolve({ id: makeId('u:'), n: file.name.replace(/\.[^.]+$/, '') || '自定义图片', e: '', m: 0, img: cv.toDataURL('image/webp', 0.88) });
+          var ctx = cv.getContext('2d');
+          if (!ctx) { resolve(null); return; }
+          try {
+            ctx.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 160, 160);
+            resolve({ id: makeId('u:'), n: file.name.replace(/\.[^.]+$/, '') || '自定义图片', e: '', m: 0, img: cv.toDataURL('image/webp', 0.88) });
+          } catch {
+            resolve(null);
+          }
         };
         img.onerror = function () { resolve(null); };
-        img.src = typeof reader.result === 'string' ? reader.result : '';
+        img.src = reader.result;
       };
       reader.onerror = function () { resolve(null); };
       reader.readAsDataURL(file);

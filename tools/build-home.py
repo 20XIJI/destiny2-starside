@@ -1518,8 +1518,7 @@ def sync_rota():
     )
     need(n == 1, "assets/rota.js 里找不到 ROTA_GUIDES")
     if new != src:
-        with open(ROTA_JS, "w", encoding="utf-8") as f:
-            f.write(new)
+        io_util.atomic_write(ROTA_JS, new)
 
 
 def main():
@@ -1528,8 +1527,7 @@ def main():
         home = f.read()
     new = render(home)
     if new != home:
-        with open(HOME, "w", encoding="utf-8") as f:
-            f.write(new)
+        io_util.atomic_write(HOME, new)
     print(
         "首页预览：%d 张卡%s"
         % (len(PREVIEW), "，已改写" if new != home else "，无变化")

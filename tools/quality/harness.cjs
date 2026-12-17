@@ -44,8 +44,10 @@ function harness(seed = {}, hooks = {}) {
     boxClearTimeout = (id) => clearImmediate(id)
   }
   function matches(row, query) {
+    if (query.$or) return query.$or.some((branch) => matches(row, branch))
     return Object.entries(query).every(([key, value]) => {
       if (value && typeof value === 'object') {
+        if (value.$exists !== undefined) return Object.hasOwn(row, key) === value.$exists
         if (value.$regex !== undefined) return new RegExp(value.$regex, value.$options || '').test(row[key])
         if (value.$in !== undefined) return value.$in.includes(row[key])
         assert.deepEqual(Object.keys(value), ['$ne'], 'unknown query operator')
@@ -83,12 +85,12 @@ function harness(seed = {}, hooks = {}) {
           })
         }
         const data = rows.slice(shape.skip, shape.skip + shape.limit).map(copy)
-        // field({ md: false }) 是排除式投影：那个键整个不出现，不是出现但为 undefined。
-        // 前端「这一条的正文到底拉没拉回来」判的就是键在不在。
+        // 包含式投影默认保留 _id；排除式投影要删掉字段，而不是留下 undefined。
         if (shape.field) {
+          const include = Object.values(shape.field).some(Boolean)
           for (const row of data) {
-            for (const [key, keep] of Object.entries(shape.field)) {
-              if (!keep) delete row[key]
+            for (const key of Object.keys(row)) {
+              if (shape.field[key] === false || (include && key !== '_id' && !shape.field[key])) delete row[key]
             }
           }
         }
@@ -183,7 +185,10 @@ function harness(seed = {}, hooks = {}) {
     }
   }
   const db = {
-    command: { neq: (v) => ({ $ne: v }), in: (v) => ({ $in: copy(v) }), inc: (v) => ({ $inc: v }) },
+    command: {
+      neq: (v) => ({ $ne: v }), in: (v) => ({ $in: copy(v) }), inc: (v) => ({ $inc: v }),
+      exists: (v) => ({ $exists: v }), or: (branches) => ({ $or: branches }),
+    },
     RegExp: ({ regexp, options }) => ({ $regex: regexp, $options: options || '' }),
     collection,
     async runTransaction(fn, retries) {
@@ -236,6 +241,7 @@ function harness(seed = {}, hooks = {}) {
         const modCode = fs.readFileSync(modPath, 'utf8')
         const modBox = {
           module: { exports: {} }, exports: {}, Buffer, setTimeout: boxSetTimeout, clearTimeout: boxClearTimeout,
+          Date: hooks.Date || Date,
           require: (n) => sandbox.require(n.startsWith('.') ? './' + path.posix.join(path.posix.dirname(name), n) : n),
           fetch: (...a) => sandbox.fetch(...a), process: sandbox.process, console, __dirname: path.join(root, 'functions/api')
         }
@@ -280,7 +286,17 @@ function harness(seed = {}, hooks = {}) {
     main: (event) => sandbox.exports.main(event),
   }
 }
-const md = '# 配装\n推荐人：甲\n职业：猎人\n分支：棱镜\n核心：装备\n\n## 注解\n旧文'
+function FULL_BUILD(name, note = '说明') {
+  return [
+    `# ${name}`, '',
+    '推荐人：甲', '更新：2026.9.1', '场景：突袭', '分支：烈日', '强度：强力', '核心：星界夜鹰',
+    '', '## 职业', '', '职业：猎人', '超能：', '星相：', '碎片：',
+    '', '## 护甲', '', '异域护甲：星界夜鹰',
+    '', '## 六维', '', '六维：生命 ~ ｜ 近战 ~ ｜ 手雷 ~ ｜ 超能 ~ ｜ 职业 ~ ｜ 武器 ~',
+    '', '## 注解', '', note,
+  ].join('\n')
+}
+const md = FULL_BUILD('配装', '旧文')
 function submission(h, id, fields = {}) {
   return { _id: id, md, key: h.fingerprint(md), ok: 0, at: 'unchanged', season: 's29-测试', slug: 'a-hunter', ...fields }
 }
@@ -342,6 +358,6 @@ async function main() {
 
 module.exports = {
   assert, fs, path, vm, crypto, zlib, root, site, copy, digest,
-  test, harness, md, submission, edit, reviewSeed, jobs, rejectedBatch,
+  test, harness, md, FULL_BUILD, submission, edit, reviewSeed, jobs, rejectedBatch,
   funcSource, tableRows, readGz, loadPinyin, main,
 }

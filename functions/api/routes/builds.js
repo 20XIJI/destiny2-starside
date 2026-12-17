@@ -1,20 +1,21 @@
 'use strict'
 
 const crypto = require('crypto')
-const { editVersion } = require('./edits.js')
+const { editVersion, buildRevision } = require('./edits.js')
 
 const BUILD_ID_RE = /^builds\/([^/]+)\/([^/]+)$/
+const ANON_KEY_CAP = 3
+const ANON_PEND_CAP = 200
 
 function stripSubBody(ctx, s) {
   const { md, ...rest } = s
   return { ...rest, meta: ctx.buildSummary(md || ''), hash: ctx.sha1(String(md || '')) }
 }
 
-async function syncSubKey(ctx, season, slug, oldMd, newMd) {
-  const newKey = ctx.fingerprint(String(newMd || ''))
-  if (newKey !== ctx.fingerprint(String(oldMd || ''))) {
-    await ctx.subs.where({ season, slug, ok: 1, drop: ctx._.neq(1) }).update({ key: newKey })
-  }
+function buildText(ctx, raw, draft = false) {
+  const md = String(raw || '')
+  if (!md.startsWith('# ') || md.length > ctx.MAX_MD || (!draft && ctx.lacking(md).length)) throw new Error('bad md')
+  return md
 }
 
 async function applyLike(ctx, id, actor, seq, before, on) {
@@ -97,69 +98,61 @@ async function getBody(ctx, body) {
 }
 
 async function ssave(ctx, body, me) {
-  const cur = (await ctx.subs.doc(String(body.id)).get()).data[0]
-  if (!cur) throw new Error('no sub')
-  if (cur.drop) throw new Error('bad sub type')
-  if (body.baseHash && ctx.sha1(String(cur.md || '')) !== String(body.baseHash)) throw new Error('conflict')
-  const md = String(body.md || '')
-  if (!md.startsWith('# ') || md.length > ctx.MAX_MD) throw new Error('bad md')
-  const q = body.baseHash ? ctx.subs.where({ _id: String(body.id), ok: cur.ok, md: cur.md }) : ctx.subs.doc(String(body.id))
-  const r = await q.update({ md, at: new Date().toISOString(), edBy: me.name })
-  if (body.baseHash && r.updated !== 1) throw new Error('conflict')
-  return { ok: 1, hash: ctx.sha1(md) }
+  return ctx.runTx(async (tx) => {
+    const ref = tx.collection('subs').doc(String(body.id))
+    const cur = ctx.checked(await ref.get()).data
+    if (!cur) throw new Error('no sub')
+    if (cur.drop) throw new Error('bad sub type')
+    const ok = Number(cur.ok)
+    if (body.baseOk !== undefined && body.baseOk !== ok) throw new Error('conflict')
+    if (body.baseHash !== undefined && body.baseHash !== ctx.sha1(String(cur.md || ''))) throw new Error('conflict')
+    const md = buildText(ctx, body.md, ok !== 1)
+    if (ok === 1 && cur.season && cur.slug) {
+      const doc = tx.collection('docs').doc(ctx.buildId(cur.season, cur.slug))
+      if (ctx.checked(await doc.get()).data) throw new Error('conflict')
+    }
+    const patch = { md, key: ctx.fingerprint(md), at: new Date().toISOString(), edBy: me.name }
+    if (ctx.checked(await ref.update(patch)).updated !== 1) throw new Error('conflict')
+    return { ok: 1, hash: ctx.sha1(md) }
+  })
 }
 
 async function bsave(ctx, body, me) {
   const id = String(body.id || '')
-  const m = BUILD_ID_RE.exec(id)
-  if (!m) throw new Error('bad id')
-  const md = String(body.md || '')
-  if (!md.startsWith('# ') || md.length > ctx.MAX_MD || ctx.lacking(md).length) throw new Error('bad md')
-  const cur = (await ctx.docs.doc(id).get()).data[0]
-  if (!cur) throw new Error('no doc')
-  const curHash = cur.hash || ctx.sha1(String(cur.md || ''))
-  if (body.baseHash && curHash !== String(body.baseHash)) throw new Error('conflict')
+  if (!BUILD_ID_RE.test(id)) throw new Error('bad id')
+  const md = buildText(ctx, body.md)
   const hash = ctx.sha1(md)
-  const q = body.baseHash && cur.hash ? ctx.docs.where({ _id: id, hash: cur.hash }) : ctx.docs.doc(id)
   const meta = ctx.buildMeta(id, md)
-  const patch = { md, hash, ...(meta ? { meta } : {}), at: new Date().toISOString(), by: me.name }
-  if (cur.landed && curHash === cur.landed && hash !== curHash) {
-    patch.prevMd = String(cur.md || '')
-  }
-  const r = await q.update(patch)
-  if (body.baseHash && r.updated !== 1) throw new Error('conflict')
-  await syncSubKey(ctx, m[1], m[2], cur.md, md)
+  const patch = { md, hash, ...(meta ? { meta } : {}), key: ctx.fingerprint(md), at: new Date().toISOString(), by: me.name }
+  // landed 可能只改变回退点而不改变 hash。读取回退点与写入正文必须在同一事务内。
+  await ctx.runTx(async (tx) => {
+    const ref = tx.collection('docs').doc(id)
+    const cur = ctx.checked(await ref.get()).data
+    if (!cur) throw new Error('no doc')
+    if (!cur.hash) cur.hash = ctx.sha1(String(cur.md || ''))
+    if (body.baseHash && cur.hash !== String(body.baseHash)) throw new Error('conflict')
+    if (ctx.checked(await ref.update(buildRevision(cur, patch))).updated !== 1) throw new Error('conflict')
+  })
   return { ok: 1, hash }
 }
 
 async function bdiscard(ctx, body, me) {
   const id = String(body.id || '')
-  const m = BUILD_ID_RE.exec(id)
-  if (!m) throw new Error('bad id')
-  const at = new Date().toISOString()
-  let restoredHash = ''
-  let oldMd = ''
-  let prevMd = ''
-  await ctx.runTx(async (tx) => {
-    const cur = ctx.checked(await tx.collection('docs').doc(id).get()).data
+  if (!BUILD_ID_RE.test(id)) throw new Error('bad id')
+  return ctx.runTx(async (tx) => {
+    const ref = tx.collection('docs').doc(id)
+    const cur = ctx.checked(await ref.get()).data
     if (!cur) throw new Error('no doc')
-    if (!cur.landed || cur.hash === cur.landed || !cur.prevMd) throw new Error('conflict')
-    if (ctx.sha1(String(cur.prevMd)) !== cur.landed) throw new Error('conflict')
-    oldMd = String(cur.md || '')
-    prevMd = String(cur.prevMd)
-    restoredHash = cur.landed
-    const meta = ctx.buildMeta(id, prevMd)
-    ctx.checked(await tx.collection('docs').doc(id).update({
-      md: prevMd,
-      hash: restoredHash,
-      ...(meta ? { meta } : {}),
-      prevMd: '',
-      at,
-      by: me.name,
-    }))
+    if (!body.baseHash || body.baseHash !== cur.hash || body.baseLanded !== cur.landed) throw new Error('conflict')
+    if (!cur.landed || cur.hash === cur.landed || !cur.prevMd || ctx.sha1(cur.prevMd) !== cur.landed) throw new Error('conflict')
+    const md = cur.prevMd
+    const patch = {
+      md, hash: cur.landed, meta: ctx.buildMeta(id, md), key: ctx.fingerprint(md),
+      prevMd: '', at: new Date().toISOString(), by: me.name,
+    }
+    if (ctx.checked(await ref.update(patch)).updated !== 1) throw new Error('conflict')
+    return { ok: 1, hash: cur.landed }
   })
-  await syncSubKey(ctx, m[1], m[2], oldMd, prevMd)
-  return { ok: 1, hash: restoredHash }
 }
 
 async function sdrop(ctx, body, me) {
@@ -204,8 +197,7 @@ function approvalClock(ctx, db, id) {
   return db.collection('counters').doc('approvals-' + ctx.sha1(id))
 }
 
-async function advanceApprovals(ctx, tx, id, expected) {
-  const ref = approvalClock(ctx, tx, id)
+async function advanceClock(ctx, ref, expected) {
   const current = ctx.checked(await ref.get()).data
   const version = current ? current.version : 0
   if (expected !== undefined && version !== expected) throw new Error('conflict')
@@ -216,12 +208,15 @@ async function advanceApprovals(ctx, tx, id, expected) {
   }
 }
 
-async function writeVerdict(ctx, tx, live, set) {
+async function writeVerdict(ctx, tx, live, set, expectedClocks) {
   const targets = new Set()
   for (const s of [live, { ...live, ...set }]) {
     if (s.ok === 1 && s.season && s.slug) targets.add(ctx.buildId(s.season, s.slug))
   }
-  for (const id of targets) await advanceApprovals(ctx, tx, id)
+  for (const id of targets) {
+    const expected = expectedClocks && expectedClocks.has(id) ? expectedClocks.get(id) : undefined
+    await advanceClock(ctx, approvalClock(ctx, tx, id), expected)
+  }
   const r = ctx.checked(await tx.collection('subs').doc(live._id).update(set))
   if (r.updated !== 1) throw new Error('conflict')
 }
@@ -238,15 +233,20 @@ async function smark(ctx, body, me) {
 
   if (body.md !== undefined && String(body.md) !== cur.md) set.edBy = me.name
 
+  const expectedClocks = new Map()
+  let revertTargetId = ''
+  let newBuildTargetId = ''
   const was = Number(cur.ok)
   if (ok === 0 && cur.drop) {
     if (was !== 1) throw new Error('bad sub type')
     set.ok = -1
   } else if (!cur.drop) {
     if (ok === 0 && was !== 1 && was !== -1) throw new Error('already pending')
-    if ((ok === 0 || ok === -1) && was === 1 && cur.season && cur.slug &&
-        (await ctx.docs.doc(ctx.buildId(cur.season, cur.slug)).get()).data.length) {
-      throw new Error('已上站，请走申请移除')
+    if ((ok === 0 || ok === -1) && was === 1 && cur.season && cur.slug) {
+      revertTargetId = ctx.buildId(cur.season, cur.slug)
+      if ((await ctx.docs.doc(revertTargetId).get()).data.length) {
+        throw new Error('已上站，请走申请移除')
+      }
     }
     if (ok === 0 && was === -1 && cur.key) {
       const q = await ctx.subs.where({ key: cur.key, ok: 0, drop: ctx._.neq(1) }).limit(1).get()
@@ -258,8 +258,7 @@ async function smark(ctx, body, me) {
   let docId = ''
   let doc = null
   if (!cur.drop && ok === 1) {
-    const md = String(body.md || cur.md || '')
-    if (!md.startsWith('# ') || md.length > ctx.MAX_MD || ctx.lacking(md).length) throw new Error('bad md')
+    const md = buildText(ctx, body.md === undefined ? cur.md : body.md)
     set.md = md
 
     let season, slug
@@ -271,9 +270,12 @@ async function smark(ctx, body, me) {
       slug = String(body.slug || cur.slug || '').toLowerCase()
       if (!/^s\d+-[^\s/\\]+$/.test(season) || season.includes('..')) throw new Error('bad season')
       if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Error('bad slug')
+      newBuildTargetId = ctx.buildId(season, slug)
+      const clock = ctx.checked(await approvalClock(ctx, ctx.db, newBuildTargetId).get()).data[0]
+      expectedClocks.set(newBuildTargetId, clock ? clock.version : 0)
       const dup = await ctx.subs.where({ season, slug, ok: 1 }).limit(1).get()
       if (dup.data.length && dup.data[0]._id !== subId) throw new Error('slug 重了')
-      if ((await ctx.docs.doc(ctx.buildId(season, slug)).get()).data.length) {
+      if ((await ctx.docs.doc(newBuildTargetId).get()).data.length) {
         throw new Error('slug 重了')
       }
     }
@@ -284,28 +286,32 @@ async function smark(ctx, body, me) {
     if (cur.updates) {
       docId = ctx.buildId(season, slug)
       const meta = ctx.buildMeta(docId, md)
-      doc = { md, hash: ctx.sha1(md), ...(meta ? { meta } : {}), at: set.at, by: me.name }
+      doc = { md, hash: ctx.sha1(md), ...(meta ? { meta } : {}), key: set.key, at: set.at, by: me.name }
     }
   }
   await ctx.runTx(async (tx) => {
     const live = ctx.checked(await tx.collection('subs').doc(subId).get()).data
     if (!live) throw new Error('no sub')
-    if (expectedHash !== null && ctx.sha1(String(live.md || '')) !== expectedHash) throw new Error('conflict')
+    if (live.md !== cur.md) throw new Error('conflict')
     if (Number(live.ok) !== was || live.season !== cur.season || live.slug !== cur.slug ||
         live.drop !== cur.drop || live.updates !== cur.updates) throw new Error('conflict')
+    if (revertTargetId) {
+      const liveDoc = ctx.checked(await tx.collection('docs').doc(revertTargetId).get()).data
+      if (liveDoc) throw new Error('已上站，请走申请移除')
+    }
+    if (newBuildTargetId) {
+      const existingTarget = ctx.checked(await tx.collection('docs').doc(newBuildTargetId).get()).data
+      if (existingTarget) throw new Error('slug 重了')
+    }
     if (docId) {
       const existing = ctx.checked(await tx.collection('docs').doc(docId).get()).data
       if (existing) {
-        const patchDoc = { ...doc }
-        if (existing.landed && existing.hash === existing.landed && existing.md !== doc.md) {
-          patchDoc.prevMd = String(existing.md || '')
-        }
-        ctx.checked(await tx.collection('docs').doc(docId).update(patchDoc))
+        ctx.checked(await tx.collection('docs').doc(docId).update(buildRevision(existing, doc)))
       } else {
-        ctx.checked(await tx.collection('docs').doc(docId).set({ ...doc, landed: '' }))
+        ctx.checked(await tx.collection('docs').doc(docId).set({ ...doc, landed: '', landedVersion: crypto.randomUUID() }))
       }
     }
-    await writeVerdict(ctx, tx, live, set)
+    await writeVerdict(ctx, tx, live, set, expectedClocks)
   })
   return { ok: 1 }
 }
@@ -323,6 +329,7 @@ async function mark(ctx, body) {
   await ctx.runTx(async (tx) => {
     const live = ctx.checked(await tx.collection('subs').doc(String(body.id)).get()).data
     if (!live) throw new Error('no sub')
+    if (set.ok === 1 && !live.drop) set.key = ctx.fingerprint(buildText(ctx, live.md))
     await writeVerdict(ctx, tx, live, set)
   })
   return { ok: 1 }
@@ -343,9 +350,84 @@ async function like(ctx, body) {
   return { ok: 1 }
 }
 
+async function findUpdateTarget(ctx, key) {
+  const byKey = await ctx.docs.where({ key }).field({ _id: true }).limit(1).get()
+  const hit = byKey.data[0] && BUILD_ID_RE.exec(byKey.data[0]._id)
+  if (hit) return { season: hit[1], slug: hit[2], updates: 1 }
+
+  const buildPrefix = ctx.db.RegExp({ regexp: '^builds/', options: '' })
+  const legacy = await ctx.allDocs(ctx.docs.where({ _id: buildPrefix, key: ctx._.exists(false) }).field({ md: true }), 200)
+  if (legacy.more) throw new Error('too many builds')
+  for (const d of legacy.data) {
+    if (ctx.fingerprint(d.md || '') !== key) continue
+    const m = BUILD_ID_RE.exec(d._id)
+    if (m) return { season: m[1], slug: m[2], updates: 1 }
+  }
+
+  // 旧版 ssave 可能只改了 md。按 sync.land 的 (at, _id) 取每个未建档目标的最新稿，
+  // 再取这些稿件的正文算指纹，避免每次投稿下载全部历史正文。
+  const normal = { ok: 1, drop: ctx._.neq(1) }
+  const [approved, docs] = await Promise.all([
+    ctx.allDocs(ctx.subs.where(normal).field({ season: true, slug: true, at: true })),
+    ctx.allDocs(ctx.docs.where({ _id: buildPrefix }).field({ _id: true })),
+  ])
+  if (approved.more) throw new Error('too many submissions')
+  if (docs.more) throw new Error('too many builds')
+  const live = new Set(docs.data.map(d => d._id))
+  const latest = new Map()
+  for (const s of approved.data) {
+    if (!s.season || !s.slug) continue
+    const id = ctx.buildId(s.season, s.slug)
+    if (live.has(id)) continue
+    const last = latest.get(id)
+    const at = s.at || ''
+    if (!last || at > (last.at || '') || (at === (last.at || '') && s._id > last._id)) latest.set(id, s)
+  }
+  const ids = Array.from(latest.values(), s => s._id)
+  for (let i = 0; i < ids.length; i += 100) {
+    const batch = ctx.subs.where({ ...normal, _id: ctx._.in(ids.slice(i, i + 100)) })
+    const rows = ctx.checked(await batch.field({ season: true, slug: true, md: true }).limit(100).get())
+    for (const { _id, season, slug, md } of rows.data) {
+      if (ctx.fingerprint(md || '') !== key) continue
+      const id = ctx.buildId(season, slug)
+      if (latest.get(id)?._id !== _id) continue
+      if (!ctx.checked(await ctx.docs.doc(id).get()).data.length) return { season, slug, updates: 1 }
+    }
+  }
+  return {}
+}
+
+function anonymousClock(db) {
+  return db.collection('counters').doc('anonymous-submissions')
+}
+
+async function addAnonymous(ctx, entry) {
+  // 版本只用来发现并发投稿。名额直接查待审原稿，不另存计数，审核或删除后自动释放。
+  const clock = ctx.checked(await anonymousClock(ctx.db).get()).data[0]
+  const pending = (fields) => {
+    const filter = { ok: 0, drop: ctx._.neq(1), ...fields }
+    return ctx.subs.where(ctx._.or([
+      { ...filter, uid: ctx._.exists(false) },
+      { ...filter, uid: ctx._.in(['', null]) },
+    ]))
+  }
+  const dup = ctx.checked(await pending({ key: entry.key, md: entry.md }).field({ _id: true }).limit(1).get())
+  if (dup.data.length) return 1
+  const rows = ctx.checked(await pending().field({ key: true }).limit(ANON_PEND_CAP).get()).data
+  let sameKey = 0
+  for (const row of rows) {
+    if (row.key === entry.key) sameKey++
+  }
+  if (rows.length >= ANON_PEND_CAP || sameKey >= ANON_KEY_CAP) throw new Error('待审投稿过多，请稍后再试')
+  await ctx.runTx(async (tx) => {
+    await advanceClock(ctx, anonymousClock(tx), clock ? clock.version : 0)
+    ctx.checked(await tx.collection('subs').doc(crypto.randomUUID()).create(entry))
+  })
+  return 0
+}
+
 async function sub(ctx, body, me = null) {
-  const md = String(body.md || '')
-  if (!md.startsWith('# ') || md.length > ctx.MAX_MD) throw new Error('bad md')
+  const md = buildText(ctx, body.md)
   const key = ctx.fingerprint(md)
   const at = new Date().toISOString()
 
@@ -359,40 +441,23 @@ async function sub(ctx, body, me = null) {
     if (!exist) throw new Error('no doc')
     link = { season: bm[1], slug: bm[2], updates: 1 }
   } else {
-    const done = await ctx.subs.where({ key, ok: 1, drop: ctx._.neq(1) }).limit(1).get()
-    const was = done.data[0]
-    if (was && was.season && was.slug) {
-      link = { season: was.season, slug: was.slug, updates: 1 }
-    } else {
-      const liveDocs = await ctx.allBuildBodies()
-      for (const [docId, docMd] of Object.entries(liveDocs)) {
-        if (ctx.fingerprint(String(docMd || '')) === key) {
-          const dm = BUILD_ID_RE.exec(docId)
-          if (dm) {
-            link = { season: dm[1], slug: dm[2], updates: 1 }
-            break
-          }
-        }
-      }
-    }
+    link = await findUpdateTarget(ctx, key)
   }
 
-  if (me && me.uid) {
-    const old = await ctx.subs.where({ key, uid: me.uid, ok: 0, drop: ctx._.neq(1) }).limit(1).get()
-    if (old.data.length) {
-      const r = await ctx.subs.where({ _id: old.data[0]._id, key, uid: me.uid, ok: 0, drop: ctx._.neq(1) })
-        .update({ md, at, ...link })
-      if (r.updated !== 1) throw new Error('conflict')
-      return { ok: 1, dup: 1, updates: link.updates ? 1 : 0 }
-    }
-  }
+  const entry = { md, key, at, ok: 0, drop: 0, ...link }
+  const updates = link.updates ? 1 : 0
+  if (!me || !me.uid) return { ok: 1, dup: await addAnonymous(ctx, entry), updates }
 
-  await ctx.subs.add({
-    md, key, at, ok: 0, drop: 0,
-    ...(me && me.uid ? { by: me.name, uid: me.uid } : {}),
-    ...link,
-  })
-  return { ok: 1, dup: 0, updates: link.updates ? 1 : 0 }
+  const own = { key, uid: me.uid, ok: 0, drop: ctx._.neq(1) }
+  const old = await ctx.subs.where(own).limit(1).get()
+  if (old.data.length) {
+    if (!updates && old.data[0].updates) link = { updates: 0, season: '', slug: '' }
+    const r = await ctx.subs.where({ _id: old.data[0]._id, ...own }).update({ md, at, ...link })
+    if (r.updated !== 1) throw new Error('conflict')
+    return { ok: 1, dup: 1, updates }
+  }
+  await ctx.subs.add({ ...entry, by: me.name, uid: me.uid })
+  return { ok: 1, dup: 0, updates }
 }
 
 async function rekey(ctx) {
@@ -432,7 +497,7 @@ async function drop(ctx, body) {
     if (expected !== undefined && (expected === '' ? cur : !cur || cur.hash !== expected)) {
       throw new Error('conflict')
     }
-    if (m) await advanceApprovals(ctx, tx, id, version)
+    if (m) await advanceClock(ctx, approvalClock(ctx, tx, id), version)
     for (const snap of rows) {
       const ref = tx.collection('subs').doc(snap._id)
       const live = ctx.checked(await ref.get()).data

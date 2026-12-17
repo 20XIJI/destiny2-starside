@@ -118,9 +118,10 @@
      纯函数，输入是 cellsOf() 那种描述、不碰 DOM，便于离线断言。 */
   function spread(items, carry) {
     const cells = [];
+    const maxCarry = carry.size ? Math.max(...carry.keys()) : -1;
     let i = 0;
     let col = 0;
-    while (i < items.length || carry.has(col)) {
+    while (i < items.length || col <= maxCarry) {
       const left = carry.get(col);
       if (left) {
         cells.push({ t: '', img: [] });
@@ -129,11 +130,21 @@
         col += 1;
         continue;
       }
-      const it = items[i];
-      i += 1;
-      for (let k = 0; k < it.cspan; k++) {
-        cells.push(k === 0 ? { t: it.t, img: it.img } : { t: '', img: [] });
-        if (it.rspan > 1) carry.set(col, it.rspan - 1);
+      if (i < items.length) {
+        const it = items[i];
+        i += 1;
+        for (let k = 0; k < it.cspan; k++) {
+          const prev = carry.get(col);
+          if (prev) {
+            if (prev > 1) carry.set(col, prev - 1);
+            else carry.delete(col);
+          }
+          cells.push(k === 0 ? { t: it.t, img: it.img } : { t: '', img: [] });
+          if (it.rspan > 1) carry.set(col, it.rspan - 1);
+          col += 1;
+        }
+      } else {
+        cells.push({ t: '', img: [] });
         col += 1;
       }
     }

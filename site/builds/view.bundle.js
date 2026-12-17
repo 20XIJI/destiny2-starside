@@ -1189,7 +1189,7 @@
   function peopleHtml(by) {
     return (by || []).map(function (pair) {
       var body = '<span class="nm">' + esc(pair[0]) + '</span>';
-      return pair[1]
+      return typeof pair[1] === 'string' && /^https?:\/\//i.test(pair[1])
         ? '<a class="who" href="' + esc(pair[1]) + '" target="_blank" rel="noopener">' + body + '</a>'
         : '<span class="who">' + body + '</span>';
     }).join('');
@@ -1644,7 +1644,9 @@
     var gzUrl = '../shards/' + parsed.season + '.json.gz' + q;
 
     return window.starsideBoot.loadGz(gzUrl).then(function (shard) {
-      var build = shard && shard.builds && shard.builds[parsed.slug];
+      var build = shard && shard.builds && Object.prototype.hasOwnProperty.call(shard.builds, parsed.slug)
+        ? shard.builds[parsed.slug]
+        : null;
       if (!build) {
         renderError(main, '配装不存在或已下架。');
         return null;

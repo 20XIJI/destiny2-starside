@@ -705,7 +705,7 @@ function createMiniDom(html) {
   return { doc }
 }
 
-async function bootRealForm(isSet, V) {
+async function bootRealForm(isSet, V, { fetch, guardLeave } = {}) {
   const htmlPath = path.join(site, isSet ? 'builds/new/set/index.html' : 'builds/new/index.html')
   const { doc } = createMiniDom(fs.readFileSync(htmlPath, 'utf8'))
   const formSrc = fs.readFileSync(path.join(site, 'builds/new/form.js'), 'utf8')
@@ -714,6 +714,7 @@ async function bootRealForm(isSet, V) {
     starsideSource: source,
     starsideDialect: dialect,
     starsideVocab: V,
+    starsideBoot: { guardLeave },
     addEventListener: () => {},
     scrollTo: () => {},
   }
@@ -721,7 +722,9 @@ async function bootRealForm(isSet, V) {
     window: win,
     document: doc,
     console,
-    setTimeout,
+    fetch,
+    AbortController,
+    setTimeout: (fn, ms, ...rest) => setTimeout(() => fn(...rest), ms).unref(),
     clearTimeout,
     requestAnimationFrame: (fn) => fn(),
     getComputedStyle: () => ({ color: '', paddingRight: '0', borderLeftWidth: '0', borderRightWidth: '0' }),
@@ -732,6 +735,45 @@ async function bootRealForm(isSet, V) {
   vm.runInContext(formSrc, box, { filename: 'site/builds/new/form.js' })
   await win.starsideFormReady
   return { form: win.starsideForm, doc }
+}
+
+async function interactiveForm(isSet) {
+  const requests = []
+  let dirty
+  const { form, doc } = await bootRealForm(isSet, readGz('builds/vocab.json.gz'), {
+    guardLeave(check) { dirty = check },
+    // Even a cancelled request can have a response queued for delivery.
+    fetch(url, init) {
+      return new Promise((resolve, reject) => {
+        requests.push({
+          url, init, reject,
+          respond(data, status = 200) {
+            resolve(new Response(typeof data === 'string' ? data : JSON.stringify(data), { status }))
+          },
+        })
+      })
+    },
+  })
+  const el = (selector) => doc.querySelector(selector)
+  const click = (selector) => {
+    const target = el(selector)
+    if (!target.disabled) target.dispatchEvent({ type: 'click', target })
+  }
+  const fill = (selector, value) => {
+    const target = el(selector)
+    target.value = value
+    target.dispatchEvent({ type: 'input', target })
+  }
+  const dialog = el('#imp-dlg')
+  dialog.showModal = () => { dialog.open = true }
+  dialog.close = () => { dialog.open = false }
+  el('#in').focus = () => {}
+  const paste = (text) => {
+    if (!dialog.open) click('#open-import')
+    fill('#in', text)
+    click('#do-import')
+  }
+  return { form, el, click, fill, requests, dirty, dialog, paste }
 }
 
 async function runBuildBatch(builds, V, forms) {
@@ -764,6 +806,144 @@ if (!isMainThread && workerData && workerData.buildsDimWorker) {
 }
 
 if (isMainThread) {
+for (const isSet of [false, true]) {
+  test(`forge: invalid import preserves the edited ${isSet ? 'collection and active member' : 'build'}`, async () => {
+    const { form, el, click, fill, dirty, dialog, paste } = await interactiveForm(isSet)
+    const title = '[data-key="配装名"]'
+    if (isSet) {
+      fill('[data-key="合集名"]', '我的合集')
+      fill(title, '第一套')
+      click('[data-set-add]')
+    }
+    fill(title, '未保存的配装')
+    const before = form.read()
+    const invalid = ['toString：foo', '# 标题\nvalueOf：bar']
+    if (isSet) {
+      for (const marker of ['', '合集：是\n']) {
+        invalid.push(`# 其他合集\n${marker}# 一\n职业：猎人\n# 二\ntoString：foo`)
+      }
+    }
+    for (const text of invalid) {
+      paste(text)
+      assert.equal(form.read(), before)
+      assert.equal(el(title).value, '未保存的配装')
+      assert.equal(dirty(), true)
+      assert.equal(dialog.open, true)
+      assert.match(el('#imp-tip').textContent, /未识别到有效/)
+    }
+    paste((isSet ? '# 新合集\n合集：是\n' : '') + '# 正常配装\ntoString：foo\nvalueOf：bar\n职业：猎人')
+    assert.equal(dialog.open, false)
+    assert.equal(el(title).value, '正常配装')
+    assert.match(form.read(), /^职业：猎人/m)
+  })
+}
+
+test('forge: cancelled and superseded DIM responses cannot change another import or member', async () => {
+  const { form, el, click, requests, dialog, paste } = await interactiveForm(true)
+  const share = (id) => {
+    paste('https://dim.gg/' + id)
+    const request = requests.shift()
+    assert.equal(new URL(request.url).searchParams.get('shareId'), id)
+    return request
+  }
+  const loadout = (name) => ({ loadout: { name, classType: 1, equipped: [] } })
+  const cancelled = share('abc1234')
+  click('[data-imp-close]')
+  assert.equal(cancelled.init.signal.aborted, true)
+  assert.equal(el('#do-import').disabled, false)
+  const replaced = share('xyz1234')
+  const current = share('xyz5678')
+  const before = form.read()
+  const loading = el('#imp-tip').textContent
+  cancelled.respond(loadout('取消的配装'))
+  replaced.reject(new Error('旧错误'))
+  await new Promise(setImmediate)
+  assert.equal(form.read(), before)
+  assert.equal(dialog.open, true)
+  assert.equal(el('#imp-tip').textContent, loading)
+  assert.equal(el('#do-import').disabled, true)
+  current.respond(loadout('本次配装'))
+  await new Promise(setImmediate)
+  assert.equal(el('[data-key="配装名"]').value, '本次配装')
+  assert.equal(dialog.open, false)
+
+  click('[data-set-add]')
+  const previous = share('abc1234')
+  click('[data-go="0"]')
+  const switched = form.read()
+  previous.respond(loadout('错误成员'))
+  await new Promise(setImmediate)
+  assert.equal(form.read(), switched)
+  assert.equal(el('[data-key="配装名"]').value, '本次配装')
+  assert.equal(el('#do-import').disabled, false)
+  const failed = share('abc1234')
+  failed.reject(new Error('本次错误'))
+  await new Promise(setImmediate)
+  assert.equal(el('#imp-tip').textContent, '本次错误')
+  assert.equal(el('#do-import').disabled, false)
+})
+
+test('forge: a recommender in notes or review prose does not let an incomplete build through', async () => {
+  const { form, fill, click, requests } = await interactiveForm(false)
+  form.review(true)
+  form.load('# 测试\n推荐人：甲\n场景：突袭\n强度：强力\n分支：烈日\n核心：星界夜鹰\n\n## 职业\n职业：猎人\n\n## 护甲\n异域护甲：星界夜鹰')
+  fill('[data-key="推荐人"]', '')
+  for (const field of ['注解', '审核意见']) {
+    fill(`[data-key="${field}"]`, '推荐人：乙')
+    assert.deepEqual(source.lacking(form.read()), ['推荐人'])
+    click('#send')
+    assert.equal(requests.length, 0)
+    fill(`[data-key="${field}"]`, '')
+  }
+  fill('[data-key="推荐人"]', '甲')
+  click('#send')
+  assert.equal(JSON.parse(requests[0].init.body).md, form.read())
+  requests[0].respond({ ok: 1 })
+})
+
+test('forge: submission acknowledges only the sent markdown, not edits made while pending', async () => {
+  const { form, el, click, fill, requests, dirty } = await interactiveForm(false)
+  form.load('# 初稿\n推荐人：甲\n场景：突袭\n强度：强力\n分支：烈日\n核心：星界夜鹰\n\n## 职业\n职业：猎人\n\n## 护甲\n异域护甲：星界夜鹰')
+  const title = '[data-key="配装名"]'
+  fill(title, '已投稿')
+  const sent = form.read()
+  assert.deepEqual(source.lacking(sent), [])
+  click('#send')
+  const first = requests.shift()
+  assert.deepEqual(JSON.parse(first.init.body), { a: 'sub', md: sent })
+  fill(title, '新修改')
+  first.respond({ ok: 1 })
+  await new Promise(setImmediate)
+  assert.equal(dirty(), true)
+  assert.match(el('#copy-tip').textContent, /未提交/)
+  fill(title, '已投稿')
+  assert.equal(dirty(), false)
+  fill(title, '再投稿')
+  const tip = el('#copy-tip')
+  for (const [status, body, reason] of [
+    [400, { error: '待审投稿过多，请稍后再试' }, /待审投稿过多，请稍后再试/],
+    [502, '<html>Bad gateway</html>', /HTTP 502/],
+    [500, { ok: 1 }, /HTTP 500/],
+    [200, { error: '拒绝' }, /拒绝/],
+    [200, {}, /响应格式错误/],
+    [200, { ok: 0 }, /响应格式错误/],
+  ]) {
+    click('#send')
+    requests.shift().respond(body, status)
+    await new Promise(setImmediate)
+    assert.match(tip.textContent, /投稿失败/)
+    assert.match(tip.textContent, reason)
+    assert.equal(dirty(), true)
+    assert.equal(el('#send').disabled, false)
+  }
+  click('#send')
+  requests.shift().respond({ ok: 1, dup: 1, updates: 1 })
+  await new Promise(setImmediate)
+  assert.equal(dirty(), false)
+  assert.match(tip.textContent, /相同内容.*已收到/)
+  assert.doesNotMatch(tip.textContent, /更新/)
+})
+
 test('I4: form.js loads all real s29 builds with 0 dropped guns/#key misses and preserves 更新 date', async () => {
   const V = readGz('builds/vocab.json.gz')
   const catalog = readGz('builds/catalog.json.gz')

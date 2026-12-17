@@ -94,9 +94,15 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 `npm test` 钉住。Python 那一侧是 `migrate.py` 与 `convert-build.py` 的 `split_set()`，
 两边在全部真源稿上判读一致由 `check_quality.py` 的 `BuildSourceShape` 钉住。
 
-必需的这七项：名字、推荐人、职业、属性（分支）、场景、强度、核心。缺了填表页就不让投。
-半张稿子进了队列，审的人既补不出推荐人也猜不到核心，只能打回去，来回一趟。
-装备与描述可以后补，这七项不行。
+单套用 `# ` 标出名字，在首个分节前填推荐人、更新（`YYYY.M.D`）、场景、强度、分支和核心。
+推荐人可写多行，每行都要有名字，链接可省。注解、审核意见里的同名文字既不能补必填项，
+也不计入指纹。
+
+合集在总头写 `合集：是`，填合集名、推荐人、更新、场景和强度。每个成员另起 `# `，分别填
+名称、描述（使用场景）、分支和核心。成员不能替总头或另一套补字段。
+
+单套和每个合集成员都在 `## 职业` 下填职业，保留超能、星相、碎片三行（值可空）。
+`## 六维` 下的 `六维：` 用 `｜` 分成六格，依次以生命、近战、手雷、超能、职业、武器开头。
 
 场景与强度挡投稿，不进指纹。缺了 `convert-build.py` 当场中止、卡住整次构建，所以
 填表页必须挡住；但它们是站上的目录分法，改一次不该让审过一轮的稿子认不出自己那一份，
@@ -105,12 +111,16 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 同一套配装的判据就是那五项（名字、推荐人、职业、分支、核心），不按装备算。改一把枪
 就成了另一套，而再投的人多半是想更新同一份。审核意见也不进这五项：它是站方后来加
 上去的话，进了指纹会让审过一轮的稿子认不出自己那一份，而它一个字都不影响这是不是同一
-套配装。重投分两路：
+套配装。重投时按下面的规则匹配：
 
 | 先前那一份 | 怎么办 |
 |---|---|
-| 还在待审 | 仅本人同 `uid` 重投时覆盖旧待审；匿名或他人重投新建独立待审条目，不覆写他人稿件 |
-| 已经上站 | 比对 `subs(ok: 1)` 与 `docs` 指纹，识别为**更新**：记下 `season`/`slug`，通过时沿用覆盖并保留原 `landed` |
+| 还在待审 | 登录后仅覆盖同 `uid` 的本人待审稿。匿名重投同一正文只返回 `dup: 1`，正文不同则另建待审稿，不覆盖已有稿件 |
+| 已经上站 | 先查 `docs.key`，旧正文没有 `key` 时用正文算指纹。命中即记为更新，沿用 `season`、`slug`，通过时保留原 `landed` |
+| 已通过但尚无正文 | 没有匹配正文时，按 `season`、`slug` 分组，每组只取 `(at, _id)` 最新的普通通过稿，从 `md` 重算指纹。旧的 `subs.key` 和目标已有正文的历史投稿不参与匹配 |
+
+匿名投稿只统计没有 `uid` 或 `uid` 为空的普通待审稿，不计登录投稿和移除申请。
+同一指纹最多 3 份，全站最多 200 份。队列已满时仍可重投相同正文确认收件。
 
 更新那一路不另开 slug：换一个 slug 等于站上多出一份重复的配装，点赞数也跟着
 甩掉（点赞的 `_id` 就是「赛季_slug」）。通过时除了标状态，还把正文直接写进
@@ -119,6 +129,7 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 
 所以一套更新过的配装在 `subs` 里有两条以上 `ok=1` 的投稿，指着同一个 `season`/`slug`。
 审核台按那两截只出一行，取最后通过的那条（`builds()`），不然同一套配装列成几行。
+改名或放弃修改只更新 `docs.key`。每份投稿的 `subs.key` 对应自己的正文，不随配装改名。
 
 改了 `source.js` 里 `same()` 的取法之后要跑一次 `{a:"rekey",k:…}`：旧记录的 `key`
 是按旧算法存的，对不上就认不出「这一套已经上站了」。与 `sync.py --seed` 同一类，平时不用。
@@ -166,7 +177,7 @@ token，按钮、列表、收件箱与登录页都写在 `admin/style.css`，页
 | 集合 | 一条是什么 | 发布本 |
 |---|---|---|
 | `docs` | 一篇源稿 | `references/` 下的 `.md` 与配装的 `.json`（`git ls-files references \| wc -l` 即篇数） |
-| `recs` | 一条记录上站内写的文字 | `data/` 那六张表（`facts.TABLES`）里那条记录的站内字段 |
+| `recs` | 一条记录上站内写的文字 | `data/authored/mechanics/*.json` 与 `data/authored/reviews/{aegis,lgpig}.json` 里那条记录的站内字段 |
 
 两边没有合并逻辑，只有覆盖，方向由 `tools/sync.py` 的**三方比**定：除了盘上与
 库里两份，还在 `.git/starside-sync.json` 里记一份「上次对完账时每篇（每条）的 hash」
@@ -215,6 +226,7 @@ python3 tools/build.py --normalize-only
 python3 tools/sync.py
 python3 tools/build.py
 python3 tools/run_tests.py --all
+node tools/verify_site.cjs --all
 # 安全暂存（git add -u + 已知目录白名单未追踪文件，遇游离文件即中止）&& git commit
 # 以下两步并行执行：
 python3 tools/deploy.py --no-sync
@@ -295,7 +307,7 @@ refresh 换一遍再打，重试只放一次：换完还被拒就是真的过期
 #### 四张表
 
 ```
-docs     { _id, md, meta, at, by, hash, landed, prevMd? }  一篇一条，源稿的工作副本（配装同步落盘 meta 摘要；首次变脏时记 prevMd 供 bdiscard 回退）
+docs     { _id, md, meta, key?, at, by, hash, landed, landedVersion?, landingPending?, prevMd? }  一篇一条，配装首次变脏时记 prevMd 供 bdiscard 回退
 recs     { _id, json, at, by, hash, landed }              一条记录一条，站内文字的工作副本
 edits    { _id, doc, op?, blk, cell, before, after, anchor?, ctx, by, uid, at, ok, okBy }
          { _id, doc, rec, path, label, kind: 'rec', before, after, … }   记录上的一格
@@ -308,15 +320,47 @@ editors  { _id: uid, name, lv, at }
 （推上去时顺手写，别的由对账末尾补）。`hash != landed` 即「线上改过、还没落盘」，
 审核台据此把那一套摆进「通过」档。**判据挂在内容上，不挂在动作上**：存一位「改过了」
 的话，改一版又改回原样就永远清不掉——三方比看到两边都没变，什么都不做。
-线上的编辑一律不碰它，`smark` 更新已上站那一套时只写 `hash`。`landed` 为空即视为已落盘。
+线上编辑不改 `landed`。审核台仅在 `landed` 非空且与 `hash` 不同时提供放弃修改操作。
+
+先更新 `api` 云函数，再运行新版 `sync.py`。若 `pull` 没有返回 `landedSnapshot: 2`，对账中止。
+完整拉取时，缺少必填项或推荐人链接不合法的配装带有 `buildErrors`，列出问题。
+
+首次从通过稿创建配装正文时，`push` 发送 `baseHash: ""`、规范化正文 `gz` 和
+`approval: { id, hash }`。`id` 是投稿 `_id`，`hash` 是规范化前 `subs.md` 的 SHA-1。
+云函数在创建正文的事务内核对投稿仍已通过、不是移除申请，且赛季、链接标识和原文都未变。
+正文已存在或审核结果与快照不符时返回 `conflict`，不发布旧稿。
+通过稿建档成功返回 `{ok: 1, landedVersion}`，此时 `landed` 仍为空串。`sync.py` 写盘成功后，
+才以回执中的 `landedVersion` 为 `baseLandedVersion` 发送 `landed`。普通 `push` 直接把
+`landed` 设为所推正文的 SHA-1。
+
+从库里拉取配装时，若规范化改变了正文，先 `push` 规范稿，带上原稿的 `baseHash` 和
+`baseLandedVersion`。事务内核对正文和落盘版本，任一不符就返回 `conflict`。成功时保留原
+`landed` 和对应的回退正文，返回新 `landedVersion`，写盘后用这个新版本确认。
+
+首次建档和规范化回推都标记 `landingPending: true`。即使本地正文与库稿、基线相同，仍须补发
+待确认的 `landed`。收到回执或直接从本机 `push` 后清除标记。
+
+配装每次 `push` 和 `landed` 都生成新的 `landedVersion`，正文相同也换版本。
+普通对账和 `--theirs` 从库里写回配装后，即使正文与上次 `landed` 相同，也要发回执。
+例如 B 写盘后回执还在路上，审核员放弃 B 恢复 A；再次写盘 A 必须换版本，迟到的 B
+才不能替换 A 成为回退点。
+审核更新稿时，若目标正文不存在，`smark` 建档也生成新版本，避免接收已删除配装的旧回执。
+修改已有正文则保留原版本。
+`landed` 必须带上 `baseLandedVersion`，取本次预写返回的版本；没有预写时取 `pull` 读到的版本，
+旧正文没有版本时传空串。
+漏传或类型错误返回 `bad landed`，版本过期返回 `conflict`，旧回执不能改写新的回退点。
+`sync.py` 随 `hash` 发送落盘正文 `gz`，与 `push` 一样用 gzip 压缩后转 Base64。
+如果确认前线上又改了稿，云函数核对正文的 SHA-1，在同一事务里写入 `landed` 和 `prevMd`，
+保留线上新稿。线上正文与落盘版本一致时，`landed` 可省略 `gz` 并清空 `prevMd`。
+直接从本机 `push` 也清空 `prevMd`。
 
 **并档只并在筛选与计数上，`state` 本身不动**：`buildActs()` 的保存、申请移除、撤回
 三枚按钮都按 `state` 分路——把 `live` 换成 `pass`，保存就写去 `subs`（改动落不了盘）、
 申请移除整个消失、撤回换成一枚后端必拒的死按钮。并档由 `bucket()` 一处做。
 
-`docs` 与 `subs` 在编辑台首屏由单发 `boot` 一并带回（`boot` 与 `pull({ heads: 1 })` 排除 `md`/`prevMd`；已结单 `subs` 支持 `<at>|<_id>` 复合 `cursor` 翻页，每页 200 条）；`push`/`bsave`/`smark` 写入配装文档时同步持久化 `docs.meta` 轻摘要（`push`/`landed` 同步清空 `prevMd`），`boot` 优先直读 `docs.meta`，列表阶段不下发整篇 `md`，点开进入收件箱再走 `body` 按需取正文。改动历史（`edits` 中 `ok != 0`）按需走 `edits { closed: 1, cursor? }` 复合游标 `<at>|<_id>` 分页拉取（每页 200 条，兼容纯 `<at>` 游标）。`builds.js` 与 `edits.js` 的复合游标解析、降序比较与切片统一复用 `functions/api/index.js` 导出的 `parseCursor`、`cmpDesc`、`afterCursor`、`makeCursor`。前端在发请求前先解码 JWT `exp`，距过期不足 60 秒时先静默刷新；云函数对 `@cloudbase/manager-node`、`eververse.js` 与 `xur.js` 按需 `require`，响应头带 `access-control-max-age: 86400`。
+`docs` 与 `subs` 在编辑台首屏由单发 `boot` 一并带回（`boot` 与 `pull({ heads: 1 })` 排除 `md`/`prevMd`；已结单 `subs` 支持 `<at>|<_id>` 复合 `cursor` 翻页，每页 200 条）；`push`/`bsave`/`smark` 写入配装文档时同步持久化 `docs.meta` 轻摘要，`boot` 优先直读 `docs.meta`，列表阶段不下发整篇 `md`，点开进入收件箱再走 `body` 按需取正文。改动历史（`edits` 中 `ok != 0`）按需走 `edits { closed: 1, cursor? }` 复合游标 `<at>|<_id>` 分页拉取（每页 200 条，兼容纯 `<at>` 游标）。`builds.js` 与 `edits.js` 的复合游标解析、降序比较与切片统一复用 `functions/api/index.js` 导出的 `parseCursor`、`cmpDesc`、`afterCursor`、`makeCursor`。前端在发请求前先解码 JWT `exp`，距过期不足 60 秒时先静默刷新；云函数对 `@cloudbase/manager-node`、`eververse.js` 与 `xur.js` 按需 `require`，响应头带 `access-control-max-age: 86400`。
 
-一处改动一条记录，不是一份文稿。`op` 支持 `replace`（缺省）、`insert_after`（纯 `docs/` 表行或块新增，表行严校验列数与 `cellSafe`）、`delete`（纯 `docs/` 删行或块，禁删合并表首行破坏 `rowspan`）与 `reorder`（`keys/*` 榜单页不含 `artifact-mods`/`armor-sets`，以及 `docs/pve-farming` 的 `卡片：` 行，允许调序、移出与受控新增 `^\d+  \S+` 武器行）。`blk` 是源稿行号、`cell` 是格号（`-1` 即整块），`anchor: { sect, rowId }` 用于跨版本重定位消歧。`chg_batch`（`lv >= 1`，上限 30 条）支持本地草稿篮批量提交并逐条回报结果；`edrop`（`lv >= 1`）允许本人撤回尚未审核的 `ok: 0` 待审记录。同一个人在同一 `(doc, op, blk, cell)`（`insert_after` 除外）或 `(rec, path)` 只留一条待审，重改即覆盖；`insert_after` 每次新增独立待审记录（仅显式传 `editId` 时更新对应记录），审核 `emark` 允许同一锚点行并存多条 `insert_after` 并按提交顺序依次插入。
+一处改动一条记录，不是一份文稿。`op` 支持 `replace`（缺省，提交和通过时都要求原有分节标题保持单行、非空、同级）、`insert_after`（纯 `docs/` 表行或块新增，表行严校验列数与 `cellSafe`）、`delete`（纯 `docs/` 删行或块，禁删合并表首行破坏 `rowspan`，提交和审核均拒绝单独或跨行删除 `docs/seasons` 年份标题）与 `reorder`（`keys/*` 榜单页不含 `artifact-mods`/`armor-sets`，以及 `docs/pve-farming` 的 `卡片：` 行，允许调序、移出与受控新增 `^\d+  \S+` 武器行）。`blk` 是源稿行号、`cell` 是格号（`-1` 即整块），`anchor: { sect, rowId }` 用于跨版本重定位消歧。`chg_batch`（`lv >= 1`，上限 30 条）支持本地草稿篮批量提交并逐条回报结果；`edrop`（`lv >= 1`）允许本人撤回尚未审核的 `ok: 0` 待审记录。同一个人在同一 `(doc, op, blk, cell)`（`insert_after` 除外）或 `(rec, path)` 只留一条待审，重改即覆盖；`insert_after` 每次新增独立待审记录（仅显式传 `editId` 时更新对应记录），审核 `emark` 允许同一锚点行并存多条 `insert_after` 并按提交顺序依次插入。
 
 表格里的一格在提交时（`chg`）顺手记下 `ctx: { head, cells, id }`：表头各格、这一行
 各格与这一行叫什么（`dialect.js` 的 `rowOf()`，首格留空即向上合并，身份是合并到的首格
@@ -664,6 +708,10 @@ J / K 与「通过并继续」都按它走。等待时长一律按小时计，�
 再一起删除正文、已通过投稿与点赞。审批变动、正文冲突或事务超时都会回滚。
 若本地和云端正文都已不存在，但同步基线和旧通过稿仍在，同步保留基线并报冲突。
 确认删除用 `--mine` 清理旧稿；`--theirs` 仅在云端正文仍为空时用最新通过稿建档，再恢复本地和基线。
+若建档回执丢失，盘上可能仍无文件，旧基线却与新建正文的 `hash` 相同。
+如果 `landedVersion` 非空且 `landed` 为空，有旧基线时同步报冲突，保留云端正文，
+用 `--theirs` 恢复本地文件；没有基线时同步自动从库里恢复。
+旧配装没有 `landedVersion` 时仍按原来的三方比处理。
 
 普通投稿的查询排除 `drop:1`（兼容旧记录没有 drop 字段），新投稿写 `drop:0`；
 覆盖待审还要同时核对 id、key、ok 与类型，失败回 conflict。删除快照不能被保存或带 md 审核。
@@ -684,7 +732,18 @@ J / K 与「通过并继续」都按它走。等待时长一律按小时计，�
 「通过并继续」是一枚实底 `--c-strand` 按钮，与状态条上「通过」那一档同色。**不用
 `--accent`**：编辑台里它管选中与焦点，拿来标通过会读成这枚被选中了。
 
-审核一屏管所有配装，不只是待审投稿。动作按权限与状态精确分路：`lv === 1` 在已上线配装页可见「申请移除」（`bdrop`）；`lv >= 2` 另可见**保存**（`bsave`/`ssave`，其中 `bsave` 与 `smark` 通过时强制校验 `source.lacking()`，`bsave` 变更指纹时同步更新 `subs.key`）、**通过并继续**（新配装支持校验后自定 `slug`）、**驳回**、**退回待审** / **撤回驳回**、**撤销移除**（`dropping` 态调 `smark(ok: 0)`）、**放弃未上线修改**（`live && dirty` 态调 `bdiscard` 还原 `prevMd`）、**申请移除**，以及**删除**（`sdrop` 支持 `ok === 0` 与 `ok === -1`，整批清空 `ok === -1` 需 `lv >= 4`）。`sync.py::land()` 遇 `as_source()` 失败记入 `failed` 并返回非零退出码。
+审核台管所有配装。`lv === 1` 可以对已上线的配装申请移除（`bdrop`）。
+`lv >= 2` 还可以保存、通过并继续、驳回、退回待审、撤回驳回、撤销移除、放弃未上线修改和删除。
+撤销移除在 `dropping` 态调 `smark(ok: 0)`。`sdrop` 只删待审稿和驳回稿，整批清空驳回稿需 `lv >= 4`。
+
+审核台保存投稿时，`ssave` 带上看到的审核状态 `baseOk` 和原文 `baseHash`。
+待审稿和驳回稿可以暂存半稿。已通过但未上站的稿件必须通过 `source.lacking()` 校验，
+与 `smark`、`mark` 通过普通投稿和 `bsave` 保存已上站正文的要求一致。
+已上站后只能用 `bsave` 改正文。保存期间审批状态变化或通过稿已建档，`ssave` 返回 `conflict`。
+
+「放弃未上线修改」只对 `live && dirty` 的配装开放。`bdiscard` 必须带上审核员看到的
+正文 `baseHash` 和回退点 `baseLanded`。云函数在同一事务中核对两者和 `prevMd` 的 SHA-1，
+一致才还原，否则返回 `conflict`，保留新稿。`sync.py::land()` 遇 `as_source()` 失败记入 `failed` 并返回非零退出码。
 
 通过与驳回都退得回待审（`smark` 发 `ok: 0`），所以这两枚都不问一声。通过那一档只在
 落盘之前退得回：上了站之后盘上有源稿、站上有页面、点赞也挂上了 `_id`，只退库里的状态

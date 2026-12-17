@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """RecPack 编译器与读取器：将全部 20 个 NEW 记录块页编成确定性 .json.gz，供 engine.js 与构建下游共用。
 
 所有 Destiny 领域逻辑留在 Python（rows.py / render.py / markup.py）；
@@ -82,7 +81,12 @@ def _exotic_slot_attr(key: str, z: dict[str, Any]) -> list[str] | None:
     slot = z.get("itemTypeDisplayName") or ""
     if slot == "固有":
         return ["职业金"]
-    if key in ("796577360", "859709617", "2615220262"):
+    if key in (
+        "item:796577360",
+        "item:859709617",
+        "item:2615220262",
+        "site:group-exotic-aeon",
+    ):
         return [slot, "永劫教派"] if slot else ["永劫教派"]
     return [slot] if slot else None
 
@@ -1303,8 +1307,7 @@ class PackBuilder:
 def write_pack(slug: str, gz_bytes: bytes) -> str:
     os.makedirs(REC_DIR, exist_ok=True)
     path = pack_abs_path(slug)
-    with open(path, "wb") as f:
-        f.write(gz_bytes)
+    io_util.atomic_write(path, gz_bytes)
     return path
 
 

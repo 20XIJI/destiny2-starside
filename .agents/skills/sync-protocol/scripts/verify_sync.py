@@ -20,6 +20,8 @@
 6. Live-code check of tools/sync.py::sync_recs() pulling remote `<domain>/<EntityRef>` records
    onto an empty local entity (empty authored.domain_flat()), plus authored.apply_rec()
    sparse round-trip and empty-record cleanup.
+7. Live first publication: compare the raw approval hash, then bind the normalized
+   build's landing receipt to the version returned by creation, even across ABA.
 """
 
 from __future__ import annotations
@@ -271,7 +273,7 @@ def _mock_pull_docs(docs_store: dict[str, dict[str, str]], heads: bool) -> dict[
     for doc_id, state in docs_store.items():
         row = {k: v for k, v in state.items() if k not in ("md", "prevMd")} if heads else dict(state)
         rows.append({"_id": doc_id, **row})
-    return {"docs": rows, "more": 0}
+    return {"docs": rows, "more": 0, "landedSnapshot": 2}
 
 
 def _check_cas(cur: dict[str, str] | None, kw: dict[str, Any]) -> None:
@@ -615,6 +617,80 @@ def check_empty_local_rec_pull_and_authored_roundtrip(sync_mod: Any) -> list[str
     return failures
 
 
+def replay_approval_landing(sync_mod: Any) -> list[str]:
+    """Create through real sync(), then race the receipt with a newer identical publication."""
+    doc_id = "builds/s29-test/sample"
+    raw = "# 例子\n推荐人：甲\n场景：突袭\n分支：棱镜\n强度：强力\n核心：装备\n\n## 职业\n职业：猎人\n"
+    sub = {"_id": "approved", "ok": 1, "season": "s29-test", "slug": "sample", "md": raw}
+    canonical = sync_mod.migrate.write(sync_mod.migrate.parse(raw))
+    digest = sync_mod.sha1(canonical)
+    failures = []
+    for race in ("none", "withdraw", "aba"):
+        with (
+            tempfile.TemporaryDirectory() as td,
+            mock.patch.object(sync_mod, "REFS", td),
+            mock.patch.object(sync_mod, "BASE", td + "/base.json"),
+        ):
+            path = pathlib.Path(sync_mod.path_of(doc_id))
+            path.parent.mkdir(parents=True)
+            docs = {}
+            receipts = []
+
+            def fake_api(action: str, **kw: Any) -> dict[str, Any]:
+                if action == "pull":
+                    return _mock_pull_docs(docs, heads=bool(kw.get("heads")))
+                if action == "list":
+                    return {"subs": [sub]}
+                if action == "push":
+                    if path.exists() or sync_mod.baseline() or kw.get("baseHash") != "" or kw.get("id") != doc_id:
+                        failures.append(f"{race}: first publication did not start with a conditional remote create")
+                    if kw.get("approval") != {"id": sub["_id"], "hash": sync_mod.sha1(raw)}:
+                        failures.append(f"{race}: create did not bind the original approval body")
+                    if race == "withdraw":
+                        raise RuntimeError("conflict")
+                    if gzip.decompress(base64.b64decode(kw["gz"])).decode() != canonical:
+                        failures.append(f"{race}: noncanonical published build")
+                    docs[doc_id] = {
+                        "md": canonical, "hash": digest, "landed": "", "landedVersion": "created", "landingPending": True,
+                    }
+                    return {"ok": 1, "landedVersion": "created"}
+                if action == "landed":
+                    receipts.append(kw)
+                    cur = docs[doc_id]
+                    if sync_mod.on_disk().get(doc_id) != canonical or kw["hash"] != digest:
+                        failures.append(f"{race}: receipt does not describe the on-disk build")
+                    if race == "aba":
+                        cur.update(landed=digest, landedVersion="republished", landingPending=False)
+                    if kw.get("baseLandedVersion") != cur["landedVersion"]:
+                        raise RuntimeError("conflict")
+                    cur.update(landed=kw["hash"], landedVersion="confirmed", landingPending=False)
+                    return {"ok": 1}
+                raise AssertionError(action)
+
+            conflict = False
+            with (
+                mock.patch.object(sync_mod, "api", side_effect=fake_api),
+                mock.patch.object(sync_mod, "sync_recs", return_value=[]),
+            ):
+                try:
+                    if sync_mod.sync() != 0:
+                        failures.append(f"{race}: unexpected sync failure")
+                except RuntimeError as exc:
+                    if str(exc) != "conflict":
+                        raise
+                    conflict = True
+            if conflict != (race != "none"):
+                failures.append(f"{race}: expected conflict={race != 'none'}, got {conflict}")
+            if race == "withdraw":
+                if docs or path.exists() or sync_mod.baseline() or receipts:
+                    failures.append("withdraw: unexpected published state")
+            elif len(receipts) != 1 or sync_mod.baseline().get(doc_id) != digest:
+                failures.append(f"{race}: missing landing receipt or durable baseline")
+    if not failures:
+        print("  [LIVE PASS] approval CAS precedes disk write; versioned receipt rejects stale ABA")
+    return failures
+
+
 def main() -> int:
     sync_mod = load_sync_module()
     failures: list[str] = []
@@ -624,6 +700,7 @@ def main() -> int:
     failures.extend(replay_take_docs_mine_cas(sync_mod))
     failures.extend(replay_take_docs_mine_drop_cas(sync_mod))
     failures.extend(check_empty_local_rec_pull_and_authored_roundtrip(sync_mod))
+    failures.extend(replay_approval_landing(sync_mod))
     if failures:
         print("\nFORMAL CHECK FAILURES / FINDINGS:", file=sys.stderr)
         for msg in failures:

@@ -781,7 +781,11 @@
 
   function mountXurCalc(data) {
     var xurCalcHost = document.getElementById('xur-armor-calc');
-    if (!xurCalcHost || !window.ArmorRng) return;
+    if (!xurCalcHost || xurCalcApi) return;
+    if (!xurRng) {
+      if (xurAssetsErr) renderXurCalcError(xurAssetsErr);
+      return;
+    }
     var initLabel = '';
     if (data && Array.isArray(data.items)) {
       var allExoArmors = data.items.filter(function (it) { return it.sec === '异域护甲'; });
@@ -793,7 +797,7 @@
         ? (firstPick.getAttribute('data-xur-armor') || '')
         : (firstArmor ? ((firstArmor.cls ? firstArmor.cls + ' · ' : '') + formatName(firstArmor.n)) : '');
     }
-    xurCalcApi = window.ArmorRng.mount(xurCalcHost, { itemName: initLabel });
+    xurCalcApi = xurRng.mount(xurCalcHost, { itemName: initLabel });
     if (!xurContentEl.dataset.rngBound) {
       xurContentEl.dataset.rngBound = '1';
       xurContentEl.addEventListener('click', function (ev) {
@@ -895,28 +899,62 @@
   }
 
   var xurRequested = false;
-  var xurAssetsPromise = null;
+  var xurAssetLoads = {};
+  var xurRng = null;
+  var xurAssetsErr = '';
 
-  function ensureStyle(href) {
-    if (document.querySelector('link[href="' + href + '"]')) return Promise.resolve();
-    return new Promise(function (resolve, reject) {
-      var link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = href;
-      link.onload = function () { resolve(); };
-      link.onerror = function () { reject(new Error('样式载入失败：' + href)); };
-      document.head.appendChild(link);
+  // 单个资源失败时，重试仍需等待另一项尚未完成的请求。
+  function loadXurAsset(tag, url) {
+    if (xurAssetLoads[url]) return xurAssetLoads[url];
+    var style = tag === 'link';
+    xurAssetLoads[url] = new Promise(function (resolve, reject) {
+      var el = document.createElement(tag);
+      if (style) {
+        el.rel = 'stylesheet';
+        el.href = url;
+      } else {
+        el.src = url;
+      }
+      el.onload = function () { resolve(); };
+      el.onerror = function () {
+        if (el.parentNode) el.parentNode.removeChild(el);
+        delete xurAssetLoads[url];
+        reject(new Error((style ? '样式' : '脚本') + '载入失败：' + url));
+      };
+      document.head.appendChild(el);
     });
+    return xurAssetLoads[url];
   }
 
-  function ensureScript(src) {
-    if (window.ArmorRng) return Promise.resolve();
-    return new Promise(function (resolve, reject) {
-      var script = document.createElement('script');
-      script.src = src;
-      script.onload = function () { resolve(); };
-      script.onerror = function () { reject(new Error('脚本载入失败：' + src)); };
-      document.head.appendChild(script);
+  function renderXurCalcError(msg) {
+    var host = document.getElementById('xur-armor-calc');
+    if (!host) return;
+    host.innerHTML =
+      '<div class="ev-error">' +
+      '<p>护甲属性推算组件载入失败：' + esc(msg || '载入失败') + '</p>' +
+      '<button type="button" class="op" data-xur-retry>重试</button>' +
+      '</div>';
+    var retryBtn = host.querySelector('[data-xur-retry]');
+    if (retryBtn) {
+      retryBtn.addEventListener('click', function () {
+        retryBtn.disabled = true;
+        void loadXurAssets();
+      });
+    }
+  }
+
+  function loadXurAssets() {
+    xurAssetsErr = '';
+    return Promise.all([
+      loadXurAsset('link', '../armor-rng/style.css'),
+      window.ArmorRng || loadXurAsset('script', '../assets/armor-rng.js')
+    ]).then(function () {
+      xurRng = window.ArmorRng;
+      mountXurCalc(xurData);
+    }).catch(function (err) {
+      xurAssetsErr = err && err.message ? err.message : String(err);
+      console.error(err);
+      renderXurCalcError(xurAssetsErr);
     });
   }
 
@@ -926,17 +964,7 @@
     var cachedXur = null;
     try { cachedXur = JSON.parse(localStorage.getItem(XUR_CACHE_KEY)); } catch {}
     if (!hasRenderedXur && isValidPayload(cachedXur)) renderXurData(cachedXur);
-    if (!xurAssetsPromise) {
-      xurAssetsPromise = Promise.all([
-        ensureStyle('../armor-rng/style.css'),
-        ensureScript('../assets/armor-rng.js')
-      ]);
-    }
-    xurAssetsPromise.then(function () {
-      if (!xurCalcApi && document.getElementById('xur-armor-calc')) mountXurCalc(xurData);
-    }).catch(function (err) {
-      console.error(err);
-    });
+    void loadXurAssets();
     fetchCloudJson(XUR_API_URL, 'xur', XUR_CACHE_KEY, renderXurData, cachedXur, function (err) {
       xurRequested = false;
       if (!hasRenderedXur) renderXurError(err && err.message ? err.message : String(err));

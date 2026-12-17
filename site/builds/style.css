@@ -811,8 +811,7 @@ body:has(.entries) { --wrap: var(--wrap-wide); --min: 1188px; }
 :is(.sect-label, .scene-share) + .sub-label { margin-top: 14px; }
 .entries + .sub-label { margin-top: 32px; }
 
-.build-head .core .node { position: relative; }
-.build-head .core .node { margin: 3px; --fr: 102px; }
+.build-head .core .node { position: relative; margin: 3px; --fr: 102px; }
 
 .build-head .core .node::before,
 .build-head .core .node::after {
@@ -1655,6 +1654,7 @@ main > .dpanel { left: 22px; right: auto; max-width: min(640px, calc(100% - 44px
 
 .set-list ol b {
   display: grid;
+  grid-column: -2 / -1;
   grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
   column-gap: 6px;
@@ -1665,7 +1665,6 @@ main > .dpanel { left: 22px; right: auto; max-width: min(640px, calc(100% - 44px
   line-height: 1.35;
 }
 
-.set-list ol b::before { content: counter(seat) "　"; color: var(--bone-dim); }
 .set-list ol li b::before {
   content: counter(seat);
   min-width: 1.15em;
@@ -1706,8 +1705,6 @@ main > .dpanel { left: 22px; right: auto; max-width: min(640px, calc(100% - 44px
 }
 
 .set-list [aria-current="true"] b { color: var(--bone); }
-
-.set-list ol b { grid-column: -2 / -1; }
 
 .set-list button[data-go] {
   width: 100%;

@@ -37,6 +37,7 @@ ROTATION_FILES = (
 )
 SKIP = {PREFIX + p for p in ROTATION_FILES}
 DELETE_WORKERS = 6
+TCB_TIMEOUT = 300
 
 
 def keep(path: str) -> bool:
@@ -564,9 +565,19 @@ def listing(out: str) -> list[str]:
 def tcb(*args: str, env: str, confirm: bool = False) -> None:
     # --prune 会弹一句 y/N。脚本这一侧替你按 y——闸门是命令行上那个显式的 --prune，
     # 不是这一问；stdin 交给 tcb 时它在非交互场景下读到 EOF 当 N，静默不清理。
-    r = subprocess.run(["tcb", *args, "-e", env], cwd=ROOT,
-                       input="y\n" if confirm else None, text=True,
-                       capture_output=True)
+    try:
+        r = subprocess.run(
+            ["tcb", *args, "-e", env],
+            cwd=ROOT,
+            input="y\n" if confirm else None,
+            text=True,
+            capture_output=True,
+            timeout=TCB_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        sys.exit(
+            f"tcb 命令超时（>{TCB_TIMEOUT}s）：{' '.join(args)}，refs/deploy 不动，改完重跑即可"
+        )
     if r.returncode:
         sys.stderr.write(getattr(r, "stdout", None) or "")
         sys.stderr.write(getattr(r, "stderr", None) or "")
@@ -784,19 +795,29 @@ def delete_remote(del_dirs: Sequence[str], del_files: Sequence[str], env: str) -
         tcb(*cmd, env=env, confirm=confirm)
         return
 
-    def run_one(op: tuple[tuple[str, ...], bool]) -> subprocess.CompletedProcess[str]:
+    def run_one(
+        op: tuple[tuple[str, ...], bool],
+    ) -> subprocess.CompletedProcess[str] | subprocess.TimeoutExpired:
         cmd, confirm = op
-        return subprocess.run(
-            ["tcb", *cmd, "-e", env],
-            cwd=ROOT,
-            input="y\n" if confirm else None,
-            text=True,
-            capture_output=True,
-        )
+        try:
+            return subprocess.run(
+                ["tcb", *cmd, "-e", env],
+                cwd=ROOT,
+                input="y\n" if confirm else None,
+                text=True,
+                capture_output=True,
+                timeout=TCB_TIMEOUT,
+            )
+        except subprocess.TimeoutExpired as exc:
+            return exc
 
     with ThreadPoolExecutor(max_workers=min(DELETE_WORKERS, len(ops))) as pool:
         results = list(pool.map(run_one, ops))
     for r in results:
+        if isinstance(r, subprocess.TimeoutExpired):
+            sys.exit(
+                f"tcb 删除超时（>{TCB_TIMEOUT}s），refs/deploy 不动，改完重跑即可"
+            )
         if r.returncode:
             sys.stderr.write(getattr(r, "stdout", None) or "")
             sys.stderr.write(getattr(r, "stderr", None) or "")

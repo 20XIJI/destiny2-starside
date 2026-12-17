@@ -26,6 +26,19 @@
     return escHtml(s).replace(/"/g, '&quot;');
   }
 
+  function safeUrl(u) {
+    var s = String(u == null ? '' : u).trim();
+    if (!s || /["'<>\\]/.test(s) || s.slice(0, 2) === '//') return '';
+    for (var i = 0; i < s.length; i++) {
+      var code = s.charCodeAt(i);
+      if (code <= 0x20 || code === 0x7f) return '';
+    }
+    var head = s.split(/[/?#]/, 1)[0];
+    if (head.indexOf('&') !== -1) return '';
+    if (head.indexOf(':') !== -1 && !/^https?:\/\//i.test(s) && !/^mailto:/i.test(s)) return '';
+    return s;
+  }
+
   function stripTags(html) {
     return String(html)
       .replace(/<br\s*\/?>/gi, ' ')
@@ -67,11 +80,17 @@
 
   function inline(md, rich) {
     var s = String(md == null ? '' : md);
+    var linkOpens = null;
     if (rich) {
       if (s.indexOf('](') !== -1) {
         s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (_, label, url) {
-          var ext = url.indexOf('http') === 0 ? ' target="_blank" rel="noopener"' : '';
-          return '<a href="' + url + '"' + ext + '>' + label + '</a>';
+          var safe = safeUrl(url);
+          if (!safe) return label;
+          var ext = /^https?:\/\//i.test(safe) ? ' target="_blank" rel="noopener"' : '';
+          if (!linkOpens) linkOpens = [];
+          var id = linkOpens.length;
+          linkOpens.push('<a href="' + escAttr(safe) + '"' + ext + '>');
+          return '\uE001' + id + '\uE001' + label + '</a>';
         });
       }
       if (s.indexOf('~~') !== -1) {
@@ -82,30 +101,38 @@
         s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
       }
     }
-    if (s.indexOf('{') === -1) return s;
-    var out = [];
-    var pos = 0;
-    var depth = 0;
-    var re = /\{([\w-]+)\||\}/g;
-    var m;
-    while ((m = re.exec(s)) !== null) {
-      if (m[1]) {
-        out.push(s.slice(pos, m.index));
-        out.push('<span class="' + m[1] + '">');
-        depth++;
-        pos = re.lastIndex;
-      } else if (depth > 0) {
-        out.push(s.slice(pos, m.index));
-        out.push('</span>');
-        depth--;
-        pos = re.lastIndex;
+    var res = s;
+    if (s.indexOf('{') !== -1) {
+      var out = [];
+      var pos = 0;
+      var depth = 0;
+      var re = /\{([\w-]+)\||\}/g;
+      var m;
+      while ((m = re.exec(s)) !== null) {
+        if (m[1]) {
+          out.push(s.slice(pos, m.index));
+          out.push('<span class="' + m[1] + '">');
+          depth++;
+          pos = re.lastIndex;
+        } else if (depth > 0) {
+          out.push(s.slice(pos, m.index));
+          out.push('</span>');
+          depth--;
+          pos = re.lastIndex;
+        }
       }
+      out.push(s.slice(pos));
+      if (depth !== 0) {
+        throw new Error('着色标记未闭合：' + s.slice(0, 120));
+      }
+      res = out.join('');
     }
-    out.push(s.slice(pos));
-    if (depth !== 0) {
-      throw new Error('着色标记未闭合：' + s.slice(0, 120));
+    if (linkOpens) {
+      res = res.replace(/\uE001(\d+)\uE001/g, function (_, id) {
+        return linkOpens[Number(id)];
+      });
     }
-    return out.join('');
+    return res;
   }
 
   function renderIcon(pack, idx, ctx, cls, sized) {

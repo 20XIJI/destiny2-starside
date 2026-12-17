@@ -723,21 +723,6 @@ def gear_terms(md, members):
     return seen
 
 
-def _parse_by(rec):
-    out = []
-    for line in rec.get("推荐人") or ():
-        parts = [x.strip() for x in line.split("|")]
-        name, url = parts[0], parts[1] if len(parts) > 1 else ""
-        if not name:
-            die("「推荐人：」的名字不能空")
-        if len(parts) > 2:
-            die("「推荐人：」最多两段（名字 | 链接），源稿写的是 %r" % line)
-        out.append([name, url] if url else [name])
-    if not out:
-        die("源稿缺「推荐人：」一行")
-    return out
-
-
 def validate_prose(slug, frags):
     """散文着色与残留标记闸门：覆盖描述、注解、合集介绍与审核意见。"""
     if not frags:
@@ -858,7 +843,7 @@ def build(idx, descs, mv, arts_raw, dirname, season, slug):
         stamp = stamp_of(head)
         tier = tier_of(head)
         scenes = scene_of(head)
-        by_pairs = _parse_by(head)
+        by_pairs = migrate.parse_by(head)
         base_url = page_url(season, slug)
 
         prose_frags = []
@@ -1088,7 +1073,7 @@ def _pack_build_entry(idx, season, m, pool_key, pack_one):
         entry = {
             "t": must_title(head, "合集源稿里必须有「标题」"),
             "u": meta(head, "更新"),
-            "by": _parse_by(head),
+            "by": migrate.parse_by(head),
             "sc": scenes,
             "tr": tier_of(head),
             "set": len(members),
@@ -1112,7 +1097,7 @@ def _pack_build_entry(idx, season, m, pool_key, pack_one):
     else:
         entry = {
             "u": meta(md, "更新"),
-            "by": _parse_by(md),
+            "by": migrate.parse_by(md),
             "sc": scenes,
             "tr": tier_of(md),
             "set": 0,
@@ -1691,8 +1676,7 @@ def write_gz(path, payload):
     ).encode("utf-8")
     ver = hashlib.md5(seed).hexdigest()[:10]
     blob = io_util.dump_json_gz({"ver": ver, **payload}, sort_keys=True)
-    with open(path, "wb") as f:
-        f.write(blob)
+    io_util.atomic_write(path, blob)
     return ver, len(blob)
 
 
@@ -2539,8 +2523,7 @@ def sync_home(counts):
                 "卡要一并从 index.html 里撤掉" % href
             )
         home = shell.sync_card(home, href, counts.get(href))
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(home)
+    io_util.atomic_write(path, home)
 
 
 def main():

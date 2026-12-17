@@ -1,3 +1,14 @@
+[project]
+name = "destiny2-starside"
+version = "1.0.0"
+requires-python = ">=3.13"
+dependencies = ["pillow"]
+
+[project.optional-dependencies]
+xlsx = ["openpyxl"]
+verify = ["z3-solver"]
+dev = ["ruff", "pyright"]
+
 [tool.pyright]
 include = ["tools"]
 extraPaths = ["tools"]

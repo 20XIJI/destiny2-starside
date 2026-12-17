@@ -424,8 +424,9 @@
       var parts = [];
       while (peek() && peek().t !== 'or' && peek().t !== ')') {
         if (peek().t === 'and') { at++; continue; }
+        var before = at;
         var x = unary();
-        if (x) { parts.push(x); } else { at++; }
+        if (x) { parts.push(x); } else if (at === before) { at++; }
       }
       return parts.length === 1 ? parts[0] : parts.length ? { op: 'and', xs: parts } : null;
     }
@@ -1377,7 +1378,7 @@
   var REPS = { wpn: repsOf('wpn'), armor: repsOf('armor'), sets: repsOf('sets') };
   var GRP_FLAG = {};
   WR.forEach(function (r) { GRP_FLAG[r[W_REP]] = (GRP_FLAG[r[W_REP]] || 0) | r[W_FLAG]; });
-  var BY_HASH = { wpn: {}, armor: {}, sets: {} };
+  var BY_HASH = { wpn: Object.create(null), armor: Object.create(null), sets: Object.create(null) };
   (function () {
     for (var i = 0; i < WR.length; i++) { BY_HASH.wpn[WR[i][W_H]] = i; }
     for (var j = 0; j < AR.length; j++) { BY_HASH.armor[AR[j][A_H]] = j; }
@@ -1592,7 +1593,10 @@
     return fold(role).indexOf(q) !== -1 || anyPyMatch(String(role).split(/\s+/), v);
   }
 
-  var pins = recall('wpn.pins') || [];
+  var rawPins = recall('wpn.pins');
+  var pins = Array.isArray(rawPins)
+    ? rawPins.filter(function (x) { return typeof x === 'string' && /^[wat]:.+/.test(x); })
+    : [];
   function isTable(scope) {
     var t = Object.create(null);
     if (scope === 'sets') {
@@ -1975,9 +1979,26 @@
     return reps.filter(function (i) { return test(scope, node, i); });
   }
 
+  function isPlainObj(v) {
+    return !!v && typeof v === 'object' && !Array.isArray(v);
+  }
+  function clampRail(v) {
+    return typeof v === 'number' && isFinite(v) ? Math.max(RAIL_MIN, Math.min(RAIL_MAX, Math.round(v))) : 240;
+  }
+  function validRoll(r) {
+    if (!isPlainObj(r) || !isPlainObj(r.sel)) { return false; }
+    for (var k in r.sel) {
+      if (!Object.prototype.hasOwnProperty.call(r.sel, k)) { continue; }
+      var p = r.sel[k];
+      if (p != null && (typeof p !== 'number' || !isFinite(p) || p < 0 || (P && !P.p[p]))) { return false; }
+    }
+    if (r.mod != null && (typeof r.mod !== 'number' || !isFinite(r.mod) || (r.mod >= 0 && P && !P.p[r.mod]))) { return false; }
+    return true;
+  }
+  var rawRolls = recall('wpn.rolls');
   var S = {
-    scope: 'wpn', q: '', view: recall('wpn.view') || 'grid', sel: null,
-    rail: recall('wpn.rail') || 240, railOff: !!recall('wpn.railOff'), rolls: recall('wpn.rolls') || {},
+    scope: 'wpn', q: '', view: recall('wpn.view') === 'list' ? 'list' : 'grid', sel: null,
+    rail: clampRail(recall('wpn.rail')), railOff: !!recall('wpn.railOff'), rolls: isPlainObj(rawRolls) ? rawRolls : {},
     syntax: false, drop: '', pop: null, hoverPlug: null, hoverRow: null,
     statsMode: 'pve', pvpAcc: null, pvpStat: 0, pvpMag: null, pvpMagBlank: false,
     fx: [], fxOpen: false, fxg: '', perkStep: {}, fxStep: {},
@@ -1996,7 +2017,7 @@
     S.sel = w && BY_HASH[S.scope][w] != null ? BY_HASH[S.scope][w] : null;
     S.urlRoll = null;
     if (S.sel != null && S.scope === 'wpn' && (u.get('p') || u.get('perks') || u.get('mw') || u.get('t') || u.get('mod') || u.get('cat'))) {
-      S.urlRoll = { p: u.get('p') || '', perks: u.get('perks') || '', mw: u.get('mw'), lv: u.get('lv'), t: u.get('t'), mod: u.get('mod'), cat: u.get('cat') };
+      S.urlRoll = { sel: S.sel, p: u.get('p') || '', perks: u.get('perks') || '', mw: u.get('mw'), lv: u.get('lv'), t: u.get('t'), mod: u.get('mod'), cat: u.get('cat') };
     }
   }
   function writeUrl(push) {
@@ -2033,9 +2054,10 @@
   function sameRoll(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
   function rollOf(i) {
     var h = WR[i][W_H];
-    if (!S.rolls[h]) { S.rolls[h] = defaultRoll(i); }
-    syncModForTier(i, S.rolls[h]);
-    return S.rolls[h];
+    var r = Object.prototype.hasOwnProperty.call(S.rolls, h) ? S.rolls[h] : null;
+    if (!validRoll(r)) { r = S.rolls[h] = defaultRoll(i); }
+    syncModForTier(i, r);
+    return r;
   }
   function saveRoll(i) {
     var h = WR[i][W_H], def = defaultRoll(i);
@@ -2157,7 +2179,7 @@
     if (stepMap) { S.perkStep = stepMap; }
     try { return computeInner(i, roll, swap); } finally { S.perkStep = savedStep; }
   }
-  function computeInner(i, roll, swap) {
+  function computeInner(i, roll, swap, tipStat) {
     var pr = poolRow(i), group = P.g[pr[0]], base = pr[1], cols = pr[2];
     var ammo = V && V.am && WR[i][W_AMMO] != null ? ammoEn(V.am[WR[i][W_AMMO]][0]) : 'Primary';
     var tyEn = TYPE_EN[typeName(WR[i])] || typeName(WR[i]);
@@ -2183,14 +2205,45 @@
       perks.push(roll.mod);
       activeHashes.push(P.p[roll.mod][P_HASH]);
     }
-    var hasStat = {}, sIdxMap = {};
+    var hasStat = {}, tipAcc;
     for (var g0 = 0; g0 < group.length; g0++) {
-      if (base[g0] != null) { hasStat[group[g0][0]] = group[g0]; sIdxMap[group[g0][0]] = base[g0]; }
+      if (base[g0] != null) { hasStat[group[g0][0]] = group[g0]; }
+      if (group[g0][0] === tipStat) { tipAcc = base[g0]; }
     }
-    var ctMods = [], drawPerkInv = 0, drawModInv = 0, enhPerkMag = false, enhModMag = false;
+    var ctMax = null, drawPerkInv = 0, drawModInv = 0, enhPerkMag = null, enhModMag = null;
     var ctIdx = HSTAT ? HSTAT[STAT_HASH.CHARGE_TIME] : null;
     var dtIdx = HSTAT ? HSTAT[STAT_HASH.DRAW_TIME] : null;
     var magIdx = HSTAT ? HSTAT[STAT_HASH.MAGAZINE] : null;
+    // 只为悬停的属性记录每一步的显示值，浮层不再重新解析插件。
+    var tipSteps = tipStat != null ? [] : null;
+    var timeTip = tipSteps && (tipStat === ctIdx || tipStat === dtIdx);
+    var timeBase = timeTip ? shown(tipAcc, hasStat[tipStat]) : 0;
+    function addTipStep(source, val) {
+      tipAcc += val;
+      tipSteps.push([source, shown(tipAcc, hasStat[tipStat])]);
+    }
+    function timeDelta(inv, roundUp) {
+      var ms = 3.35 * Math.abs(inv);
+      return inv > 0 ? -(roundUp ? Math.ceil(ms) : Math.floor(ms)) : Math.floor(ms);
+    }
+    // 充能只取最高值；弓弦和大师先合并取整，模组与外部效果另算。
+    function timeValue(si, start) {
+      var delta = 0;
+      if (si === ctIdx) { delta = timeDelta(ctMax || 0, false); }
+      else if (drawPerkInv + drawModInv !== 0) { delta = timeDelta(drawPerkInv, true) + timeDelta(drawModInv, false); }
+      return Math.max(0, start + delta);
+    }
+    function addTime(si, val, source, isMod) {
+      if (si === ctIdx) {
+        if (ctMax != null && val < ctMax) { return; }
+        if (tipStat === si && ctMax === val) { source = tipSteps[0][0] + ' / ' + source; }
+        ctMax = val;
+        if (tipStat === si) { tipSteps[0] = [source, timeValue(si, timeBase)]; }
+      } else {
+        if (isMod) { drawModInv += val; } else { drawPerkInv += val; }
+        if (tipStat === si) { tipSteps.push([source, timeValue(si, timeBase)]); }
+      }
+    }
     function plugEntries(p, isMod, isCat) {
       var ph = P.p[p][P_HASH], ov = PERK_STAT_OVERRIDES[ph];
       var byS = {}, isSt = {};
@@ -2226,13 +2279,13 @@
         plugEntries(p, isMod, !!catMap[p]).forEach(function (entry) {
           var si = entry[0], val = entry[1];
           if (si === magIdx && val > 0 && isEnh) {
-            if (isMod) { enhModMag = true; } else { enhPerkMag = true; }
+            if (isMod) { enhModMag = P.p[p]; } else { enhPerkMag = P.p[p]; }
           }
-          if (si === ctIdx) { ctMods.push(val); return; }
-          if (si === dtIdx) {
-            if (isMod) { drawModInv += val; } else { drawPerkInv += val; }
+          if (si === ctIdx || si === dtIdx) {
+            addTime(si, val, si === tipStat ? plugName(p) : '', isMod);
             return;
           }
+          if (si === tipStat && val) { addTipStep(plugName(p), val); }
           out[si] = (out[si] || 0) + val;
         });
       });
@@ -2241,18 +2294,20 @@
     var partSum = sumList(parts, false);
     var traitPerks = nonMod.filter(function (p) { return parts.indexOf(p) === -1; });
     var perkSum = sumList(traitPerks, false);
+    var mw = mwParts(i, roll);
+    function addMasterworkTime(si) {
+      if (mw.mw[si]) { addTime(si, mw.mw[si], '大师杰作', false); }
+      if (mw.tier[si]) { addTime(si, mw.tier[si], si === tipStat ? 'T' + roll.t : '', false); }
+    }
+    if (ctIdx != null) { addMasterworkTime(ctIdx); }
+    if (dtIdx != null) { addMasterworkTime(dtIdx); }
     if (roll.mod >= 0) {
       var modSum = sumList([roll.mod], true);
       for (var mk in modSum) { perkSum[mk] = (perkSum[mk] || 0) + modSum[mk]; }
     }
-    var mw = mwParts(i, roll);
-    if (ctIdx != null) {
-      if (mw.mw[ctIdx]) { ctMods.push(mw.mw[ctIdx]); }
-      if (mw.tier[ctIdx]) { ctMods.push(mw.tier[ctIdx]); }
-    }
-    if (dtIdx != null) {
-      if (mw.mw[dtIdx]) { drawPerkInv += mw.mw[dtIdx]; }
-      if (mw.tier[dtIdx]) { drawPerkInv += mw.tier[dtIdx]; }
+    if (tipSteps && !timeTip) {
+      if (mw.mw[tipStat]) { addTipStep('大师杰作', mw.mw[tipStat]); }
+      if (mw.tier[tipStat]) { addTipStep('T' + roll.t, mw.tier[tipStat]); }
     }
     var stages = [['s-part', partSum], ['s-perk', perkSum], ['s-mw', mw.mw], ['s-tier', mw.tier]];
     var perkInv = {}, flat = {}, fxInv = {};
@@ -2260,6 +2315,7 @@
     var rangeAllScale = 1, rangeHipScale = 1, rangeAdsStatAdd = 0;
     var effectiveZoomScale = 1, zoomScaleSources = [];
     var overflowPerks = [], baseMagazineRamps = [], magMultSources = [];
+    var fxSteps = tipSteps ? [] : null;
     fxAll().forEach(function (f) {
       if (!fxApplies(i, f)) { return; }
       var rm = fxMulOf(f, 'reloadDurationMod'), hm = fxMulOf(f, 'handlingDurationMod');
@@ -2268,11 +2324,15 @@
       if (!f.stats) { return; }
       Object.keys(f.stats).forEach(function (name) {
         var si = SIDX[name], v = fxStatVal(f, name);
-        if (si != null && v) { fxInv[si] = (fxInv[si] || 0) + v; }
+        if (si != null && v) {
+          fxInv[si] = (fxInv[si] || 0) + v;
+          if (si === tipStat) { fxSteps.push([f.name, v]); }
+        }
       });
     });
-    if (ctIdx != null && fxInv[ctIdx]) { ctMods.push(fxInv[ctIdx]); }
-    if (dtIdx != null && fxInv[dtIdx]) { drawModInv += fxInv[dtIdx]; }
+    var fxTimeName = timeTip ? fxSteps.map(function (x) { return x[0]; }).join('、') : '';
+    if (ctIdx != null && fxInv[ctIdx]) { addTime(ctIdx, fxInv[ctIdx], fxTimeName, true); }
+    if (dtIdx != null && fxInv[dtIdx]) { addTime(dtIdx, fxInv[dtIdx], fxTimeName, true); }
     var allPlugs = parts.concat(perks);
     allPlugs.forEach(function (p) {
       var ph = P.p[p][P_HASH], rawSpec = perkSpec(p);
@@ -2331,7 +2391,10 @@
           if (!Array.isArray(unwrapped)) { continue; }
           var arrVal = pickStep(unwrapped, step, ammo);
           var diff = (typeof arrVal === 'number' ? arrVal : 0) - nativeInv[statHashNum];
-          if (diff) { perkInv[si] = (perkInv[si] || 0) + diff; }
+          if (diff) {
+            perkInv[si] = (perkInv[si] || 0) + diff;
+            if (si === tipStat && !timeTip) { addTipStep(plugName(p), diff); }
+          }
           continue;
         }
         var picked = Array.isArray(unwrapped) ? pickStep(unwrapped, step, ammo) : unwrapped;
@@ -2339,9 +2402,15 @@
         if (spec.h === true && ammo === 'Special' && picked) { picked = Math.ceil(picked / 2); }
         if (statHashNum === STAT_HASH.CHARGE_TIME || statHashNum === STAT_HASH.DRAW_TIME) { isFlat = true; }
         if (isFlat) { flat[si] = (flat[si] || 0) + picked; }
-        else { perkInv[si] = (perkInv[si] || 0) + picked; }
+        else {
+          perkInv[si] = (perkInv[si] || 0) + picked;
+          if (si === tipStat && picked) { addTipStep(plugName(p), picked); }
+        }
       }
     });
+    if (fxSteps && !timeTip) {
+      fxSteps.forEach(function (step) { addTipStep(step[0], step[1]); });
+    }
     if (Object.keys(perkInv).length) { stages.push(['s-perk', perkInv]); }
     if (Object.keys(fxInv).length) { stages.push(['s-fx', fxInv]); }
     var rows = [], byStat = {};
@@ -2349,35 +2418,11 @@
       if (base[g] == null) { continue; }
       var row = group[g], s = row[0], statHash = P.s[s][0], acc = base[g];
       var v0 = shown(acc, row), prev = v0, segs = [];
-      if (statHash === STAT_HASH.CHARGE_TIME) {
-        if (ctMods.length) {
-          var ctMax = Math.max.apply(null, ctMods);
-          if (ctMax !== 0) {
-            var ctDiff = ctMax > 0 ? -Math.floor(3.35 * ctMax) : Math.floor(3.35 * -ctMax);
-            prev = Math.max(0, v0 + ctDiff);
-            if (prev > v0) { segs.push(['s-part', prev - v0]); }
-          }
-        }
-        var ctItem = { s: s, row: row, name: P.s[s][1], numeric: row[3], value: prev, base: v0, segs: segs, unclampedInCol: prev };
-        rows.push(ctItem); byStat[s] = ctItem; continue;
-      }
-      if (statHash === STAT_HASH.DRAW_TIME) {
-        var dtInv = drawPerkInv + drawModInv;
-        if (dtInv !== 0) {
-          var dtVal = v0;
-          if (drawPerkInv !== 0) {
-            var pa = 3.35 * Math.abs(drawPerkInv);
-            dtVal += drawPerkInv > 0 ? -Math.ceil(pa) : Math.floor(pa);
-          }
-          if (drawModInv !== 0) {
-            var ma = 3.35 * Math.abs(drawModInv);
-            dtVal += drawModInv > 0 ? -Math.floor(ma) : Math.floor(ma);
-          }
-          prev = Math.max(0, dtVal);
-          if (prev > v0) { segs.push(['s-part', prev - v0]); }
-        }
-        var dtItem = { s: s, row: row, name: P.s[s][1], numeric: row[3], value: prev, base: v0, segs: segs, unclampedInCol: prev };
-        rows.push(dtItem); byStat[s] = dtItem; continue;
+      if (s === ctIdx || s === dtIdx) {
+        prev = timeValue(s, v0);
+        if (prev > v0) { segs.push(['s-part', prev - v0]); }
+        var timeItem = { s: s, row: row, name: P.s[s][1], numeric: row[3], value: prev, base: v0, segs: segs, unclampedInCol: prev };
+        rows.push(timeItem); byStat[s] = timeItem; continue;
       }
       var accInCol = acc, inColVal = v0;
       for (var k = 0; k < stages.length; k++) {
@@ -2402,6 +2447,10 @@
           if (wIdx !== -1 && wIdx + enhCount < weights.length) {
             var bumped = weights[wIdx + enhCount];
             if (bumped > prev) { segs.push(['s-perk', bumped - prev]); }
+            if (s === tipStat && bumped !== prev) {
+              var magSource = enhCount === 2 ? enhPerkMag[P_NAME] + ' / ' + enhModMag[P_NAME] : (enhPerkMag || enhModMag)[P_NAME];
+              tipSteps.push([magSource + '（强化保底）', bumped]);
+            }
             prev = bumped;
             inColMag = bumped;
           }
@@ -2424,7 +2473,8 @@
     }
     var flatChargeDraw = (ctIdx != null ? (flat[ctIdx] || 0) : 0) + (dtIdx != null ? (flat[dtIdx] || 0) : 0);
     return {
-      rows: rows, byStat: byStat, parts: parts, perks: perks, allPlugs: allPlugs, mw: mw, fixedMap: fixedMap,
+      rows: rows, byStat: byStat, parts: parts, perks: perks, allPlugs: allPlugs, mw: mw, catMap: catMap, fixedMap: fixedMap,
+      tipSteps: tipSteps,
       intrinsicHash: getIntrinsicHash(i, roll, swap), activeHashes: activeHashes,
       perkInv: perkInv, flat: flat, fxInv: fxInv, flatChargeDraw: flatChargeDraw,
       rpmMod: rpmMod, chargeTimeMod: chargeTimeMod,
@@ -3516,7 +3566,7 @@
     if (observer) { observer.disconnect(); observer = null; }
     var same = rail && rail.scope === S.scope && sameList(rail.list, results);
     var keepTop = same ? (rail.el.scrollTop || 0) : 0, keepRows = same ? rail.at : 0;
-    body.innerHTML = '<div class="wpn-split' + (S.railOff ? ' is-off' : '') + '" style="--rail:' + S.rail + 'px">' +
+    body.innerHTML = '<div class="wpn-split' + (S.railOff ? ' is-off' : '') + '" style="--rail:' + clampRail(S.rail) + 'px">' +
       renderRail() + '<div class="wpn-detail"></div></div>';
     var split = body.querySelector('.wpn-split'), el = split && split.querySelector('.wpn-rail'), hits = el && el.querySelector('.rail-hits');
     rail = hits ? {
@@ -4734,60 +4784,21 @@
       (site ? '<p class="lab">站内实测</p>' + site : '');
   }
   function statTip(i, s) {
-    var roll = rollOf(i), pr = poolRow(i), res = compute(i, roll), x = res.byStat[s];
+    var res = computeInner(i, rollOf(i), null, s), x = res.byStat[s];
     if (!x) { return ''; }
-    var row = x.row, g = P.g[pr[0]], base = null;
-    for (var k = 0; k < g.length; k++) { if (g[k][0] == s) { base = pr[1][k]; } }
-    var acc = base, prev = shown(acc, row), out = ['<tr><td>基础</td><td class="n">' + prev + '</td></tr>'];
-    function pushStep(label, add) {
-      if (!add) { return; }
-      acc += add;
-      var v = shown(acc, row);
-      if (v !== prev) { out.push('<tr><td>' + label + '</td><td class="n">' + (v > prev ? '+' : '') + (v - prev) + '</td></tr>'); }
+    var charge = s === HSTAT[STAT_HASH.CHARGE_TIME];
+    var prev = x.base, out = ['<tr><td>基础</td><td class="n">' + prev + '</td></tr>'];
+    res.tipSteps.forEach(function (step) {
+      var v = step[1];
+      if (v !== prev) { out.push('<tr><td>' + esc(step[0]) + '</td><td class="n">' + (v > prev ? '+' : '') + (v - prev) + '</td></tr>'); }
       prev = v;
-    }
-    res.parts.concat(res.perks).forEach(function (p) {
-      var add = 0;
-      P.p[p][P_ST].forEach(function (y) { if (y[0] == s) { add += y[1]; } });
-      pushStep(esc(plugName(p)), add);
-    });
-    pushStep('大师杰作', res.mw.mw[s]);
-    pushStep('T' + roll.t, res.mw.tier[s]);
-    var ammo = V && V.am && WR[i][W_AMMO] != null ? ammoEn(V.am[WR[i][W_AMMO]][0]) : 'Primary';
-    fxAll().forEach(function (f) {
-      if (!fxApplies(i, f)) { return; }
-      pushStep(esc(f.name), fxStatVal(f, x.name));
-    });
-    res.perks.forEach(function (p) {
-      var spec = resolveAmmoSpec(perkSpec(p), ammo);
-      if (!spec || !HSTAT) { return; }
-      var ph = P.p[p][P_HASH];
-      if (ELEMENTAL_CAPACITOR_HASHES[ph]) { return; }
-      var step = AUTO_PERKS[ph] ? 0 : perkStepOf(p, ammo, false, !!(res && res.fixedMap && res.fixedMap[p]));
-      if (step < 0) { return; }
-      var add = 0, key;
-      for (key in spec) {
-        if (Object.prototype.hasOwnProperty.call(spec, key) && /^\d+$/.test(key) && HSTAT[key] == s) {
-          var raw = spec[key];
-          if (raw && typeof raw === 'object' && raw.f) { continue; }
-          var u = raw && typeof raw === 'object' && raw.v !== undefined ? raw.v : raw;
-          var val = pickStep(u, step, ammo);
-          if (typeof val === 'number') {
-            if (spec.h === true && ammo === 'Special' && val) { val = Math.ceil(val / 2); }
-            add += val;
-          }
-        }
-      }
-      pushStep(esc(plugName(p)), add);
     });
     if (x.name === '变焦' && res.zoomScaleSources && res.zoomScaleSources.length) {
       res.zoomScaleSources.forEach(function (src) {
         out.push('<tr><td>' + esc(src[0]) + '</td><td class="n">×' + src[1].toFixed(2) + '</td></tr>');
       });
     }
-    var shownTotal = x.name === '变焦' && res.effectiveZoomScale && res.effectiveZoomScale !== 1
-      ? Number((prev * res.effectiveZoomScale).toFixed(1)) : prev;
-    out.push('<tr class="sum"><td>合计</td><td class="n">' + shownTotal + '</td></tr>');
+    out.push('<tr class="sum"><td>合计</td><td class="n">' + displayStatVal(res, x) + '</td></tr>');
     var vEff = effStatVal(res, x);
     if (x.name === '射程') {
       var m = rangeMeters(typeName(WR[i]), frameOf(WR[i])[0], vEff, {
@@ -4805,7 +4816,7 @@
       var ht = handlingTimes(typeName(WR[i]), res.intrinsicHash, vEff, res.handlingDurationMod, res.activeHashes);
       if (ht) { out.push('<tr class="sum"><td>抽出 / 收起 / 开镜</td><td class="n">' + fmtS(ht.ready) + ' / ' + fmtS(ht.stow) + ' / ' + fmtS(ht.ads) + '</td></tr>'); }
     }
-    return '<h5>' + esc(x.name) + '</h5><p class="lab">显示值逐项累计</p><table>' + out.join('') + '</table>';
+    return '<h5>' + esc(x.name) + '</h5><p class="lab">' + (charge ? '充能时间只取最高加成' : '显示值逐项累计') + '</p><table>' + out.join('') + '</table>';
   }
   function mwTip(i) {
     var roll = rollOf(i), res = compute(i, roll), opt = res.mw.opt, pr = poolRow(i);
@@ -5384,7 +5395,10 @@
     }
     S.sel = i;
     S.pop = null;
-    if (scope === 'wpn' && P && S.urlRoll) {
+    if (S.urlRoll && (scope !== 'wpn' || S.urlRoll.sel !== i)) {
+      S.urlRoll = null;
+    }
+    if (scope === 'wpn' && P && S.urlRoll && S.urlRoll.sel === i) {
       S.rolls[WR[i][W_H]] = decodeRoll(i, S.urlRoll);
       S.urlRoll = null;
     }
@@ -5548,7 +5562,7 @@
       case 'retry-load':
         var wasPending = pending, beforeRetry = results;
         need(v, function () {
-          if (v === 'pool' && S.scope === 'wpn' && S.sel != null && S.urlRoll) {
+          if (v === 'pool' && S.scope === 'wpn' && S.sel != null && S.urlRoll && S.urlRoll.sel === S.sel) {
             S.rolls[WR[S.sel][W_H]] = decodeRoll(S.sel, S.urlRoll);
             S.urlRoll = null;
           }
@@ -5590,6 +5604,7 @@
         var curScrollY = S.sel == null ? window.scrollY : (S.savedScrollY || 0);
         warmScopePack(v, true);
         S.sel = null;
+        S.urlRoll = null;
         var restored = switchScopeState(v, composeQuery(input.value), curScrollY);
         S.savedScrollY = restored ? (restored.scrollY || 0) : 0;
         S.pendingScrollY = S.savedScrollY;
@@ -5600,15 +5615,15 @@
       case 'view':
         closeAllPopovers({ skipDetail: true });
         S.pendingScrollY = 0;
-        S.view = v; store('wpn.view', v); S.sel = null; writeUrl(true); render(); return;
+        S.view = v; store('wpn.view', v); S.sel = null; S.urlRoll = null; writeUrl(true); render(); return;
       case 'close':
         closeAllPopovers({ skipDetail: true });
         S.pendingScrollY = S.savedScrollY || 0;
-        S.sel = null; writeUrl(true); render(); return;
+        S.sel = null; S.urlRoll = null; writeUrl(true); render(); return;
       case 'syntax':
         e.stopPropagation(); S.syntax = !S.syntax; renderBar(); return;
       case 'setq':
-        S.syntax = false; S.sel = null; S.savedScrollY = 0; S.pendingScrollY = 0; setFullQuery(v, true); return;
+        S.syntax = false; S.sel = null; S.urlRoll = null; S.savedScrollY = 0; S.pendingScrollY = 0; setFullQuery(v, true); return;
       case 'preset':
       case 'facet':
       case 'sxval':
@@ -5624,7 +5639,7 @@
         editAt = null; S.savedScrollY = 0; S.pendingScrollY = 0; committed = ''; input.value = ''; closeAc(); setQuery('', false); return;
       case 'addq':
         commitDraft(true);
-        S.sel = null; S.savedScrollY = 0; S.pendingScrollY = 0;
+        S.sel = null; S.urlRoll = null; S.savedScrollY = 0; S.pendingScrollY = 0;
         committed = toggled(committed, v, el.getAttribute('data-g'), true);
         syncQueryFromParts(true);
         window.scrollTo(0, 0);
@@ -6106,7 +6121,7 @@
     evaluate();
     if (S.sel != null && S.scope === 'wpn' && S.urlRoll) {
       need('pool', function () {
-        if (S.scope === 'wpn' && S.sel != null && S.urlRoll) {
+        if (S.scope === 'wpn' && S.sel != null && S.urlRoll && S.urlRoll.sel === S.sel) {
           S.rolls[WR[S.sel][W_H]] = decodeRoll(S.sel, S.urlRoll);
           S.urlRoll = null;
           renderDetail();

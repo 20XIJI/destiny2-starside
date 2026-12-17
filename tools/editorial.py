@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """编年史版式渲染：供 convert-doc.py 按「版式：编年史」委派。"""
 
 from __future__ import annotations
@@ -17,64 +16,57 @@ ACT_RE = re.compile(r"(章节\s*\d+)\s+([\d.]+)")
 NUM_RE = re.compile(r"\d+")
 
 
-def _split_sections(md: str) -> list[tuple[str, str, int]]:
-    out: list[tuple[str, str, int]] = []
-    cur_head: str | None = None
-    cur_at = 0
-    buf: list[str] = []
-    for idx, line in enumerate(md.split("\n"), 1):
-        if line.startswith("## "):
-            if cur_head is not None:
-                out.append((cur_head, "\n".join(buf), cur_at))
-            cur_head = line[3:].strip()
-            cur_at = idx
-            buf = []
-        elif cur_head is not None:
-            buf.append(line)
-    if cur_head is not None:
-        out.append((cur_head, "\n".join(buf), cur_at))
-    return out
-
-
-def _parse_rows(chunk: str, hooks: Any) -> list[list[str]]:
-    out: list[list[str]] = []
-    seen_header = False
-    for raw in chunk.split("\n"):
-        line = raw.strip()
-        if not line.startswith("|"):
-            continue
-        cells = hooks.split_cells(line)
-        if not cells:
-            continue
+def _parse_rows(chunk: str, head: str, hooks: Any) -> list[list[str]]:
+    rows = (hooks.split_cells(line) for raw in chunk.splitlines() if (line := raw.strip()))
+    header, rule = next(rows, []), next(rows, [])
+    if len(header) != 5 or len(rule) != 5 or not hooks.is_rule(rule):
+        die("编年史「%s」应有一张五列表格，含表头、分隔行和赛季" % head)
+    seasons = []
+    for cells in rows:
         if hooks.is_rule(cells):
-            seen_header = True
             continue
-        if not seen_header:
-            continue
-        out.append(cells)
-    return out
+        if len(cells) != 5 or not re.fullmatch(r"S\d+", cells[0]) or not cells[1]:
+            die("编年史「%s」赛季行应为 S编号 起的五列；新年份请用 ## 分节：%r" % (head, cells[:2]))
+        seasons.append(cells)
+    if not seasons:
+        die("编年史「%s」没有赛季" % head)
+    return seasons
+
+
+def _era_name(head: str) -> str:
+    year, sep, name = head.partition("·")
+    if not sep:
+        return head.strip()
+    name = name.strip()
+    # 分隔点也可能在着色范围内。只保留跨过分隔点的颜色，不保留年份。
+    marker = markup.Markers(head).at(len(year))
+    if marker:
+        if name.startswith("}"):
+            return name[1:].lstrip()
+        return "{%s|%s" % (marker[0], name)
+    return name
 
 
 def render_chronicle(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, str]:
     """渲染「版式：编年史」：纵向星轨时间轴 + 比例时长刻条 + 章节行内刻度。"""
-    secs = _split_sections(md)
+    body = hooks.meta_line.sub("", md[md.index("\n") :])
+    secs = markup.split_sections(body)
     era_blocks: list[str] = []
 
     for sec_i, (head, chunk, at) in enumerate(secs, 1):
-        row_items = [c for c in _parse_rows(chunk, hooks) if len(c) >= 5]
-
+        era_html = inline(_era_name(head), rich=True)
+        era_title = text_of(era_html, collapse=True)
+        if not era_title:
+            die("%s 编年史每张赛季表前应有非空的 ## 年份标题" % slug)
+        row_items = _parse_rows(chunk, head, hooks)
         ycode = "Y%d" % sec_i
-        era_name = head.split("·", 1)[-1].strip() if "·" in head else head
-        chip_text = "%s %s" % (ycode, re.sub(r"（[^）]*）", "", era_name).strip())
+        chip_text = "%s %s" % (ycode, re.sub(r"（[^）]*）", "", era_title).strip())
 
         years: list[str] = []
         has_live = False
         cards: list[str] = []
-        for cells in row_items:
-            scode, name_raw, date_raw, days_raw, desc_raw = cells[:5]
-            sm = NUM_RE.search(scode)
-            snum = int(sm.group(0)) if sm else 0
-            slabel = "S%02d" % snum if snum else scode
+        for scode, name_raw, date_raw, days_raw, desc_raw in row_items:
+            slabel = "S%02d" % int(scode[1:])
 
             name_parts = [p.strip() for p in name_raw.split(CELL_BREAK) if p.strip()]
             zh_name = name_parts[0].strip("*") if name_parts else ""
@@ -165,7 +157,7 @@ def render_chronicle(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, 
                 ycode,
                 bmark(at),
                 htmllib.escape(chip_text, quote=True),
-                inline(era_name, rich=True),
+                era_html,
                 htmllib.escape(era_meta),
                 "\n".join(cards),
             )
@@ -200,7 +192,7 @@ def render_chronicle(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, 
         head,
         shell.nav(title, toolbar=toolbar),
         shell.page_head(title),
-        '<main data-src="%s" data-hash="%s">' % (shell.doc_id(shell.source_path(slug)), digest),
+        '<main data-src="%s" data-src-hash="%s">' % (shell.doc_id(shell.source_path(slug)), digest),
         *era_blocks,
         "</main>",
         "",
@@ -227,18 +219,25 @@ def check(md: str, out: str, slug: str, hooks: Any) -> None:
     raw_txt = text_of(main)
     if "](" in raw_txt or "**" in raw_txt:
         die("%s 正文有未展开的 markdown 标记" % slug)
-    got = plain(raw_txt)
-    missing: list[str] = []
-    for head, chunk, _ in _split_sections(md):
-        era_name = head.split("·", 1)[-1].strip() if "·" in head else head
-        ht = plain(text_of(inline(era_name, rich=True)))
-        if ht and ht not in got:
-            missing.append(ht)
-        for cells in _parse_rows(chunk, hooks):
-            if len(cells) >= 2:
-                zh = cells[1].split(CELL_BREAK, 1)[0].strip("*")
-                zt = plain(text_of(inline(zh, rich=True)))
-                if zt and zt not in got:
-                    missing.append(zt)
-    if missing:
-        die("%s 遗漏条目：%s" % (slug, "、".join(missing[:5])))
+    # 从整篇源稿逐行取标题和赛季，不依赖渲染器切出的分节或表格。
+    expected = []
+    for raw in md.splitlines():
+        if raw.startswith("## "):
+            name = text_of(inline(raw[3:], rich=True)).split("·", 1)[-1]
+            expected.append(("sect-label", plain(name)))
+        elif match := re.match(r"^\s*\|\s*S(\d+)\s*\|", raw):
+            cells = hooks.split_cells(raw.strip())
+            name = cells[1].split(CELL_BREAK, 1)[0].strip().strip("*")
+            expected.append(("ch-num", "S%02d" % int(match[1])))
+            expected.append(("ch-name", plain(text_of(inline(name, rich=True)))))
+
+    actual = [
+        (cls, plain(text_of(content)))
+        for _, cls, content in re.findall(
+            r'<(h2|span|h3) class="(sect-label|ch-num|ch-name)"[^>]*>(.*?)</\1>', main, re.S
+        )
+    ]
+    markup.eq("%s 编年史标题、赛季编号与名称总数" % slug, len(actual), len(expected))
+    for got, want in zip(actual, expected):
+        if got != want:
+            die("%s 编年史条目不符：%r，期望 %r" % (slug, got, want))

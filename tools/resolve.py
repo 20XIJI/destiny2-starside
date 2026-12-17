@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """实体层只读视图（Facts）、站内文本/图标读取与词条池主键解析。"""
 
 from __future__ import annotations

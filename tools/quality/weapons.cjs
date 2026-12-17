@@ -1459,3 +1459,180 @@ test('weapons: tiered weapons expose enhanced mods at T4-T5, base mods at T1-T3,
   assert.ok(oldMods.every((p) => !T.isEnhancedMod(p)), '非升阶武器不应出现强化武器模组')
   assert.ok(oldMods.some((p) => T.P.p[p][0] === 941997506), '非升阶武器应保留普通伊卡洛斯握把')
 })
+
+test('weapons: timing and magazine tooltips explain each change shown in the stat panel', () => {
+  const ctx = makeAppCtx({ win: { WPN_TEXT: TEXT_GZ } })
+  vm.runInNewContext(APP_RAW.replace(/\}\(\)\);\s*$/,
+    'poolReady(); window.__stats = { S, WR, readUrl, decodeRoll, compute, statsPanel, statTip };\n}());\n'), ctx)
+  const T = ctx.window.__stats
+  function breakdown(query, stat, base, total) {
+    ctx.location.search = '?' + query
+    T.readUrl()
+    const i = T.S.sel
+    const roll = T.decodeRoll(i, T.S.urlRoll)
+    T.S.rolls[T.WR[i][0]] = roll
+    const res = T.compute(i, roll)
+    const row = res.rows.find((r) => r.name === stat)
+    assert.ok(T.statsPanel(i, res).includes(`data-num="${row.s}">${total}<`), query)
+    const tip = T.statTip(i, row.s)
+    const rows = Array.from(tip.matchAll(/<td>([^<]+)<\/td><td class="n">([+-]?\d+)<\/td>/g), (m) => [m[1], Number(m[2])])
+    assert.deepEqual(rows.shift(), ['基础', base], query)
+    assert.deepEqual(rows.pop(), ['合计', total], query)
+    assert.equal(rows.reduce((value, [, delta]) => value + delta, base), total, tip)
+    return rows
+  }
+  const charge = breakdown('w=852069910&mod=3779301690', '充能时间', 967, 934)
+  assert.equal(charge.length, 1, '强化模组与大师杰作并列最高，只计入一次')
+  assert.match(charge[0][0], /强化充能时间/)
+  assert.match(charge[0][0], /大师杰作/)
+  assert.doesNotMatch(charge[0][0], /T5/)
+  assert.deepEqual(breakdown('w=852069910&mw=稳定性', '充能时间', 967, 951), [['T5', -16]])
+  assert.deepEqual(breakdown('w=2485400469&perks=3956406253&mw=拔枪速度&mod=2274738792', '蓄力时间', 667, 516),
+    [['弹性弓弦', -67], ['大师杰作', -34], ['T5', -17], ['强化拔枪速度', -33]])
+  assert.deepEqual(breakdown('w=2485400469&perks=4185607275', '蓄力时间', 667, 700), [['高弹力弓弦', 33]])
+  assert.deepEqual(breakdown('w=1715391576&perks=1783397184&mw=-', '弹匣', 5, 6), [['战术弹匣（强化保底）', 1]])
+  assert.deepEqual(breakdown('w=1715391576&perks=1065371964&mw=-', '弹匣', 5, 6), [['附加弹匣', 1]])
+})
+
+test('weapons: statTip matches compute on double-counted perks, part specs, and P_CD stats', () => {
+  const ctx = makeAppCtx({ win: { WPN_TEXT: TEXT_GZ } })
+  const appSrc = APP_RAW.replace(
+    /\}\(\)\);\s*$/,
+    'poolReady(); window.__STATTIP_TEST = { WR, P, BY_HASH, compute, statTip, rollOf, poolRow, cellsOf, shownPlug, plugName };\n}());\n'
+  )
+  vm.runInNewContext(appSrc, ctx)
+  const T = ctx.window.__STATTIP_TEST
+
+  const findWeaponWithPlug = (nameSub, pred) => {
+    for (let i = 0; i < T.WR.length; i++) {
+      const pr = T.poolRow(i)
+      if (!pr) continue
+      for (let c = 0; c < pr[2].length; c++) {
+        for (const cell of T.cellsOf(pr[2][c])) {
+          const p = T.shownPlug(cell)
+          if (T.plugName(p).includes(nameSub) && (!pred || pred(p))) return { i, c, p }
+        }
+      }
+    }
+    throw new Error(`No weapon found with plug ${nameSub}`)
+  }
+
+  const cases = [
+    { nameSub: '钢铁握把', statName: '稳定性', pred: (p) => T.P.p[p][4].length > 0 },
+    { nameSub: '高爆载荷', statName: '填装速度', pred: (p) => T.P.p[p][4].length > 0 },
+    { nameSub: '禅意时刻', statName: '稳定性', pred: (p) => T.P.p[p][4].length > 0 },
+    { nameSub: '防御握把', statName: '防御抗性', pred: null },
+    { nameSub: '嫉妒军械库', statName: '弹药生成', pred: (p) => T.P.p[p][5].length > 0 },
+  ]
+  for (const { nameSub, statName, pred } of cases) {
+    const hit = findWeaponWithPlug(nameSub, pred)
+    const roll = T.rollOf(hit.i)
+    roll.sel[hit.c] = hit.p
+    const res = T.compute(hit.i, roll)
+    const row = res.rows.find((r) => r.name === statName)
+    assert.ok(row, `${nameSub} weapon must expose ${statName}`)
+    const html = T.statTip(hit.i, row.s)
+    const sumMatch = /<tr class="sum"><td>合计<\/td><td class="n">([^<]+)<\/td><\/tr>/.exec(html)
+    assert.ok(sumMatch, `${nameSub} statTip must include 合计`)
+    assert.equal(Number(sumMatch[1]), row.value, `${nameSub} statTip 合计应与属性条一致`)
+    const occurrences = html.split(T.plugName(hit.p)).length - 1
+    assert.equal(occurrences, 1, `${nameSub} 不应在 statTip 中重复计入两次`)
+  }
+})
+
+test('weapons: BY_HASH null-prototype, andExpr incomplete token recovery, S.urlRoll race, and corrupted localStorage', async () => {
+  const deps = 'function has(list, x) { return list.indexOf(x) !== -1; }\n'
+  const { tokenize, parse } = weaponFns(['normQ', 'tokenize', 'parse'], deps)
+  const keys = ['is', 'perk', 'stat', 'season', 'name']
+  const q = (s) => JSON.parse(JSON.stringify(parse(tokenize(s), keys), (k, v) => k === 'tok' ? undefined : v))
+  assert.deepEqual(q('() is:手炮'), { op: 'kw', k: 'is', v: '手炮' })
+  assert.deepEqual(q('is: is:手炮'), { op: 'kw', k: 'is', v: '手炮' })
+  assert.deepEqual(q('stat: is:手炮'), { op: 'kw', k: 'is', v: '手炮' })
+
+  const ls = {
+    'wpn.pins': '{"bad":1}',
+    'wpn.rolls': '[]',
+    'wpn.rail': '"240px\\"><img src=x>"',
+    'wpn.view': '"evil"',
+  }
+  const splitBody = fakeEl()
+  const ctxCorrupt = makeAppCtx({
+    win: { WPN_TEXT: TEXT_GZ },
+    doc: {
+      getElementById: (id) => id === 'find'
+        ? fakeEl({ outerHTML: '<ol class="wpn-grid skel"></ol>', querySelector: (s) => s === '.wpn-body' ? splitBody : fakeEl() })
+        : fakeEl(),
+    },
+    extra: {
+      location: { href: 'http://localhost/weapons/index.html?w=constructor', pathname: '/weapons/index.html', search: '?w=constructor' },
+      localStorage: { getItem: (k) => Object.prototype.hasOwnProperty.call(ls, k) ? ls[k] : null, setItem() {} },
+    },
+  })
+  const appSrc = APP_RAW.replace(
+    /\}\(\)\);\s*$/,
+    'window.__EDGE_TEST = { S, WR, BY_HASH, pins, rollOf, defaultRoll, renderSplit, poolReady, textReady, open, syncFromUrl };\n}());\n'
+  )
+  vm.runInNewContext(appSrc, ctxCorrupt)
+  const C = ctxCorrupt.window.__EDGE_TEST
+  assert.equal(Object.getPrototypeOf(C.BY_HASH.wpn), null)
+  assert.equal(Object.getPrototypeOf(C.BY_HASH.armor), null)
+  assert.equal(Object.getPrototypeOf(C.BY_HASH.sets), null)
+  assert.equal(C.S.sel, null, '?w=constructor 不得命中 Object.prototype')
+  assert.deepEqual([...C.pins], [])
+  assert.equal(C.S.rail, 240)
+  assert.equal(C.S.view, 'grid')
+  C.poolReady()
+  C.textReady()
+  C.S.rolls[C.WR[0][0]] = { sel: [] }
+  const r0 = C.rollOf(0)
+  assert.ok(r0 && !Array.isArray(r0.sel) && typeof r0.sel === 'object', '损坏的 roll.sel 应回退到 defaultRoll')
+  C.S.rolls[C.WR[0][0]] = { sel: { 0: 9999999 } }
+  const r0b = C.rollOf(0)
+  assert.deepEqual(JSON.stringify(r0b), JSON.stringify(C.defaultRoll(0)))
+  C.S.rail = 9999
+  C.S.sel = 0
+  C.renderSplit()
+  assert.match(splitBody.innerHTML, /style="--rail:280px"/, 'renderSplit 应对 --rail 做数值范围夹紧')
+
+  let resolvePool = null
+  const poolGzBuf = zlib.gzipSync(Buffer.from(JSON.stringify(POOL_GZ)))
+  const textGzBuf = zlib.gzipSync(Buffer.from(JSON.stringify(TEXT_GZ)))
+  const wpnA = WPN_GZ.w[0][0]
+  const idxB = WPN_GZ.w.findIndex((r, idx) => idx !== 0 && POOL_GZ.w[idx] && POOL_GZ.w[idx][4])
+  assert.ok(idxB > 0, 'need a tiered weapon B to verify S.urlRoll does not overwrite its default tier')
+  const wpnB = WPN_GZ.w[idxB][0]
+  const ctxRace = makeAppCtx({
+    win: { WPN_POOL: null, WPN_TEXT: null },
+    extra: {
+      Blob,
+      TextDecoder,
+      Response,
+      DecompressionStream,
+      fetch(url) {
+        if (String(url).includes('pool.json.gz')) {
+          return new Promise((resolve) => { resolvePool = () => resolve(new Response(poolGzBuf)) })
+        }
+        return Promise.resolve(new Response(textGzBuf))
+      },
+      location: {
+        href: `http://localhost/weapons/index.html?w=${wpnA}&t=1&mw=-`,
+        pathname: '/weapons/index.html',
+        search: `?w=${wpnA}&t=1&mw=-`,
+      },
+    },
+  })
+  vm.runInNewContext(appSrc, ctxRace)
+  const R = ctxRace.window.__EDGE_TEST
+  assert.equal(R.S.sel, 0)
+  assert.equal(R.S.urlRoll && R.S.urlRoll.sel, 0)
+  await new Promise((r) => setImmediate(r))
+  R.open('wpn', idxB)
+  assert.equal(R.S.sel, idxB)
+  assert.equal(R.S.urlRoll, null, '切到另一把武器时必须清除旧 S.urlRoll')
+  assert.ok(typeof resolvePool === 'function', 'pool.json.gz 应处于异步加载中')
+  resolvePool()
+  for (let k = 0; k < 20 && !ctxRace.window.WPN_POOL; k++) await new Promise((r) => setTimeout(r, 10))
+  assert.ok(ctxRace.window.WPN_POOL, 'pool.json.gz 应已完成异步加载')
+  assert.equal(R.rollOf(idxB).t, 5, '延迟到达的 pool 不得把旧武器 URL roll (t=1) 写入新武器')
+  assert.deepEqual(JSON.stringify(R.S.rolls[wpnB]), JSON.stringify(R.defaultRoll(idxB)))
+})

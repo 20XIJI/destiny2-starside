@@ -205,6 +205,7 @@ class BuildContext:
     row_spots: dict[int, list[tuple[str, str, str] | None]] = field(
         default_factory=dict
     )
+    line_map: list[int] | None = None
     origins: editmap.Origins | None = None
     layout_page: layout.Page | None = None
     typeset: bool = False
@@ -226,6 +227,18 @@ class BuildContext:
             scale_line=SCALE_LINE,
             meta_line=META_LINE,
         )
+
+
+def _src_line(ctx: BuildContext | None, n: int) -> int:
+    if ctx is None or not ctx.line_map:
+        return n
+    return ctx.line_map[min(n, len(ctx.line_map) - 1)]
+
+
+def _bmark(ctx: BuildContext | None, a: int, b: int | None = None) -> str:
+    sa = _src_line(ctx, a)
+    sb = _src_line(ctx, b) if b is not None else None
+    return bmark(sa, sb)
 
 
 CELL_BREAK = "\\\\"
@@ -647,7 +660,7 @@ def render_table(
         locked_cols.update(colkey(c) for c in head)
     lock_attr = ' data-se-lock="1"' if is_palette else ""
 
-    o = ['<table class="gen"%s>' % attr, "<thead>", "<tr%s%s>" % (bmark(base), lock_attr)]
+    o = ['<table class="gen"%s>' % attr, "<thead>", "<tr%s%s>" % (_bmark(ctx, base), lock_attr)]
     o += [
         wrap(
             "th",
@@ -674,7 +687,8 @@ def render_table(
     dex = ctx.dex if ctx is not None else None
     for ri, (cells, n) in enumerate(zip(rows, span)):
         at = base + 2 + ri
-        mark = "" if prev is not None and at == prev + 1 else bmark(at)
+        src_at = _src_line(ctx, at)
+        mark = "" if prev is not None and src_at == prev + 1 else bmark(src_at)
         if cells is None:
             o += ["</tbody>", "<tbody>"]
             band = 1
@@ -686,7 +700,7 @@ def render_table(
                 "<tbody>",
                 '<tr class="lane"%s%s>%s</tr>'
                 % (
-                    bmark(at),
+                    bmark(src_at),
                     lock_attr,
                     wrap(
                         "th",
@@ -696,7 +710,7 @@ def render_table(
                     ),
                 ),
             ]
-            prev = at
+            prev = src_at
             band = 1
             continue
         row = []
@@ -728,7 +742,7 @@ def render_table(
         if typeset_on:
             row[-1] = typeset_cell(row[-1])
         row = [cost_cell(c) for c in row]
-        prev = at
+        prev = src_at
         body = "".join(row)
         if dex is not None and ctx is not None and n:
             index_row(dex, row[0], stamp, indexed, lane, ctx)
@@ -1126,7 +1140,7 @@ def render_blocks(
         if i + 1 < len(lines) and lines[i + 1].startswith(": "):
             o.append('<dl class="rules">')
             while i + 1 < len(lines) and lines[i + 1].startswith(": "):
-                o.append(wrap("dt", lines[i], bmark(base + i), ctx=ctx))
+                o.append(wrap("dt", lines[i], _bmark(ctx, base + i), ctx=ctx))
                 i += 1
                 dstart = i
                 defn = []
@@ -1147,7 +1161,7 @@ def render_blocks(
                     wrap(
                         "dd",
                         "<br>".join(defn),
-                        bmark(base + dstart, base + i - 1),
+                        _bmark(ctx, base + dstart, base + i - 1),
                         ctx=ctx,
                     )
                 )
@@ -1162,7 +1176,7 @@ def render_blocks(
             while i < len(lines) and lines[i].startswith("- "):
                 item = lines[i][2:]
                 hit = markup.LEAF.match(item)
-                html = wrap("li", item, bmark(base + i), ctx=ctx)
+                html = wrap("li", item, _bmark(ctx, base + i), ctx=ctx)
                 if hit and (hit.group(1), hit.group(2)) == prev:
                     html = html.replace(
                         'class="%s"' % hit.group(1),
@@ -1188,7 +1202,7 @@ def render_blocks(
             wrap(
                 "p",
                 "<br>".join(ln.strip() for ln in lines[start:i]),
-                bmark(base + start, base + i - 1),
+                _bmark(ctx, base + start, base + i - 1),
                 ctx=ctx,
             )
         )
@@ -1419,7 +1433,7 @@ def render(
                 or (ctx.slug == "rotation" and (rota is not None or bool(CYCLE_LINE.search(chunk))))
             )
             lock_h2 = ' data-se-lock="1"' if head_locked else ""
-            o.append('<h2 class="sect-label"%s%s%s>%s%s</h2>' % (bmark(at), chip_attr, lock_h2, head_html, chip))
+            o.append('<h2 class="sect-label"%s%s%s>%s%s</h2>' % (_bmark(ctx, at), chip_attr, lock_h2, head_html, chip))
             if si == 1 and flag_of(md, "推算器"):
                 o.append('<div class="armor-calc" data-armor-calc></div>')
             ctx.section = ("sec-%d" % si, sec_title)
@@ -1850,6 +1864,7 @@ def _prepare_build_context(
     require_eager: bool = False,
     row_keys: dict[int, list[str]] | None = None,
     row_spots: dict[int, list[tuple[str, str, str] | None]] | None = None,
+    line_map: list[int] | None = None,
 ) -> tuple[str, str, Icons, BuildContext]:
     """校验输出目录与首屏图标配置，并构建单页所需的 Icons / pagedex / BuildContext。"""
     outdir = os.path.join(shell.SITE, *where.split("/"))
@@ -1882,6 +1897,7 @@ def _prepare_build_context(
         dex=dex,
         row_keys=row_keys if row_keys is not None else {},
         row_spots=row_spots if row_spots is not None else {},
+        line_map=line_map,
         origins=origins,
         layout_page=layout.Page(slug, where, icons.html, origins=origins),
         typeset=flag_of(md, "说明排印"),
@@ -1943,12 +1959,19 @@ def build(slug: str) -> None:
         digest = src_hash(md)
         row_keys: dict[int, list[str]] = {}
         row_spots: dict[int, list[tuple[str, str, str] | None]] = {}
+        line_map: list[int] | None = None
         origins = editmap.Origins()
         if rows.is_skeleton(md):
-            md, row_keys, _, row_spots = rows.expand(md, slug, where)
+            md, row_keys, _, row_spots, line_map = rows.expand(md, slug, where)
 
         outdir, eager, icons, ctx = _prepare_build_context(
-            md, slug, where, origins, row_keys=row_keys, row_spots=row_spots
+            md,
+            slug,
+            where,
+            origins,
+            row_keys=row_keys,
+            row_spots=row_spots,
+            line_map=line_map,
         )
 
         layout_mode = meta_of(md, "版式", required=False)

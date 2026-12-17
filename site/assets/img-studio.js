@@ -647,12 +647,19 @@ function ensureDialog() {
     }
     if (!busy && curBlob) setZoom(curZoom === 'fit' ? 'actual' : 'fit');
   });
+  const outside = (e) => {
+    const r = dlg.getBoundingClientRect();
+    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+  };
   let downOnBackdrop = false;
   dlg.addEventListener('pointerdown', (e) => {
-    downOnBackdrop = e.target === dlg;
+    downOnBackdrop = e.target === dlg && outside(e);
+  });
+  dlg.addEventListener('pointercancel', () => {
+    downOnBackdrop = false;
   });
   dlg.addEventListener('click', (e) => {
-    if (downOnBackdrop && e.target === dlg) dlg.close();
+    if (downOnBackdrop && e.target === dlg && outside(e)) dlg.close();
     downOnBackdrop = false;
   });
   dlg.addEventListener('keydown', (e) => {

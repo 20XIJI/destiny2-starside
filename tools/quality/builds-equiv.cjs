@@ -156,8 +156,209 @@ function main() {
 if (require.main === module) {
   main();
 } else {
-  const { test } = require('./harness.cjs');
+  const vm = require('vm');
+  const { test, funcSource, FULL_BUILD } = require('./harness.cjs');
   test('builds-equiv: all s29 builds match toMarkdown, source.lacking(), and dimUrl', () => {
     main();
+  });
+
+  test('builds/render: blocks javascript: author links and handles prototype-key slugs in bootView', async () => {
+    const gzPath = path.join(ROOT, 'site/builds/shards/s29.json.gz');
+    const shard = JSON.parse(zlib.gunzipSync(fs.readFileSync(gzPath)).toString('utf-8'));
+    const slug = Object.keys(shard.builds)[0];
+    const sample = JSON.parse(JSON.stringify(shard.builds[slug]));
+    sample.by = [
+      ['安全作者', 'https://space.bilibili.com/1'],
+      ['恶意作者', 'javascript:alert(1)'],
+      ['协议注入', 'data:text/html,<svg onload=alert(1)>'],
+    ];
+    const html = render.renderBuildHtml(sample, shard, slug, { up: '../../' });
+    assert.match(html, /<a class="who" href="https:\/\/space\.bilibili\.com\/1"/);
+    assert.doesNotMatch(html, /javascript:/i);
+    assert.doesNotMatch(html, /data:text\/html/i);
+    assert.match(html, /<span class="who"><span class="nm">恶意作者<\/span><\/span>/);
+
+    const prevWindow = global.window;
+    const prevLocation = global.location;
+    try {
+      const mainEl = {
+        className: 'b-arc',
+        innerHTML: '',
+        dataset: { shards: '{"s29":"1"}', seasons: '{"s29":"S29"}' },
+        removeAttribute() {},
+      };
+      global.window = { starsideBoot: { loadGz: () => Promise.resolve(shard) } };
+      global.location = { search: '?id=s29/constructor' };
+      const res = await render.bootView(mainEl);
+      assert.equal(res, null);
+      assert.match(mainEl.innerHTML, /配装不存在或已下架/);
+    } finally {
+      global.window = prevWindow;
+      global.location = prevLocation;
+    }
+  });
+
+  test('poster/app.js: renderInline parses balanced-paren links in linear time without ReDoS', () => {
+    const ctx = {
+      state: { autoColor: false },
+      AUTO_TERMS: [],
+      VALID_TOKENS: {},
+      esc: (s) => String(s),
+      autoColorPlain: (s) => s,
+    };
+    vm.createContext(ctx);
+    vm.runInContext(funcSource('poster/app.js', 'renderInline') + '\nthis.renderInline = renderInline;', ctx);
+    const t0 = performance.now();
+    const evil = '[a](' + 'a'.repeat(60);
+    assert.equal(ctx.renderInline(evil), evil);
+    const dt = performance.now() - t0;
+    assert.ok(dt < 5, `60-char unclosed markdown link took ${dt.toFixed(2)} ms (>= 5 ms)`);
+    assert.equal(
+      ctx.renderInline('[Wiki](https://en.wikipedia.org/wiki/Foo_(bar))'),
+      '<span class="ps-link">Wiki</span>'
+    );
+  });
+
+  test('tier/app.js: addFilteredToBench locks confirming and readCustomImage resolves null safely on failures', async () => {
+    let confirmCalls = 0;
+    let resolveConfirm = null;
+    const ctxTier = {
+      confirming: false,
+      filteredItems: () => Array.from({ length: 201 }, (_, i) => ({ id: 'i' + i })),
+      showToast() {},
+      getDialog: () => Promise.resolve({
+        confirm() {
+          confirmCalls++;
+          return new Promise((r) => { resolveConfirm = r; });
+        },
+      }),
+      document: {
+        createDocumentFragment: () => ({ appendChild() {} }),
+        createElement: () => ({ width: 0, height: 0, getContext: () => null }),
+      },
+      placedMap: Object.create(null),
+      state: { bench: [] },
+      activeTileById: Object.create(null),
+      benchEl: { appendChild() {} },
+      makeTile: () => ({}),
+      syncLibPlaced() {},
+      syncBenchChrome() {},
+      makeId: () => 'u:1',
+      FileReader: function () {
+        this.readAsDataURL = () => {
+          this.result = 'data:image/png;base64,AA==';
+          this.onload();
+        };
+      },
+      Image: function () {
+        this.width = 0;
+        this.height = 0;
+        Object.defineProperty(this, 'src', {
+          set: () => { if (this.onload) this.onload(); },
+        });
+      },
+    };
+    const tierSrc = fs.readFileSync(path.join(ROOT, 'site/tier/app.js'), 'utf8');
+    const addFnMatch = /async function addFilteredToBench\(\)[\s\S]*?\n  \}/.exec(tierSrc);
+    assert.ok(addFnMatch, 'tier/app.js 里应包含 addFilteredToBench');
+    vm.createContext(ctxTier);
+    vm.runInContext(
+      addFnMatch[0] + '\n' +
+      funcSource('tier/app.js', 'readCustomImage') + '\nthis.f = { addFilteredToBench, readCustomImage };',
+      ctxTier
+    );
+    const p1 = ctxTier.f.addFilteredToBench();
+    const p2 = ctxTier.f.addFilteredToBench();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(confirmCalls, 1, 'concurrent addFilteredToBench must not open duplicate confirm dialog');
+    resolveConfirm(false);
+    await Promise.all([p1, p2]);
+    assert.equal(ctxTier.confirming, false);
+
+    const imgZero = await ctxTier.f.readCustomImage({ name: 'empty.svg' });
+    assert.equal(imgZero, null, '0-dimension image must resolve null instead of throwing/hanging');
+  });
+
+  test('only real header fields and class sections supply build identities and required fields', () => {
+    const valid = FULL_BUILD('猎人').replace('职业：猎人', '职业：猎人#1');
+    const at = valid.indexOf('\n\n## 职业');
+    const header = valid.slice(0, at), cls = valid.slice(at);
+    const noise = '\n\n## 审核意见\n职业：术士\n核心：错误\n合集：是\n推荐人：乙 | example.com';
+    const reviewed = header + noise + cls;
+    assert.deepEqual(source.lacking(reviewed), []);
+    assert.equal(source.isSet(reviewed), false);
+    assert.deepEqual(source.same(reviewed), ['猎人', '甲', '猎人', '烈日', '星界夜鹰']);
+    assert.deepEqual(source.summary(reviewed).cores, ['星界夜鹰']);
+    for (const [key, label] of [['推荐人', '推荐人'], ['场景', '场景'], ['强度', '强度'],
+      ['分支', '属性'], ['核心', '核心'], ['职业', '职业']]) {
+      const missing = valid.replace(new RegExp(`^${key}：.*$`, 'm'), '');
+      assert.ok(source.lacking(missing + '\n\n## 注解\n' + key + '：假值').includes(label), key);
+    }
+    assert.ok(source.lacking(header + '\n职业：猎人').includes('职业'));
+    assert.ok(source.lacking(header + '\n职业：猎人' + cls).length);
+    assert.ok(source.lacking(valid.replace('超能：', '超能：\n推荐人：')).length);
+    assert.ok(source.lacking(header + '\n推荐人：' + cls).length);
+    assert.ok(source.lacking(valid + '\n# 另一份').length);
+  });
+
+  test('single builds need a dated header, skill rows (even empty) and six ordered stats in their own sections', () => {
+    const full = FULL_BUILD('单套');
+    assert.deepEqual(source.lacking(full), []);
+    for (const field of ['更新', '超能', '星相', '碎片', '六维']) {
+      const line = full.match(new RegExp(`^${field}：.*$`, 'm'))[0];
+      const misplaced = full.replace(line, '') + '\n' + line;
+      assert.ok(source.lacking(misplaced).some(s => s.includes(field)), field);
+    }
+    for (const bad of ['26.9.1', '2026/9/1', '2026.123.1', '2026.9.01x']) {
+      assert.ok(source.lacking(full.replace('2026.9.1', bad)).some(s => s.includes('更新')));
+    }
+    for (const bad of ['生命 ~', '近战 ~ ｜ 生命 ~', '生命 ~ ｜ 近战 ~ ｜ 手雷 ~', '生命 ~ | 近战 ~']) {
+      assert.ok(source.lacking(full.replace('生命 ~ ｜ 近战 ~', bad)).some(s => s.includes('六维')));
+    }
+  });
+
+  test('collections require a distinct header, complete members and valid optional member authors', () => {
+    const top = '# 合集\n合集：是\n推荐人：甲\n更新：2026.9.1\n场景：突袭\n强度：强力';
+    const member = '\n' + FULL_BUILD('一套')
+      .replace('推荐人：甲\n更新：2026.9.1\n场景：突袭', '描述：清怪').replace('强度：强力\n', '');
+    const by = member.replace('描述：', '推荐人：乙\n描述：');
+    assert.deepEqual(source.lacking(top + member + by), []);
+    assert.ok(source.lacking(top.replace('推荐人：甲', '') + member + by).includes('推荐人'));
+    assert.ok(source.lacking(top + member + by.replace('推荐人：乙', '推荐人：乙 | example.com')).some((s) => s.includes('推荐人')));
+    const partial = member.replace('描述：清怪', '') + '\n\n## 注解\n描述：清怪';
+    assert.ok(source.lacking(top + member + member + partial).includes('第 3 套的使用场景'));
+    assert.ok(source.lacking(top + member + member.replace('职业：猎人', '') + '\n职业：猎人')
+      .includes('第 2 套的职业'));
+    const noDate = top.replace('更新：2026.9.1\n', '');
+    assert.ok(source.lacking(noDate + member + member.replace('描述：', '更新：2026.9.1\n描述：')).some(s => s.includes('更新')));
+    for (const field of ['超能', '星相', '碎片', '六维']) {
+      const missing = member.replace(new RegExp(`^${field}：.*$`, 'm'), '');
+      assert.ok(source.lacking(top + member + missing).some(s => s.includes(`第 2 套的${field}`)));
+    }
+  });
+
+  test('builds/source.js: lacking() validates recommender URLs while allowing plain names and https links', () => {
+    const mk = (...byLines) => FULL_BUILD('测试配装').replace('推荐人：甲', byLines.join('\n'));
+
+    assert.deepEqual(source.lacking(mk('推荐人：余是猫')), []);
+    assert.deepEqual(source.lacking(mk('推荐人：余是猫 | https://space.bilibili.com/123')), []);
+    assert.deepEqual(source.lacking(mk('推荐人：余是猫 | http://example.com/u?a=1&b=2')), []);
+
+    for (const bad of [
+      '推荐人：恶意 | javascript:alert(1)',
+      '推荐人：恶意 | data:text/html,<svg>',
+      '推荐人：恶意 | https://example.com/"onclick=1',
+      '推荐人：恶意 | https://example.com/<tag>',
+      '推荐人：恶意 | https://example.com/a\\b',
+      '推荐人：恶意 | https://example.com/\x01',
+      '推荐人：恶意 | https://example.com/a | extra',
+      '推荐人： | https://example.com',
+    ]) {
+      const lack = source.lacking(mk(bad));
+      assert.ok(lack.length > 0, `expected lacking() to reject ${JSON.stringify(bad)}`);
+    }
+
+    const multiBad = source.lacking(mk('推荐人：正常作者', '推荐人：第二作者 | javascript:alert(1)'));
+    assert.ok(multiBad.length > 0, 'second recommender line with javascript: URL must also be rejected');
   });
 }
