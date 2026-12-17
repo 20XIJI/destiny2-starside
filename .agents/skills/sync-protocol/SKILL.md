@@ -60,16 +60,7 @@ Exit code `0` means every Z3 property, quotient case, and live-code check passed
 
 ### 2. TLA+ Model Check (Concurrency & Crash Interleavings)
 
-Check `model/SyncProtocol.tla` (with config `model/SyncProtocol.cfg` and view `model/SyncProtocol.view.mjs`) using the **`/statechart`** skill, writing output to a fresh scratch directory outside the repo (e.g., `/tmp/starside-sync-chart-<timestamp>`):
-
-```bash
-TLA2TOOLS="$HOME/.cache/statechart/tla2tools.jar" JAVA="$(command -v java)" \
-  ~/.gemini/config/skills/statechart/scripts/statechart \
-  .agents/skills/sync-protocol/model/SyncProtocol.tla \
-  --config .agents/skills/sync-protocol/model/SyncProtocol.cfg \
-  --view .agents/skills/sync-protocol/model/SyncProtocol.view.mjs \
-  --out /tmp/starside-sync-chart-check
-```
+Check `model/SyncProtocol.tla` together with its config `model/SyncProtocol.cfg` and view `model/SyncProtocol.view.mjs` using the **`/statechart`** skill, directing generated output to a fresh scratch directory outside the repository. Refer to `/statechart` directly rather than hardcoding its CLI path or environment variables.
 
 Always read every TLA+ result through `/statechart`:
 - When an invariant breaks, `/statechart` reports the shortest counterexample path in plain words and draws the bug path as a Mermaid statechart.

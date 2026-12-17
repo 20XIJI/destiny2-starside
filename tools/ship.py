@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""一轮发版：本地纠正 → 对账 → 构建 → 全量回归 → 提交 → 并行部署与推送。
+"""一轮发版：本地纠正 → 对账 → 构建 → 全量回归 → 真浏览器校验 → 提交 → 并行部署与推送。
 
 用法：tools/ship.sh "提交信息"
 工作区没有改动时不必给信息，直接走部署与推送。任一步失败即停并展开现场。
@@ -214,6 +214,15 @@ def main() -> int:
         return c
     if out.strip():
         print(out.rstrip(), flush=True)
+
+    vc, vout, verr, vdt = run_cmd(["node", "tools/verify_site.cjs", "--all"])
+    if vc != 0:
+        return fail("verify", vdt, "真浏览器全站校验失败", vout, verr)
+    vlines = [ln.strip() for ln in vout.splitlines() if ln.strip()]
+    if vlines and vlines[-1].startswith(("✓ ", "· ")):
+        print(vlines[-1], flush=True)
+    else:
+        row("✓", "verify", vdt, vlines[-1] if vlines else "完成")
 
     t0 = time.perf_counter()
     st_rc, tracked, untracked, st_out, st_err = _git_status()

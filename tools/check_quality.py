@@ -3748,6 +3748,23 @@ class ShipResync(Isolated):
         self.assertEqual(self.ship.main(), 0)
         self.assertEqual(sync_n, 2)
         self.assertEqual(build_n, 2)
+        self.assertIn(["node", "tools/verify_site.cjs", "--all"], seen)
+
+    def test_ship_aborts_before_commit_when_browser_verify_fails(self):
+        seen = []
+
+        def fake_run(cmd):
+            seen.append(cmd)
+            if cmd == ["node", "tools/verify_site.cjs", "--all"]:
+                return 1, "", "  [ROUTE FAIL] /index.html\n", 0.2
+            return 0, "", "", 0.1
+
+        self.replace(self.ship, "run_cmd", fake_run)
+        self.replace(self.ship, "_git_status", lambda: (0, ["site/index.html"], [], "", ""))
+        self.replace(self.ship, "git_out", lambda *a: "")
+        self.replace(sys, "argv", ["ship.py", "msg"])
+        self.assertEqual(self.ship.main(), 1)
+        self.assertFalse(any(c[:2] == ["git", "commit"] for c in seen))
 
 
 class RecordPresentation(Isolated):

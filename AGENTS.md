@@ -47,6 +47,8 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 npm start                                     # 本地静态预览（serve site -l 3000 -c ../serve.json）
 npm run build                                 # 增量构建（--force / --all 全量重建；--normalize-only 仅纠正源稿）
 npm test                                      # Python unittest + Node offline 回归（-- --all 追加全量语料 + ruff/pyright/oxlint）
+npm run verify                                # 0-token 真浏览器增量校验（受改动路由 + 匹配探针；--all 扫全站发现路由 + 6 探针）
+npm run verify:all                            # 0-token 真浏览器全站校验（ship.py 发版前自动执行）
 
 python3 tools/convert-doc.py [slug]           # 通用资料页（省略 slug 即全部）
 python3 tools/convert-artifact-mods.py        # 神器模组页
@@ -67,7 +69,7 @@ python3 tools/migrate.py --check              # 配装源稿 markdown ⇄ JSON �
 python3 tools/icons.py --pull                 # 拉取缺失官方图转 WebP
 python3 tools/ddc.py --check                  # 检查上游 Destiny Data Compendium 差异（--update 刷新；例外记 data/authored/ddc-ignore.json）
 
-tools/ship.sh "提交信息"                       # 完整发版（调 tools/ship.py）：--normalize-only → sync → build → test → commit → 并行 deploy --no-sync + push
+tools/ship.sh "提交信息"                       # 完整发版（调 tools/ship.py）：--normalize-only → sync → build → test → verify:all → commit → 并行 deploy --no-sync + push
 python3 tools/sync.py                         # 与线上编辑台三方对账（--mine / --theirs 解冲突）
 python3 tools/deploy.py --dry-run             # 预演增量上传清单（--all 全量；--all --prune 清理远端孤儿）
 tcb fn deploy api --force                     # 修改 functions/api/ 后单独部署云函数
