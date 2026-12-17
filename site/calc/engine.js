@@ -102,12 +102,19 @@
     return Boolean(v);
   }
 
+  const SOURCE_MAP_CACHE = typeof WeakMap === 'function' ? new WeakMap() : null;
+
   function sourceMap(data) {
-    const map = Object.create(null);
     const list = (data && data.sources) || [];
+    if (SOURCE_MAP_CACHE && Array.isArray(list)) {
+      const hit = SOURCE_MAP_CACHE.get(list);
+      if (hit) return hit;
+    }
+    const map = Object.create(null);
     for (let i = 0; i < list.length; i++) {
       map[list[i].id] = list[i];
     }
+    if (SOURCE_MAP_CACHE && Array.isArray(list)) SOURCE_MAP_CACHE.set(list, map);
     return map;
   }
 
@@ -516,12 +523,18 @@
     }
   }
 
-  function drOf(data, state, source) {
+  function makeDRContext(data, state) {
+    return {
+      byId: sourceMap(data),
+      inSuper: superActive(data, state),
+      effResist: effectiveResist(data, state),
+    };
+  }
+
+  function drOf(data, state, source, preCtx) {
     if (!source) return 0;
-    const byId = sourceMap(data);
-    const inSuper = superActive(data, state);
-    const effResist = effectiveResist(data, state);
-    return clamp(evalDRFormula(data, state, source, byId, inSuper, effResist), 0, 1);
+    const ctx = preCtx || makeDRContext(data, state);
+    return clamp(evalDRFormula(data, state, source, ctx.byId, ctx.inSuper, ctx.effResist), 0, 1);
   }
 
   function computeDR(data, rawState) {
@@ -900,10 +913,10 @@
     };
   }
 
-  function valueAt(data, state, source, target) {
+  function valueAt(data, state, source, target, preCtx) {
     if (!source) return 0;
     const tgt = target || (state && state.__target) || 'boss';
-    const ctx = makeWDContext(data, state);
+    const ctx = preCtx || makeWDContext(data, state);
     return evalWDFormula(data, state, source, tgt, ctx);
   }
 
@@ -1497,6 +1510,8 @@
     isMissingRequired,
     valueAt,
     drOf,
+    makeWDContext,
+    makeDRContext,
     modRoom,
     setRoom,
     chestModLocked,

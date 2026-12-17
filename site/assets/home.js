@@ -639,13 +639,14 @@ export default function init(box, deps) {
       var hr = host.getBoundingClientRect();
       var ar = active.getBoundingClientRect();
       if (!ar.width) return;
-      if (instant) glide.style.transition = 'none';
-      glide.style.width = ar.width + 'px';
-      glide.style.transform = 'translateX(' + (ar.left - hr.left) + 'px)';
+      var jump = instant || !glide.classList.contains('is-on');
+      if (jump) glide.classList.add('is-jump');
+      glide.style.setProperty('--gw', (ar.width / 100).toFixed(4));
+      glide.style.transform = 'translate3d(' + (ar.left - hr.left + ar.width / 2).toFixed(1) + 'px,0,0)';
       glide.classList.add('is-on');
-      if (instant) {
+      if (jump) {
         void glide.offsetWidth;
-        glide.style.transition = '';
+        glide.classList.remove('is-jump');
       }
     }
 

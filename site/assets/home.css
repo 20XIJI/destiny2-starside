@@ -203,24 +203,33 @@ video.hero-mark {
 .sup-cell { display: flex; gap: 3px; }
 
 .sup-cell i {
+  position: relative;
   width: 6px;
   height: 6px;
   border: 1px solid currentcolor;
   transform: rotate(45deg);
+}
+
+.sup-cell i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentcolor;
+  opacity: 0;
   animation: sup-charge 2.4s ease-in-out infinite;
 }
 
-.sup-cell i:nth-child(2) { animation-delay: .18s; }
-.sup-cell i:nth-child(3) { animation-delay: .36s; }
+.sup-cell i:nth-child(2)::after { animation-delay: .18s; }
+.sup-cell i:nth-child(3)::after { animation-delay: .36s; }
 
 @keyframes sup-charge {
-  0%, 44%, 100% { background: none; }
-  14%, 32% { background: currentcolor; }
+  0%, 44%, 100% { opacity: 0; }
+  14%, 32% { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sup-cell i { background: currentcolor; }
-  .sup-cell i:last-child { background: none; }
+  .sup-cell i::after { opacity: 1; }
+  .sup-cell i:last-child::after { opacity: 0; }
 }
 
 .hero-band {
@@ -555,15 +564,23 @@ video.hero-mark {
   margin: -5.5px;
   border: 1px solid currentcolor;
   transform: rotate(45deg);
+}
+
+.pl-art .core::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: currentcolor;
+  opacity: 0;
   animation: pl-beat 3.4s ease-in-out infinite;
 }
 
 @keyframes pl-beat {
-  0%, 100% { background: none; }
-  50% { background: currentcolor; }
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
 }
 
-.pledge:hover .core { background: currentcolor; animation-duration: 1.4s; }
+.pledge:hover .core::after { opacity: 1; animation-duration: 1.4s; }
 
 .pl-art .lead {
   position: absolute;
@@ -602,7 +619,7 @@ video.hero-mark {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pl-art .core { background: currentcolor; }
+  .pl-art .core::after { opacity: 1; }
   .pl-art .lead b { opacity: 0; }
 }
 
@@ -977,19 +994,28 @@ body:has(.hero) main.index { position: relative; }
   left: -1px;
   top: 0;
   width: 3px;
+  height: 100%;
+  opacity: 0;
+  animation: route-hop 9s linear infinite var(--d, 0s);
+}
+
+.route b::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 3px;
   height: 3px;
   border-radius: 50%;
   background: var(--accent);
-  opacity: 0;
-  animation: route-hop 9s linear infinite var(--d, 0s);
 }
 
 @keyframes route-hop {
   0% { transform: translateY(0); opacity: 0; }
   3% { opacity: 1; }
   19% { opacity: 1; }
-  23% { transform: translateY(var(--len)); opacity: 0; }
-  100% { transform: translateY(var(--len)); opacity: 0; }
+  23% { transform: translateY(100%); opacity: 0; }
+  100% { transform: translateY(100%); opacity: 0; }
 }
 
 .index .entry {

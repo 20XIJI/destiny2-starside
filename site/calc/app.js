@@ -627,7 +627,14 @@
     });
   }
 
+  var lastComputed = null;
+  var sideCache = null;
+  var catBarCache = null;
+  var hoverRaf = 0;
+  var pendingHoverId = null;
+
   function getRowMap(res) {
+    if (res && res._rowMap) return res._rowMap;
     var map = Object.create(null);
     if (res && Array.isArray(res.rows)) {
       for (var i = 0; i < res.rows.length; i++) {
@@ -635,6 +642,7 @@
         if (r && r.id) map[r.id] = r;
       }
     }
+    if (res) res._rowMap = map;
     return map;
   }
 
@@ -642,7 +650,12 @@
     var data = curData();
     var st = curState();
     if (!data || !st || !E) return null;
-    return curMode === 'dr' ? E.computeDR(data, st) : E.computeWD(data, st);
+    if (lastComputed && lastComputed.mode === curMode && lastComputed.data === data && lastComputed.st === st) {
+      return lastComputed.res;
+    }
+    var res = curMode === 'dr' ? E.computeDR(data, st) : E.computeWD(data, st);
+    lastComputed = { mode: curMode, data: data, st: st, res: res };
+    return res;
   }
 
   function findSource(data, id) {
@@ -996,16 +1009,17 @@
     var data = curData();
     var st = curState();
     if (!data || !st || !res) {
+      sideCache = null;
       sideEl.innerHTML = '<div class="calc-loading">' + (ui.loading ? '正在载入数据…' : '等待数据载入') + '</div>';
       return;
     }
 
     var activeN = res.activeCount || 0;
+    var statusCls = 'calc-side-status' + (activeN > 0 ? ' has-on' : '');
+    var statusHtml = activeN > 0 ? '已启用 <b>' + activeN + '</b> 项' : '未启用来源';
     var headHtml =
       '<div class="calc-side-head">' +
-        '<span class="calc-side-status' + (activeN > 0 ? ' has-on' : '') + '">' +
-          (activeN > 0 ? '已启用 <b>' + activeN + '</b> 项' : '未启用来源') +
-        '</span>' +
+        '<span class="' + statusCls + '">' + statusHtml + '</span>' +
         '<div class="calc-side-acts">' +
           '<button type="button" class="calc-act" data-side-act="shot">导出图片</button>' +
           '<button type="button" class="calc-act" data-side-act="reset">重置</button>' +
@@ -1021,6 +1035,60 @@
       var heroPip = targetPipOf(promoted);
       var shieldTypes = data.shieldTypes || [];
       var curShield = st.__shield || 'kinetic';
+      var heroSubHtml =
+        (res.activeArtifact ? '<span class="calc-hero-kv is-art">' + esc(res.activeArtifact) + '</span>' : '') +
+        (res.setPieces ? '<span class="calc-hero-kv">套装 <b>' + res.setPieces + '/5</b></span>' : '');
+      var formulaHtml = renderFormulaStrip(res, promoted.id);
+      var tailHtml = activeN > 0 ? renderLedger(data, res) : '';
+
+      if (sideCache && sideCache.mode === 'wd' && sideCache.data === data && sideCache.promotedId === promoted.id && sideCache.bodyEl && sideCache.bodyEl.isConnected) {
+        if (sideCache.statusEl) {
+          sideCache.statusEl.className = statusCls;
+          if (sideCache.statusHtml !== statusHtml) { sideCache.statusHtml = statusHtml; sideCache.statusEl.innerHTML = statusHtml; }
+        }
+        sideCache.heroEl.classList.toggle('is-live', Boolean(heroLive));
+        sideCache.heroEl.classList.remove('has-preview');
+        if (sideCache.previewEl && sideCache.previewEl.innerHTML) {
+          sideCache.previewEl.className = 'calc-hero-preview';
+          sideCache.previewEl.innerHTML = '';
+        }
+        if (sideCache.enhBtn) sideCache.enhBtn.setAttribute('aria-pressed', st.__enhanced ? 'true' : 'false');
+        sideCache.heroNumEl.className = 'calc-hero-num' + heroNumCls;
+        sideCache.heroNumEl.textContent = fmtPct(heroRes.increase, true);
+        sideCache.heroMultEl.textContent = fmtMult(heroRes.multiplier);
+        if (sideCache.heroSubHtml !== heroSubHtml) {
+          sideCache.heroSubHtml = heroSubHtml;
+          sideCache.heroSubEl.innerHTML = heroSubHtml;
+        }
+        for (var si = 0; si < sideCache.shieldBtns.length; si++) {
+          var sb = sideCache.shieldBtns[si];
+          sb.setAttribute('aria-pressed', sb.getAttribute('data-shield') === curShield ? 'true' : 'false');
+        }
+        if (sideCache.formulaHtml !== formulaHtml && sideCache.formulaEl) {
+          sideCache.formulaHtml = formulaHtml;
+          sideCache.formulaEl.outerHTML = formulaHtml;
+          sideCache.formulaEl = sideCache.bodyEl.querySelector('.calc-formula');
+        }
+        for (var ti = 0; ti < sideCache.tcards.length; ti++) {
+          var tc = sideCache.tcards[ti];
+          var tr = (res.perTarget && res.perTarget[tc.id]) || { increase: 0, multiplier: 1 };
+          var tpCls = tr.increase < 0 ? ' is-neg' : (tr.increase === 0 ? ' is-zero' : '');
+          tc.el.classList.toggle('is-live', Boolean(ui.liveStatId === 'weapons-stat' && tc.id !== 'construct' && tc.id !== 'shield'));
+          tc.multEl.textContent = fmtMult(tr.multiplier);
+          tc.pctEl.className = 'calc-tcard-pct' + tpCls;
+          tc.pctEl.textContent = fmtPct(tr.increase, true);
+        }
+        if (sideCache.tailHtml !== tailHtml) {
+          sideCache.tailHtml = tailHtml;
+          if (sideCache.ledgerEl) { sideCache.ledgerEl.remove(); sideCache.ledgerEl = null; }
+          if (tailHtml) {
+            sideCache.bodyEl.insertAdjacentHTML('beforeend', tailHtml);
+            sideCache.ledgerEl = sideCache.bodyEl.querySelector('.calc-ledger');
+          }
+        }
+        requestAnimationFrame(syncSideFade);
+        return;
+      }
 
       var shieldSelHtml = '<div class="calc-shield-sel" role="group" aria-label="护盾匹配元素">' +
         shieldTypes.map(function (sh) {
@@ -1038,16 +1106,11 @@
             '<div class="calc-hero-mult">' + esc(fmtMult(heroRes.multiplier)) + '</div>' +
           '</div>' +
           '<div class="calc-hero-foot">' +
-            '<div class="calc-hero-sub">' +
-              (res.activeArtifact ? '<span class="calc-hero-kv is-art">' + esc(res.activeArtifact) + '</span>' : '') +
-              (res.setPieces ? '<span class="calc-hero-kv">套装 <b>' + res.setPieces + '/5</b></span>' : '') +
-            '</div>' +
+            '<div class="calc-hero-sub">' + heroSubHtml + '</div>' +
             '<div class="calc-hero-preview" aria-live="polite"></div>' +
           '</div>' +
           (promoted.id === 'shield' ? shieldSelHtml : '') +
         '</div>';
-
-      var formulaHtml = renderFormulaStrip(res, promoted.id);
 
       var othersHtml = '<div class="calc-targets">' + targets.filter(function (t) {
         return t.id !== promoted.id;
@@ -1067,8 +1130,38 @@
         '</div>';
       }).join('') + '</div>';
 
-      var tailHtml = activeN > 0 ? renderLedger(data, res) : '';
       sideEl.innerHTML = headHtml + '<div class="calc-side-body">' + heroHtml + formulaHtml + othersHtml + tailHtml + '</div>';
+      var wdBody = sideEl.querySelector('.calc-side-body');
+      var wdHero = wdBody && wdBody.querySelector('.calc-hero');
+      if (wdBody && wdHero) {
+        var tcards = [];
+        var tcNodes = wdBody.querySelectorAll('.calc-tcard[data-promote]');
+        for (var tci = 0; tci < tcNodes.length; tci++) {
+          tcards.push({
+            id: tcNodes[tci].getAttribute('data-promote'),
+            el: tcNodes[tci],
+            multEl: tcNodes[tci].querySelector('.calc-tcard-mult'),
+            pctEl: tcNodes[tci].querySelector('.calc-tcard-pct')
+          });
+        }
+        sideCache = {
+          mode: 'wd', data: data, promotedId: promoted.id,
+          bodyEl: wdBody,
+          statusEl: sideEl.querySelector('.calc-side-status'), statusHtml: statusHtml,
+          heroEl: wdHero,
+          enhBtn: wdHero.querySelector('[data-wd-opt="enhanced"]'),
+          heroNumEl: wdHero.querySelector('.calc-hero-num'),
+          heroMultEl: wdHero.querySelector('.calc-hero-mult'),
+          heroSubEl: wdHero.querySelector('.calc-hero-sub'), heroSubHtml: heroSubHtml,
+          previewEl: wdHero.querySelector('.calc-hero-preview'),
+          shieldBtns: wdBody.querySelectorAll('[data-shield]'),
+          formulaEl: wdBody.querySelector('.calc-formula'), formulaHtml: formulaHtml,
+          tcards: tcards,
+          ledgerEl: wdBody.querySelector('.calc-ledger'), tailHtml: tailHtml
+        };
+      } else {
+        sideCache = null;
+      }
       bindSideFade();
       return;
     }
@@ -1080,29 +1173,13 @@
     var liveC = ui.liveStatId === 'class-stat-overshield';
     var drZero = !(res.totalDR > 0);
     var drTone = drZero ? 'var(--bone-ghost)' : 'var(--bone)';
-
-    var drHeroHtml =
-      '<div class="calc-hero' + (hasEnv ? ' has-env' : '') + '" style="--hero-tone:' + drTone + '">' +
-        '<div class="calc-hero-top">' +
-          '<span class="calc-hero-k">综合伤害抗性</span>' +
-        '</div>' +
-        '<div class="calc-hero-main">' +
-          '<div class="calc-hero-num' + (drZero ? ' is-zero' : '') + '">' + esc(fmtPct(res.totalDR || 0, false)) + '</div>' +
-          '<div class="calc-hero-mult">' + esc(fmtMult(res.multiplier)) + '</div>' +
-        '</div>' +
-        '<div class="calc-hero-foot">' +
-          '<div class="calc-hero-sub">' +
-            (res.activeArtifact ? '<span class="calc-hero-kv is-art">' + esc(res.activeArtifact) + '</span>' : '') +
-          '</div>' +
-          '<div class="calc-hero-preview" aria-live="polite"></div>' +
-        '</div>' +
-        (hasEnv
-          ? '<div class="calc-eff-strip' + effCls + '">' +
-              '<span class="calc-eff-main"><span>压光等效抗性</span><b>' + esc(fmtPct(res.effectiveDR, false)) + '</b></span>' +
-              '<span class="calc-eff-sub">承伤 <b>' + esc(fmtMult(res.incomingMult)) + '</b></span>' +
-            '</div>'
-          : '') +
-      '</div>';
+    var drSubHtml = res.activeArtifact ? '<span class="calc-hero-kv is-art">' + esc(res.activeArtifact) + '</span>' : '';
+    var effHtml = hasEnv
+      ? '<div class="calc-eff-strip' + effCls + '">' +
+          '<span class="calc-eff-main"><span>压光等效抗性</span><b>' + esc(fmtPct(res.effectiveDR, false)) + '</b></span>' +
+          '<span class="calc-eff-sub">承伤 <b>' + esc(fmtMult(res.incomingMult)) + '</b></span>' +
+        '</div>'
+      : '';
 
     var totFinite = Number.isFinite(ehp.total) && ehp.total > 0;
     var hpW = totFinite ? (ehp.health / ehp.total) * 100 : 45;
@@ -1115,6 +1192,96 @@
       { id: 'overshield', name: '覆盖护盾', dot: 'is-os', val: ehp.overshield, live: liveC },
       { id: 'total', name: '总有效生命', dot: 'is-tot', val: ehp.total, live: liveH || liveC, total: true }
     ];
+
+    var chestUsed = res.chestUsed || 0;
+    var setPieces = res.setPieces || 0;
+    var effRes = res.effectiveResist || 0;
+    var capsHtml =
+      '<div class="calc-cap-grid">' +
+        '<div class="calc-cap-cell' + (chestUsed >= 3 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>胸甲</span><b>' + chestUsed + '/3</b></div>' + renderPips(chestUsed, 3) + '</div>' +
+        '<div class="calc-cap-cell' + (setPieces >= 5 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>套装</span><b>' + Math.min(5, setPieces) + '/5</b></div>' + renderPips(Math.min(5, setPieces), 5) + '</div>' +
+        '<div class="calc-cap-cell' + (effRes >= 4 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>抗性</span><b>' + effRes + '/4</b></div>' + renderPips(effRes, 4) + '</div>' +
+      '</div>';
+    var drTailHtml = activeN > 0 ? renderLedger(data, res) : '';
+
+    if (sideCache && sideCache.mode === 'dr' && sideCache.data === data && sideCache.bodyEl && sideCache.bodyEl.isConnected) {
+      if (sideCache.statusEl) {
+        sideCache.statusEl.className = statusCls;
+        if (sideCache.statusHtml !== statusHtml) { sideCache.statusHtml = statusHtml; sideCache.statusEl.innerHTML = statusHtml; }
+      }
+      sideCache.heroEl.classList.toggle('has-env', hasEnv);
+      sideCache.heroEl.classList.remove('has-preview');
+      sideCache.heroEl.style.setProperty('--hero-tone', drTone);
+      if (sideCache.previewEl && sideCache.previewEl.innerHTML) {
+        sideCache.previewEl.className = 'calc-hero-preview';
+        sideCache.previewEl.innerHTML = '';
+      }
+      sideCache.heroNumEl.className = 'calc-hero-num' + (drZero ? ' is-zero' : '');
+      sideCache.heroNumEl.textContent = fmtPct(res.totalDR || 0, false);
+      sideCache.heroMultEl.textContent = fmtMult(res.multiplier);
+      if (sideCache.heroSubHtml !== drSubHtml) {
+        sideCache.heroSubHtml = drSubHtml;
+        sideCache.heroSubEl.innerHTML = drSubHtml;
+      }
+      if (sideCache.effHtml !== effHtml) {
+        sideCache.effHtml = effHtml;
+        if (sideCache.effEl) { sideCache.effEl.remove(); sideCache.effEl = null; }
+        if (effHtml) {
+          sideCache.heroEl.insertAdjacentHTML('beforeend', effHtml);
+          sideCache.effEl = sideCache.heroEl.querySelector('.calc-eff-strip');
+        }
+      }
+      if (sideCache.hpSeg) sideCache.hpSeg.style.width = hpW.toFixed(1) + '%';
+      if (sideCache.shSeg) sideCache.shSeg.style.width = shW.toFixed(1) + '%';
+      if (sideCache.osSeg) sideCache.osSeg.style.width = osW.toFixed(1) + '%';
+      for (var ei = 0; ei < ehpCards.length; ei++) {
+        var ec = ehpCards[ei];
+        var eNode = sideCache.ehpCards[ec.id];
+        if (!eNode) continue;
+        eNode.el.classList.toggle('is-live', ec.live);
+        eNode.valEl.textContent = fmtNum(ec.val);
+      }
+      for (var pi = 0; pi < sideCache.pressureBtns.length; pi++) {
+        var pb = sideCache.pressureBtns[pi];
+        pb.setAttribute('aria-pressed', pb.getAttribute('data-pressure') === st.__pressure ? 'true' : 'false');
+      }
+      for (var thi = 0; thi < sideCache.threatBtns.length; thi++) {
+        var tb = sideCache.threatBtns[thi];
+        tb.setAttribute('aria-pressed', tb.getAttribute('data-threat') === st.__threat ? 'true' : 'false');
+      }
+      if (sideCache.twistedBtn) sideCache.twistedBtn.setAttribute('aria-pressed', st.__twisted ? 'true' : 'false');
+      if (sideCache.capsHtml !== capsHtml && sideCache.capsEl) {
+        sideCache.capsHtml = capsHtml;
+        sideCache.capsEl.outerHTML = capsHtml;
+        sideCache.capsEl = sideCache.bodyEl.querySelector('.calc-cap-grid');
+      }
+      if (sideCache.tailHtml !== drTailHtml) {
+        sideCache.tailHtml = drTailHtml;
+        if (sideCache.ledgerEl) { sideCache.ledgerEl.remove(); sideCache.ledgerEl = null; }
+        if (drTailHtml) {
+          sideCache.bodyEl.insertAdjacentHTML('beforeend', drTailHtml);
+          sideCache.ledgerEl = sideCache.bodyEl.querySelector('.calc-ledger');
+        }
+      }
+      requestAnimationFrame(syncSideFade);
+      return;
+    }
+
+    var drHeroHtml =
+      '<div class="calc-hero' + (hasEnv ? ' has-env' : '') + '" style="--hero-tone:' + drTone + '">' +
+        '<div class="calc-hero-top">' +
+          '<span class="calc-hero-k">综合伤害抗性</span>' +
+        '</div>' +
+        '<div class="calc-hero-main">' +
+          '<div class="calc-hero-num' + (drZero ? ' is-zero' : '') + '">' + esc(fmtPct(res.totalDR || 0, false)) + '</div>' +
+          '<div class="calc-hero-mult">' + esc(fmtMult(res.multiplier)) + '</div>' +
+        '</div>' +
+        '<div class="calc-hero-foot">' +
+          '<div class="calc-hero-sub">' + drSubHtml + '</div>' +
+          '<div class="calc-hero-preview" aria-live="polite"></div>' +
+        '</div>' +
+        effHtml +
+      '</div>';
 
     var ehpHtml =
       '<div class="calc-ehp-bar" aria-hidden="true">' +
@@ -1159,18 +1326,41 @@
         '</div>' +
       '</div>';
 
-    var chestUsed = res.chestUsed || 0;
-    var setPieces = res.setPieces || 0;
-    var effRes = res.effectiveResist || 0;
-    var capsHtml =
-      '<div class="calc-cap-grid">' +
-        '<div class="calc-cap-cell' + (chestUsed >= 3 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>胸甲</span><b>' + chestUsed + '/3</b></div>' + renderPips(chestUsed, 3) + '</div>' +
-        '<div class="calc-cap-cell' + (setPieces >= 5 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>套装</span><b>' + Math.min(5, setPieces) + '/5</b></div>' + renderPips(Math.min(5, setPieces), 5) + '</div>' +
-        '<div class="calc-cap-cell' + (effRes >= 4 ? ' is-full' : '') + '"><div class="calc-cap-top"><span>抗性</span><b>' + effRes + '/4</b></div>' + renderPips(effRes, 4) + '</div>' +
-      '</div>';
-
-    var drTailHtml = activeN > 0 ? renderLedger(data, res) : '';
     sideEl.innerHTML = headHtml + '<div class="calc-side-body">' + drHeroHtml + ehpHtml + envHtml + capsHtml + drTailHtml + '</div>';
+    var drBody = sideEl.querySelector('.calc-side-body');
+    var drHero = drBody && drBody.querySelector('.calc-hero');
+    if (drBody && drHero) {
+      var ehpMap = Object.create(null);
+      var eNodes = drBody.querySelectorAll('.calc-ehp-card[data-ehp]');
+      for (var eni = 0; eni < eNodes.length; eni++) {
+        ehpMap[eNodes[eni].getAttribute('data-ehp')] = {
+          el: eNodes[eni],
+          valEl: eNodes[eni].querySelector('.calc-ehp-val')
+        };
+      }
+      sideCache = {
+        mode: 'dr', data: data,
+        bodyEl: drBody,
+        statusEl: sideEl.querySelector('.calc-side-status'), statusHtml: statusHtml,
+        heroEl: drHero,
+        heroNumEl: drHero.querySelector('.calc-hero-num'),
+        heroMultEl: drHero.querySelector('.calc-hero-mult'),
+        heroSubEl: drHero.querySelector('.calc-hero-sub'), heroSubHtml: drSubHtml,
+        previewEl: drHero.querySelector('.calc-hero-preview'),
+        effEl: drHero.querySelector('.calc-eff-strip'), effHtml: effHtml,
+        hpSeg: drBody.querySelector('.calc-ehp-seg.is-hp'),
+        shSeg: drBody.querySelector('.calc-ehp-seg.is-sh'),
+        osSeg: drBody.querySelector('.calc-ehp-seg.is-os'),
+        ehpCards: ehpMap,
+        pressureBtns: drBody.querySelectorAll('[data-pressure]'),
+        threatBtns: drBody.querySelectorAll('[data-threat]'),
+        twistedBtn: drBody.querySelector('[data-dr-opt="twisted"]'),
+        capsEl: drBody.querySelector('.calc-cap-grid'), capsHtml: capsHtml,
+        ledgerEl: drBody.querySelector('.calc-ledger'), tailHtml: drTailHtml
+      };
+    } else {
+      sideCache = null;
+    }
     bindSideFade();
   }
 
@@ -1192,6 +1382,15 @@
     }
 
     var activeCat = ui.cat[curMode] || 'all';
+    var catKey = [curMode, mc.key, activeCat, filtering ? 1 : 0, activeBucket || ''].join('\x1f');
+    if (catBarCache && catBarCache.key === catKey && catBarCache.activeBtn && catBarCache.activeBtn.isConnected) {
+      if (catBarCache.activeMatched !== activeMatched) {
+        catBarCache.activeMatched = activeMatched;
+        catBarCache.activeBtn.innerHTML = '已启用' + (activeMatched > 0 ? ' <span class="calc-cat-cnt has-on">' + activeMatched + '</span>' : '');
+      }
+      return;
+    }
+
     var html = '<button type="button" class="toggle" data-cat="all" aria-pressed="' + (activeCat === 'all' ? 'true' : 'false') + '">全部' + (filtering ? ' <span class="calc-cat-cnt">' + totalMatched + '</span>' : '') + '</button>';
     html += '<button type="button" class="toggle" data-cat="__active" aria-pressed="' + (activeCat === '__active' ? 'true' : 'false') + '">已启用' + (activeMatched > 0 ? ' <span class="calc-cat-cnt has-on">' + activeMatched + '</span>' : '') + '</button>';
     cats.forEach(function (c) {
@@ -1200,6 +1399,8 @@
       html += '<button type="button" class="toggle" data-cat="' + esc(c.id) + '" aria-pressed="' + (activeCat === c.id ? 'true' : 'false') + '">' + esc(c.name) + (filtering ? ' <span class="calc-cat-cnt">' + n + '</span>' : '') + '</button>';
     });
     catBarEl.innerHTML = html;
+    var actBtn = catBarEl.querySelector ? catBarEl.querySelector('[data-cat="__active"]') : null;
+    catBarCache = actBtn ? { key: catKey, activeBtn: actBtn, activeMatched: activeMatched } : null;
 
     if (bucketBarEl) {
       if (activeBucket) {
@@ -1262,19 +1463,25 @@
     return '仅' + list.slice(0, 2).map(function (id) { return tmap[id] || id; }).join('/') + '等';
   }
 
-  function offTargetInfo(data, st, src, curTargetId) {
+  function canReuseWdCtx(src) {
+    return Boolean(src && !src.weakenGrant && !src.radiant && !src.blessing && !src.surgeGrant
+      && src.id !== 'weaken' && src.id !== 'weapon-surge' && src.id !== 'expanding-abyss');
+  }
+
+  function offTargetInfo(data, st, src, curTargetId, evalCtx) {
     if (curMode !== 'wd' || !data || !src) return null;
     if (src.weakenGrant || src.radiant || src.blessing || src.surgeGrant) return null;
     if (src.formula && (src.formula.type === 'expandingAbyss' || src.formula.type === 'torch')) return null;
     var probeSt = (src.kind === 'stacks' && !E.isActive(src, st)) ? withDefaultStack(data, st, src, false) : st;
-    if (typeof E.valueAt === 'function' && E.valueAt(data, probeSt, src, curTargetId) !== 0) return null;
+    var ctx = (probeSt === st || canReuseWdCtx(src)) ? evalCtx : null;
+    if (typeof E.valueAt === 'function' && E.valueAt(data, probeSt, src, curTargetId, ctx) !== 0) return null;
     var targets = data.targets || [];
     var best = 0;
     var hitIds = [];
     for (var i = 0; i < targets.length; i++) {
       var tid = targets[i].id;
       if (tid === curTargetId) continue;
-      var v = typeof E.valueAt === 'function' ? E.valueAt(data, probeSt, src, tid) : 0;
+      var v = typeof E.valueAt === 'function' ? E.valueAt(data, probeSt, src, tid, ctx) : 0;
       if (v) {
         hitIds.push(tid);
         if (Math.abs(v) > Math.abs(best)) best = v;
@@ -1289,7 +1496,7 @@
     return { val: best, scope: scope || '仅其他目标' };
   }
 
-  function interactionHint(data, st, src, row, rowMap, res) {
+  function interactionHint(data, st, src, row, rowMap, res, evalCtx) {
     if (!src || !st) return null;
     var active = E.isActive(src, st);
     if (curMode === 'dr') {
@@ -1302,7 +1509,7 @@
         if (effRes > 0) return { cls: 'is-warn', text: '受 ' + effRes + ' 层抗性衰减' };
       }
       if ((fType === 'spark' || fType === 'facetProtection') && !inSuper) {
-        if (!active && typeof E.drOf === 'function' && E.drOf(data, st, src) === 0 && effRes > 0) {
+        if (!active && typeof E.drOf === 'function' && E.drOf(data, st, src, evalCtx) === 0 && effRes > 0) {
           return { cls: 'is-warn', text: '被当前抗性衰减至 0%' };
         }
         if (active) {
@@ -1331,7 +1538,7 @@
     return null;
   }
 
-  function formatCardBadge(data, st, src, row) {
+  function formatCardBadge(data, st, src, row, evalCtx, preOffInfo, preCurVal) {
     var active = E.isActive(src, st);
     if (curMode === 'dr') {
       if (src.kind === 'stat') {
@@ -1348,9 +1555,10 @@
       }
       var drVal = row && typeof row.dr === 'number' ? row.dr : 0;
       if (!active && src.kind === 'stacks' && typeof E.drOf === 'function') {
-        drVal = E.drOf(data, withDefaultStack(data, st, src, true), src);
+        var drProbe = withDefaultStack(data, st, src, true);
+        drVal = E.drOf(data, drProbe, src, (src.id !== 'resist' && !src.resistGrant) ? evalCtx : null);
       } else if (!row && typeof E.drOf === 'function') {
-        drVal = E.drOf(data, st, src);
+        drVal = E.drOf(data, st, src, evalCtx);
       }
       if (row && row.superseded) return drVal > 0 ? fmtPct(drVal, false) : '已覆盖';
       if (drVal > 0) return fmtPct(drVal, false);
@@ -1372,8 +1580,13 @@
     if (row && row.perTarget && typeof row.perTarget[targetId] === 'number') val = row.perTarget[targetId];
     else if (row && typeof row.val === 'number') val = row.val;
     else if (!active && src.kind === 'stacks' && typeof E.valueAt === 'function') {
-      val = E.valueAt(data, withDefaultStack(data, st, src, false), src, targetId);
-    } else if (typeof E.valueAt === 'function') val = E.valueAt(data, st, src, targetId);
+      var wdProbe = withDefaultStack(data, st, src, false);
+      val = E.valueAt(data, wdProbe, src, targetId, canReuseWdCtx(src) ? evalCtx : null);
+    } else if (typeof preCurVal === 'number') {
+      val = preCurVal;
+    } else if (typeof E.valueAt === 'function') {
+      val = E.valueAt(data, st, src, targetId, evalCtx);
+    }
     if (typeof val === 'number' && val !== 0) return fmtPct(val, true);
     var wSpec = grantSpecFor(src);
     if (wSpec && src.id !== wSpec.baseId) {
@@ -1385,7 +1598,7 @@
       }
       return wSpec.label;
     }
-    var off = offTargetInfo(data, st, src, targetId);
+    var off = preOffInfo !== undefined ? preOffInfo : offTargetInfo(data, st, src, targetId, evalCtx);
     if (off && off.val) return fmtPct(off.val, true);
     return active ? '已启用' : '—';
   }
@@ -1553,7 +1766,7 @@
     return parts.length ? '<div class="calc-ctrl">' + parts.join('') + '</div>' : '';
   }
 
-  function computeCardState(data, st, src, isDeck, rowMap, result, targetId) {
+  function computeCardState(data, st, src, isDeck, rowMap, result, targetId, evalCtx) {
     var row = rowMap[src.id] || null;
     var active = E.isActive(src, st);
     var autoGranted = Boolean(row && row.autoGranted);
@@ -1570,10 +1783,10 @@
     if (curMode === 'wd') {
       if (row && row.perTarget && typeof row.perTarget[targetId] === 'number') curVal = row.perTarget[targetId];
       else if (row && typeof row.val === 'number') curVal = row.val;
-      else if (typeof E.valueAt === 'function') curVal = E.valueAt(data, st, src, targetId);
+      else if (typeof E.valueAt === 'function') curVal = E.valueAt(data, st, src, targetId, evalCtx);
     }
-    var offInfo = (curMode === 'wd' && curVal === 0) ? offTargetInfo(data, st, src, targetId) : null;
-    var interHint = interactionHint(data, st, src, row, rowMap, result);
+    var offInfo = (curMode === 'wd' && curVal === 0) ? offTargetInfo(data, st, src, targetId, evalCtx) : null;
+    var interHint = interactionHint(data, st, src, row, rowMap, result, evalCtx);
     var meta = cardMetaSpec(data, st, src, lockInfo, autoGranted && !active, superseded, winner, interHint, offInfo, active);
     var autoOptVal = autoGrantOptVal(data, st, src, row, result);
     var ctrlSig = '';
@@ -1586,7 +1799,7 @@
       spanExpanded: spanExpanded, clickable: clickable, locked: lockInfo.locked,
       superseded: superseded, offTarget: Boolean(offInfo), meta: meta,
       metaKey: meta ? (meta.cls + '\x1f' + meta.text) : '',
-      badgeText: formatCardBadge(data, st, src, row), showCtrl: showCtrl, ctrlSig: ctrlSig,
+      badgeText: formatCardBadge(data, st, src, row, evalCtx, offInfo, curVal), showCtrl: showCtrl, ctrlSig: ctrlSig,
       autoOptVal: autoOptVal
     };
   }
@@ -1723,9 +1936,9 @@
     g.headBtn.setAttribute('aria-expanded', isCol ? 'false' : 'true');
   }
 
-  function patchCardEntry(entry, data, st, rowMap, result, targetId) {
+  function patchCardEntry(entry, data, st, rowMap, result, targetId, evalCtx) {
     var src = entry.src;
-    var cs = computeCardState(data, st, src, entry.isDeck, rowMap, result, targetId);
+    var cs = computeCardState(data, st, src, entry.isDeck, rowMap, result, targetId, evalCtx);
     var prev = entry.prev;
     var el = entry.el;
 
@@ -1809,6 +2022,9 @@
     }
     var result = res || computeCurrent();
     var rowMap = getRowMap(result);
+    var evalCtx = curMode === 'dr'
+      ? (typeof E.makeDRContext === 'function' ? E.makeDRContext(data, st) : null)
+      : (typeof E.makeWDContext === 'function' ? E.makeWDContext(data, st) : null);
     var cats = browseCategories(data);
     var activeCat = ui.cat[curMode] || 'all';
     var activeBucket = curMode === 'wd' ? ui.bucket : null;
@@ -1840,7 +2056,7 @@
         }
       }
       var cachedCards = renderedGroupsCache.cards;
-      for (var ci = 0; ci < cachedCards.length; ci++) patchCardEntry(cachedCards[ci], data, st, rowMap, result, targetId);
+      for (var ci = 0; ci < cachedCards.length; ci++) patchCardEntry(cachedCards[ci], data, st, rowMap, result, targetId, evalCtx);
       return;
     }
 
@@ -1894,7 +2110,7 @@
       }
 
       function renderCard(src, isDeck) {
-        var cs = computeCardState(data, st, src, isDeck, rowMap, result, targetId);
+        var cs = computeCardState(data, st, src, isDeck, rowMap, result, targetId, evalCtx);
         cardSpecs.push({ src: src, isDeck: isDeck, prev: cs });
 
         var cls = 'calc-card'
@@ -2117,9 +2333,16 @@
     }
   }
 
+  function cancelHoverRaf() {
+    if (hoverRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(hoverRaf);
+    hoverRaf = 0;
+    pendingHoverId = null;
+  }
+
   function commitState(nextState, skipGroups) {
     var data = curData();
     if (!data) return null;
+    cancelHoverRaf();
     ui.hoverId = null;
     states[curMode] = E.sanitizeState(data, nextState);
     syncUrl();
@@ -3075,11 +3298,30 @@
     groupsEl.addEventListener('pointerover', function (ev) {
       if (ev.pointerType === 'touch') return;
       var card = ev.target.closest('.calc-card.is-clickable:not(.is-locked)');
-      if (!card) { if (ui.hoverId) clearHoverPreview(); return; }
-      applyHoverPreview(card.getAttribute('data-id'));
+      if (!card) {
+        cancelHoverRaf();
+        if (ui.hoverId) clearHoverPreview();
+        return;
+      }
+      var nextId = card.getAttribute('data-id');
+      if (nextId === ui.hoverId && !hoverRaf) return;
+      pendingHoverId = nextId;
+      if (typeof requestAnimationFrame !== 'function') {
+        applyHoverPreview(nextId);
+        return;
+      }
+      if (!hoverRaf) {
+        hoverRaf = requestAnimationFrame(function () {
+          hoverRaf = 0;
+          var id = pendingHoverId;
+          pendingHoverId = null;
+          if (id) applyHoverPreview(id);
+        });
+      }
     });
 
     groupsEl.addEventListener('pointerleave', function () {
+      cancelHoverRaf();
       if (ui.hoverId) clearHoverPreview();
     });
 

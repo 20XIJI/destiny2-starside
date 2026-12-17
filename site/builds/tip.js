@@ -110,13 +110,13 @@
     box.innerHTML = '<p class="dp-name">' + esc(at[1])
       + (at[2] ? '<span class="sub">' + esc(at[2]) + '</span>' : '')
       + '</p><div class="dp-body">' + html + '</div>';
-    box.classList.remove('is-above');
-    box.style.top = '';
-    box.style.left = '';
-    box.style.right = '';
-    box.style.maxHeight = '';
     var pick = el.closest('.picker');
     if (pick) {
+      box.classList.remove('is-above');
+      box.style.top = '';
+      box.style.left = '';
+      box.style.right = '';
+      box.style.maxHeight = '';
       if (box.parentNode !== pick) pick.appendChild(box);
     } else {
       var anchor = el.closest('.slot-row') || el.closest('.block')
@@ -125,36 +125,41 @@
       var host = anchor;
       var next = host.nextElementSibling;
       if (next && next.classList.contains('picker')) host = next;
-      host.insertAdjacentElement('afterend', box);
+      box.classList.remove('is-above');
+      box.style.top = '';
+      box.style.left = '';
+      box.style.right = '';
+      box.style.maxHeight = '';
+      if (box.parentNode !== host.parentNode || box.previousElementSibling !== host) {
+        host.insertAdjacentElement('afterend', box);
+      }
+
       var parent = box.offsetParent || host.parentNode;
       var pRect = parent.getBoundingClientRect();
       var hostRect = host.getBoundingClientRect();
       var elRect = el.getBoundingClientRect();
-      var pLeft = pRect.left + (parent.clientLeft || 0);
-      var minLeft = hostRect.left - pLeft;
-      var maxRight = hostRect.right - pLeft;
-      var boxW = box.getBoundingClientRect().width;
-      var wantLeft = elRect.left - pLeft;
-      var clampedLeft = Math.max(minLeft, Math.min(wantLeft, maxRight - boxW));
-      box.style.left = Math.round(clampedLeft) + 'px';
-      box.style.right = 'auto';
-
       var rect = box.getBoundingClientRect();
       var prev = anchor.previousElementSibling;
       var aboveAnchor = prev && prev.classList && prev.classList.contains('sect-label') ? prev : anchor;
       var aboveRect = aboveAnchor.getBoundingClientRect();
       var head = document.querySelector('.site-head');
       var topEdge = head ? Math.ceil(head.getBoundingClientRect().bottom) + 8 : 18;
+
+      var pLeft = pRect.left + (parent.clientLeft || 0);
+      var minLeft = hostRect.left - pLeft;
+      var maxRight = hostRect.right - pLeft;
+      var clampedLeft = Math.max(minLeft, Math.min(elRect.left - pLeft, maxRight - rect.width));
       var aboveSpace = aboveRect.top - topEdge;
       var belowSpace = window.innerHeight - hostRect.bottom - 12;
+
+      box.style.left = Math.round(clampedLeft) + 'px';
+      box.style.right = 'auto';
       if (rect.height > 0 && rect.bottom > window.innerHeight - 12) {
         if (aboveSpace > belowSpace && aboveSpace > 48) {
+          var maxH = Math.floor(aboveSpace);
+          var boxH = rect.height > aboveSpace ? maxH : rect.height;
           box.classList.add('is-above');
-          var boxH = rect.height;
-          if (boxH > aboveSpace) {
-            box.style.maxHeight = Math.floor(aboveSpace) + 'px';
-            boxH = box.getBoundingClientRect().height;
-          }
+          if (rect.height > aboveSpace) box.style.maxHeight = maxH + 'px';
           box.style.top = Math.round(
             aboveRect.top - pRect.top - (parent.clientTop || 0) + (parent.scrollTop || 0) - boxH - 6
           ) + 'px';

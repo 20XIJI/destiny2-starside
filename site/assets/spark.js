@@ -136,8 +136,15 @@ export default function init(heads, spk) {
   document.body.appendChild(tip);
 
   var curRow = null, curIdx = -1;
+  var moveRaf = 0, pendingX = 0, pendingCell = null;
+
+  function dropRects() {
+    rows.forEach(function (r) { r.svgRect = null; });
+  }
 
   function clearRow() {
+    if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
+    pendingCell = null;
     if (!curRow) return;
     curRow.cur.setAttribute('hidden', '');
     curRow.focus.setAttribute('hidden', '');
@@ -155,25 +162,26 @@ export default function init(heads, spk) {
     tip.hidden = false;
   }
 
-  function placeTip(cell) {
-    var r = cell.getBoundingClientRect();
+  function placeTip(cellRect) {
     var tw = tip.offsetWidth, th = tip.offsetHeight;
-    var left = r.left + (r.width - tw) / 2;
+    var left = cellRect.left + (cellRect.width - tw) / 2;
     left = Math.max(8, Math.min(window.innerWidth - tw - 8, left));
-    var top = r.bottom + 6;
-    if (top + th > window.innerHeight - 8) top = r.top - th - 6;
+    var top = cellRect.bottom + 6;
+    if (top + th > window.innerHeight - 8) top = cellRect.top - th - 6;
     tip.style.transform = 'translate3d(' + Math.round(left) + 'px,' + Math.round(top) + 'px,0)';
   }
 
-  table.addEventListener('pointermove', function (e) {
-    var cell = e.target.closest && e.target.closest('td');
+  function flushMove() {
+    moveRaf = 0;
+    var cell = pendingCell;
     var row = cell && byCell.get(cell);
     if (!row) {
       if (curRow) clearRow();
       return;
     }
-    var sr = row.svg.getBoundingClientRect();
-    var mx = ((e.clientX - sr.left) / sr.width) * W;
+    var sr = row.svgRect || (row.svgRect = row.svg.getBoundingClientRect());
+    if (!sr.width) return;
+    var mx = ((pendingX - sr.left) / sr.width) * W;
     var best = 0, bestD = Infinity;
     for (var i = 0; i < row.pts.length; i++) {
       var d = Math.abs(row.pts[i].x - mx);
@@ -181,7 +189,10 @@ export default function init(heads, spk) {
     }
     var pt = row.pts[best];
     if (row !== curRow || best !== curIdx) {
-      if (curRow && curRow !== row) {
+      var sameRow = row === curRow;
+      var prevIdx = curIdx;
+      var cellRect = sameRow ? null : cell.getBoundingClientRect();
+      if (curRow && !sameRow) {
         curRow.cur.setAttribute('hidden', '');
         curRow.focus.setAttribute('hidden', '');
       }
@@ -194,13 +205,27 @@ export default function init(heads, spk) {
       row.focus.setAttribute('cx', x);
       row.focus.setAttribute('cy', y);
       row.focus.removeAttribute('hidden');
-      renderTip(row, pt);
-      placeTip(cell);
+      if (sameRow) {
+        var prevEl = prevIdx >= 0 ? tip.children[prevIdx] : null;
+        var nextEl = tip.children[best] || null;
+        if (prevEl) prevEl.classList.remove('on');
+        if (nextEl) nextEl.classList.add('on');
+      } else {
+        renderTip(row, pt);
+        placeTip(cellRect);
+      }
     }
+  }
+
+  table.addEventListener('pointermove', function (e) {
+    pendingCell = e.target.closest && e.target.closest('td');
+    pendingX = e.clientX;
+    if (!moveRaf) moveRaf = requestAnimationFrame(flushMove);
   });
 
   table.addEventListener('pointerleave', clearRow);
-  window.addEventListener('scroll', function () { if (curRow) clearRow(); }, { passive: true });
+  window.addEventListener('scroll', function () { dropRects(); if (curRow) clearRow(); }, { passive: true });
+  window.addEventListener('resize', dropRects, { passive: true });
 
   heads[spk[0]].setAttribute('data-spk-head', '分段 DPS');
   table.setAttribute('data-spk', '');

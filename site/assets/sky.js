@@ -68,9 +68,10 @@ function sky(canvas) {
     }
   }
 
+  let sy = scrollY;
+
   function frame(t) {
     ox += (tx - ox) * .06; oy += (ty - oy) * .06;
-    const sy = scrollY;
     g.clearRect(0, 0, W, H);
 
     b.haze(W / 2 - ox * 10, ((BAND.y0 + BAND.y1) / 2) * H - sy * .06 - oy * 6,
@@ -105,16 +106,18 @@ function sky(canvas) {
     return;
   }
 
+  addEventListener('scroll', () => { sy = scrollY; }, { passive: true });
   addEventListener('pointermove', e => { tx = e.clientX / W - .5; ty = e.clientY / H - .5; }, { passive: true });
   let raf = 0;
   const tick = t => { frame(t); raf = requestAnimationFrame(tick); };
   raf = requestAnimationFrame(tick);
   document.addEventListener('visibilitychange', () => {
     cancelAnimationFrame(raf);
+    sy = scrollY;
     if (!document.hidden) raf = requestAnimationFrame(tick);
   });
   let id = 0;
-  addEventListener('resize', () => { clearTimeout(id); id = setTimeout(build, 120); });
+  addEventListener('resize', () => { clearTimeout(id); id = setTimeout(() => { sy = scrollY; build(); }, 120); });
 }
 
 function sheen() {
@@ -157,7 +160,7 @@ function routes() {
         for (let i = 0; i + 1 < list.length; i++) {
           const y1 = list[i].bottom + 8, len = list[i + 1].top - 8 - y1;
           if (len < 10) continue;
-          html += `<i class="route" style="left:${list[i].x}px;top:${y1}px;height:${len}px;--len:${len}px;--d:${(-((n++ * 2.7) % 9)).toFixed(2)}s"><b></b></i>`;
+          html += `<i class="route" style="left:${list[i].x}px;top:${y1}px;height:${len}px;--d:${(-((n++ * 2.7) % 9)).toFixed(2)}s"><b></b></i>`;
         }
       });
     });

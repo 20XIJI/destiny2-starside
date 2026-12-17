@@ -544,21 +544,36 @@ export default function init(deps) {
     }
 
     var hovLayer = null;
+    var hovRefs = null;
     var markGroups = [];
+    var hiddenMark = null;
+
+    function hideHover() {
+      if (hovLayer) hovLayer.style.display = 'none';
+    }
 
     function drawOverlay(x) {
-      if (!hovLayer) return;
-      markGroups.forEach(function (g) {
-        g.style.display = (+g.dataset.x === x) ? 'none' : '';
-      });
+      if (!hovLayer || !hovRefs) return;
+      if (hiddenMark && +hiddenMark.dataset.x !== x) {
+        hiddenMark.style.display = '';
+        hiddenMark = null;
+      }
+      if (!hiddenMark && x !== null) {
+        for (var mi = 0; mi < markGroups.length; mi++) {
+          if (+markGroups[mi].dataset.x === x) {
+            markGroups[mi].style.display = 'none';
+            hiddenMark = markGroups[mi];
+            break;
+          }
+        }
+      }
       var d = domain();
       if (x === null || x < d[0] || x > d[1]) {
-        hovLayer.innerHTML = '';
+        hideHover();
         return;
       }
       var X = px(x);
-      var out = '<line class="cursor-v" x1="' + X.toFixed(1) + '" x2="' + X.toFixed(1) +
-        '" y1="' + PAD.t + '" y2="' + (H - PAD.b) + '"/>';
+      var xs = X.toFixed(1);
 
       var ymax = mode === 'mult' ? ymaxMult : (mode === 'marginal' ? 2.4 : 10);
       var val0;
@@ -566,37 +581,49 @@ export default function init(deps) {
       var cls0 = 's0';
       if (mode === 'mult') {
         val0 = valAt(0, x);
-        if (val0 === null) { hovLayer.innerHTML = ''; return; }
+        if (val0 === null) { hideHover(); return; }
         label0 = val0.toFixed(3) + '×';
       } else if (mode === 'marginal') {
         val0 = marginalAt(0, x);
-        if (val0 === null) { hovLayer.innerHTML = ''; return; }
+        if (val0 === null) { hideHover(); return; }
         label0 = '+' + val0.toFixed(2) + '%/光';
       } else {
         var m = valAt(0, x);
-        if (m === null) { hovLayer.innerHTML = ''; return; }
+        if (m === null) { hideHover(); return; }
         val0 = m > 0 ? Math.min(10, 1 / m) : 10;
         label0 = m > 0 ? (1 / m).toFixed(2) + '×' : '∞';
         cls0 = 'ehp';
       }
       var Y0 = py(val0, ymax);
-      out += '<circle class="dot ' + cls0 + '" cx="' + X.toFixed(1) + '" cy="' + Y0.toFixed(1) + '" r="4"/>';
-
       var rightSide = X < W - 150;
       var pw = mode === 'marginal' ? 108 : 92;
       var bx = rightSide ? X + 10 : X - pw - 10;
       var by = Math.max(PAD.t + 4, Math.min(H - PAD.b - 24, Y0 - 11));
-      out += '<rect class="pill active" x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) +
-        '" width="' + pw + '" height="22" rx="4"/>';
-      out += '<text class="tag ' + cls0 + '" x="' + (bx + pw / 2).toFixed(1) + '" y="' + (by + 11.5).toFixed(1) +
-        '" text-anchor="middle"><tspan class="k">' + signed(x) + '</tspan> ' + label0 + '</text>';
+
+      hovRefs.line.setAttribute('x1', xs);
+      hovRefs.line.setAttribute('x2', xs);
+      hovRefs.dot0.setAttribute('class', 'dot ' + cls0);
+      hovRefs.dot0.setAttribute('cx', xs);
+      hovRefs.dot0.setAttribute('cy', Y0.toFixed(1));
+      hovRefs.pill.setAttribute('x', bx.toFixed(1));
+      hovRefs.pill.setAttribute('y', by.toFixed(1));
+      hovRefs.pill.setAttribute('width', String(pw));
+      hovRefs.tag.setAttribute('class', 'tag ' + cls0);
+      hovRefs.tag.setAttribute('x', (bx + pw / 2).toFixed(1));
+      hovRefs.tag.setAttribute('y', (by + 11.5).toFixed(1));
+      hovRefs.tagK.textContent = signed(x);
+      hovRefs.tagV.textContent = ' ' + label0;
 
       if (cols.length > 1 && extraOn[1] && valAt(1, x) !== null && mode !== 'ehp') {
         var val1 = mode === 'mult' ? valAt(1, x) : marginalAt(1, x);
         var Y1 = py(val1, ymax);
-        out += '<circle class="dot s1" cx="' + X.toFixed(1) + '" cy="' + Y1.toFixed(1) + '" r="3.5"/>';
+        hovRefs.dot1.setAttribute('cx', xs);
+        hovRefs.dot1.setAttribute('cy', Y1.toFixed(1));
+        hovRefs.dot1.style.display = '';
+      } else {
+        hovRefs.dot1.style.display = 'none';
       }
-      hovLayer.innerHTML = out;
+      hovLayer.style.display = '';
     }
 
     function render() {
@@ -752,9 +779,25 @@ export default function init(deps) {
           '" text-anchor="middle">' + signed(p) + '</text>');
       });
 
-      o.push('<g class="hover"></g>');
+      o.push('<g class="hover" style="display:none">' +
+        '<line class="cursor-v" y1="' + PAD.t + '" y2="' + (H - PAD.b) + '"/>' +
+        '<circle class="dot s0" r="4"/>' +
+        '<rect class="pill active" height="22" rx="4"/>' +
+        '<text class="tag s0" text-anchor="middle"><tspan class="k"></tspan><tspan class="v"></tspan></text>' +
+        '<circle class="dot s1" r="3.5" style="display:none"/>' +
+        '</g>');
       svg.innerHTML = o.join('');
       hovLayer = svg.querySelector('.hover');
+      hovRefs = hovLayer ? {
+        line: hovLayer.querySelector('.cursor-v'),
+        dot0: hovLayer.querySelector('.dot.s0'),
+        pill: hovLayer.querySelector('.pill'),
+        tag: hovLayer.querySelector('.tag'),
+        tagK: hovLayer.querySelector('.tag .k'),
+        tagV: hovLayer.querySelector('.tag .v'),
+        dot1: hovLayer.querySelector('.dot.s1'),
+      } : null;
+      hiddenMark = null;
       markGroups = [].slice.call(svg.querySelectorAll('.mark-g'));
       drawOverlay(hoverX !== null ? hoverX : curX);
       updateDeck(hoverX !== null ? hoverX : curX);

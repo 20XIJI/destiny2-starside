@@ -686,20 +686,37 @@ input[type="search"]::-webkit-search-cancel-button {
   top: 0;
   left: 0;
   z-index: 2;
+  width: 0;
   height: 1px;
   pointer-events: none;
   opacity: 0;
-  background: linear-gradient(90deg, transparent, var(--accent) 26%, var(--accent) 74%, transparent);
-  will-change: transform, width, opacity;
-  transition: transform .19s cubic-bezier(.22, 1, .36, 1), width .19s cubic-bezier(.22, 1, .36, 1), opacity .14s ease;
+  will-change: transform, opacity;
+  transition: transform .19s cubic-bezier(.22, 1, .36, 1), opacity .14s ease;
 }
 
 .chip-glide.is-on { opacity: 1; }
 
+.chip-glide::before {
+  content: "";
+  position: absolute;
+  left: -50px;
+  top: 0;
+  width: 100px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent) 26%, var(--accent) 74%, transparent);
+  transform: scaleX(var(--gw, 1));
+  transform-origin: center;
+  will-change: transform;
+  transition: transform .19s cubic-bezier(.22, 1, .36, 1);
+}
+
+.chip-glide.is-jump,
+.chip-glide.is-jump::before { transition: none; }
+
 .chip-glide::after {
   content: "";
   position: absolute;
-  left: 50%;
+  left: 0;
   top: 50%;
   width: 4px;
   height: 4px;
