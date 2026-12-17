@@ -367,6 +367,29 @@ export default function init(box, deps) {
 
     var active = -1;
     var px = -1, py = -1;
+    var kbScroll = false;
+    var kbScrollRaf = 0;
+
+    function clearKbScroll() {
+      if (kbScrollRaf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(kbScrollRaf);
+      kbScrollRaf = 0;
+      kbScroll = false;
+    }
+
+    function markKbScroll() {
+      clearKbScroll();
+      kbScroll = true;
+      if (typeof requestAnimationFrame === 'function') {
+        kbScrollRaf = requestAnimationFrame(function () {
+          kbScrollRaf = requestAnimationFrame(function () {
+            kbScrollRaf = 0;
+            kbScroll = false;
+          });
+        });
+      } else {
+        kbScroll = false;
+      }
+    }
 
     function setPanel(open) {
       var wasHidden = panel.hidden;
@@ -378,6 +401,9 @@ export default function init(box, deps) {
         panel.classList.add('is-in');
       } else if (!open) {
         panel.classList.remove('is-in');
+        px = -1;
+        py = -1;
+        clearKbScroll();
       }
     }
 
@@ -389,7 +415,10 @@ export default function init(box, deps) {
       if (activeEl) {
         activeEl.setAttribute('aria-selected', 'true');
         input.setAttribute('aria-activedescendant', activeEl.id);
-        if (scroll && typeof activeEl.scrollIntoView === 'function') activeEl.scrollIntoView({ block: 'nearest' });
+        if (scroll && typeof activeEl.scrollIntoView === 'function') {
+          markKbScroll();
+          activeEl.scrollIntoView({ block: 'nearest' });
+        }
       } else {
         input.removeAttribute('aria-activedescendant');
       }
@@ -455,6 +484,7 @@ export default function init(box, deps) {
       activeEl = null;
       px = -1;
       py = -1;
+      clearKbScroll();
       input.removeAttribute('aria-activedescendant');
       more.hidden = true;
       box.toggleAttribute('data-miss', false);
@@ -512,17 +542,32 @@ export default function init(box, deps) {
       if (!input.value.trim()) { draw(); return; }
       scheduleDraw();
     });
+    function pickHit(el) {
+      var a = el && typeof el.closest === 'function' ? el.closest('a.hit') : null;
+      if (!a) return -1;
+      var idx = hitIdx.get(a);
+      return idx === undefined ? hitEls.indexOf(a) : idx;
+    }
+
     list.addEventListener('pointermove', function (e) {
       if (e.pointerType === 'touch') return;
       if (e.clientX === px && e.clientY === py) return;
       px = e.clientX;
       py = e.clientY;
-      var a = e.target && typeof e.target.closest === 'function' ? e.target.closest('a.hit') : null;
-      if (!a || a === activeEl) return;
-      var idx = hitIdx.get(a);
-      if (idx === undefined) idx = hitEls.indexOf(a);
+      var idx = pickHit(e.target);
       if (idx >= 0 && idx !== active) markActive(idx, false);
     });
+    list.addEventListener('pointerleave', function (e) {
+      if (e && e.pointerType === 'touch') return;
+      px = -1;
+      py = -1;
+      if (activeEl) markActive(-1, false);
+    });
+    body.addEventListener('scroll', function () {
+      if (kbScroll || px < 0 || py < 0 || typeof document.elementFromPoint !== 'function') return;
+      var idx = pickHit(document.elementFromPoint(px, py));
+      if (idx !== active) markActive(idx, false);
+    }, { passive: true });
     if (typeof document.addEventListener === 'function') {
       document.addEventListener('pointerdown', function (e) {
         if (!panel.hidden && typeof box.contains === 'function' && !box.contains(e.target)) {

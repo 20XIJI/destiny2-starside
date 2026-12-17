@@ -631,7 +631,6 @@ video.hero-mark {
   text-decoration: none;
 }
 
-.hits .hit:hover,
 .hits .hit[aria-selected="true"] {
   background: var(--surf-2);
   border-left-color: var(--accent);

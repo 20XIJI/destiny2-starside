@@ -169,9 +169,11 @@ SPEC = (
     '<script type="speculationrules">'
     '{"prerender":[{"where":{"and":[{"href_matches":"/*"},'
     '{"not":{"href_matches":"/admin/*"}},'
-    '{"not":{"href_matches":"/builds/new/*"}}]},'
+    '{"not":{"href_matches":"/builds/new/*"}},'
+    '{"not":{"selector_matches":".hits a"}}]},'
     '"eagerness":"moderate"}],'
-    '"prefetch":[{"where":{"href_matches":"/*"},"eagerness":"moderate"}]}'
+    '"prefetch":[{"where":{"and":[{"href_matches":"/*"},'
+    '{"not":{"selector_matches":".hits a"}}]},"eagerness":"moderate"}]}'
     "</script>"
 )
 
