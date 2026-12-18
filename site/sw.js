@@ -29,11 +29,13 @@ var STRICT_HTML = {
   'builds/view/index.html': 1
 };
 var HASHED_WEBP = /^(?:assets\/icons\/[A-Za-z0-9_-]{16,}\.webp|(?:[a-z0-9-]+\/)+icons\/[0-9a-f]{10}\.webp|assets\/[0-9a-f]{10}\.webp)$/;
+var HASHED_MP4 = /^assets\/[0-9a-f]{10}\.mp4$/;
 var FONT_WOFF2 = /^assets\/fonts\/[^/]+\.woff2$/;
 var MAX_MEM_PACKS = 5;
 var MAX_FRESH_CLIENTS = 32;
 var UPDATE_COOLDOWN_MS = 30000;
 var REMOTE_VER_TTL_MS = 60000;
+var VER_OK_TTL_MS = 60000;
 var HTML_SWR_TTL_MS = 300000;
 var VER_RE = /SS_PACK_VER\s*=\s*["']([0-9A-Za-z_-]{6,32})["']/;
 
@@ -44,6 +46,7 @@ var memOrder = [];
 var inflightPacks = Object.create(null);
 var remoteNewVer = '';
 var remoteNewVerAt = 0;
+var lastVerOkAt = 0;
 var htmlRefreshedAt = Object.create(null);
 var updatePending = false;
 var lastUpdateTryAt = 0;
@@ -335,8 +338,16 @@ function triggerUpdate() {
   });
 }
 
+function isLocalHost() {
+  var h = self.location && self.location.hostname;
+  return h === 'localhost' || h === '127.0.0.1';
+}
+
 function checkRemoteVer() {
   if (hasFreshRemoteVer()) { return Promise.resolve(remoteNewVer); }
+  if (!isLocalHost() && lastVerOkAt && Date.now() - lastVerOkAt < VER_OK_TTL_MS) {
+    return Promise.resolve(PACK_VER);
+  }
   var probeUrl = scopeUrl() + 'assets/packs/sw-ver.js?_=' + Date.now() + '_' + (++verProbeSeq);
   return fetch(probeUrl, { cache: 'no-store' }).then(function (res) {
     if (!res || !res.ok || res.type !== 'basic' || res.redirected) { return null; }
@@ -347,7 +358,9 @@ function checkRemoteVer() {
     var ver = m ? m[1] : null;
     if (ver === PACK_VER) {
       rememberRemoteVer('');
+      lastVerOkAt = Date.now();
     } else if (ver) {
+      lastVerOkAt = 0;
       rememberRemoteVer(ver);
     }
     return ver;
@@ -463,6 +476,65 @@ function serveHtml(event, request, rel) {
           return hit;
         }
         return fetchHtmlCoherent(event, request, key, bg, hit ? function () { return hit; } : null, canon);
+      });
+    });
+  });
+}
+
+function sliceRangeResponse(buf, rangeHdr, contentType) {
+  var total = buf.byteLength;
+  var m = /^bytes=(\d*)-(\d*)$/.exec((rangeHdr || '').trim());
+  if (!m) {
+    return new Response(buf, {
+      status: 200,
+      headers: {
+        'Content-Type': contentType,
+        'Content-Length': String(total),
+        'Accept-Ranges': 'bytes'
+      }
+    });
+  }
+  var start = m[1] === '' ? Math.max(0, total - Number(m[2])) : Number(m[1]);
+  var end = m[2] === '' ? total - 1 : Math.min(total - 1, Number(m[2]));
+  if (isNaN(start) || isNaN(end) || start > end || start >= total) {
+    return new Response(null, {
+      status: 416,
+      headers: { 'Content-Range': 'bytes *' + '/' + total }
+    });
+  }
+  var chunk = buf.slice(start, end + 1);
+  return new Response(chunk, {
+    status: 206,
+    headers: {
+      'Content-Type': contentType,
+      'Content-Range': 'bytes ' + start + '-' + end + '/' + total,
+      'Content-Length': String(chunk.byteLength),
+      'Accept-Ranges': 'bytes'
+    }
+  });
+}
+
+function serveHashedMp4(request) {
+  var rangeHdr = request.headers && typeof request.headers.get === 'function'
+    ? request.headers.get('range')
+    : null;
+  var key = request.url;
+  return openCache(CACHE_IMMUTABLE).then(function (cache) {
+    return matchCache(cache, key).then(function (hit) {
+      if (hit) {
+        return rangeHdr
+          ? hit.arrayBuffer().then(function (b) { return sliceRangeResponse(b, rangeHdr, 'video/mp4'); })
+          : hit;
+      }
+      return fetch(key).then(function (net) {
+        if (!net || !net.ok || net.status !== 200 || net.type !== 'basic' || net.redirected) {
+          return net;
+        }
+        var put = putIfBasic(cache, key, net);
+        if (put) { put.catch(function () {}); }
+        return rangeHdr
+          ? net.arrayBuffer().then(function (b) { return sliceRangeResponse(b, rangeHdr, 'video/mp4'); })
+          : net;
       });
     });
   });
@@ -622,6 +694,10 @@ self.addEventListener('fetch', function (event) {
 
   if (FONT_WOFF2.test(rel)) {
     event.respondWith(cacheFirst(CACHE_IMMUTABLE, req));
+    return;
+  }
+  if (HASHED_MP4.test(rel)) {
+    event.respondWith(serveHashedMp4(req));
     return;
   }
   var isWebp = rel.slice(-5) === '.webp';
