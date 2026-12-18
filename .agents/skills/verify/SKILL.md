@@ -87,7 +87,7 @@ Drive `playwright-cli -s="$RUN_ID"` from inside `$SCRATCH`:
   playwright-cli -s="$RUN_ID" route "https://*.service.tcloudbase.com/api?a=stats*" --body='{"today":12,"total":3456}'
   playwright-cli -s="$RUN_ID" route "https://*.service.tcloudbase.com/api?a=likes*" --body='{}'
   ```
-- **Dismiss first-visit site notice modal:** a clean session opens `dialog.ss-notice` after `load` on all pages except `/notices/`, `/admin/`, and `404.html`. Click `.ss-notice-ok` (`知道了`) once unless testing notices.
+- **First-visit site notice corner popup:** a clean session opens a non-blocking bottom-right `aside.ss-notice` after `load` on `/index.html` only (subpages omit `ANNOUNCE`). Click `.ss-notice-ok` (`知道了`) once if you want an unobstructed homepage screenshot.
 - **Instant scrolling:** `site.css` enables smooth scrolling and long pages use `content-visibility: auto`. Scroll with `behavior: 'instant'` before checking layout or capturing screenshots:
   ```bash
   playwright-cli -s="$RUN_ID" --raw eval "window.scrollTo({top: 2400, behavior: 'instant'}); window.scrollY"

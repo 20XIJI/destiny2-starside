@@ -568,7 +568,6 @@ def foot(stamp, first, source=None, thanks=None):
         HIT,
         EDIT,
         NOTICE,
-        ANNOUNCE,
         SW,
         "</body>",
         "</html>",

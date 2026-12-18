@@ -204,7 +204,7 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 
 ## 其余独立前端模块
 
-- **站点公告（`tools/build-notices.py` + `assets/notice.js`）**：`build-notices.py` 从 `references/docs/notices.md` 提取最新公告写出 `assets/notice-data.js`，并将站内相对链接改写为 `data-to` 供跨目录复算；`notice.js` 按 `sn` 键写入 `localStorage`/`sessionStorage` 记录已读状态并展示非阻塞公告弹窗。
+- **站点公告（`tools/build-notices.py` + `assets/notice.js`）**：`build-notices.py` 从 `references/docs/notices.md` 提取最新公告写出 `assets/notice-data.js` 并同步 `site/index.html` 的内联 `ANNOUNCE`（仅首页注入，子页不嵌入），站内相对链接改写为 `data-to`；`notice.js` 按 `sn` 键写入 `localStorage`/`sessionStorage` 记录已读状态，未读时在首页右下角展示非阻塞浮窗（`aside.ss-notice`）。
 - **护甲 3.0 推算器（`assets/armor-rng.js`）**：UMD 模块暴露 `window.ArmorRng`，基于 Bungie 原型插槽池（`1315181101`）与第三属性池（`445741600`）的共享随机数权重矩阵推算机灵聚焦分配；源稿写 `推算器：是` 时自动 `mountAll()`，`eververse/` 按需调 `ArmorRng.mount(...)`。
 - **输出手法筛选与内联条形图（`dps-ranking/filter.js`、`assets/spark.js`）**：由 `app.js` 在命中对应表格结构时动态 `import()`；`filter.js` 提供职业、类别、可续与隐藏整活/Bug 四维筛选，`spark.js` 按数值列生成内联迷你条形图与千位分组排印。
 - **测试域名劝返与 Service Worker（`assets/test-notice.js`、`site/sw.js`）**：按需加载条件、白名单缓存桶与拦截规则统一见 `.agents/rules/deploy.md`。

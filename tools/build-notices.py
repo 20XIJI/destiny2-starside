@@ -62,15 +62,14 @@ def parse_latest(md: str) -> dict[str, str]:
 
 
 def _sync_handwritten(tag: str) -> None:
-    for rel in (shell.HOME, os.path.join("eververse", "index.html")):
-        path = os.path.join(shell.SITE, rel)
-        with open(path, encoding="utf-8") as f:
-            src = f.read()
-        new, n = NOTICE_TAG.subn(lambda _: tag, src, count=1)
-        if n != 1:
-            markup.die("%s 里找不到唯一一条 assets/notice.js 内联脚本" % rel)
-        if new != src:
-            io_util.atomic_write(path, new)
+    path = os.path.join(shell.SITE, shell.HOME)
+    with open(path, encoding="utf-8") as f:
+        src = f.read()
+    new, n = NOTICE_TAG.subn(lambda _: tag, src, count=1)
+    if n != 1:
+        markup.die("%s 里找不到唯一一条 assets/notice.js 内联脚本" % shell.HOME)
+    if new != src:
+        io_util.atomic_write(path, new)
 
 
 def main() -> int:

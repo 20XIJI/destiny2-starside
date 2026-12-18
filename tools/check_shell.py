@@ -87,11 +87,10 @@ def invariants(home=False):
         shell.HIT,
         shell.EDIT,
         shell.NOTICE,
-        shell.ANNOUNCE,
         shell.SW,
     ]
     if home:
-        return frags + foot
+        return frags + foot + [shell.ANNOUNCE]
     return (
         frags + ['<div class="site-head">', '<nav class="site-nav">', shell.MARK] + foot
     )
@@ -231,6 +230,9 @@ def main() -> int:
             and rel not in ("sources/index.html", shell.HOME)
         ):
             bad.append("%s：Destiny Data Compendium 归属句被改写了" % rel)
+
+        if rel != shell.HOME and "assets/notice.js" in src:
+            bad.append("%s：站内公告仅首页展示，不应嵌入 assets/notice.js" % rel)
 
         if rel != shell.HOME and not STAMP.search(src):
             bad.append('%s：缺 <span class="stamp">更新 YYYY.M.D</span>' % rel)

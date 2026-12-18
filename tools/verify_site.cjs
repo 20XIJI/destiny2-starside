@@ -1139,13 +1139,60 @@ async function checkNoticeModalOnce(browser, baseUrl, noticeId, siteDir) {
     if (hasNoticeFile && !noticeId) {
       issues.push('notice-modal: assets/notice-data.js exists but no "id" field could be parsed');
     } else if (noticeId) {
+      const subNoticeReqs = [];
+      page.on('request', (req) => {
+        if (/assets\/notice(?:-data)?\.js/.test(req.url())) subNoticeReqs.push(req.url());
+      });
+      await page.goto(`${baseUrl}/weapons/index.html`, { waitUntil: 'load', timeout: 15000 });
+      await page.waitForTimeout(250);
+      if (subNoticeReqs.length > 0 || (await page.locator('.ss-notice').count()) > 0) {
+        issues.push('notice-modal: subpage /weapons/index.html should not load or render site notice');
+      }
+
       await page.goto(`${baseUrl}/index.html`, { waitUntil: 'load', timeout: 15000 });
-      await page.waitForSelector('dialog.ss-notice[open]', { timeout: 6000 });
-      const dragIssues = await verifyDialogDragGuard(page, 'dialog.ss-notice', 'notice-modal');
-      issues.push(...dragIssues);
+      await page.waitForSelector('aside.ss-notice', { timeout: 6000 });
+      const geom = await page.evaluate(() => {
+        const el = document.querySelector('aside.ss-notice');
+        if (!el) return null;
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        return {
+          pos: cs.position,
+          left: r.left,
+          top: r.top,
+          right: r.right,
+          bottom: r.bottom,
+          width: r.width,
+          height: r.height,
+          vw: window.innerWidth,
+          vh: window.innerHeight,
+        };
+      });
+      if (!geom || geom.pos !== 'fixed' || geom.width <= 0 || geom.left < geom.vw / 2 || geom.right > geom.vw + 1 || geom.bottom > geom.vh + 1) {
+        issues.push(`notice-modal: aside.ss-notice not docked at bottom-right (${JSON.stringify(geom)})`);
+      }
+
+      const searchInput = page.locator('.search input').first();
+      if (await searchInput.count()) {
+        await searchInput.click();
+        const focused = await page.evaluate(() => document.activeElement?.matches('.search input') || false);
+        if (!focused) issues.push('notice-modal: bottom-right notice should not block interacting with homepage');
+      }
+
+      await page.locator('aside.ss-notice .ss-notice-ok').click();
+      await page.waitForTimeout(80);
+      if ((await page.locator('aside.ss-notice').count()) > 0) {
+        issues.push('notice-modal: aside.ss-notice did not close after clicking .ss-notice-ok');
+      }
       const persisted = await page.evaluate(() => localStorage.getItem('sn') || '');
       if (persisted !== noticeId) {
         issues.push(`notice-modal: expected localStorage.sn="${noticeId}", got "${persisted}"`);
+      }
+
+      await page.reload({ waitUntil: 'load', timeout: 15000 });
+      await page.waitForTimeout(250);
+      if ((await page.locator('aside.ss-notice').count()) > 0) {
+        issues.push('notice-modal: aside.ss-notice reopened after reload');
       }
     }
   } catch (err) {
