@@ -1609,7 +1609,11 @@ test('service worker v2 busts HTTP cache on shell assets, uses network-first for
   assert.equal(await failOpenJs.res.text(), 'console.log("app-v1")', '清单加载失败时 fetch 仍应 fail-open 回源')
   await failOpenJs.waitBg()
 
-  const sw1 = env.mount({ packVer: VER1, fetchImpl: fakeNet })
+  let now = 1_700_000_000_000
+  const FakeDate = Object.assign(function (...a) { return new Date(...(a.length ? a : [now])) }, {
+    now: () => now,
+  })
+  const sw1 = env.mount({ packVer: VER1, Date: FakeDate, fetchImpl: fakeNet })
   await sw1.runInstall()
   assert.equal(sw1.state.skipWaitingCalls, 1, '清单可用时 install 应调用 skipWaiting')
 
@@ -1702,17 +1706,30 @@ test('service worker v2 busts HTTP cache on shell assets, uses network-first for
 
   originHtml['exotic-weapon/index.html'] = '<html>doc-v2</html>'
   netLog.length = 0
+  const docSwrCool = await sw1.fetchSw('exotic-weapon/index.html?q=beta0', { mode: 'navigate' })
+  assert.equal(await docSwrCool.res.text(), '<html>doc-v1</html>', '冷却期内 SWR 命中应直接返回缓存 HTML')
+  await docSwrCool.waitBg()
+  assert.equal(
+    netLog.some((x) => x.url === ORIGIN + '/exotic-weapon/index.html?q=beta0'),
+    false,
+    '同版本 5 分钟冷却期内不应重拉整份 HTML'
+  )
+
+  now += 301_000
+  netLog.length = 0
   const docSwr = await sw1.fetchSw('exotic-weapon/index.html?q=beta', { mode: 'navigate' })
   assert.equal(await docSwr.res.text(), '<html>doc-v1</html>', '普通页面不同查询串应命中同一 SWR 缓存立即返回旧内容')
   await docSwr.waitBg()
   const docSwrReq = netLog.find((x) => x.url === ORIGIN + '/exotic-weapon/index.html?q=beta')
   assert.ok(docSwrReq)
-  assert.equal(docSwrReq.init && docSwrReq.init.cache, 'no-cache', 'SWR 后台刷新应携带 cache: no-cache')
+  assert.equal(docSwrReq.init && docSwrReq.init.cache, 'no-cache', '超过冷却期后 SWR 后台刷新应携带 cache: no-cache')
 
+  now += 301_000
   const docRefreshed = await sw1.fetchSw('exotic-weapon/index.html?q=gamma', { mode: 'navigate' })
   assert.equal(await docRefreshed.res.text(), '<html>doc-v2</html>', '后续访问应拿到后台刷新的 v2 HTML')
   await docRefreshed.waitBg()
 
+  now += 301_000
   offlineDoc = true
   const docOffline = await sw1.fetchSw('exotic-weapon/index.html?q=delta', { mode: 'navigate' })
   assert.equal(await docOffline.res.text(), '<html>doc-v2</html>', '后台 SWR 失败不应破坏已命中的缓存响应')

@@ -1523,6 +1523,43 @@ test('hit increments by 11, throttles static stats.json publishing, and likes pu
   assert.deepEqual(repubLikes, { status: 200, ok: 1 })
 })
 
+test('hit skips DB write for known crawler UAs and concurrent stats coalesce publishStats', async () => {
+  const day = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10)
+  let uploads = 0
+  let releaseUpload
+  const uploadGate = new Promise((resolve) => { releaseUpload = resolve })
+  const h = harness(
+    { counters: [{ _id: 'stat', pv: 500, d: { [day]: 20 } }] },
+    {
+      async upload() {
+        uploads += 1
+        await uploadGate
+      },
+    }
+  )
+
+  const botRes = await h.main({
+    httpMethod: 'POST',
+    headers: { 'user-agent': 'Mozilla/5.0 Chrome/131.0.0.0; compatible; OAI-SearchBot/1.4; +https://openai.com/searchbot' },
+    body: JSON.stringify({ a: 'hit', s: 0 }),
+  })
+  assert.equal(botRes.statusCode, 200)
+  assert.deepEqual(JSON.parse(botRes.body), { ok: 1 })
+  assert.equal(h.store.counters.get('stat').pv, 500, '爬虫 UA 的 hit 不得写库污染 pv')
+  assert.equal(h.store.counters.get('stat').d[day], 20, '爬虫 UA 的 hit 不得写库污染今日计数')
+
+  const pending = Array.from({ length: 5 }, () => h.main({
+    httpMethod: 'GET',
+    queryStringParameters: { a: 'stats' },
+    headers: {},
+  }))
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  releaseUpload()
+  const results = await Promise.all(pending)
+  assert.ok(results.every((r) => r.statusCode === 200))
+  assert.equal(uploads, 1, '并发 stats 冷启发布应合并为单次 stats.json 上传')
+})
+
 test('likes.js reads static rotation/likes.json passively, falls back on 404, and refreshes live after click', async () => {
   const code = fs.readFileSync(path.join(site, 'builds/likes.js'), 'utf8')
   const id = 's29_static-test'

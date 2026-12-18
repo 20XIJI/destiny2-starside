@@ -52,9 +52,9 @@ _SHELL_EXCLUDE_PREFIXES = ("admin/", "rotation/")
 
 
 def is_shell_asset(rel: str) -> bool:
-    """判断站点相对路径是否属于 SW 壳资源表管理的非管理端 JS/CSS。"""
+    """判断站点相对路径是否属于 SW 壳资源表管理的非管理端 JS/CSS/SVG。"""
     return (
-        rel.endswith((".js", ".css"))
+        rel.endswith((".js", ".css", ".svg"))
         and rel not in SHELL_ASSET_SKIP
         and not rel.startswith(_SHELL_EXCLUDE_PREFIXES)
     )

@@ -186,8 +186,16 @@ async function publishLikes() {
   return m
 }
 
+const BOT_UA_RE = /OAI-SearchBot|GPTBot|ChatGPT-User|ClaudeBot|Claude-Web|anthropic-ai|Bytespider|CCBot|PerplexityBot|Amazonbot|Meta-ExternalAgent|Applebot|PetalBot|Googlebot|Bingbot|Baiduspider|YandexBot|DuckDuckBot|SemrushBot|AhrefsBot|MJ12bot|DotBot/i
+function isBot(event) {
+  const h = (event && event.headers) || {}
+  const ua = String(h['user-agent'] || h['User-Agent'] || '')
+  return Boolean(ua && BOT_UA_RE.test(ua))
+}
+
 let sc = { t: 0, d: '', v: null }
 let sp = { t: 0, d: '' }
+let spInflight = null
 async function stats(force = false) {
   const d = today()
   if (!force && sc.d === d && Date.now() - sc.t < 6e4) return sc.v
@@ -195,13 +203,23 @@ async function stats(force = false) {
   sc = { t: Date.now(), d, v: { today: (c.d || {})[d] || 0, total: c.pv || 0 } }
   return sc.v
 }
-async function publishStats(force = false) {
+async function publishStats(force = false, prefetched = null) {
   const d = today()
   if (!force && sp.d === d && Date.now() - sp.t < STATS_PUBLISH_MS) return null
-  const v = await stats(true)
-  await rotationRoutes.publish(ctx, 'stats.json', { ...v, d })
-  sp = { t: Date.now(), d }
-  return v
+  if (!force && spInflight) return spInflight
+  let task
+  task = (async () => {
+    try {
+      const v = (!force && prefetched && sc.d === d) ? prefetched : await stats(true)
+      await rotationRoutes.publish(ctx, 'stats.json', { ...v, d })
+      sp = { t: Date.now(), d }
+      return v
+    } finally {
+      if (spInflight === task) spInflight = null
+    }
+  })()
+  if (!force) spInflight = task
+  return task
 }
 
 const ADMIN_DIGEST = ADMIN ? crypto.createHash('sha256').update(ADMIN).digest() : null
@@ -317,10 +335,7 @@ async function route(a, body, event) {
       return { ok: 1, ...(await publishStats(true)) }
     }
     const v = await stats()
-    if (sp.d !== sc.d || Date.now() - sp.t >= STATS_PUBLISH_MS) {
-      await rotationRoutes.publish(ctx, 'stats.json', { ...v, d: sc.d })
-      sp = { t: Date.now(), d: sc.d }
-    }
+    await publishStats(false, v)
     return v
   }
   if (a === 'sync_rotation') return rotationRoutes.syncRotation(ctx, body.slots, body.adaSlots, { force: Boolean(body.force), republish: Boolean(body.republish) })
@@ -366,6 +381,7 @@ async function route(a, body, event) {
   if (a === 'rdrop') return editsRoutes.rdrop(ctx, body)
   if (a === 'rlanded') return editsRoutes.rlanded(ctx, body)
   if (a === 'hit') {
+    if (isBot(event)) return body.s === 0 ? { ok: 1 } : stats()
     await hit()
     const v = await publishStats(false)
     return body.s === 0 ? { ok: 1 } : (v || stats())
@@ -418,6 +434,17 @@ exports.main = async (event = {}) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) body = {}
   try {
     const a = q.a || body.a
+    if (process.env.TENCENTCLOUD_RUNENV && Math.random() < 0.05) {
+      const h = event.headers || {}
+      console.log('[SAMPLE]', JSON.stringify({
+        a,
+        m: event.httpMethod || '',
+        xff: h['x-forwarded-for'] || h['X-Forwarded-For'] || '',
+        ori: h.origin || h.Origin || '',
+        ref: h.referer || h.Referer || '',
+        ua: h['user-agent'] || h['User-Agent'] || '',
+      }))
+    }
     const out = await route(a, body, event)
     return { statusCode: 200, headers: HEAD, body: JSON.stringify(out) }
   } catch (e) {

@@ -355,7 +355,7 @@ def _scan_site(site_dir: Path) -> tuple[list[Path], list[Path], list[Path]]:
             if name.endswith((".webp", ".png")):
                 if not in_packs:
                     icon_files.append(base / name)
-            elif name.endswith((".css", ".js")):
+            elif name.endswith((".css", ".js", ".svg")):
                 p = base / name
                 if name.endswith(".css"):
                     css_files.append(p)

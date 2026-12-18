@@ -34,6 +34,7 @@ var MAX_MEM_PACKS = 5;
 var MAX_FRESH_CLIENTS = 32;
 var UPDATE_COOLDOWN_MS = 30000;
 var REMOTE_VER_TTL_MS = 60000;
+var HTML_SWR_TTL_MS = 300000;
 var VER_RE = /SS_PACK_VER\s*=\s*["']([0-9A-Za-z_-]{6,32})["']/;
 
 var manifestMem = null;
@@ -43,6 +44,7 @@ var memOrder = [];
 var inflightPacks = Object.create(null);
 var remoteNewVer = '';
 var remoteNewVerAt = 0;
+var htmlRefreshedAt = Object.create(null);
 var updatePending = false;
 var lastUpdateTryAt = 0;
 var freshClients = Object.create(null);
@@ -402,14 +404,17 @@ function serveShellAsset(event, request, rel) {
   });
 }
 
-function fetchHtmlCoherent(event, request, key, bg, onOffline) {
+function fetchHtmlCoherent(event, request, key, bg, onOffline, canon) {
   var verP = checkRemoteVer();
   return fetch(request.url, { cache: 'no-cache' }).then(function (net) {
     return verP.then(function (remoteVer) {
       if (remoteVer === PACK_VER) {
         if (fallbackFreshVer === '__bypass__') { fallbackFreshVer = ''; }
         var put = putIfBasic(CACHE_SHELL, key, net);
-        if (put) { bg(put); }
+        if (put) {
+          if (canon) { htmlRefreshedAt[canon] = Date.now(); }
+          bg(put);
+        }
       } else if (remoteVer) {
         markFreshClient(event, remoteVer);
         bg(triggerUpdate());
@@ -435,16 +440,20 @@ function serveHtml(event, request, rel) {
           if (hit) { return hit; }
           throw err;
         });
-      });
+      }, canon);
     }
     return openCache(CACHE_SHELL).then(function (cache) {
-      if (!cache) { return fetchHtmlCoherent(event, request, key, bg, null); }
+      if (!cache) { return fetchHtmlCoherent(event, request, key, bg, null, canon); }
       return matchCache(cache, key).then(function (hit) {
         if (hit && !remoteNewVer) {
           bg(checkRemoteVer().then(function (remoteVer) {
             if (remoteVer === PACK_VER) {
+              var last = htmlRefreshedAt[canon] || 0;
+              if (last && Date.now() - last < HTML_SWR_TTL_MS) { return; }
               return fetch(request.url, { cache: 'no-cache' }).then(function (net) {
-                return putIfBasic(cache, key, net);
+                var put = putIfBasic(cache, key, net);
+                if (put) { htmlRefreshedAt[canon] = Date.now(); }
+                return put;
               });
             }
             if (remoteVer) {
@@ -453,7 +462,7 @@ function serveHtml(event, request, rel) {
           }));
           return hit;
         }
-        return fetchHtmlCoherent(event, request, key, bg, hit ? function () { return hit; } : null);
+        return fetchHtmlCoherent(event, request, key, bg, hit ? function () { return hit; } : null, canon);
       });
     });
   });
@@ -598,8 +607,8 @@ self.addEventListener('fetch', function (event) {
 
   var bypassShell = isBypassShell(rel);
   if (!bypassShell) {
-    var isJsOrCss = rel.slice(-3) === '.js' || rel.slice(-4) === '.css';
-    if (isJsOrCss) {
+    var isShell = rel.slice(-3) === '.js' || rel.slice(-4) === '.css' || rel.slice(-4) === '.svg';
+    if (isShell) {
       event.respondWith(serveShellAsset(event, req, rel));
       return;
     }

@@ -1249,6 +1249,24 @@ async function runProbeWeaponsPvp(browser, baseUrl, noticeId) {
     if ((await perkBtn.count()) === 0) {
       issues.push('weapons-pvp: no [data-act="perk"] button found in weapon detail');
     } else {
+      await perkBtn.hover();
+      await page.waitForTimeout(220);
+      const tipCheck = await page.evaluate(() => {
+        const perk = document.querySelector('[data-act="perk"]');
+        const tip = document.querySelector('.tip[role="tooltip"]');
+        if (!perk || !tip || tip.hidden) return { ok: false, reason: 'tooltip not visible on perk hover' };
+        const pr = perk.getBoundingClientRect();
+        const tr = tip.getBoundingClientRect();
+        const hGap = Math.max(0, tr.left - pr.right, pr.left - tr.right);
+        const stuckOrigin = tr.left <= 2 && tr.top <= 2 && (pr.left > 120 || pr.top > 120);
+        return {
+          ok: tr.width > 40 && tr.height > 20 && !stuckOrigin && hGap <= 48,
+          reason: `perk=(${Math.round(pr.left)},${Math.round(pr.top)}) tip=(${Math.round(tr.left)},${Math.round(tr.top)},${Math.round(tr.width)}x${Math.round(tr.height)}) hGap=${Math.round(hGap)}`,
+        };
+      });
+      if (!tipCheck.ok) {
+        issues.push(`weapons-pvp: perk tooltip misplaced (${tipCheck.reason})`);
+      }
       await perkBtn.click();
     }
     await page.waitForSelector('.stats-box', { timeout: 6000 });
