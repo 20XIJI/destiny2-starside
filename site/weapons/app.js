@@ -195,7 +195,7 @@
   function renderPackImg(key, fallback, cls, alt, eager, group) {
     var blob = packUrl(key);
     if (blob) {
-      return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + blob + '" alt="' + esc(alt || '') + '">';
+      return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + blob + '" alt="' + esc(alt || '') + '" width="96" height="96">';
     }
     var targets = packTargets(group);
     if (WP && WP.load && packHasPending(targets)) {
@@ -206,10 +206,10 @@
       }
       return '<img' + (cls ? ' class="' + cls + '"' : '') + ' data-ico-k="' + esc(key) +
         '" data-ico-fb="' + esc(fallback) + '" data-ico-g="' + esc(group) + '" data-ico-dl="' + dl +
-        '" src="' + BLANK_GIF + '" alt="' + esc(alt || '') + '">';
+        '" src="' + BLANK_GIF + '" alt="' + esc(alt || '') + '" width="96" height="96">';
     }
     return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + esc(fallback) + '" alt="' +
-      esc(alt || '') + '"' + (eager === 2 ? ' fetchpriority="high"' : eager ? '' : ' loading="lazy"') + '>';
+      esc(alt || '') + '" width="96" height="96"' + (eager === 2 ? ' fetchpriority="high"' : eager ? '' : ' loading="lazy"') + '>';
   }
   if (WP) {
     if (WP.loaded) {
@@ -1184,7 +1184,7 @@
     var st = FX_ICON[e.id];
     if (!st) { return ''; }
     var src = st.indexOf('/') === -1 ? ICONS + st + '.webp' : st;
-    return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + esc(src) + '" alt="">';
+    return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + esc(src) + '" alt="" width="96" height="96">';
   }
   function fxPickStep(v, step) {
     if (!Array.isArray(v)) { return v; }

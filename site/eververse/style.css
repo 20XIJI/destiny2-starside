@@ -5,6 +5,7 @@
 
 .page-head { padding: 44px 22px 18px; }
 .page-head h1 { padding-bottom: 0; border-bottom: 0; }
+main { min-height: 100vh; }
 
 .ev-scope {
   display: flex;

@@ -8,6 +8,7 @@
 
 .page-head { padding: 36px 22px 18px; }
 .page-head h1 { padding-bottom: 0; border-bottom: 0; }
+main.calc { min-height: 100vh; }
 
 .calc-mode {
   display: inline-flex;

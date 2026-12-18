@@ -138,6 +138,10 @@
   margin: 10px 0 24px;
 }
 
+.armor-calc:empty {
+  min-height: 696px;
+}
+
 .ac {
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --bd-ctrl-hi: rgba(255, 255, 255, 0.13);

@@ -158,13 +158,14 @@
       ? stagesHtml(b.st, icons, prefix, budget)
       : stripHtml(b.strip, icons, prefix, budget);
 
+    var hiddenAttr = (opts.hideBy && authors.indexOf(opts.hideBy) !== -1) ? ' hidden' : '';
     return '<li class="b-' + esc(brSlug) +
       '" data-branch="' + esc(b.br) +
       '" data-scene="' + esc((b.sc || []).join('\t')) +
       '" data-cls="' + esc(b.cls) +
       '" data-tier="' + esc(b.tr) +
       '" data-by="' + esc(authors.join('\t')) + '"' +
-      tagAttr + qAttr + '>' +
+      tagAttr + qAttr + hiddenAttr + '>' +
       '<a class="entry" href="' + esc(hrefPrefix + 'view/index.html?id=' + b.id) + '">' +
       coreHtml +
       '<div class="entry-body">' +
@@ -204,6 +205,7 @@
     }
     var scenes = catalog.scenes || [];
     var classes = (catalog.classes || ['猎人', '泰坦', '术士']).concat(['多职业']);
+    var hideBy = opts.hideBy || '';
     var out = [];
     var n = 0;
     var iconBudget = { left: 12 };
@@ -227,8 +229,8 @@
           }
         }
       }
-      out.push('<section class="block" id="sec-' + n + '" data-scene="' + esc(top) + '">');
-      out.push('<h2 class="sect-label">' + shown.join(' &amp; ') + '</h2>');
+      var secBody = [];
+      var secVisible = 0;
       for (var c = 0; c < classes.length; c++) {
         var cls = classes[c];
         var hasKin = false;
@@ -236,15 +238,30 @@
           if (kin[i].cls === cls) { hasKin = true; break; }
         }
         if (!hasKin) continue;
-        out.push('<h3 class="sub-label">' + esc(cls) + '</h3>');
-        out.push('<ul class="entries" data-cls="' + esc(cls) + '">');
+        var clsItems = [];
+        var clsVisible = 0;
         for (i = 0; i < pool.length; i++) {
           if (pool[i].cls === cls) {
-            out.push(cardHtml(pool[i], catalog, { prefix: prefix, hrefPrefix: hrefPrefix, iconBudget: iconBudget }));
+            var isHidden = hideBy && (pool[i].by || []).indexOf(hideBy) !== -1;
+            if (!isHidden) clsVisible++;
+            clsItems.push(cardHtml(pool[i], catalog, {
+              prefix: prefix,
+              hrefPrefix: hrefPrefix,
+              iconBudget: isHidden ? null : iconBudget,
+              hideBy: hideBy
+            }));
           }
         }
-        out.push('</ul>');
+        secVisible += clsVisible;
+        var clsHide = clsVisible === 0 ? ' hidden' : '';
+        secBody.push('<h3 class="sub-label"' + clsHide + '>' + esc(cls) + '</h3>');
+        secBody.push('<ul class="entries" data-cls="' + esc(cls) + '"' + clsHide + '>');
+        for (i = 0; i < clsItems.length; i++) secBody.push(clsItems[i]);
+        secBody.push('</ul>');
       }
+      out.push('<section class="block" id="sec-' + n + '" data-scene="' + esc(top) + '"' + (secVisible === 0 ? ' hidden' : '') + '>');
+      out.push('<h2 class="sect-label">' + shown.join(' &amp; ') + '</h2>');
+      for (i = 0; i < secBody.length; i++) out.push(secBody[i]);
       out.push('</section>');
     }
     return out.join('\n');
@@ -270,10 +287,12 @@
     var buildsPrefix = sets ? '../' : '';
     var rootPrefix = up === 2 ? '../../' : '../';
     var q = ver ? '?v=' + encodeURIComponent(ver) : '';
+    var hideBtn = typeof document !== 'undefined' ? document.querySelector('[data-hide-by][aria-pressed="true"]') : null;
+    var hideBy = hideBtn ? (hideBtn.dataset.hideBy || '') : '';
     return window.starsideBoot.loadGz(
       buildsPrefix + 'catalog.json.gz' + q
     ).then(function (cat) {
-      main.innerHTML = renderIndexHtml(cat, { sets: sets, up: up });
+      main.innerHTML = renderIndexHtml(cat, { sets: sets, up: up, hideBy: hideBy });
       if (window.starsideLikes && typeof window.starsideLikes.mount === 'function') {
         window.starsideLikes.mount();
       }

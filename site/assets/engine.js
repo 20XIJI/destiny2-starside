@@ -135,20 +135,19 @@
     return res;
   }
 
-  function renderIcon(pack, idx, ctx, cls, sized) {
+  function renderIcon(pack, idx, ctx, cls) {
     if (idx == null || !pack) return '';
     var entry = pack.icons && pack.icons[idx];
     if (!entry) return '';
     var rel = Array.isArray(entry) ? entry[0] : entry;
-    var w = Array.isArray(entry) ? entry[1] : 0;
-    var h = Array.isArray(entry) ? entry[2] : 0;
+    var w = (Array.isArray(entry) && entry[1]) ? entry[1] : 96;
+    var h = (Array.isArray(entry) && entry[2]) ? entry[2] : 96;
     var load = ctx.refs < ctx.eager ? 'fetchpriority="high"' : 'loading="lazy"';
     ctx.refs++;
     return '<img '
       + (cls ? 'class="' + cls + '" ' : '')
-      + 'src="' + ctx.up + rel + '" alt=""'
-      + (sized && w && h ? ' width="' + w + '" height="' + h + '"' : '')
-      + ' ' + load + '>';
+      + 'src="' + ctx.up + rel + '" alt="" width="' + w + '" height="' + h + '" '
+      + load + '>';
   }
 
   function line(md, rich, pack, ctx) {
@@ -674,8 +673,8 @@
     return out;
   }
 
-  function renderIdCell(id, pack, ctx, nameCls, extra, sized) {
-    var ico = renderIcon(pack, id.i, ctx, '', sized);
+  function renderIdCell(id, pack, ctx, nameCls, extra) {
+    var ico = renderIcon(pack, id.i, ctx, '');
     var extraHtml = typeof extra === 'function' ? extra() : (extra || '');
     var nm = line(id.nm || '', ctx.rich, pack, ctx);
     if (id.href) {

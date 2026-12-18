@@ -539,7 +539,7 @@ button.item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2p
 
 .stats-card .stats { flex: 1; }
 
-body:has(.entries) { --wrap: var(--wrap-wide); --min: 1188px; }
+body:has(.entries, main[data-catalog-ver]) { --wrap: var(--wrap-wide); --min: 1188px; }
 
 .facet-bar:empty { display: none; }
 
@@ -640,6 +640,7 @@ body:has(.entries) { --wrap: var(--wrap-wide); --min: 1188px; }
   align-items: stretch;
   justify-content: space-between;
   gap: 0 8px;
+  min-height: 39px;
   padding: 0 14px;
   background: rgba(11, 13, 20, .24);
   border-radius: 0 0 var(--r-md) var(--r-md);

@@ -154,6 +154,7 @@ button, input, select, textarea { font-family: inherit; }
 
 html {
   scroll-behavior: smooth;
+  scrollbar-gutter: stable;
   scrollbar-color: var(--hair-lit) var(--surf-1);
 }
 
@@ -574,11 +575,12 @@ a { color: var(--bone); }
 }
 
 .toolbar:empty { min-height: 34px; }
+.site-head > .toolbar:empty { min-height: 43px; }
 .site-head > .toolbar[data-label=""]:empty { display: none; min-height: 0; }
-.toolbar[data-cols]:empty { min-height: 40px; }
-.toolbar[data-chart]:empty { display: none; min-height: 0; }
-.toolbar[data-chip-break]:empty { min-height: 34px; }
-.toolbar[data-clock]:empty { display: none; }
+.site-head > .toolbar[data-cols]:empty { min-height: 40px; }
+.site-head > .toolbar[data-chart]:empty { display: none; min-height: 0; }
+.site-head > .toolbar[data-chip-break]:empty { min-height: 43px; }
+.site-head > .toolbar[data-clock]:empty { display: none; }
 
 .toolbar {
   display: flex;
@@ -1005,6 +1007,11 @@ main,
 main {
   flex: 1 0 auto;
   padding: 0 22px clamp(48px, calc(6 * var(--vw)), 84px);
+}
+
+main[data-rec-pack],
+main[data-catalog-ver] {
+  min-height: 100vh;
 }
 
 .page-head { padding: clamp(44px, calc(3.8 * var(--vw)), 56px) 22px 24px; }
