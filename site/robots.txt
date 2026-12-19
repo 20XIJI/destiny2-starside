@@ -31,7 +31,16 @@ Disallow: /
 User-agent: Meta-ExternalAgent
 Disallow: /
 
+User-agent: Applebot
+Disallow: /
+
 User-agent: Applebot-Extended
+Disallow: /
+
+User-agent: meta-webindexer
+Disallow: /
+
+User-agent: ExaSearchBot
 Disallow: /
 
 User-agent: PetalBot
@@ -52,3 +61,5 @@ Disallow: /
 User-agent: *
 Disallow: /admin/
 Disallow: /builds/new/
+Disallow: /builds/s29/
+Disallow: /weapons/index.html?
