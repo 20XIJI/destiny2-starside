@@ -1,1 +1,1 @@
-self.SS_PACK_VER = "c8f4fcd86a";
+self.SS_PACK_VER = "eaac796e48";

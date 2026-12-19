@@ -53,7 +53,6 @@ var lastUpdateTryAt = 0;
 var freshClients = Object.create(null);
 var freshClientOrder = [];
 var fallbackFreshVer = '';
-var verProbeSeq = 0;
 
 function scopeUrl() {
   return new URL('./', self.registration.scope).href;
@@ -348,7 +347,7 @@ function checkRemoteVer() {
   if (!isLocalHost() && lastVerOkAt && Date.now() - lastVerOkAt < VER_OK_TTL_MS) {
     return Promise.resolve(PACK_VER);
   }
-  var probeUrl = scopeUrl() + 'assets/packs/sw-ver.js?_=' + Date.now() + '_' + (++verProbeSeq);
+  var probeUrl = scopeUrl() + 'assets/packs/sw-ver.js';
   return fetch(probeUrl, { cache: 'no-store' }).then(function (res) {
     if (!res || !res.ok || res.type !== 'basic' || res.redirected) { return null; }
     return res.text();

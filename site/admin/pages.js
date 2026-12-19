@@ -52,7 +52,7 @@ window.starsidePages = [
   ["docs/game-mechanics","游戏机制","game-mechanics/index.html","底层机制","","2026.12.15"],
   ["docs/power-delta","压光伤害","power-delta/index.html","底层机制","","2026.8.14"],
   ["docs/changelog","更新日志","changelog/index.html","站务","","2026.12.11"],
-  ["docs/notices","站内公告","notices/index.html","站务","","2026.12.11"],
+  ["docs/notices","站内公告","notices/index.html","站务","","2026.12.19"],
   ["docs/palette","配色总览","palette/index.html","站务","","2026.8.24"],
   ["docs/sources","数据源与鸣谢","sources/index.html","站务","","2026.11.25"],
   ["docs/pve-farming","PvE 终局刷取指南","pve-farming/index.html","装备与配装","","2026.9.10"],
