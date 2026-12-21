@@ -1636,3 +1636,52 @@ test('weapons: BY_HASH null-prototype, andExpr incomplete token recovery, S.urlR
   assert.equal(R.rollOf(idxB).t, 5, '延迟到达的 pool 不得把旧武器 URL roll (t=1) 写入新武器')
   assert.deepEqual(JSON.stringify(R.S.rolls[wpnB]), JSON.stringify(R.defaultRoll(idxB)))
 })
+
+test('weapons armor scope renders class quick chips in canonical order via wpn-boot icon pack', () => {
+  const presetBox = fakeEl()
+  const ctx = makeAppCtx({
+    win: {
+      WPN_PACKS: {
+        ver: { 'wpn-boot': 'deadbeef' },
+        loaded: {},
+        failed: {},
+        load: () => new Promise(() => {}),
+      },
+    },
+    doc: {
+      getElementById: (id) => id === 'find'
+        ? fakeEl({
+          outerHTML: '<ol class="wpn-grid skel"></ol>',
+          querySelector: (s) => s === '.wpn-presets' ? presetBox : fakeEl(),
+        })
+        : fakeEl(),
+    },
+    extra: {
+      location: { href: 'http://localhost/weapons/index.html?s=armor', pathname: '/weapons/index.html', search: '?s=armor' },
+    },
+  })
+  const appSrc = APP_RAW.replace(
+    /\}\(\)\);\s*$/,
+    'window.__ARMOR_PRESET_TEST = { V, S, quickGroups, renderPresets };\n}());\n'
+  )
+  vm.runInNewContext(appSrc, ctx)
+  const T = ctx.window.__ARMOR_PRESET_TEST
+  assert.equal(T.S.scope, 'armor')
+  T.renderPresets()
+  const groups = T.quickGroups()
+  assert.equal(groups.length, 1)
+  assert.equal(groups[0][0], 'cls')
+  assert.deepEqual(Array.from(groups[0][1], (x) => x[0]), ['is:猎人', 'is:泰坦', 'is:术士'])
+  const html = presetBox.innerHTML
+  for (const c of ['猎人', '泰坦', '术士']) {
+    const rel = T.V.o.cls[c]
+    assert.ok(rel && rel.startsWith('elements/class-abilities/icons/'), `${c} 缺少职业图标路径`)
+    assert.ok(html.includes(`data-ico-k="${rel}"`), `${c} 职业图标未走 SSIP pack key`)
+    assert.ok(html.includes('data-ico-g="boot"'), `${c} 职业图标未归属 boot 包`)
+    assert.match(html, new RegExp(`aria-label="${c} · \\d+"`), `${c} 缺少 aria-label`)
+  }
+  const mf = readGz('assets/packs/index.json.gz')
+  for (const c of ['猎人', '泰坦', '术士']) {
+    assert.ok((mf.m['wpn-boot'] || []).includes(T.V.o.cls[c]), `${T.V.o.cls[c]} 未打入 wpn-boot 包`)
+  }
+})

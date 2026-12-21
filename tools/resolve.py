@@ -578,7 +578,7 @@ def weapon_pool(facts: Facts, keys: Iterable[str | int]) -> dict[str, list[str]]
     带 `gear` 的栏跳过。那是可选模组与大师工作——随时能换的东西，不是掉落时开出来
     的词条。把「备用弹匣」「大师杰作：射程」并进这个池，资料页按名字戳主键时会撞上。
 
-    一行里每个名字都要查一次池（装备库六千多次、只有七百多种），结果按 keys 记在
+    一行里每个名字都要查一次池（军械库六千多次、只有七百多种），结果按 keys 记在
     facts 上，调用方只读不改。
     """
     memo = tuple(str(k) for k in keys)

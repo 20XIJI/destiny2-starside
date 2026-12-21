@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""装备库（武器与异域护甲）：实体层 → weapons/ 下的三份载荷与页壳。
+"""军械库（武器与异域护甲）：实体层 → weapons/ 下的三份载荷与页壳。
 
     weapons/index.json.gz   首屏要下：卡片墙、筛选、结果栏要的一切
     weapons/pool.json.gz    词条池、属性曲线、大师杰作与模组：详情与 perk:/stat: 查询要
@@ -25,6 +25,7 @@ import iconpacks
 import io_util
 import items
 import markup
+import pagedex
 import resolve
 import rows
 import shell
@@ -197,6 +198,18 @@ def parts(s):
         for x in plain(s).replace("\n", markup.CELL_BREAK).split(markup.CELL_BREAK)
         if x.strip()
     ]
+
+
+def class_icons():
+    got = pagedex.must_read("elements/class-abilities")
+    out = {}
+    for row in got["entries"]:
+        if row["kind"] == "分节" and row["name"] in icons.CLS_ORDER and row.get("icon"):
+            out[row["name"]] = row["icon"]
+    missing = [c for c in ("猎人", "泰坦", "术士") if c not in out]
+    if missing:
+        raise SystemExit("elements/class-abilities 缺少职业图标：%s" % "、".join(missing))
+    return out
 
 
 def stem(path):
@@ -1594,7 +1607,7 @@ def build(facts):
         "wm": watermarks.items,
         "cls": [CLASS[k] for k in sorted(CLASS)],
         "part": list(PART.values()),
-        "o": {"tier": stem(icons.CHROME["tier"])},
+        "o": {"tier": stem(icons.CHROME["tier"]), "cls": class_icons()},
         "fam": w_data["fam_list"],
         "afam": a_data["afam_list"],
         "vtag": variant_tags(b, F, w_data, a_data),
@@ -1806,14 +1819,14 @@ def boot_script(ver, pack_vers):
 
 def page(stats, ver, pack_vers):
     head = shell.head(
-        "装备库 · Starside",
+        "军械库 · Starside",
         DESC,
         sky=True,
         sheets=["../builds/card.css", "style.css"],
         pre_head='<link rel="preload" href="app.js" as="script">\n'
         + boot_script(ver, pack_vers),
     )
-    nav = shell.nav("装备库")
+    nav = shell.nav("军械库")
     first = (
         "面板属性随 Perk 与阶级实时计算；方括号内为 PvP 数值。"
         + shell.unsure_note()
@@ -1826,12 +1839,12 @@ def page(stats, ver, pack_vers):
     body = [
         head,
         nav,
-        shell.page_head("装备库", attrs=' data-sky-end=".wpn-scope"'),
+        shell.page_head("军械库", attrs=' data-sky-end=".wpn-scope"'),
         scope_row(),
         '<div class="wpn-sentinel" aria-hidden="true"></div>',
         toolbar(),
         '<main class="wpn">',
-        '<section id="find" aria-label="装备库"><noscript><p class="empty">装备库需启用 '
+        '<section id="find" aria-label="军械库"><noscript><p class="empty">军械库需启用 '
         "JavaScript 运行（共收录 %d 把武器、%d 件异域护甲）。</p></noscript>%s</section>"
         % (stats["weapons"], stats["armor"], skeleton()),
         "</main>",

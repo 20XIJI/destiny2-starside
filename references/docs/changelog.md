@@ -1,7 +1,14 @@
 # 更新日志
 
 描述：Starside 各资料页的内容改动记录，按日期倒序，每条写明改动类型、所在页面与改动内容。
-更新：2026.12.11
+更新：2026.12.21
+
+## 2026.12.21
+
+- {act|改动}[军械库](../weapons/index.html)：「装备库」→「军械库」
+- {act|改动}[站内公告](../notices/index.html)：改为左栏期号目录与双列图文专题，重写 8 期内容并取消「通知」用语
+- {act|改动}首页：取消右下角公告浮窗，军械库下方新增可收起的「近期上新」3 卡图文橱窗与卡片「新」标
+- {act|改动}[更新日志](../changelog/index.html)：改为左栏类型筛选与按月直达，新增实时搜索与日期竖线时间轴
 
 ## 2026.12.11
 
@@ -16,7 +23,7 @@
 - {act|订正}[武器 PERK](../weapon-perks/index.html)：按 DDC 修订 13 处武器特性、框架与起源特性数值
 - {act|订正}[护甲套装效果](../armor-sets/index.html)：按 DDC 修订 13 套护甲套装的叠层、减伤与治疗数值
 - {act|订正}[职业分支](../elements/index.html)：按 DDC 回调三系元素拾取物回能并修订六元素分支 20 处数值
-- {act|订正}[游戏机制](../game-mechanics/index.html)、[增伤 & 易伤](../buff-debuffs/index.html)、[增伤与减伤计算器](../calc/index.html)、[装备库](../weapons/index.html)、[护甲模组](../armor-mods/index.html)与[神器模组](../artifact-mods/index.html)：按 DDC 修订护卫者基础抗性（34.1%）、武器属性目标范围、护盾元素倍率、游荡超能充能、近距离战斗险益、适配弹药/锤子敲钉计算规则、装备库 6 项词条面板、强化电流弹药收集器与远方砖块冷却
+- {act|订正}[游戏机制](../game-mechanics/index.html)、[增伤 & 易伤](../buff-debuffs/index.html)、[增伤与减伤计算器](../calc/index.html)、[军械库](../weapons/index.html)、[护甲模组](../armor-mods/index.html)与[神器模组](../artifact-mods/index.html)：按 DDC 修订护卫者基础抗性（34.1%）、武器属性目标范围、护盾元素倍率、游荡超能充能、近距离战斗险益、适配弹药/锤子敲钉计算规则、军械库 6 项词条面板、强化电流弹药收集器与远方砖块冷却
 - {act|新增}[从夯到拉 生成器](../tier/index.html)：收录 2384 项装备、套装、模组、特长与分支能力图标，含 S–F、T0–T3、从夯到拉预设、行染与副标题开关及本地图片拖入改名
 - {act|改动}全站：[配装推荐](../builds/index.html)、[从夯到拉 生成器](../tier/index.html)与[增伤与减伤计算器](../calc/index.html)统一接入图片导出预览台，一键复制图片与保存 PNG
 - {act|改动}全站：静态资源改为 SW 壳缓存与部署期压缩交付，确认弹窗改为统一站内模态框，移除工具页冗余简介文案
@@ -42,7 +49,7 @@
 ## 2026.11.27
 
 - {act|新增}[配装工具](../builds/new/index.html)：新增统一导入弹窗，从 dim.gg 短链与 DIM 导出链接还原配装
-- {act|新增}[装备库](../weapons/index.html)、[异域武器](../exotic-weapon/index.html)与[刷取清单-异域武器](../exotic-weapons/index.html)：接入 143 把异域武器的官方催化剂获取来源与解锁进度目标
+- {act|新增}[军械库](../weapons/index.html)、[异域武器](../exotic-weapon/index.html)与[刷取清单-异域武器](../exotic-weapons/index.html)：接入 143 把异域武器的官方催化剂获取来源与解锁进度目标
 - {act|改动}[配装推荐](../builds/index.html)：索引页与合集页改为五维互斥筛选控台，新增全装备中文与拼音检索
 - {act|改动}[配装推荐](../builds/index.html)：配装截图改为固定版心分享卡，新增复制图片、保存 PNG 与「仅配置」切换
 - {act|改动}[护甲属性推算](../armor-rng/index.html)：重构交互、视觉与求解边界
@@ -58,10 +65,10 @@
 ## 2026.11.25
 
 - {act|改动}[技能冷却](../ability-cooldown/index.html)与[游戏机制](../game-mechanics/index.html)：按 Update 9.7.0 技能回复曲线重算全表冷却秒数、基础回复单位与属性倍率
-- {act|改动}[装备库](../weapons/index.html)：重构属性面板视觉与动效，拼音检索扩至词条、框架与来源并带补全
-- {act|改动}[配装推荐](../builds/index.html)：武器图标可直通装备库并自动点选对应词条
+- {act|改动}[军械库](../weapons/index.html)：重构属性面板视觉与动效，拼音检索扩至词条、框架与来源并带补全
+- {act|改动}[配装推荐](../builds/index.html)：武器图标可直通军械库并自动点选对应词条
 - {act|改动}全站：拼音索引改为按需懒加载，首页与记录页样式拆离主样式表
-- {act|订正}[装备库](../weapons/index.html)：精准工具等多叠层词条改为按层数循环切换
+- {act|订正}[军械库](../weapons/index.html)：精准工具等多叠层词条改为按层数循环切换
 - {act|订正}[配装推荐](../builds/index.html)：订正 41 处配装武器词条错配
 - {act|订正}[武器 PERK](../weapon-perks/index.html)：按 DDC 修订 219 处词条、框架与起源特性数值
 - {act|订正}[异域武器](../exotic-weapon/index.html)：按 DDC 修订 117 处武器、特性与催化数值
@@ -75,7 +82,7 @@
 ## 2026.11.24
 
 - {act|新增}[轮换速查表](../rotation/index.html)：顶部新增三联实时重置倒计时，补齐异域任务与光明行刑者轮换
-- {act|改动}[装备库](../weapons/index.html)：新增武器评级筛选
+- {act|改动}[军械库](../weapons/index.html)：新增武器评级筛选
 - {act|改动}[PvE 终局刷取指南](../pve-farming/index.html)：改版为统一记录网格，新增通栏机制抽屉与多维配对筛选
 - {act|改动}[异域武器](../exotic-weapon/index.html)与[异域护甲](../exotic-armor/index.html)：统一记录网格排版，新增通栏机制抽屉
 - {act|改动}[轮换速查表](../rotation/index.html)：改用分型时间轴与全套官方徽章，统一永恒挑战节点与泉源表头对齐
@@ -85,21 +92,21 @@
 ## 2026.11.23
 
 - {act|改动}全站：版心收敛为 1060px 与 1400px 两档，统一强调色、面包屑与标题命名
-- {act|改动}首页：搜索框改为一体展开浮层，新增全站与装备库范围切换
-- {act|改动}[装备库](../weapons/index.html)：补全列表加入真实图标、鼠标滚轮切换、双语语法与按栏位索引
+- {act|改动}首页：搜索框改为一体展开浮层，新增全站与军械库范围切换
+- {act|改动}[军械库](../weapons/index.html)：补全列表加入真实图标、鼠标滚轮切换、双语语法与按栏位索引
 
 ## 2026.11.20
 
-- {act|改动}[装备库](../weapons/index.html)：拆出同赛季互斥词条变体，新增 perk1/perk2 换列与 col1–col5 固定列检索
-- {act|改动}[装备库](../weapons/index.html)：详情页词条层数改为右下角角标，新增推荐人注释与棱彩光环显示
-- {act|改动}[装备库](../weapons/index.html)：数据载荷改为 gzip 压缩并本地持久缓存
-- {act|订正}[装备库](../weapons/index.html)：补全散射手炮与重型点射霰弹开镜倍率，接入变焦倍率显示
-- {act|订正}[装备库](../weapons/index.html)：PvP 面板对齐射程与伤害算法，滚字动画不再中途截断
+- {act|改动}[军械库](../weapons/index.html)：拆出同赛季互斥词条变体，新增 perk1/perk2 换列与 col1–col5 固定列检索
+- {act|改动}[军械库](../weapons/index.html)：详情页词条层数改为右下角角标，新增推荐人注释与棱彩光环显示
+- {act|改动}[军械库](../weapons/index.html)：数据载荷改为 gzip 压缩并本地持久缓存
+- {act|订正}[军械库](../weapons/index.html)：补全散射手炮与重型点射霰弹开镜倍率，接入变焦倍率显示
+- {act|订正}[军械库](../weapons/index.html)：PvP 面板对齐射程与伤害算法，滚字动画不再中途截断
 
 ## 2026.11.19
 
 - {act|改动}[压光伤害](../power-delta/index.html)：改版为多视角压光观测仪
-- {act|订正}[装备库](../weapons/index.html)：PvP 面板重绘后精准伤害照常显示
+- {act|订正}[军械库](../weapons/index.html)：PvP 面板重绘后精准伤害照常显示
 
 ## 2026.11.16
 
@@ -114,14 +121,14 @@
 
 ## 2026.11.13
 
-- {act|改动}[装备库](../weapons/index.html)：锻造徽标换为矢量图标，调整武器图标边框与「用过它的配装」卡片样式
-- {act|订正}[装备库](../weapons/index.html)：PvP 击杀时间与词条效果算法对齐 godroll.tv
+- {act|改动}[军械库](../weapons/index.html)：锻造徽标换为矢量图标，调整武器图标边框与「用过它的配装」卡片样式
+- {act|订正}[军械库](../weapons/index.html)：PvP 击杀时间与词条效果算法对齐 godroll.tv
 - {act|订正}[光尘商店](../eververse/index.html)：订正通用皮肤分组归类与艾达-1 着色器解析
 
 ## 2026.11.12
 
 - {act|改动}[输出手法 DPS 排行](../dps-ranking/index.html)：新增 107 条点评、手法徽章与职业筛选，调整分段 DPS 列组
-- {act|改动}[装备库](../weapons/index.html)：稳定搜索与筛选时序，数据载入失败可重试
+- {act|改动}[军械库](../weapons/index.html)：稳定搜索与筛选时序，数据载入失败可重试
 - {act|改动}[压光伤害](../power-delta/index.html)：稳定图表载入时的页面布局
 - {act|改动}[购物清单](../shopping-primary/index.html)：未加载完整时标明搜索结果状态
 - {act|改动}[配装推荐](../builds/index.html)：稳定点赞与在线编辑保存状态
@@ -152,18 +159,18 @@
 
 ## 2026.10.13
 
-- {act|改动}[装备库](../weapons/index.html)：异域装备卡片左缘加上金色边框
+- {act|改动}[军械库](../weapons/index.html)：异域装备卡片左缘加上金色边框
 - {act|订正}全站：统一护甲模组、护甲套装、神器模组与异域装备的触发与效果写法
 
 ## 2026.10.11
 
-- {act|改动}[装备库](../weapons/index.html)：PvP 数据板新增最优击杀时间、暴击身体命中数与致死距离
+- {act|改动}[军械库](../weapons/index.html)：PvP 数据板新增最优击杀时间、暴击身体命中数与致死距离
 
 ## 2026.10.9
 
-- {act|改动}首页：搜索武器名可直接跳往装备库点选词条
+- {act|改动}首页：搜索武器名可直接跳往军械库点选词条
 - {act|改动}首页：搜索框新增物品拼音、首字母与英文名检索
-- {act|改动}[装备库](../weapons/index.html)：详情新增射程米数、填装与开镜秒数、PvP 数据与主动效果，模组改为单槽点选
+- {act|改动}[军械库](../weapons/index.html)：详情新增射程米数、填装与开镜秒数、PvP 数据与主动效果，模组改为单槽点选
 - {act|订正}[异域武器详解](../exotic-weapon/index.html)：倍镜改为变焦值，滑翔与悬停分开，长说明按触发、效果与例外分段
 - {act|订正}[异域护甲详解](../exotic-armor/index.html)：缠结改为绳结，混沌交易改为游戏内译名，长说明按触发、叠层与例外分段
 - {act|订正}[护甲套装效果](../armor-sets/index.html)：电介质漂移改为前方锥形 10 米，补上共振转向 25% 与待测值
@@ -172,7 +179,7 @@
 
 ## 2026.10.8
 
-- {act|改动}[装备库](../weapons/index.html)：榴弹发射器拆分为后膛（绿弹）与弹鼓（重弹）两类筛选
+- {act|改动}[军械库](../weapons/index.html)：榴弹发射器拆分为后膛（绿弹）与弹鼓（重弹）两类筛选
 - {act|改动}[单武器 DPS 排行](../dps/index.html)：原「DPS 排行」
 - {act|订正}[游戏机制](../game-mechanics/index.html)：护盾回复加成改为 50%，补上猎人冲刺移速与勇士眩晕规则
 - {act|订正}[护甲模组](../armor-mods/index.html)：补上模组新旧版本说明，费用列改为显示全部件数档位
@@ -217,7 +224,7 @@
 
 ## 2026.9.30
 
-- {act|改动}[装备库](../weapons/index.html)：新增槽位、枪型、元素与反勇士快速筛选栏，重排搜索语法提示
+- {act|改动}[军械库](../weapons/index.html)：新增槽位、枪型、元素与反勇士快速筛选栏，重排搜索语法提示
 
 ## 2026.9.29
 
@@ -236,24 +243,24 @@
 
 ## 2026.9.21
 
-- {act|新增}[装备库](../weapons/index.html)：新增 56 套护甲套装查询，武器详情页新增当前赛季可用神器模组与相关配装
+- {act|新增}[军械库](../weapons/index.html)：新增 56 套护甲套装查询，武器详情页新增当前赛季可用神器模组与相关配装
 - {act|改动}[配装工具](../builds/new/index.html)：神器 7 个插槽按解锁档位限制可选模组，合集目录可拖动调整顺序
 
 ## 2026.9.20
 
 - {act|改动}全站：武器 PERK、异域、元素、刷取与购物清单共 17 页由宽表格改为图文卡片列表
-- {act|改动}[装备库](../weapons/index.html)：详情右栏新增武器框架伤害数据与每次拾取弹药砖的回复量
+- {act|改动}[军械库](../weapons/index.html)：详情右栏新增武器框架伤害数据与每次拾取弹药砖的回复量
 - {act|改动}[异域武器详解](../exotic-weapon/index.html)：随机词条按第 3、4 栏分列展示，故我在与英勇利刃的不同元素版本合并展示
 - {act|改动}[配装工具](../builds/new/index.html)：选枪后只显示该枪能刷出的词条，异域职业物品之灵按左右栏分开选
 
 ## 2026.9.19
 
-- {act|改动}[装备库](../weapons/index.html)：原「武器库」，新增 135 件异域护甲，加入大师杰作与 T1–T5 武器阶级属性计算
+- {act|改动}[军械库](../weapons/index.html)：原「武器库」，新增 135 件异域护甲，加入大师杰作与 T1–T5 武器阶级属性计算
 - {act|改动}首页：每张入口卡片直接展示该页热门装备图标、前三排行或倍率曲线
 
 ## 2026.9.14
 
-- {act|新增}[装备库](../weapons/index.html)：收录全部武器的词条池与两位作者评级，可点选词条实时计算属性，兼容 DIM 搜索语法
+- {act|新增}[军械库](../weapons/index.html)：收录全部武器的词条池与两位作者评级，可点选词条实时计算属性，兼容 DIM 搜索语法
 
 ## 2026.9.10
 

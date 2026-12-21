@@ -22,7 +22,7 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 
 一条例外：连续量的色阶可以借用色相序列，前提是该列没有元素语义。血量、耗时这类连续量用单色相亮度阶分辨力不够（实测相邻档 ΔE 只到 16.7，而红→橙→金→黄绿→绿能到 21.0，首尾 88.1）。判据是「读者有没有可能把这里的颜色读成元素编码」，落在**列**上而不是整页：色阶那一列只装数值时，那里的绿不会被读成缚丝；同一张表别的列讲元素，读者也不会跨列去联想。反之，色阶那一列自身承载元素语义时，色相仍归元素所有，色阶退回单色相亮度阶。
 
-例外的八个色值收在 `site.css` `:root` 的 `--g-1`..`--g-8`（供 `.gen` 色阶表的 `data-tier` 与 `.g-f`..`.g-s` 字母分级、`dps-ranking/style.css` 的 `.spk`/`.spk-tip` 与 `raid-guides/style.css` 的 `.rg-hp` 共用）。它不是内容语义渲染色（不以 `--c-*` 命名，也不进色板页）；生效范围由内容决定，只有源稿声明了「色阶：」的列才带 `data-tier`。装备库的作者评级与推荐光圈走 `--au-aegis`、`--au-lgpig` 与 `--bone`，不借用 `--g-*`。
+例外的八个色值收在 `site.css` `:root` 的 `--g-1`..`--g-8`（供 `.gen` 色阶表的 `data-tier` 与 `.g-f`..`.g-s` 字母分级、`dps-ranking/style.css` 的 `.spk`/`.spk-tip` 与 `raid-guides/style.css` 的 `.rg-hp` 共用）。它不是内容语义渲染色（不以 `--c-*` 命名，也不进色板页）；生效范围由内容决定，只有源稿声明了「色阶：」的列才带 `data-tier`。军械库的作者评级与推荐光圈走 `--au-aegis`、`--au-lgpig` 与 `--bone`，不借用 `--g-*`。
 
 元素之外的游戏内编码同样属于内容，照原色走。能量球是金、治疗是绿、威能弹药是紫、特殊弹药是绿、异域装备是金黄、神器是青绿、战斗人员是红，这些在游戏里本来就是那个颜色，站内不另分配。
 
@@ -84,7 +84,7 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 | 外壳面色与底纹 | `--ink`、`--surf-1/2/3`、`--tint`、`--grid`、`--atmo` | 深空底（`#0b0d14`）+ 石墨蓝灰三级实色面（`#0f131d` → `#161c2b` → `#1e2638`）、单档半透白叠色、88px 刻线网格与顶部大气层（顶色止于 `#12172a`，与 `--ink` ΔE 11.30 < 12） |
 | 外壳边线、高光与圆角 | `--hair`、`--hair-lit`、`--bd-in`、`--sh-block`、`--r-lg/md/sm` | 常规实色框线 `--hair`（`#2a3040`）、强调线 `--hair-lit`（`#3c4457`）、容器内部分隔细线 `--bd-in`（`6.5%` 半透明白）、顶缘内高光 `--sh-block`；同心圆角三档 `8px / 6px / 4px` |
 | UI 强调色与元素域 | `--accent`、`--accent-warm`、`.b-arc`..`.b-prismatic` | `--accent`（默认 `--c-arc`）驱动焦点环、当前 chip、卡片左缘、主动作与星空光点；单领域内页覆写为对应 `--c-*`，多元素复合工具页（`weapons/`、`calc/`）覆写为中性 `var(--bone)`；`--accent-warm` 映射 `--c-solar` 作暖色提示；`.b-*` 供局部容器切换分支强调色 |
-| 作者评级与特殊渐变 | `--au-aegis`、`--au-lgpig`、`--halo-both`、`--prism-crystal` | 装备库、刷取清单与配装卡的作者标识、双作者推荐光圈与棱镜晶体渐变，集中定义避免多页各写一套色号 |
+| 作者评级与特殊渐变 | `--au-aegis`、`--au-lgpig`、`--halo-both`、`--prism-crystal` | 军械库、刷取清单与配装卡的作者标识、双作者推荐光圈与棱镜晶体渐变，集中定义避免多页各写一套色号 |
 | 版心与基线尺度 | `--wrap-std/wide`、`--wrap`、`--gutter`、`--min`、`--stick` | 两档版心（`1060px` / `1400px`）、两侧页边 `22px`、最小宽度自动推导与吸顶基准 `45px` |
 
 类名按语义命名，不按颜色命名。敌人分档写 `.bar-red` / `.bar-orange` / `.bar-yellow`：游戏内的血条本来就是这三色，读者能反推出颜色为什么是这个颜色。同一个颜色不给第二个名字：同值的两个类名会让同一个术语在两页写成两个 token，而渲染完全相同、肉眼查不出来。这一条由 `tools/check_terms.py` 钉住。
@@ -101,7 +101,7 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 |---|---|---|
 | **2×12px 圆角竖标** | 分节标题前导标记（`border-radius: 1px`，取 `--accent`），后接刻度发丝线 `.sect-label::after` | `.sect-label::before` |
 | **4–5px 圆点** | 导航与筛选指示、列表分隔与条件标记（实心圆标定激活项，空心圆作分组隔断与条件点） | `.chip-glide::after`、`.chip-break`、`.nav-bridge::after`、高密度 `.toggle[aria-pressed="true"]::after`、`.cond::before` |
-| **菱形** | 仅留给品牌站标与少数强仪式感语义，不向普通控件扩散 | 站标 `.mark`（含弹窗头标 `.ss-dlg-mark` / `.ss-notice-mark`）、首页星轨端点 `.route::before/::after`、神器/装备档位 `.rhombi` |
+| **菱形** | 仅留给品牌站标与少数强仪式感语义，不向普通控件扩散 | 站标 `.mark`（含弹窗头标 `.ss-dlg-mark`）、首页星轨端点 `.route::before/::after`、神器/装备档位 `.rhombi` |
 
 ### 星空与星空窗
 
@@ -116,7 +116,7 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 首页样式独立收在 `assets/home.css`，背景不叠 88px 正交刻线网格，把空间留给 `.starfield` 星图：
 
 - **顶部功能带与吸顶目录**：字标区（`.hero`，不写操作说明书式简介）下方依次为 `.hero-band`（居中全站搜索 `.hero-search` + 底部单行实时轮换栏 `.hero-rota`，含轮换入口、本周突袭/地牢、每小时扭曲星球与光尘/仄）与吸顶分类导航 `.home-nav`（复用 `.tool-chips` + 底缘滑移 `.chip-glide`）。
-- **装备库旗舰卡（`.armory-deck` / `.armory-card`）**：通栏横幅卡，左栏放标题、范围标签与三项计数（`.arm-ledger`），右栏放代表武器、四栏词条连线矩阵、四维属性条与渐隐装备尾瀑（`.arm-stage`）。
+- **军械库旗舰卡（`.armory-deck` / `.armory-card`）**：通栏横幅卡，左栏放标题、范围标签与三项计数（`.arm-ledger`），右栏放代表武器、四栏词条连线矩阵、四维属性条与渐隐装备尾瀑（`.arm-stage`）。
 - **常规首页卡片**：由「**56px 命运 2 切角铭牌节点（`.entry-node`，`<svg><use href="#en-frame"/>...</svg>`）+ 标题 `h3` + 页面真实内容预览（`<!--pv-->`）+ 可选右侧计数（`.entry-meta`）**」构成。首页卡片**不放定位副标、不放 `.entry-stamp` 更新时间（由 `check_shell.py` 强制禁止）、不放标题旁 `→` 装饰箭头**。预览内容由 `tools/build-home.py` 从各页现取，覆盖图标排（40px）、条目格（28px 图标 + 名称，最多两行、列数取条数半数上取整）、前三排行（短条按第一名比例走 `--edge`）、折线曲线、乘区算式、微型 T 级条、名片横幅（192×39px）、双行参数表与阶段节点链。卡片高度由预览自然撑出，不为同行等高硬定预览高度。
 - **左缘亮边与半透星图底**：`.entry` 采用 `--r-lg`（`8px`）圆角与自左向右渐隐的半透石板底（左端 `80%` → 右端 `34%`），让星空自然透出同时保住文字对比度。左缘 2px 亮边 `.entry::after` 默认取 `var(--edge, var(--accent))`，静置时 `scaleY(.5)` 居中半高，悬停与聚焦伸展至全长。当该页主题对应游戏内既有编码时，由 `site.css` 的 `.entries > li.k-*`（或单入口特例，如 `calc/index.html?m=wd` 取 `--c-solar`）接管 `--edge`，节点图标色与左侧 `2.5%` 极淡色晕同步跟随。讲配装、排行、攻略、站务的页面留在缺省档，**不给每一页都配一支色**。
 - **纵贯星轨**：同一列里相邻卡片的节点由 `.route` 虚线相连（`transform: translateX(-50%)` 居中对齐），两端各一枚菱形，巡游光点 `.route b` 取 `--accent`，仅做 `transform` + `opacity` 合成层动画。
@@ -243,7 +243,7 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 
 ### 原生 `<dialog>` 模态框与浮层
 
-全站模态框统一基于原生 `<dialog>` + `showModal()`，共享组件包括 `dialog.ss-dlg`（`assets/dialog.js`）、`dialog.ss-notice`（`assets/notice.js`）与 `dialog.ss-studio`（`assets/img-studio.js`），业务弹窗（`emblems/`、`calc/`、`builds/new/`）沿用同一套视觉与交互底线：
+全站模态框统一基于原生 `<dialog>` + `showModal()`，共享组件包括 `dialog.ss-dlg`（`assets/dialog.js`）与 `dialog.ss-studio`（`assets/img-studio.js`），业务弹窗（`emblems/`、`calc/`、`builds/new/`）沿用同一套视觉与交互底线：
 
 - **容器与遮罩**：`--surf-1` 实色面 + `1px solid var(--hair-lit)` + `--r-lg` 圆角；`::backdrop` 使用深色半透遮罩配 `backdrop-filter: blur(4px–8px)` 与 `overscroll-behavior: contain`。
 - **焦点与关闭底线**：模态框 `<dialog>` 容器自身必须禁 `:focus-visible` 整框焦圈（`outline: none`，焦点落在内部控件上）；外部点击关闭**必须要求 `pointerdown` 与 `click` 同落在遮罩外侧**，防止弹窗内按下拖选出界时误关。`prefers-reduced-motion: reduce` 下取消弹窗入场动画。

@@ -8,7 +8,6 @@ paths:
   - "site/assets/rota.js"
   - "site/assets/spark.js"
   - "site/assets/home.js"
-  - "site/assets/notice.js"
   - "site/assets/armor-rng.js"
   - "site/assets/sky.js"
   - "site/assets/sky-core.js"
@@ -17,7 +16,6 @@ paths:
   - "site/dps-ranking/filter.js"
   - "site/sw.js"
   - "tools/build-search.py"
-  - "tools/build-notices.py"
   - "tools/pinyin.py"
 ---
 
@@ -46,7 +44,7 @@ paths:
 窗滚出去之后动画循环停掉，滚回来再起；系统要求减少动效时只画静态一帧，滚动时重画。
 星座的种子取 `main[data-src]`（没有就取 `<h1>` 文字），节点数按 `clamp(SECTIONS + 3, 6, 11)` 钳在 6–11 之间。
 窗的下沿缺省是标题下的规线；页首上写了 `data-sky-end="<选择器>"` 的，取那个元素的下沿
-（装备库写 `.wpn-scope`，让搜索框留在窗的尾巴里）。那个元素**不能是 sticky 的**：滚过一段之后
+（军械库写 `.wpn-scope`，让搜索框留在窗的尾巴里）。那个元素**不能是 sticky 的**：滚过一段之后
 量到的不是它排版时的位置，窗的下沿会随滚动位置漂。
 `check_shell.py` 钉着：带 `.page-head` 的页面必须引 `assets/sky-page.js`。
 
@@ -57,8 +55,8 @@ paths:
 
 资料库物品名的拼音与英文检索走 `assets/pinyin-dict.json.gz` + `assets/pinyin-match.js`（构建时由 `tools/pinyin.py` 按
 `data/` 里物品、套装、护甲模组族的中文名现裁词典 `d`，带中文白名单 `w`、英文名 `e` 与独立的副本别名表 `a`）。拼音与英文只打在物品名上：首页 `ranked()` 的条目名档、
-资料页工具条从行标题／`.r-nm`／`h4`／`h3` 取出且落在白名单里的那一截、装备库
-的武器／护甲／套装名。副本名不进物品拼音白名单 `w`，改由 `starsidePy.expand()` 按别名表 `a` 展开（4 字母及以下英文缩写整词匹配，5 字母及以上英文名 ≥3 字母前缀匹配，中文别称 ≥2 字前缀匹配），覆盖首页全站搜索、资料页工具条与装备库（含 `source:`、`sets` 作用域 `is:` 及对应补全）；介绍、首领名与词条说明仍是原文子串。
+资料页工具条从行标题／`.r-nm`／`h4`／`h3` 取出且落在白名单里的那一截、军械库
+的武器／护甲／套装名。副本名不进物品拼音白名单 `w`，改由 `starsidePy.expand()` 按别名表 `a` 展开（4 字母及以下英文缩写整词匹配，5 字母及以上英文名 ≥3 字母前缀匹配，中文别称 ≥2 字前缀匹配），覆盖首页全站搜索、资料页工具条与军械库（含 `source:`、`sets` 作用域 `is:` 及对应补全）；介绍、首领名与词条说明仍是原文子串。
 全拼、简拼、中英混与多音字；英文名大小写、连字符与撇号不计。
 拼音词典与匹配器全站一律按交互按需懒加载（搜索框聚焦/输入或 URL 带 `?q=` 时由 `app.js`、`home.js`、`weapons/app.js`、`builds/new/form.js`、`calc/app.js` 经 `assets/boot.js` 按需拉取并缓存至 `starside-data-v1`），不在 HTML 首屏硬引（由 `check_shell.py` 钉住）。
 
@@ -204,7 +202,7 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 
 ## 其余独立前端模块
 
-- **站点公告（`tools/build-notices.py` + `assets/notice.js`）**：`build-notices.py` 从 `references/docs/notices.md` 提取最新公告写出 `assets/notice-data.js` 并同步 `site/index.html` 的内联 `ANNOUNCE`（仅首页注入，子页不嵌入），站内相对链接改写为 `data-to`；`notice.js` 按 `sn` 键写入 `localStorage`/`sessionStorage` 记录已读状态，未读时在首页右下角展示非阻塞浮窗（`aside.ss-notice`）。
+- **站点公告与更新日志（`tools/editorial.py` + `tools/build-home.py` + `changelog/app.js`）**：`references/docs/notices.md` 声明 `版式：公告`，由 `convert-doc.py` 委派 `editorial.render_notices()` 产出左栏期号目录与双列图文专题，`build-home.py` 复用 `PREVIEW` 数据同时填充 `/notices/` 图文槽位与首页军械库下方的「近期上新」3 卡橱窗（`#recent-updates`，可按 `data-nid` 收起并写入 `localStorage.sn`，下期自动重开）；旧浮窗 `assets/notice.js` 与 `build-notices.py` 已退役。`changelog/app.js` 提供更新日志左栏类型筛选、按月直达与实时搜索。
 - **护甲 3.0 推算器（`assets/armor-rng.js`）**：UMD 模块暴露 `window.ArmorRng`，基于 Bungie 原型插槽池（`1315181101`）与第三属性池（`445741600`）的共享随机数权重矩阵推算机灵聚焦分配；源稿写 `推算器：是` 时自动 `mountAll()`，`eververse/` 按需调 `ArmorRng.mount(...)`。
 - **输出手法筛选与内联条形图（`dps-ranking/filter.js`、`assets/spark.js`）**：由 `app.js` 在命中对应表格结构时动态 `import()`；`filter.js` 提供职业、类别、可续与隐藏整活/Bug 四维筛选，`spark.js` 按数值列生成内联迷你条形图与千位分组排印。
 - **测试域名劝返与 Service Worker（`assets/test-notice.js`、`site/sw.js`）**：按需加载条件、白名单缓存桶与拦截规则统一见 `.agents/rules/deploy.md`。

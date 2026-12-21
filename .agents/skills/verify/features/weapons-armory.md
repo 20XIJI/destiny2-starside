@@ -12,7 +12,7 @@ The Weapons Armory (`/weapons/index.html`) lets a user browse weapons, exotic ar
 
 ## How to get to it (user POV)
 
-- Click the `装备库` card on `/index.html`, click a weapon jump link from global search, click a `.to-wpn` link on a build detail page, or navigate directly to `/weapons/index.html`.
+- Click the `军械库` card on `/index.html`, click a weapon jump link from global search, click a `.to-wpn` link on a build detail page, or navigate directly to `/weapons/index.html`.
 
 ## Driving it with verify_site.cjs & playwright-cli
 

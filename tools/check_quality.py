@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""离线回归：部署闸门、审核删除三方比、配装生成生命周期、装备库与 DDC 上游快照。
+"""离线回归：部署闸门、审核删除三方比、配装生成生命周期、军械库与 DDC 上游快照。
 
 python3 tools/check_quality.py
 只用标准库；真实入口搭配内存 API/命令替身，全部写入独占 TemporaryDirectory。
 不读取令牌、不连接网络。生成器只替换资料词表来源，渲染与落盘走实码。
-子进程只有 node，用来把浏览器与云函数那几份 JS 拿来与 Python 逐值比：装备库的属性
+子进程只有 node，用来把浏览器与云函数那几份 JS 拿来与 Python 逐值比：军械库的属性
 函数对 facts.shown()、云函数的 canon() 对 facts.canon()、builds/source.js 对 split_set()。
 """
 
@@ -66,7 +66,7 @@ build = load("quality_build", "convert-build.py")
 doc = load("quality_doc", "convert-doc.py")
 weapons = load("quality_weapons", "build-weapons.py")
 build_home = load("quality_build_home", "build-home.py")
-build_notices = load("quality_build_notices", "build-notices.py")
+editorial_mod = load("quality_editorial", "editorial.py")
 
 
 def forbidden(*args, **kwargs):
@@ -926,7 +926,7 @@ class DimExport(unittest.TestCase):
 
 
 class WeaponsExtras(unittest.TestCase):
-    """装备库多出来的两块：护甲套装效果，与「用过它的配装」。
+    """军械库多出来的两块：护甲套装效果，与「用过它的配装」。
 
     后者按主键收——配装源稿主键化之后才做得到。按名字收会把同名不同物（故我在的
     狼群弹药与加拉尔号角的那一条）的配装混成一堆。
@@ -1362,18 +1362,22 @@ class Generated(unittest.TestCase):
             "index.html 的卡片预览过期了，跑 python3 tools/build-home.py",
         )
 
-    def test_notice_data_matches_latest_notice(self):
-        """首页与各页读的是 assets/notice-data.js，必须与 notices.md 最新一条保持一致。"""
+    def test_notices_format_and_no_legacy_notice_popup(self):
+        """公告源稿须通过版式解析且不含禁用词「通知」，且不再生成旧浮窗文件。"""
         md = (TOOLS.parent / "references" / "docs" / "notices.md").read_text(
             encoding="utf-8"
         )
-        want = "export default %s;\n" % json.dumps(
-            build_notices.parse_latest(md), ensure_ascii=False
+        issues = editorial_mod.parse_notices(md)
+        self.assertGreaterEqual(len(issues), 1)
+        self.assertNotIn("通知", md, "notices.md 不应包含「通知」")
+        self.assertNotIn("装备库", md, "notices.md 应统一使用「军械库」")
+        self.assertFalse(
+            (TOOLS.parent / "site" / "assets" / "notice.js").exists(),
+            "旧浮窗 assets/notice.js 应已删除",
         )
-        self.assertEqual(
-            self.read("assets/notice-data.js"),
-            want,
-            "assets/notice-data.js 与 notices.md 不一致，跑 python3 tools/build-notices.py",
+        self.assertFalse(
+            (TOOLS.parent / "site" / "assets" / "notice-data.js").exists(),
+            "旧载荷 assets/notice-data.js 应已删除",
         )
 
     def test_rota_guides_match_raid_guides_source(self):
@@ -2180,7 +2184,7 @@ class NakedText(unittest.TestCase):
 
 
 class WeaponPage(unittest.TestCase):
-    """装备库：入库的三份载荷与页壳是不是现跑生成器的产物；浏览器那一份属性算法
+    """军械库：入库的三份载荷与页壳是不是现跑生成器的产物；浏览器那一份属性算法
     与 facts.shown() 是不是逐值一致。"""
 
     @classmethod
@@ -2393,7 +2397,7 @@ class WeaponPage(unittest.TestCase):
             % sample,
         )
         print(
-            "\n  装备库属性：%d 格与 facts.shown 逐值一致" % len(rows_), file=sys.stderr
+            "\n  军械库属性：%d 格与 facts.shown 逐值一致" % len(rows_), file=sys.stderr
         )
 
     def test_range_and_reload_match_godroll_bygones(self):
@@ -4935,7 +4939,6 @@ class IncrementalBuild(Isolated):
         self.replace(shell, "DOC_DIR", str(self.root / "references/docs"))
         self.replace(shell, "KEY_DIR", str(self.root / "references/keys"))
         self.replace(shell, "BUILD_DIR", str(self.root / "references/builds"))
-        self.replace(shell, "notice_id", lambda: "notice-fixture")
         self.replace(build, "SRC_DIR", shell.BUILD_DIR)
         (Path(shell.BUILD_DIR) / f"{build.SEASON}-样例").mkdir(parents=True)
 
@@ -4977,7 +4980,7 @@ class IncrementalBuild(Isolated):
             "tools/build-home.py",
             "tools/build-search.py",
             "tools/build-terms.py",
-            "tools/build-notices.py",
+            "tools/editorial.py",
             "tools/build-poster.py",
             "tools/build-icon-packs.py",
             "tools/iconpacks.py",
@@ -6175,7 +6178,7 @@ def _corpus_digests(root: Path) -> dict[str, str]:
         + files(
             "tools/build-terms.py",
             "tools/build-home.py",
-            "tools/build-notices.py",
+            "tools/editorial.py",
             "tools/build-search.py",
             "tools/convert-build.py",
             "tools/convert-doc.py",
@@ -6193,7 +6196,6 @@ def _corpus_digests(root: Path) -> dict[str, str]:
             "tools/facts.py",
             "references/pages/prismatic.json",
             "site/index.html",
-            "site/assets/notice-data.js",
             "site/assets/rota.js",
             "site/assets/pinyin-dict.json.gz",
             "site/admin/terms.json.gz",

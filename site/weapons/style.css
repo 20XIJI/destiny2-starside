@@ -709,12 +709,23 @@
   height: 4px;
   margin-left: -2px;
   border-radius: 50%;
-  background: var(--bone);
+  background: var(--tone, var(--bone));
+  box-shadow: 0 0 6px color-mix(in oklab, var(--tone, transparent) 60%, transparent);
   transform: scale(0);
   transition: transform .18s cubic-bezier(.22, 1, .36, 1);
 }
 
 .wpn-quick button[aria-pressed="true"]::after { transform: scale(1); }
+
+.wpn-quick .qg[data-g="el"] button[data-v="is:动能"] { --tone: var(--c-kinetic); }
+.wpn-quick .qg[data-g="el"] button[data-v="is:电弧"] { --tone: var(--c-arc); }
+.wpn-quick .qg[data-g="el"] button[data-v="is:烈日"] { --tone: var(--c-solar); }
+.wpn-quick .qg[data-g="el"] button[data-v="is:虚空"] { --tone: var(--c-void); }
+.wpn-quick .qg[data-g="el"] button[data-v="is:冰影"] { --tone: var(--c-stasis); }
+.wpn-quick .qg[data-g="el"] button[data-v="is:缚丝"] { --tone: var(--c-strand); }
+.wpn-quick .qg[data-g="cls"] button[data-v="is:猎人"] { --tone: var(--cls-hunter); }
+.wpn-quick .qg[data-g="cls"] button[data-v="is:泰坦"] { --tone: var(--cls-titan); }
+.wpn-quick .qg[data-g="cls"] button[data-v="is:术士"] { --tone: var(--cls-warlock); }
 
 .wpn-quick .qg[data-on] button[aria-pressed="false"] { opacity: .4; }
 .wpn-quick .qg[data-on] button[aria-pressed="false"]:hover { opacity: 1; }

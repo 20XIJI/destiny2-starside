@@ -10,7 +10,9 @@
 """
 
 import argparse
+import html
 import http.client
+import json
 import os
 import sys
 import urllib.error
@@ -55,6 +57,21 @@ ELEM = {
     7: '/common/destiny2_content/icons/DestinyDamageTypeDefinition_b2fe51a94f3533f97079dfa0d27a4096.png',
 }
 
+ELEM_ORDER = ('棱镜', '动能', '电弧', '烈日', '虚空', '冰影', '缚丝')
+ELEM_ICON_ID = {'动能': 1, '电弧': 2, '烈日': 3, '虚空': 4, '冰影': 6, '缚丝': 7}
+CHAMP_ORDER = ('屏障', '过载', '势不可挡')
+CHAMP_ICON_ID = {'屏障': 1, '过载': 2, '势不可挡': 3}
+CLS_ORDER = ('猎人', '泰坦', '术士', '多职业')
+PRISM_SVG = (
+    '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">'
+    '<path d="M12 3.2 5.4 14.2h13.2L12 3.2Z" fill="none" stroke="var(--c-prism)"'
+    ' stroke-width="1.75" stroke-linejoin="round"/>'
+    '<path d="M12 7.4 8.8 12.9h6.4L12 7.4Z" fill="var(--c-prism)"/>'
+    '<path d="M8.3 16.1 5.2 20.6M10.6 16.1 9.2 20.9M13.4 16.1l1.4 4.8'
+    'M15.7 16.1l3.1 4.5" stroke="var(--c-prism)" stroke-width="1.65"'
+    ' stroke-linecap="round"/></svg>'
+)
+
 CHROME = {
     'mw': '/img/destiny_content/items/masterwork-overlay.png',
     'tier': '/img/destiny_content/items/inventory-item-tier5.png',
@@ -68,6 +85,36 @@ OUT_DIR = os.path.join(shell.SITE, 'assets', 'icons')
 def file_of(path):
     """官方图路径 → 站内文件名。Bungie 的图名本身是内容哈希，只换扩展名。"""
     return os.path.splitext(os.path.basename(path))[0] + '.webp'
+
+
+def _facet_img(up, path, size=17):
+    return '<img src="%sassets/icons/%s" alt="" width="%d" height="%d">' % (
+        '../' * up,
+        file_of(path),
+        size,
+        size,
+    )
+
+
+def elem_facet_icons(up, names=ELEM_ORDER, size=17):
+    out = {}
+    for name in names:
+        if name == '棱镜':
+            out[name] = PRISM_SVG
+        else:
+            out[name] = _facet_img(up, ELEM[ELEM_ICON_ID[name]], size)
+    return out
+
+
+def champ_facet_icons(up, names=CHAMP_ORDER, size=17):
+    return {name: _facet_img(up, CHAMP[CHAMP_ICON_ID[name]], size) for name in names}
+
+
+def facet_icons_attr(mapping):
+    return html.escape(
+        json.dumps(mapping, ensure_ascii=False, separators=(',', ':')),
+        quote=True,
+    )
 
 
 def icon_of(facts, key):

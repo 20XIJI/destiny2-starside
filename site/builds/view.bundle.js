@@ -1155,7 +1155,7 @@
       if (pks.length) qs += '&perks=' + pks.join(',');
     }
     return '<a class="to-wpn" href="' + esc(up + 'weapons/index.html?' + qs) +
-      '" title="在装备库中查看与模拟属性" aria-label="在装备库中查看">装备库</a>';
+      '" title="在军械库中查看与模拟属性" aria-label="在军械库中查看">军械库</a>';
   }
 
   function rigHtml(cells, tool) {

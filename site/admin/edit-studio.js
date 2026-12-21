@@ -2755,7 +2755,7 @@
       const nameEl = st.mode === 'replace' && st.chip && st.pop.querySelector('.se-ico-cur-name')
       const subEl = nameEl && st.pop.querySelector('.se-ico-cur-sub')
       if (!subEl) return
-      if (!UI.weaponsCache) { nameEl.textContent = st.loadErr ? '未识别图标' : '正在识别装备图标…'; subEl.textContent = st.loadErr ? '装备库载入失败' : '请稍候'; return }
+      if (!UI.weaponsCache) { nameEl.textContent = st.loadErr ? '未识别图标' : '正在识别装备图标…'; subEl.textContent = st.loadErr ? '军械库载入失败' : '请稍候'; return }
       const found = findGearByIconHash(UI.weaponsCache, st.chip.getAttribute('data-ico-hash') || classifyImgSrc(st.chip.getAttribute('data-src')).hash)
       nameEl.textContent = found ? found.name : '非武器库图标'
       subEl.textContent = found ? (found.meta || '点击下方结果替换') : '不在武器或异域护甲库中，可直接替换或移除'
@@ -2767,7 +2767,7 @@
       if (st.loadErr || !UI.weaponsCache) {
         st.hits = []
         list.innerHTML = st.loadErr
-          ? `<div class="se-ico-state is-err"><span>载入装备库失败：${escHtml(st.loadErr)}</span><button type="button" class="se-mini" data-ico-act="retry">重试</button></div>`
+          ? `<div class="se-ico-state is-err"><span>载入军械库失败：${escHtml(st.loadErr)}</span><button type="button" class="se-mini" data-ico-act="retry">重试</button></div>`
           : '<div class="se-ico-state">正在载入武器与异域护甲库…</div>'
         bindClick(list, '[data-ico-act="retry"]', fetchIndex)
       } else {

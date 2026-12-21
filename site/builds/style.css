@@ -695,23 +695,7 @@ body:has(.entries, main[data-catalog-ver]) { --wrap: var(--wrap-wide); --min: 11
 .facet-bar .toggle[aria-pressed="true"]::after { bottom: -1px; }
 
 .facet-bar .toggle.is-ico {
-  min-width: 34px;
   padding: 10px 6px 11px;
-  opacity: .84;
-}
-
-.facet-bar .toggle.is-ico:hover,
-.facet-bar .toggle.is-ico[aria-pressed="true"] {
-  opacity: 1;
-}
-
-.facet-bar .toggle.is-ico > img,
-.facet-bar .toggle.is-ico > svg {
-  display: block;
-  width: 17px;
-  height: 17px;
-  object-fit: contain;
-  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .4));
 }
 
 .facet-bar[data-facet="职业"] .toggle.is-ico > img {
@@ -731,17 +715,10 @@ body:has(.entries, main[data-catalog-ver]) { --wrap: var(--wrap-wide); --min: 11
   margin-right: -3px;
 }
 
-.facet-bar[data-facet="职业"] .toggle[data-v="猎人"] { --tone: #79d4f7; }
-.facet-bar[data-facet="职业"] .toggle[data-v="泰坦"] { --tone: #f0884a; }
-.facet-bar[data-facet="职业"] .toggle[data-v="术士"] { --tone: #f6c467; }
+.facet-bar[data-facet="职业"] .toggle[data-v="猎人"] { --tone: var(--cls-hunter); }
+.facet-bar[data-facet="职业"] .toggle[data-v="泰坦"] { --tone: var(--cls-titan); }
+.facet-bar[data-facet="职业"] .toggle[data-v="术士"] { --tone: var(--cls-warlock); }
 .facet-bar[data-facet="职业"] .toggle[data-v="多职业"] { --tone: #ff5ee2; }
-
-.facet-bar[data-facet="属性"] .toggle[data-v="棱镜"] { --tone: var(--c-prism); }
-.facet-bar[data-facet="属性"] .toggle[data-v="烈日"] { --tone: var(--c-solar); }
-.facet-bar[data-facet="属性"] .toggle[data-v="电弧"] { --tone: var(--c-arc); }
-.facet-bar[data-facet="属性"] .toggle[data-v="虚空"] { --tone: var(--c-void); }
-.facet-bar[data-facet="属性"] .toggle[data-v="冰影"] { --tone: var(--c-stasis); }
-.facet-bar[data-facet="属性"] .toggle[data-v="缚丝"] { --tone: var(--c-strand); }
 
 .facet-bar[data-facet="标签"] .toggle[data-v="输出"] { --tone: #f6c467; }
 .facet-bar[data-facet="标签"] .toggle[data-v="机制"] { --tone: #79d4f7; }
@@ -804,9 +781,9 @@ body:has(.entries, main[data-catalog-ver]) { --wrap: var(--wrap-wide); --min: 11
   border-radius: 1px;
 }
 
-.sub-label:has(+ .entries[data-cls="猎人"]) { --cls-tone: #79d4f7; }
-.sub-label:has(+ .entries[data-cls="泰坦"]) { --cls-tone: #f0884a; }
-.sub-label:has(+ .entries[data-cls="术士"]) { --cls-tone: #f6c467; }
+.sub-label:has(+ .entries[data-cls="猎人"]) { --cls-tone: var(--cls-hunter); }
+.sub-label:has(+ .entries[data-cls="泰坦"]) { --cls-tone: var(--cls-titan); }
+.sub-label:has(+ .entries[data-cls="术士"]) { --cls-tone: var(--cls-warlock); }
 .sub-label:has(+ .entries[data-cls="多职业"]) { --cls-tone: #ff5ee2; }
 
 :is(.sect-label, .scene-share) + .sub-label { margin-top: 14px; }

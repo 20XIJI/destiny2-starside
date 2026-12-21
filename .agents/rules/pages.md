@@ -166,7 +166,7 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 
 - **HERO 横幅（`.rg-hero`）**：展示副本封面图（`.rg-hero-art`）与信息板（`.rg-hero-panes`），自动挂载对应护甲套装卡（回链 `armor-sets/`）与副本异域武器卡（回链 `weapons/index.html?w=<hash>`），无套装/异域时落成副本概览板。
 - **双列首领数值卡（`## 首领数值`）**：由 `_render_boss_card()` 按双列卡片输出首领图、血量、弱点、机制与备注，保留空槽 `.rg-boss-note-empty` 供就地编辑补写。
-- **对称关卡掉落表（`## 关卡掉落`）**：由 `_render_loot_row()` 按遭遇战拆成武器掉落（`_render_weapon_drop()`，回链装备库与武器框架信息）与护甲部位掉落（`_render_armor_drops()`，按 `SLOT_ORDER` 排序）两栏，并自动剥离攻略外链归组渲染。
+- **对称关卡掉落表（`## 关卡掉落`）**：由 `_render_loot_row()` 按遭遇战拆成武器掉落（`_render_weapon_drop()`，回链军械库与武器框架信息）与护甲部位掉落（`_render_armor_drops()`，按 `SLOT_ORDER` 排序）两栏，并自动剥离攻略外链归组渲染。
 
 
 ### 列组开关

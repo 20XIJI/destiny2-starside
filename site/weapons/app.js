@@ -7,7 +7,7 @@
   var scopeBox = document.querySelector('.wpn-scope');
   if (!root || !bar || !scopeBox) { return; }
   if (!D) {
-    root.innerHTML = '<p class="empty">装备库核心数据载入失败，请刷新重试。</p>';
+    root.innerHTML = '<p class="empty">军械库核心数据载入失败，请刷新重试。</p>';
     return;
   }
 
@@ -2893,7 +2893,10 @@
     if (S.scope === 'armor') {
       var by = {};
       REPS.armor.forEach(function (i) { var c = V.cls[AR[i][A_CLS]]; by[c] = (by[c] || 0) + 1; });
-      return [['cls', ['术士', '泰坦', '猎人'].map(function (c) { return ['is:' + c, esc(c), c + ' · ' + by[c]]; })]];
+      return [['cls', ['猎人', '泰坦', '术士'].map(function (c) {
+        var p = V.o.cls[c];
+        return ['is:' + c, renderPackImg(p, '../' + p, '', '', true, 'boot'), c + ' · ' + by[c]];
+      })]];
     }
     if (S.scope === 'sets') { return []; }
     return [
@@ -2921,7 +2924,7 @@
             '<span class="sep ammo-sep" data-ammo="' + b[3] + '" role="separator" aria-label="' + esc(V.am[b[3]][0] + '武器') + '"></span>' : '';
           ammo = b[3];
           return sep + '<button type="button" data-act="preset" data-g="' + g[0] + '" data-v="' + esc(b[0]) +
-            '" aria-pressed="false" title="' + esc(b[2]) + '">' + b[1] + '</button>';
+            '" aria-pressed="false" title="' + esc(b[2]) + '" aria-label="' + esc(b[2]) + '">' + b[1] + '</button>';
         }).join('') + '</div>';
       }).join('<span class="sep"></span>') + '</div>';
     }

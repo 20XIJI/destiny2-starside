@@ -313,7 +313,7 @@ export default function init(box, deps) {
 
       var at = document.createElement('span');
       at.className = 'hit-at';
-      at.textContent = r.jump ? '装备库'
+      at.textContent = r.jump ? '军械库'
         : r.n ? (pages[r.u] ? pages[r.u].t : r.u) + ' · ' + r.l
         : '整页';
 

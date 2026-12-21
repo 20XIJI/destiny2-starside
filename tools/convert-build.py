@@ -337,7 +337,7 @@ def set_stages_data(idx, scenes, members, mixed=False):
 
 
 def extract_item_keys(rec):
-    """提取配装（或合集所有成员）槽位中的全部去重主键，供装备库「用过它的配装」索引。"""
+    """提取配装（或合集所有成员）槽位中的全部去重主键，供军械库「用过它的配装」索引。"""
     got = set()
 
     def walk(node):
@@ -1402,17 +1402,7 @@ def stamp_key(s):
     return tuple(int(x) for x in s.split("."))
 
 
-ELEM_ORDER = ("棱镜", "烈日", "电弧", "虚空", "冰影", "缚丝")
-ELEM_ICON_ID = {"电弧": 2, "烈日": 3, "虚空": 4, "冰影": 6, "缚丝": 7}
-PRISM_SVG = (
-    '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true">'
-    '<path d="M12 3.2 5.4 14.2h13.2L12 3.2Z" fill="none" stroke="var(--c-prism)"'
-    ' stroke-width="1.75" stroke-linejoin="round"/>'
-    '<path d="M12 7.4 8.8 12.9h6.4L12 7.4Z" fill="var(--c-prism)"/>'
-    '<path d="M8.3 16.1 5.2 20.6M10.6 16.1 9.2 20.9M13.4 16.1l1.4 4.8'
-    'M15.7 16.1l3.1 4.5" stroke="var(--c-prism)" stroke-width="1.65"'
-    ' stroke-linecap="round"/></svg>'
-)
+BUILD_ELEM_ORDER = tuple(n for n in icons.ELEM_ORDER if n != "动能")
 SEARCH_SVG = (
     '<svg class="facet-s-ico" viewBox="0 0 20 20" width="15" height="15"'
     ' fill="none" stroke="currentColor" stroke-width="1.6"'
@@ -1434,13 +1424,10 @@ def facet_icons(idx, live, up, sets):
         tri.append('<img src="%s" alt="" width="13" height="13">' % src)
     if sets and MIXED in present:
         cls_map[MIXED] = '<span class="cls-tri">%s</span>' % "".join(tri)
-    elem_map = {"棱镜": PRISM_SVG}
-    for name, eid in ELEM_ICON_ID.items():
-        src = "%sassets/icons/%s" % (prefix, icons.file_of(icons.ELEM[eid]))
-        elem_map[name] = '<img src="%s" alt="" width="17" height="17">' % src
+    elem_map = icons.elem_facet_icons(up, BUILD_ELEM_ORDER)
     return (
-        escape(json.dumps(cls_map, ensure_ascii=False, separators=(",", ":")), quote=True),
-        escape(json.dumps(elem_map, ensure_ascii=False, separators=(",", ":")), quote=True),
+        icons.facet_icons_attr(cls_map),
+        icons.facet_icons_attr(elem_map),
     )
 
 
@@ -1571,7 +1558,7 @@ def render_index(idx, made, sets=False, catalog_ver=""):
         '<span class="facet-sep" aria-hidden="true"></span>',
         '<nav class="facet-bar" data-facet="属性" data-no-all data-no-label'
         ' data-order="%s" data-icons="%s" aria-label="属性"></nav>'
-        % (",".join(ELEM_ORDER), elem_icons),
+        % (",".join(BUILD_ELEM_ORDER), elem_icons),
         '<span class="facet-sep" aria-hidden="true"></span>',
         '<nav class="facet-bar" data-facet="场景" data-no-all data-no-label aria-label="适用场景"></nav>',
         '<span class="facet-sep" aria-hidden="true"></span>',
@@ -1859,7 +1846,7 @@ def weapon_perks(idx, perk_at):
     整张武器 PERK 页（395 条）里选出来的组合，这把枪上多半开不出来；一栏的词条在
     另一栏上也开不出来。所以**栏序即下标**：第一格只列第一栏，第二格只列第二栏，
     起源特性那一格列起源栏。
-    池走 `Facts.pool()`，与装备库同一份取法；主键取索引条目自己带的那一枚，不按名字
+    池走 `Facts.pool()`，与军械库同一份取法；主键取索引条目自己带的那一枚，不按名字
     反查——「隐士（冲锋枪）」这类带消歧括注的名字查不回去。
 
     只留在武器 PERK 页上有条目的那些：源稿写下的名字要由 `vocab.pick` 查得到图标与

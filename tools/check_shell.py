@@ -90,7 +90,7 @@ def invariants(home=False):
         shell.SW,
     ]
     if home:
-        return frags + foot + [shell.ANNOUNCE]
+        return frags + foot
     return (
         frags + ['<div class="site-head">', '<nav class="site-nav">', shell.MARK] + foot
     )
@@ -186,7 +186,7 @@ def check_home_accents(home_src: str, bad: list[str]) -> None:
 
 
 _PINYIN_PAGE_GUARDS: dict[str, tuple[str, str]] = {
-    "weapons/index.html": ("weapons/app.js", "装备库未按需加载 pinyin-match.js，武器名的拼音检索会失效"),
+    "weapons/index.html": ("weapons/app.js", "军械库未按需加载 pinyin-match.js，武器名的拼音检索会失效"),
     "calc/index.html": ("calc/app.js", "计算器未按需加载 pinyin-match.js，条目名的拼音检索会失效"),
     "tier/index.html": ("tier/app.js", "T 级表未按需加载 pinyin-match.js，素材名的拼音检索会失效"),
     "emblems/index.html": ("emblems/app.js", "名片图鉴未按需加载 pinyin-match.js，名片的拼音检索会失效"),
@@ -231,8 +231,8 @@ def main() -> int:
         ):
             bad.append("%s：Destiny Data Compendium 归属句被改写了" % rel)
 
-        if rel != shell.HOME and "assets/notice.js" in src:
-            bad.append("%s：站内公告仅首页展示，不应嵌入 assets/notice.js" % rel)
+        if "assets/notice.js" in src or "assets/notice-data.js" in src:
+            bad.append("%s：已改用首页「近期上新」橱窗，不应再引用 assets/notice.js 或 notice-data.js" % rel)
 
         if rel != shell.HOME and not STAMP.search(src):
             bad.append('%s：缺 <span class="stamp">更新 YYYY.M.D</span>' % rel)

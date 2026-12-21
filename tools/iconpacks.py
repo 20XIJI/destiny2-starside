@@ -4,7 +4,7 @@
   [4B magic "SSIP"][4B header_len LE][UTF-8 JSON [[rel_path, byte_len], ...]][原始字节拼接]
 
 分区原则：每张站内引用到的图标只归属一个包（1 图标 -> 1 包，零重复），
-装备库 boot_script 与全站 Service Worker 共享同一套 .bin 文件与 Cache API 桶。
+军械库 boot_script 与全站 Service Worker 共享同一套 .bin 文件与 Cache API 桶。
 """
 
 from __future__ import annotations
@@ -125,7 +125,7 @@ def _norm_site_rel(base_dir: Path, src: str, site_root: Path) -> str | None:
 def weapons_partition(
     index_obj: dict, pool_obj: dict, site_dir: str | Path
 ) -> dict[str, list[str]]:
-    """计算装备库 8 个图标包的精确无重复分区 {pack_id: sorted([rel_path, ...])}。
+    """计算军械库 8 个图标包的精确无重复分区 {pack_id: sorted([rel_path, ...])}。
 
     依赖仅限于 weapons 的 index/pool 载荷与盘上图标文件，不依赖其它页面，
     供 build-weapons.py（写入页壳版本号）与 build-icon-packs.py（写出 .bin）共用。
@@ -155,6 +155,10 @@ def weapons_partition(
     for v in (vocab.get("o") or {}).values():
         if isinstance(v, str) and v:
             claim("wpn-boot", _icon_rel(v))
+        elif isinstance(v, dict):
+            for rel in v.values():
+                if isinstance(rel, str) and rel:
+                    claim("wpn-boot", rel)
 
     w_rows = index_obj.get("w") or ()
     reps = [r for i, r in enumerate(w_rows) if len(r) > 15 and r[15] == i]
@@ -202,7 +206,7 @@ def build_pack_bytes(rel_paths: list[str], site_dir: str | Path) -> bytes:
 def weapons_pack_versions(
     index_obj: dict, pool_obj: dict, site_dir: str | Path
 ) -> dict[str, str]:
-    """供 build-weapons.py 直接算出装备库各包的内容版本号（8 位 md5）。"""
+    """供 build-weapons.py 直接算出军械库各包的内容版本号（8 位 md5）。"""
     part = weapons_partition(index_obj, pool_obj, site_dir)
     return {
         pid: pack_version(build_pack_bytes(rels, site_dir))

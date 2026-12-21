@@ -23,6 +23,7 @@ from typing import Any, Sequence
 from urllib.parse import quote
 
 import editmap
+import icons as icon_defs
 import markup
 import pagedex
 import editorial
@@ -924,12 +925,27 @@ def farm_chrome(slug: str, up: int) -> list[str]:
             break
     spec = FARM_FACETS.get(slug)
     if spec:
+        elem_names = tuple(n for n in icon_defs.ELEM_ORDER if n in icon_defs.ELEM_ICON_ID)
+        facet_meta = {
+            "元素": (
+                ",".join(elem_names),
+                icon_defs.facet_icons_attr(icon_defs.elem_facet_icons(up, elem_names)),
+            ),
+            "勇士": (
+                ",".join(icon_defs.CHAMP_ORDER),
+                icon_defs.facet_icons_attr(icon_defs.champ_facet_icons(up)),
+            ),
+        }
         bars = []
         for dim in spec.split(";"):
             name = dim.split("=", 1)[0]
+            extra = ""
+            if name in facet_meta:
+                ord_csv, ic_json = facet_meta[name]
+                extra = ' data-order="%s" data-icons="%s"' % (ord_csv, ic_json)
             bars.append(
-                '<nav class="facet-bar" data-facet="%s" aria-label="%s"></nav>'
-                % (name, name)
+                '<nav class="facet-bar" data-facet="%s"%s aria-label="%s"></nav>'
+                % (name, extra, name)
             )
         cls = "pf-facets pf-facets-2x2" if slug in ("exotic-weapon", "exotic-weapons") else "pf-facets"
         out.append('<div class="%s">%s</div>' % (cls, "".join(bars)))
@@ -1177,12 +1193,21 @@ def render_blocks(
                 item = lines[i][2:]
                 hit = markup.LEAF.match(item)
                 html = wrap("li", item, _bmark(ctx, base + i), ctx=ctx)
-                if hit and (hit.group(1), hit.group(2)) == prev:
-                    html = html.replace(
-                        'class="%s"' % hit.group(1),
-                        'class="%s is-same"' % hit.group(1),
-                        1,
+                if hit:
+                    act_cls = {"新增": "is-add", "改动": "is-mod", "订正": "is-fix"}.get(
+                        hit.group(2), ""
                     )
+                    cls_parts = [hit.group(1)]
+                    if act_cls:
+                        cls_parts.append(act_cls)
+                    if (hit.group(1), hit.group(2)) == prev:
+                        cls_parts.append("is-same")
+                    if len(cls_parts) > 1:
+                        html = html.replace(
+                            'class="%s"' % hit.group(1),
+                            'class="%s"' % " ".join(cls_parts),
+                            1,
+                        )
                 prev = (hit.group(1), hit.group(2)) if hit else None
                 o.append(html)
                 i += 1
@@ -1478,6 +1503,11 @@ def render(
             "</head>",
             '<script src="%sassets/armor-rng.js" defer></script>\n</head>'
             % ("../" * up),
+        )
+    if slug == "changelog":
+        o[0] = o[0].replace(
+            "</head>",
+            '<script src="app.js" defer></script>\n</head>',
         )
     return "\n".join(o), title
 
@@ -1983,6 +2013,10 @@ def build(slug: str) -> None:
             hooks = ctx.raid_hooks()
             out, title = editorial.render_chronicle(md, slug, digest, hooks)
             editorial.check(md, out, slug, hooks)
+        elif layout_mode == "公告":
+            hooks = ctx.raid_hooks()
+            out, title = editorial.render_notices(md, slug, digest, hooks)
+            editorial.check_notices(md, out, slug, hooks)
         else:
             out, title = render(md, slug, digest, ctx=ctx)
             check(md, out, slug)

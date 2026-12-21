@@ -105,6 +105,9 @@ N_EAGER = 4
 
 MARK = re.compile(r"<!--pv-->.*?<!--/pv-->", re.S)
 ROTA_MARK = re.compile(r"<!--rota-->.*?<!--/rota-->", re.S)
+SHELF_MARK = re.compile(r"<!--shelf-->.*?<!--/shelf-->", re.S)
+NPV_MARK = re.compile(r"<!--npv:([^>]+)-->.*?<!--/npv-->", re.S)
+ENTRY_NEW_RE = re.compile(r'<span class="entry-new">新</span>')
 
 
 def read(rel):
@@ -420,7 +423,7 @@ def _pick_armory_specimen(idx, pool):
         score = (col_rec, col_both, both_n, len(pw[3]), -i)
         if best is None or score > best[0]:
             best = (score, i)
-    need(best is not None, "首页预览：找不到可用于装备库星链检视台的 S/T0 传说武器")
+    need(best is not None, "首页预览：找不到可用于军械库星链检视台的 S/T0 传说武器")
     assert best is not None
     i = best[1]
     w = idx["w"][i]
@@ -493,7 +496,7 @@ def _pick_armory_specimen(idx, pool):
 
 
 def weapons(img):
-    """装备库星链检视台：1 把双推 S/T0 主角武器的词条星链矩阵 + 属性微条 + 右侧渐隐馆藏尾。"""
+    """军械库星链检视台：1 把双推 S/T0 主角武器的词条星链矩阵 + 属性微条 + 右侧渐隐馆藏尾。"""
     idx = weapons_index()
     pool = weapons_pool()
     ticons = type_icons()
@@ -516,7 +519,7 @@ def weapons(img):
     ea = [(n, p) for sec in lg_list("exotic-armors") for n, p, _ in sec[:2]]
     need(
         len(ew) == 8 and len(leg) >= 6 and len(ea) == 6,
-        "首页预览：装备库馆藏尾凑不齐（T0 异域 %d、传说 %d、护甲 %d）"
+        "首页预览：军械库馆藏尾凑不齐（T0 异域 %d、传说 %d、护甲 %d）"
         % (len(ew), len(leg), len(ea)),
     )
     shelf = []
@@ -1204,14 +1207,12 @@ def changelog(_img):
 
 
 def notices(_img):
-    """最新公告标题；只有一期时顺带取第一条要点，满两期以上展示最新两条标题。"""
-    secs = sections("notices")
-    need(bool(secs), "首页预览：站内公告里找不到分节")
-    lines = [head for head, _ in secs[:2]]
-    if len(lines) == 1:
-        li = re.search(r"<li[^>]*>(.*?)</li>", secs[0][1], re.S)
-        if li:
-            lines.append(text(li.group(1)).split("：")[0])
+    """首页「站内公告」卡片预览：最新两期日期与标题。"""
+    issues = _notice_issues()
+    need(bool(issues), "首页预览：站内公告里找不到期号")
+    lines = ["%s · %s" % (x["date"], x["title"]) for x in issues[:2]]
+    if len(lines) == 1 and issues[0]["items"]:
+        lines.append(issues[0]["items"][0]["title"])
     return '<span class="pv pv-lines">%s</span>' % "".join(
         "<span>%s</span>" % esc(x) for x in lines[:2]
     )
@@ -1450,6 +1451,304 @@ PREVIEW = {
 }
 
 
+def _compact_vis(href, img, prefix="", fallback_title=""):
+    """把目标页的实时数据压成橱窗/公告页共用的图文缩略块（不引入静态截图）。"""
+    def im(rel, w, h=None, alt=""):
+        need(
+            os.path.exists(os.path.join(shell.SITE, rel)),
+            "公告预览：图不存在 %s" % rel,
+        )
+        hh = w if h is None else h
+        return '<img src="%s%s" alt="%s" width="%d" height="%d" loading="lazy" decoding="async">' % (
+            prefix,
+            rel,
+            esc(alt),
+            w,
+            hh,
+        )
+
+    if href == "emblems/index.html":
+        gz = os.path.join(shell.SITE, "emblems", "data.json.gz")
+        need(os.path.isfile(gz), "公告预览：找不到 site/emblems/data.json.gz")
+        pool = {row[0]: "emblems/icons/%s" % row[6] for row in (io_util.read_json_gz(gz).get("items") or ())}
+        imgs = "".join(im(find("名片图鉴", pool, nm), 192, 39, nm) for nm in PICK_EMBLEMS)
+        return "is-emblems", imgs
+
+    if href == "seasons/index.html":
+        s_html = read("seasons/index.html")
+        eras = len(re.findall(r'<section class="block ch-era"', s_html))
+        nums = re.findall(r'<span class="ch-num">([^<]+)</span>', s_html)
+        need(eras >= 1 and len(nums) >= 2, "公告预览：历代赛季编年史结构不足")
+        bars = "".join("<span></span>" for _ in range(eras))
+        first_s, last_s = nums[0], nums[-1]
+        return (
+            "is-season",
+            '<span class="npv-line"><b>%s</b><i></i><span>%d 纪元 · %d 赛季</span><i></i><b>%s</b></span>'
+            '<span class="npv-eras">%s</span>'
+            '<span class="npv-line"><span>2017.9</span><i></i><span>进行中</span></span>'
+            % (esc(first_s), eras, len(nums), esc(last_s), bars),
+        )
+
+    if href == "tier/index.html":
+        data = tier_pool()
+        cat_by_idx = {i: c["id"] for i, c in enumerate(data.get("cats") or ())}
+        by_cat = {}
+        for row in data.get("items") or ():
+            cid = cat_by_idx.get(row[3], "")
+            if not cid:
+                continue
+            raw_ico = row[4]
+            ico = raw_ico.lstrip("/") if raw_ico.startswith("/") else ("assets/icons/%s.webp" % raw_ico)
+            by_cat.setdefault(cid, []).append((row[1], ico))
+        rows_html = []
+        for label, color_var, cid in (
+            ("夯", "g-1", "exotic-weapon"),
+            ("顶级", "g-3", "exotic-armor"),
+            ("人上人", "g-5", "artifact-mod"),
+        ):
+            picks = by_cat.get(cid) or []
+            need(len(picks) >= 3, "公告预览：T 级表素材池 %s 不足" % cid)
+            pics = "".join(im(ico, 24, 24, nm) for nm, ico in picks[:3])
+            rows_html.append(
+                '<span class="npv-tier-row"><b style="background:var(--%s)">%s</b>%s</span>'
+                % (color_var, esc(label), pics)
+            )
+        return "is-tier", "".join(rows_html)
+
+    if href in ("calc/index.html?m=wd", "calc/index.html?m=dr"):
+        mode = "wd" if href.endswith("wd") else "dr"
+        picks = PICK_CALC_WD if mode == "wd" else PICK_CALC_DR
+        op = "×" if mode == "wd" else "+"
+        pool = {s["id"]: s for s in calc_payload(mode).get("sources") or ()}
+        acc = 1.0
+        parts = []
+        for i, (sid, _short) in enumerate(picks[:2]):
+            src = find("计算器 %s" % mode, pool, sid)
+            val = _wd_val(src) if mode == "wd" else _dr_val(src)
+            acc = acc * (1.0 + val) if mode == "wd" else acc * (1.0 - val)
+            if i:
+                parts.append('<i class="npv-calc-op">%s</i>' % esc(op))
+            parts.append('<span class="npv-calc-t">%s</span>' % im(src["icon"], 26))
+        if len(picks) > 2:
+            src3 = find("计算器 %s" % mode, pool, picks[2][0])
+            val3 = _wd_val(src3) if mode == "wd" else _dr_val(src3)
+            acc = acc * (1.0 + val3) if mode == "wd" else acc * (1.0 - val3)
+        res = ("×%.2f" % acc) if mode == "wd" else ("%.1f%%" % ((1.0 - acc) * 100))
+        parts.append('<i class="npv-calc-op">=</i><span class="npv-calc-res">%s</span>' % esc(res))
+        return "is-calc", "".join(parts)
+
+    if href == "builds/new/index.html":
+        return "is-chips", "".join(
+            '<span class="npv-chip">%s</span>' % esc(x)
+            for x in ("超能", "技能", "武器", "神器", "护甲")
+        )
+
+    if href == "shopping-primary/index.html":
+        return "is-fallback", "<span>20 个长页</span><small>最高减九成体积</small>"
+
+    if href in PREVIEW:
+        frag = PREVIEW[href](img)
+        if prefix:
+            frag = re.sub(
+                r'src="(?!https?:|data:|\.\./)([^"]+)"',
+                lambda m: 'src="%s%s"' % (prefix, m.group(1)),
+                frag,
+            )
+        if "pv-shots" in frag:
+            shots = re.findall(r'(<img [^>]+>)<small>([^<]+)</small>', frag)
+            if shots:
+                return "is-shots", "".join(
+                    '<span class="npv-shot">%s<span>%s</span></span>' % (im_tag, nm)
+                    for im_tag, nm in shots[:2]
+                )
+        if "pv-rank" in frag:
+            rks = re.findall(
+                r'<span class="pv-rn">(\d+)</span>(<img [^>]+>|<i></i>)'
+                r'<span class="pv-rname">([^<]+)<s style="width:([^"]+)"></s></span><b>([^<]+)</b>',
+                frag,
+            )
+            if rks:
+                return "is-rank", "".join(
+                    '<span class="npv-rk"><em>%s</em>%s<span class="npv-rk-n">%s<s style="width:%s"></s></span><b>%s</b></span>'
+                    % (rn, pic if pic.startswith("<img") else "<i></i>", nm, wd, val)
+                    for rn, pic, nm, wd, val in rks[:3]
+                )
+        if "pv-curve" in frag:
+            svg_m = re.search(r"<svg[^>]*>.*?</svg>", frag, re.S)
+            ax_m = re.search(r'<span class="pv-ax">(.*?)</span>', frag, re.S)
+            if svg_m:
+                ax_html = '<span class="npv-ax">%s</span>' % ax_m.group(1) if ax_m else ""
+                return "is-curve", svg_m.group(0) + ax_html
+        if "pv-chips" in frag:
+            chips = re.findall(r'<span class="pv-chip[^"]*">([^<]+)</span>', frag)
+            if chips:
+                return "is-chips", "".join(
+                    '<span class="npv-chip">%s</span>' % c for c in chips[:6]
+                )
+        if "pv-table" in frag:
+            m_cols = re.search(r"grid-template-columns:\s*([^;\"]+)", frag)
+            inner = re.sub(r"^.*?>(.*)</span>$", r"\1", frag, flags=re.S)
+            inner = inner.replace('class="pv-th"', "")
+            cols = m_cols.group(1) if m_cols else "auto auto auto"
+            return "is-table", '<span class="npv-tbl" style="grid-template-columns:%s">%s</span>' % (
+                cols,
+                inner,
+            )
+        if "pv-items" in frag:
+            its = re.findall(
+                r'<span class="pv-ic">(<img [^>]+>).*?</span><span class="pv-tx"><span class="pv-nm">([^<]+)</span>',
+                frag,
+                re.S,
+            )
+            if its:
+                return "is-items", "".join(
+                    '<span class="npv-it">%s<span>%s</span></span>' % (pic, nm)
+                    for pic, nm in its[:4]
+                )
+        pics = re.findall(r"<img [^>]+>", frag)
+        if pics:
+            return "is-icons", "".join(pics[:4])
+        if "pv-rota" in frag:
+            return "is-chips", "".join(
+                '<span class="npv-chip">%s</span>' % esc(x)
+                for x in ("周常突袭", "周常地牢", "每小时扭曲")
+            )
+
+    return "is-fallback", "<span>%s</span>" % esc(fallback_title or href)
+
+
+def _notice_issues():
+    import editorial
+
+    path = shell.source_path("notices")
+    if not path or not os.path.isfile(path):
+        return []
+    with open(path, encoding="utf-8") as f:
+        return editorial.parse_notices(f.read())
+
+
+def _plain_short(md_text, limit=48):
+    t = markup.text_of(markup.inline(md_text, rich=True), collapse=True).strip()
+    t = t.split("。", 1)[0].split("；", 1)[0].strip()
+    return (t[:limit] + "…") if len(t) > limit else t
+
+
+def build_shelf(issues, img):
+    """生成首页「近期上新」3 卡橱窗 HTML，以及应标「新」的目标页 href 集合。"""
+    if not issues:
+        return "", set()
+    latest_id = issues[0]["id"]
+    month = issues[0]["date"][:7]
+    newest_feat = next((x for x in issues if x["kind"] == "功能上新"), None)
+    new_hrefs = {
+        it["href"]
+        for it in (newest_feat["items"] if newest_feat else ())
+        if it.get("href")
+    }
+
+    cards = []
+    if issues[0]["kind"] == "重要公告":
+        ops = issues[0]
+        peak_m = re.search(r"(\d+\s*万次)", ops["lead_md"])
+        ms_m = re.search(r"(\d+–\d+\s*ms)", " ".join(it["desc_md"] for it in ops["items"]))
+        vis_top = peak_m.group(1).replace(" ", "") if peak_m else "starside"
+        vis_sub = ("响应 %s" % ms_m.group(1)) if ms_m else "starside.work"
+        cards.append(
+            '<a class="shelf-card is-ops" href="notices/index.html#%s">'
+            '<span class="shelf-vis is-ops"><strong>%s</strong><small>%s</small></span>'
+            '<span class="shelf-tx">'
+            '<span class="shelf-top"><span class="shelf-badge is-ops">公告</span><h3>%s</h3></span>'
+            "<p>%s</p>"
+            "</span></a>"
+            % (
+                ops["sec_id"],
+                esc(vis_top),
+                esc(vis_sub),
+                esc(ops["summary"] or ops["title"]),
+                esc(_plain_short(ops["lead_md"], 46)),
+            )
+        )
+
+    slots_left = 3 - len(cards)
+    for issue in issues:
+        if issue["kind"] != "功能上新" or slots_left <= 0:
+            continue
+        for it in issue["items"]:
+            if not it.get("href") or slots_left <= 0:
+                continue
+            cls, inner = _compact_vis(it["href"], img, prefix="", fallback_title=it["title"])
+            cards.append(
+                '<a class="shelf-card" href="%s">'
+                '<span class="shelf-vis %s">%s</span>'
+                '<span class="shelf-tx">'
+                '<span class="shelf-top"><span class="shelf-badge">新</span><h3>%s</h3></span>'
+                "<p>%s</p>"
+                "</span></a>"
+                % (
+                    esc(it["href"]),
+                    cls,
+                    inner,
+                    esc(it["title"]),
+                    esc(_plain_short(it["desc_md"], 46)),
+                )
+            )
+            slots_left -= 1
+
+    html_out = (
+        '<section class="recent-shelf" id="recent-updates" data-nid="%s" aria-label="近期上新">'
+        '<div class="shelf-hd">'
+        '<h2 class="shelf-title">近期上新</h2>'
+        '<span class="shelf-date">%s</span>'
+        '<span class="shelf-rule" aria-hidden="true"></span>'
+        '<span class="shelf-ops">'
+        '<a href="notices/index.html">全部公告 →</a>'
+        '<button type="button" class="shelf-fold" aria-expanded="true">收起</button>'
+        "</span>"
+        "</div>"
+        '<div class="shelf-cards">%s</div>'
+        "</section>"
+        '<script>(function(){try{var s=document.getElementById("recent-updates");if(!s)return;'
+        'var b=s.querySelector(".shelf-fold"),id=s.dataset.nid||"";'
+        'function set(off){s.classList.toggle("is-folded",off);if(b){b.textContent=off?"展开":"收起";b.setAttribute("aria-expanded",off?"false":"true")}}'
+        'var saved="";try{saved=localStorage.getItem("sn")||""}catch(_){}'
+        'if(id&&saved===id)set(true);'
+        'if(b)b.addEventListener("click",function(){var off=!s.classList.contains("is-folded");set(off);'
+        'try{if(off)localStorage.setItem("sn",id);else localStorage.removeItem("sn")}catch(_){}})'
+        "}catch(_){}})()</script>"
+        % (esc(latest_id), esc(month), "".join(cards))
+    )
+    return html_out, new_hrefs
+
+
+def fill_notices_page():
+    """把 site/notices/index.html 里的 <!--npv:href--> 槽位填成目标页实时缩略块。"""
+    path = os.path.join(shell.SITE, "notices", "index.html")
+    if not os.path.isfile(path):
+        return False
+    src = shell.read_page(path)
+    img = Imgs()
+
+    def repl(m):
+        href = m.group(1).strip()
+        cls, inner = _compact_vis(href, img, prefix="../", fallback_title=href)
+        return '<span class="nt-feat-vis %s"><!--npv:%s-->%s<!--/npv--></span>' % (
+            cls,
+            href,
+            inner,
+        )
+
+    new = re.sub(
+        r'<span class="nt-feat-vis [^"]*"><!--npv:([^>]+)-->.*?<!--/npv--></span>',
+        repl,
+        src,
+        flags=re.S,
+    )
+    if new != src:
+        io_util.atomic_write(path, new)
+        return True
+    return False
+
+
 def render(home):
     """把首页每张卡的预览换成现取的那一份，返回新的首页。纯函数：测试与 main() 共用。"""
     img = Imgs()
@@ -1458,6 +1757,15 @@ def render(home):
         len(ROTA_MARK.findall(home)) == 1, "首页要有且只有一对 <!--rota--><!--/rota-->"
     )
     out = ROTA_MARK.sub(lambda _: "<!--rota-->%s<!--/rota-->" % hero_rota(), home)
+    out = ENTRY_NEW_RE.sub("", out)
+    issues = _notice_issues()
+    shelf_html, new_hrefs = build_shelf(issues, img)
+    if SHELF_MARK.search(out):
+        need(
+            len(SHELF_MARK.findall(out)) == 1,
+            "首页要有且只有一对 <!--shelf--><!--/shelf-->",
+        )
+        out = SHELF_MARK.sub(lambda _: "<!--shelf-->%s<!--/shelf-->" % shelf_html, out)
 
     def fill(m):
         href = m.group(1)
@@ -1471,7 +1779,15 @@ def render(home):
             "首页 %s 那张卡要有且只有一对 <!--pv--><!--/pv-->" % href,
         )
         seen.append(href)
-        return MARK.sub(lambda _: "<!--pv-->%s<!--/pv-->" % PREVIEW[href](img), card)
+        card = MARK.sub(lambda _: "<!--pv-->%s<!--/pv-->" % PREVIEW[href](img), card)
+        if href in new_hrefs:
+            card = re.sub(
+                r"<h3>(.*?)</h3>",
+                lambda hm: '<h3>%s<span class="entry-new">新</span></h3>' % hm.group(1),
+                card,
+                count=1,
+            )
+        return card
 
     out = re.sub(r'<a class="entry" href="([^"]+)">.*?</a>', fill, out, flags=re.S)
     extra = sorted(set(PREVIEW) - set(seen))
@@ -1479,6 +1795,16 @@ def render(home):
         not extra,
         "首页已经没有这些卡，从 build-home.py 的 PREVIEW 里删掉：%s" % "、".join(extra),
     )
+    if issues and "notices/index.html" in seen:
+        out = shell.sync_card(out, "notices/index.html", ("公告", len(issues)))
+    cl_path = shell.source_path("changelog")
+    if cl_path and os.path.isfile(cl_path) and "changelog/index.html" in seen:
+        with open(cl_path, encoding="utf-8") as f:
+            cl_md = f.read()
+        cl_dates = len(re.findall(r"^## \d{4}\.\d{1,2}\.\d{1,2}\s*$", cl_md, re.M))
+        cl_items = len(re.findall(r"^- \{act\|", cl_md, re.M))
+        out = shell.sync_card(out, "changelog/index.html", ("条目", cl_items))
+        out = shell.sync_card(out, "changelog/index.html", ("日期", cl_dates))
     if os.path.isfile(os.path.join(shell.SITE, "weapons", "index.json.gz")) and "weapons/index.html" in seen:
         widx = weapons_index()
         w_n = sum(1 for i, w in enumerate(widx.get("w") or ()) if w[15] == i)
@@ -1523,14 +1849,19 @@ def sync_rota():
 
 def main():
     sync_rota()
+    notices_changed = fill_notices_page()
     with open(HOME, encoding="utf-8") as f:
         home = f.read()
     new = render(home)
     if new != home:
         io_util.atomic_write(HOME, new)
     print(
-        "首页预览：%d 张卡%s"
-        % (len(PREVIEW), "，已改写" if new != home else "，无变化")
+        "首页预览：%d 张卡%s%s"
+        % (
+            len(PREVIEW),
+            "，已改写" if new != home else "，无变化",
+            "（已填充公告页预览）" if notices_changed else "",
+        )
     )
 
 

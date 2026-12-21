@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""资料页、装备库、首页、搜索、词表与三道闸门。
+"""资料页、军械库、首页、搜索、词表与三道闸门。
 
 用法：python3 tools/build.py [--force | --all | --normalize-only]
 产物图：源稿 + 生成器 + facts 的内容哈希变了才渲染；Facts 只构造一次。
@@ -525,8 +525,6 @@ def main() -> int:
 
     import shell
 
-    notice_id = shell.notice_id()
-
     art_dirty = dirty(
         "artifact-mods",
         [
@@ -538,7 +536,6 @@ def main() -> int:
               if (ROOT / "data" / "authored" / "mechanics" / "artifacts.json").is_file()
               else []),
         ],
-        extra=notice_id,
     )
     sets_dirty = dirty(
         "armor-sets",
@@ -555,7 +552,6 @@ def main() -> int:
                 "tools/vocab.py",
             ),
         ],
-        extra=notice_id,
     )
 
     facts_loaded = False
@@ -598,6 +594,7 @@ def main() -> int:
     slugs = doc_slugs(shell)
     page_gen = shared + under(
         "tools/convert-doc.py",
+        "tools/editorial.py",
         "references/pages/prismatic.json",
         "references/keys/armor-sets.md",
     )
@@ -608,7 +605,6 @@ def main() -> int:
         if dirty(
             key,
             [path, *doc_refs(path, slug, shell), *page_gen, *core_facts, *lookup_facts, *extra_auth],
-            extra=notice_id,
         ):
             page_dirty.append(slug)
 
@@ -629,17 +625,6 @@ def main() -> int:
         executed += 1
     else:
         skipped += 1
-
-    notices_dirty = dirty(
-        "notices",
-        under(
-            "tools/build-notices.py",
-            "references/docs/notices.md",
-            "tools/markup.py",
-            "tools/shell.py",
-        ),
-    )
-    run_step(notices_dirty, "build-notices.py")
 
     catalog_rel = "data/index/builds-catalog.json"
     builds_catalog_idx = ROOT / catalog_rel
@@ -667,7 +652,6 @@ def main() -> int:
         )
         + shared
         + all_facts,
-        extra=notice_id,
     ) or not builds_catalog_idx.is_file()
     if run_step(builds_dirty, "convert-build.py"):
         file_cache.pop(str(builds_catalog_idx), None)
@@ -699,7 +683,6 @@ def main() -> int:
                 catalog_rel,
             )
             + shared,
-            extra=notice_id,
         )
         or builds_dirty
     )
@@ -725,7 +708,6 @@ def main() -> int:
                 "references/keys/artifact-mods.md",
             )
             + shared,
-            extra=notice_id,
         )
         or builds_dirty
         or not (ROOT / "site" / "calc" / "index.html").is_file()
@@ -755,7 +737,6 @@ def main() -> int:
         dirty(
             "tier",
             entity_facts + tier_key_files + under("tools/build-tier.py") + shared,
-            extra=notice_id,
         )
         or not (ROOT / "site" / "tier" / "index.html").is_file()
         or not (ROOT / "site" / "tier" / "pool.json.gz").is_file()
@@ -763,7 +744,7 @@ def main() -> int:
     run_step(tier_dirty, "build-tier.py", needs_facts=True)
 
     poster_dirty = (
-        dirty("poster", under("tools/build-poster.py") + shared, extra=notice_id)
+        dirty("poster", under("tools/build-poster.py") + shared)
         or not (ROOT / "site" / "poster" / "index.html").is_file()
     )
     run_step(poster_dirty, "build-poster.py")
@@ -773,15 +754,16 @@ def main() -> int:
     ]
     emblems_ready = (ROOT / "data" / "catalog" / "emblems.json").is_file()
     emblems_dirty = emblems_ready and (
-        dirty("emblems", emblems_inputs + shared, extra=notice_id)
+        dirty("emblems", emblems_inputs + shared)
         or not (ROOT / "site" / "emblems" / "index.html").is_file()
         or not (ROOT / "site" / "emblems" / "data.json.gz").is_file()
     )
     run_step(emblems_dirty, "build-emblems.py")
 
-    home_inputs = under("tools/build-home.py", "site/assets/rota.js") + [
+    home_inputs = under("tools/build-home.py", "tools/editorial.py", "site/assets/rota.js") + [
         ROOT / "site" / "index.html",
         ROOT / "references" / "docs" / "raid-guides.md",
+        ROOT / "references" / "docs" / "notices.md",
     ]
     home_dirty = (
         dirty("home", home_inputs)
@@ -869,7 +851,6 @@ def main() -> int:
         or art_dirty
         or sets_dirty
         or bool(page_dirty)
-        or notices_dirty
         or builds_dirty
         or weapons_dirty
         or calc_dirty
@@ -902,7 +883,6 @@ def main() -> int:
     gates_dirty = dirty(
         "gates",
         gate_inputs(shared, entity_facts, sources, css_files, rec_gz_files),
-        extra=notice_id,
     )
     if ran or gates_dirty:
         gate_args = ("--all",) if force else ()

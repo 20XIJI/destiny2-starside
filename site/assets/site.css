@@ -111,6 +111,9 @@
 
   --au-aegis: #3d8bff;
   --au-lgpig: #f7a387;
+  --cls-hunter: #79d4f7;
+  --cls-titan: #f0884a;
+  --cls-warlock: #f6c467;
   --halo-both: conic-gradient(var(--c-arc), var(--c-solar), var(--c-void), var(--c-stasis),
                               var(--c-strand), var(--c-prism), var(--c-arc));
   --prism-crystal: linear-gradient(
@@ -962,6 +965,37 @@ a.pf-swap {
   transform: translate(-50%, 50%);
   pointer-events: none;
 }
+
+.facet-bar .toggle.is-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  padding: 8px;
+  opacity: .84;
+}
+
+.facet-bar .toggle.is-ico:hover,
+.facet-bar .toggle.is-ico[aria-pressed="true"] {
+  opacity: 1;
+}
+
+.facet-bar .toggle.is-ico > img,
+.facet-bar .toggle.is-ico > svg {
+  display: block;
+  width: 17px;
+  height: 17px;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .4));
+}
+
+:is(.facet-bar[data-facet="属性"], .facet-bar[data-facet="元素"]) .toggle[data-v="棱镜"] { --tone: var(--c-prism); }
+:is(.facet-bar[data-facet="属性"], .facet-bar[data-facet="元素"]) .toggle[data-v="动能"] { --tone: var(--c-kinetic); }
+:is(.facet-bar[data-facet="属性"], .facet-bar[data-facet="元素"]) .toggle[data-v="烈日"] { --tone: var(--c-solar); }
+:is(.facet-bar[data-facet="属性"], .facet-bar[data-facet="元素"]) .toggle[data-v="电弧"] { --tone: var(--c-arc); }
+:is(.facet-bar[data-facet="属性"], .facet-bar[data-facet="元素"]) .toggle[data-v="虚空"] { --tone: var(--c-void); }
+:is(.facet-bar[data-facet="属性"], .facet-bar[data-facet="元素"]) .toggle[data-v="冰影"] { --tone: var(--c-stasis); }
+:is(.facet-bar[data-facet="属性"], .facet-bar[data-facet="元素"]) .toggle[data-v="缚丝"] { --tone: var(--c-strand); }
 
 .op-sep {
   flex: 1;

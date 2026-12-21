@@ -86,25 +86,25 @@ test('homepage search ranks Compendium pages first and jumps to the weapons libr
   assert.equal(same[0].u, 'exotic-weapon/index.html',
     `枯萎囤积第一条该是异域武器详解，实际是 ${same[0].u}`)
   const jumpAt = gun.findIndex((r) => r.jump)
-  assert.ok(jumpAt > 0, '枯萎囤积该有一条跳到装备库')
+  assert.ok(jumpAt > 0, '枯萎囤积该有一条跳到军械库')
   assert.equal(gun[jumpAt].u, 'weapons/index.html')
   assert.equal(gun[jumpAt].n, '枯萎囤积')
   const farm = gun.findIndex((r) => r.n === '枯萎囤积' && r.u === 'exotic-weapons/index.html')
-  assert.ok(farm > jumpAt, '装备库跳转该夹在详解与刷取清单之间')
+  assert.ok(farm > jumpAt, '军械库跳转该夹在详解与刷取清单之间')
 
   const pagesHit = run('异域武器').filter((r) => !r.n && !r.jump)
   assert.ok(pagesHit.length, '搜异域武器该命中页面')
   assert.equal(pagesHit[0].u, 'exotic-weapon/index.html',
     `异域武器第一条页面该是详解，实际是 ${pagesHit[0].u}`)
-  assert.ok(run('异域武器').some((r) => r.jump), '搜异域武器该有装备库跳转')
+  assert.ok(run('异域武器').some((r) => r.jump), '搜异域武器该有军械库跳转')
 
   const armorPages = run('异域护甲').filter((r) => !r.n && !r.jump)
   assert.ok(armorPages.length, '搜异域护甲该命中页面')
   assert.equal(armorPages[0].u, 'exotic-armor/index.html',
     `异域护甲第一条页面该是详解，实际是 ${armorPages[0].u}`)
-  assert.ok(!run('异域护甲').some((r) => r.jump), '搜异域护甲不该跳出装备库')
+  assert.ok(!run('异域护甲').some((r) => r.jump), '搜异域护甲不该跳出军械库')
 
-  assert.ok(!run('卡鲁斯大帝').some((r) => r.jump), '搜首领不该跳出装备库')
+  assert.ok(!run('卡鲁斯大帝').some((r) => r.jump), '搜首领不该跳出军械库')
 
   const nameOnly = run('悬停爆破', 'name')
   const bodyOnly = run('悬停爆破', 'body')
@@ -987,7 +987,7 @@ test('home search loads on demand, keeps keyboard selection across pinyin rerank
   assert.equal(
     docAnchor.href,
     'exotic-weapon/index.html?q=' + encodeURIComponent('枯萎囤积') + '#sec-2',
-    '英文/拼音别名命中非装备库页面时 ?q= 应当改传中文条目名'
+    '英文/拼音别名命中非军械库页面时 ?q= 应当改传中文条目名'
   )
 
   scope('all')
@@ -1507,7 +1507,7 @@ test('service worker unpacks real SSIP icon packs, handles fetch/activate/fallba
   await inst.runActivate()
   assert.equal(state.claimed, true)
   assert.equal(store.has('legacy-cache-v0'), false, '无关旧桶应被清理')
-  assert.equal(store.has('starside-wpn-v1'), true, '装备库数据桶应保留')
+  assert.equal(store.has('starside-wpn-v1'), true, '军械库数据桶应保留')
   assert.equal(store.get('starside-packs-v1').has(ORIGIN + '/assets/packs/wpn-boot.bin?v=00000000'), false, '过期包版本应被驱逐')
 
   for (let i = 0; i < sw.MAX_MEM_PACKS + 3; i++) {
@@ -2463,4 +2463,49 @@ test('Xur calculator shows retry instead of mounting when inventory arrives afte
   page.retry()
   await page.finish('LINK')
   assert.match(page.host.innerHTML, /泰坦 · 陨星胸甲/)
+})
+
+test('generated FARM_FACETS weapon pages declare ordered wpn-boot icons covering every RecPack elem and champ value', () => {
+  const pages = [
+    'exotic-weapon', 'exotic-weapons',
+    'legendary-primary', 'legendary-special', 'legendary-heavy',
+    'shopping-primary', 'shopping-special', 'shopping-heavy', 'shopping-other',
+  ]
+  const mf = readGz('assets/packs/index.json.gz')
+  const bootStems = new Set(mf.a['wpn-boot'] || [])
+  const decodeAttr = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+  const collectVals = (node, key, out) => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) { for (const x of node) collectVals(x, key, out); return }
+    if (node.attrs && Array.isArray(node.attrs[key])) {
+      for (const v of node.attrs[key]) if (v) out.add(String(v))
+    }
+    for (const v of Object.values(node)) collectVals(v, key, out)
+  }
+  for (const slug of pages) {
+    const html = fs.readFileSync(path.join(site, slug, 'index.html'), 'utf8')
+    const rec = readGz(`assets/rec/${slug}.json.gz`)
+    for (const [label, key] of [['元素', 'elem'], ['勇士', 'champ']]) {
+      const m = new RegExp(`<nav class="facet-bar" data-facet="${label}"([^>]*)>`).exec(html)
+      assert.ok(m, `${slug} 缺少 ${label} facet-bar`)
+      const attrs = m[1]
+      const ordM = /data-order="([^"]+)"/.exec(attrs)
+      const icoM = /data-icons="([^"]+)"/.exec(attrs)
+      assert.ok(ordM && icoM, `${slug} ${label} 缺少 data-order 或 data-icons`)
+      const order = ordM[1].split(',')
+      const icons = JSON.parse(decodeAttr(icoM[1]))
+      const actual = new Set()
+      collectVals(rec.pages, key, actual)
+      assert.ok(actual.size > 0, `${slug} RecPack 缺少 ${key} 值`)
+      for (const v of actual) {
+        assert.ok(order.includes(v), `${slug} ${label} data-order 缺少 ${v}`)
+        assert.ok(icons[v], `${slug} ${label} data-icons 缺少 ${v}`)
+        const srcM = /src="\.\.\/([^"]+)"/.exec(icons[v])
+        assert.ok(srcM, `${slug} ${label} ${v} 图标缺少相对路径`)
+        assert.ok(fs.existsSync(path.join(site, srcM[1])), `${slug} ${label} ${v} 图标文件不存在：${srcM[1]}`)
+        const stemM = /^assets\/icons\/([^.]+)\.webp$/.exec(srcM[1])
+        assert.ok(stemM && bootStems.has(stemM[1]), `${slug} ${label} ${v} 图标未打入 wpn-boot 包：${srcM[1]}`)
+      }
+    }
+  }
 })

@@ -6,7 +6,7 @@
 生成器分三种方言处理，且没有分节 id，链过去落不到位置。
 
 顺手按 data/ 物品名裁一份 assets/pinyin-dict.json.gz（词典 + 中文白名单 + 英文名）
-并更新 assets/pinyin-match.js 版本戳，首页、资料页工具条与装备库的拼音与英文检索都读它。介绍不进表。
+并更新 assets/pinyin-match.js 版本戳，首页、资料页工具条与军械库的拼音与英文检索都读它。介绍不进表。
 
 产出是确定性 gzip 压缩的 JSON（`{"v": ..., "data": [...]}`），由 assets/boot.js
 按需拉取并持久缓存进 `starside-data-v1`。按页面、分节分组写，三种记录（条目有两种写法），按出现顺序归属：

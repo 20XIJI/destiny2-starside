@@ -8,7 +8,6 @@
 一种源稿格式不划算。改了这里的署名或免责声明，首页要跟着改，闸门会提醒。
 """
 
-import hashlib
 import json
 import os
 import re
@@ -214,58 +213,6 @@ NOTICE = (
     'import(new URL("test-notice.js",document.querySelector("[rel=icon]").href))</script>'
 )
 
-_NOTICE_DATE_HEAD = re.compile(r"^(\d{4}\.\d{1,2}\.\d{1,2})\s*[·|:\-—]?\s*(.*)$")
-
-
-def parse_notice(md):
-    """提取 notices.md 最新一期分节：{id, date, title, chunk}；缺分节返回 None。"""
-    parts = re.split(r"^## ", md, flags=re.M)
-    if len(parts) < 2:
-        return None
-    first = parts[1]
-    raw_head, _, chunk = first.partition("\n")
-    head = raw_head.strip()
-    hit = _NOTICE_DATE_HEAD.match(head)
-    if hit:
-        date = hit.group(1)
-        title = markup.text_of(hit.group(2).strip()) or head
-    else:
-        date = markup.meta_of(md, "更新", required=False) or ""
-        title = markup.text_of(head)
-    digest = hashlib.sha1((head + "\n" + chunk.strip()).encode("utf-8")).hexdigest()[:8]
-    nid = "%s-%s" % (date, digest) if date else digest
-    return {"id": nid, "date": date, "title": title, "chunk": chunk}
-
-
-def notice_id():
-    """notices.md 当前公告 ID；夹具没有该文件时返回空串。"""
-    src = os.path.join(ROOT, "references", "docs", "notices.md")
-    if not os.path.exists(src):
-        return ""
-    with open(src, encoding="utf-8") as f:
-        got = parse_notice(f.read())
-    return got["id"] if got else ""
-
-
-def announce_tag(nid=None):
-    """内联公告脚本：已读当前公告 ID 时跳过 notice.js 与 notice-data.js 请求。"""
-    if nid is None:
-        nid = notice_id()
-    id_js = json.dumps(nid)
-    return (
-        "<script>(function(){try{if(window===top){var _s=0;"
-        'try{_s=localStorage.getItem("sn")===%s||sessionStorage.getItem("sn")===%s}catch(_){}'
-        'if(!_s){var l=document.querySelector(\'link[href$="assets/site.css"]\');'
-        'if(l){var u=l.href.replace("assets/site.css","assets/notice.js"),'
-        'go=function(){if(document.prerendering){document.addEventListener("prerenderingchange",go,{once:true});return}import(u)};'
-        'if(document.readyState==="complete")setTimeout(go,0);'
-        'else addEventListener("load",function(){setTimeout(go,0)},{once:true})}'
-        "}}}catch(_){}})()</script>" % (id_js, id_js)
-    )
-
-
-ANNOUNCE = announce_tag()
-
 SW = (
     "<script>(function(){"
     'if(!("serviceWorker"in navigator))return;'
@@ -462,7 +409,7 @@ def page_head(h1, note=None, aside="", attrs=""):
 
     aside 落在与 h1 同一行上（配装推荐的索引页拿它放投稿入口），标题下那道规线
     因此改由 .head-row 画——留在 h1 上时线只有标题那么长。attrs 是页首标签上的额外属性
-    （装备库写 data-sky-end，见 assets/sky-page.js）。
+    （军械库写 data-sky-end，见 assets/sky-page.js）。
     """
     o = ['<header class="page-head"%s>' % attrs]
     o += (

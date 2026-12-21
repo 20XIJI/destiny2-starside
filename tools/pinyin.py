@@ -5,7 +5,7 @@
 裁出一份，写成 site/assets/pinyin-dict.json.gz（词典 d + 物品白名单 w + 英文名 e + 副本别名表 a），
 并同步刷新 site/assets/pinyin-match.js 顶部的版本戳。
 介绍、正文、首领名不进表；副本名不进物品拼音白名单 w，仅通过独立别名表 a 供
-首页、资料页工具条与装备库展开检索。全表来自 mozillazg/pinyin-data（MIT），
+首页、资料页工具条与军械库展开检索。全表来自 mozillazg/pinyin-data（MIT），
 换表才跑 --distill。
 
 用法：
@@ -96,7 +96,7 @@ SEARCH_ALIASES: dict[str, tuple[str, ...]] = {
 
 
 def weapon_extra_texts() -> list[str]:
-    """装备库查询与补全用到的结构化中文词（来源、套装效果、类型、属性等）。
+    """军械库查询与补全用到的结构化中文词（来源、套装效果、类型、属性等）。
 
     这些词只补进汉字拼音字典 window.starsidePinyin，不进首页/资料页的物品白名单
     window.starsidePyItems，避免扩大首页拼音匹配范围。
@@ -221,7 +221,7 @@ def item_catalog() -> tuple[list[str], list[str]]:
 
 
 def dict_chars() -> list[str]:
-    """写入 window.starsidePinyin 字典的全部汉字（物品名 + 装备库、计算器与名片图鉴中文词）。"""
+    """写入 window.starsidePinyin 字典的全部汉字（物品名 + 军械库、计算器与名片图鉴中文词）。"""
     return used_chars(
         item_catalog()[0] + weapon_extra_texts() + calc_extra_texts() + emblems_extra_texts()
     )

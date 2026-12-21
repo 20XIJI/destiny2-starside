@@ -28,7 +28,7 @@ const MIME = {
 };
 
 const SHARED_ESCALATE_RE =
-  /^(?:site\/assets\/|site\/sw\.js$|tools\/(?:shell|markup|recpack|build|iconpacks|convert-[a-z0-9-]+|build-home|build-search|build-notices|build-icon-packs)\.py$|tools\/verify_site\.cjs$)/;
+  /^(?:site\/assets\/|site\/sw\.js$|tools\/(?:shell|markup|recpack|build|iconpacks|editorial|convert-[a-z0-9-]+|build-home|build-search|build-icon-packs)\.py$|tools\/verify_site\.cjs$)/;
 
 const FILTER_EXEMPT_EMPTY_ROUTES = new Set([
   '/builds/index.html',
@@ -333,9 +333,9 @@ function loadPinyinDict(siteDir) {
 }
 
 function loadNoticeId(siteDir) {
-  const p = path.join(siteDir, 'assets', 'notice-data.js');
+  const p = path.join(siteDir, 'index.html');
   if (!fs.existsSync(p)) return '';
-  const m = /"id"\s*:\s*"([^"]+)"/.exec(fs.readFileSync(p, 'utf8'));
+  const m = /id="recent-updates"[^>]*data-nid="([^"]+)"/.exec(fs.readFileSync(p, 'utf8'));
   return m ? m[1] : '';
 }
 
@@ -1135,64 +1135,71 @@ async function checkNoticeModalOnce(browser, baseUrl, noticeId, siteDir) {
   const page = await context.newPage();
   const issues = [];
   try {
-    const hasNoticeFile = fs.existsSync(path.join(siteDir, 'assets', 'notice-data.js'));
-    if (hasNoticeFile && !noticeId) {
-      issues.push('notice-modal: assets/notice-data.js exists but no "id" field could be parsed');
-    } else if (noticeId) {
-      const subNoticeReqs = [];
+    const legacyJs = fs.existsSync(path.join(siteDir, 'assets', 'notice.js'));
+    const legacyData = fs.existsSync(path.join(siteDir, 'assets', 'notice-data.js'));
+    if (legacyJs || legacyData) {
+      issues.push('notice-modal: legacy assets/notice.js or notice-data.js should be removed');
+    }
+    if (!noticeId) {
+      issues.push('notice-modal: index.html #recent-updates missing data-nid');
+    } else {
+      const noticeReqs = [];
       page.on('request', (req) => {
-        if (/assets\/notice(?:-data)?\.js/.test(req.url())) subNoticeReqs.push(req.url());
+        if (/assets\/notice(?:-data)?\.js/.test(req.url())) noticeReqs.push(req.url());
       });
       await page.goto(`${baseUrl}/weapons/index.html`, { waitUntil: 'load', timeout: 15000 });
-      await page.waitForTimeout(250);
-      if (subNoticeReqs.length > 0 || (await page.locator('.ss-notice').count()) > 0) {
+      await page.waitForTimeout(200);
+      if (noticeReqs.length > 0 || (await page.locator('.ss-notice').count()) > 0) {
         issues.push('notice-modal: subpage /weapons/index.html should not load or render site notice');
       }
 
       await page.goto(`${baseUrl}/index.html`, { waitUntil: 'load', timeout: 15000 });
-      await page.waitForSelector('aside.ss-notice', { timeout: 6000 });
+      await page.waitForSelector('#recent-updates .shelf-card', { timeout: 6000 });
       const geom = await page.evaluate(() => {
-        const el = document.querySelector('aside.ss-notice');
-        if (!el) return null;
-        const r = el.getBoundingClientRect();
-        const cs = getComputedStyle(el);
+        const arm = document.querySelector('#sec-armory');
+        const shelf = document.querySelector('#recent-updates');
+        if (!arm || !shelf) return null;
+        const ar = arm.getBoundingClientRect();
+        const sr = shelf.getBoundingClientRect();
         return {
-          pos: cs.position,
-          left: r.left,
-          top: r.top,
-          right: r.right,
-          bottom: r.bottom,
-          width: r.width,
-          height: r.height,
-          vw: window.innerWidth,
-          vh: window.innerHeight,
+          armBottom: ar.bottom,
+          shelfTop: sr.top,
+          cards: shelf.querySelectorAll('.shelf-card').length,
+          legacy: document.querySelectorAll('.ss-notice').length,
+          folded: shelf.classList.contains('is-folded'),
+          hasNoticeText: shelf.textContent.includes('通知'),
         };
       });
-      if (!geom || geom.pos !== 'fixed' || geom.width <= 0 || geom.left < geom.vw / 2 || geom.right > geom.vw + 1 || geom.bottom > geom.vh + 1) {
-        issues.push(`notice-modal: aside.ss-notice not docked at bottom-right (${JSON.stringify(geom)})`);
+      if (
+        !geom ||
+        geom.cards < 1 ||
+        geom.legacy > 0 ||
+        geom.folded ||
+        geom.hasNoticeText ||
+        geom.shelfTop < geom.armBottom - 1
+      ) {
+        issues.push(`notice-modal: #recent-updates geometry/state invalid (${JSON.stringify(geom)})`);
+      }
+      if (noticeReqs.length > 0) {
+        issues.push(`notice-modal: unexpected legacy notice requests (${noticeReqs.join(', ')})`);
       }
 
-      const searchInput = page.locator('.search input').first();
-      if (await searchInput.count()) {
-        await searchInput.click();
-        const focused = await page.evaluate(() => document.activeElement?.matches('.search input') || false);
-        if (!focused) issues.push('notice-modal: bottom-right notice should not block interacting with homepage');
-      }
-
-      await page.locator('aside.ss-notice .ss-notice-ok').click();
+      await page.locator('#recent-updates .shelf-fold').click();
       await page.waitForTimeout(80);
-      if ((await page.locator('aside.ss-notice').count()) > 0) {
-        issues.push('notice-modal: aside.ss-notice did not close after clicking .ss-notice-ok');
-      }
       const persisted = await page.evaluate(() => localStorage.getItem('sn') || '');
       if (persisted !== noticeId) {
         issues.push(`notice-modal: expected localStorage.sn="${noticeId}", got "${persisted}"`);
       }
+      const isFolded = await page.locator('#recent-updates').evaluate((el) => el.classList.contains('is-folded'));
+      if (!isFolded) {
+        issues.push('notice-modal: #recent-updates did not fold after clicking .shelf-fold');
+      }
 
       await page.reload({ waitUntil: 'load', timeout: 15000 });
-      await page.waitForTimeout(250);
-      if ((await page.locator('aside.ss-notice').count()) > 0) {
-        issues.push('notice-modal: aside.ss-notice reopened after reload');
+      await page.waitForTimeout(200);
+      const stayedFolded = await page.locator('#recent-updates').evaluate((el) => el.classList.contains('is-folded'));
+      if (!stayedFolded) {
+        issues.push('notice-modal: #recent-updates did not stay folded after reload');
       }
     }
   } catch (err) {
