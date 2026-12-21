@@ -1257,22 +1257,6 @@ def doc_id_of(slug: str) -> str:
     return shell.doc_id(path) if path else "docs/%s" % slug
 
 
-def _parse_page_header(md: str) -> tuple[str, str, str, str, str, str]:
-    """解析资料页标题与公共元信息，校验更新时间格式。"""
-    m = re.match(r"^#\s+(.+)$", md.split("\n")[0])
-    if not m:
-        die("源稿第一行必须是「# 页面标题」")
-    title = m.group(1).strip()
-    desc = meta_of(md, "描述")
-    stamp = meta_of(md, "更新")
-    foot = meta_of(md, "页脚", required=False)
-    thanks = meta_of(md, "鸣谢", required=False)
-    mark = meta_of(md, "待测标记", required=False)
-    if not re.fullmatch(r"\d{4}\.\d{1,2}\.\d{1,2}", stamp):
-        die("「更新：」要写成 YYYY.M.D，源稿写的是 %r" % stamp)
-    return title, desc, stamp, foot, thanks, mark
-
-
 def _apply_chip_break(md: str, toolbar: dict[str, str] | None) -> str:
     """校验并写入「跳转分行：」到工具条属性，返回分行标题（无则空串）。"""
     brk = meta_of(md, "跳转分行", required=False)
@@ -1303,36 +1287,14 @@ def _index_section_head(head_html: str, ctx: BuildContext) -> None:
         )
 
 
-def _render_footer(stamp: str, foot: str, mark: str, src: str, thanks: str) -> list[str]:
-    """拼装 </main> 与全站统一页脚。"""
-    first = inline(foot, rich=True) if foot else ""
-    if mark:
-        first += shell.unsure_note(mark)
-    return [
-        "</main>",
-        "",
-        shell.foot(
-            stamp,
-            first,
-            source=(
-                shell.COMPENDIUM_SRC
-                if src == "是"
-                else inline(src, rich=True)
-                if src
-                else None
-            ),
-            thanks=inline(thanks, rich=True) if thanks else None,
-        ),
-    ]
-
-
 def render(
     md: str, slug: str, digest: str, ctx: BuildContext | None = None
 ) -> tuple[str, str]:
     if ctx is None:
         ctx = BuildContext(slug=slug, page=where_of(md, slug))
     md = land(md, slug)
-    title, desc, stamp, foot, thanks, mark = _parse_page_header(md)
+    hdr = markup.parse_page_header(md)
+    title, desc = hdr.title, hdr.desc
 
     def meta(key: str, required: bool = True) -> str:
         return meta_of(md, key, required)
@@ -1482,7 +1444,11 @@ def render(
         )
         o.append("</section>")
 
-    o += _render_footer(stamp, foot, mark, meta("数据源", required=False), thanks)
+    o += [
+        "</main>",
+        "",
+        shell.rich_foot(hdr.stamp, hdr.foot, hdr.mark, hdr.source, hdr.thanks),
+    ]
     if flag_of(md, "图表"):
         app_script = '<script src="%sassets/app.js" defer></script>' % ("../" * up)
         o[0] = o[0].replace(
@@ -1708,7 +1674,7 @@ def compile_recpack_page(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """编译单个 RecPack 页面的数据结构与薄壳元数据（不落盘，支持多页共包）。"""
     md = land(md, slug)
-    title, desc, stamp, foot, thanks, mark = _parse_page_header(md)
+    hdr = markup.parse_page_header(md)
 
     def meta(key: str, required: bool = True) -> str:
         return meta_of(md, key, required)
@@ -1807,13 +1773,13 @@ def compile_recpack_page(
         "where": where,
         "outdir": outdir,
         "up": up,
-        "title": title,
-        "desc": desc,
-        "stamp": stamp,
-        "foot": foot,
-        "thanks": thanks,
-        "mark": mark,
-        "src": meta("数据源", required=False),
+        "title": hdr.title,
+        "desc": hdr.desc,
+        "stamp": hdr.stamp,
+        "foot": hdr.foot,
+        "thanks": hdr.thanks,
+        "mark": hdr.mark,
+        "src": hdr.source,
         "parent": [
             x.strip() for x in meta("上级", required=False).split("、") if x.strip()
         ],
@@ -1875,13 +1841,17 @@ def render_recpack_shell(meta_info: dict[str, Any], ver: str) -> str:
     if slug in FARM_FACETS:
         o += farm_chrome(slug, up)
     o.append('<noscript><p class="rest-wait">本页条目需启用 JavaScript 才能显示。</p></noscript>')
-    o += _render_footer(
-        meta_info["stamp"],
-        meta_info["foot"],
-        meta_info["mark"],
-        meta_info["src"],
-        meta_info["thanks"],
-    )
+    o += [
+        "</main>",
+        "",
+        shell.rich_foot(
+            meta_info["stamp"],
+            meta_info["foot"],
+            meta_info["mark"],
+            meta_info["src"],
+            meta_info["thanks"],
+        ),
+    ]
     return "\n".join(o)
 
 
@@ -2014,9 +1984,8 @@ def build(slug: str) -> None:
             out, title = editorial.render_chronicle(md, slug, digest, hooks)
             editorial.check(md, out, slug, hooks)
         elif layout_mode == "公告":
-            hooks = ctx.raid_hooks()
-            out, title = editorial.render_notices(md, slug, digest, hooks)
-            editorial.check_notices(md, out, slug, hooks)
+            out, title = editorial.render_notices(md, slug, digest)
+            editorial.check_notices(md, out, slug)
         else:
             out, title = render(md, slug, digest, ctx=ctx)
             check(md, out, slug)

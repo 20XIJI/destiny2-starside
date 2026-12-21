@@ -3,14 +3,13 @@
 
 const crypto = require('crypto')
 const {
-  BUNGIE_API_ROOT, HASH_RE, getApiKey, fetchWithRetry, formatName,
-  absUrl, isoSec, fetchWpHtml, assertBungieResponse, fetchManifestItem
+  HASH_RE, getApiKey, formatName, decodeEntities, runBatched,
+  absUrl, isoSec, fetchWpHtml, fetchBungieJson, fetchManifestEntity, fetchManifestItem
 } = require('./shop-common.js')
 
 const WEEKLY_FEED_URL = 'https://public-api.wordpress.com/wp/v2/sites/kyberscorner.com/pages/235055?_fields=modified,content'
 const UA = 'StarsideCloudWeekly/1.0'
 const MS_WEEK = 7 * 86400e3
-const BATCH = 4
 const MAX_MODIFIER_HASHES = 120
 
 function dict(entries) {
@@ -125,22 +124,6 @@ const AMMO_ZH = dict({
   'Special Ammo': '特殊弹药',
   'Heavy Ammo': '重武器弹药',
 })
-
-function safeCodePoint(cp) {
-  return Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : ''
-}
-
-function decodeEntities(s) {
-  return String(s || '')
-    .replace(/&#x([0-9a-f]+);/gi, (all, hex) => safeCodePoint(parseInt(hex, 16)) || all)
-    .replace(/&#(\d+);/g, (all, dec) => safeCodePoint(Number(dec)) || all)
-    .replace(/&apos;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
-}
 
 function stripTags(s) {
   return decodeEntities(
@@ -291,36 +274,10 @@ async function fetchWeeklyFeed() {
   return parsed
 }
 
-async function runBatched(items, fn) {
-  const out = []
-  for (let i = 0; i < items.length; i += BATCH) {
-    const part = await Promise.all(items.slice(i, i + BATCH).map(fn))
-    out.push(...part)
-  }
-  return out
-}
-
-async function fetchManifestEntity(type, hash, apiKey) {
-  const h = String(hash ?? '').trim()
-  if (!HASH_RE.test(h)) throw new Error(`${type} 非法 hash: ${h}`)
-  const url = `${BUNGIE_API_ROOT}/Destiny2/Manifest/${type}/${h}/?lc=zh-chs`
-  const res = await fetchWithRetry(url, {
-    headers: { 'X-API-Key': apiKey, 'User-Agent': UA }
-  })
-  if (!res.ok) throw new Error(`${type} ${h} HTTP ${res.status}`)
-  const data = await res.json()
-  return assertBungieResponse(data, `${type} ${h}`)
-}
-
 async function fetchWeeklyModifiers(apiKey) {
   if (!apiKey) throw new Error('missing BUNGIE_API_KEY')
   try {
-    const res = await fetchWithRetry(`${BUNGIE_API_ROOT}/Destiny2/Milestones/`, {
-      headers: { 'X-API-Key': apiKey, 'User-Agent': UA }
-    })
-    if (!res.ok) throw new Error(`Milestones HTTP ${res.status}`)
-    const data = await res.json()
-    const milestones = assertBungieResponse(data, 'Milestones')
+    const milestones = await fetchBungieJson('/Destiny2/Milestones/', apiKey, UA, 'Milestones')
     const modHashes = new Set()
     for (const m of Object.values(milestones)) {
       for (const act of (m && m.activities) || []) {
@@ -333,7 +290,7 @@ async function fetchWeeklyModifiers(apiKey) {
     const hashes = [...modHashes].slice(0, MAX_MODIFIER_HASHES)
     const defs = await runBatched(hashes, async (mh) => ({
       hash: mh,
-      def: await fetchManifestEntity('DestinyActivityModifierDefinition', mh, apiKey),
+      def: await fetchManifestEntity('DestinyActivityModifierDefinition', mh, apiKey, UA),
     }))
     const surges = []
     const overcharges = []
@@ -383,34 +340,28 @@ async function resolveWeapon(w, apiKey, cache) {
 
 async function syncWeekly(apiKey, opts = {}) {
   if (!apiKey) throw new Error('missing BUNGIE_API_KEY')
-  const key = apiKey
   const now = opts.now instanceof Date ? opts.now : new Date()
   const parsed = opts.prefetchedFeed || await fetchWeeklyFeed()
   const cache = new Map()
 
-  const weaponHashes = new Set()
+  const byHash = new Map()
   for (const a of parsed.alerts || []) {
     for (const w of a.weapons || []) {
-      if (w && HASH_RE.test(String(w.hash))) weaponHashes.add(String(w.hash))
+      if (w && HASH_RE.test(String(w.hash))) byHash.set(String(w.hash), w)
     }
   }
   if (parsed.zavala && HASH_RE.test(String(parsed.zavala.hash))) {
-    weaponHashes.add(String(parsed.zavala.hash))
+    byHash.set(String(parsed.zavala.hash), parsed.zavala)
   }
-  const byHash = new Map()
-  for (const a of parsed.alerts || []) {
-    for (const w of a.weapons || []) byHash.set(String(w.hash), w)
-  }
-  if (parsed.zavala) byHash.set(String(parsed.zavala.hash), parsed.zavala)
-  await runBatched([...weaponHashes], (h) => resolveWeapon(byHash.get(h), key, cache))
+  await runBatched([...byHash.values()], (w) => resolveWeapon(w, apiKey, cache))
 
   const alerts = []
   for (const a of parsed.alerts || []) {
-    const weapons = await Promise.all((a.weapons || []).map((w) => resolveWeapon(w, key, cache)))
+    const weapons = await Promise.all((a.weapons || []).map((w) => resolveWeapon(w, apiKey, cache)))
     alerts.push({ ...a, weapons })
   }
-  const zavala = parsed.zavala ? await resolveWeapon(parsed.zavala, key, cache) : null
-  const modifiers = opts.prefetchedModifiers || await fetchWeeklyModifiers(key)
+  const zavala = parsed.zavala ? await resolveWeapon(parsed.zavala, apiKey, cache) : null
+  const modifiers = opts.prefetchedModifiers || await fetchWeeklyModifiers(apiKey)
 
   const missingZh = []
   const check = (x) => { if (x && x.enName && x.name === x.enName) missingZh.push(x.enName) }

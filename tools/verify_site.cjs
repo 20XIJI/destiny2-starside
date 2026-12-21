@@ -1095,6 +1095,133 @@ async function checkSetEditor(page) {
   return issues;
 }
 
+async function checkNoticesPage(page) {
+  const issues = [];
+  const init = await page.evaluate(() => {
+    const links = [...document.querySelectorAll('.nt-rail a[data-target]')];
+    const secs = [...document.querySelectorAll('.nt-issue[id]')];
+    const curSecs = secs.filter((s) => s.classList.contains('is-cur'));
+    const slots = [...document.querySelectorAll('.nt-feat-vis')];
+    const emptySlots = slots.filter((el) => el.children.length === 0).length;
+    const filled = slots.filter((el) => !el.classList.contains('is-fallback')).length;
+    const rawFallback = slots.filter(
+      (el) => el.classList.contains('is-fallback') && /\.html(?:[?#]|$)/i.test((el.textContent || '').trim()),
+    ).length;
+    return {
+      links: links.length,
+      secs: secs.length,
+      curId: curSecs.length === 1 ? curSecs[0].id : '',
+      curCount: curSecs.length,
+      secondTarget: links[1] ? links[1].getAttribute('data-target') || '' : '',
+      totalSlots: slots.length,
+      emptySlots,
+      filled,
+      rawFallback,
+    };
+  });
+  if (init.links < 2 || init.secs < 2 || init.curCount !== 1) {
+    issues.push(`notices: invalid initial rail/issue state (${JSON.stringify(init)})`);
+    return issues;
+  }
+  if (init.totalSlots === 0 || init.emptySlots > 0 || init.filled === 0 || init.rawFallback > 0) {
+    issues.push(`notices: npv preview slots not filled (${JSON.stringify(init)})`);
+  }
+  await page.locator('.nt-rail a[data-target]').nth(1).click();
+  const switched = await page.evaluate((targetId) => {
+    const curLinks = [...document.querySelectorAll('.nt-rail a[data-target].is-cur')];
+    const curSecs = [...document.querySelectorAll('.nt-issue.is-cur')];
+    const targetSec = document.getElementById(targetId);
+    return {
+      linkOk: curLinks.length === 1 && curLinks[0].getAttribute('data-target') === targetId,
+      secOk: curSecs.length === 1 && curSecs[0].id === targetId && Boolean(targetSec && targetSec.offsetHeight > 0),
+    };
+  }, init.secondTarget);
+  if (!switched.linkOk || !switched.secOk) {
+    issues.push(`notices: clicking rail link "${init.secondTarget}" did not switch active issue (${JSON.stringify(switched)})`);
+  }
+  return issues;
+}
+
+async function checkChangelogPage(page) {
+  const issues = [];
+  const init = await page.evaluate(() => {
+    const main = document.querySelector('main[data-src="docs/changelog"]');
+    const items = [...document.querySelectorAll('.block li')];
+    const wrapped = items.filter((li) => Boolean(li.querySelector('.cl-txt'))).length;
+    const addBtn = document.querySelector('.cl-f[data-kind="add"]');
+    const addCount = Number(addBtn?.querySelector('small')?.textContent || '0');
+    const firstLink = document.querySelector('.block li a');
+    const sampleTerm = (firstLink?.textContent || '').trim() || '军械库';
+    return {
+      ready: Boolean(main && main.classList.contains('cl-ready')),
+      totalItems: items.length,
+      wrapped,
+      addCount,
+      months: document.querySelectorAll('.cl-m').length,
+      sampleTerm,
+      emptyHidden: Boolean(document.querySelector('.cl-empty')?.hidden),
+    };
+  });
+  if (!init.ready || init.totalItems === 0 || init.wrapped !== init.totalItems || !init.emptyHidden) {
+    issues.push(`changelog: hydration failed (${JSON.stringify(init)})`);
+    return issues;
+  }
+
+  await page.locator('.cl-f[data-kind="add"]').click();
+  const afterKind = await page.evaluate(() => {
+    const btn = document.querySelector('.cl-f[data-kind="add"]');
+    const vis = [...document.querySelectorAll('.block li')].filter((li) => !li.hidden);
+    const allAdd = vis.every((li) => Boolean(li.querySelector('.act.is-add')));
+    const status = (document.querySelector('.cl-count')?.textContent || '').trim();
+    return {
+      pressed: btn?.getAttribute('aria-pressed') === 'true' && btn?.classList.contains('is-on'),
+      vis: vis.length,
+      allAdd,
+      status,
+    };
+  });
+  if (!afterKind.pressed || afterKind.vis !== init.addCount || !afterKind.allAdd || !afterKind.status.startsWith(`${init.addCount} 条`)) {
+    issues.push(`changelog: .cl-f[data-kind="add"] filter mismatch (expected ${init.addCount}, got ${JSON.stringify(afterKind)})`);
+  }
+  await page.locator('.cl-f[data-kind="all"]').click();
+
+  const search = page.locator('.cl-search');
+  await search.fill(init.sampleTerm);
+  const afterSearch = await page.evaluate(() => {
+    const vis = [...document.querySelectorAll('.block li')].filter((li) => !li.hidden).length;
+    return {
+      vis,
+      emptyHidden: Boolean(document.querySelector('.cl-empty')?.hidden),
+      status: (document.querySelector('.cl-count')?.textContent || '').trim(),
+    };
+  });
+  if (afterSearch.vis <= 0 || afterSearch.vis >= init.totalItems || !afterSearch.emptyHidden) {
+    issues.push(`changelog: search "${init.sampleTerm}" did not filter cleanly (${JSON.stringify(afterSearch)})`);
+  }
+
+  await search.fill('__zz_no_match_verify__');
+  const afterMiss = await page.evaluate(() => ({
+    vis: [...document.querySelectorAll('.block li')].filter((li) => !li.hidden).length,
+    emptyHidden: Boolean(document.querySelector('.cl-empty')?.hidden),
+    curMonths: document.querySelectorAll('.cl-m.is-cur').length,
+    status: (document.querySelector('.cl-count')?.textContent || '').trim(),
+  }));
+  if (afterMiss.vis !== 0 || afterMiss.emptyHidden || afterMiss.curMonths !== 0 || !afterMiss.status.startsWith('0 条')) {
+    issues.push(`changelog: empty search state invalid (${JSON.stringify(afterMiss)})`);
+  }
+  await search.press('Escape');
+
+  if (init.months >= 2) {
+    const targetYm = (await page.locator('.cl-m').nth(1).getAttribute('data-ym')) || '';
+    await page.locator('.cl-m').nth(1).click();
+    const curYm = await page.evaluate(() => document.querySelector('.cl-m.is-cur')?.getAttribute('data-ym') || '');
+    if (curYm !== targetYm) {
+      issues.push(`changelog: clicking month "${targetYm}" did not update .is-cur (got "${curYm}")`);
+    }
+  }
+  return issues;
+}
+
 async function verifyRoute(context, baseUrl, route, meta) {
   const t0 = Date.now();
   const page = await context.newPage();
@@ -1134,6 +1261,10 @@ async function verifyRoute(context, baseUrl, route, meta) {
     } else if (route === '/builds/sets/index.html') {
       await page.locator('a.entry:has(.core-mosaic):visible').first().click({ timeout: 5000 });
       issues.push(...await checkSetHeader(page, true));
+    } else if (route === '/notices/index.html') {
+      issues.push(...await checkNoticesPage(page));
+    } else if (route === '/changelog/index.html') {
+      issues.push(...await checkChangelogPage(page));
     }
   } catch (err) {
     issues.push(`navigation/ready error: ${err instanceof Error ? err.message : String(err)}`);
@@ -1153,21 +1284,38 @@ async function verifyRoute(context, baseUrl, route, meta) {
   };
 }
 
-async function checkNoticeModalOnce(browser, baseUrl, noticeId, siteDir) {
+async function runBrowserProbe(name, browser, fn, { trackPageError = true, onFinally } = {}) {
   const t0 = Date.now();
   const context = await browser.newContext({ viewport: VIEWPORT });
   await attachExternalStubs(context);
   const page = await context.newPage();
   const issues = [];
+  if (trackPageError) page.on('pageerror', (err) => issues.push(`pageerror: ${err.message}`));
   try {
-    const legacyJs = fs.existsSync(path.join(siteDir, 'assets', 'notice.js'));
-    const legacyData = fs.existsSync(path.join(siteDir, 'assets', 'notice-data.js'));
-    if (legacyJs || legacyData) {
-      issues.push('notice-modal: legacy assets/notice.js or notice-data.js should be removed');
-    }
-    if (!noticeId) {
-      issues.push('notice-modal: index.html #recent-updates missing data-nid');
-    } else {
+    await fn(page, issues, context);
+  } catch (err) {
+    issues.push(`${name} error: ${err instanceof Error ? err.message : String(err)}`);
+  } finally {
+    if (onFinally) await onFinally();
+    await context.close();
+  }
+  return { name, ok: issues.length === 0, ms: Date.now() - t0, issues };
+}
+
+async function checkNoticeModalOnce(browser, baseUrl, noticeId, siteDir) {
+  return runBrowserProbe(
+    'notice-modal',
+    browser,
+    async (page, issues) => {
+      const legacyJs = fs.existsSync(path.join(siteDir, 'assets', 'notice.js'));
+      const legacyData = fs.existsSync(path.join(siteDir, 'assets', 'notice-data.js'));
+      if (legacyJs || legacyData) {
+        issues.push('notice-modal: legacy assets/notice.js or notice-data.js should be removed');
+      }
+      if (!noticeId) {
+        issues.push('notice-modal: index.html #recent-updates missing data-nid');
+        return;
+      }
       const noticeReqs = [];
       page.on('request', (req) => {
         if (/assets\/notice(?:-data)?\.js/.test(req.url())) noticeReqs.push(req.url());
@@ -1226,94 +1374,72 @@ async function checkNoticeModalOnce(browser, baseUrl, noticeId, siteDir) {
       if (!stayedFolded) {
         issues.push('notice-modal: #recent-updates did not stay folded after reload');
       }
-    }
-  } catch (err) {
-    issues.push(`notice-modal error: ${err instanceof Error ? err.message : String(err)}`);
-  } finally {
-    await context.close();
-  }
-  return { name: 'notice-modal', ok: issues.length === 0, ms: Date.now() - t0, issues };
+    },
+    { trackPageError: false },
+  );
 }
 
 async function runProbeSwSkew(browser, server, baseUrl, siteDir) {
-  const t0 = Date.now();
-  const context = await browser.newContext({ viewport: VIEWPORT });
-  await attachExternalStubs(context);
-  const page = await context.newPage();
-  const issues = [];
-  try {
-    await page.goto(`${baseUrl}/dps-ranking/index.html?sw=1`, { waitUntil: 'load', timeout: 15000 });
-    await page.waitForFunction(() => Boolean(navigator.serviceWorker && navigator.serviceWorker.controller), null, {
-      timeout: 10000,
-    });
-    await page.reload({ waitUntil: 'load', timeout: 15000 });
-    await page.waitForFunction(async () => {
-      const keys = await caches.keys();
-      return keys.includes('starside-shell-v1');
-    }, null, { timeout: 10000 });
+  return runBrowserProbe(
+    'sw-skew',
+    browser,
+    async (page, issues) => {
+      await page.goto(`${baseUrl}/dps-ranking/index.html?sw=1`, { waitUntil: 'load', timeout: 15000 });
+      await page.waitForFunction(() => Boolean(navigator.serviceWorker && navigator.serviceWorker.controller), null, {
+        timeout: 10000,
+      });
+      await page.reload({ waitUntil: 'load', timeout: 15000 });
+      await page.waitForFunction(async () => {
+        const keys = await caches.keys();
+        return keys.includes('starside-shell-v1');
+      }, null, { timeout: 10000 });
 
-    const origHtml = fs.readFileSync(path.join(siteDir, 'dps-ranking', 'index.html'), 'utf8');
-    const origJs = fs.readFileSync(path.join(siteDir, 'dps-ranking', 'filter.js'), 'utf8');
-    server.overrides.set('/assets/packs/sw-ver.js', {
-      contentType: 'application/javascript; charset=utf-8',
-      body: 'self.SS_PACK_VER="skewB999";\n',
-    });
-    server.overrides.set('/dps-ranking/index.html', {
-      contentType: 'text/html; charset=utf-8',
-      body: origHtml.replace('</body>', '<meta name="ss-skew-html" content="B"></body>'),
-    });
-    server.overrides.set('/dps-ranking/filter.js', {
-      contentType: 'application/javascript; charset=utf-8',
-      body: `${origJs}\nwindow.__ssSkewJs = "B";\n`,
-    });
+      const origHtml = fs.readFileSync(path.join(siteDir, 'dps-ranking', 'index.html'), 'utf8');
+      const origJs = fs.readFileSync(path.join(siteDir, 'dps-ranking', 'filter.js'), 'utf8');
+      server.overrides.set('/assets/packs/sw-ver.js', {
+        contentType: 'application/javascript; charset=utf-8',
+        body: 'self.SS_PACK_VER="skewB999";\n',
+      });
+      server.overrides.set('/dps-ranking/index.html', {
+        contentType: 'text/html; charset=utf-8',
+        body: origHtml.replace('</body>', '<meta name="ss-skew-html" content="B"></body>'),
+      });
+      server.overrides.set('/dps-ranking/filter.js', {
+        contentType: 'application/javascript; charset=utf-8',
+        body: `${origJs}\nwindow.__ssSkewJs = "B";\n`,
+      });
 
-    await page.reload({ waitUntil: 'load', timeout: 15000 });
-    const firstMarkers = await page.evaluate(() => ({
-      html: document.querySelector('meta[name="ss-skew-html"]')?.getAttribute('content') || '',
-      js: window.__ssSkewJs || '',
-    }));
-    if (firstMarkers.html !== firstMarkers.js) {
-      issues.push(`sw-skew mixed version on SWR reload #1: html="${firstMarkers.html}", js="${firstMarkers.js}"`);
-    }
-    await page.waitForTimeout(250);
-    await page.reload({ waitUntil: 'load', timeout: 15000 });
-    const secondMarkers = await page.evaluate(() => ({
-      html: document.querySelector('meta[name="ss-skew-html"]')?.getAttribute('content') || '',
-      js: window.__ssSkewJs || '',
-    }));
-    if (secondMarkers.html !== 'B' || secondMarkers.js !== 'B') {
-      issues.push(`sw-skew mismatch on reload #2 after version bump: html="${secondMarkers.html}", js="${secondMarkers.js}" (expected both "B")`);
-    }
+      await page.reload({ waitUntil: 'load', timeout: 15000 });
+      const firstMarkers = await page.evaluate(() => ({
+        html: document.querySelector('meta[name="ss-skew-html"]')?.getAttribute('content') || '',
+        js: window.__ssSkewJs || '',
+      }));
+      if (firstMarkers.html !== firstMarkers.js) {
+        issues.push(`sw-skew mixed version on SWR reload #1: html="${firstMarkers.html}", js="${firstMarkers.js}"`);
+      }
+      await page.waitForTimeout(250);
+      await page.reload({ waitUntil: 'load', timeout: 15000 });
+      const secondMarkers = await page.evaluate(() => ({
+        html: document.querySelector('meta[name="ss-skew-html"]')?.getAttribute('content') || '',
+        js: window.__ssSkewJs || '',
+      }));
+      if (secondMarkers.html !== 'B' || secondMarkers.js !== 'B') {
+        issues.push(`sw-skew mismatch on reload #2 after version bump: html="${secondMarkers.html}", js="${secondMarkers.js}" (expected both "B")`);
+      }
 
-    await page.goto(`${baseUrl}/index.html?nosw=1`, { waitUntil: 'load', timeout: 15000 });
-    await page.waitForTimeout(800);
-    const regs = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length);
-    if (regs !== 0) {
-      issues.push(`?nosw=1 kill-switch left ${regs} active SW registrations`);
-    }
-  } catch (err) {
-    issues.push(`sw-skew error: ${err instanceof Error ? err.message : String(err)}`);
-  } finally {
-    server.overrides.clear();
-    await context.close();
-  }
-  return { name: 'sw-skew', ok: issues.length === 0, ms: Date.now() - t0, issues };
+      await page.goto(`${baseUrl}/index.html?nosw=1`, { waitUntil: 'load', timeout: 15000 });
+      await page.waitForTimeout(800);
+      const regs = await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length);
+      if (regs !== 0) {
+        issues.push(`?nosw=1 kill-switch left ${regs} active SW registrations`);
+      }
+    },
+    { trackPageError: false, onFinally: () => server.overrides.clear() },
+  );
 }
 
-async function runProbeWeaponsPvp(browser, baseUrl, noticeId) {
-  const t0 = Date.now();
-  const context = await browser.newContext({ viewport: VIEWPORT });
-  await attachExternalStubs(context);
-  if (noticeId) {
-    await context.addInitScript((id) => {
-      localStorage.setItem('sn', id);
-      sessionStorage.setItem('sn', id);
-    }, noticeId);
-  }
-  const page = await context.newPage();
-  const issues = [];
-  page.on('pageerror', (err) => issues.push(`pageerror: ${err.message}`));
-  try {
+async function runProbeWeaponsPvp(browser, baseUrl) {
+  return runBrowserProbe('weapons-pvp', browser, async (page, issues) => {
     await page.goto(`${baseUrl}/weapons/index.html`, { waitUntil: 'load', timeout: 15000 });
     await page.waitForSelector('[data-act="open"]', { timeout: 10000 });
     await page.locator('[data-act="open"]').first().click();
@@ -1378,28 +1504,11 @@ async function runProbeWeaponsPvp(browser, baseUrl, noticeId) {
         }
       }
     }
-  } catch (err) {
-    issues.push(`weapons-pvp error: ${err instanceof Error ? err.message : String(err)}`);
-  } finally {
-    await context.close();
-  }
-  return { name: 'weapons-pvp', ok: issues.length === 0, ms: Date.now() - t0, issues };
+  });
 }
 
-async function runProbeCalcFlow(browser, baseUrl, noticeId, firstBuildId) {
-  const t0 = Date.now();
-  const context = await browser.newContext({ viewport: VIEWPORT });
-  await attachExternalStubs(context);
-  if (noticeId) {
-    await context.addInitScript((id) => {
-      localStorage.setItem('sn', id);
-      sessionStorage.setItem('sn', id);
-    }, noticeId);
-  }
-  const page = await context.newPage();
-  const issues = [];
-  page.on('pageerror', (err) => issues.push(`pageerror: ${err.message}`));
-  try {
+async function runProbeCalcFlow(browser, baseUrl, firstBuildId) {
+  return runBrowserProbe('calc-flow', browser, async (page, issues) => {
     const startUrl = firstBuildId
       ? `${baseUrl}/calc/index.html?from=${encodeURIComponent(firstBuildId)}`
       : `${baseUrl}/calc/index.html`;
@@ -1454,28 +1563,11 @@ async function runProbeCalcFlow(browser, baseUrl, noticeId, firstBuildId) {
         issues.push('calc-flow: dialog.ss-studio PNG preview naturalWidth is 0');
       }
     }
-  } catch (err) {
-    issues.push(`calc-flow error: ${err instanceof Error ? err.message : String(err)}`);
-  } finally {
-    await context.close();
-  }
-  return { name: 'calc-flow', ok: issues.length === 0, ms: Date.now() - t0, issues };
+  });
 }
 
-async function runProbePosterDraft(browser, baseUrl, noticeId) {
-  const t0 = Date.now();
-  const context = await browser.newContext({ viewport: VIEWPORT });
-  await attachExternalStubs(context);
-  if (noticeId) {
-    await context.addInitScript((id) => {
-      localStorage.setItem('sn', id);
-      sessionStorage.setItem('sn', id);
-    }, noticeId);
-  }
-  const page = await context.newPage();
-  const issues = [];
-  page.on('pageerror', (err) => issues.push(`pageerror: ${err.message}`));
-  try {
+async function runProbePosterDraft(browser, baseUrl) {
+  return runBrowserProbe('poster-draft', browser, async (page, issues) => {
     await page.goto(`${baseUrl}/poster/index.html`, { waitUntil: 'load', timeout: 15000 });
     await waitPageReady(page, '/poster/index.html');
     await page.locator('#ps-seg-v button[data-v="dispatch"]').click();
@@ -1501,12 +1593,7 @@ async function runProbePosterDraft(browser, baseUrl, noticeId) {
     if (imgWidth !== 1952) {
       issues.push(`poster-draft export expected naturalWidth=1952, got ${imgWidth}`);
     }
-  } catch (err) {
-    issues.push(`poster-draft error: ${err instanceof Error ? err.message : String(err)}`);
-  } finally {
-    await context.close();
-  }
-  return { name: 'poster-draft', ok: issues.length === 0, ms: Date.now() - t0, issues };
+  });
 }
 
 function runProbeDeployDryRun() {
@@ -1653,7 +1740,6 @@ async function main() {
       if (meta.noticeId) {
         await context.addInitScript((id) => {
           localStorage.setItem('sn', id);
-          sessionStorage.setItem('sn', id);
         }, meta.noticeId);
       }
       let cursor = 0;
@@ -1675,11 +1761,11 @@ async function main() {
       } else if (probe === 'sw-skew' && browser) {
         probeResults.push(await runProbeSwSkew(browser, server, baseUrl, opts.siteDir));
       } else if (probe === 'weapons-pvp' && browser) {
-        probeResults.push(await runProbeWeaponsPvp(browser, baseUrl, meta.noticeId));
+        probeResults.push(await runProbeWeaponsPvp(browser, baseUrl));
       } else if (probe === 'calc-flow' && browser) {
-        probeResults.push(await runProbeCalcFlow(browser, baseUrl, meta.noticeId, meta.firstBuildId));
+        probeResults.push(await runProbeCalcFlow(browser, baseUrl, meta.firstBuildId));
       } else if (probe === 'poster-draft' && browser) {
-        probeResults.push(await runProbePosterDraft(browser, baseUrl, meta.noticeId));
+        probeResults.push(await runProbePosterDraft(browser, baseUrl));
       } else if (probe === 'deploy-dry-run') {
         probeResults.push(runProbeDeployDryRun());
       }

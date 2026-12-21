@@ -2085,7 +2085,6 @@ body:has(.hero) main.index { position: relative; }
   align-items: center;
   gap: 8px;
   margin: 0;
-  color: var(--bone);
   font-family: var(--font-cn);
   font-size: 13px;
   font-weight: 600;
@@ -2155,7 +2154,6 @@ body:has(.hero) main.index { position: relative; }
   border: 1px solid var(--hair);
   border-radius: var(--r-md);
   box-shadow: var(--sh-block);
-  color: inherit;
   text-decoration: none;
   transition: border-color .16s ease, background-color .16s ease;
 }
@@ -2301,10 +2299,10 @@ body:has(.hero) main.index { position: relative; }
   border-radius: 3px;
 }
 
-.shelf-vis.is-calc {
+.shelf-vis.is-calc,
+.shelf-vis.is-icons {
   flex-direction: row;
   align-items: center;
-  justify-content: center;
   gap: 4px;
 }
 
@@ -2330,10 +2328,6 @@ body:has(.hero) main.index { position: relative; }
 }
 
 .shelf-vis.is-icons {
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
   padding: 4px;
 }
 
@@ -2375,7 +2369,6 @@ body:has(.hero) main.index { position: relative; }
   gap: 2px;
   padding: 6px;
   background: var(--surf-2);
-  color: var(--bone);
   font-size: 12px;
   line-height: 1.3;
   text-align: center;
@@ -2417,7 +2410,6 @@ body:has(.hero) main.index { position: relative; }
 .shelf-card h3 {
   margin: 0;
   overflow: hidden;
-  color: var(--bone);
   font-family: var(--font-cn);
   font-size: 14px;
   font-weight: 600;

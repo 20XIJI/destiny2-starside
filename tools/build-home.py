@@ -106,7 +106,6 @@ N_EAGER = 4
 MARK = re.compile(r"<!--pv-->.*?<!--/pv-->", re.S)
 ROTA_MARK = re.compile(r"<!--rota-->.*?<!--/rota-->", re.S)
 SHELF_MARK = re.compile(r"<!--shelf-->.*?<!--/shelf-->", re.S)
-NPV_MARK = re.compile(r"<!--npv:([^>]+)-->.*?<!--/npv-->", re.S)
 ENTRY_NEW_RE = re.compile(r'<span class="entry-new">新</span>')
 
 
@@ -1330,31 +1329,35 @@ def pv_calc(img, terms, op, result_text):
     return '<span class="pv pv-calc">%s</span>' % "".join(parts)
 
 
-def calc_wd_pv(img):
-    pool = {s["id"]: s for s in calc_payload("wd").get("sources") or ()}
+def _calc_sample(mode):
+    is_wd = mode == "wd"
+    picks = PICK_CALC_WD if is_wd else PICK_CALC_DR
+    pool = {s["id"]: s for s in calc_payload(mode).get("sources") or ()}
     terms = []
-    total = 1.0
-    for sid, short in PICK_CALC_WD:
-        src = find("计算器 wd 载荷", pool, sid)
+    acc = 1.0
+    for sid, short in picks:
+        src = find("计算器 %s 载荷" % mode, pool, sid)
         need(src.get("icon"), "首页预览：计算器 %s 缺少图标" % sid)
-        val = _wd_val(src)
-        mult = 1.0 + val
-        total *= mult
-        terms.append((src["icon"], short, "×%.2f" % mult))
-    return pv_calc(img, terms, "×", "×%.2f" % total)
+        val = _wd_val(src) if is_wd else _dr_val(src)
+        if is_wd:
+            mult = 1.0 + val
+            acc *= mult
+            tag = "×%.2f" % mult
+        else:
+            acc *= 1.0 - val
+            tag = "%g%%" % round(val * 100, 1)
+        terms.append((src["icon"], short, tag))
+    op = "×" if is_wd else "+"
+    res = ("×%.2f" % acc) if is_wd else ("%.1f%%" % ((1.0 - acc) * 100))
+    return terms, op, res
+
+
+def calc_wd_pv(img):
+    return pv_calc(img, *_calc_sample("wd"))
 
 
 def calc_dr_pv(img):
-    pool = {s["id"]: s for s in calc_payload("dr").get("sources") or ()}
-    terms = []
-    rem = 1.0
-    for sid, short in PICK_CALC_DR:
-        src = find("计算器 dr 载荷", pool, sid)
-        need(src.get("icon"), "首页预览：计算器 %s 缺少图标" % sid)
-        val = _dr_val(src)
-        rem *= 1.0 - val
-        terms.append((src["icon"], short, "%g%%" % round(val * 100, 1)))
-    return pv_calc(img, terms, "+", "%.1f%%" % ((1.0 - rem) * 100))
+    return pv_calc(img, *_calc_sample("dr"))
 
 
 def tier_pool():
@@ -1363,10 +1366,9 @@ def tier_pool():
     return io_util.read_json_gz(p)
 
 
-def tier_pv(img):
+def _tier_sample_rows(err_prefix):
     data = tier_pool()
-    cats = data.get("cats") or []
-    cat_by_idx = {i: c["id"] for i, c in enumerate(cats)}
+    cat_by_idx = {i: c["id"] for i, c in enumerate(data.get("cats") or ())}
     by_cat = {}
     for row in data.get("items") or ():
         cid = cat_by_idx.get(row[3], "")
@@ -1375,20 +1377,25 @@ def tier_pv(img):
         raw_ico = row[4]
         ico = raw_ico.lstrip("/") if raw_ico.startswith("/") else ("assets/icons/%s.webp" % raw_ico)
         by_cat.setdefault(cid, []).append((row[1], ico))
-    tiers = (
+    out = []
+    for label, color_var, cid in (
         ("夯", "g-1", "exotic-weapon"),
         ("顶级", "g-3", "exotic-armor"),
         ("人上人", "g-5", "artifact-mod"),
-    )
-    rows_html = []
-    for label, color_var, cid in tiers:
+    ):
         picks = by_cat.get(cid) or []
-        need(len(picks) >= 3, "首页预览：T 级表素材池分类 %s 条目不足 3 枚" % cid)
-        icons_html = "".join(img(ico, 24, nm) for nm, ico in picks[:3])
-        rows_html.append(
-            '<span class="pv-tr"><b style="background:var(--%s)">%s</b>'
-            '<span class="pv-tr-ic">%s</span></span>' % (color_var, esc(label), icons_html)
-        )
+        need(len(picks) >= 3, "%s：T 级表素材池分类 %s 条目不足 3 枚" % (err_prefix, cid))
+        out.append((label, color_var, picks[:3]))
+    return out
+
+
+def tier_pv(img):
+    rows_html = [
+        '<span class="pv-tr"><b style="background:var(--%s)">%s</b>'
+        '<span class="pv-tr-ic">%s</span></span>'
+        % (color_var, esc(label), "".join(img(ico, 24, nm) for nm, ico in picks))
+        for label, color_var, picks in _tier_sample_rows("首页预览")
+    ]
     return '<span class="pv pv-tier">%s</span>' % "".join(rows_html)
 
 
@@ -1490,50 +1497,21 @@ def _compact_vis(href, img, prefix="", fallback_title=""):
         )
 
     if href == "tier/index.html":
-        data = tier_pool()
-        cat_by_idx = {i: c["id"] for i, c in enumerate(data.get("cats") or ())}
-        by_cat = {}
-        for row in data.get("items") or ():
-            cid = cat_by_idx.get(row[3], "")
-            if not cid:
-                continue
-            raw_ico = row[4]
-            ico = raw_ico.lstrip("/") if raw_ico.startswith("/") else ("assets/icons/%s.webp" % raw_ico)
-            by_cat.setdefault(cid, []).append((row[1], ico))
-        rows_html = []
-        for label, color_var, cid in (
-            ("夯", "g-1", "exotic-weapon"),
-            ("顶级", "g-3", "exotic-armor"),
-            ("人上人", "g-5", "artifact-mod"),
-        ):
-            picks = by_cat.get(cid) or []
-            need(len(picks) >= 3, "公告预览：T 级表素材池 %s 不足" % cid)
-            pics = "".join(im(ico, 24, 24, nm) for nm, ico in picks[:3])
-            rows_html.append(
-                '<span class="npv-tier-row"><b style="background:var(--%s)">%s</b>%s</span>'
-                % (color_var, esc(label), pics)
-            )
+        rows_html = [
+            '<span class="npv-tier-row"><b style="background:var(--%s)">%s</b>%s</span>'
+            % (color_var, esc(label), "".join(im(ico, 24, 24, nm) for nm, ico in picks))
+            for label, color_var, picks in _tier_sample_rows("公告预览")
+        ]
         return "is-tier", "".join(rows_html)
 
     if href in ("calc/index.html?m=wd", "calc/index.html?m=dr"):
         mode = "wd" if href.endswith("wd") else "dr"
-        picks = PICK_CALC_WD if mode == "wd" else PICK_CALC_DR
-        op = "×" if mode == "wd" else "+"
-        pool = {s["id"]: s for s in calc_payload(mode).get("sources") or ()}
-        acc = 1.0
+        terms, op, res = _calc_sample(mode)
         parts = []
-        for i, (sid, _short) in enumerate(picks[:2]):
-            src = find("计算器 %s" % mode, pool, sid)
-            val = _wd_val(src) if mode == "wd" else _dr_val(src)
-            acc = acc * (1.0 + val) if mode == "wd" else acc * (1.0 - val)
+        for i, (icon, _short, _tag) in enumerate(terms[:2]):
             if i:
                 parts.append('<i class="npv-calc-op">%s</i>' % esc(op))
-            parts.append('<span class="npv-calc-t">%s</span>' % im(src["icon"], 26))
-        if len(picks) > 2:
-            src3 = find("计算器 %s" % mode, pool, picks[2][0])
-            val3 = _wd_val(src3) if mode == "wd" else _dr_val(src3)
-            acc = acc * (1.0 + val3) if mode == "wd" else acc * (1.0 - val3)
-        res = ("×%.2f" % acc) if mode == "wd" else ("%.1f%%" % ((1.0 - acc) * 100))
+            parts.append('<span class="npv-calc-t">%s</span>' % im(icon, 26))
         parts.append('<i class="npv-calc-op">=</i><span class="npv-calc-res">%s</span>' % esc(res))
         return "is-calc", "".join(parts)
 
@@ -1638,7 +1616,8 @@ def build_shelf(issues, img):
     if not issues:
         return "", set()
     latest_id = issues[0]["id"]
-    month = issues[0]["date"][:7]
+    y, m = issues[0]["date"].split(".")[:2]
+    month = "%s.%02d" % (y, int(m))
     newest_feat = next((x for x in issues if x["kind"] == "功能上新"), None)
     new_hrefs = {
         it["href"]
@@ -1720,29 +1699,35 @@ def build_shelf(issues, img):
     return html_out, new_hrefs
 
 
-def fill_notices_page():
-    """把 site/notices/index.html 里的 <!--npv:href--> 槽位填成目标页实时缩略块。"""
-    path = os.path.join(shell.SITE, "notices", "index.html")
-    if not os.path.isfile(path):
-        return False
-    src = shell.read_page(path)
+def render_notices_page(src):
+    """把公告页里的 <!--npv:href--> 槽位填成目标页实时缩略块，返回新 HTML。"""
     img = Imgs()
 
     def repl(m):
         href = m.group(1).strip()
-        cls, inner = _compact_vis(href, img, prefix="../", fallback_title=href)
+        fallback = markup.text_of(m.group(2), collapse=True) or href
+        cls, inner = _compact_vis(href, img, prefix="../", fallback_title=fallback)
         return '<span class="nt-feat-vis %s"><!--npv:%s-->%s<!--/npv--></span>' % (
             cls,
             href,
             inner,
         )
 
-    new = re.sub(
-        r'<span class="nt-feat-vis [^"]*"><!--npv:([^>]+)-->.*?<!--/npv--></span>',
+    return re.sub(
+        r'<span class="nt-feat-vis [^"]*"><!--npv:([^>]+)-->(.*?)<!--/npv--></span>',
         repl,
         src,
         flags=re.S,
     )
+
+
+def fill_notices_page():
+    """把 site/notices/index.html 里的 <!--npv:href--> 槽位填成目标页实时缩略块。"""
+    path = os.path.join(shell.SITE, "notices", "index.html")
+    if not os.path.isfile(path):
+        return False
+    src = shell.read_page(path)
+    new = render_notices_page(src)
     if new != src:
         io_util.atomic_write(path, new)
         return True

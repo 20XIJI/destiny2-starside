@@ -24,6 +24,48 @@ function loadPinyin(dict = readGz('assets/pinyin-dict.json.gz')) {
   vm.runInContext(fs.readFileSync(path.join(site, 'assets/pinyin-match.js'), 'utf8'), ctx, { filename: 'assets/pinyin-match.js' })
   return ctx.window.starsidePyInit(dict)
 }
+function createBootSandbox({
+  proto = 'https:',
+  host = 'starside.work',
+  pathname = '/index.html',
+  cacheMap = new Map(),
+  onOpenCache,
+  fetch: fetchFn,
+} = {}) {
+  const bootCode = fs.readFileSync(path.join(site, 'assets/boot.js'), 'utf8')
+  const fakeCache = {
+    async match(u) { return cacheMap.get(u) || null },
+    async put(u, res) { cacheMap.set(u, res) },
+    async keys() { return Array.from(cacheMap.keys(), (url) => ({ url })) },
+    async delete(k) { return cacheMap.delete(typeof k === 'string' ? k : k.url) },
+  }
+  const href = `${proto}//${host}${pathname}`
+  const scripts = []
+  const ctx = {
+    URL, Blob, Response, TextDecoder, DecompressionStream, Promise, Uint8Array, Error, JSON,
+    encodeURIComponent,
+    location: { protocol: proto, hostname: host, href },
+    document: {
+      baseURI: href,
+      createElement: () => ({}),
+      head: { appendChild(el) { scripts.push(el) } },
+    },
+    caches: {
+      async open(name) {
+        if (onOpenCache) onOpenCache(name)
+        return fakeCache
+      },
+    },
+    async fetch(u, init) {
+      if (fetchFn) return fetchFn(u, init)
+      throw new Error('unexpected fetch: ' + u)
+    },
+    window: {},
+  }
+  vm.createContext(ctx)
+  vm.runInContext(bootCode, ctx, { filename: 'assets/boot.js' })
+  return { boot: ctx.window.starsideBoot, ctx, scripts, cacheMap }
+}
 const tests = []
 function test(name, fn) { tests.push([name, fn]) }
 
@@ -359,5 +401,5 @@ async function main() {
 module.exports = {
   assert, fs, path, vm, crypto, zlib, root, site, copy, digest,
   test, harness, md, FULL_BUILD, submission, edit, reviewSeed, jobs, rejectedBatch,
-  funcSource, tableRows, readGz, loadPinyin, main,
+  funcSource, tableRows, readGz, loadPinyin, createBootSandbox, main,
 }

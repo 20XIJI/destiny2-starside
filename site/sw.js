@@ -311,10 +311,6 @@ function markFreshClient(event, ver) {
   }
 }
 
-function hasFreshRemoteVer() {
-  return !!(remoteNewVer && Date.now() - remoteNewVerAt < REMOTE_VER_TTL_MS);
-}
-
 function rememberRemoteVer(ver) {
   remoteNewVer = ver;
   remoteNewVerAt = ver ? Date.now() : 0;
@@ -343,7 +339,7 @@ function isLocalHost() {
 }
 
 function checkRemoteVer() {
-  if (hasFreshRemoteVer()) { return Promise.resolve(remoteNewVer); }
+  if (remoteNewVer && Date.now() - remoteNewVerAt < REMOTE_VER_TTL_MS) { return Promise.resolve(remoteNewVer); }
   if (!isLocalHost() && lastVerOkAt && Date.now() - lastVerOkAt < VER_OK_TTL_MS) {
     return Promise.resolve(PACK_VER);
   }
@@ -519,6 +515,7 @@ function serveHashedMp4(request) {
     : null;
   var key = request.url;
   return openCache(CACHE_IMMUTABLE).then(function (cache) {
+    if (!cache) { return fetch(request); }
     return matchCache(cache, key).then(function (hit) {
       if (hit) {
         return rangeHdr

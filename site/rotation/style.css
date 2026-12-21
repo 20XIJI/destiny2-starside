@@ -1086,7 +1086,6 @@
 
 .wk-pan-dial {
   text-decoration: none;
-  color: inherit;
 }
 
 .wk-pan-dial .rota-badge {
@@ -1129,7 +1128,6 @@
   background-position: center 24%;
   background-repeat: no-repeat;
   box-shadow: inset 0 0 0 1px #ffffff29, inset 0 1px 0 #ffffff1a;
-  color: var(--bone);
   text-decoration: none;
   white-space: nowrap;
   overflow: hidden;
@@ -1177,15 +1175,20 @@
   height: 14px;
 }
 
-.wk-mod.is-surge[data-el="arc"] { --mod-tone: var(--c-arc); color: var(--c-arc); }
-.wk-mod.is-surge[data-el="solar"] { --mod-tone: var(--c-solar); color: var(--c-solar); }
-.wk-mod.is-surge[data-el="void"] { --mod-tone: var(--c-void); color: var(--c-void); }
-.wk-mod.is-surge[data-el="stasis"] { --mod-tone: var(--c-stasis); color: var(--c-stasis); }
-.wk-mod.is-surge[data-el="strand"] { --mod-tone: var(--c-strand); color: var(--c-strand); }
+:is(.wk-mod.is-surge, .wk-el)[data-el="arc"] { --mod-tone: var(--c-arc); }
+:is(.wk-mod.is-surge, .wk-el)[data-el="solar"] { --mod-tone: var(--c-solar); }
+:is(.wk-mod.is-surge, .wk-el)[data-el="void"] { --mod-tone: var(--c-void); }
+:is(.wk-mod.is-surge, .wk-el)[data-el="stasis"] { --mod-tone: var(--c-stasis); }
+:is(.wk-mod.is-surge, .wk-el)[data-el="strand"] { --mod-tone: var(--c-strand); }
 
 .wk-mod.is-over {
   --mod-tone: var(--c-term);
-  color: var(--c-term);
+}
+
+.wk-mod.is-surge[data-el],
+.wk-mod.is-over,
+.wk-el[data-el] {
+  color: var(--mod-tone);
 }
 
 .wk-stale {
@@ -1227,13 +1230,16 @@
   border-left: 1px solid var(--bd-in);
 }
 
-.wk-alert-head {
+.wk-alert-head,
+.wk-wpn-top {
   display: flex;
   align-items: center;
-  gap: 8px;
-  color: var(--bone);
   font-family: var(--font-cn);
   font-size: 13px;
+}
+
+.wk-alert-head {
+  gap: 8px;
   min-width: 0;
 }
 
@@ -1300,13 +1306,8 @@
 }
 
 .wk-wpn-top {
-  display: flex;
-  align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  color: var(--bone);
-  font-family: var(--font-cn);
-  font-size: 13px;
 }
 
 .wk-wpn-top b {
@@ -1336,9 +1337,3 @@
   font-family: var(--font-cn);
   font-size: 12px;
 }
-
-.wk-el[data-el="arc"] { color: var(--c-arc); }
-.wk-el[data-el="solar"] { color: var(--c-solar); }
-.wk-el[data-el="void"] { color: var(--c-void); }
-.wk-el[data-el="stasis"] { color: var(--c-stasis); }
-.wk-el[data-el="strand"] { color: var(--c-strand); }

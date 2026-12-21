@@ -579,11 +579,8 @@ a { color: var(--bone); }
 
 .toolbar:empty { min-height: 34px; }
 .site-head > .toolbar:empty { min-height: 43px; }
-.site-head > .toolbar[data-label=""]:empty { display: none; min-height: 0; }
 .site-head > .toolbar[data-cols]:empty { min-height: 40px; }
-.site-head > .toolbar[data-chart]:empty { display: none; min-height: 0; }
-.site-head > .toolbar[data-chip-break]:empty { min-height: 43px; }
-.site-head > .toolbar[data-clock]:empty { display: none; }
+.site-head > .toolbar:is([data-label=""], [data-chart], [data-clock]):empty { display: none; }
 
 .toolbar {
   display: flex;
@@ -967,9 +964,6 @@ a.pf-swap {
 }
 
 .facet-bar .toggle.is-ico {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   min-width: 34px;
   padding: 8px;
   opacity: .84;

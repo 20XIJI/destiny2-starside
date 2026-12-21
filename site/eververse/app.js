@@ -861,11 +861,10 @@
     if (kind === 'xur') {
       var daysBack = (w - 6 + 7) % 7;
       if (daysBack === 0 && mins < 64) daysBack = 7;
-      if (daysBack === 0) {
-        if (mins >= 184) return Date.UTC(y, m, d, 3, 3, 0) - 8 * 3600e3;
-        if (mins >= 124) return Date.UTC(y, m, d, 2, 3, 0) - 8 * 3600e3;
-      }
-      return Date.UTC(y, m, d - daysBack, 1, 3, 0) - 8 * 3600e3;
+      if (daysBack > 0) return Date.UTC(y, m, d - daysBack, 3, 3, 0) - 8 * 3600e3;
+      if (mins >= 184) return Date.UTC(y, m, d, 3, 3, 0) - 8 * 3600e3;
+      if (mins >= 124) return Date.UTC(y, m, d, 2, 3, 0) - 8 * 3600e3;
+      return Date.UTC(y, m, d, 1, 3, 0) - 8 * 3600e3;
     }
     if (mins < 64) {
       return Date.UTC(y, m, d - 1, 2, 3, 0) - 8 * 3600e3;

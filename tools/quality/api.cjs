@@ -3237,3 +3237,82 @@ test('sbatch(reject) rejects concurrent approval via baseOk and bdrop refuses re
   assert.equal(hDrop.store.subs.has('legacy-drop-id'), false)
   assert.equal(hDrop.store.subs.size, 1)
 })
+
+test('sdrop and reopen enforce concurrent CAS via baseOk and baseHash across all 4 race scenarios', async () => {
+  const md1 = FULL_BUILD('竞态配装一', '初稿')
+  const md2 = FULL_BUILD('竞态配装一', '改稿')
+  const h1 = digest(md1)
+  const season = 's29-test'
+
+  // (a) no -> approve -> sbatch(reopen with baseOk:-1) rejected
+  const hA = harness({
+    subs: [{ _id: 'sub-a', md: md1, key: 'k-a', ok: -1, drop: 0, at: '2026-01-01T00:00:00.000Z' }],
+  })
+  hA.signIn('rev', 2, 'u-rev')
+  assert.equal((await hA.as('rev', { a: 'smark', id: 'sub-a', ok: 1, season, slug: 'race-a' })).ok, 1)
+  const resA = await hA.as('rev', {
+    a: 'sbatch',
+    op: 'reopen',
+    items: [{ id: 'sub-a', baseOk: -1, baseHash: h1 }],
+  })
+  assert.equal(resA.results[0].ok, 0)
+  assert.equal(resA.results[0].error, 'conflict')
+  assert.equal(hA.store.subs.get('sub-a').ok, 1, '已并发通过的投稿不得被旧驳回视图的 reopen 退回')
+
+  // (b) pass -> reject -> sbatch(reopen with baseOk:1) rejected
+  const hB = harness({
+    subs: [{ _id: 'sub-b', md: md1, key: 'k-b', ok: 1, drop: 0, season, slug: 'race-b', at: '2026-01-01T00:00:00.000Z' }],
+  })
+  hB.signIn('rev', 2, 'u-rev')
+  assert.equal((await hB.as('rev', { a: 'smark', id: 'sub-b', ok: -1 })).ok, 1)
+  const resB = await hB.as('rev', {
+    a: 'sbatch',
+    op: 'reopen',
+    items: [{ id: 'sub-b', baseOk: 1, baseHash: h1 }],
+  })
+  assert.equal(resB.results[0].ok, 0)
+  assert.equal(resB.results[0].error, 'conflict')
+  assert.equal(hB.store.subs.get('sub-b').ok, -1, '已并发驳回的投稿不得被旧通过视图的 reopen 覆写')
+
+  // (c) no -> reopen+ssave -> sbatch(sdrop with baseOk:-1, baseHash) rejected & record intact
+  const hC = harness({
+    subs: [{ _id: 'sub-c', md: md1, key: 'k-c', ok: -1, drop: 0, at: '2026-01-01T00:00:00.000Z' }],
+  })
+  hC.signIn('rev', 2, 'u-rev')
+  assert.equal((await hC.as('rev', { a: 'smark', id: 'sub-c', ok: 0 })).ok, 1)
+  assert.equal((await hC.as('rev', { a: 'ssave', id: 'sub-c', md: md2, baseOk: 0, baseHash: h1 })).ok, 1)
+  const resC = await hC.as('rev', {
+    a: 'sbatch',
+    op: 'sdrop',
+    items: [{ id: 'sub-c', baseOk: -1, baseHash: h1 }],
+  })
+  assert.equal(resC.results[0].ok, 0)
+  assert.equal(resC.results[0].error, 'conflict')
+  assert.equal(hC.store.subs.get('sub-c')?.ok, 0)
+  assert.equal(hC.store.subs.get('sub-c')?.md, md2, '已撤回并改稿的记录不得被旧驳回视图的 sdrop 误删')
+
+  // (d) wait -> ssave -> sbatch(sdrop with baseOk:0, baseHash) rejected & record intact
+  const hD = harness({
+    subs: [{ _id: 'sub-d', md: md1, key: 'k-d', ok: 0, drop: 0, at: '2026-01-01T00:00:00.000Z' }],
+  })
+  hD.signIn('rev', 2, 'u-rev')
+  assert.equal((await hD.as('rev', { a: 'ssave', id: 'sub-d', md: md2, baseOk: 0, baseHash: h1 })).ok, 1)
+  const resD = await hD.as('rev', {
+    a: 'sbatch',
+    op: 'sdrop',
+    items: [{ id: 'sub-d', baseOk: 0, baseHash: h1 }],
+  })
+  assert.equal(resD.results[0].ok, 0)
+  assert.equal(resD.results[0].error, 'conflict')
+  assert.equal(hD.store.subs.get('sub-d')?.md, md2, '已改稿的待审记录不得被旧 baseHash 的 sdrop 误删')
+
+  // Invalid baseOk rejected on both reopen and sdrop
+  const badReopen = await hD.as('rev', { a: 'sbatch', op: 'reopen', items: [{ id: 'sub-d', baseOk: 0 }] })
+  assert.equal(badReopen.results[0].error, 'bad baseOk')
+  assert.equal((await hD.as('rev', { a: 'sdrop', id: 'sub-d', baseOk: 1 })).error, 'bad baseOk')
+  for (const bad of [null, '', false, true, []]) {
+    assert.equal((await hD.as('rev', { a: 'sdrop', id: 'sub-d', baseOk: bad })).error, 'bad baseOk')
+    assert.equal((await hD.as('rev', { a: 'smark', id: 'sub-d', ok: -1, baseOk: bad })).error, 'bad baseOk')
+  }
+  assert.equal(hD.store.subs.has('sub-d'), true)
+})

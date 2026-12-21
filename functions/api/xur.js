@@ -55,8 +55,8 @@ const MAX_XUR_SLOTS = 120
 const MAX_XUR_HASHES = 500
 const XUR_STAY_MS = 4 * 86400e3
 const {
-  BUNGIE_API_ROOT, HASH_RE, getApiKey, fetchWithRetry, formatName,
-  absUrl, isoSec, fetchWpHtml, assertBungieResponse, fetchManifestItem
+  HASH_RE, getApiKey, formatName, runBatched,
+  absUrl, isoSec, fetchWpHtml, fetchBungieJson, fetchManifestItem
 } = require("./shop-common.js")
 
 function xurSec(tier, ty, name) {
@@ -145,16 +145,7 @@ async function fetchLiveXurInput(opts = {}) {
 }
 
 async function fetchBungieVendorState(apiKey) {
-  const url = `${BUNGIE_API_ROOT}/Destiny2/Vendors/?components=400,402`
-  const res = await fetchWithRetry(url, {
-    headers: {
-      "X-API-Key": apiKey,
-      "User-Agent": UA
-    }
-  })
-  if (!res.ok) throw new Error(`Bungie Vendors HTTP ${res.status}`)
-  const data = await res.json()
-  const resp = assertBungieResponse(data, "Bungie Vendors")
+  const resp = await fetchBungieJson("/Destiny2/Vendors/?components=400,402", apiKey, UA, "Bungie Vendors")
   const v = resp.vendors?.data?.[String(XUR_VENDOR_HASH)] || null
   const sales = resp.sales?.data?.[String(XUR_VENDOR_HASH)]?.saleItems || {}
   const liveCostByHash = new Map()
@@ -173,38 +164,32 @@ async function fetchBungieVendorState(apiKey) {
 
 async function fetchDefMap(hashes, apiKey) {
   const map = new Map()
-  const BATCH = 4
-  for (let i = 0; i < hashes.length; i += BATCH) {
-    const slice = hashes.slice(i, i + BATCH)
-    await Promise.all(
-      slice.map(async (h) => {
-        const r = await fetchManifestItem(h, apiKey, UA, `Bungie Manifest Hash ${h}`)
-        const dp = r.displayProperties || {}
-        const inv = r.inventory || {}
-        const tierRaw = inv.tierTypeName || ""
-        const tier = tierRaw.includes("异域")
-          ? "异域"
-          : tierRaw.includes("传说")
-            ? "传说"
-            : tierRaw.includes("稀有")
-              ? "稀有"
-              : tierRaw.includes("罕见")
-                ? "罕见"
-                : (tierRaw.includes("基础") || tierRaw.includes("普通"))
-                  ? "基础"
-                  : ""
-        map.set(h, {
-          name: formatName(dp.name || ""),
-          rawName: dp.name || "",
-          type: r.itemTypeDisplayName || "",
-          tier,
-          icon: absUrl(dp.icon || ""),
-          screenshot: absUrl(r.screenshot || ""),
-          classType: typeof r.classType === "number" ? r.classType : -1
-        })
-      })
-    )
-  }
+  await runBatched(hashes, async (h) => {
+    const r = await fetchManifestItem(h, apiKey, UA, `Bungie Manifest Hash ${h}`)
+    const dp = r.displayProperties || {}
+    const inv = r.inventory || {}
+    const tierRaw = inv.tierTypeName || ""
+    const tier = tierRaw.includes("异域")
+      ? "异域"
+      : tierRaw.includes("传说")
+        ? "传说"
+        : tierRaw.includes("稀有")
+          ? "稀有"
+          : tierRaw.includes("罕见")
+            ? "罕见"
+            : (tierRaw.includes("基础") || tierRaw.includes("普通"))
+              ? "基础"
+              : ""
+    map.set(h, {
+      name: formatName(dp.name || ""),
+      rawName: dp.name || "",
+      type: r.itemTypeDisplayName || "",
+      tier,
+      icon: absUrl(dp.icon || ""),
+      screenshot: absUrl(r.screenshot || ""),
+      classType: typeof r.classType === "number" ? r.classType : -1
+    })
+  })
   return map
 }
 

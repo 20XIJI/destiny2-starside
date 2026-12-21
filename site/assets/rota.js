@@ -796,11 +796,10 @@ export default function init(table, deps) {
     var mins = bjt.getUTCHours() * 60 + bjt.getUTCMinutes();
     var daysBack = (w - 3 + 7) % 7;
     if (daysBack === 0 && mins < 64) daysBack = 7;
-    if (daysBack === 0) {
-      if (mins >= 131) return Date.UTC(y, m, d, 2, 10, 0) - 8 * 3600000;
-      if (mins >= 71) return Date.UTC(y, m, d, 1, 10, 0) - 8 * 3600000;
-    }
-    return Date.UTC(y, m, d - daysBack, 1, 3, 0) - 8 * 3600000;
+    if (daysBack > 0) return Date.UTC(y, m, d - daysBack, 2, 10, 0) - 8 * 3600000;
+    if (mins >= 131) return Date.UTC(y, m, d, 2, 10, 0) - 8 * 3600000;
+    if (mins >= 71) return Date.UTC(y, m, d, 1, 10, 0) - 8 * 3600000;
+    return Date.UTC(y, m, d, 1, 3, 0) - 8 * 3600000;
   }
 
   function weeklyLive() {

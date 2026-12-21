@@ -95,11 +95,33 @@ function assertBungieResponse(data, errLabel) {
   return data.Response
 }
 
-async function fetchManifestItem(hash, apiKey, ua, errLabel) {
-  const h = String(hash ?? '').trim()
-  if (!HASH_RE.test(h)) throw new Error(`${errLabel} 非法 hash: ${h}`)
-  const url = `${BUNGIE_API_ROOT}/Destiny2/Manifest/DestinyInventoryItemDefinition/${h}/?lc=zh-chs`
-  const res = await fetchWithRetry(url, {
+function safeCodePoint(cp) {
+  return Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : ''
+}
+
+function decodeEntities(s) {
+  return String(s || '')
+    .replace(/&#x([0-9a-f]+);/gi, (all, hex) => safeCodePoint(parseInt(hex, 16)) || all)
+    .replace(/&#(\d+);/g, (all, dec) => safeCodePoint(Number(dec)) || all)
+    .replace(/&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+}
+
+async function runBatched(items, fn, batch = 4) {
+  const out = []
+  for (let i = 0; i < items.length; i += batch) {
+    const part = await Promise.all(items.slice(i, i + batch).map((item, j) => fn(item, i + j)))
+    out.push(...part)
+  }
+  return out
+}
+
+async function fetchBungieJson(endpointPath, apiKey, ua, errLabel) {
+  const res = await fetchWithRetry(`${BUNGIE_API_ROOT}${endpointPath}`, {
     headers: {
       'X-API-Key': apiKey,
       'User-Agent': ua
@@ -110,8 +132,19 @@ async function fetchManifestItem(hash, apiKey, ua, errLabel) {
   return assertBungieResponse(data, errLabel)
 }
 
+async function fetchManifestEntity(type, hash, apiKey, ua, errLabel) {
+  const h = String(hash ?? '').trim()
+  if (!HASH_RE.test(h)) throw new Error(`${errLabel || type} 非法 hash: ${h}`)
+  return fetchBungieJson(`/Destiny2/Manifest/${type}/${h}/?lc=zh-chs`, apiKey, ua, errLabel || `${type} ${h}`)
+}
+
+function fetchManifestItem(hash, apiKey, ua, errLabel) {
+  return fetchManifestEntity('DestinyInventoryItemDefinition', hash, apiKey, ua, errLabel)
+}
+
 module.exports = {
   BUNGIE_API_ROOT, BUNGIE_CDN_ROOT, HASH_RE,
-  getApiKey, sleep, fetchWithRetry, formatName,
-  absUrl, isoSec, fetchWpHtml, assertBungieResponse, fetchManifestItem,
+  getApiKey, sleep, fetchWithRetry, formatName, decodeEntities, runBatched,
+  absUrl, isoSec, fetchWpHtml, assertBungieResponse,
+  fetchBungieJson, fetchManifestEntity, fetchManifestItem,
 }

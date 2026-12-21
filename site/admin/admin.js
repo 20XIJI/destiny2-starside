@@ -1014,39 +1014,31 @@
         render()
       }
     }
+    var settle = function (msg, bad, out, skipReload, reloadPrefix) {
+      if (skipReload) {
+        finishMsg(msg, true)
+        return out
+      }
+      clearBuildSelection()
+      return load().then(function () {
+        finishMsg(msg, bad)
+        return out
+      }, function (err) {
+        finishMsg(msg + reloadPrefix + say(err), true)
+        return out
+      })
+    }
     return run.then(function () {
       var msg = failCount
         ? label + '完成：成功 ' + okCount + ' 条，失败 ' + failCount + ' 条' + (errors.length ? '（' + errors.slice(0, 2).join('；') + '）' : '')
         : '已' + label + ' ' + okCount + ' 条'
-      if (okCount === 0) {
-        finishMsg(msg, true)
-        return { okCount: okCount, failCount: failCount, errors: errors }
-      }
-      clearBuildSelection()
-      return load().then(function () {
-        finishMsg(msg, failCount > 0)
-        return { okCount: okCount, failCount: failCount, errors: errors }
-      }, function (e) {
-        finishMsg(msg + '；刷新列表失败：' + say(e), true)
-        return { okCount: okCount, failCount: failCount, errors: errors }
-      })
+      return settle(msg, failCount > 0, { okCount: okCount, failCount: failCount, errors: errors }, okCount === 0, '；刷新列表失败：')
     }, function (e) {
       var errText = say(e)
       var msg = okCount
         ? '已' + label + ' ' + okCount + ' 条，后续批次失败：' + errText
         : label + '失败：' + errText
-      if (okCount === 0 || (e && e.message === 'forbidden')) {
-        finishMsg(msg, true)
-        return { okCount: okCount, failCount: items.length - okCount, errors: errors.concat([errText]) }
-      }
-      clearBuildSelection()
-      return load().then(function () {
-        finishMsg(msg, true)
-        return { okCount: okCount, failCount: items.length - okCount, errors: errors.concat([errText]) }
-      }, function (err) {
-        finishMsg(msg + '；刷新失败：' + say(err), true)
-        return { okCount: okCount, failCount: items.length - okCount, errors: errors.concat([errText]) }
-      })
+      return settle(msg, true, { okCount: okCount, failCount: items.length - okCount, errors: errors.concat([errText]) }, okCount === 0 || (e && e.message === 'forbidden'), '；刷新失败：')
     }).finally(function () {
       var wasBusy = buildBatchBusy
       buildBatchBusy = false
@@ -1062,104 +1054,62 @@
   function buildBatchActions (status, picked) {
     var out = []
     if (!picked.length) return out
-    var runConfirm = function (opts, op, items, label) {
-      return async function () {
-        if (opts && !(await askConfirm(opts))) return
-        void runBuildBatch(op, items, label)
+    var subRef = function (baseOk) {
+      return function (b) {
+        var item = { id: b.sub._id }
+        if (baseOk !== undefined) item.baseOk = baseOk
+        if (b.sub.hash) item.baseHash = b.sub.hash
+        return item
       }
+    }
+    var confirmOpts = function (title, message, okText, destructive) {
+      var opts = { title: title, message: message, okText: okText, cancelText: '取消' }
+      if (destructive) opts.destructive = true
+      return opts
+    }
+    var addAct = function (text, cls, opts, op, items, label) {
+      if (!items.length) return
+      out.push(btn(text + '（' + items.length + '）', cls, {
+        onclick: async function () {
+          if (opts && !(await askConfirm(opts))) return
+          void runBuildBatch(op, items, label)
+        }
+      }))
     }
     if (status === 'wait') {
       var normal = picked.filter(function (b) { return b.sub && !b.sub.drop })
       var deletable = picked.filter(function (b) { return b.sub })
-      if (normal.length) {
-        out.push(btn('批量驳回（' + normal.length + '）', 'sm', {
-          onclick: runConfirm({
-            title: '批量驳回投稿',
-            message: '驳回所选 ' + normal.length + ' 条待审投稿？可在「驳回」中撤回。',
-            okText: '批量驳回',
-            cancelText: '取消'
-          }, 'reject', normal.map(function (b) {
-            return b.sub.hash ? { id: b.sub._id, baseHash: b.sub.hash } : { id: b.sub._id }
-          }), '驳回')
-        }))
-      }
-      if (deletable.length) {
-        out.push(btn('批量删除（' + deletable.length + '）', 'danger sm', {
-          onclick: runConfirm({
-            title: '批量删除待审投稿',
-            message: '永久删除所选 ' + deletable.length + ' 条待审投稿，不可恢复。',
-            okText: '永久删除',
-            cancelText: '取消',
-            destructive: true
-          }, 'sdrop', deletable.map(function (b) { return { id: b.sub._id } }), '删除')
-        }))
-      }
+      addAct('批量驳回', 'sm', confirmOpts(
+        '批量驳回投稿', '驳回所选 ' + normal.length + ' 条待审投稿？可在「驳回」中撤回。', '批量驳回'
+      ), 'reject', normal.map(subRef()), '驳回')
+      addAct('批量删除', 'danger sm', confirmOpts(
+        '批量删除待审投稿', '永久删除所选 ' + deletable.length + ' 条待审投稿，不可恢复。', '永久删除', true
+      ), 'sdrop', deletable.map(subRef(0)), '删除')
     } else if (status === 'pass') {
       var passSubs = picked.filter(function (b) { return b.state === 'pass' && b.sub })
       var dirtyLives = picked.filter(function (b) { return b.state === 'live' && b.dirty && b.doc })
-      if (passSubs.length) {
-        out.push(btn('退回待审（' + passSubs.length + '）', 'sm', {
-          onclick: runConfirm(null, 'reopen', passSubs.map(function (b) {
-            return b.sub.hash ? { id: b.sub._id, baseHash: b.sub.hash } : { id: b.sub._id }
-          }), '退回待审')
-        }))
-      }
-      if (dirtyLives.length) {
-        out.push(btn('放弃未上线修改（' + dirtyLives.length + '）', 'danger sm', {
-          onclick: runConfirm({
-            title: '批量放弃未上线修改',
-            message: '放弃所选 ' + dirtyLives.length + ' 套配装未上线的修改，还原为已上线版本？',
-            okText: '放弃修改',
-            cancelText: '取消',
-            destructive: true
-          }, 'bdiscard', dirtyLives.map(function (b) {
-            return { id: b.id, baseHash: b.doc.hash, baseLanded: b.doc.landed }
-          }), '放弃未上线修改')
-        }))
-      }
+      addAct('退回待审', 'sm', null, 'reopen', passSubs.map(subRef(1)), '退回待审')
+      addAct('放弃未上线修改', 'danger sm', confirmOpts(
+        '批量放弃未上线修改', '放弃所选 ' + dirtyLives.length + ' 套配装未上线的修改，还原为已上线版本？', '放弃修改', true
+      ), 'bdiscard', dirtyLives.map(function (b) {
+        return { id: b.id, baseHash: b.doc.hash, baseLanded: b.doc.landed }
+      }), '放弃未上线修改')
     } else if (status === 'live') {
-      out.push(btn('移至待下线（' + picked.length + '）', 'danger sm', {
-        onclick: runConfirm({
-          title: '批量移至待下线',
-          message: '将所选 ' + picked.length + ' 套配装移至待下线？将在下次站点更新时下线，此前可随时撤销。',
-          okText: '移至待下线',
-          cancelText: '取消',
-          destructive: true
-        }, 'bdrop', picked.map(function (b) { return { id: b.id } }), '移至待下线')
-      }))
+      addAct('移至待下线', 'danger sm', confirmOpts(
+        '批量移至待下线', '将所选 ' + picked.length + ' 套配装移至待下线？将在下次站点更新时下线，此前可随时撤销。', '移至待下线', true
+      ), 'bdrop', picked.map(function (b) { return { id: b.id } }), '移至待下线')
     } else if (status === 'dropping') {
       var drops = picked.filter(function (b) { return b.sub && b.sub.drop })
-      if (drops.length) {
-        out.push(btn('撤销下线（' + drops.length + '）', 'sm', {
-          onclick: runConfirm({
-            title: '批量撤销下线',
-            message: '撤销所选 ' + drops.length + ' 套配装的下线标记？这些配装将继续保留在站上。',
-            okText: '撤销下线',
-            cancelText: '取消'
-          }, 'undrop', drops.map(function (b) { return { id: b.sub._id } }), '撤销下线')
-        }))
-      }
+      addAct('撤销下线', 'sm', confirmOpts(
+        '批量撤销下线', '撤销所选 ' + drops.length + ' 套配装的下线标记？这些配装将继续保留在站上。', '撤销下线'
+      ), 'undrop', drops.map(function (b) { return { id: b.sub._id } }), '撤销下线')
     } else if (status === 'no') {
       var reopenNos = picked.filter(function (b) { return b.sub && !b.sub.drop })
       var delNos = picked.filter(function (b) { return b.sub })
-      if (reopenNos.length) {
-        out.push(btn('撤回驳回（' + reopenNos.length + '）', 'sm', {
-          onclick: runConfirm(null, 'reopen', reopenNos.map(function (b) {
-            return b.sub.hash ? { id: b.sub._id, baseHash: b.sub.hash } : { id: b.sub._id }
-          }), '撤回驳回')
-        }))
-      }
-      if (delNos.length) {
-        out.push(btn('批量删除（' + delNos.length + '）', 'danger sm', {
-          onclick: runConfirm({
-            title: '批量删除驳回稿',
-            message: '永久删除所选 ' + delNos.length + ' 条驳回稿，不可恢复。',
-            okText: '永久删除',
-            cancelText: '取消',
-            destructive: true
-          }, 'sdrop', delNos.map(function (b) { return { id: b.sub._id } }), '删除')
-        }))
-      }
+      addAct('撤回驳回', 'sm', null, 'reopen', reopenNos.map(subRef(-1)), '撤回驳回')
+      addAct('批量删除', 'danger sm', confirmOpts(
+        '批量删除驳回稿', '永久删除所选 ' + delNos.length + ' 条驳回稿，不可恢复。', '永久删除', true
+      ), 'sdrop', delNos.map(subRef(-1)), '删除')
     }
     return out
   }
@@ -1265,17 +1215,20 @@
           var who = handOf(b)
           var bid = idOf(b)
           var picked = canReview && !!buildPicked[bid]
-          if (!canReview) {
-            return h('button', { type: 'button', class: 'tr' + (slug ? ' br-' + slug : ''),
-              title: who ? '最后由 ' + who + ' 修改' : null, onclick: function () { open('b:' + bid) } },
-            h('span', { class: 'name' }, h('b', { text: titleOf(b) }), flagsOf(b, dups)),
+          var cols = [
             h('span', { text: m.cls || '未填写' }),
             h('span', { class: 'x-dim', text: m.branch }),
             h('span', { class: 'x-dim', text: m.scene || '未填写' }),
             h('span', { class: 'x-dim', text: m.tier }),
             h('span', { class: 'x-dim', text: byOf(b) || '未填写' }),
             h('span', { class: 'at', text: V.status === 'wait' ? waited(b.at) : when(b.at).slice(5, 10) }),
-            miss.length ? h('span', { class: 'sub', text: '缺少：' + miss.join('、') }) : null)
+            miss.length ? h('span', { class: 'sub', text: '缺少：' + miss.join('、') }) : null
+          ]
+          if (!canReview) {
+            return h('button', { type: 'button', class: 'tr' + (slug ? ' br-' + slug : ''),
+              title: who ? '最后由 ' + who + ' 修改' : null, onclick: function () { open('b:' + bid) } },
+            h('span', { class: 'name' }, h('b', { text: titleOf(b) }), flagsOf(b, dups)),
+            cols)
           }
           var chk = h('input', {
             type: 'checkbox',
@@ -1318,13 +1271,7 @@
             onclick: function () { open('b:' + bid) }
           }, chkWrap,
           h('span', { class: 'name' }, titleBtn, flagsOf(b, dups)),
-          h('span', { text: m.cls || '未填写' }),
-          h('span', { class: 'x-dim', text: m.branch }),
-          h('span', { class: 'x-dim', text: m.scene || '未填写' }),
-          h('span', { class: 'x-dim', text: m.tier }),
-          h('span', { class: 'x-dim', text: byOf(b) || '未填写' }),
-          h('span', { class: 'at', text: V.status === 'wait' ? waited(b.at) : when(b.at).slice(5, 10) }),
-          miss.length ? h('span', { class: 'sub', text: '缺少：' + miss.join('、') }) : null)
+          cols)
         })))
       if (V.status !== 'wait' && S.subsMore && S.subsCursor) {
         var moreSubBtn = btn('加载更多配装记录', '', { onclick: function () { void loadMoreSubs(moreSubBtn, box) } })
@@ -1731,42 +1678,6 @@
       })
     }
     var fail = function (what) { return function (e) { busy(false); tip(opsOf(), what + '失败：' + say(e), 1) } }
-    var dropBuildBtn = function () {
-      return btn('移至待下线', '', { onclick: async function () {
-        if (!(await askConfirm({
-          title: '移至待下线',
-          message: '将《' + titleOf(b) + '》移至待下线？将在下次站点更新时下线，此前可随时撤销。',
-          okText: '移至待下线',
-          cancelText: '取消',
-          destructive: true
-        }))) return
-        busy(true)
-        call('bdrop', { id: b.id }).then(load).then(function () { toList('已移至待下线') }, fail('操作'))
-      } })
-    }
-    var deleteSubBtn = function (cls, titleAttr, dlgTitle, dlgMsg) {
-      var attrs = { onclick: async function () {
-        if (!(await askConfirm({
-          title: dlgTitle,
-          message: dlgMsg,
-          okText: '删除',
-          cancelText: '取消',
-          destructive: true
-        }))) return
-        busy(true)
-        var order = queueIds()
-        call('sdrop', { id: s._id }).then(load).then(function () { advance('b:' + idOf(b), order) }, fail('删除'))
-      } }
-      if (titleAttr) attrs.title = titleAttr
-      return btn('删除', cls, attrs)
-    }
-    var reopenSub = function (doneMsg, failLabel) {
-      busy(true)
-      call('smark', { id: s._id, ok: 0 }).then(load).then(function () {
-        render()
-        tip(opsOf(), doneMsg)
-      }, fail(failLabel))
-    }
     if (!canReview) {
       out.push(shot)
       out.push(h('span', { class: 'x-dim', style: 'font-size:12px', text: '只读：保存、通过、驳回与下线需要审核员级别。' }))
@@ -1822,9 +1733,31 @@
     }
     var shown = cachedBody(b)
     var baseHash = (shown && shown.hash) || (b.doc ? b.doc.hash : s.hash)
-    var baseOk = Number(s.ok)
+    var baseOk = s.ok !== undefined ? Number(s.ok)
+      : (b.state === 'wait' ? 0 : b.state === 'pass' ? 1 : b.state === 'no' ? -1 : NaN)
     var subHashOf = function () {
       return baseHash ? Promise.resolve(baseHash) : sha1Hex(mdOf(b))
+    }
+    var deleteSubBtn = function (cls, titleAttr, dlgTitle, dlgMsg) {
+      var attrs = { onclick: async function () {
+        if (!(await askConfirm({
+          title: dlgTitle,
+          message: dlgMsg,
+          okText: '删除',
+          cancelText: '取消',
+          destructive: true
+        }))) return
+        busy(true)
+        var order = queueIds()
+        var payload = { id: s._id }
+        if (Number.isInteger(baseOk)) payload.baseOk = baseOk
+        subHashOf().then(function (h) {
+          if (h) payload.baseHash = h
+          return call('sdrop', payload)
+        }).then(load).then(function () { advance('b:' + idOf(b), order) }, fail('删除'))
+      } }
+      if (titleAttr) attrs.title = titleAttr
+      return btn('删除', cls, attrs)
     }
     var keep = btn('保存', '')
     keep.onclick = function () {
@@ -1909,7 +1842,16 @@
     }
     if (b.state === 'pass' || b.state === 'no') {
       out.push(btn(b.state === 'pass' ? '退回待审' : '撤回驳回', '', { onclick: function () {
-        reopenSub('已退回待审', '撤回')
+        busy(true)
+        var payload = { id: s._id, ok: 0 }
+        if (Number.isInteger(baseOk)) payload.baseOk = baseOk
+        subHashOf().then(function (h) {
+          if (h) payload.baseHash = h
+          return call('smark', payload)
+        }).then(load).then(function () {
+          render()
+          tip(opsOf(), '已退回待审')
+        }, fail('撤回'))
       } }))
     }
     if (b.state === 'live' && b.dirty) {
@@ -1932,7 +1874,17 @@
       } }))
     }
     if (b.state === 'live') {
-      out.push(cut(), dropBuildBtn())
+      out.push(cut(), btn('移至待下线', '', { onclick: async function () {
+        if (!(await askConfirm({
+          title: '移至待下线',
+          message: '将《' + titleOf(b) + '》移至待下线？将在下次站点更新时下线，此前可随时撤销。',
+          okText: '移至待下线',
+          cancelText: '取消',
+          destructive: true
+        }))) return
+        busy(true)
+        call('bdrop', { id: b.id }).then(load).then(function () { toList('已移至待下线') }, fail('操作'))
+      } }))
     }
     if (b.state === 'no') {
       out.push(cut(), deleteSubBtn('', '', '删除驳回稿', '永久删除这条驳回稿，不可恢复。'))
@@ -1989,11 +1941,6 @@
   var pageTurn = 0
   var pageViewCtx = null
 
-  function emarkTargetKey (e, ok) {
-    if (ok !== 1) return ''
-    return e.kind === 'rec' ? 'r:' + e.rec : 'd:' + e.doc
-  }
-
   function editGroupKey (e) {
     if (!e) return ''
     var op = opOf(e)
@@ -2034,7 +1981,7 @@
     for (var i = 0; i < entries.length; i++) {
       var item = entries[i]
       if (!item.e || !item.e.version) return null
-      var tk = emarkTargetKey(item.e, item.ok)
+      var tk = item.ok === 1 ? (item.e.kind === 'rec' ? 'r:' + item.e.rec : 'd:' + item.e.doc) : ''
       var nextLen = cur ? cur.length + 1 : 1
       var nextTargets = targets ? targets.size + (tk && !targets.has(tk) ? 1 : 0) : (tk ? 1 : 0)
       if (!cur || nextLen > EMARK_MAX_JOBS || 2 * nextLen + 2 * nextTargets + 2 > EMARK_MAX_OPS) {

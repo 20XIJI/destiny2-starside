@@ -1,7 +1,7 @@
 'use strict'
 const {
   assert, fs, path, vm, zlib, root, site,
-  test, funcSource, tableRows, readGz,
+  test, funcSource, tableRows, readGz, createBootSandbox,
 } = require('./harness.cjs')
 
 
@@ -588,35 +588,20 @@ test('admin/pages.js exposes starsideTermsVer and boot.load hits starside-data-v
   const ver = pagesCtx.window.starsideTermsVer
   assert.equal(ver, gz.v, 'admin/pages.js 的 starsideTermsVer 应与 admin/terms.json.gz 的 v 严格一致')
 
-  const bootCode = fs.readFileSync(path.join(site, 'assets/boot.js'), 'utf8')
   const cacheMap = new Map()
   const openedCaches = []
-  const fakeCache = {
-    async match(u) { return cacheMap.get(u) || null },
-    async put(u, res) { cacheMap.set(u, res) },
-    async keys() { return Array.from(cacheMap.keys(), (url) => ({ url })) },
-    async delete(k) { return cacheMap.delete(typeof k === 'string' ? k : k.url) },
-  }
   const gzAB = gzBuf.buffer.slice(gzBuf.byteOffset, gzBuf.byteOffset + gzBuf.byteLength)
   let fetchCount = 0
 
-  function makeBoot() {
-    const ctx = {
-      URL, Blob, Response, TextDecoder, DecompressionStream, Promise, Uint8Array, Error, JSON,
-      encodeURIComponent,
-      location: { protocol: 'https:', hostname: 'starside.work', href: 'https://starside.work/exotic-armor/index.html' },
-      document: { baseURI: 'https://starside.work/exotic-armor/index.html', createElement: () => ({}), head: { appendChild() {} } },
-      caches: { async open(name) { openedCaches.push(name); return fakeCache } },
-      async fetch() {
-        fetchCount++
-        return { ok: true, status: 200, async arrayBuffer() { return gzAB } }
-      },
-      window: {},
-    }
-    vm.createContext(ctx)
-    vm.runInContext(bootCode, ctx, { filename: 'assets/boot.js' })
-    return ctx.window.starsideBoot
-  }
+  const makeBoot = () => createBootSandbox({
+    pathname: '/exotic-armor/index.html',
+    cacheMap,
+    onOpenCache: (name) => openedCaches.push(name),
+    fetch: async () => {
+      fetchCount++
+      return { ok: true, status: 200, async arrayBuffer() { return gzAB } }
+    },
+  }).boot
 
   const d1 = await makeBoot().load('../admin/terms.json.gz', ver)
   assert.equal(d1.v, ver)
@@ -883,6 +868,19 @@ test('discard sends the displayed body hash and revert point, not the list or a 
   doc.landed = 'unseen-revert'
   await buttons.find((b) => b && b.textContent === '放弃未上线修改').onclick()
   assert.deepEqual(requests, [{ a: 'bdiscard', id, baseHash: 'shown-body', baseLanded: 'shown-revert' }])
+
+  // Single-item sdrop and reopen must send baseOk and baseHash
+  requests.length = 0
+  ctx.queueIds = () => []
+  const noSub = { _id: 'sub-no', ok: -1, hash: 'h-no' }
+  const noBtns = ctx.buildActs({ state: 'no', sub: noSub }, noSub, false)
+  noBtns.find((b) => b && b.textContent === '撤回驳回').onclick()
+  await noBtns.find((b) => b && b.textContent === '删除').onclick()
+  await new Promise((r) => setTimeout(r, 0))
+  assert.deepEqual(requests, [
+    { a: 'smark', id: 'sub-no', ok: 0, baseOk: -1, baseHash: 'h-no' },
+    { a: 'sdrop', id: 'sub-no', baseOk: -1, baseHash: 'h-no' },
+  ])
 })
 
 test('groupsOf keeps multiple insert_after at the same anchor separate while grouping conflicting replaces', () => {
@@ -1091,94 +1089,101 @@ test('dialect.safeUrl blocks HTML-entity scheme bypasses and quotes while allowi
   }
 })
 
-test('admin.js guards stale async view callbacks and preserves search focus/IME during judgeAll', async () => {
-  function makeInteractiveDom() {
-    const byId = {}
-    const doc = {
-      activeElement: null,
-      createElement(tag) {
-        const attrs = {}
-        const listeners = {}
-        const node = {
-          tagName: String(tag).toUpperCase(),
-          className: '',
-          parentNode: null,
-          _root: false,
-          children: [],
-          dataset: {},
-          style: { cssText: '', setProperty() {}, removeProperty() {} },
-          disabled: false,
-          hidden: false,
-          value: '',
-          selectionStart: 0,
-          selectionEnd: 0,
-          _text: '',
-          _html: '',
-          get isConnected() {
-            let cur = this
-            while (cur) {
-              if (cur._root) return true
-              cur = cur.parentNode
+function makeInteractiveDom(extraIds = []) {
+  const byId = {}
+  const doc = {
+    activeElement: null,
+    createElement(tag) {
+      const attrs = {}
+      const listeners = {}
+      const node = {
+        tagName: String(tag || 'div').toUpperCase(),
+        className: '',
+        parentNode: null,
+        _root: false,
+        children: [],
+        dataset: {},
+        style: { cssText: '', setProperty() {}, removeProperty() {} },
+        disabled: false,
+        hidden: false,
+        value: '',
+        selectionStart: 0,
+        selectionEnd: 0,
+        _text: '',
+        _html: '',
+        get isConnected() {
+          let cur = this
+          while (cur) {
+            if (cur._root) return true
+            cur = cur.parentNode
+          }
+          return false
+        },
+        get type() { return attrs.type || '' },
+        get textContent() { return this._text || this.children.map((c) => (typeof c === 'string' ? c : c.textContent)).join('') },
+        set textContent(v) {
+          this.children.forEach((c) => { if (c && typeof c === 'object') c.parentNode = null })
+          this._text = String(v == null ? '' : v)
+          this.children = []
+        },
+        get innerHTML() { return this._html || this.textContent },
+        set innerHTML(v) { this._html = String(v) },
+        appendChild(c) {
+          if (c && typeof c === 'object') c.parentNode = this
+          this.children.push(c)
+          return c
+        },
+        setAttribute(k, v) {
+          attrs[k] = String(v)
+          if (k === 'class') this.className = String(v)
+        },
+        getAttribute(k) { return k in attrs ? attrs[k] : null },
+        removeAttribute(k) { delete attrs[k] },
+        addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn) },
+        dispatch(ev) { (listeners[ev] || []).forEach((fn) => fn()) },
+        contains(target) {
+          if (target === this) return true
+          return this.children.some((c) => typeof c !== 'string' && c.contains(target))
+        },
+        focus() { doc.activeElement = this },
+        setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b },
+        querySelector(sel) { return this.querySelectorAll(sel)[0] || null },
+        querySelectorAll(sel) {
+          const out = []
+          const parts = sel.split(',').map((s) => s.trim())
+          const match = (n) => parts.some((p) => {
+            if (p === 'input[type="search"]') return n.tagName === 'INPUT' && n.type === 'search'
+            if (p.startsWith('.')) return String(n.className || '').split(/\s+/).includes(p.slice(1))
+            return n.tagName === p.toUpperCase()
+          })
+          const walk = (n) => {
+            for (const c of n.children || []) {
+              if (!c || typeof c === 'string') continue
+              if (match(c)) out.push(c)
+              walk(c)
             }
-            return false
-          },
-          get type() { return attrs.type || '' },
-          get textContent() { return this._text || this.children.map((c) => (typeof c === 'string' ? c : c.textContent)).join('') },
-          set textContent(v) {
-            this.children.forEach((c) => { if (c && typeof c === 'object') c.parentNode = null })
-            this._text = String(v == null ? '' : v)
-            this.children = []
-          },
-          get innerHTML() { return this._html || this.textContent },
-          set innerHTML(v) { this._html = String(v) },
-          appendChild(c) {
-            if (c && typeof c === 'object') c.parentNode = this
-            this.children.push(c)
-            return c
-          },
-          setAttribute(k, v) { attrs[k] = String(v) },
-          getAttribute(k) { return k in attrs ? attrs[k] : null },
-          removeAttribute(k) { delete attrs[k] },
-          addEventListener(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn) },
-          dispatch(ev) { (listeners[ev] || []).forEach((fn) => fn()) },
-          contains(target) {
-            if (target === this) return true
-            return this.children.some((c) => typeof c !== 'string' && c.contains(target))
-          },
-          focus() { doc.activeElement = this },
-          setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b },
-          querySelector(sel) { return this.querySelectorAll(sel)[0] || null },
-          querySelectorAll(sel) {
-            const out = []
-            const walk = (n) => {
-              for (const c of n.children) {
-                if (typeof c === 'string') continue
-                if (sel === 'input[type="search"]' && c.tagName === 'INPUT' && c.type === 'search') out.push(c)
-                walk(c)
-              }
-            }
-            walk(this)
-            return out
-          },
-          classList: { toggle() {}, add() {}, remove() {} },
-        }
-        return node
-      },
-      createTextNode: (t) => String(t),
-      getElementById: (id) => byId[id] || null,
-      querySelectorAll: () => [],
-      _setId: (id, node) => { byId[id] = node },
-    }
-    for (const id of ['detail', 'stage', 'stage-head', 'stage-foot', 'pane', 'views', 'ib', 'queue']) {
-      const rootNode = doc.createElement('div')
-      rootNode._root = true
-      doc._setId(id, rootNode)
-    }
-    return doc
+          }
+          walk(this)
+          return out
+        },
+        classList: { toggle() {}, add() {}, remove() {} },
+      }
+      return node
+    },
+    createTextNode: (t) => String(t),
+    getElementById: (id) => byId[id] || null,
+    querySelectorAll: () => [],
+    _setId: (id, node) => { byId[id] = node },
   }
+  for (const id of ['detail', 'stage', 'stage-head', 'stage-foot', 'pane', 'views', 'ib', 'queue', ...extraIds]) {
+    const rootNode = doc.createElement('div')
+    rootNode._root = true
+    doc._setId(id, rootNode)
+  }
+  return doc
+}
 
-  const pendingCalls = []
-  const doc = makeInteractiveDom()
+function mountAdminVm({ doc, fetch, pages, extraExports }) {
   const sandbox = {
     console,
     atob,
@@ -1188,11 +1193,8 @@ test('admin.js guards stale async view callbacks and preserves search focus/IME 
     localStorage: { getItem: () => 'tok', setItem() {}, removeItem() {} },
     Option: function () { return doc.createElement('option') },
     module: { exports: {} },
-    window: { addEventListener() {}, starsidePages: [['docs/a', '页A', 'a/index.html', '分组', '../', '']] },
-    fetch(_u, init) {
-      const body = JSON.parse(init.body)
-      return new Promise((resolve, reject) => { pendingCalls.push({ body, resolve, reject }) })
-    },
+    window: { addEventListener() {}, starsidePages: pages },
+    fetch,
   }
   sandbox.window.starsideTerms = readGz('admin/terms.json.gz').data
   vm.createContext(sandbox)
@@ -1200,12 +1202,23 @@ test('admin.js guards stale async view callbacks and preserves search focus/IME 
     vm.runInContext(fs.readFileSync(path.join(site, rel), 'utf8'), sandbox, { filename: rel })
   }
   const adminSrc = fs.readFileSync(path.join(site, 'admin/admin.js'), 'utf8')
-    .replace(
-      'var api = {',
-      'var api = { _V: V, _pageDetail: pageDetail, _histInbox: histInbox, _edsView: edsView, _judgeAll: judgeAll, _queueView: queueView,'
-    )
+    .replace('var api = {', 'var api = { ' + extraExports)
   vm.runInContext(adminSrc, sandbox, { filename: 'admin/admin.js' })
-  const api = sandbox.module.exports
+  return sandbox.module.exports
+}
+
+test('admin.js guards stale async view callbacks and preserves search focus/IME during judgeAll', async () => {
+  const pendingCalls = []
+  const doc = makeInteractiveDom()
+  const api = mountAdminVm({
+    doc,
+    pages: [['docs/a', '页A', 'a/index.html', '分组', '../', '']],
+    extraExports: '_V: V, _pageDetail: pageDetail, _histInbox: histInbox, _edsView: edsView, _judgeAll: judgeAll, _queueView: queueView,',
+    fetch(_u, init) {
+      const body = JSON.parse(init.body)
+      return new Promise((resolve, reject) => { pendingCalls.push({ body, resolve, reject }) })
+    },
+  })
   api._state.me = { uid: 'u1', name: '审校', lv: 4 }
   api._state.edits = [
     { _id: 'e1', doc: 'docs/a', ok: 0, blk: 1, cell: 0, before: '旧', after: '新', at: '2026-12-01T00:00:00.000Z', by: '甲' },
@@ -1378,14 +1391,24 @@ test('buildBatchActions exposes stage-specific actions without any bulk approve 
   assert.deepEqual(waitLabels, ['批量驳回（1）', '批量删除（1）'])
   assert.ok(!waitLabels.some((t) => t.includes('通过')), '待审批量动作严禁包含通过')
 
-  const passLabels = labels('pass', [
+  const passActs = Array.from(api.buildBatchActions('pass', [
     { state: 'pass', sub: { _id: 'p1', hash: 'h1' } },
     { state: 'live', dirty: true, id: 'builds/s29/a', doc: { hash: 'h2', landed: 'h1' } },
-  ])
-  assert.deepEqual(passLabels, ['退回待审（1）', '放弃未上线修改（1）'])
+  ]))
+  assert.deepEqual(passActs.map((n) => n.textContent), ['退回待审（1）', '放弃未上线修改（1）'])
   assert.deepEqual(labels('live', [{ state: 'live', id: 'builds/s29/a' }]), ['移至待下线（1）'])
   assert.deepEqual(labels('dropping', [{ state: 'dropping', sub: { _id: 'd1', drop: 1 } }]), ['撤销下线（1）'])
-  assert.deepEqual(labels('no', [{ state: 'no', sub: { _id: 'n1', hash: 'h1' } }]), ['撤回驳回（1）', '批量删除（1）'])
+  const noActs = Array.from(api.buildBatchActions('no', [{ state: 'no', sub: { _id: 'n1', hash: 'h1' } }]))
+  assert.deepEqual(noActs.map((n) => n.textContent), ['撤回驳回（1）', '批量删除（1）'])
+
+  // Reopen actions must include baseOk and baseHash for CAS
+  await passActs[0].onclick()
+  await new Promise((r) => setTimeout(r, 0))
+  assert.deepEqual(calls.pop(), { a: 'sbatch', op: 'reopen', items: [{ id: 'p1', baseOk: 1, baseHash: 'h1' }] })
+  await noActs[0].onclick()
+  await new Promise((r) => setTimeout(r, 0))
+  assert.deepEqual(calls.pop(), { a: 'sbatch', op: 'reopen', items: [{ id: 'n1', baseOk: -1, baseHash: 'h1' }] })
+  calls.length = 0
 
   const items = Array.from({ length: 35 }, (_, i) => ({ id: 'builds/s29/b-' + i }))
   const res = await api.runBuildBatch('bdrop', items, '移至待下线')
@@ -1404,83 +1427,15 @@ test('buildBatchActions exposes stage-specific actions without any bulk approve 
 })
 
 test('mark() pure-reject in-place redraw keeps 全部通过 enabled after clearing last stale blocker', async () => {
-  const byId = {}
-  const makeNode = (tag) => {
-    const node = {
-      tagName: String(tag || 'div').toUpperCase(),
-      className: '',
-      children: [],
-      parentNode: null,
-      style: { removeProperty() {}, setProperty() {} },
-      dataset: {},
-      disabled: false,
-      hidden: false,
-      get isConnected() {
-        let p = this
-        while (p) { if (p._root) return true; p = p.parentNode }
-        return false
-      },
-      setAttribute(k, v) { if (k === 'class') this.className = v },
-      getAttribute() { return null },
-      removeAttribute() {},
-      addEventListener() {},
-      appendChild(c) {
-        if (c && typeof c === 'object') c.parentNode = this
-        this.children.push(c)
-        return c
-      },
-      classList: { toggle() {}, add() {}, remove() {} },
-      querySelector(sel) { return this.querySelectorAll(sel)[0] || null },
-      querySelectorAll(sel) {
-        const out = []
-        const parts = sel.split(',').map((s) => s.trim())
-        const match = (n) => parts.some((p) => {
-          if (p.startsWith('.')) return String(n.className || '').split(/\s+/).includes(p.slice(1))
-          return n.tagName === p.toUpperCase()
-        })
-        const walk = (n) => {
-          for (const c of n.children || []) {
-            if (!c || typeof c === 'string') continue
-            if (match(c)) out.push(c)
-            walk(c)
-          }
-        }
-        walk(this)
-        return out
-      },
-      get textContent() { return this.children.map((c) => (typeof c === 'string' ? c : c.textContent)).join('') },
-      set textContent(v) {
-        for (const c of this.children) if (c && typeof c === 'object') c.parentNode = null
-        this.children = v ? [String(v)] : []
-      },
-    }
-    return node
-  }
-  const doc = {
-    createElement: makeNode,
-    createTextNode: (t) => String(t),
-    getElementById: (id) => byId[id] || null,
-    querySelectorAll: () => [],
-  }
-  for (const id of ['detail', 'stage', 'stage-head', 'stage-foot', 'pane', 'views', 'ib', 'queue', 'n-wait']) {
-    const n = makeNode('div')
-    n._root = true
-    byId[id] = n
-  }
-  byId.detail.appendChild(byId['stage-head'])
-  byId.detail.appendChild(byId.pane)
+  const doc = makeInteractiveDom(['n-wait'])
+  doc.getElementById('detail').appendChild(doc.getElementById('stage-head'))
+  doc.getElementById('detail').appendChild(doc.getElementById('pane'))
   const clean = { _id: 'e-clean', doc: 'docs/a', blk: 0, cell: -1, before: '甲', after: '甲改', ok: 0, at: '2026-12-01T00:00:00.000Z', by: '编', version: 'a'.repeat(64) }
   const stale = { _id: 'e-stale', doc: 'docs/a', blk: 1, cell: -1, before: '已不存在', after: '乙改', ok: 0, at: '2026-12-01T00:00:01.000Z', by: '编', version: 'b'.repeat(64) }
-  const sandbox = {
-    console,
-    atob,
-    document: doc,
-    history: { replaceState() {}, pushState() {} },
-    location: { search: '', pathname: '/admin/index.html' },
-    localStorage: { getItem: () => 'tok', setItem() {}, removeItem() {} },
-    Option: function () { return makeNode('option') },
-    module: { exports: {} },
-    window: { addEventListener() {}, starsidePages: [['docs/a', '页A', 'a/index.html', '分组', '', '']] },
+  const api = mountAdminVm({
+    doc,
+    pages: [['docs/a', '页A', 'a/index.html', '分组', '', '']],
+    extraExports: '_V: V, _pageDetail: pageDetail,',
     fetch: async (_u, init) => {
       const body = JSON.parse(init.body)
       if (body.a === 'pend') {
@@ -1489,23 +1444,14 @@ test('mark() pure-reject in-place redraw keeps 全部通过 enabled after cleari
       if (body.a === 'emark') return { ok: true, status: 200, json: async () => ({ ok: 1 }) }
       return { ok: true, status: 200, json: async () => ({ ok: 1 }) }
     },
-  }
-  sandbox.window.starsideTerms = readGz('admin/terms.json.gz').data
-  vm.createContext(sandbox)
-  for (const rel of ['admin/dialect.js', 'builds/source.js', 'admin/shared.js']) {
-    vm.runInContext(fs.readFileSync(path.join(site, rel), 'utf8'), sandbox, { filename: rel })
-  }
-  const adminSrc = fs.readFileSync(path.join(site, 'admin/admin.js'), 'utf8')
-    .replace('var api = {', 'var api = { _V: V, _pageDetail: pageDetail,')
-  vm.runInContext(adminSrc, sandbox, { filename: 'admin/admin.js' })
-  const api = sandbox.module.exports
+  })
   api._state.me = { uid: 'u1', name: '审校', lv: 2 }
   api._state.edits = [clean, stale]
   api._V.view = 'queue'
   api._V.sel = 'p:docs/a'
   await api._pageDetail({ doc: 'docs/a', page: { title: '页A', url: 'a/index.html', group: '分组' }, list: [clean, stale], people: ['编'] })
 
-  const allBtn = byId['stage-head'].querySelectorAll('button').find((b) => b.textContent.startsWith('全部通过'))
+  const allBtn = doc.getElementById('stage-head').querySelectorAll('button').find((b) => b.textContent.startsWith('全部通过'))
   assert.ok(allBtn && allBtn.disabled === true, '存在陈旧项时「全部通过」初始须禁用')
   await api.mark({ doc: 'docs/a', page: { title: '页A' } }, [], [{ ...stale, stale: true }])
   assert.equal(allBtn.textContent, '全部通过（1）')

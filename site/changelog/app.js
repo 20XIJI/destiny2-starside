@@ -29,14 +29,11 @@
       var actEl = li.querySelector('.act');
       var rawAct = actEl ? actEl.textContent.trim() : '';
       var kind = actMap[rawAct] || 'mod';
-      if (actEl) {
-        if (!li.querySelector('.cl-txt')) {
-          var span = document.createElement('span');
-          span.className = 'cl-txt';
-          while (actEl.nextSibling) span.appendChild(actEl.nextSibling);
-          li.appendChild(span);
-        }
-        if (actEl.classList.contains('is-same')) li.classList.add('is-cont');
+      if (actEl && !li.querySelector('.cl-txt')) {
+        var span = document.createElement('span');
+        span.className = 'cl-txt';
+        while (actEl.nextSibling) span.appendChild(actEl.nextSibling);
+        li.appendChild(span);
       }
       counts.all++;
       counts[kind]++;
@@ -84,6 +81,44 @@
     btns.push(b);
   });
 
+  var scrollLock = false;
+  var scrollLockTimer = 0;
+  function clearScrollLock() {
+    scrollLock = false;
+    if (scrollLockTimer && typeof clearTimeout === 'function') {
+      clearTimeout(scrollLockTimer);
+    }
+    scrollLockTimer = 0;
+  }
+  function armUnlock(ms) {
+    if (scrollLockTimer && typeof clearTimeout === 'function') {
+      clearTimeout(scrollLockTimer);
+      scrollLockTimer = 0;
+    }
+    if (typeof setTimeout === 'function') {
+      scrollLockTimer = setTimeout(clearScrollLock, ms);
+    }
+  }
+  function lockScroll() {
+    scrollLock = true;
+    armUnlock(700);
+  }
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('scroll', function () {
+      if (scrollLock) armUnlock(700);
+    }, { passive: true });
+    if ('onscrollend' in window) {
+      window.addEventListener('scrollend', function () {
+        if (!scrollLock) return;
+        if (typeof setTimeout === 'function') armUnlock(50);
+        else clearScrollLock();
+      }, { passive: true });
+    }
+    ['wheel', 'pointerdown', 'keydown'].forEach(function (ev) {
+      window.addEventListener(ev, clearScrollLock, { passive: true });
+    });
+  }
+
   var mWrap = document.createElement('div');
   mWrap.className = 'cl-months';
   var mTitle = document.createElement('p');
@@ -104,6 +139,8 @@
       e.preventDefault();
       var rec = records.find(function (r) { return r.ym === m.ym && !r.el.hidden; });
       if (rec) {
+        lockScroll();
+        mLinks.forEach(function (x) { x.classList.toggle('is-cur', x === a); });
         history.replaceState(null, '', '#' + rec.el.id);
         rec.el.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
@@ -188,6 +225,8 @@
       if (!curActive) {
         mLinks.forEach(function (a) { a.classList.toggle('is-cur', a.dataset.ym === firstVisYm); });
       }
+    } else {
+      mLinks.forEach(function (a) { a.classList.remove('is-cur'); });
     }
     empty.hidden = hitItems > 0;
     status.textContent = filtering ? (hitItems + ' 条 · ' + hitDays + ' 天') : ('共 ' + secs.length + ' 个更新日');
@@ -216,6 +255,7 @@
 
   if ('IntersectionObserver' in window) {
     var io = new IntersectionObserver(function (entries) {
+      if (scrollLock) return;
       var vis = entries.filter(function (en) { return en.isIntersecting; });
       if (!vis.length) return;
       vis.sort(function (a, b) { return a.boundingClientRect.top - b.boundingClientRect.top; });

@@ -159,12 +159,22 @@ async function bdiscard(ctx, body, me) {
 async function sdrop(ctx, body, me) {
   if (!body.id && me.lv < 4) throw new Error('no permission')
   if (body.id) {
-    const one = (await ctx.subs.doc(String(body.id)).get()).data[0]
-    if (!one) throw new Error('no sub')
-    const st = Number(one.ok)
-    if (st !== -1 && st !== 0) throw new Error('已通过的投稿不能直接删除')
-    const r = ctx.checked(await ctx.subs.where({ _id: one._id, ok: one.ok }).remove())
-    if (r.deleted !== 1) throw new Error('conflict')
+    const id = String(body.id)
+    const expOk = body.baseOk
+    if (expOk !== undefined && (typeof expOk !== 'number' || !Number.isInteger(expOk) || (expOk !== -1 && expOk !== 0))) {
+      throw new Error('bad baseOk')
+    }
+    const expHash = body.baseHash !== undefined ? String(body.baseHash) : undefined
+    await ctx.runTx(async (tx) => {
+      const ref = tx.collection('subs').doc(id)
+      const live = ctx.checked(await ref.get()).data
+      if (!live) throw new Error('no sub')
+      const st = Number(live.ok)
+      if (expOk !== undefined && st !== expOk) throw new Error('conflict')
+      if (st !== -1 && st !== 0) throw new Error('已通过的投稿不能直接删除')
+      if (expHash !== undefined && ctx.sha1(String(live.md || '')) !== expHash) throw new Error('conflict')
+      if (ctx.checked(await ref.remove()).deleted !== 1) throw new Error('conflict')
+    })
     return { ok: 1, n: 1 }
   }
   const r = await ctx.subs.where({ ok: -1 }).remove()
@@ -240,7 +250,12 @@ async function smark(ctx, body, me) {
   if (expectedHash !== null && ctx.sha1(String(cur.md || '')) !== expectedHash) throw new Error('conflict')
   if (body.expectDrop !== undefined && Boolean(cur.drop) !== Boolean(body.expectDrop)) throw new Error('bad sub type')
   const was = Number(cur.ok)
-  if (body.baseOk !== undefined && was !== Number(body.baseOk)) throw new Error('conflict')
+  if (body.baseOk !== undefined) {
+    if (typeof body.baseOk !== 'number' || !Number.isInteger(body.baseOk)) throw new Error('bad baseOk')
+    const expOk = body.baseOk
+    if (ok === 0 && !cur.drop && expOk !== -1 && expOk !== 1) throw new Error('bad baseOk')
+    if (was !== expOk) throw new Error('conflict')
+  }
 
   if (body.md !== undefined && String(body.md) !== cur.md) set.edBy = me.name
 
@@ -334,11 +349,42 @@ async function smark(ctx, body, me) {
   return { ok: 1 }
 }
 
+const BATCH_OPS = {
+  bdrop: async (ctx, raw, id, me) => ({ subId: (await bdrop(ctx, { id }, me)).id }),
+  sdrop: async (ctx, raw, id, me) => {
+    await sdrop(ctx, {
+      id,
+      ...(raw.baseOk !== undefined ? { baseOk: raw.baseOk } : {}),
+      ...(raw.baseHash !== undefined ? { baseHash: raw.baseHash } : {}),
+    }, me)
+  },
+  bdiscard: async (ctx, raw, id, me) => {
+    await bdiscard(ctx, { id, baseHash: raw.baseHash, baseLanded: raw.baseLanded }, me)
+  },
+  undrop: async (ctx, raw, id, me) => {
+    await smark(ctx, { id, ok: 0, baseOk: 1, expectDrop: 1 }, me)
+  },
+  reject: async (ctx, raw, id, me) => {
+    await smark(ctx, {
+      id, ok: -1, baseOk: 0, expectDrop: 0,
+      ...(raw.baseHash !== undefined ? { baseHash: raw.baseHash } : {}),
+    }, me)
+  },
+  reopen: async (ctx, raw, id, me) => {
+    await smark(ctx, {
+      id, ok: 0, expectDrop: 0,
+      ...(raw.baseOk !== undefined ? { baseOk: raw.baseOk } : {}),
+      ...(raw.baseHash !== undefined ? { baseHash: raw.baseHash } : {}),
+    }, me)
+  },
+}
+
 async function sbatch(ctx, body, me) {
   const op = String(body.op || '')
   const items = body.items
-  if (!['reject', 'reopen', 'sdrop', 'bdrop', 'undrop', 'bdiscard'].includes(op)) throw new Error('bad op')
+  if (!Object.hasOwn(BATCH_OPS, op)) throw new Error('bad op')
   if (!Array.isArray(items) || !items.length || items.length > MAX_BUILD_BATCH) throw new Error('bad batch')
+  const handler = BATCH_OPS[op]
   const seen = new Set()
   const results = []
   for (let i = 0; i < items.length; i++) {
@@ -350,25 +396,8 @@ async function sbatch(ctx, body, me) {
     }
     seen.add(id)
     try {
-      if (op === 'bdrop') {
-        const r = await bdrop(ctx, { id }, me)
-        results.push({ i, id, ok: 1, subId: r.id })
-      } else if (op === 'sdrop') {
-        await sdrop(ctx, { id }, me)
-        results.push({ i, id, ok: 1 })
-      } else if (op === 'bdiscard') {
-        await bdiscard(ctx, { id, baseHash: raw.baseHash, baseLanded: raw.baseLanded }, me)
-        results.push({ i, id, ok: 1 })
-      } else if (op === 'undrop') {
-        await smark(ctx, { id, ok: 0, baseOk: 1, expectDrop: 1 }, me)
-        results.push({ i, id, ok: 1 })
-      } else if (op === 'reject') {
-        await smark(ctx, { id, ok: -1, baseOk: 0, expectDrop: 0, ...(raw.baseHash !== undefined ? { baseHash: raw.baseHash } : {}) }, me)
-        results.push({ i, id, ok: 1 })
-      } else if (op === 'reopen') {
-        await smark(ctx, { id, ok: 0, expectDrop: 0, ...(raw.baseHash !== undefined ? { baseHash: raw.baseHash } : {}) }, me)
-        results.push({ i, id, ok: 1 })
-      }
+      const extra = await handler(ctx, raw, id, me)
+      results.push(extra ? { i, id, ok: 1, ...extra } : { i, id, ok: 1 })
     } catch (e) {
       results.push({ i, id, ok: 0, error: String(e && e.message ? e.message : e) })
     }

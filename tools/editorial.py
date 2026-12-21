@@ -10,7 +10,7 @@ from typing import Any
 
 import markup
 import shell
-from markup import bmark, die, inline, meta_of, no_nested_span, plain, text_of
+from markup import bmark, die, inline, meta_of, plain, text_of
 
 CELL_BREAK = "\\\\"
 MAX_SEASON_DAYS = 190
@@ -47,6 +47,40 @@ def _era_name(head: str) -> str:
             return name[1:].lstrip()
         return "{%s|%s" % (marker[0], name)
     return name
+
+
+def _wrap_page(
+    hdr: markup.PageHeader,
+    slug: str,
+    digest: str,
+    body_lines: list[str],
+    *,
+    app_js: bool,
+    toolbar: dict[str, str] | None = None,
+    extra_main_attrs: str = "",
+    after_main: str = "",
+) -> tuple[str, str]:
+    head = shell.head(
+        "%s · %s" % (hdr.title, shell.SITE_NAME),
+        hdr.desc,
+        app_js=app_js,
+        sky=True,
+        sheets=["style.css"],
+    )
+    src_path = shell.source_path(slug)
+    src_id = shell.doc_id(src_path) if src_path else "docs/%s" % slug
+    o = [
+        head,
+        shell.nav(hdr.title, toolbar=toolbar),
+        shell.page_head(hdr.title),
+        '<main data-src="%s" data-src-hash="%s"%s>' % (src_id, digest, extra_main_attrs),
+        *body_lines,
+        "</main>",
+        *([after_main] if after_main else []),
+        "",
+        shell.rich_foot(hdr.stamp, hdr.foot, hdr.mark, hdr.source, hdr.thanks),
+    ]
+    return "\n".join(o), hdr.title
 
 
 def render_chronicle(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, str]:
@@ -165,21 +199,9 @@ def render_chronicle(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, 
             )
         )
 
-    title = md.split("\n", 1)[0].lstrip("#").strip()
-    desc = meta_of(md, "描述")
-    stamp = meta_of(md, "更新")
-    foot = meta_of(md, "页脚", required=False) or ""
-    src = meta_of(md, "数据源", required=False)
-    thanks = meta_of(md, "鸣谢", required=False)
+    hdr = markup.parse_page_header(md)
     chip_break = meta_of(md, "跳转分行", required=False)
 
-    head = shell.head(
-        "%s · %s" % (title, shell.SITE_NAME),
-        desc,
-        app_js=True,
-        sky=True,
-        sheets=["style.css"],
-    )
     toolbar: dict[str, str] = {
         "data-section": ".block",
         "data-label": ".sect-label",
@@ -190,37 +212,12 @@ def render_chronicle(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, 
     if chip_break:
         toolbar["data-chip-break"] = htmllib.escape(chip_break, quote=True)
 
-    o = [
-        head,
-        shell.nav(title, toolbar=toolbar),
-        shell.page_head(title),
-        '<main data-src="%s" data-src-hash="%s">' % (shell.doc_id(shell.source_path(slug)), digest),
-        *era_blocks,
-        "</main>",
-        "",
-        shell.foot(
-            stamp,
-            inline(foot, rich=True) if foot else "",
-            source=inline(src, rich=True) if src else None,
-            thanks=inline(thanks, rich=True) if thanks else None,
-        ),
-    ]
-    return "\n".join(o), title
+    return _wrap_page(hdr, slug, digest, era_blocks, app_js=True, toolbar=toolbar)
 
 
 def check(md: str, out: str, slug: str, hooks: Any) -> None:
     """校验编年史页结构与内容保真：无未展开标记、无嵌套 span、每季条目不丢。"""
-    main = out[out.index("<main ") : out.index("</main>")]
-    bad = markup.check_html(main + "</main>", slug)
-    if bad:
-        die("%s HTML 结构损坏：%s" % (slug, bad[0]))
-    if "{" in main or "}" in main:
-        die("%s 有没转换的着色标记" % slug)
-    no_nested_span(main, "%s（检查 editorial.py 行内渲染）" % slug)
-
-    raw_txt = text_of(main)
-    if "](" in raw_txt or "**" in raw_txt:
-        die("%s 正文有未展开的 markdown 标记" % slug)
+    main, _ = markup.check_main(out, slug, "editorial.py 行内渲染")
     # 从整篇源稿逐行取标题和赛季，不依赖渲染器切出的分节或表格。
     expected = []
     for raw in md.splitlines():
@@ -251,7 +248,15 @@ _NOTICE_LINK_ITEM_RE = re.compile(
 )
 _NOTICE_PLAIN_ITEM_RE = re.compile(r"^\*\*([^*]+)\*\*[：:]\s*(.*)$")
 _NOTICE_META_RE = re.compile(r"^(类型|日志|摘要)：\s*(.*)$")
+_NOTICE_META_LINE_RE = re.compile(
+    r"^(?:描述|更新|版式|页脚|数据源|鸣谢|导航)：.*$", re.M
+)
 NOTICE_KINDS = ("重要公告", "功能上新")
+
+
+def _strip_meta(md: str) -> str:
+    body = md[md.index("\n") :] if "\n" in md else md
+    return _NOTICE_META_LINE_RE.sub("", body)
 
 
 def _notice_href_exists(href: str) -> bool:
@@ -267,9 +272,7 @@ def _changelog_date_anchor(log_date: str) -> str:
         die("notices.md 引用了日志日期 %s，但找不到 changelog.md" % log_date)
     with open(cl_path, encoding="utf-8") as f:
         cl_md = f.read()
-    body = cl_md[cl_md.index("\n") :] if "\n" in cl_md else cl_md
-    body = re.sub(r"^(?:描述|更新|版式|页脚|数据源|鸣谢|导航)：.*$", "", body, flags=re.M)
-    for idx, (head, _, _) in enumerate(markup.split_sections(body), 1):
+    for idx, (head, _, _) in enumerate(markup.split_sections(_strip_meta(cl_md)), 1):
         if head.strip() == log_date:
             return "sec-%d" % idx
     die("notices.md 引用了日志日期 %s，但 changelog.md 里没有对应分节" % log_date)
@@ -277,9 +280,7 @@ def _changelog_date_anchor(log_date: str) -> str:
 
 def parse_notices(md: str) -> list[dict[str, Any]]:
     """解析版式为公告的 notices.md，返回倒序期号列表。"""
-    body = md[md.index("\n") :] if "\n" in md else md
-    body = re.sub(r"^(?:描述|更新|版式|页脚|数据源|鸣谢|导航)：.*$", "", body, flags=re.M)
-    secs = markup.split_sections(body)
+    secs = markup.split_sections(_strip_meta(md))
     if not secs:
         die("notices.md 至少需要一期「## YYYY.M.D · 标题」公告")
     issues: list[dict[str, Any]] = []
@@ -371,20 +372,26 @@ def parse_notices(md: str) -> list[dict[str, Any]]:
     return issues
 
 
-def _notice_inline(md_text: str) -> str:
-    return inline(md_text, rich=True)
+def _plain_li(it: dict[str, Any]) -> str:
+    title = htmllib.escape(it["title"])
+    if it["href"]:
+        if not _notice_href_exists(it["href"]):
+            die("notices.md 链接指向不存在的页面：../%s" % it["href"])
+        title = '<a href="../%s">%s</a>' % (
+            htmllib.escape(it["href"], quote=True),
+            title,
+        )
+    return "<li%s><strong>%s</strong>：%s</li>" % (
+        bmark(it["at"]),
+        title,
+        inline(it["desc_md"], rich=True),
+    )
 
 
-def render_notices(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, str]:
+def render_notices(md: str, slug: str, digest: str) -> tuple[str, str]:
     """渲染「版式：公告」：左栏吸顶期号目录 + 右栏开放式图文专题。"""
-    del hooks
     issues = parse_notices(md)
-    title = md.split("\n", 1)[0].lstrip("#").strip()
-    desc = meta_of(md, "描述")
-    stamp = meta_of(md, "更新")
-    foot = meta_of(md, "页脚", required=False) or ""
-    src = meta_of(md, "数据源", required=False)
-    thanks = meta_of(md, "鸣谢", required=False)
+    hdr = markup.parse_page_header(md)
 
     rail_links: list[str] = []
     articles: list[str] = []
@@ -421,8 +428,8 @@ def render_notices(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, st
                 htmllib.escape(issue["kind"]),
                 htmllib.escape(issue["date"]),
                 bmark(issue["at"]),
-                _notice_inline(issue["title"]),
-                '<p class="nt-lead">%s</p>' % _notice_inline(issue["lead_md"])
+                inline(issue["title"], rich=True),
+                '<p class="nt-lead">%s</p>' % inline(issue["lead_md"], rich=True)
                 if (issue["lead_md"] and not is_ops)
                 else "",
             )
@@ -431,33 +438,37 @@ def render_notices(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, st
         body_parts: list[str] = []
         if is_ops:
             ops_lead = (
-                "<p>%s</p>" % _notice_inline(issue["lead_md"])
+                "<p>%s</p>" % inline(issue["lead_md"], rich=True)
                 if issue["lead_md"]
                 else ""
             )
-            ops_lis = "".join(
-                '<li%s><strong>%s</strong>：%s</li>'
-                % (
-                    bmark(it["at"]),
-                    htmllib.escape(it["title"]),
-                    _notice_inline(it["desc_md"]),
-                )
-                for it in issue["items"]
-            )
+            ops_lis = "".join(_plain_li(it) for it in issue["items"])
             ops_ul = '<ul class="nt-ops-list">%s</ul>' % ops_lis if ops_lis else ""
             body_parts.append('<div class="nt-ops-box">%s%s</div>' % (ops_lead, ops_ul))
         else:
             feat_cards: list[str] = []
             plain_lis: list[str] = []
+
+            def flush_feats() -> None:
+                if feat_cards:
+                    body_parts.append('<div class="nt-show-grid">%s</div>' % "".join(feat_cards))
+                    feat_cards.clear()
+
+            def flush_plains() -> None:
+                if plain_lis:
+                    body_parts.append('<ul class="nt-plain-list">%s</ul>' % "".join(plain_lis))
+                    plain_lis.clear()
+
             for it in issue["items"]:
                 if it["href"]:
+                    flush_plains()
                     if not _notice_href_exists(it["href"]):
                         die("notices.md 链接指向不存在的页面：../%s" % it["href"])
                     slot_key = it["href"]
                     feat_cards.append(
                         '<a class="nt-feat" href="../%s"%s>'
                         '<span class="nt-feat-vis is-fallback"><!--npv:%s-->'
-                        '<span>%s</span><!--/npv--></span>'
+                        "<span>%s</span><!--/npv--></span>"
                         "<h3>%s<span>去看看 →</span></h3>"
                         "<p>%s</p>"
                         "</a>"
@@ -467,25 +478,17 @@ def render_notices(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, st
                             slot_key,
                             htmllib.escape(it["title"]),
                             htmllib.escape(it["title"]),
-                            _notice_inline(it["desc_md"]),
+                            inline(it["desc_md"], rich=True),
                         )
                     )
                 else:
-                    plain_lis.append(
-                        '<li%s><strong>%s</strong>：%s</li>'
-                        % (
-                            bmark(it["at"]),
-                            htmllib.escape(it["title"]),
-                            _notice_inline(it["desc_md"]),
-                        )
-                    )
-            if feat_cards:
-                body_parts.append('<div class="nt-show-grid">%s</div>' % "".join(feat_cards))
-            if plain_lis:
-                body_parts.append('<ul class="nt-plain-list">%s</ul>' % "".join(plain_lis))
+                    flush_feats()
+                    plain_lis.append(_plain_li(it))
+            flush_feats()
+            flush_plains()
 
         note_html = (
-            '<p class="nt-note">%s</p>' % _notice_inline(issue["note_md"])
+            '<p class="nt-note">%s</p>' % inline(issue["note_md"], rich=True)
             if issue["note_md"]
             else ""
         )
@@ -514,7 +517,7 @@ def render_notices(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, st
         'var links=[].slice.call(document.querySelectorAll(".nt-rail a[data-target]"));'
         'var secs=[].slice.call(document.querySelectorAll(".nt-issue[id]"));'
         "if(!links.length||!secs.length)return;"
-        "var valid={};secs.forEach(function(s){valid[s.id]=1});"
+        "var valid=Object.create(null);secs.forEach(function(s){valid[s.id]=1});"
         "function show(id){"
         "if(!valid[id])id=secs[0].id;"
         'links.forEach(function(a){a.classList.toggle("is-cur",a.dataset.target===id)});'
@@ -535,57 +538,33 @@ def render_notices(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, st
         "})()</script>"
     )
 
-    head = shell.head(
-        "%s · %s" % (title, shell.SITE_NAME),
-        desc,
-        app_js=False,
-        sky=True,
-        sheets=["style.css"],
-    )
-    o = [
-        head,
-        shell.nav(title),
-        shell.page_head(title),
-        '<main data-src="%s" data-src-hash="%s">' % (shell.doc_id(shell.source_path(slug)), digest),
+    body_lines = [
         '<aside class="nt-rail" aria-label="期号目录">'
         '<p class="nt-rail-title">期号目录</p>%s'
         '<a class="nt-log" href="../changelog/index.html">查看详细更新日志 →</a>'
         "</aside>" % "".join(rail_links),
         '<div class="nt-feed">%s</div>' % "".join(articles),
-        "</main>",
-        switcher,
-        "",
-        shell.foot(
-            stamp,
-            inline(foot, rich=True) if foot else "",
-            source=inline(src, rich=True) if src else None,
-            thanks=inline(thanks, rich=True) if thanks else None,
-        ),
     ]
-    return "\n".join(o), title
+    return _wrap_page(
+        hdr,
+        slug,
+        digest,
+        body_lines,
+        app_js=False,
+        extra_main_attrs=' data-se-lock="1"',
+        after_main=switcher,
+    )
 
 
-def check_notices(md: str, out: str, slug: str, hooks: Any) -> None:
+def check_notices(md: str, out: str, slug: str) -> None:
     """校验公告页结构、无禁用词「通知」、期号与条目不丢失。"""
-    del hooks
-    main = out[out.index("<main ") : out.index("</main>")]
-    bad = markup.check_html(main + "</main>", slug)
-    if bad:
-        die("%s HTML 结构损坏：%s" % (slug, bad[0]))
-    if "{" in main or "}" in main:
-        die("%s 有没转换的着色标记" % slug)
-    no_nested_span(main, "%s（检查 editorial.py 公告渲染）" % slug)
-    raw_txt = text_of(main)
-    if "](" in raw_txt or "**" in raw_txt:
-        die("%s 正文有未展开的 markdown 标记" % slug)
+    main, raw_txt = markup.check_main(out, slug, "editorial.py 公告渲染")
     if "通知" in raw_txt:
         die("%s 正文不应出现「通知」，请改用「重要公告」/「功能上新」/「公告」" % slug)
     issues = parse_notices(md)
     got_heads = re.findall(r'<section class="nt-issue[^"]*" id="(sec-\d+)">', main)
     markup.eq("%s 公告期数" % slug, len(got_heads), len(issues))
     for issue in issues:
-        if issue["kind"] == "重要公告":
-            continue
         for it in issue["items"]:
             if it["href"] and not _notice_href_exists(it["href"]):
                 die("%s 失效链接：../%s" % (slug, it["href"]))

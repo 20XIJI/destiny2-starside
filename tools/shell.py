@@ -521,3 +521,28 @@ def foot(stamp, first, source=None, thanks=None):
         "",
     ]
     return "\n".join(o)
+
+
+_plain_foot = foot
+
+
+def rich_foot(
+    stamp: str,
+    foot: str = "",
+    mark: str = "",
+    source: str = "",
+    thanks: str = "",
+) -> str:
+    """按源稿元信息拼装带富文本口径、待测标记、数据源与鸣谢的统一页脚。"""
+    first = markup.inline(foot, rich=True) if foot else ""
+    if mark:
+        first += unsure_note(mark)
+    src_html = (
+        COMPENDIUM_SRC
+        if source == "是"
+        else markup.inline(source, rich=True)
+        if source
+        else None
+    )
+    thanks_html = markup.inline(thanks, rich=True) if thanks else None
+    return _plain_foot(stamp, first, source=src_html, thanks=thanks_html)

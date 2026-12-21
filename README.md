@@ -6,11 +6,11 @@
 
 **《命运 2》（Destiny 2）中文资料台**
 
-装备库 · 配装方案 · 攻防计算器 · 实测数据库 · 玩家工坊
+军械库 · 配装方案 · 攻防计算器 · 实测数据库 · 玩家工坊
 
 **[立即访问 starside.work](https://starside.work)**
 
-[装备库](https://starside.work/weapons/index.html) · [配装推荐](https://starside.work/builds/index.html) · [增伤与减伤计算器](https://starside.work/calc/index.html) · [输出排行](https://starside.work/dps-ranking/index.html) · [Raid & 地牢](https://starside.work/raid-guides/index.html) · [从夯到拉生成器](https://starside.work/tier/index.html) · [名片图鉴](https://starside.work/emblems/index.html)
+[军械库](https://starside.work/weapons/index.html) · [配装推荐](https://starside.work/builds/index.html) · [增伤与减伤计算器](https://starside.work/calc/index.html) · [输出排行](https://starside.work/dps-ranking/index.html) · [Raid & 地牢](https://starside.work/raid-guides/index.html) · [从夯到拉生成器](https://starside.work/tier/index.html) · [名片图鉴](https://starside.work/emblems/index.html)
 
 </div>
 
@@ -24,11 +24,11 @@ Starside 是面向桌面端玩家的《命运 2》简体中文资料与配装站
 
 ## 核心功能
 
-### [装备库与词条模拟](https://starside.work/weapons/index.html)
+### [军械库与词条模拟](https://starside.work/weapons/index.html)
 
 聚合全量武器、异域护甲与护甲套装，支持简体中文、英文原名、拼音首字母以及 `is:craftable`、`perk:`、`frame:`、`stat:` 等 DIM 语法筛选。点开任意武器即可自由搭配枪管、弹匣、特性、模组与武器阶级，实时换算射程衰减、开镜与填装耗时以及 PvP 击杀时间（TTK），同屏对照 Aegis 与小棒猪-LGpig 的梯队评级和推荐词条。
 
-![装备库界面](.github/assets/weapons.png)
+![军械库界面](.github/assets/weapons.png)
 
 ### [配装系统](https://starside.work/builds/index.html)
 

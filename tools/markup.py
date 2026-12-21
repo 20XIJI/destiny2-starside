@@ -19,7 +19,7 @@ from html.parser import HTMLParser
 import os
 import re
 import sys
-from typing import NoReturn
+from typing import NamedTuple, NoReturn
 
 BRANCH = {'电弧': 'arc', '烈日': 'solar', '虚空': 'void', '冰影': 'stasis',
           '缚丝': 'strand', '棱镜': 'prismatic'}
@@ -207,6 +207,33 @@ def delta_bmarks(html):
         return out
 
     return BMARK.sub(one, html)
+
+
+class PageHeader(NamedTuple):
+    title: str
+    desc: str
+    stamp: str
+    foot: str
+    thanks: str
+    mark: str
+    source: str
+
+
+def parse_page_header(md: str) -> PageHeader:
+    """解析资料页标题与公共元信息，校验更新时间格式。"""
+    m = re.match(r'^#\s+(.+)$', md.split('\n')[0])
+    if not m:
+        die('源稿第一行必须是「# 页面标题」')
+    title = m.group(1).strip()
+    desc = meta_of(md, '描述')
+    stamp = meta_of(md, '更新')
+    foot = meta_of(md, '页脚', required=False)
+    thanks = meta_of(md, '鸣谢', required=False)
+    mark = meta_of(md, '待测标记', required=False)
+    source = meta_of(md, '数据源', required=False)
+    if not re.fullmatch(r'\d{4}\.\d{1,2}\.\d{1,2}', stamp):
+        die('「更新：」要写成 YYYY.M.D，源稿写的是 %r' % stamp)
+    return PageHeader(title, desc, stamp, foot, thanks, mark, source)
 
 
 def meta_of(md, key, required=True):
@@ -1012,6 +1039,21 @@ def check_html(html: str, rel: str) -> list[str]:
     p.feed(html)
     p.close()
     return p.bad + ["第 %d 行 <%s> 没有闭合" % (pos[0], tag) for tag, pos in p.open]
+
+
+def check_main(out: str, slug: str, where: str) -> tuple[str, str]:
+    """抽取 <main> 并校验 HTML 结构、着色闭合、无嵌套 span 及无未展开 markdown。"""
+    main = out[out.index('<main '):out.index('</main>')]
+    bad = check_html(main + '</main>', slug)
+    if bad:
+        die('%s HTML 结构损坏：%s' % (slug, bad[0]))
+    if '{' in main or '}' in main:
+        die('%s 有没转换的着色标记' % slug)
+    no_nested_span(main, '%s（检查 %s）' % (slug, where))
+    raw_txt = text_of(main)
+    if '](' in raw_txt or '**' in raw_txt:
+        die('%s 正文有未展开的 markdown 标记' % slug)
+    return main, raw_txt
 
 
 def assert_shape(html: str, rel: str) -> None:

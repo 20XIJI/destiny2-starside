@@ -396,8 +396,8 @@ def doc_refs(src: Path, slug: str, shell_mod=None) -> list[Path]:
     if page_css.is_file():
         seen[page_css] = None
     lm = _LAYOUT_RE.search(text)
-    is_raid = lm is not None and lm.group(1).strip() == "副本"
-    if slug == "farming-sets" or is_raid:
+    layout = lm.group(1).strip() if lm is not None else ""
+    if slug == "farming-sets" or layout == "副本":
         for rel in (
             "data/catalog/sets.json",
             "data/authored/mechanics/armor-sets.json",
@@ -407,6 +407,10 @@ def doc_refs(src: Path, slug: str, shell_mod=None) -> list[Path]:
             extra_p = Path(ROOT) / rel
             if extra_p.is_file():
                 seen[extra_p] = None
+    if layout == "公告":
+        cl_p = Path(ROOT) / "references" / "docs" / "changelog.md"
+        if cl_p.is_file():
+            seen[cl_p] = None
     return sorted(seen)
 
 
@@ -760,10 +764,12 @@ def main() -> int:
     )
     run_step(emblems_dirty, "build-emblems.py")
 
+    notices_page = ROOT / "site" / "notices" / "index.html"
     home_inputs = under("tools/build-home.py", "tools/editorial.py", "site/assets/rota.js") + [
         ROOT / "site" / "index.html",
         ROOT / "references" / "docs" / "raid-guides.md",
         ROOT / "references" / "docs" / "notices.md",
+        *([notices_page] if notices_page.is_file() else []),
     ]
     home_dirty = (
         dirty("home", home_inputs)

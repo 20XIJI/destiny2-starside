@@ -1380,6 +1380,14 @@ class Generated(unittest.TestCase):
             "旧载荷 assets/notice-data.js 应已删除",
         )
 
+    def test_notices_page_previews_match_build_home(self):
+        notices_html = self.read("notices/index.html")
+        self.assertEqual(
+            build_home.render_notices_page(notices_html),
+            notices_html,
+            "notices/index.html 的功能预览槽位过期或未填充，跑 python3 tools/build-home.py",
+        )
+
     def test_rota_guides_match_raid_guides_source(self):
         """轮换脚本里的副本攻略映射须与 raid-guides.md 同步。"""
         src = self.read("assets/rota.js")
@@ -5186,6 +5194,66 @@ class IncrementalBuild(Isolated):
         self.assertIn("site/builds/tip.js", orch.builds_bundle_rels())
         self.assertIn("site/admin/dialect.js", orch.terms_copy_rels())
 
+    def test_notices_doc_refs_and_home_inputs_rebuild_without_loop(self):
+        orch = self.bld
+        calls = self._build_fixture()
+        self.file(
+            "references/docs/changelog.md",
+            "# 更新日志\n描述：日志。\n更新：2026.12.19\n\n## 2026.12.19\n- {act|新增}首期\n",
+        )
+        notices_md = self.file(
+            "references/docs/notices.md",
+            "# 站内公告\n描述：公告。\n更新：2026.12.19\n版式：公告\n\n"
+            "## 2026.12.19 · 首期\n类型：功能上新\n日志：2026.12.19\n\n"
+            "- **纯文本条目**：不含外链\n",
+        )
+        notices_html = self.file(
+            "site/notices/index.html",
+            '<span class="nt-feat-vis is-fallback"><!--npv:emblems/index.html--><span>名片图鉴</span><!--/npv--></span>',
+        )
+        deps = orch.doc_refs(notices_md, "notices", shell)
+        self.assertIn(self.root / "references/docs/changelog.md", deps)
+
+        orig_invoke = orch.invoke
+
+        def invoke_with_notices(mod, extra_args=()):
+            orig_invoke(mod, extra_args)
+            if mod._name == "build-home.py":
+                cur = notices_html.read_text(encoding="utf-8")
+                filled = cur.replace("is-fallback", "is-emblems")
+                if filled != cur:
+                    notices_html.write_text(filled, encoding="utf-8")
+
+        self.replace(orch, "invoke", invoke_with_notices)
+
+        self.assertEqual(orch.main(), 0)
+        self.assertIn("is-emblems", notices_html.read_text(encoding="utf-8"))
+        calls.clear()
+
+        self.assertEqual(orch.main(), 0)
+        self.assertEqual(calls, [], "build-home 改写 site/notices/index.html 后不得触发自循环重建")
+
+        self.file(
+            "references/docs/changelog.md",
+            "# 更新日志\n描述：日志。\n更新：2026.12.20\n\n## 2026.12.20\n- {act|新增}新一天\n\n## 2026.12.19\n- {act|新增}首期\n",
+        )
+        self.assertEqual(orch.main(), 0)
+        rebuilt = {c[1][0] for c in calls if c[0] == "convert-doc.build"}
+        self.assertIn("notices", rebuilt)
+        calls.clear()
+
+        notices_html.write_text(
+            '<span class="nt-feat-vis is-fallback"><!--npv:emblems/index.html--><span>名片图鉴</span><!--/npv--></span>',
+            encoding="utf-8",
+        )
+        self.assertEqual(orch.main(), 0)
+        self.assertIn(("build-home.py", ()), calls)
+        self.assertIn("is-emblems", notices_html.read_text(encoding="utf-8"))
+        calls.clear()
+
+        self.assertEqual(orch.main(), 0)
+        self.assertEqual(calls, [], "单跑 convert-doc 恢复填充后再次构建应无改动")
+
     def test_test_cache_skips_only_unchanged_and_never_caches_failures(self):
         stamp = {"WeaponPage": "sig-a", "DimExport": "sig-b"}
         current = {"WeaponPage": "sig-a", "DimExport": "sig-c"}
@@ -5195,6 +5263,89 @@ class IncrementalBuild(Isolated):
         updated = _merge_test_stamp(stamp, current, failed_classes)
         self.assertEqual(updated["WeaponPage"], "sig-a")
         self.assertEqual(updated["DimExport"], "sig-b")
+
+
+class NoticesPipeline(Isolated):
+    def _setup_site(self):
+        self.replace(shell, "ROOT", str(self.root))
+        self.replace(shell, "SITE", str(self.root / "site"))
+        self.replace(shell, "DOC_DIR", str(self.root / "references/docs"))
+        self.replace(shell, "KEY_DIR", str(self.root / "references/keys"))
+        self.file("site/builds/index.html", "<!doctype html>")
+        self.file("site/emblems/index.html", "<!doctype html>")
+        self.file("site/notices/style.css", "")
+
+    def test_feature_plain_before_linked_preserves_monotonic_bmarks_and_locks_edit(self):
+        self._setup_site()
+        md = (
+            "# 站内公告\n"
+            "描述：公告。\n"
+            "更新：2026.12.19\n"
+            "版式：公告\n\n"
+            "## 2026.12.19 · 混合条目\n"
+            "类型：功能上新\n\n"
+            "- **先纯文本**：前一段说明。\n"
+            "- **[名片图鉴](../emblems/index.html)**：后一段卡片。\n"
+            "- **再纯文本**：末尾说明。\n"
+        )
+        self.file("references/docs/notices.md", md)
+        out, _ = editorial_mod.render_notices(md, "notices", "0" * 40)
+        editorial_mod.check_notices(md, out, "notices")
+        delta = markup.delta_bmarks(out)
+        self.assertIn('data-se-lock="1"', out)
+        self.assertIn("var valid=Object.create(null);", out)
+        self.assertLess(delta.index('<ul class="nt-plain-list">'), delta.index('<div class="nt-show-grid">'))
+        self.assertLess(delta.index('<div class="nt-show-grid">'), delta.rindex('<ul class="nt-plain-list">'))
+
+    def test_ops_linked_title_is_rendered_and_validated(self):
+        self._setup_site()
+        md_ok = (
+            "# 站内公告\n"
+            "描述：公告。\n"
+            "更新：2026.12.19\n"
+            "版式：公告\n\n"
+            "## 2026.12.19 · 运维公告\n"
+            "类型：重要公告\n\n"
+            "- **[配装推荐](../builds/index.html)**：入口已迁移。\n"
+        )
+        self.file("references/docs/notices.md", md_ok)
+        out, _ = editorial_mod.render_notices(md_ok, "notices", "0" * 40)
+        editorial_mod.check_notices(md_ok, out, "notices")
+        self.assertIn('<strong><a href="../builds/index.html">配装推荐</a></strong>', out)
+
+        md_bad = md_ok.replace("../builds/index.html", "../missing-page/index.html")
+        self.exits(lambda: editorial_mod.render_notices(md_bad, "notices", "0" * 40))
+        self.exits(lambda: editorial_mod.check_notices(md_bad, out, "notices"))
+
+    def test_build_shelf_zero_pads_single_digit_month(self):
+        issues = [
+            {
+                "id": "2027.1.5-deadbeef",
+                "sec_id": "sec-1",
+                "date": "2027.1.5",
+                "title": "一月更新",
+                "kind": "重要公告",
+                "summary": "一月速报",
+                "log_date": "",
+                "lead_md": "单日峰值 100 万次。",
+                "items": [],
+                "note_md": "",
+                "at": 5,
+            }
+        ]
+        shelf_html, _ = build_home.build_shelf(issues, build_home.Imgs())
+        self.assertIn('<span class="shelf-date">2027.01</span>', shelf_html)
+
+    def test_render_notices_page_preserves_fallback_label_and_falls_back_on_empty(self):
+        sample = (
+            '<span class="nt-feat-vis is-fallback">'
+            '<!--npv:unlisted-page/index.html--><span>自定义中文标题</span><!--/npv--></span>'
+            '<span class="nt-feat-vis is-fallback">'
+            '<!--npv:empty-page/index.html--><!--/npv--></span>'
+        )
+        got = build_home.render_notices_page(sample)
+        self.assertIn("<!--npv:unlisted-page/index.html--><span>自定义中文标题</span><!--/npv-->", got)
+        self.assertIn("<!--npv:empty-page/index.html--><span>empty-page/index.html</span><!--/npv-->", got)
 
 
 class TypeGate(unittest.TestCase):
@@ -6196,6 +6347,7 @@ def _corpus_digests(root: Path) -> dict[str, str]:
             "tools/facts.py",
             "references/pages/prismatic.json",
             "site/index.html",
+            "site/notices/index.html",
             "site/assets/rota.js",
             "site/assets/pinyin-dict.json.gz",
             "site/admin/terms.json.gz",

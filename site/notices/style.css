@@ -1,7 +1,3 @@
-.block {
-  margin: 0;
-}
-
 main[data-src="docs/notices"] {
   display: grid;
   grid-template-columns: 208px minmax(0, 1fr);
@@ -151,7 +147,8 @@ main[data-src="docs/notices"] {
   display: none;
 }
 
-.nt-lead {
+.nt-lead,
+.nt-ops-box p {
   margin: 0;
   color: var(--text-prose);
   font-size: 14px;
@@ -169,23 +166,22 @@ main[data-src="docs/notices"] {
   border-bottom: 1px solid var(--bd-in);
 }
 
-.nt-ops-box p {
-  margin: 0;
-  color: var(--text-prose);
-  font-size: 14px;
-  line-height: 1.8;
-}
-
-.nt-ops-list {
+.nt-ops-list,
+.nt-plain-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.nt-ops-list li {
+.nt-ops-list {
+  gap: 8px;
+}
+
+.nt-ops-list li,
+.nt-plain-list li {
   position: relative;
   padding-left: 14px;
   color: var(--text-prose);
@@ -193,7 +189,8 @@ main[data-src="docs/notices"] {
   line-height: 1.75;
 }
 
-.nt-ops-list li::before {
+.nt-ops-list li::before,
+.nt-plain-list li::before {
   content: "";
   position: absolute;
   left: 0;
@@ -201,11 +198,16 @@ main[data-src="docs/notices"] {
   width: 4px;
   height: 4px;
   border-radius: 50%;
+  background: var(--accent);
+}
+
+.nt-ops-list li::before {
   background: var(--accent-warm);
 }
 
 .nt-ops-box strong,
-.nt-plain-list strong {
+.nt-plain-list strong,
+.nt-feat p strong {
   color: var(--bone);
   font-weight: 600;
 }
@@ -223,7 +225,8 @@ main[data-src="docs/notices"] {
 .nt-ops-box a:hover,
 .nt-lead a:hover,
 .nt-note a:hover,
-.nt-plain-list a:hover {
+.nt-plain-list a:hover,
+.nt-log-link:hover {
   color: var(--accent);
   border-bottom-color: var(--accent);
 }
@@ -320,18 +323,12 @@ main[data-src="docs/notices"] {
 .nt-feat-vis.is-calc {
   flex-direction: row;
   align-items: center;
-  justify-content: center;
   gap: 8px;
 }
 
 .nt-feat-vis .npv-calc-t {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  color: var(--bone);
-  font-family: var(--font-disp);
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .nt-feat-vis .npv-calc-t img {
@@ -357,8 +354,6 @@ main[data-src="docs/notices"] {
 .nt-feat-vis.is-icons {
   flex-direction: row;
   align-items: center;
-  justify-content: center;
-  flex-wrap: nowrap;
   gap: 6px;
 }
 
@@ -399,12 +394,8 @@ main[data-src="docs/notices"] {
   bottom: 0;
   padding: 14px 7px 4px;
   background: linear-gradient(180deg, transparent, rgba(11, 13, 20, .86));
-  color: var(--bone);
   font-size: 12px;
   line-height: 1.25;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .nt-feat-vis.is-season {
@@ -487,7 +478,8 @@ main[data-src="docs/notices"] {
   line-height: 1.2;
 }
 
-.nt-feat-vis.is-rank {
+.nt-feat-vis.is-rank,
+.nt-feat-vis.is-table {
   gap: 6px;
   padding: 10px 14px;
 }
@@ -516,11 +508,7 @@ main[data-src="docs/notices"] {
 
 .nt-feat-vis .npv-rk-n {
   position: relative;
-  overflow: hidden;
   padding-bottom: 4px;
-  color: var(--bone);
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .nt-feat-vis .npv-rk-n s {
@@ -533,14 +521,8 @@ main[data-src="docs/notices"] {
 }
 
 .nt-feat-vis .npv-rk b {
-  color: var(--bone);
   font-family: var(--font-disp);
   font-weight: 700;
-}
-
-.nt-feat-vis.is-table {
-  gap: 6px;
-  padding: 10px 14px;
 }
 
 .nt-feat-vis .npv-tbl {
@@ -563,13 +545,9 @@ main[data-src="docs/notices"] {
 
 .nt-feat-vis .npv-tbl span {
   color: var(--bone-dim);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .nt-feat-vis .npv-tbl b {
-  color: var(--bone);
   font-family: var(--font-disp);
   font-weight: 600;
   text-align: right;
@@ -580,7 +558,6 @@ main[data-src="docs/notices"] {
   flex-wrap: wrap;
   align-items: center;
   align-content: center;
-  justify-content: center;
   gap: 6px;
   padding: 12px;
 }
@@ -590,7 +567,6 @@ main[data-src="docs/notices"] {
   background: var(--surf-2);
   border: 1px solid var(--hair);
   border-radius: var(--r-sm);
-  color: var(--bone);
   font-size: 12px;
   line-height: 1.3;
   white-space: nowrap;
@@ -620,20 +596,23 @@ main[data-src="docs/notices"] {
 }
 
 .nt-feat-vis .npv-it span {
-  overflow: hidden;
-  color: var(--bone);
   font-size: 12px;
   line-height: 1.3;
+}
+
+.nt-feat-vis.is-shots span,
+.nt-feat-vis .npv-rk-n,
+.nt-feat-vis .npv-tbl span,
+.nt-feat-vis .npv-it span {
+  overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .nt-feat-vis.is-fallback {
   align-items: center;
-  justify-content: center;
   gap: 4px;
   background: var(--surf-2);
-  color: var(--bone);
   font-family: var(--font-cn);
   font-size: 14px;
   font-weight: 600;
@@ -652,7 +631,6 @@ main[data-src="docs/notices"] {
   justify-content: space-between;
   gap: 10px;
   margin: 0;
-  color: var(--bone);
   font-family: var(--font-cn);
   font-size: 16px;
   font-weight: 600;
@@ -671,39 +649,6 @@ main[data-src="docs/notices"] {
   color: var(--bone-dim);
   font-size: 13px;
   line-height: 1.7;
-}
-
-.nt-feat p strong {
-  color: var(--bone);
-  font-weight: 600;
-}
-
-.nt-plain-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.nt-plain-list li {
-  position: relative;
-  padding-left: 14px;
-  color: var(--text-prose);
-  font-size: 13px;
-  line-height: 1.75;
-}
-
-.nt-plain-list li::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 10px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--accent);
 }
 
 .nt-more-line {
@@ -732,9 +677,4 @@ main[data-src="docs/notices"] {
   white-space: nowrap;
   border-bottom: 1px solid var(--hair-lit);
   transition: color .14s ease, border-color .14s ease;
-}
-
-.nt-log-link:hover {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
 }

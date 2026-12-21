@@ -24,7 +24,6 @@ from markup import (
     die,
     inline,
     meta_of,
-    no_nested_span,
     plain,
     text_of,
 )
@@ -601,17 +600,8 @@ def render(
     hooks: RaidHooks,
 ) -> tuple[str, str]:
     """将副本攻略与掉落源稿渲染为均衡居中的 Raid/Dungeon 详情页。"""
-    m = re.match(r"^#\s+(.+)$", md.split("\n")[0])
-    if not m:
-        die("源稿第一行必须是「# 页面标题」")
-    title = m.group(1).strip()
-
-    desc = meta_of(md, "描述")
-    stamp = meta_of(md, "更新")
-    foot = meta_of(md, "页脚", required=False)
-    thanks = meta_of(md, "鸣谢", required=False)
-    mark = meta_of(md, "待测标记", required=False)
-    src = meta_of(md, "数据源", required=False)
+    hdr = markup.parse_page_header(md)
+    title = hdr.title
     where = hooks.where_of(md, slug)
     up = where.count("/") + 1
     at_root = "../" * up
@@ -640,7 +630,7 @@ def render(
 
     full = "%s · Starside" % title
     o: list[str] = [
-        shell.head(full, desc, app_js=False, up=up, sheets=["../style.css"], sky=True),
+        shell.head(full, hdr.desc, app_js=False, up=up, sheets=["../style.css"], sky=True),
         shell.nav(
             title,
             None,
@@ -977,18 +967,10 @@ def render(
                 "</section>",
             ]
 
-    first = inline(foot, rich=True) if foot else ""
-    if mark:
-        first += shell.unsure_note(mark)
     o += [
         "</main>",
         "",
-        shell.foot(
-            stamp,
-            first,
-            source=inline(src, rich=True) if src else None,
-            thanks=inline(thanks, rich=True) if thanks else None,
-        ),
+        shell.rich_foot(hdr.stamp, hdr.foot, hdr.mark, hdr.source, hdr.thanks),
     ]
     return "\n".join(o), title
 
@@ -1000,17 +982,7 @@ def check(
     hooks: RaidHooks,
 ) -> None:
     """校验副本页关键条目全部落进 <main>，无未展开标记、嵌套 span 或破损标签。"""
-    main = out[out.index("<main ") : out.index("</main>")]
-    bad = markup.check_html(main + "</main>", slug)
-    if bad:
-        die("%s HTML 结构损坏：%s" % (slug, bad[0]))
-    if "{" in main or "}" in main:
-        die("%s 有没转换的着色标记" % slug)
-    no_nested_span(main, "%s（检查 raid.py 行内渲染）" % slug)
-
-    raw_txt = text_of(main)
-    if "](" in raw_txt or "**" in raw_txt:
-        die("%s 正文有未展开的 markdown 标记" % slug)
+    _, raw_txt = markup.check_main(out, slug, "raid.py 行内渲染")
     got = plain(raw_txt)
     body = hooks.scale_line.sub("", hooks.meta_line.sub("", md[md.index("\n") :]))
     missing: list[str] = []

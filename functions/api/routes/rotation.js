@@ -135,8 +135,14 @@ function publicXur(doc) {
   }
 }
 
+function normModifiers(mods) {
+  return {
+    surges: Array.isArray(mods && mods.surges) ? mods.surges : [],
+    overcharges: Array.isArray(mods && mods.overcharges) ? mods.overcharges : [],
+  }
+}
+
 function publicWeekly(doc) {
-  const rawMods = doc.modifiers || {}
   return {
     updatedAt: doc.updatedAt,
     cycleStart: doc.cycleStart,
@@ -145,10 +151,7 @@ function publicWeekly(doc) {
     featured: doc.featured || { raids: [], dungeons: [] },
     alerts: doc.alerts || [],
     zavala: doc.zavala || null,
-    modifiers: {
-      surges: Array.isArray(rawMods.surges) ? rawMods.surges : [],
-      overcharges: Array.isArray(rawMods.overcharges) ? rawMods.overcharges : [],
-    },
+    modifiers: normModifiers(doc.modifiers),
     ...(doc.stale ? { stale: doc.stale } : {})
   }
 }
@@ -423,10 +426,6 @@ function hasWeeklyData(prev) {
   return Boolean(prev && prev.resetAt)
 }
 
-function hasModifiers(mods) {
-  return Boolean(mods && ((Array.isArray(mods.surges) && mods.surges.length) || (Array.isArray(mods.overcharges) && mods.overcharges.length)))
-}
-
 async function syncWeeklyRotation(ctx, opts = {}) {
   const { syncWeekly, fetchWeeklyFeed, weeklySignature } = ctx.weeklyMod()
   const force = Boolean(opts && opts.force)
@@ -467,15 +466,11 @@ async function syncWeeklyRotation(ctx, opts = {}) {
 
   const payload = await syncWeekly(ctx.BUNGIE_KEY, { now, prefetchedFeed: parsed })
   const modError = (payload.modifiers && payload.modifiers.error) ? String(payload.modifiers.error) : null
-  const cleanModifiers = {
-    surges: Array.isArray(payload.modifiers && payload.modifiers.surges) ? payload.modifiers.surges : [],
-    overcharges: Array.isArray(payload.modifiers && payload.modifiers.overcharges) ? payload.modifiers.overcharges : [],
-  }
-  const finalModifiers = (modError && prev && prev.resetAt === payload.resetAt && hasModifiers(prev.modifiers))
-    ? {
-        surges: Array.isArray(prev.modifiers.surges) ? prev.modifiers.surges : [],
-        overcharges: Array.isArray(prev.modifiers.overcharges) ? prev.modifiers.overcharges : [],
-      }
+  const cleanModifiers = normModifiers(payload.modifiers)
+  const prevModifiers = normModifiers(prev && prev.modifiers)
+  const finalModifiers = (modError && prev && prev.resetAt === payload.resetAt
+      && (prevModifiers.surges.length || prevModifiers.overcharges.length))
+    ? prevModifiers
     : cleanModifiers
   const nextPayload = { ...payload, modifiers: finalModifiers }
 

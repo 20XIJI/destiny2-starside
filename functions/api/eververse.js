@@ -9,7 +9,10 @@ const ADA_FEED_URL = 'https://public-api.wordpress.com/wp/v2/sites/kyberscorner.
 const UA = 'StarsideCloudEververse/1.0'
 
 const MAX_CUSTOM_SLOTS = 120
-const { HASH_RE, getApiKey, formatName, absUrl, isoSec, fetchWpHtml, fetchManifestItem } = require('./shop-common.js')
+const {
+  HASH_RE, getApiKey, formatName, decodeEntities, runBatched,
+  absUrl, isoSec, fetchWpHtml, fetchManifestItem
+} = require('./shop-common.js')
 
 function mapExpectedType(enType = '', category = '') {
   const t = enType.toLowerCase()
@@ -55,17 +58,6 @@ function slotsSignature(slots) {
 function adaSignature(slots) {
   const hashes = (slots || []).map((s) => Number(s.hash)).filter(Boolean).sort((a, b) => a - b)
   return crypto.createHash('sha1').update(hashes.join(',')).digest('hex')
-}
-
-function decodeEntities(s) {
-  return String(s || '')
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(Number(dec)))
-    .replace(/&apos;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
 }
 
 function parseEververseHtml(html) {
@@ -252,16 +244,7 @@ async function syncEververse(apiKey, customSlots = null, customAdaSlots = null, 
   if (slots.length > MAX_CUSTOM_SLOTS) {
     throw new Error('永恒之诗轮换槽位过多')
   }
-  const BATCH = 4
-  const fetchBatch = async (list, offset = 0) => {
-    const out = []
-    for (let i = 0; i < list.length; i += BATCH) {
-      const part = await Promise.all(list.slice(i, i + BATCH).map((s, j) => fetchItem(s, offset + i + j, apiKey)))
-      out.push(...part)
-    }
-    return out
-  }
-  const validItems = await fetchBatch(slots)
+  const validItems = await runBatched(slots, (s, i) => fetchItem(s, i, apiKey))
   const now = options.now ? new Date(options.now) : new Date()
   const win = eververseWindow(now)
   const wk = weeklyCycleRange(now)
@@ -277,7 +260,7 @@ async function syncEververse(apiKey, customSlots = null, customAdaSlots = null, 
         const adaSlots = Array.isArray(options.prefetchedAdaSlots)
           ? options.prefetchedAdaSlots
           : (Array.isArray(customAdaSlots) ? customAdaSlots : await fetchAdaSlots())
-        adaItems = await fetchBatch(adaSlots, slots.length)
+        adaItems = await runBatched(adaSlots, (s, i) => fetchItem(s, slots.length + i, apiKey))
       } catch (err) {
         adaError = String(err && err.message ? err.message : err)
       }

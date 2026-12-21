@@ -1,7 +1,7 @@
 'use strict'
 const {
   assert, fs, path, vm, zlib, site,
-  test, funcSource, readGz, loadPinyin,
+  test, funcSource, readGz, loadPinyin, createBootSandbox,
 } = require('./harness.cjs')
 
 test('app.js and the page-specific modules it lazy-loads stay in step', () => {
@@ -1024,45 +1024,22 @@ test('home search keeps the selected detail when pinyin rewrites its landing que
 })
 
 test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, plain JSON, and __ssPre', async () => {
-  const bootCode = fs.readFileSync(path.join(site, 'assets/boot.js'), 'utf8')
   const cacheMap = new Map()
-  const fakeCache = {
-    async match(u) { return cacheMap.get(u) || null },
-    async put(u, res) { cacheMap.set(u, res) },
-    async keys() { return Array.from(cacheMap.keys(), (url) => ({ url })) },
-    async delete(k) { return cacheMap.delete(typeof k === 'string' ? k : k.url) },
-  }
   const fetchCalls = []
   let nextResp = null
-
-  function makeBootCtx(proto = 'https:', host = 'starside.work') {
-    const scripts = []
-    const ctx = {
-      URL, Blob, Response, TextDecoder, DecompressionStream, Promise, Uint8Array, Error, JSON,
-      encodeURIComponent,
-      location: { protocol: proto, hostname: host, href: proto + '//' + host + '/index.html' },
-      document: {
-        baseURI: proto + '//' + host + '/index.html',
-        createElement: () => ({}),
-        head: { appendChild(el) { scripts.push(el) } },
-      },
-      caches: { async open() { return fakeCache } },
-      async fetch(u) {
-        fetchCalls.push(u)
-        return nextResp(u)
-      },
-      window: {},
-    }
-    vm.createContext(ctx)
-    vm.runInContext(bootCode, ctx, { filename: 'assets/boot.js' })
-    return { boot: ctx.window.starsideBoot, ctx, scripts }
+  const bootOpts = {
+    cacheMap,
+    async fetch(u) {
+      fetchCalls.push(u)
+      return nextResp(u)
+    },
   }
 
   const skewBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 'new', data: [1, 2, 3] }), 'utf8'))
   const skewAB = skewBuf.buffer.slice(skewBuf.byteOffset, skewBuf.byteOffset + skewBuf.byteLength)
   cacheMap.set('https://starside.work/assets/search.json.gz?v=older', new Response(skewAB))
   nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return skewAB } })
-  const r1 = makeBootCtx()
+  const r1 = createBootSandbox(bootOpts)
   const d1 = await r1.boot.load('assets/search.json.gz', 'old')
   assert.deepEqual(d1, { v: 'new', data: [1, 2, 3] })
   await new Promise((r) => setTimeout(r, 15))
@@ -1071,13 +1048,13 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   assert.ok(cacheMap.has('https://starside.work/assets/search.json.gz?v=new'), '偏斜响应应按 ?v=new 写入缓存')
 
   const beforeFetch = fetchCalls.length
-  const r2 = makeBootCtx()
+  const r2 = createBootSandbox(bootOpts)
   const d2 = await r2.boot.load('assets/search.json.gz', 'new')
   assert.deepEqual(d2, { v: 'new', data: [1, 2, 3] })
   assert.equal(fetchCalls.length, beforeFetch, '命中 starside-data-v1 缓存时不应发起网络请求')
 
   nextResp = () => ({ ok: false, status: 500, async arrayBuffer() { return new ArrayBuffer(0) } })
-  const r3 = makeBootCtx()
+  const r3 = createBootSandbox(bootOpts)
   await assert.rejects(
     () => r3.boot.load('assets/fail.json.gz', 'v1'),
     /HTTP 500/
@@ -1087,14 +1064,14 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   const plainBuf = Buffer.from(JSON.stringify({ v: 'p1', ok: true }), 'utf8')
   const plainAB = plainBuf.buffer.slice(plainBuf.byteOffset, plainBuf.byteOffset + plainBuf.byteLength)
   nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return plainAB } })
-  const r4 = makeBootCtx()
+  const r4 = createBootSandbox(bootOpts)
   const d4 = await r4.boot.load('assets/plain.json.gz', 'p1')
   assert.deepEqual(d4, { v: 'p1', ok: true })
 
   const preBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 'abc12345', ver: 'abc12345', ok: 1 }), 'utf8'))
   const preAB = preBuf.buffer.slice(preBuf.byteOffset, preBuf.byteOffset + preBuf.byteLength)
   nextResp = () => { throw new Error('should not issue duplicate fetch when __ssPre exists') }
-  const rPre = makeBootCtx()
+  const rPre = createBootSandbox(bootOpts)
   const urlA = 'https://starside.work/assets/rec/demo.json.gz?v=abc12345'
   rPre.ctx.window.__ssPre = { [urlA]: Promise.resolve({ b: preAB, h: false }) }
   assert.equal((await rPre.boot.load('assets/rec/demo.json.gz', 'abc12345')).ok, 1)
@@ -1113,7 +1090,7 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return preAB } })
   const badVerUrl = 'https://starside.work/builds/shards/s29.json.gz?v=stale000'
   cacheMap.set(badVerUrl, new Response(preAB))
-  const rStrict = makeBootCtx()
+  const rStrict = createBootSandbox(bootOpts)
   await assert.rejects(
     () => rStrict.boot.loadGz('/builds/shards/s29.json.gz?v=stale000'),
     /数据版本不匹配/
@@ -1124,12 +1101,12 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   const noVerBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 'nv1', ok: 2 }), 'utf8'))
   const noVerAB = noVerBuf.buffer.slice(noVerBuf.byteOffset, noVerBuf.byteOffset + noVerBuf.byteLength)
   nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return noVerAB } })
-  const rNoVer = makeBootCtx()
+  const rNoVer = createBootSandbox(bootOpts)
   assert.equal((await rNoVer.boot.loadGz('/builds/catalog.json.gz')).ok, 2)
   await new Promise((r) => setTimeout(r, 15))
   assert.ok(!Array.from(cacheMap.keys()).some((k) => k.includes('/builds/catalog.json.gz')), '无 ?v= 的 strict loadGz 不应写入 Cache API')
 
-  const rPy = makeBootCtx()
+  const rPy = createBootSandbox(bootOpts)
   let pyDone = 0
   rPy.ctx.document.querySelector = () => null
   rPy.boot.ensurePinyin(() => { pyDone += 1 }, { base: 'https://starside.work/assets/boot.js' })
@@ -1330,6 +1307,7 @@ function createSwEnv(origin = 'https://starside.work') {
           url,
           referrer: opts.referrer || '',
           mode: opts.mode || 'cors',
+          headers: opts.headers instanceof Headers ? opts.headers : new Headers(opts.headers || {}),
         },
         clientId: opts.clientId || '',
         resultingClientId: opts.resultingClientId || '',
@@ -2508,4 +2486,420 @@ test('generated FARM_FACETS weapon pages declare ordered wpn-boot icons covering
       }
     }
   }
+})
+
+test('service worker serveHashedMp4 falls back cleanly to fetch(request) when caches.open fails', async () => {
+  const env = createSwEnv()
+  const { origin: ORIGIN, store, FakeResponse } = env
+  const mp4Bytes = Buffer.from('0123456789ABCDEF')
+  const netCalls = []
+
+  const sw = env.mount({
+    packVer: 'aaaa111100',
+    async fetchImpl(req) {
+      const url = typeof req === 'string' ? req : req.url
+      const range = typeof req === 'object' && req.headers ? req.headers.get('range') : null
+      netCalls.push({ isReq: typeof req === 'object', url, range })
+      if (range === 'bytes=0-3') {
+        return new FakeResponse(mp4Bytes.subarray(0, 4), {
+          status: 206,
+          headers: { 'Content-Type': 'video/mp4', 'Content-Range': 'bytes 0-3/16' },
+        })
+      }
+      return new FakeResponse(mp4Bytes, {
+        status: 200,
+        headers: { 'Content-Type': 'video/mp4' },
+      })
+    },
+  })
+
+  env.setFailCacheOpen(true)
+  const full = await sw.fetchSw('assets/0123456789.mp4')
+  assert.equal(full.res.status, 200)
+  assert.deepEqual(Buffer.from(await full.res.arrayBuffer()), mp4Bytes, '无缓存且无 Range 时应直连返回完整 mp4')
+  assert.equal(netCalls.length, 1)
+  assert.equal(netCalls[0].isReq, true, 'caches.open 失败时应透传原 request 对象')
+  assert.equal(netCalls[0].url, ORIGIN + '/assets/0123456789.mp4')
+  assert.equal(netCalls[0].range, null)
+
+  const ranged = await sw.fetchSw('assets/0123456789.mp4', { headers: { Range: 'bytes=0-3' } })
+  assert.equal(ranged.res.status, 206)
+  assert.equal(ranged.res.headers.get('content-range'), 'bytes 0-3/16')
+  assert.deepEqual(Buffer.from(await ranged.res.arrayBuffer()), mp4Bytes.subarray(0, 4), '无缓存且带 Range 时应直连透传 Range 头')
+  assert.equal(netCalls.length, 2)
+  assert.equal(netCalls[1].isReq, true)
+  assert.equal(netCalls[1].range, 'bytes=0-3')
+  assert.equal(store.has('starside-ico-v1'), false, 'caches.open 失败时不得写入缓存')
+
+  env.setFailCacheOpen(false)
+  const cachedFirst = await sw.fetchSw('assets/0123456789.mp4', { headers: { Range: 'bytes=0-3' } })
+  assert.equal(cachedFirst.res.status, 206)
+  assert.equal(cachedFirst.res.headers.get('content-range'), 'bytes 0-3/16')
+  assert.deepEqual(Buffer.from(await cachedFirst.res.arrayBuffer()), mp4Bytes.subarray(0, 4))
+  assert.equal(netCalls.length, 3)
+  assert.equal(netCalls[2].isReq, false, '缓存可用时应拉取整文件 URL 写入缓存再本地切片')
+
+  const cachedSecond = await sw.fetchSw('assets/0123456789.mp4', { headers: { Range: 'bytes=4-7' } })
+  assert.equal(cachedSecond.res.status, 206)
+  assert.equal(cachedSecond.res.headers.get('content-range'), 'bytes 4-7/16')
+  assert.deepEqual(Buffer.from(await cachedSecond.res.arrayBuffer()), mp4Bytes.subarray(4, 8))
+  assert.equal(netCalls.length, 3, '命中 starside-ico-v1 后二次 Range 切片应零网络')
+})
+
+test('rota.js latestWeeklySyncMs advances 3 steps on Wednesday BJT and stays monotonically at 02:10 from Thursday through Tuesday', () => {
+  let fakeNow = 0
+  const FakeDate = Object.assign(
+    function (...a) { return new Date(...(a.length ? a : [fakeNow])) },
+    { now: () => fakeNow, UTC: Date.UTC }
+  )
+  const ctx = { Date: FakeDate }
+  vm.createContext(ctx)
+  vm.runInContext(funcSource('assets/rota.js', 'latestWeeklySyncMs') + '\nthis.latestWeeklySyncMs = latestWeeklySyncMs', ctx)
+
+  const bjt = (y, m, d, h, mi) => Date.UTC(y, m - 1, d, h - 8, mi, 0)
+  const evalAt = ([y, m, d, h, mi]) => {
+    fakeNow = bjt(y, m, d, h, mi)
+    return ctx.latestWeeklySyncMs()
+  }
+
+  const prevWed0210 = bjt(2026, 6, 3, 2, 10)
+  const wed0103 = bjt(2026, 6, 10, 1, 3)
+  const wed0110 = bjt(2026, 6, 10, 1, 10)
+  const wed0210 = bjt(2026, 6, 10, 2, 10)
+  const nextWed0103 = bjt(2026, 6, 17, 1, 3)
+
+  const cases = [
+    { at: [2026, 6, 10, 1, 3], expected: prevWed0210, msg: '周三 01:03 BJT 尚未触发首次同步，应停在上周三 02:10' },
+    { at: [2026, 6, 10, 1, 4], expected: wed0103, msg: '周三 01:04 BJT 应进入第 1 档 01:03' },
+    { at: [2026, 6, 10, 1, 10], expected: wed0103, msg: '周三 01:10 BJT 仍停在第 1 档 01:03' },
+    { at: [2026, 6, 10, 1, 11], expected: wed0110, msg: '周三 01:11 BJT 应推进到第 2 档 01:10' },
+    { at: [2026, 6, 10, 2, 10], expected: wed0110, msg: '周三 02:10 BJT 仍停在第 2 档 01:10' },
+    { at: [2026, 6, 10, 2, 11], expected: wed0210, msg: '周三 02:11 BJT 应推进到第 3 档 02:10' },
+    { at: [2026, 6, 10, 23, 59], expected: wed0210, msg: '周三晚间应停在 02:10' },
+    { at: [2026, 6, 11, 0, 0], expected: wed0210, msg: '周四 00:00 BJT（daysBack=1）不得回退到 01:03' },
+    { at: [2026, 6, 11, 0, 30], expected: wed0210, msg: '周四 00:30 BJT 应保持周三 02:10' },
+    { at: [2026, 6, 12, 0, 0], expected: wed0210, msg: '周五 00:00 BJT（daysBack=2）应保持周三 02:10' },
+    { at: [2026, 6, 13, 1, 5], expected: wed0210, msg: '周六 01:05 BJT（daysBack=3）应保持周三 02:10' },
+    { at: [2026, 6, 14, 1, 20], expected: wed0210, msg: '周日 01:20 BJT（daysBack=4）应保持周三 02:10' },
+    { at: [2026, 6, 15, 0, 1], expected: wed0210, msg: '周一 00:01 BJT（daysBack=5）应保持周三 02:10' },
+    { at: [2026, 6, 16, 0, 0], expected: wed0210, msg: '周二 00:00 BJT（daysBack=6）应保持周三 02:10' },
+    { at: [2026, 6, 16, 23, 59], expected: wed0210, msg: '周二 23:59 BJT（daysBack=6）应保持周三 02:10' },
+    { at: [2026, 6, 17, 1, 3], expected: wed0210, msg: '下周三 01:03 BJT 应保持本周三 02:10' },
+    { at: [2026, 6, 17, 1, 4], expected: nextWed0103, msg: '下周三 01:04 BJT 应进入新一周第 1 档 01:03' },
+  ]
+
+  let prev = -Infinity
+  for (const { at, expected, msg } of cases) {
+    const got = evalAt(at)
+    assert.equal(got, expected, msg)
+    assert.ok(got >= prev, `时间戳应单调不减：${at.join('-')} 得到 ${got} < ${prev}`)
+    prev = got
+  }
+})
+
+test('eververse/app.js latestExpectedSyncMs(xur) advances 3 steps on Saturday BJT and stays monotonically at 03:03 from Sunday through Friday', () => {
+  let fakeNow = 0
+  const FakeDate = Object.assign(
+    function (...a) { return new Date(...(a.length ? a : [fakeNow])) },
+    { now: () => fakeNow, UTC: Date.UTC }
+  )
+  const ctx = { Date: FakeDate }
+  vm.createContext(ctx)
+  vm.runInContext(funcSource('eververse/app.js', 'latestExpectedSyncMs') + '\nthis.latestExpectedSyncMs = latestExpectedSyncMs', ctx)
+
+  const bjt = (y, m, d, h, mi) => Date.UTC(y, m - 1, d, h - 8, mi, 0)
+  const evalAt = ([y, m, d, h, mi]) => {
+    fakeNow = bjt(y, m, d, h, mi)
+    return ctx.latestExpectedSyncMs('xur')
+  }
+
+  const prevSat0303 = bjt(2026, 6, 6, 3, 3)
+  const sat0103 = bjt(2026, 6, 13, 1, 3)
+  const sat0203 = bjt(2026, 6, 13, 2, 3)
+  const sat0303 = bjt(2026, 6, 13, 3, 3)
+  const nextSat0103 = bjt(2026, 6, 20, 1, 3)
+
+  const cases = [
+    { at: [2026, 6, 13, 1, 3], expected: prevSat0303, msg: '周六 01:03 BJT 尚未触发首次同步，应停在上周六 03:03' },
+    { at: [2026, 6, 13, 1, 4], expected: sat0103, msg: '周六 01:04 BJT 应进入第 1 档 01:03' },
+    { at: [2026, 6, 13, 2, 3], expected: sat0103, msg: '周六 02:03 BJT 仍停在第 1 档 01:03' },
+    { at: [2026, 6, 13, 2, 4], expected: sat0203, msg: '周六 02:04 BJT 应推进到第 2 档 02:03' },
+    { at: [2026, 6, 13, 3, 3], expected: sat0203, msg: '周六 03:03 BJT 仍停在第 2 档 02:03' },
+    { at: [2026, 6, 13, 3, 4], expected: sat0303, msg: '周六 03:04 BJT 应推进到第 3 档 03:03' },
+    { at: [2026, 6, 13, 23, 59], expected: sat0303, msg: '周六晚间应停在 03:03' },
+    { at: [2026, 6, 14, 0, 0], expected: sat0303, msg: '周日 00:00 BJT（daysBack=1）不得回退到 01:03' },
+    { at: [2026, 6, 16, 12, 0], expected: sat0303, msg: '周二 12:00 BJT（daysBack=3）应保持周六 03:03' },
+    { at: [2026, 6, 19, 23, 59], expected: sat0303, msg: '周五 23:59 BJT（daysBack=6）应保持周六 03:03' },
+    { at: [2026, 6, 20, 1, 3], expected: sat0303, msg: '下周六 01:03 BJT 应保持本周六 03:03' },
+    { at: [2026, 6, 20, 1, 4], expected: nextSat0103, msg: '下周六 01:04 BJT 应进入新一周第 1 档 01:03' },
+  ]
+
+  let prev = -Infinity
+  for (const { at, expected, msg } of cases) {
+    const got = evalAt(at)
+    assert.equal(got, expected, msg)
+    assert.ok(got >= prev, `时间戳应单调不减：${at.join('-')} 得到 ${got} < ${prev}`)
+    prev = got
+  }
+})
+
+test('changelog/app.js mounts cl-ready, wraps post-.act siblings in .cl-txt, filters via .cl-f, clears .is-cur on 0 hits, and updates .is-cur on .cl-m click', () => {
+  class Node {
+    constructor(tag, cls = '') {
+      this.tagName = tag === '#text' ? '#TEXT' : tag.toUpperCase()
+      this.className = cls
+      this.id = ''
+      this.href = ''
+      this.type = ''
+      this.placeholder = ''
+      this.value = ''
+      this.hidden = false
+      this.children = []
+      this.parentNode = null
+      this.dataset = {}
+      this.attrs = {}
+      this.style = {}
+      this.listeners = {}
+      this._text = ''
+      this.scrollCalls = []
+      const self = this
+      this.classList = {
+        _list() { return self.className.split(/\s+/).filter(Boolean) },
+        contains(c) { return this._list().includes(c) },
+        add(...cs) {
+          const list = this._list()
+          for (const c of cs) if (c && !list.includes(c)) list.push(c)
+          self.className = list.join(' ')
+        },
+        remove(...cs) {
+          self.className = this._list().filter((c) => !cs.includes(c)).join(' ')
+        },
+        toggle(c, force) {
+          const on = force === undefined ? !this.contains(c) : Boolean(force)
+          if (on) this.add(c)
+          else this.remove(c)
+          return on
+        },
+      }
+    }
+    get nextSibling() {
+      if (!this.parentNode) return null
+      const idx = this.parentNode.children.indexOf(this)
+      return idx >= 0 ? (this.parentNode.children[idx + 1] || null) : null
+    }
+    get textContent() {
+      if (this.tagName === '#TEXT') return this._text
+      return this._text + this.children.map((c) => c.textContent).join('')
+    }
+    set textContent(v) {
+      this._text = String(v)
+      this.children = []
+    }
+    appendChild(c) {
+      if (c.parentNode) {
+        const i = c.parentNode.children.indexOf(c)
+        if (i >= 0) c.parentNode.children.splice(i, 1)
+      }
+      c.parentNode = this
+      this.children.push(c)
+      return c
+    }
+    append(...nodes) {
+      for (const n of nodes) this.appendChild(n)
+    }
+    setAttribute(k, v) { this.attrs[k] = String(v) }
+    getAttribute(k) { return k in this.attrs ? this.attrs[k] : null }
+    addEventListener(ev, fn) { (this.listeners[ev] = this.listeners[ev] || []).push(fn) }
+    dispatch(ev, payload = {}) {
+      for (const fn of this.listeners[ev] || []) fn(payload)
+    }
+    scrollIntoView(opts) { this.scrollCalls.push(opts) }
+    all(out = []) {
+      for (const c of this.children) {
+        out.push(c)
+        c.all(out)
+      }
+      return out
+    }
+    matches(sel) {
+      if (sel === 'main[data-src="docs/changelog"]') {
+        return this.tagName === 'MAIN' && this.attrs['data-src'] === 'docs/changelog'
+      }
+      const tagCls = /^(\w+)\.([\w-]+)$/.exec(sel)
+      if (tagCls) return this.tagName === tagCls[1].toUpperCase() && this.classList.contains(tagCls[2])
+      if (sel[0] === '.') return this.classList.contains(sel.slice(1))
+      return this.tagName === sel.toUpperCase()
+    }
+    querySelectorAll(sel) { return this.all().filter((n) => n.matches(sel)) }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null }
+  }
+
+  const mkText = (t) => {
+    const n = new Node('#text')
+    n._text = t
+    return n
+  }
+  const mkItem = (actText, ...rest) => {
+    const li = new Node('li')
+    const act = new Node('span', 'act')
+    act.textContent = actText
+    li.appendChild(act)
+    for (const r of rest) li.appendChild(typeof r === 'string' ? mkText(r) : r)
+    return li
+  }
+  const mkSection = (id, dateLabel, items) => {
+    const sec = new Node('section', 'block')
+    sec.id = id
+    const h = new Node('h2', 'sect-label')
+    h.textContent = dateLabel
+    sec.appendChild(h)
+    const ul = new Node('ul')
+    for (const li of items) ul.appendChild(li)
+    sec.appendChild(ul)
+    return sec
+  }
+
+  const rootDoc = new Node('body')
+  const main = new Node('main')
+  main.setAttribute('data-src', 'docs/changelog')
+  const link = new Node('a')
+  link.href = '../emblems/index.html'
+  link.textContent = '名片图鉴'
+  const liAdd1 = mkItem('新增', ' 上线 ', link, ' 页面')
+  const liAdd2 = mkItem('新增', ' 补充军械库筛选')
+  const liFix = mkItem('订正', ' 修复 DDC 伤害数值')
+  const secMay = mkSection('sec-may', '2026.5.2', [liAdd1, liAdd2])
+  const secApr = mkSection('sec-apr', '2026.4.18', [liFix])
+  main.append(secMay, secApr)
+  rootDoc.appendChild(main)
+
+  const historyCalls = []
+  const winListeners = {}
+  const timers = new Map()
+  let nextTimer = 1
+  let ioCb = null
+  function MockIntersectionObserver(cb) {
+    ioCb = cb
+    this.observe = () => {}
+  }
+  const win = {
+    onscrollend: null,
+    addEventListener(ev, fn) { (winListeners[ev] = winListeners[ev] || []).push(fn) },
+    IntersectionObserver: MockIntersectionObserver,
+  }
+  const ctx = {
+    window: win,
+    IntersectionObserver: MockIntersectionObserver,
+    setTimeout(fn, ms) {
+      const id = nextTimer++
+      timers.set(id, { fn, ms })
+      return id
+    },
+    clearTimeout(id) { timers.delete(id) },
+    history: { replaceState(...a) { historyCalls.push(a) } },
+    document: {
+      querySelector: (sel) => rootDoc.querySelector(sel),
+      createElement: (tag) => new Node(tag),
+      createTextNode: (t) => mkText(t),
+    },
+  }
+  vm.createContext(ctx)
+  vm.runInContext(fs.readFileSync(path.join(site, 'changelog/app.js'), 'utf8'), ctx, { filename: 'changelog/app.js' })
+
+  assert.equal(main.classList.contains('cl-ready'), true, '初始化后应给 <main> 挂上 cl-ready')
+
+  assert.equal(liAdd1.children.length, 2, '.act 后的多个兄弟节点应统一包进单个 .cl-txt')
+  assert.equal(liAdd1.children[0].classList.contains('act'), true)
+  const txtWrap = liAdd1.children[1]
+  assert.equal(txtWrap.classList.contains('cl-txt'), true)
+  assert.equal(txtWrap.children.length, 3, '文本节点与内联链接均应移入 .cl-txt')
+  assert.equal(txtWrap.textContent, ' 上线 名片图鉴 页面')
+
+  assert.equal(liAdd2.classList.contains('is-cont'), true, '连续同类型条目应标 is-cont')
+  assert.equal(liAdd2.querySelector('.act').classList.contains('is-same'), true, '连续同类型 .act 应标 is-same')
+
+  const btns = main.querySelectorAll('.cl-f')
+  const btnByKind = Object.fromEntries(btns.map((b) => [b.dataset.kind, b]))
+  assert.deepEqual(
+    Object.fromEntries(btns.map((b) => [b.dataset.kind, b.querySelector('small').textContent])),
+    { all: '3', add: '2', mod: '0', fix: '1' },
+    '.cl-f 按钮应统计全部与各类型条目数'
+  )
+  const status = main.querySelector('.cl-count')
+  const empty = main.querySelector('.cl-empty')
+  const mLinks = main.querySelectorAll('.cl-m')
+  assert.equal(status.textContent, '共 2 个更新日')
+  assert.equal(empty.hidden, true)
+  assert.deepEqual(mLinks.map((a) => [a.dataset.ym, a.classList.contains('is-cur')]), [
+    ['2026.05', true],
+    ['2026.04', false],
+  ])
+
+  btnByKind.fix.dispatch('click')
+  assert.equal(btnByKind.fix.classList.contains('is-on'), true)
+  assert.equal(btnByKind.fix.getAttribute('aria-pressed'), 'true')
+  assert.equal(btnByKind.all.getAttribute('aria-pressed'), 'false')
+  assert.equal(liAdd1.hidden, true)
+  assert.equal(liAdd2.hidden, true)
+  assert.equal(liFix.hidden, false)
+  assert.equal(secMay.hidden, true, '无可见条目的日期块应隐藏')
+  assert.equal(secApr.hidden, false)
+  assert.equal(status.textContent, '1 条 · 1 天')
+  assert.equal(mLinks[0].classList.contains('is-empty'), true)
+  assert.equal(mLinks[0].querySelector('span').textContent, '0 条')
+  assert.equal(mLinks[1].classList.contains('is-cur'), true, '当前月份变空时 is-cur 应切到首个可见月份')
+  assert.equal(mLinks[1].querySelector('span').textContent, '1 条')
+
+  btnByKind.all.dispatch('click')
+  assert.equal(status.textContent, '共 2 个更新日')
+  assert.equal(secMay.hidden, false)
+  assert.equal(secApr.hidden, false)
+
+  const input = main.querySelector('.cl-search')
+  input.value = '不存在的条目关键词'
+  input.dispatch('input')
+  assert.equal(empty.hidden, false, '搜索 0 命中时应显示空态提示')
+  assert.equal(status.textContent, '0 条 · 0 天')
+  assert.equal(mLinks.some((a) => a.classList.contains('is-cur')), false, '搜索 0 命中时应清空全部 .cl-m 的 is-cur')
+  assert.equal(mLinks.every((a) => a.classList.contains('is-empty')), true)
+
+  input.dispatch('keydown', { key: 'Escape', preventDefault() {} })
+  assert.equal(input.value, '')
+  assert.equal(empty.hidden, true)
+  assert.equal(mLinks[0].classList.contains('is-cur'), true, '清空搜索后应恢复首个可见月份的 is-cur')
+
+  let prevented = false
+  mLinks[1].dispatch('click', { preventDefault() { prevented = true } })
+  assert.equal(prevented, true)
+  assert.equal(mLinks[0].classList.contains('is-cur'), false, '点击 .cl-m 后旧月份应立即移除 is-cur')
+  assert.equal(mLinks[1].classList.contains('is-cur'), true, '点击 .cl-m 后目标月份应立即获得 is-cur')
+  assert.deepEqual(historyCalls.at(-1), [null, '', '#sec-apr'])
+  assert.equal(secApr.scrollCalls.length, 1)
+  assert.equal(secApr.scrollCalls[0].behavior, 'smooth')
+  assert.equal(secApr.scrollCalls[0].block, 'start')
+
+  // During programmatic smooth scroll, IO callbacks for preceding months must not overwrite .is-cur
+  ioCb([{ isIntersecting: true, target: secMay, boundingClientRect: { top: 90 } }])
+  assert.equal(mLinks[1].classList.contains('is-cur'), true, '程序化滚动锁期间 IO 不得把 is-cur 回退到前一个月')
+  assert.equal(mLinks[0].classList.contains('is-cur'), false)
+
+  // Manual wheel immediately releases scroll lock and resumes IO tracking
+  for (const fn of winListeners.wheel || []) fn()
+  ioCb([{ isIntersecting: true, target: secMay, boundingClientRect: { top: 90 } }])
+  assert.equal(mLinks[0].classList.contains('is-cur'), true, '手动滚轮后应立即恢复 IO 追踪')
+  assert.equal(mLinks[1].classList.contains('is-cur'), false)
+
+  // Clicking again re-locks across long smooth scrolls until scrollend + grace timer settles
+  mLinks[1].dispatch('click', { preventDefault() {} })
+  const initialTimerId = timers.keys().next().value
+  for (const fn of winListeners.scroll || []) fn()
+  assert.equal(timers.has(initialTimerId), false, '持续滚动期间 scroll 事件应续期解锁计时器')
+  ioCb([{ isIntersecting: true, target: secMay, boundingClientRect: { top: 90 } }])
+  assert.equal(mLinks[1].classList.contains('is-cur'), true, '长距离平滑滚动期间 IO 不得回弹 is-cur')
+  for (const fn of winListeners.scrollend || []) fn()
+  ioCb([{ isIntersecting: true, target: secMay, boundingClientRect: { top: 90 } }])
+  assert.equal(mLinks[1].classList.contains('is-cur'), true, 'scrollend 当帧 IO 不得回弹 is-cur')
+  for (const t of Array.from(timers.values())) t.fn()
+  ioCb([{ isIntersecting: true, target: secMay, boundingClientRect: { top: 90 } }])
+  assert.equal(mLinks[0].classList.contains('is-cur'), true, '解锁计时结束后应恢复 IO 追踪')
 })
