@@ -133,14 +133,14 @@
     }).join('');
 
     var catsHtml =
-      '<button type="button" class="em-cat-btn" data-cat="' + CAT_ALL + '" aria-pressed="true">全部<i>' +
+      '<button type="button" class="toggle em-cat-btn" data-cat="' + CAT_ALL + '" aria-pressed="true">全部<i>' +
       items.length + '</i></button>' +
-      '<button type="button" class="em-cat-btn" data-cat="' + CAT_DAYONE + '" aria-pressed="false">首日<i>0</i></button>' +
-      '<button type="button" class="em-cat-btn" data-cat="' + CAT_FREE + '" aria-pressed="false">免费兑换码<i>0</i></button>' +
-      '<button type="button" class="em-cat-btn" data-cat="' + CAT_SPECIAL + '" aria-pressed="false">特别优惠<i>0</i></button>' +
+      '<button type="button" class="toggle em-cat-btn" data-cat="' + CAT_DAYONE + '" aria-pressed="false">首日<i>0</i></button>' +
+      '<button type="button" class="toggle em-cat-btn" data-cat="' + CAT_FREE + '" aria-pressed="false">免费兑换码<i>0</i></button>' +
+      '<button type="button" class="toggle em-cat-btn" data-cat="' + CAT_SPECIAL + '" aria-pressed="false">特别优惠<i>0</i></button>' +
       '<span class="em-cat-sep" aria-hidden="true"></span>' +
       data.cats.map(function (c, idx) {
-        return '<button type="button" class="em-cat-btn" data-cat="' + idx +
+        return '<button type="button" class="toggle em-cat-btn" data-cat="' + idx +
           '" aria-pressed="false">' + esc(c) + '<i>0</i></button>';
       }).join('');
 
@@ -157,7 +157,7 @@
           '<button type="button" id="em-bar-reset" class="op is-quiet em-reset-btn" hidden>重置筛选</button>' +
         '</div>' +
       '</div>' +
-      '<div class="em-cats" role="group" aria-label="收藏分类">' + catsHtml + '</div>';
+      '<div class="tool-chips em-cats" role="group" aria-label="收藏分类">' + catsHtml + '</div>';
 
     searchEl = document.getElementById('em-search');
     clearEl = document.getElementById('em-clear');

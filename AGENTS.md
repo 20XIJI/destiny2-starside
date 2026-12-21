@@ -37,7 +37,7 @@ Destiny 2 中文资料台（Starside）。零依赖纯静态站点（`site/`）+
 - **仅面向桌面端**：无视移动端适配，新页面、工具与交互只按桌面端设计、样式与验证，不为窄屏/触屏做响应式降级或额外维护。
 - **界面减法与信息克制**：优先复用 `assets/site.css` 既有外壳与控件（`main`、`.tool-search`、`.tool-empty`、`.toggle`、`.op`），不重复造页面私有容器或按钮；工具/图鉴页不写操作说明书式页首简介；同一数字不上下重复报数；卡片与弹窗不暴露内部工程字段（色值、提取实现）；无内容直接省略，不写「暂无说明」或空横杠占位；全站仅保留必要页脚，不声明数据来自 Bungie / Manifest。
 - **模态框交互底线**：所有 `<dialog>` 外部点击关闭必须要求 `pointerdown` 与 `click`/`pointerup` 同落在遮罩外侧（防弹窗内按下拖出误关），且模态框容器自身禁用 `:focus-visible` 整框焦圈。
-- **样式层**：先引 `assets/site.css`（全部语义配色、版心 `--wrap`/`--min`、外壳叠色与 UI 强调色 `--accent` 只在此定义），再引页面 `style.css`。
+- **样式层**：先引 `assets/site.css`（全部语义配色、版心 `--wrap`/`--min`、外壳叠色与 UI 强调色 `--accent` 只在此定义），再引页面 `style.css`；**优先复用公共样式**——新增或改动页面控件、筛选栏、标签/分页、弹窗与选中态时，必须先查 `assets/site.css` 直接复用既有类（如 `.tool-chips`/`.facet-bar`/`.tuck-row` + `.toggle` 星芒选中态、`.tool-search`、`.tool-empty`、`.op`），禁止在页面 `style.css` 里另起私有类重画同类交互或选中指示器。
 - **数据层读写**：换 manifest 跑 `python3 tools/facts.py --distill`（仅覆写 `data/catalog/`，对 `data/authored/` 零副作用）；全仓强制显式带类型主键 `EntityRef = <ns>:<id>`（`item:`/`perk:`/`set:`/`trait:`/`stat:`/`site:`，零裸数语法糖）；等价归并统一走 `resolve.Facts.canonical()`（`aliases.json` 1 跳 + `entities.json` `mod_family` + Tier A `(en.name, pci)` 自动归并）；合成实体以 `site:<slug>` 登记在 `data/authored/entities.json`。
 - **公共辅助一处定义**：文本剥离、归一化、计数断言、标记解析与图标登记统一调用 `tools/markup.py`（`inline()` 默认关闭 `rich=True` 富文本，按需开启）；外壳与弹窗检查标签唯一定义在 `tools/shell.py`。
 

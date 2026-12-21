@@ -109,8 +109,6 @@ main { min-height: 100vh; }
 }
 
 .em-cats {
-  display: flex;
-  align-items: center;
   gap: 2px 4px;
   flex-wrap: wrap;
   margin-inline: -6px;
@@ -125,49 +123,7 @@ main { min-height: 100vh; }
 }
 
 .em-cat-btn {
-  position: relative;
-  display: inline-flex;
-  align-items: baseline;
   gap: 4px;
-  padding: 4px 6px 6px;
-  border: 0;
-  border-radius: var(--r-sm) var(--r-sm) 0 0;
-  background-color: transparent;
-  color: var(--bone-dim);
-  font-family: var(--font-cn);
-  font-size: 13px;
-  line-height: 1.3;
-  cursor: pointer;
-  transition: color .14s, background-color .14s;
-}
-
-.em-cat-btn::after {
-  content: "";
-  position: absolute;
-  left: 6px;
-  right: 6px;
-  bottom: 0;
-  height: 2px;
-  background-color: transparent;
-  transition: background-color .14s;
-}
-
-.em-cat-btn:hover {
-  color: var(--bone);
-  background-color: var(--tint);
-}
-
-.em-cat-btn[aria-pressed="true"] {
-  color: var(--bone);
-  font-weight: 600;
-}
-
-.em-cat-btn[aria-pressed="true"]:hover {
-  background-color: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.em-cat-btn[aria-pressed="true"]::after {
-  background-color: var(--accent);
 }
 
 .em-cat-btn.is-zero { opacity: .42; }
