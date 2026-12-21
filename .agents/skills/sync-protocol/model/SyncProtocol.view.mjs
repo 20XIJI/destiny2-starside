@@ -55,8 +55,7 @@ export const step = (action) => {
   switch (action) {
     case "EditorBsave": return "editor saves remote build";
     case "EditorBdiscard": return "editor discards unlanded remote edits";
-    case "EditorBdrop": return "editor requests build deletion";
-    case "EditorApproveDrop": return "reviewer approves deletion";
+    case "EditorBdrop": return "reviewer marks build for removal";
     case "EditorApproveUpdate": return "reviewer approves a revision";
     case "EditorWithdrawDrop": return "reviewer withdraws deletion";
     case "LocalEdit": return "author edits local file";

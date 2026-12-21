@@ -396,7 +396,7 @@ test('a pending or approved removal leaves one row, a rejected one gives the bui
 
   const kept = api.builds(docs,
     [one, { _id: 's2', drop: 1, ok: -1, season: 's29-x', slug: 'a-hunter', md: '# 甲\n', at: '2' }])
-  assert.deepEqual(Array.from(kept, (b) => b.state).sort((a, b) => a.localeCompare(b)), ['live', 'no'])
+  assert.deepEqual(Array.from(kept, (b) => b.state), ['live'])
 })
 
 test('a build updated after going live lists once, under its latest approval', () => {
@@ -674,7 +674,7 @@ function makeFakeDom() {
   }
 }
 
-test('mark() auto-chunks 35 distinct rec jobs into 20 + 15 batches with zero batch too large and invalidates cross-page PEND (I11)', async () => {
+test('mark() dynamically packs emark jobs within 100 tx ops, invalidates cross-page PEND on approve, and preserves PEND_MD on pure reject (I11)', async () => {
   const batches = []
   const store = { sa_at: 'tok' }
   const localStorage = {
@@ -686,15 +686,16 @@ test('mark() auto-chunks 35 distinct rec jobs into 20 + 15 batches with zero bat
     const body = JSON.parse(init.body)
     assert.equal(body.a, 'emark')
     for (const job of body.jobs) assert.equal(job.version, 'seen-' + job.id)
-    const recs = new Set(body.jobs.map((j) => 'rec-' + j.id))
+    const recs = new Set(body.jobs.filter((j) => j.ok === 1).map((j) => 'rec-' + j.id))
     const txOps = 2 * body.jobs.length + 2 * recs.size + 2
-    assert.ok(txOps <= 100, `batch tx ops ${txOps} exceeded 100 limit`)
+    assert.ok(body.jobs.length <= 49 && txOps <= 100, `batch tx ops ${txOps} exceeded 100 limit`)
     batches.push(body.jobs.length)
     return { ok: true, status: 200, json: async () => ({ ok: 1 }) }
   }
   const doc = makeFakeDom()
   const { api } = adminApi({ fetch, localStorage, document: doc })
-  assert.equal(api.EMARK_CHUNK, 20)
+  assert.equal(api.EMARK_MAX_JOBS, 49)
+  assert.equal(api.EMARK_MAX_OPS, 100)
   api._state.me = { uid: 'u1', name: '审校甲', lv: 2 }
   const edits = []
   for (let i = 0; i < 35; i++) {
@@ -714,6 +715,7 @@ test('mark() auto-chunks 35 distinct rec jobs into 20 + 15 batches with zero bat
   }
   const otherEdit = {
     _id: 'e_other',
+    version: 'seen-e_other',
     doc: 'keys/exotic-weapons',
     kind: 'rec',
     rec: 'inventory-items/1000',
@@ -729,11 +731,29 @@ test('mark() auto-chunks 35 distinct rec jobs into 20 + 15 batches with zero bat
   api._pend['keys/exotic-weapons'] = [otherEdit]
 
   await api.mark({ doc: 'keys/exotic-weapon' }, edits.slice(0, 35), [])
-  assert.deepEqual(batches, [20, 15], '35 条不同 rec 应自动拆为 20 + 15 两批提交')
+  assert.deepEqual(batches, [24, 11], '35 条不同 rec 应按 100-op 预算动态拆为 24 + 11 两批')
   assert.ok(edits.slice(0, 35).every((e) => e.ok === 1 && e.okBy === '审校甲' && e.at > '2026-01-01T00:00:00.000Z'),
     '已通过条目应乐观更新 ok、okBy 与 at')
   assert.equal(api._pend['keys/exotic-weapon'], undefined, '本页 PEND 缓存应失效')
   assert.equal(api._pend['keys/exotic-weapons'], undefined, '命中同一 rec 的跨页 PEND 缓存应同步失效')
+
+  // Verify dynamic packing for same-doc approvals (48 in 1 tx) and pure rejections (49 in 1 tx)
+  const docEdits = Array.from({ length: 49 }, (_, i) => ({ _id: 'd' + i, doc: 'docs/boss-hp', version: 'v' + i }))
+  assert.deepEqual(Array.from(api.chunkEmarkJobs(docEdits.slice(0, 48), []), (c) => c.length), [48])
+  assert.deepEqual(Array.from(api.chunkEmarkJobs(docEdits, []), (c) => c.length), [48, 1])
+  assert.deepEqual(Array.from(api.chunkEmarkJobs([], docEdits), (c) => c.length), [49])
+  assert.deepEqual(Array.from(api.chunkEmarkJobs([], docEdits.concat([{ _id: 'd49', doc: 'docs/boss-hp', version: 'v49' }])), (c) => c.length), [49, 1])
+  assert.equal(api.chunkEmarkJobs([{ _id: 'bad', doc: 'docs/boss-hp' }], []), null)
+
+  // Pure reject keeps PEND_MD and prunes rejected entries in place
+  const r1 = { _id: 'r1', doc: 'docs/a', ok: 0, version: 'seen-r1' }
+  const r2 = { _id: 'r2', doc: 'docs/a', ok: 0, version: 'seen-r2' }
+  api._state.edits = [r1, r2]
+  api._pend['docs/a'] = [r1, r2]
+  api._pendMd['docs/a'] = '# 原文缓存'
+  await api.mark({ doc: 'docs/a' }, [], [r1])
+  assert.equal(api._pendMd['docs/a'], '# 原文缓存', '纯驳回不应清空 PEND_MD')
+  assert.deepEqual(Array.from(api._pend['docs/a'], (x) => x._id), ['r2'], '纯驳回后本地 PEND 仅保留未驳回项')
 })
 
 test('mark submits the rendered versions even after cross-page refresh and never retries a conflict', async () => {
@@ -820,7 +840,7 @@ test('crossRecConflicts aggregates pending rec edits sharing (rec, path) across 
   assert.equal(res.byKey['inventory-items/999|i18n/zh-CN/realgame_details'], undefined)
 })
 
-test('buildActs exposes bdrop for lv=1 on live builds, revoke for dropping, and bdiscard for dirty live builds (D10)', () => {
+test('buildActs restricts drop to lv>=2, exposes revoke for dropping, and bdiscard for dirty live builds (D10)', () => {
   const doc = makeFakeDom()
   const { api } = adminApi({ document: doc })
   const labelsOf = (nodes) => Array.from(nodes).filter((n) => n && n.tagName === 'BUTTON').map((n) => n.textContent)
@@ -828,13 +848,15 @@ test('buildActs exposes bdrop for lv=1 on live builds, revoke for dropping, and 
   api._state.me = { uid: 'u1', name: '编辑甲', lv: 1 }
   const liveBuild = { id: 'builds/s29/a-hunter', state: 'live', dirty: false, doc: { _id: 'builds/s29/a-hunter' }, meta: { name: '测试' } }
   const lv1Btns = labelsOf(api.buildActs(liveBuild, { _id: 'builds/s29/a-hunter' }, false))
-  assert.ok(lv1Btns.includes('申请移除'), 'lv=1 在已上线配装详情页必须可见「申请移除」')
+  assert.ok(!lv1Btns.includes('移至待下线') && !lv1Btns.includes('申请移除'), 'lv=1 在已上线配装详情页不得可见下线按钮')
   assert.ok(!lv1Btns.includes('保存'), 'lv=1 不可见「保存」')
 
   api._state.me = { uid: 'u2', name: '审核乙', lv: 2 }
+  assert.ok(labelsOf(api.buildActs(liveBuild, { _id: 'builds/s29/a-hunter' }, false)).includes('移至待下线'),
+    'lv>=2 在 live 状态必须可见「移至待下线」')
   const droppingBuild = { id: 'builds/s29/a-hunter', state: 'dropping', sub: { _id: 's_drop', drop: 1, ok: 1 }, meta: { name: '测试' } }
-  assert.ok(labelsOf(api.buildActs(droppingBuild, droppingBuild.sub, false)).includes('撤销移除'),
-    'lv>=2 在 dropping 状态必须可见「撤销移除」')
+  assert.ok(labelsOf(api.buildActs(droppingBuild, droppingBuild.sub, false)).includes('撤销下线'),
+    'lv>=2 在 dropping 状态必须可见「撤销下线」')
 
   const dirtyLive = { id: 'builds/s29/a-hunter', state: 'live', dirty: true, doc: { _id: 'builds/s29/a-hunter', hash: 'h2', landed: 'h1' }, meta: { name: '测试' } }
   assert.ok(labelsOf(api.buildActs(dirtyLive, { _id: 'builds/s29/a-hunter' }, false)).includes('放弃未上线修改'),
@@ -1262,4 +1284,230 @@ test('admin.js guards stale async view callbacks and preserves search focus/IME 
   await new Promise((r) => setTimeout(r, 0))
   const search3 = doc.getElementById('views').querySelector('input[type="search"]')
   assert.ok(search3 && search3 !== search2, '旧组字输入框已脱离 DOM 时，judgeAll 必须清理失效引用并正常重绘')
+})
+
+test('planPendSelection handles partial selection, conflict auto-reject, stale and cross-page guards', () => {
+  const { api } = adminApi()
+  const eClean = { _id: 'e1', doc: 'keys/a', blk: 1, cell: 0, ok: 0, version: 'v1' }
+  const eDupA = { _id: 'e2a', doc: 'keys/a', blk: 2, cell: 0, ok: 0, version: 'v2a' }
+  const eDupB = { _id: 'e2b', doc: 'keys/a', blk: 2, cell: 0, ok: 0, version: 'v2b' }
+  const eStale = { _id: 'e3', doc: 'keys/a', blk: 3, cell: 0, ok: 0, stale: true, version: 'v3' }
+  const eCross = { _id: 'e4', doc: 'keys/a', kind: 'rec', rec: 'mechanics/item:1', path: 'details', ok: 0, version: 'v4' }
+  const eOther = { _id: 'e5', doc: 'keys/b', kind: 'rec', rec: 'mechanics/item:1', path: 'details', ok: 0, version: 'v5' }
+  const pend = [eClean, eDupA, eDupB, eStale, eCross]
+  const groups = api.groupsOf(pend)
+  const cross = api.crossRecConflicts(pend.concat([eOther]))
+
+  const p1 = api.planPendSelection('keys/a', pend, groups, cross, { e1: 1, e2a: 1 })
+  assert.equal(p1.canApprove, true)
+  assert.deepEqual(Array.from(p1.approvals, (x) => x._id), ['e1', 'e2a'])
+  assert.deepEqual(Array.from(p1.autoRejects, (x) => x._id), ['e2b'], '同格冲突仅选一份时自动附带驳回同组其余项')
+
+  const p2 = api.planPendSelection('keys/a', pend, groups, cross, { e2a: 1, e2b: 1 })
+  assert.equal(p2.canApprove, false)
+  assert.match(p2.reason, /多份改动/)
+
+  const p3 = api.planPendSelection('keys/a', pend, groups, cross, { e1: 1, e3: 1 })
+  assert.equal(p3.canApprove, false)
+  assert.match(p3.reason, /原文已变更/)
+
+  const p4 = api.planPendSelection('keys/a', pend, groups, cross, { e4: 1 })
+  assert.equal(p4.canApprove, false)
+  assert.match(p4.reason, /跨页冲突/)
+
+  // Overlapping docs/ spans and drifted blk targeting same cell must be blocked by docSpanConflicts / planPendSelection
+  const md = [
+    '| 名称 | 数值 |',
+    '|---|---|',
+    '| 甲 | 100 |',
+    '| 乙 | 200 |',
+  ].join('\n')
+  const delRow = { _id: 'd-del', doc: 'docs/a', op: 'delete', blk: 2, cell: -1, before: '| 甲 | 100 |', after: '', ok: 0, version: 'vd1' }
+  const repCell = { _id: 'd-rep', doc: 'docs/a', op: 'replace', blk: 2, cell: 1, before: '100', after: '150', ok: 0, version: 'vd2' }
+  const insRow = { _id: 'd-ins', doc: 'docs/a', op: 'insert_after', blk: 2, cell: -1, before: '| 甲 | 100 |', after: '| 丙 | 300 |', ok: 0, version: 'vd3' }
+  const driftA = { _id: 'd-da', doc: 'docs/a', op: 'replace', blk: 3, cell: 1, before: '200', after: '210', ok: 0, version: 'vd4' }
+  const driftB = { _id: 'd-db', doc: 'docs/a', op: 'replace', blk: 9, cell: 1, before: '200', after: '220', ok: 0, version: 'vd5' }
+
+  const ov1 = api.planPendSelection('docs/a', [delRow, repCell], api.groupsOf([delRow, repCell]), { byKey: {}, byDoc: {} }, { 'd-del': 1, 'd-rep': 1 }, md)
+  assert.equal(ov1.canApprove, false, '同行 delete + cell replace 必须拦截')
+  assert.match(ov1.reason, /位置重叠/)
+
+  const ov2 = api.planPendSelection('docs/a', [delRow, insRow], api.groupsOf([delRow, insRow]), { byKey: {}, byDoc: {} }, { 'd-del': 1, 'd-ins': 1 }, md)
+  assert.equal(ov2.canApprove, false, '同行 delete + insert_after 必须拦截')
+
+  const ov3 = api.planPendSelection('docs/a', [driftA, driftB], api.groupsOf([driftA, driftB]), { byKey: {}, byDoc: {} }, { 'd-da': 1, 'd-db': 1 }, md)
+  assert.equal(ov3.canApprove, false, '行号漂移后落入同一格的两条 replace 必须拦截')
+
+  // chunkEmarkJobs keeps a group's autoReject adjacent to its winning approval
+  const recWins = Array.from({ length: 24 }, (_, i) => ({
+    _id: 'w' + i, doc: 'keys/a', kind: 'rec', rec: 'mechanics/item:' + i, path: 'details', version: 'vw' + i,
+  }))
+  const pairedRej = { _id: 'rj0', doc: 'keys/a', kind: 'rec', rec: 'mechanics/item:0', path: 'details', version: 'vrj0' }
+  const packed = api.chunkEmarkJobs(recWins, [pairedRej])
+  assert.ok(packed[0].some((j) => j.id === 'w0') && packed[0].some((j) => j.id === 'rj0'),
+    '同组胜出项与自动驳回项应优先打包进同一事务')
+})
+
+test('buildBatchActions exposes stage-specific actions without any bulk approve and runBuildBatch chunks by 30', async () => {
+  const calls = []
+  const doc = makeFakeDom()
+  const { api } = adminApi({
+    document: doc,
+    localStorage: { getItem: () => 'tok' },
+    fetch: async (_url, init) => {
+      const body = JSON.parse(init.body)
+      calls.push(body)
+      if (body.a === 'sbatch') {
+        if (body.op === 'sdrop') {
+          return { ok: false, status: 400, json: async () => ({ error: 'server error' }) }
+        }
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            ok: 1,
+            results: body.items.map((it, i) => (i === 0 ? { i, id: it.id, ok: 0, error: 'conflict' } : { i, id: it.id, ok: 1 })),
+          }),
+        }
+      }
+      return { ok: true, status: 200, json: async () => ({ me: { uid: 'u', name: '审', lv: 2 }, docs: [], subs: [], edits: [] }) }
+    },
+  })
+  const labels = (st, items) => Array.from(api.buildBatchActions(st, items)).map((n) => n.textContent)
+  const waitLabels = labels('wait', [{ state: 'wait', sub: { _id: 'w1', hash: 'h1' } }])
+  assert.deepEqual(waitLabels, ['批量驳回（1）', '批量删除（1）'])
+  assert.ok(!waitLabels.some((t) => t.includes('通过')), '待审批量动作严禁包含通过')
+
+  const passLabels = labels('pass', [
+    { state: 'pass', sub: { _id: 'p1', hash: 'h1' } },
+    { state: 'live', dirty: true, id: 'builds/s29/a', doc: { hash: 'h2', landed: 'h1' } },
+  ])
+  assert.deepEqual(passLabels, ['退回待审（1）', '放弃未上线修改（1）'])
+  assert.deepEqual(labels('live', [{ state: 'live', id: 'builds/s29/a' }]), ['移至待下线（1）'])
+  assert.deepEqual(labels('dropping', [{ state: 'dropping', sub: { _id: 'd1', drop: 1 } }]), ['撤销下线（1）'])
+  assert.deepEqual(labels('no', [{ state: 'no', sub: { _id: 'n1', hash: 'h1' } }]), ['撤回驳回（1）', '批量删除（1）'])
+
+  const items = Array.from({ length: 35 }, (_, i) => ({ id: 'builds/s29/b-' + i }))
+  const res = await api.runBuildBatch('bdrop', items, '移至待下线')
+  assert.deepEqual(calls.map((c) => c.a), ['sbatch', 'sbatch', 'boot'])
+  assert.equal(calls[0].items.length, 30)
+  assert.equal(calls[1].items.length, 5)
+  assert.equal(res.okCount, 33)
+  assert.equal(res.failCount, 2)
+
+  // First-chunk failure (okCount === 0) must not trigger unnecessary boot refresh
+  calls.length = 0
+  const failRes = await api.runBuildBatch('sdrop', [{ id: 'w1' }], '删除')
+  assert.deepEqual(calls.map((c) => c.a), ['sbatch'], '首批即失败时不应触发多余的 boot 刷新')
+  assert.equal(failRes.okCount, 0)
+  assert.equal(failRes.failCount, 1)
+})
+
+test('mark() pure-reject in-place redraw keeps 全部通过 enabled after clearing last stale blocker', async () => {
+  const byId = {}
+  const makeNode = (tag) => {
+    const node = {
+      tagName: String(tag || 'div').toUpperCase(),
+      className: '',
+      children: [],
+      parentNode: null,
+      style: { removeProperty() {}, setProperty() {} },
+      dataset: {},
+      disabled: false,
+      hidden: false,
+      get isConnected() {
+        let p = this
+        while (p) { if (p._root) return true; p = p.parentNode }
+        return false
+      },
+      setAttribute(k, v) { if (k === 'class') this.className = v },
+      getAttribute() { return null },
+      removeAttribute() {},
+      addEventListener() {},
+      appendChild(c) {
+        if (c && typeof c === 'object') c.parentNode = this
+        this.children.push(c)
+        return c
+      },
+      classList: { toggle() {}, add() {}, remove() {} },
+      querySelector(sel) { return this.querySelectorAll(sel)[0] || null },
+      querySelectorAll(sel) {
+        const out = []
+        const parts = sel.split(',').map((s) => s.trim())
+        const match = (n) => parts.some((p) => {
+          if (p.startsWith('.')) return String(n.className || '').split(/\s+/).includes(p.slice(1))
+          return n.tagName === p.toUpperCase()
+        })
+        const walk = (n) => {
+          for (const c of n.children || []) {
+            if (!c || typeof c === 'string') continue
+            if (match(c)) out.push(c)
+            walk(c)
+          }
+        }
+        walk(this)
+        return out
+      },
+      get textContent() { return this.children.map((c) => (typeof c === 'string' ? c : c.textContent)).join('') },
+      set textContent(v) {
+        for (const c of this.children) if (c && typeof c === 'object') c.parentNode = null
+        this.children = v ? [String(v)] : []
+      },
+    }
+    return node
+  }
+  const doc = {
+    createElement: makeNode,
+    createTextNode: (t) => String(t),
+    getElementById: (id) => byId[id] || null,
+    querySelectorAll: () => [],
+  }
+  for (const id of ['detail', 'stage', 'stage-head', 'stage-foot', 'pane', 'views', 'ib', 'queue', 'n-wait']) {
+    const n = makeNode('div')
+    n._root = true
+    byId[id] = n
+  }
+  byId.detail.appendChild(byId['stage-head'])
+  byId.detail.appendChild(byId.pane)
+  const clean = { _id: 'e-clean', doc: 'docs/a', blk: 0, cell: -1, before: '甲', after: '甲改', ok: 0, at: '2026-12-01T00:00:00.000Z', by: '编', version: 'a'.repeat(64) }
+  const stale = { _id: 'e-stale', doc: 'docs/a', blk: 1, cell: -1, before: '已不存在', after: '乙改', ok: 0, at: '2026-12-01T00:00:01.000Z', by: '编', version: 'b'.repeat(64) }
+  const sandbox = {
+    console,
+    atob,
+    document: doc,
+    history: { replaceState() {}, pushState() {} },
+    location: { search: '', pathname: '/admin/index.html' },
+    localStorage: { getItem: () => 'tok', setItem() {}, removeItem() {} },
+    Option: function () { return makeNode('option') },
+    module: { exports: {} },
+    window: { addEventListener() {}, starsidePages: [['docs/a', '页A', 'a/index.html', '分组', '', '']] },
+    fetch: async (_u, init) => {
+      const body = JSON.parse(init.body)
+      if (body.a === 'pend') {
+        return { ok: true, status: 200, json: async () => ({ pend: [clean, { ...stale, stale: true }], md: '甲\n丙' }) }
+      }
+      if (body.a === 'emark') return { ok: true, status: 200, json: async () => ({ ok: 1 }) }
+      return { ok: true, status: 200, json: async () => ({ ok: 1 }) }
+    },
+  }
+  sandbox.window.starsideTerms = readGz('admin/terms.json.gz').data
+  vm.createContext(sandbox)
+  for (const rel of ['admin/dialect.js', 'builds/source.js', 'admin/shared.js']) {
+    vm.runInContext(fs.readFileSync(path.join(site, rel), 'utf8'), sandbox, { filename: rel })
+  }
+  const adminSrc = fs.readFileSync(path.join(site, 'admin/admin.js'), 'utf8')
+    .replace('var api = {', 'var api = { _V: V, _pageDetail: pageDetail,')
+  vm.runInContext(adminSrc, sandbox, { filename: 'admin/admin.js' })
+  const api = sandbox.module.exports
+  api._state.me = { uid: 'u1', name: '审校', lv: 2 }
+  api._state.edits = [clean, stale]
+  api._V.view = 'queue'
+  api._V.sel = 'p:docs/a'
+  await api._pageDetail({ doc: 'docs/a', page: { title: '页A', url: 'a/index.html', group: '分组' }, list: [clean, stale], people: ['编'] })
+
+  const allBtn = byId['stage-head'].querySelectorAll('button').find((b) => b.textContent.startsWith('全部通过'))
+  assert.ok(allBtn && allBtn.disabled === true, '存在陈旧项时「全部通过」初始须禁用')
+  await api.mark({ doc: 'docs/a', page: { title: '页A' } }, [], [{ ...stale, stale: true }])
+  assert.equal(allBtn.textContent, '全部通过（1）')
+  assert.equal(allBtn.disabled, false, '纯驳回清除最后冲突后，.finally() 不得把「全部通过」重新锁死')
 })

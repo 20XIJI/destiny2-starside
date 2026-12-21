@@ -6,6 +6,7 @@ const { editVersion, buildRevision } = require('./edits.js')
 const BUILD_ID_RE = /^builds\/([^/]+)\/([^/]+)$/
 const ANON_KEY_CAP = 3
 const ANON_PEND_CAP = 200
+const MAX_BUILD_BATCH = 30
 
 function stripSubBody(ctx, s) {
   const { md, ...rest } = s
@@ -174,21 +175,28 @@ async function bdrop(ctx, body, me) {
   const id = String(body.id || '')
   const m = BUILD_ID_RE.exec(id)
   if (!m) throw new Error('bad id')
-  const cur = (await ctx.docs.doc(id).get()).data[0]
-  if (!cur) throw new Error('no doc')
+  const canonicalId = 'drop-' + ctx.sha1(id)
+  const old = await ctx.subs.where({ season: m[1], slug: m[2], drop: 1, ok: ctx._.neq(-1) }).limit(1).get()
+  const targetId = old.data.length ? old.data[0]._id : canonicalId
   const at = new Date().toISOString()
-  const old = await ctx.subs.where({ season: m[1], slug: m[2], drop: 1, ok: 0 }).limit(1).get()
-  const set = {
-    md: cur.md, season: m[1], slug: m[2], drop: 1, ok: 0, at,
-    by: me.name, uid: me.uid, key: ctx.fingerprint(cur.md)
-  }
-  if (old.data.length) {
-    const r = ctx.checked(await ctx.subs.where({ _id: old.data[0]._id, drop: 1, ok: 0 }).update(set))
-    if (r.updated !== 1) throw new Error('conflict')
-    return { ok: 1, id: old.data[0]._id }
-  }
-  const r = await ctx.subs.add(set)
-  return { ok: 1, id: r.id }
+  return ctx.runTx(async (tx) => {
+    const cur = ctx.checked(await tx.collection('docs').doc(id).get()).data
+    if (!cur) throw new Error('no doc')
+    const set = {
+      md: cur.md, season: m[1], slug: m[2], drop: 1, ok: 1, at,
+      by: me.name, uid: me.uid, okBy: me.name, key: ctx.fingerprint(cur.md),
+    }
+    await advanceClock(ctx, approvalClock(ctx, tx, id))
+    const ref = tx.collection('subs').doc(targetId)
+    const prev = ctx.checked(await ref.get()).data
+    if (prev) {
+      if (ctx.checked(await ref.update(set)).updated !== 1) throw new Error('conflict')
+    } else {
+      if (targetId !== canonicalId) throw new Error('conflict')
+      ctx.checked(await ref.create(set))
+    }
+    return { ok: 1, id: targetId }
+  })
 }
 
 // CloudBase 事务只能按 doc 操作。审批与删除争写同一配装的版本，防止列完候选后
@@ -230,22 +238,25 @@ async function smark(ctx, body, me) {
   if (!cur) throw new Error('no sub')
   const expectedHash = body.baseHash !== undefined ? String(body.baseHash) : null
   if (expectedHash !== null && ctx.sha1(String(cur.md || '')) !== expectedHash) throw new Error('conflict')
+  if (body.expectDrop !== undefined && Boolean(cur.drop) !== Boolean(body.expectDrop)) throw new Error('bad sub type')
+  const was = Number(cur.ok)
+  if (body.baseOk !== undefined && was !== Number(body.baseOk)) throw new Error('conflict')
 
   if (body.md !== undefined && String(body.md) !== cur.md) set.edBy = me.name
 
   const expectedClocks = new Map()
   let revertTargetId = ''
   let newBuildTargetId = ''
-  const was = Number(cur.ok)
+  let removeDrop = false
   if (ok === 0 && cur.drop) {
     if (was !== 1) throw new Error('bad sub type')
-    set.ok = -1
+    removeDrop = true
   } else if (!cur.drop) {
     if (ok === 0 && was !== 1 && was !== -1) throw new Error('already pending')
     if ((ok === 0 || ok === -1) && was === 1 && cur.season && cur.slug) {
       revertTargetId = ctx.buildId(cur.season, cur.slug)
       if ((await ctx.docs.doc(revertTargetId).get()).data.length) {
-        throw new Error('已上站，请走申请移除')
+        throw new Error('已上站，请移至待下线')
       }
     }
     if (ok === 0 && was === -1 && cur.key) {
@@ -297,7 +308,7 @@ async function smark(ctx, body, me) {
         live.drop !== cur.drop || live.updates !== cur.updates) throw new Error('conflict')
     if (revertTargetId) {
       const liveDoc = ctx.checked(await tx.collection('docs').doc(revertTargetId).get()).data
-      if (liveDoc) throw new Error('已上站，请走申请移除')
+      if (liveDoc) throw new Error('已上站，请移至待下线')
     }
     if (newBuildTargetId) {
       const existingTarget = ctx.checked(await tx.collection('docs').doc(newBuildTargetId).get()).data
@@ -311,9 +322,58 @@ async function smark(ctx, body, me) {
         ctx.checked(await tx.collection('docs').doc(docId).set({ ...doc, landed: '', landedVersion: crypto.randomUUID() }))
       }
     }
+    if (removeDrop) {
+      if (live.season && live.slug) {
+        await advanceClock(ctx, approvalClock(ctx, tx, ctx.buildId(live.season, live.slug)))
+      }
+      if (ctx.checked(await tx.collection('subs').doc(live._id).remove()).deleted !== 1) throw new Error('conflict')
+      return
+    }
     await writeVerdict(ctx, tx, live, set, expectedClocks)
   })
   return { ok: 1 }
+}
+
+async function sbatch(ctx, body, me) {
+  const op = String(body.op || '')
+  const items = body.items
+  if (!['reject', 'reopen', 'sdrop', 'bdrop', 'undrop', 'bdiscard'].includes(op)) throw new Error('bad op')
+  if (!Array.isArray(items) || !items.length || items.length > MAX_BUILD_BATCH) throw new Error('bad batch')
+  const seen = new Set()
+  const results = []
+  for (let i = 0; i < items.length; i++) {
+    const raw = items[i]
+    const id = raw && typeof raw === 'object' ? String(raw.id || '').trim() : ''
+    if (!id || seen.has(id)) {
+      results.push({ i, id, ok: 0, error: 'bad id' })
+      continue
+    }
+    seen.add(id)
+    try {
+      if (op === 'bdrop') {
+        const r = await bdrop(ctx, { id }, me)
+        results.push({ i, id, ok: 1, subId: r.id })
+      } else if (op === 'sdrop') {
+        await sdrop(ctx, { id }, me)
+        results.push({ i, id, ok: 1 })
+      } else if (op === 'bdiscard') {
+        await bdiscard(ctx, { id, baseHash: raw.baseHash, baseLanded: raw.baseLanded }, me)
+        results.push({ i, id, ok: 1 })
+      } else if (op === 'undrop') {
+        await smark(ctx, { id, ok: 0, baseOk: 1, expectDrop: 1 }, me)
+        results.push({ i, id, ok: 1 })
+      } else if (op === 'reject') {
+        await smark(ctx, { id, ok: -1, baseOk: 0, expectDrop: 0, ...(raw.baseHash !== undefined ? { baseHash: raw.baseHash } : {}) }, me)
+        results.push({ i, id, ok: 1 })
+      } else if (op === 'reopen') {
+        await smark(ctx, { id, ok: 0, expectDrop: 0, ...(raw.baseHash !== undefined ? { baseHash: raw.baseHash } : {}) }, me)
+        results.push({ i, id, ok: 1 })
+      }
+    } catch (e) {
+      results.push({ i, id, ok: 0, error: String(e && e.message ? e.message : e) })
+    }
+  }
+  return { ok: 1, results }
 }
 
 async function list(ctx) {
@@ -515,4 +575,4 @@ async function drop(ctx, body) {
   return { ok: 1 }
 }
 
-module.exports = { boot, body: getBody, ssave, bsave, bdiscard, sdrop, bdrop, smark, list, mark, like, sub, rekey, drop }
+module.exports = { boot, body: getBody, ssave, bsave, bdiscard, sdrop, bdrop, smark, sbatch, list, mark, like, sub, rekey, drop }

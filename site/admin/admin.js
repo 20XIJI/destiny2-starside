@@ -33,7 +33,9 @@
   function mountForm (w, md, reviewer, onSkip) { return SH().mountForm(w, md, reviewer, onSkip) }
   function wantTerms () { return SH().wantTerms('../').catch(function () { return null }) }
 
-  var EMARK_CHUNK = 20
+  var EMARK_MAX_JOBS = 49
+  var EMARK_MAX_OPS = 100
+  var BUILD_BATCH_MAX = 30
   var $ = function (id) { return document.getElementById(id) }
   var LV = { 1: '编辑', 2: '审核员', 3: '管理员', 4: '超级管理员', 5: '本机' }
   var S = { me: null, docs: [], edits: [], subs: [], more: false, subsCursor: null, subsMore: false, histLoaded: false, histMore: false, histCursor: null }
@@ -500,8 +502,9 @@
       var ok = Number(s.ok)
       var id = s.season && s.slug ? B().id(s.season, s.slug) : ''
       if (s.drop) {
+        if (ok === -1) return
         out.push({ sub: s, id: id, md: s.md || '', meta: subMetaOf(s), at: s.at,
-          state: ok === 0 ? 'wait' : ok === -1 ? 'no' : 'dropping' })
+          state: ok === 0 ? 'wait' : 'dropping' })
         return
       }
       if (ok === 1 && id && last[id] !== s) return
@@ -528,7 +531,7 @@
     ['wait', '待审', '等待审核', '投稿与改动提交后尚未审核'],
     ['pass', '通过', '待上线', '已通过，下次站点更新时上线'],
     ['live', '完成', '已上线', '已在站上'],
-    ['dropping', '待移除', '待下线', '移除申请已批准，下次站点更新时下线'],
+    ['dropping', '待移除', '待下线', '已移至待下线，下次站点更新时下线；此前可随时撤销'],
     ['no', '驳回', '可撤回', '已驳回的投稿，可撤回；删除后不可恢复']
   ]
   var STATE = {}
@@ -561,7 +564,18 @@
             hok: 0, hdoc: '', hwho: '', hq: '', hsel: null, add: false }
   var PEND = {}
   var PEND_MD = {}
+  var pendPicked = {}
+  var buildPicked = {}
+  var lastBuildPick = null
+  var buildBatchBusy = false
+  var buildBatchMsg = ''
+  var pendingFocusChk = null
   var pendTip = ''
+
+  function clearBuildSelection () {
+    buildPicked = {}
+    lastBuildPick = null
+  }
 
   function allPendingEdits (extra) {
     var byId = {}
@@ -790,6 +804,7 @@
   function tab (v) {
     var go = function () {
       if (v === 'eds') edsCache = null
+      clearBuildSelection()
       morph({ view: v, sel: null, hsel: null }, 'replaceState')
     }
     if (formDirty()) {
@@ -881,6 +896,7 @@
   }
   function flushJudgeRedraw () {
     if (V.view !== 'queue') return
+    if (buildBatchBusy) { judgeRedrawPending = true; return }
     if (searchImeEl) {
       if (searchImeEl.isConnected) { judgeRedrawPending = true; return }
       searchImeEl = null
@@ -919,7 +935,7 @@
       out.push(h('button', { type: 'button', title: s[3],
         class: 'stage' + (s[0] === 'wait' && c ? ' hot' : '') + (c ? '' : ' zero'),
         'aria-pressed': V.status === s[0] ? 'true' : 'false',
-        onclick: function () { V.status = s[0]; V.kind = 'all'; render() } },
+        onclick: function () { V.status = s[0]; V.kind = 'all'; clearBuildSelection(); render() } },
       h('b', { text: String(c) }), h('span', { text: s[1] }), h('small', { text: s[2] })))
       if (i < 2) out.push(h('span', { class: 'arrow', 'aria-hidden': 'true', text: '→' }))
       if (i === 2) out.push(h('span', { class: 'gap', 'aria-hidden': 'true' }))
@@ -932,7 +948,7 @@
     var dupList = dups && b.state === 'wait' && b.sub && !b.sub.drop && b.sub.key ? dups[b.sub.key] : null
     return [
       dupList && dupList.length > 1 && h('span', { class: 'x-cross-pill', text: '同配置 ' + dupList.length + ' 份待审' }),
-      b.sub && b.sub.drop && h('span', { class: 'x-flag warn', text: '移除申请' }),
+      b.sub && b.sub.drop && h('span', { class: 'x-flag warn', text: b.state === 'dropping' ? '待下线' : '移除申请' }),
       b.dirty && h('span', { class: 'x-flag', text: '线上已修改' }),
       m.set && h('span', { class: 'x-flag', text: '合集，' + m.set + ' 套' }),
       b.sub && b.sub.updates && h('span', { class: 'x-flag', text: '更新已上线配装' }),
@@ -940,6 +956,213 @@
     ].filter(Boolean)
   }
   function titleOf (b) { return metaOf(b).name || (b.id ? b.id.split('/').pop() : '未命名') }
+
+  function runBuildBatch (op, items, label) {
+    if (buildBatchBusy || !Array.isArray(items) || !items.length) {
+      return Promise.resolve({ okCount: 0, failCount: 0, errors: [] })
+    }
+    buildBatchBusy = true
+    var totalChunks = Math.ceil(items.length / BUILD_BATCH_MAX)
+    buildBatchMsg = totalChunks > 1 ? '正在' + label + '（第 1/' + totalChunks + ' 批）…' : '正在' + label + '…'
+    var liveTipHost = function () {
+      var v = typeof document !== 'undefined' ? $('views') : null
+      if (!v) return null
+      return v.querySelector('.b-batch') || v.querySelector('.bar') || v
+    }
+    if (typeof document !== 'undefined' && $('views') && V.view === 'queue' && !inbox()) render()
+    var okCount = 0
+    var failCount = 0
+    var errors = []
+    var run = Promise.resolve()
+    for (var off = 0, idx = 0; off < items.length; off += BUILD_BATCH_MAX, idx++) {
+      ;(function (chunk, chunkIdx) {
+        run = run.then(function () {
+          buildBatchMsg = totalChunks > 1
+            ? '正在' + label + '（第 ' + (chunkIdx + 1) + '/' + totalChunks + ' 批）…'
+            : '正在' + label + '…'
+          var host = liveTipHost()
+          if (host) tip(host, buildBatchMsg)
+          return call('sbatch', { op: op, items: chunk }).then(function (r) {
+            var res = Array.isArray(r && r.results) ? r.results : []
+            chunk.forEach(function (it, i) {
+              var one = res[i]
+              if (one && one.ok === 1) {
+                okCount++
+              } else {
+                failCount++
+                var rawErr = (one && one.error) || '未知错误'
+                var msg = SH().MSG[rawErr] || rawErr
+                if (errors.indexOf(msg) < 0) errors.push(msg)
+              }
+            })
+          })
+        })
+      })(items.slice(off, off + BUILD_BATCH_MAX), idx)
+    }
+    var finishMsg = function (msg, bad) {
+      var v = typeof document !== 'undefined' ? $('views') : null
+      if (!v) return
+      buildBatchBusy = false
+      buildBatchMsg = ''
+      judgeRedrawPending = false
+      if (bad) {
+        pendTip = ''
+        render()
+        tip(liveTipHost() || v, msg, 1)
+      } else {
+        pendTip = msg
+        render()
+      }
+    }
+    return run.then(function () {
+      var msg = failCount
+        ? label + '完成：成功 ' + okCount + ' 条，失败 ' + failCount + ' 条' + (errors.length ? '（' + errors.slice(0, 2).join('；') + '）' : '')
+        : '已' + label + ' ' + okCount + ' 条'
+      if (okCount === 0) {
+        finishMsg(msg, true)
+        return { okCount: okCount, failCount: failCount, errors: errors }
+      }
+      clearBuildSelection()
+      return load().then(function () {
+        finishMsg(msg, failCount > 0)
+        return { okCount: okCount, failCount: failCount, errors: errors }
+      }, function (e) {
+        finishMsg(msg + '；刷新列表失败：' + say(e), true)
+        return { okCount: okCount, failCount: failCount, errors: errors }
+      })
+    }, function (e) {
+      var errText = say(e)
+      var msg = okCount
+        ? '已' + label + ' ' + okCount + ' 条，后续批次失败：' + errText
+        : label + '失败：' + errText
+      if (okCount === 0 || (e && e.message === 'forbidden')) {
+        finishMsg(msg, true)
+        return { okCount: okCount, failCount: items.length - okCount, errors: errors.concat([errText]) }
+      }
+      clearBuildSelection()
+      return load().then(function () {
+        finishMsg(msg, true)
+        return { okCount: okCount, failCount: items.length - okCount, errors: errors.concat([errText]) }
+      }, function (err) {
+        finishMsg(msg + '；刷新失败：' + say(err), true)
+        return { okCount: okCount, failCount: items.length - okCount, errors: errors.concat([errText]) }
+      })
+    }).finally(function () {
+      var wasBusy = buildBatchBusy
+      buildBatchBusy = false
+      buildBatchMsg = ''
+      if (wasBusy && typeof document !== 'undefined' && $('views') && V.view === 'queue' && !inbox()) render()
+      if (judgeRedrawPending) {
+        judgeRedrawPending = false
+        flushJudgeRedraw()
+      }
+    })
+  }
+
+  function buildBatchActions (status, picked) {
+    var out = []
+    if (!picked.length) return out
+    var runConfirm = function (opts, op, items, label) {
+      return async function () {
+        if (opts && !(await askConfirm(opts))) return
+        void runBuildBatch(op, items, label)
+      }
+    }
+    if (status === 'wait') {
+      var normal = picked.filter(function (b) { return b.sub && !b.sub.drop })
+      var deletable = picked.filter(function (b) { return b.sub })
+      if (normal.length) {
+        out.push(btn('批量驳回（' + normal.length + '）', 'sm', {
+          onclick: runConfirm({
+            title: '批量驳回投稿',
+            message: '驳回所选 ' + normal.length + ' 条待审投稿？可在「驳回」中撤回。',
+            okText: '批量驳回',
+            cancelText: '取消'
+          }, 'reject', normal.map(function (b) {
+            return b.sub.hash ? { id: b.sub._id, baseHash: b.sub.hash } : { id: b.sub._id }
+          }), '驳回')
+        }))
+      }
+      if (deletable.length) {
+        out.push(btn('批量删除（' + deletable.length + '）', 'danger sm', {
+          onclick: runConfirm({
+            title: '批量删除待审投稿',
+            message: '永久删除所选 ' + deletable.length + ' 条待审投稿，不可恢复。',
+            okText: '永久删除',
+            cancelText: '取消',
+            destructive: true
+          }, 'sdrop', deletable.map(function (b) { return { id: b.sub._id } }), '删除')
+        }))
+      }
+    } else if (status === 'pass') {
+      var passSubs = picked.filter(function (b) { return b.state === 'pass' && b.sub })
+      var dirtyLives = picked.filter(function (b) { return b.state === 'live' && b.dirty && b.doc })
+      if (passSubs.length) {
+        out.push(btn('退回待审（' + passSubs.length + '）', 'sm', {
+          onclick: runConfirm(null, 'reopen', passSubs.map(function (b) {
+            return b.sub.hash ? { id: b.sub._id, baseHash: b.sub.hash } : { id: b.sub._id }
+          }), '退回待审')
+        }))
+      }
+      if (dirtyLives.length) {
+        out.push(btn('放弃未上线修改（' + dirtyLives.length + '）', 'danger sm', {
+          onclick: runConfirm({
+            title: '批量放弃未上线修改',
+            message: '放弃所选 ' + dirtyLives.length + ' 套配装未上线的修改，还原为已上线版本？',
+            okText: '放弃修改',
+            cancelText: '取消',
+            destructive: true
+          }, 'bdiscard', dirtyLives.map(function (b) {
+            return { id: b.id, baseHash: b.doc.hash, baseLanded: b.doc.landed }
+          }), '放弃未上线修改')
+        }))
+      }
+    } else if (status === 'live') {
+      out.push(btn('移至待下线（' + picked.length + '）', 'danger sm', {
+        onclick: runConfirm({
+          title: '批量移至待下线',
+          message: '将所选 ' + picked.length + ' 套配装移至待下线？将在下次站点更新时下线，此前可随时撤销。',
+          okText: '移至待下线',
+          cancelText: '取消',
+          destructive: true
+        }, 'bdrop', picked.map(function (b) { return { id: b.id } }), '移至待下线')
+      }))
+    } else if (status === 'dropping') {
+      var drops = picked.filter(function (b) { return b.sub && b.sub.drop })
+      if (drops.length) {
+        out.push(btn('撤销下线（' + drops.length + '）', 'sm', {
+          onclick: runConfirm({
+            title: '批量撤销下线',
+            message: '撤销所选 ' + drops.length + ' 套配装的下线标记？这些配装将继续保留在站上。',
+            okText: '撤销下线',
+            cancelText: '取消'
+          }, 'undrop', drops.map(function (b) { return { id: b.sub._id } }), '撤销下线')
+        }))
+      }
+    } else if (status === 'no') {
+      var reopenNos = picked.filter(function (b) { return b.sub && !b.sub.drop })
+      var delNos = picked.filter(function (b) { return b.sub })
+      if (reopenNos.length) {
+        out.push(btn('撤回驳回（' + reopenNos.length + '）', 'sm', {
+          onclick: runConfirm(null, 'reopen', reopenNos.map(function (b) {
+            return b.sub.hash ? { id: b.sub._id, baseHash: b.sub.hash } : { id: b.sub._id }
+          }), '撤回驳回')
+        }))
+      }
+      if (delNos.length) {
+        out.push(btn('批量删除（' + delNos.length + '）', 'danger sm', {
+          onclick: runConfirm({
+            title: '批量删除驳回稿',
+            message: '永久删除所选 ' + delNos.length + ' 条驳回稿，不可恢复。',
+            okText: '永久删除',
+            cancelText: '取消',
+            destructive: true
+          }, 'sdrop', delNos.map(function (b) { return { id: b.sub._id } }), '删除')
+        }))
+      }
+    }
+    return out
+  }
 
   function queueView () {
     var box = $('views')
@@ -953,6 +1176,7 @@
     var ps = V.kind === 'build' ? [] : allPs
     var nb = allBs.length
     var np = allPs.length
+    var canReview = !!(S.me && S.me.lv >= 2)
     var scenes = VOCAB.scenes.slice()
     var classes = VOCAB.classes.concat([MIXED])
     var bar = h('div', { class: 'bar' }, kinds(false, nb, np),
@@ -977,7 +1201,7 @@
           destructive: true
         }))) return
         wipe.disabled = true
-        call('sdrop', {}).then(load).then(function () { render(); tip(box.querySelector('.bar'), '已清空驳回稿') }, function (e) {
+        call('sdrop', {}).then(load).then(function () { clearBuildSelection(); render(); tip(box.querySelector('.bar'), '已清空驳回稿') }, function (e) {
           wipe.disabled = false
           tip(box, '删除失败：' + say(e), 1)
         })
@@ -988,18 +1212,112 @@
     if (S.more && !S.subsMore) box.appendChild(h('p', { class: 'more', text: '已达单次读取上限，部分记录未列出。' }))
 
     if (bs.length) {
+      var visibleIds = bs.map(function (b) { return idOf(b) })
+      var pickedBs = canReview ? bs.filter(function (b) { return !!buildPicked[idOf(b)] }) : []
       box.appendChild(h('div', { class: 'sect' }, h('h2', { text: '配装' }), num(bs.length)))
-      box.appendChild(h('div', { class: 'grid builds' },
-        h('div', { class: 'th' }, ['名称', '职业', '分支', '场景', '强度', '推荐人',
-          V.status === 'wait' ? '等待时长' : '更新日期'].map(function (t) { return h('span', { text: t }) })),
-        bs.map(function (b) {
+      if (canReview && pickedBs.length) {
+        var batchActs = buildBatchActions(V.status, pickedBs)
+        var cancelBtn = btn('取消选择', 'quiet sm', {
+          disabled: buildBatchBusy,
+          onclick: function () { clearBuildSelection(); render() }
+        })
+        if (buildBatchBusy) {
+          batchActs.forEach(function (n) { if (n && n.tagName === 'BUTTON') n.disabled = true })
+        }
+        box.appendChild(h('div', { class: 'x-batch b-batch on', 'aria-busy': buildBatchBusy ? 'true' : null },
+          h('span', { class: 'x-batch-cnt' }, '已选 ', h('b', { text: String(pickedBs.length) }), ' / ' + bs.length + ' 项'),
+          buildBatchMsg ? h('p', { class: 'x-tip', role: 'status', text: buildBatchMsg }) : null,
+          h('div', { class: 'x-acts' }, cancelBtn, batchActs)))
+      }
+      var allChk = null
+      if (canReview) {
+        allChk = h('input', {
+          type: 'checkbox',
+          class: 'x-chk',
+          disabled: buildBatchBusy,
+          'data-bchk': 'all',
+          'aria-label': '全选当前列表配装'
+        })
+        allChk.checked = pickedBs.length === bs.length
+        allChk.indeterminate = pickedBs.length > 0 && pickedBs.length < bs.length
+        allChk.onchange = function () {
+          if (buildBatchBusy) return
+          if (allChk.checked) {
+            visibleIds.forEach(function (id) { buildPicked[id] = 1 })
+          } else {
+            visibleIds.forEach(function (id) { delete buildPicked[id] })
+          }
+          lastBuildPick = null
+          pendingFocusChk = 'all'
+          render()
+        }
+      }
+      var headCols = ['名称', '职业', '分支', '场景', '强度', '推荐人',
+        V.status === 'wait' ? '等待时长' : '更新日期'].map(function (t) { return h('span', { text: t }) })
+      box.appendChild(h('div', { class: 'grid builds' + (canReview ? ' has-chk' : '') },
+        h('div', { class: 'th' },
+          canReview ? h('label', { class: 'chk-cell', title: '全选当前筛选结果' }, allChk) : null,
+          headCols),
+        bs.map(function (b, idx) {
           var m = metaOf(b)
           var slug = VOCAB.branch[m.branch]
           var miss = m.miss || []
           var who = handOf(b)
-          return h('button', { type: 'button', class: 'tr' + (slug ? ' br-' + slug : ''),
-            title: who ? '最后由 ' + who + ' 修改' : null, onclick: function () { open('b:' + idOf(b)) } },
-          h('span', { class: 'name' }, h('b', { text: titleOf(b) }), flagsOf(b, dups)),
+          var bid = idOf(b)
+          var picked = canReview && !!buildPicked[bid]
+          if (!canReview) {
+            return h('button', { type: 'button', class: 'tr' + (slug ? ' br-' + slug : ''),
+              title: who ? '最后由 ' + who + ' 修改' : null, onclick: function () { open('b:' + bid) } },
+            h('span', { class: 'name' }, h('b', { text: titleOf(b) }), flagsOf(b, dups)),
+            h('span', { text: m.cls || '未填写' }),
+            h('span', { class: 'x-dim', text: m.branch }),
+            h('span', { class: 'x-dim', text: m.scene || '未填写' }),
+            h('span', { class: 'x-dim', text: m.tier }),
+            h('span', { class: 'x-dim', text: byOf(b) || '未填写' }),
+            h('span', { class: 'at', text: V.status === 'wait' ? waited(b.at) : when(b.at).slice(5, 10) }),
+            miss.length ? h('span', { class: 'sub', text: '缺少：' + miss.join('、') }) : null)
+          }
+          var chk = h('input', {
+            type: 'checkbox',
+            class: 'x-chk',
+            disabled: buildBatchBusy,
+            'data-bchk': bid,
+            'aria-label': '选择 ' + titleOf(b)
+          })
+          chk.checked = picked
+          chk.onclick = function (ev) {
+            ev.stopPropagation()
+            if (buildBatchBusy) return
+            var next = chk.checked
+            if (ev.shiftKey && lastBuildPick !== null) {
+              var from = visibleIds.indexOf(lastBuildPick)
+              if (from >= 0) {
+                var lo = Math.min(from, idx)
+                var hi = Math.max(from, idx)
+                for (var j = lo; j <= hi; j++) {
+                  if (next) buildPicked[visibleIds[j]] = 1
+                  else delete buildPicked[visibleIds[j]]
+                }
+              }
+            }
+            if (next) buildPicked[bid] = 1
+            else delete buildPicked[bid]
+            lastBuildPick = bid
+            pendingFocusChk = bid
+            render()
+          }
+          var chkWrap = h('label', { class: 'chk-cell', onclick: function (ev) { ev.stopPropagation() } }, chk)
+          var titleBtn = h('button', {
+            type: 'button',
+            class: 'tr-link',
+            onclick: function (ev) { ev.stopPropagation(); open('b:' + bid) }
+          }, h('b', { text: titleOf(b) }))
+          return h('div', {
+            class: 'tr' + (slug ? ' br-' + slug : '') + (picked ? ' picked' : ''),
+            title: who ? '最后由 ' + who + ' 修改' : null,
+            onclick: function () { open('b:' + bid) }
+          }, chkWrap,
+          h('span', { class: 'name' }, titleBtn, flagsOf(b, dups)),
           h('span', { text: m.cls || '未填写' }),
           h('span', { class: 'x-dim', text: m.branch }),
           h('span', { class: 'x-dim', text: m.scene || '未填写' }),
@@ -1047,6 +1365,17 @@
     }
     if (pendTip) { tip(bar, pendTip); pendTip = '' }
     refocus(box)
+    if (pendingFocusChk !== null) {
+      var wantKey = pendingFocusChk
+      pendingFocusChk = null
+      var allChks = box.querySelectorAll('input.x-chk[data-bchk]')
+      for (var ci = 0; ci < allChks.length; ci++) {
+        if (allChks[ci].getAttribute('data-bchk') === wantKey) {
+          allChks[ci].focus()
+          break
+        }
+      }
+    }
   }
 
   var judging = {}
@@ -1109,7 +1438,7 @@
           onclick: function () { open(sel) } },
         h('span', { class: 'l1' }, h('b', { text: titleOf(b) }),
           h('span', { text: V.status === 'wait' ? waited(b.at) : when(b.at).slice(5, 10) })),
-        h('span', { class: 'l2' }, b.sub && b.sub.drop ? h('i', { text: '移除申请' }) : null,
+        h('span', { class: 'l2' }, b.sub && b.sub.drop ? h('i', { text: b.state === 'dropping' ? '待下线' : '移除申请' }) : null,
           h('span', { text: m.cls }), h('span', { text: m.branch }), h('span', { text: byOf(b) || '推荐人未填写' })),
         (dupList || miss.length) ? h('span', { class: 'l3' },
           dupList ? h('span', { class: 'x-cross-pill', text: '同配置 ' + dupList.length + ' 份待审' }) : null,
@@ -1341,7 +1670,7 @@
     var okBy = (b.sub && b.sub.okBy) || ''
     var miss = m.miss || []
     var ops = detailHead([
-      h('p', { class: 'crumb' }, h('span', { class: 'x-st ' + st, text: b.sub && b.sub.drop ? '移除申请' : STATE[st] }),
+      h('p', { class: 'crumb' }, h('span', { class: 'x-st ' + st, text: b.sub && b.sub.drop ? (b.state === 'dropping' ? '待下线' : '移除申请') : STATE[st] }),
         b.state === 'wait' ? '，已等待 ' + waited(b.at) : ''),
       h('h2', { text: titleOf(b) }),
       h('p', { class: 'facts' }, facts.map(function (f) { return h('span', null, h('i', { text: f[0] }), f[1]) })),
@@ -1403,16 +1732,16 @@
     }
     var fail = function (what) { return function (e) { busy(false); tip(opsOf(), what + '失败：' + say(e), 1) } }
     var dropBuildBtn = function () {
-      return btn('申请移除', '', { onclick: async function () {
+      return btn('移至待下线', '', { onclick: async function () {
         if (!(await askConfirm({
-          title: '申请下线配装',
-          message: '申请移除《' + titleOf(b) + '》？审核通过后将在下次更新时下线。',
-          okText: '申请移除',
+          title: '移至待下线',
+          message: '将《' + titleOf(b) + '》移至待下线？将在下次站点更新时下线，此前可随时撤销。',
+          okText: '移至待下线',
           cancelText: '取消',
           destructive: true
         }))) return
         busy(true)
-        call('bdrop', { id: b.id }).then(load).then(function () { toList('已提交移除申请') }, fail('提交'))
+        call('bdrop', { id: b.id }).then(load).then(function () { toList('已移至待下线') }, fail('操作'))
       } })
     }
     var deleteSubBtn = function (cls, titleAttr, dlgTitle, dlgMsg) {
@@ -1440,23 +1769,26 @@
     }
     if (!canReview) {
       out.push(shot)
-      if (b.state === 'live' && !(b.sub && b.sub.drop)) {
-        out.push(cut(), dropBuildBtn())
-      }
-      out.push(h('span', { class: 'x-dim', style: 'font-size:12px', text: '只读：保存、通过与驳回需要审核员级别。' }))
+      out.push(h('span', { class: 'x-dim', style: 'font-size:12px', text: '只读：保存、通过、驳回与下线需要审核员级别。' }))
       if (loading) busy(true)
       return out
     }
     if (b.sub && b.sub.drop) {
       if (b.state === 'dropping') {
-        out.push(btn('撤销移除', '', { onclick: async function () {
+        out.push(btn('撤销下线', '', { onclick: async function () {
           if (!(await askConfirm({
-            title: '撤销移除申请',
-            message: '撤销《' + titleOf(b) + '》的移除申请？该配装将继续保留在站上。',
-            okText: '撤销移除',
+            title: '撤销下线',
+            message: '撤销《' + titleOf(b) + '》的下线标记？该配装将继续保留在站上。',
+            okText: '撤销下线',
             cancelText: '取消'
           }))) return
-          reopenSub('已撤销移除申请', '撤销')
+          busy(true)
+          var order = queueIds()
+          call('smark', { id: s._id, ok: 0 }).then(load).then(function () {
+            var next = nextWait(order, 'b:' + idOf(b), queueIds())
+            if (next) morph({ sel: next }, 'replaceState')
+            else toList('已撤销下线')
+          }, fail('撤销'))
         } }))
         if (loading) busy(true)
         return out
@@ -1468,11 +1800,11 @@
         call('smark', { id: s._id, ok: ok }).then(load).then(function () { advance('b:' + idOf(b), order) }, fail('操作'))
       }
       out.push(btn('驳回申请', '', { onclick: function () { dmark(-1) } }), cut(),
-        btn('批准移除', '', { onclick: async function () {
+        btn('批准下线', '', { onclick: async function () {
           if (await askConfirm({
-            title: '批准下线配装',
-            message: '批准移除《' + titleOf(b) + '》？将在下次站点更新时下线。',
-            okText: '批准移除',
+            title: '移至待下线',
+            message: '将《' + titleOf(b) + '》移至待下线？将在下次站点更新时下线。',
+            okText: '移至待下线',
             cancelText: '取消',
             destructive: true
           })) dmark(1)
@@ -1655,6 +1987,164 @@
 
   var reviewBusy = false
   var pageTurn = 0
+  var pageViewCtx = null
+
+  function emarkTargetKey (e, ok) {
+    if (ok !== 1) return ''
+    return e.kind === 'rec' ? 'r:' + e.rec : 'd:' + e.doc
+  }
+
+  function editGroupKey (e) {
+    if (!e) return ''
+    var op = opOf(e)
+    return e.kind === 'rec' ? ('r:' + e.rec + '|' + e.path)
+      : op === 'insert_after' ? ('i:' + e._id)
+      : ('d:' + e.doc + ':' + op + ':' + e.blk + ':' + e.cell)
+  }
+
+  function chunkEmarkJobs (approvals, rejections) {
+    var rejByGroup = {}
+    var tailRej = []
+    var appKeys = {}
+    ;(approvals || []).forEach(function (e) {
+      if (e) appKeys[editGroupKey(e)] = 1
+    })
+    ;(rejections || []).forEach(function (e) {
+      var k = editGroupKey(e)
+      if (e && appKeys[k]) {
+        if (!rejByGroup[k]) rejByGroup[k] = []
+        rejByGroup[k].push(e)
+      } else {
+        tailRej.push(e)
+      }
+    })
+    var entries = []
+    ;(approvals || []).forEach(function (e) {
+      entries.push({ e: e, ok: 1 })
+      var k = editGroupKey(e)
+      if (rejByGroup[k]) {
+        rejByGroup[k].forEach(function (r) { entries.push({ e: r, ok: -1 }) })
+        delete rejByGroup[k]
+      }
+    })
+    tailRej.forEach(function (e) { entries.push({ e: e, ok: -1 }) })
+    var chunks = []
+    var cur = null
+    var targets = null
+    for (var i = 0; i < entries.length; i++) {
+      var item = entries[i]
+      if (!item.e || !item.e.version) return null
+      var tk = emarkTargetKey(item.e, item.ok)
+      var nextLen = cur ? cur.length + 1 : 1
+      var nextTargets = targets ? targets.size + (tk && !targets.has(tk) ? 1 : 0) : (tk ? 1 : 0)
+      if (!cur || nextLen > EMARK_MAX_JOBS || 2 * nextLen + 2 * nextTargets + 2 > EMARK_MAX_OPS) {
+        cur = []
+        targets = new Set()
+        chunks.push(cur)
+      }
+      cur.push({ id: item.e._id, ok: item.ok, version: item.e.version })
+      if (tk) targets.add(tk)
+    }
+    return chunks
+  }
+
+  function docSpanConflicts (edits, md) {
+    var out = new Set()
+    if (!md || !Array.isArray(edits) || edits.length < 2) return out
+    var lines = String(md).split('\n')
+    var offsets = []
+    var offset = 0
+    for (var li = 0; li < lines.length; li++) {
+      offsets.push(offset)
+      offset += lines[li].length + 1
+    }
+    var hits = []
+    for (var i = 0; i < edits.length; i++) {
+      var e = edits[i]
+      if (!e || e.kind === 'rec' || e.stale) continue
+      var op = opOf(e)
+      var hit = D().locateDocEdit(lines, e)
+      if (!hit) continue
+      var last = hit.line + (hit.len || 1) - 1
+      var lineEnd = offsets[last] + lines[last].length
+      var start = op === 'insert_after'
+        ? lineEnd
+        : offsets[hit.line] + (hit.span ? hit.span[0] : 0)
+      var end = op === 'insert_after'
+        ? lineEnd
+        : (hit.span ? offsets[hit.line] + hit.span[1] : lineEnd)
+      hits.push({ id: e._id, hit: hit, op: op, start: start, end: end, at: String(e.at || ''), seq: i })
+    }
+    hits.sort(function (a, b) {
+      return a.start - b.start || a.end - b.end
+        || (a.at === b.at ? 0 : a.at < b.at ? -1 : 1) || a.seq - b.seq
+    })
+    for (var aIdx = 0; aIdx < hits.length; aIdx++) {
+      var a = hits[aIdx]
+      for (var bIdx = aIdx + 1; bIdx < hits.length; bIdx++) {
+        var b = hits[bIdx]
+        if (b.start > a.end) break
+        var sameInsert = a.op === 'insert_after' && b.op === 'insert_after'
+          && a.hit.line === b.hit.line && (a.hit.len || 1) === (b.hit.len || 1)
+        var touchesLineEnd = b.op === 'insert_after' && a.op !== 'insert_after'
+          && b.start === a.end && !(a.op === 'replace' && a.hit.span)
+        if (!sameInsert && (b.start < a.end || b.start === a.start || touchesLineEnd)) {
+          out.add(a.id)
+          out.add(b.id)
+        }
+      }
+    }
+    return out
+  }
+
+  function planPendSelection (doc, pend, groups, cross, pickedMap, md) {
+    pickedMap = pickedMap || {}
+    var picked = pend.filter(function (e) { return !!pickedMap[e._id] })
+    var staleCount = 0
+    var dupGroups = 0
+    var crossSelected = 0
+    var autoRejects = []
+    var seenRej = {}
+    groups.forEach(function (g) {
+      var inG = g.list.filter(function (e) { return !!pickedMap[e._id] })
+      if (!inG.length) return
+      if (inG.length > 1) dupGroups++
+      else if (g.list.length > 1) {
+        g.list.forEach(function (x) {
+          if (!pickedMap[x._id] && !seenRej[x._id]) {
+            seenRej[x._id] = 1
+            autoRejects.push(x)
+          }
+        })
+      }
+      inG.forEach(function (e) {
+        if (e.stale) staleCount++
+        if (e.kind === 'rec' && cross && cross.byKey && cross.byKey[g.key]) {
+          var others = cross.byKey[g.key].filter(function (x) { return x.doc !== doc })
+          if (others.length) crossSelected++
+        }
+      })
+    })
+    var overlapIds = docSpanConflicts(picked, md)
+    var overlapCount = overlapIds.size
+    var reason = staleCount ? '所选含 ' + staleCount + ' 处原文已变更项，仅可驳回'
+      : dupGroups ? '同一格选中了多份改动，无法同时通过'
+        : overlapCount ? '所选含位置重叠的文档改动，无法同时通过'
+          : crossSelected ? '所选含 ' + crossSelected + ' 处跨页冲突项，请先处理对方页面'
+            : ''
+    var canApprove = picked.length > 0 && !reason
+    return {
+      picked: picked,
+      approvals: canApprove ? picked : [],
+      autoRejects: canApprove ? autoRejects : [],
+      canApprove: canApprove,
+      staleCount: staleCount,
+      dupGroups: dupGroups,
+      overlapCount: overlapCount,
+      crossSelected: crossSelected,
+      reason: reason
+    }
+  }
 
   function pageDetail (p) {
     $('detail').style.removeProperty('--dw')
@@ -1662,13 +2152,21 @@
     $('stage-foot').textContent = ''
     var pane = $('pane')
     pane.hidden = false
+    pane.classList.remove('is-static')
     pane.textContent = ''
-    var all = btn('全部通过（' + p.list.length + '）', 'go', { disabled: true })
+    var canReview = !!(S.me && S.me.lv >= 2)
+    var rejAll = canReview ? btn('全部驳回（' + p.list.length + '）', '', { disabled: true }) : null
+    var all = canReview ? btn('全部通过（' + p.list.length + '）', 'go', { disabled: true }) : null
     var ops = detailHead([
       h('p', { class: 'crumb', text: '资料页 · ' + trail(p.doc) }),
       h('h2', { text: p.page.title }),
       h('p', { class: 'meta', text: summaryOf(p) })
-    ], [p.page.url ? h('a', { class: 'x-btn quiet', href: '../' + p.page.url, target: '_blank', rel: 'noopener' }, '打开页面') : null, all])
+    ], [
+      p.page.url ? h('a', { class: 'x-btn quiet', href: '../' + p.page.url, target: '_blank', rel: 'noopener' }, '打开页面') : null,
+      canReview ? rejAll : null,
+      canReview ? all : h('span', { class: 'x-dim', style: 'font-size:12px', text: '只读：审核资料页改动需要审核员级别。' })
+    ])
+    pageViewCtx = { doc: p.doc, all: all, rejAll: rejAll, ops: ops }
     pane.appendChild(h('div', { style: 'display:grid;gap:10px' },
       h('i', { class: 'sk', style: 'height:14px;width:280px' }), h('i', { class: 'sk', style: 'height:90px' }), h('i', { class: 'sk', style: 'height:90px' })))
     var turn = ++pageTurn
@@ -1683,7 +2181,7 @@
         return e
       })
       if (turn !== pageTurn || V.view !== 'queue' || V.sel !== 'p:' + p.doc) return
-      drawPend(p, PEND[p.doc], all, ops)
+      drawPend(p, PEND[p.doc], all, ops, rejAll)
       flushJudgeRedraw()
     }, function (err) {
       delete judging[p.doc]
@@ -1700,27 +2198,117 @@
       .filter(Boolean).join('，')
   }
 
-  function drawPend (p, pend, all, ops) {
+  function drawPend (p, pend, all, ops, rejAll) {
     var pane = $('pane')
     pane.textContent = ''
+    var canReview = !!(S.me && S.me.lv >= 2)
     if (!pend.length) {
+      delete pendPicked[p.doc]
       pane.appendChild(h('div', { class: 'x-empty' }, h('h3', { text: '这一页没有待审改动' }),
         h('p', { text: '可能刚被他人审完。' })))
       return
     }
+    var validIds = {}
+    pend.forEach(function (e) { validIds[e._id] = 1 })
+    var pickedMap = pendPicked[p.doc] || (pendPicked[p.doc] = {})
+    Object.keys(pickedMap).forEach(function (id) { if (!validIds[id]) delete pickedMap[id] })
+
     var groups = groupsOf(pend)
     var bad = badOf(groups)
     var cross = crossRecConflicts(allPendingEdits(pend))
     var crossCount = (cross.byDoc[p.doc] && cross.byDoc[p.doc].count) || 0
+    var pageMd = PEND_MD[p.doc] || ''
+    var overlapIds = docSpanConflicts(pend, pageMd)
+    p.list = pend
     p.bad = bad
     p.cross = crossCount
     ops.parentNode.querySelector('.meta').textContent = summaryOf(p)
-    all.textContent = '全部通过（' + pend.length + '）'
-    all.disabled = !!bad || !!crossCount
-    all.title = bad ? '存在 ' + bad + ' 处冲突，需逐处处理'
-      : crossCount ? '存在 ' + crossCount + ' 处跨页冲突，需逐处处理'
-        : pend.length > EMARK_CHUNK ? '超过 ' + EMARK_CHUNK + ' 处，将自动分批提交' : ''
-    all.onclick = function () { void mark(p, pend, []) }
+    var allChunks = chunkEmarkJobs(pend, [])
+    if (all) {
+      all.textContent = '全部通过（' + pend.length + '）'
+      all.disabled = !!bad || !!crossCount || overlapIds.size > 0
+      all.title = bad ? '存在 ' + bad + ' 处冲突，需逐处处理或勾选无冲突项'
+        : overlapIds.size > 0 ? '存在位置重叠的文档改动，需逐处处理或勾选无冲突项'
+          : crossCount ? '存在 ' + crossCount + ' 处跨页冲突，需逐处处理或勾选无冲突项'
+            : allChunks && allChunks.length > 1 ? '将自动分 ' + allChunks.length + ' 批提交' : ''
+      all.onclick = function () { void mark(p, pend, []) }
+    }
+    if (rejAll) {
+      rejAll.textContent = '全部驳回（' + pend.length + '）'
+      rejAll.disabled = false
+      rejAll.onclick = async function () {
+        if (!(await askConfirm({
+          title: '全部驳回改动',
+          message: '驳回《' + p.page.title + '》的全部 ' + pend.length + ' 处待审改动？',
+          okText: '全部驳回',
+          cancelText: '取消',
+          destructive: true
+        }))) return
+        void mark(p, [], pend)
+      }
+    }
+    var rerender = function () {
+      pane.classList.add('is-static')
+      drawPend(p, pend, all, ops, rejAll)
+    }
+    if (canReview) {
+      var plan = planPendSelection(p.doc, pend, groups, cross, pickedMap, pageMd)
+      var cleanIds = []
+      var staleEdits = []
+      groups.forEach(function (g) {
+        var hasCross = g.list[0].kind === 'rec' && cross.byKey[g.key]
+          && cross.byKey[g.key].some(function (x) { return x.doc !== p.doc })
+        if (g.list.length === 1 && !g.list[0].stale && !hasCross && !overlapIds.has(g.list[0]._id)) {
+          cleanIds.push(g.list[0]._id)
+        }
+        g.list.forEach(function (e) { if (e.stale) staleEdits.push(e) })
+      })
+      var allBox = h('input', { type: 'checkbox', class: 'x-chk', 'aria-label': '全选本页待审改动' })
+      allBox.checked = plan.picked.length === pend.length
+      allBox.indeterminate = plan.picked.length > 0 && plan.picked.length < pend.length
+      allBox.onchange = function () {
+        if (allBox.checked) pend.forEach(function (e) { pickedMap[e._id] = 1 })
+        else Object.keys(pickedMap).forEach(function (id) { delete pickedMap[id] })
+        rerender()
+      }
+      var batchActs = []
+      if (plan.picked.length) {
+        if (plan.reason) batchActs.push(h('span', { class: 'x-batch-note', text: plan.reason }))
+        batchActs.push(
+          btn('取消选择', 'quiet sm', { onclick: function () {
+            Object.keys(pickedMap).forEach(function (id) { delete pickedMap[id] })
+            rerender()
+          } }),
+          btn('驳回所选（' + plan.picked.length + '）', 'sm', { onclick: function () {
+            void mark(p, [], plan.picked)
+          } }),
+          btn('通过所选（' + plan.picked.length + '）', 'go sm', {
+            disabled: !plan.canApprove,
+            title: plan.canApprove
+              ? (plan.autoRejects.length ? '采用所选并自动驳回同格其余 ' + plan.autoRejects.length + ' 份改动' : '')
+              : plan.reason,
+            onclick: function () {
+              void mark(p, plan.approvals, plan.autoRejects)
+            }
+          }))
+      }
+      pane.appendChild(h('div', { class: 'x-batch p-batch' + (plan.picked.length ? ' on' : '') },
+        h('label', { class: 'x-batch-all' }, allBox,
+          h('span', { text: plan.picked.length ? '已选 ' + plan.picked.length + ' / ' + pend.length + ' 处' : '全选（' + pend.length + '）' })),
+        cleanIds.length > 0 && cleanIds.length < pend.length
+          ? btn('选无冲突项（' + cleanIds.length + '）', 'quiet sm', { onclick: function () {
+              Object.keys(pickedMap).forEach(function (id) { delete pickedMap[id] })
+              cleanIds.forEach(function (id) { pickedMap[id] = 1 })
+              rerender()
+            } })
+          : null,
+        staleEdits.length
+          ? btn('驳回陈旧项（' + staleEdits.length + '）', 'sm', { onclick: function () {
+              void mark(p, [], staleEdits)
+            } })
+          : null,
+        batchActs.length ? h('div', { class: 'x-acts' }, batchActs) : null))
+    }
     groups.forEach(function (g) {
       var many = g.list.length > 1
       var stale = g.list.some(function (e) { return e.stale })
@@ -1741,25 +2329,37 @@
                 h('div', { class: 'x-cross-val', html: paintCell(o.after, o.doc) })),
               h('div', { class: 'x-acts' },
                 btn('查看对方页面', 'quiet sm', { onclick: function () { open('p:' + o.doc) } }),
-                S.me && S.me.lv >= 2 ? btn('驳回对方', 'sm', { onclick: function () { void mark(p, [], [o]) } }) : null))
+                canReview ? btn('驳回对方', 'sm', { onclick: function () { void mark(p, [], [o]) } }) : null))
           })) : null,
         g.list.map(function (e) {
           var docMd = PEND_MD[p.doc] || ''
           var lintNode = lintBadgesNode(docLintOf(e, docMd))
-          return h('div', { class: 'x-cand' },
+          var isPicked = canReview && !!pickedMap[e._id]
+          var chk = null
+          if (canReview) {
+            chk = h('input', { type: 'checkbox', class: 'x-chk', 'aria-label': '选择此改动' })
+            chk.checked = isPicked
+            chk.onchange = function () {
+              if (chk.checked) pickedMap[e._id] = 1
+              else delete pickedMap[e._id]
+              rerender()
+            }
+          }
+          return h('div', { class: 'x-cand' + (canReview ? ' has-chk' : '') + (isPicked ? ' picked' : '') },
+            canReview ? h('label', { class: 'x-cand-chk' }, chk) : null,
             h('p', { class: 'by' }, h('b', { text: e.by || '?' }), when(e.at).slice(5)),
             h('div', { class: 'x-cand-main' }, rowView(e, docMd), lintNode),
-            h('div', { class: 'x-acts' },
+            canReview ? h('div', { class: 'x-acts' },
               btn(many ? '采用此版' : '通过', 'go sm', { disabled: e.stale, onclick: function () {
                 void mark(p, [e], g.list.filter(function (x) { return x._id !== e._id }))
               } }),
-              btn('驳回', 'sm', { onclick: function () { void mark(p, [], [e]) } })))
+              btn('驳回', 'sm', { onclick: function () { void mark(p, [], [e]) } })) : null)
         }),
         stale ? h('div', { class: 'x-stale' },
           h('span', { text: '原文已变更：提交之后，这一格已被其他改动修改，此改动不能通过。请在资料页按最新内容重新提交。' }),
-          btn('保持现状', 'sm', { title: '驳回这一格的全部改动', onclick: function () {
+          canReview ? btn('保持现状', 'sm', { title: '驳回这一格的全部改动', onclick: function () {
             void mark(p, [], g.list)
-          } })) : null))
+          } }) : null) : null))
     })
   }
 
@@ -1780,33 +2380,36 @@
     })
   }
 
+  function pruneRejectedPend (doneIds) {
+    Object.keys(PEND).forEach(function (doc) {
+      if (!Array.isArray(PEND[doc])) return
+      PEND[doc] = PEND[doc].filter(function (e) { return !doneIds[e._id] })
+      if (!PEND[doc].length) delete PEND[doc]
+    })
+    Object.keys(pendPicked).forEach(function (doc) {
+      var m = pendPicked[doc]
+      if (!m) return
+      Object.keys(doneIds).forEach(function (id) { delete m[id] })
+    })
+  }
+
   function mark (p, approvals, rejections) {
     if (reviewBusy) return Promise.resolve()
+    approvals = approvals || []
+    rejections = rejections || []
     var opsEl = opsOf()
-    var chunks = []
-    var touchedRecs = new Set()
-    // 只用画出按钮时的提案，跨页缓存可能已在后台刷新。
-    function enqueue (edits, ok) {
-      for (var i = 0; i < edits.length; i++) {
-        var e = edits[i]
-        if (!e.version) return false
-        var chunk = chunks[chunks.length - 1]
-        if (!chunk || chunk.length === EMARK_CHUNK) {
-          chunk = []
-          chunks.push(chunk)
-        }
-        chunk.push({ id: e._id, ok: ok, version: e.version })
-        if (e.kind === 'rec') touchedRecs.add(e.rec)
-      }
-      return true
-    }
-    if (!enqueue(approvals, 1) || !enqueue(rejections, -1)) {
+    var chunks = chunkEmarkJobs(approvals, rejections)
+    if (!chunks) {
       if (opsEl) tip(opsEl, '未取得改动版本，请刷新页面后重新审核。', 1)
       return Promise.resolve()
     }
+    if (!chunks.length) return Promise.resolve()
+    var touchedRecs = new Set()
+    approvals.forEach(function (e) { if (e && e.kind === 'rec') touchedRecs.add(e.rec) })
+    var pureReject = approvals.length === 0
     reviewBusy = true
     var region = $('detail')
-    var buttons = region ? Array.prototype.map.call(region.querySelectorAll('button'), function (b) {
+    var buttons = region ? Array.prototype.map.call(region.querySelectorAll('button, input'), function (b) {
       var was = b.disabled
       b.disabled = true
       return [b, was]
@@ -1815,11 +2418,27 @@
     if (opsEl) tip(opsEl, chunks.length > 1 ? '正在提交审核（共 ' + chunks.length + ' 批）…' : '正在提交本批审核…')
     var order = typeof document !== 'undefined' && $('queue') ? queueIds() : []
     var sel = 'p:' + p.doc
+    var doneIds = {}
+    var redrew = false
     var after = function (msg, bad) {
-      invalidateRecPages(p.doc, touchedRecs)
+      if (pureReject && !bad) {
+        pruneRejectedPend(doneIds)
+      } else {
+        delete pendPicked[p.doc]
+        invalidateRecPages(p.doc, touchedRecs)
+      }
       if (typeof document === 'undefined' || !$('views')) return
+      redrew = true
       var it = lookup(sel)
       if (!it) return bad ? toList(msg) : advance(sel, order)
+      if (pureReject && !bad && PEND[p.doc] && pageViewCtx && pageViewCtx.doc === p.doc
+          && V.view === 'queue' && V.sel === sel && $('pane')) {
+        $('pane').classList.add('is-static')
+        drawPend(it.p, PEND[p.doc], pageViewCtx.all, pageViewCtx.ops, pageViewCtx.rejAll)
+        drawQueue()
+        if (msg) tip(opsOf(), msg, bad)
+        return
+      }
       render()
       if (msg) tip(opsOf(), msg, bad)
     }
@@ -1835,7 +2454,7 @@
           committedChunks++
           var nowIso = new Date().toISOString()
           var done = {}
-          chunk.forEach(function (j) { done[j.id] = j.ok })
+          chunk.forEach(function (j) { done[j.id] = j.ok; doneIds[j.id] = 1 })
           S.edits.forEach(function (e) {
             if (done[e._id] === undefined) return
             e.ok = done[e._id]
@@ -1867,7 +2486,7 @@
     }).finally(function () {
       reviewBusy = false
       if (region && region.removeAttribute) region.removeAttribute('aria-busy')
-      buttons.forEach(function (b) { if (b[0].isConnected) b[0].disabled = b[1] })
+      if (!redrew) buttons.forEach(function (b) { if (b[0].isConnected) b[0].disabled = b[1] })
     })
   }
 
@@ -2131,6 +2750,7 @@
     ], [pageOf(e0.doc).url ? h('a', { class: 'x-btn quiet', href: '../' + pageOf(e0.doc).url, target: '_blank', rel: 'noopener' }, '打开页面') : null])
     var pane = $('pane')
     pane.hidden = false
+    pane.classList.remove('is-static')
     pane.textContent = ''
     histBody(e0).then(function (node) {
       if (V.view === 'hist' && V.hsel === e0._id) { pane.textContent = ''; pane.appendChild(node) }
@@ -2199,8 +2819,8 @@
   }
 
   var LV_CAN = {
-    1: '在资料页提交改动，查看待审内容与审核记录，申请移除已上线的配装。',
-    2: '另可保存、通过或驳回配装投稿与资料页改动，删除单条驳回稿。',
+    1: '在资料页提交改动，查看待审内容与审核记录。',
+    2: '另可保存、通过或驳回配装投稿与资料页改动，将配装移至待下线，以及删除驳回稿。',
     3: '权限目前与审核员相同。',
     4: '另可管理编辑者名单，并一次清空全部驳回稿。'
   }
@@ -2364,6 +2984,8 @@
     histBusy = null
     Object.keys(PEND).forEach(function (k) { delete PEND[k] })
     Object.keys(PEND_MD).forEach(function (k) { delete PEND_MD[k] })
+    pendPicked = {}
+    clearBuildSelection()
     judgeErr = {}
     BODY_CACHE = {}
     bodyInflight = {}
@@ -2591,7 +3213,10 @@
     }
   }
 
-  var api = { lint: lint, EMARK_CHUNK: EMARK_CHUNK,
+  var api = { lint: lint, EMARK_MAX_JOBS: EMARK_MAX_JOBS, EMARK_MAX_OPS: EMARK_MAX_OPS,
+              BUILD_BATCH_MAX: BUILD_BATCH_MAX, chunkEmarkJobs: chunkEmarkJobs,
+              docSpanConflicts: docSpanConflicts, planPendSelection: planPendSelection,
+              buildBatchActions: buildBatchActions, runBuildBatch: runBuildBatch,
               builds: builds, when: when, refresh: refresh, start: start,
               nextWait: nextWait, changed: changed, tokenExpired: tokenExpired,
               groupsOf: groupsOf, dupKeyMap: dupKeyMap,
@@ -2600,7 +3225,7 @@
               isEditStale: isEditStale,
               tableHeadOf: tableHeadOf, docLintOf: docLintOf, formatLintMsg: formatLintMsg,
               rowView: rowView, buildActs: buildActs, mark: mark,
-              _state: S, _pend: PEND }
+              _state: S, _pend: PEND, _pendMd: PEND_MD }
   if (typeof module !== 'undefined' && module.exports) module.exports = api
   if (typeof document !== 'undefined') {
     window.starsideAdmin = api

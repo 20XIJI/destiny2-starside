@@ -291,8 +291,8 @@ test('both verdicts withdraw back to pending, an approval only before it lands',
   const live = harness({ docs: [{ _id: 'builds/s29-测试/a-hunter', md, hash: digest(md) }] })
   live.store.subs.set('sub', submission(live, 'sub', { ok: 1 }))
   const landed = live.snapshot()
-  assert.equal((await live.request({ a: 'smark', id: 'sub', ok: 0 })).error, '已上站，请走申请移除')
-  assert.equal((await live.request({ a: 'smark', id: 'sub', ok: -1 })).error, '已上站，请走申请移除')
+  assert.equal((await live.request({ a: 'smark', id: 'sub', ok: 0 })).error, '已上站，请移至待下线')
+  assert.equal((await live.request({ a: 'smark', id: 'sub', ok: -1 })).error, '已上站，请移至待下线')
   assert.deepEqual(live.snapshot(), landed)
 
   const update = harness({ docs: [{ _id: 'builds/s29-测试/a-hunter', md, hash: digest(md) }] })
@@ -310,7 +310,7 @@ test('both verdicts withdraw back to pending, an approval only before it lands',
   const undoDrop = harness()
   undoDrop.store.subs.set('sub', submission(undoDrop, 'sub', { drop: 1, ok: 1 }))
   assert.equal((await undoDrop.request({ a: 'smark', id: 'sub', ok: 0 })).ok, 1)
-  assert.equal(undoDrop.store.subs.get('sub').ok, -1)
+  assert.equal(undoDrop.store.subs.has('sub'), false, '撤销下线应直接删除 drop 记录，不留僵尸在驳回档')
 
   for (const fields of [{ drop: 1, ok: -1 }, { ok: 0 }]) {
     const g = harness()
@@ -1140,7 +1140,7 @@ test('drop: a withdrawn removal cannot destroy even the first twenty historical 
   const res = await h.request({ a: 'drop', id, baseHash: digest(md), k: 'isolated-quality-token' })
   assert.equal(res.error, 'conflict')
   assert.equal(h.store.docs.get(id).md, md)
-  assert.equal(h.store.subs.get('remove').ok, -1)
+  assert.equal(h.store.subs.has('remove'), false)
   for (const row of history) assert.deepEqual(h.store.subs.get(row._id), row)
 })
 
@@ -2435,7 +2435,7 @@ test('hardening: smark serializes new-build slug collisions via approvalClock an
     },
   })
   const revRaceRes = await hRevRace.request({ a: 'smark', id: 'sub-live', ok: 0 })
-  assert.equal(revRaceRes.error, '已上站，请走申请移除')
+  assert.equal(revRaceRes.error, '已上站，请移至待下线')
   assert.equal(hRevRace.store.subs.get('sub-live').ok, 1)
 })
 
@@ -3080,4 +3080,160 @@ assert [a for a, _ in seen2] == ['pull', 'list', 'drop']
 print('OK')
 `], { cwd: path.join(root, 'tools'), encoding: 'utf8' })
   assert.equal(out.trim().split('\n').pop(), 'OK')
+})
+
+test('bdrop requires lv>=2, writes ok=1 directly with approvalClock, is idempotent, and sbatch enforces no-approve batching', async () => {
+  const idA = 'builds/s29-test/a-hunter'
+  const idB = 'builds/s29-test/b-titan'
+  const mdA = FULL_BUILD('配装甲')
+  const mdB = FULL_BUILD('配装乙')
+  const mdB2 = FULL_BUILD('配装乙', '线上脏改')
+  const h = harness({
+    editors: [
+      { _id: 'ed1', name: '编辑甲', lv: 1 },
+      { _id: 'rev1', name: '审核乙', lv: 2 },
+    ],
+    docs: [
+      { _id: idA, md: mdA, hash: digest(mdA), landed: digest(mdA) },
+      { _id: idB, md: mdB2, hash: digest(mdB2), landed: digest(mdB), prevMd: mdB },
+    ],
+    subs: [
+      { _id: 'w1', md: mdA, key: 'k-w1', ok: 0, drop: 0, at: '2026-01-01T00:00:00.000Z' },
+      { _id: 'w2', md: mdB, key: 'k-w2', ok: 0, drop: 0, at: '2026-01-01T00:00:01.000Z' },
+      { _id: 'p1', md: mdA, key: 'k-p1', ok: 1, drop: 0, season: 's29-test', slug: 'c-warlock', at: '2026-01-01T00:00:02.000Z' },
+      { _id: 'n1', md: mdB, key: 'k-n1', ok: -1, drop: 0, at: '2026-01-01T00:00:03.000Z' },
+    ],
+  })
+  h.signIn('tok-ed1', 1, 'ed1')
+  h.signIn('tok-rev1', 2, 'rev1')
+
+  assert.equal((await h.as('tok-ed1', { a: 'bdrop', id: idA })).error, 'no permission', 'lv=1 不得直接下线')
+  assert.equal((await h.as('tok-ed1', { a: 'sbatch', op: 'bdrop', items: [{ id: idA }] })).error, 'no permission')
+
+  const d1 = await h.as('tok-rev1', { a: 'bdrop', id: idA })
+  assert.equal(d1.ok, 1)
+  const dropRec = h.store.subs.get(d1.id)
+  assert.equal(dropRec.drop, 1)
+  assert.equal(dropRec.ok, 1, 'bdrop 应直接写 ok=1 进入待下线，不进待审')
+  assert.equal(dropRec.okBy, h.store.editors.get('rev1').name)
+  const clockIdA = 'approvals-' + digest(idA)
+  assert.equal(h.store.counters.get(clockIdA)?.version, 1, '首次 bdrop 必须推进 approvalClock')
+
+  const d2 = await h.as('tok-rev1', { a: 'bdrop', id: idA })
+  assert.equal(d2.id, d1.id, '重复 bdrop 应幂等复用同一记录，不产生双行')
+  assert.equal(h.store.counters.get(clockIdA)?.version, 2, '重复 bdrop 亦须推进 approvalClock')
+
+  assert.equal((await h.as('tok-rev1', { a: 'sbatch', op: 'approve', items: [{ id: 'w1' }] })).error, 'bad op', 'sbatch 禁止任何批量通过动作')
+  assert.equal((await h.as('tok-rev1', { a: 'sbatch', op: 'reject', items: [] })).error, 'bad batch')
+  assert.equal((await h.as('tok-rev1', {
+    a: 'sbatch',
+    op: 'reject',
+    items: Array.from({ length: 31 }, (_, i) => ({ id: 'x' + i })),
+  })).error, 'bad batch', '超过 30 条须拒绝')
+
+  const rejRes = await h.as('tok-rev1', {
+    a: 'sbatch',
+    op: 'reject',
+    items: [
+      { id: 'w1', baseHash: digest(mdA) },
+      { id: 'w2', baseHash: 'wrong-hash' },
+      { id: 'w1' },
+    ],
+  })
+  assert.equal(rejRes.ok, 1)
+  assert.equal(rejRes.results[0].ok, 1)
+  assert.equal(rejRes.results[1].ok, 0)
+  assert.equal(rejRes.results[1].error, 'conflict')
+  assert.equal(rejRes.results[2].ok, 0)
+  assert.equal(rejRes.results[2].error, 'bad id')
+  assert.equal(h.store.subs.get('w1').ok, -1)
+  assert.equal(h.store.subs.get('w2').ok, 0)
+
+  const reopenRes = await h.as('tok-rev1', {
+    a: 'sbatch',
+    op: 'reopen',
+    items: [{ id: 'p1' }, { id: 'n1' }],
+  })
+  assert.deepEqual(reopenRes.results.map((r) => r.ok), [1, 1])
+  assert.equal(h.store.subs.get('p1').ok, 0)
+  assert.equal(h.store.subs.get('n1').ok, 0)
+
+  const undropRes = await h.as('tok-rev1', {
+    a: 'sbatch',
+    op: 'undrop',
+    items: [{ id: d1.id }],
+  })
+  assert.deepEqual(undropRes.results.map((r) => r.ok), [1])
+  assert.equal(h.store.subs.has(d1.id), false, 'batch undrop 应删除 drop 记录')
+  assert.equal(h.store.counters.get(clockIdA)?.version, 3, 'undrop 必须推进 approvalClock')
+
+  const bdiscardRes = await h.as('tok-rev1', {
+    a: 'sbatch',
+    op: 'bdiscard',
+    items: [{ id: idB, baseHash: digest(mdB2), baseLanded: digest(mdB) }],
+  })
+  assert.deepEqual(bdiscardRes.results.map((r) => r.ok), [1])
+  assert.equal(h.store.docs.get(idB).md, mdB)
+
+  const delRes = await h.as('tok-rev1', {
+    a: 'sbatch',
+    op: 'sdrop',
+    items: [{ id: 'w1' }, { id: 'w2' }],
+  })
+  assert.deepEqual(delRes.results.map((r) => r.ok), [1, 1])
+  assert.equal(h.store.subs.has('w1'), false)
+  assert.equal(h.store.subs.has('w2'), false)
+})
+
+test('sbatch(reject) rejects concurrent approval via baseOk and bdrop refuses reviving a deleted legacy drop id', async () => {
+  const season = 's29-test', slug = 'race-hunter', id = `builds/${season}/${slug}`
+  const bodyMd = FULL_BUILD('竞态配装')
+
+  // 1. Concurrent approval between sbatch('reject') dispatch and smark tx must conflict
+  const hRej = harness({
+    subs: [{ _id: 'sub-race', md: bodyMd, key: 'k-race', ok: 0, drop: 0, at: '2026-01-01T00:00:00.000Z' }],
+  }, {
+    async get({ name, id: docId, tx }) {
+      if (!tx && name === 'subs' && docId === 'sub-race') {
+        const cur = hRej.store.subs.get('sub-race')
+        if (cur && cur.ok === 0) {
+          cur.ok = 1
+          cur.season = season
+          cur.slug = slug
+        }
+      }
+    },
+  })
+  hRej.signIn('rev', 2, 'u-rev')
+  const rejOut = await hRej.as('rev', {
+    a: 'sbatch',
+    op: 'reject',
+    items: [{ id: 'sub-race', baseHash: digest(bodyMd) }],
+  })
+  assert.equal(rejOut.results[0].ok, 0)
+  assert.equal(rejOut.results[0].error, 'conflict')
+  assert.equal(hRej.store.subs.get('sub-race').ok, 1, '并发已通过的投稿不得被 sbatch(reject) 覆写为驳回')
+
+  // 2. Legacy random-id drop deleted concurrently before bdrop tx must conflict instead of reviving legacy id
+  let raced = false
+  const hDrop = harness({
+    docs: [{ _id: id, md: bodyMd, hash: digest(bodyMd), landed: digest(bodyMd) }],
+    subs: [{ _id: 'legacy-drop-id', drop: 1, ok: 1, season, slug, md: bodyMd, at: '2026-01-01T00:00:00.000Z' }],
+  }, {
+    async query({ name, query }) {
+      if (!raced && name === 'subs' && query.drop === 1) {
+        raced = true
+        // Simulate concurrent undrop deleting legacy-drop-id, followed by a fresh canonical bdrop
+        hDrop.store.subs.delete('legacy-drop-id')
+        hDrop.store.subs.set('drop-' + digest(id), {
+          _id: 'drop-' + digest(id), drop: 1, ok: 1, season, slug, md: bodyMd, at: '2026-01-01T00:00:01.000Z',
+        })
+      }
+    },
+  })
+  hDrop.signIn('rev', 2, 'u-rev')
+  const dropRace = await hDrop.as('rev', { a: 'bdrop', id })
+  assert.equal(dropRace.error, 'conflict', '旧随机 _id 已被删时不得在事务内复活，防止出现双行待下线')
+  assert.equal(hDrop.store.subs.has('legacy-drop-id'), false)
+  assert.equal(hDrop.store.subs.size, 1)
 })

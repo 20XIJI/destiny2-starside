@@ -297,8 +297,8 @@ async function who(event, need) {
 
 const LEVEL = {
   me: 0, boot: 0,
-  hist: 1, bdrop: 1, edits: 1, chg: 1, chg_batch: 1, edrop: 1, pend: 1, body: 1,
-  ssave: 2, bsave: 2, bdiscard: 2, smark: 2, emark: 2, sdrop: 2, sync_rotation: 2, sync_xur: 2,
+  hist: 1, edits: 1, chg: 1, chg_batch: 1, edrop: 1, pend: 1, body: 1,
+  ssave: 2, bsave: 2, bdiscard: 2, bdrop: 2, smark: 2, sbatch: 2, emark: 2, sdrop: 2, sync_rotation: 2, sync_xur: 2,
   eds: 4,
   stats: null, hit: null, likes: null, like: null, sub: null,
   list: 'admin', mark: 'admin', pull: 'admin', push: 'admin', rekey: 'admin', drop: 'admin',
@@ -350,6 +350,7 @@ async function route(a, body, event) {
   if (a === 'sdrop') return buildsRoutes.sdrop(ctx, body, me)
   if (a === 'bdrop') return buildsRoutes.bdrop(ctx, body, me)
   if (a === 'smark') return buildsRoutes.smark(ctx, body, me)
+  if (a === 'sbatch') return buildsRoutes.sbatch(ctx, body, me)
   if (a === 'list') return buildsRoutes.list(ctx)
   if (a === 'mark') return buildsRoutes.mark(ctx, body)
   if (a === 'like') return buildsRoutes.like(ctx, body)

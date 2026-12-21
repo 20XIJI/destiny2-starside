@@ -12,7 +12,7 @@
  *       VR2 = second online editor save (bsave or smark(ok=1, updates=1))
  *   - Local disk (references/builds/s29/x.json) and .git/starside-sync.json baseline
  *   - CloudBase docs[id] (md, prevMd, landed), approved create sub (subs ok=1 drop=0),
- *     and deletion request sub (subs drop=1, ok in none/pending/approved)
+ *     and direct drop record (subs drop=1, ok in none/approved)
  *   - Real network/transaction boundaries and crash points:
  *       * tools/sync.py::sync()       — pull(heads=1)+list -> sweep() -> land() ->
  *                                       [pull(heads=0)] -> push/pull/drop -> landed
@@ -47,7 +47,7 @@ VARIABLES
   prevMd,            \* CloudBase docs[id].prevMd (saved on first edit from landed)
   landed,            \* CloudBase docs[id].landed
   subOk,             \* latest approved ordinary submission; NONE when all have been deleted
-  dropSub,           \* CloudBase subs deletion request: "none" | "pending" | "approved"
+  dropSub,           \* CloudBase subs drop record: "none" | "approved"
   syncPc,            \* sync.py stage
   snapDoc,           \* db[doc_id] hash snapshot from tools/sync.py::sync (or ::take_docs)
   snapLanded,        \* landed[doc_id] snapshot from tools/sync.py::sync (or ::take_docs)
@@ -183,16 +183,9 @@ EditorBdiscard ==
   /\ prevMd' = NONE
   /\ UNCHANGED <<disk, base, landed, subOk, dropSub, syncPc, snapVars, ghostVars>>
 
-\* routes/builds.js::bdrop: submits a pending deletion request for an existing build doc.
+\* routes/builds.js::bdrop: writes drop=1, ok=1 directly and advances approvalClock (idempotent re-drop also advances clock).
 EditorBdrop ==
   /\ doc # NONE
-  /\ dropSub = "none"
-  /\ dropSub' = "pending"
-  /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, syncPc, snapVars, ghostVars>>
-
-\* routes/builds.js::smark(ok=1) on a pending deletion request.
-EditorApproveDrop ==
-  /\ dropSub = "pending"
   /\ dropSub' = "approved"
   /\ ApprovalMutation
   /\ UNCHANGED <<disk, base, doc, prevMd, landed, subOk, syncPc, ghostVars>>
@@ -481,7 +474,6 @@ Next ==
   \/ EditorApproveUpdate
   \/ EditorBdiscard
   \/ EditorBdrop
-  \/ EditorApproveDrop
   \/ EditorWithdrawDrop
   \/ LocalEdit
   \/ LocalDelete
@@ -521,7 +513,7 @@ TypeOK ==
   /\ landed \in Versions
   /\ subOk \in Versions
   /\ approvalChanged \in BOOLEAN
-  /\ dropSub \in {"none", "pending", "approved"}
+  /\ dropSub \in {"none", "approved"}
   /\ syncPc \in {"idle", "snap", "drop_sweep", "drop_local", "drop_mine",
                  "drop_subs_done", "drop_committed", "after_sweep",
                  "bodies_fetched", "pulled_disk", "take_mine_loaded", "created"}
