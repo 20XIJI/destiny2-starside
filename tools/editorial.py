@@ -499,25 +499,39 @@ def render_notices(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, st
         if note_html or log_html:
             body_parts.append('<div class="nt-more-line">%s%s</div>' % (note_html, log_html))
 
+        issue_cls = "nt-issue"
+        if is_ops:
+            issue_cls += " is-ops"
+        if idx == 1:
+            issue_cls += " is-cur"
         articles.append(
-            '<section class="nt-issue%s" id="%s">%s%s</section>'
-            % (" is-ops" if is_ops else "", issue["sec_id"], head_html, "".join(body_parts))
+            '<section class="%s" id="%s">%s%s</section>'
+            % (issue_cls, issue["sec_id"], head_html, "".join(body_parts))
         )
 
-    scrollspy = (
+    switcher = (
         "<script>(function(){"
-        'if(!("IntersectionObserver"in window))return;'
         'var links=[].slice.call(document.querySelectorAll(".nt-rail a[data-target]"));'
         'var secs=[].slice.call(document.querySelectorAll(".nt-issue[id]"));'
         "if(!links.length||!secs.length)return;"
-        "var io=new IntersectionObserver(function(es){"
-        "var vis=es.filter(function(e){return e.isIntersecting});"
-        "if(!vis.length)return;"
-        "vis.sort(function(a,b){return a.boundingClientRect.top-b.boundingClientRect.top});"
-        "var id=vis[0].target.id;"
+        "var valid={};secs.forEach(function(s){valid[s.id]=1});"
+        "function show(id){"
+        "if(!valid[id])id=secs[0].id;"
         'links.forEach(function(a){a.classList.toggle("is-cur",a.dataset.target===id)});'
-        '},{rootMargin:"-80px 0px -65% 0px"});'
-        "secs.forEach(function(s){io.observe(s)});"
+        'secs.forEach(function(s){s.classList.toggle("is-cur",s.id===id)});'
+        "}"
+        "function fromHash(){show((location.hash||'').slice(1))}"
+        "links.forEach(function(a){"
+        'a.addEventListener("click",function(e){'
+        "e.preventDefault();"
+        "var id=a.dataset.target;"
+        "show(id);"
+        'if(history.replaceState)history.replaceState(null,"","#"+id);'
+        'if(window.scrollY>0)window.scrollTo({top:0,behavior:"smooth"});'
+        "});"
+        "});"
+        'window.addEventListener("hashchange",fromHash);'
+        "fromHash();"
         "})()</script>"
     )
 
@@ -539,7 +553,7 @@ def render_notices(md: str, slug: str, digest: str, hooks: Any) -> tuple[str, st
         "</aside>" % "".join(rail_links),
         '<div class="nt-feed">%s</div>' % "".join(articles),
         "</main>",
-        scrollspy,
+        switcher,
         "",
         shell.foot(
             stamp,

@@ -93,16 +93,13 @@ main[data-src="docs/notices"] {
 }
 
 .nt-issue {
-  display: flex;
+  display: none;
   flex-direction: column;
   gap: 18px;
-  scroll-margin-top: 72px;
 }
 
-.nt-issue + .nt-issue {
-  margin-top: 44px;
-  padding-top: 40px;
-  border-top: 1px solid var(--hair);
+.nt-issue.is-cur {
+  display: flex;
 }
 
 .nt-head {
