@@ -101,8 +101,6 @@
 .xp-n { font: 600 14px var(--font-cn); color: var(--exotic); }
 
 .r-tags { display: flex; flex-wrap: wrap; gap: 5px; }
-.r-tag { display: inline-block; padding: 1px 8px; font: 600 12px/1.7 var(--font-cn);
-       color: var(--bone); background: #ffffff12; border-radius: var(--r-sm); }
 .why { display: flex; align-items: baseline; gap: 9px; }
 .why > .r-tag { flex: none; }
 .why > .why-t { min-width: 0; font-weight: 400; }

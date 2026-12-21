@@ -11,7 +11,7 @@
 
 .cl-rail {
   position: sticky;
-  top: 72px;
+  top: calc(var(--stick) + 16px);
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -128,19 +128,21 @@
 
 .cl-search {
   flex: 1;
+  width: auto;
   min-width: 0;
   height: 34px;
   padding: 0 12px 0 34px;
   background-color: var(--surf-1);
+  border-color: var(--hair);
+  transition: border-color .14s ease;
+}
+
+.cl-search,
+.cl-search:focus {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239ea6b5' stroke-width='1.4'%3E%3Ccircle cx='7' cy='7' r='5'/%3E%3Cpath d='M10.5 10.5 14 14' stroke-linecap='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: 11px 50%;
   background-size: 14px 14px;
-  border: 1px solid var(--hair);
-  border-radius: var(--r-sm);
-  color: var(--bone);
-  font-size: 13px;
-  transition: border-color .14s ease;
 }
 
 .cl-search:hover {
@@ -148,22 +150,22 @@
 }
 
 .cl-search:focus {
+  background-color: var(--surf-1);
   border-color: var(--accent);
   outline: none;
 }
 
 .cl-count {
-  flex: none;
-  color: var(--bone-dim);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  font-family: var(--font-body);
+  letter-spacing: 0;
   white-space: nowrap;
 }
 
 .cl-empty {
+  max-width: none;
   margin: 24px 0;
   color: var(--bone-dim);
-  font-size: 14px;
 }
 
 .block {
@@ -171,7 +173,7 @@
   margin: 0 0 32px;
   padding-left: 20px;
   border-left: 1px solid var(--hair);
-  scroll-margin-top: 72px;
+  scroll-margin-top: calc(var(--stick) + 16px);
 }
 
 .block::before {

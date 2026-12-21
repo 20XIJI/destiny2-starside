@@ -380,7 +380,7 @@ def render_html(ver: str, total: int) -> str:
     main = (
         '<main id="tier-app" class="tier-app" data-pool-ver="%s">\n'
         '<section id="tier-workspace" aria-label="T 级表工作区">\n'
-        '<noscript><p class="empty">从夯到拉 生成器需启用 JavaScript 运行（共收录 %d 项素材）。</p></noscript>\n'
+        '<noscript><div class="tool-empty"><p>从夯到拉 生成器需启用 JavaScript 运行（共收录 %d 项素材）。</p></div></noscript>\n'
         "</section>\n</main>\n" % (ver, total)
     )
     return "\n".join(

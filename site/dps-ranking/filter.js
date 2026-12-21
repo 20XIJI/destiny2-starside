@@ -76,7 +76,7 @@ export default function init(heads) {
   group.setAttribute('role', 'group');
   group.setAttribute('aria-label', '筛选手法');
   var sep = document.createElement('span');
-  sep.className = 'tool-sep';
+  sep.className = 'v-sep';
   sep.setAttribute('aria-hidden', 'true');
   group.appendChild(sep);
 
@@ -107,7 +107,7 @@ export default function init(heads) {
   });
 
   var sep2 = document.createElement('span');
-  sep2.className = 'tool-sep';
+  sep2.className = 'v-sep';
   sep2.setAttribute('aria-hidden', 'true');
   group.appendChild(sep2);
 

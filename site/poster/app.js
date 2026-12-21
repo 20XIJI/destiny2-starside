@@ -32,8 +32,20 @@
 
   var AUTO_TERMS = TOKENS.filter(function (t) { return t[4]; });
 
-  var VALID_TOKENS = { legend: 1, artifact: 1, buff: 1 };
-  TOKENS.forEach(function (t) { VALID_TOKENS[t[0]] = 1; });
+  var TOKEN_CLS = {
+    solar: 'el-solar',
+    arc: 'el-arc',
+    void: 'el-void',
+    stasis: 'el-stasis',
+    strand: 'el-strand',
+    prism: 'el-prismatic',
+    exotic: 'exotic',
+    legend: 'kind',
+    artifact: 'art-perk',
+    buff: 'buff',
+    enemy: 'enemy',
+    note: 'note'
+  };
 
   function todayStr() {
     var d = new Date();
@@ -218,7 +230,7 @@
     for (var i = 0; i < AUTO_TERMS.length; i++) {
       var tk = AUTO_TERMS[i][0];
       var term = AUTO_TERMS[i][1];
-      out = out.split(term).join('<span class="tk-' + tk + '">' + term + '</span>');
+      out = out.split(term).join('<span class="' + TOKEN_CLS[tk] + '">' + term + '</span>');
     }
     return out;
   }
@@ -236,8 +248,8 @@
       return holder('<code>' + c + '</code>');
     });
     s = s.replace(/\{([a-z]+)\|([^}]+)\}/g, function (m, tk, txt) {
-      if (!VALID_TOKENS[tk]) return m;
-      return holder('<span class="tk-' + tk + '">' + txt + '</span>');
+      if (!Object.prototype.hasOwnProperty.call(TOKEN_CLS, tk)) return m;
+      return holder('<span class="' + TOKEN_CLS[tk] + '">' + txt + '</span>');
     });
     s = s.replace(/\[([^\]]+)\]\(((?:[^()]|\([^()]*\))+)\)/g, function (_, label) {
       return holder('<span class="ps-link">' + label + '</span>');
@@ -542,10 +554,10 @@
       header =
         '<div class="ps-hero">' +
         '<div class="ps-hero-kicker">' +
-        '<span class="ps-mark" aria-hidden="true"><i></i><i></i><i></i></span>' +
+        '<span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>' +
         (tag ? '<span class="ps-hero-badge">' + esc(tag) + '</span>' : '') +
         (date ? '<span class="ps-date">' + esc(date) + '</span>' : '') +
-        '<span class="ps-rule" aria-hidden="true"></span>' +
+        '<span class="tick-rule" aria-hidden="true"></span>' +
         (pub ? '<span class="ps-pub">' + esc(pub) + '</span>' : '') +
         '</div>' +
         (parsed.heroTitle ? '<h1>' + parsed.heroTitle + '</h1>' : '') +
@@ -554,11 +566,11 @@
     } else {
       header =
         '<div class="ps-hd">' +
-        '<span class="ps-mark" aria-hidden="true"><i></i><i></i><i></i></span>' +
+        '<span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>' +
         (tag ? '<span class="ps-tag">' + esc(tag) + '</span>' : '') +
-        (tag && date ? '<span class="ps-sep"></span>' : '') +
+        (tag && date ? '<span class="v-sep"></span>' : '') +
         (date ? '<span class="ps-date">' + esc(date) + '</span>' : '') +
-        '<span class="ps-rule" aria-hidden="true"></span>' +
+        '<span class="tick-rule" aria-hidden="true"></span>' +
         (pub ? '<span class="ps-pub">' + esc(pub) + '</span>' : '') +
         '</div>';
     }
@@ -570,7 +582,7 @@
       header +
       (parsed.html ? '<div class="ps-body">' + parsed.html + '</div>' : '') +
       '<div class="ps-ft">' +
-      '<span class="ps-ft-disc"><span class="ps-mark" aria-hidden="true"><i></i><i></i><i></i></span>本图由 <b>Starside</b> 工具生成 · 内容与本站无关</span>' +
+      '<span class="ps-ft-disc"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>本图由 <b>Starside</b> 工具生成 · 内容与本站无关</span>' +
       '<span class="ps-ft-url">starside.work/poster</span>' +
       '</div>' +
       '</article>'
@@ -699,13 +711,13 @@
 
     if (isColor) {
       var outerM = /\{([a-z]+)\|$/.exec(pre);
-      if (outerM && VALID_TOKENS[outerM[1]] && post.startsWith('}')) {
+      if (outerM && Object.prototype.hasOwnProperty.call(TOKEN_CLS, outerM[1]) && post.startsWith('}')) {
         var rStart = start - outerM[0].length;
         applyEdit(ta, rStart, end + 1, before + sel + after, rStart + before.length, rStart + before.length + sel.length);
         return;
       }
       var innerM = /^\{([a-z]+)\|([^}]+)\}$/.exec(sel);
-      if (innerM && VALID_TOKENS[innerM[1]]) {
+      if (innerM && Object.prototype.hasOwnProperty.call(TOKEN_CLS, innerM[1])) {
         applyEdit(ta, start, end, before + innerM[2] + after, start + before.length, start + before.length + innerM[2].length);
         return;
       }
@@ -823,18 +835,18 @@
 
     host.innerHTML =
       '<div class="ps-bar">' +
-      '<div class="ps-grp"><span class="ps-lbl">版式</span><div class="ps-seg" id="ps-seg-v">' +
+      '<div class="ps-grp"><span class="ps-lbl">版式</span><div class="seg" id="ps-seg-v">' +
       '<button type="button" data-v="telemetry">卡片</button>' +
       '<button type="button" data-v="brief">简报</button>' +
       '<button type="button" data-v="dispatch">海报</button>' +
       '</div></div>' +
-      '<div class="ps-grp"><span class="ps-lbl">配色</span><div class="ps-swatches" id="ps-sw"></div></div>' +
-      '<div class="ps-grp"><span class="ps-lbl">宽度</span><div class="ps-seg" id="ps-seg-w">' +
+      '<div class="ps-grp"><span class="ps-lbl">配色</span><div class="sw-pick ps-swatches" id="ps-sw"></div></div>' +
+      '<div class="ps-grp"><span class="ps-lbl">宽度</span><div class="seg" id="ps-seg-w">' +
       '<button type="button" data-w="640">640</button>' +
       '<button type="button" data-w="760">760</button>' +
       '<button type="button" data-w="920">920</button>' +
       '</div></div>' +
-      '<div class="ps-grp"><span class="ps-lbl">预设</span><div class="ps-tpls" id="ps-tpl">' +
+      '<div class="ps-grp"><span class="ps-lbl">预设</span><div class="seg" id="ps-tpl">' +
       '<button type="button" data-tpl="raid">活动</button>' +
       '<button type="button" data-tpl="clan">招新</button>' +
       '<button type="button" data-tpl="brief">简报</button>' +
@@ -955,7 +967,7 @@
     ACCENTS.forEach(function (a) {
       var b = document.createElement('button');
       b.type = 'button';
-      b.className = 'ps-sw';
+      b.className = 'sw-dot';
       b.style.setProperty('--sw', a[2]);
       b.title = a[1];
       b.setAttribute('aria-label', a[1]);

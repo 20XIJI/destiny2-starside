@@ -439,7 +439,7 @@
 
     dialogEl = document.createElement('dialog');
     dialogEl.id = 'calc-dialog';
-    dialogEl.className = 'calc-dialog';
+    dialogEl.className = 'ss-dlg calc-dialog';
     dialogEl.setAttribute('closedby', 'any');
     document.body.appendChild(dialogEl);
 
@@ -557,8 +557,8 @@
           gunsHtml +
         '</div>' +
         '<div class="calc-banner-acts">' +
-          '<a class="calc-act" href="' + esc(backHref) + '">返回配装</a>' +
-          '<button type="button" class="calc-act" data-imp-act="reset">清空</button>' +
+          '<a class="op is-quiet is-sm" href="' + esc(backHref) + '">返回配装</a>' +
+          '<button type="button" class="op is-quiet is-sm" data-imp-act="reset">清空</button>' +
           '<button type="button" class="calc-ico-btn" data-imp-act="dismiss" aria-label="关闭导入条">' + ICO_CLOSE + '</button>' +
         '</div>';
       impBannerEl.hidden = false;
@@ -671,7 +671,7 @@
   function renderPips(used, cap) {
     var out = '';
     for (var i = 0; i < cap; i++) out += '<i' + (i < used ? ' class="on"' : '') + '></i>';
-    return '<span class="calc-pips" aria-hidden="true">' + out + '</span>';
+    return '<span class="rhombi calc-pips" aria-hidden="true">' + out + '</span>';
   }
 
   var SURGE_VALS = [0.10, 0.17, 0.22, 0.25];
@@ -1021,8 +1021,8 @@
       '<div class="calc-side-head">' +
         '<span class="' + statusCls + '">' + statusHtml + '</span>' +
         '<div class="calc-side-acts">' +
-          '<button type="button" class="calc-act" data-side-act="shot">导出图片</button>' +
-          '<button type="button" class="calc-act" data-side-act="reset">重置</button>' +
+          '<button type="button" class="op is-quiet is-sm" data-side-act="shot">导出图片</button>' +
+          '<button type="button" class="op is-quiet is-sm" data-side-act="reset">重置</button>' +
         '</div>' +
       '</div>';
 
@@ -1309,16 +1309,16 @@
 
     var envHtml =
       '<div class="calc-side-block">' +
-        '<div class="calc-side-row"><span class="calc-field-k">活动压光</span><div class="calc-inline-seg" role="group" aria-label="活动压光">' +
+        '<div class="calc-side-row"><span class="calc-field-k">活动压光</span><div class="seg calc-inline-seg" role="group" aria-label="活动压光">' +
           pressures.map(function (pr) {
             var shortName = pr.id === 'std' ? '标准' : (pr.id === 'ult' ? '终极 -30' : (pr.id === 'gm' ? '宗师 -50' : pr.name));
-            return '<button type="button" class="calc-seg-btn" data-pressure="' + esc(pr.id) + '" aria-pressed="' + (st.__pressure === pr.id ? 'true' : 'false') + '">' + esc(shortName) + '</button>';
+            return '<button type="button" data-pressure="' + esc(pr.id) + '" aria-pressed="' + (st.__pressure === pr.id ? 'true' : 'false') + '">' + esc(shortName) + '</button>';
           }).join('') +
         '</div></div>' +
-        '<div class="calc-side-row"><span class="calc-field-k">元素威胁</span><div class="calc-inline-seg" role="group" aria-label="元素威胁">' +
+        '<div class="calc-side-row"><span class="calc-field-k">元素威胁</span><div class="seg calc-inline-seg" role="group" aria-label="元素威胁">' +
           threats.map(function (th) {
             var shortName = th.id === 'none' ? '无' : (th.id === 't25' ? '+25%' : (th.id === 't50' ? '+50%' : (th.id === 't66' ? '+66.6%' : th.name)));
-            return '<button type="button" class="calc-seg-btn" data-threat="' + esc(th.id) + '" aria-pressed="' + (st.__threat === th.id ? 'true' : 'false') + '">' + esc(shortName) + '</button>';
+            return '<button type="button" data-threat="' + esc(th.id) + '" aria-pressed="' + (st.__threat === th.id ? 'true' : 'false') + '">' + esc(shortName) + '</button>';
           }).join('') +
         '</div></div>' +
         '<div class="calc-side-row"><span class="calc-field-k">修改器</span>' +
@@ -1407,7 +1407,7 @@
         var bi = wdBucketInfo(activeBucket);
         bucketBarEl.innerHTML =
           '<span class="calc-bucket-info">按乘区筛选：<b>' + esc(bi.name) + '</b></span>' +
-          '<button type="button" class="calc-act" data-bucket-clear>退出乘区筛选</button>';
+          '<button type="button" class="op is-quiet is-sm" data-bucket-clear>退出乘区筛选</button>';
         bucketBarEl.hidden = false;
       } else {
         bucketBarEl.hidden = true;
@@ -1755,7 +1755,7 @@
             (sl.hasMax ? ('<button type="button" class="calc-seg-btn" data-stack-opt="' + esc(src.id) + '" data-val="' + sl.sMax + '" data-stack-keep="1" aria-pressed="' + (isAct && shown === sl.sMax ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>满层</button>') : '') +
             (sl.stk.zeroActive
               ? '<button type="button" class="calc-inline-tog" data-toggle-id="' + esc(src.id) + '" aria-pressed="' + (isAct ? 'true' : 'false') + '"' + (locked ? ' disabled' : '') + '>' + (isAct ? '已启用' : '启用') + '</button>'
-              : (sl.sMin > 0 && isAct ? '<button type="button" class="calc-act" data-stack-clear="' + esc(src.id) + '">清除</button>' : '')) +
+              : (sl.sMin > 0 && isAct ? '<button type="button" class="op is-quiet is-sm" data-stack-clear="' + esc(src.id) + '">清除</button>' : '')) +
           '</div>'
         );
       }
@@ -1907,7 +1907,7 @@
         } else if (wantClear && !clearEl) {
           clearEl = document.createElement('button');
           clearEl.type = 'button';
-          clearEl.className = 'calc-act';
+          clearEl.className = 'op is-quiet is-sm';
           clearEl.setAttribute('data-stack-clear', src.id);
           clearEl.textContent = '清除';
           inputRow.appendChild(clearEl);
@@ -2201,7 +2201,7 @@
         '<section class="calc-group' + (isCollapsed ? ' is-collapsed' : '') + '" data-group="' + esc(cat.id) + '">' +
           '<button type="button" class="calc-group-head" data-collapse="' + esc(cat.id) + '" aria-expanded="' + (!isCollapsed ? 'true' : 'false') + '">' +
             '<span class="calc-group-title">' + esc(cat.name) + '</span>' +
-            '<span class="calc-group-rule" aria-hidden="true"></span>' +
+            '<span class="tick-rule calc-group-rule" aria-hidden="true"></span>' +
             '<span class="calc-group-right">' +
               '<span>' + (activeInGroup ? '<b>' + activeInGroup + '</b> / ' : '') + list.length + '</span>' +
               ICO_CHEV +
@@ -2223,7 +2223,7 @@
       var hasFilter = otherFilters || activeCat !== 'all';
       var emptyMsg = activeCat === '__active' && !otherFilters ? '当前尚未启用任何来源。' : '没有符合当前筛选条件的条目。';
       groupsEl.innerHTML =
-        '<div class="calc-empty">' +
+        '<div class="tool-empty calc-empty">' +
           '<p>' + emptyMsg + '</p>' +
           (hasFilter ? '<button type="button" class="op" data-clear-filters>清空筛选</button>' : '') +
         '</div>';
@@ -2303,13 +2303,13 @@
           (subLine ? '<div class="calc-dlg-en">' + esc(subLine) + '</div>' : '') +
         '</div>' +
         '<span class="calc-dlg-val' + (active ? ' is-on' : '') + '">' + esc(badgeText) + '</span>' +
-        '<button type="button" class="calc-ico-btn calc-dlg-close" data-dlg-close aria-label="关闭详情">' + ICO_CLOSE + '</button>' +
+        '<button type="button" class="icon-x calc-dlg-close" data-dlg-close aria-label="关闭详情">' + ICO_CLOSE + '</button>' +
       '</div>' +
-      '<div class="calc-dlg-body">' +
+      '<div class="ss-dlg-body calc-dlg-body">' +
         capHtml +
         (src.info ? '<div class="calc-dlg-p">' + src.info + '</div>' : '') +
       '</div>' +
-      '<div class="calc-dlg-foot">' +
+      '<div class="ss-dlg-ft calc-dlg-foot">' +
         (src.href ? '<a class="op" href="' + esc(src.href) + '">查看站内资料</a>' : '<span></span>') +
         '<div class="calc-dlg-foot-r">' + toggleBtnHtml + '<button type="button" class="op is-quiet" data-dlg-close>关闭</button></div>' +
       '</div>';

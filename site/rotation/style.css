@@ -34,8 +34,6 @@
    单元格走，下面那个 sticky 表头一滚动就把自己的线丢在原地。 */
 .gen {
   border: 0;
-  border-collapse: separate;
-  border-spacing: 0;
 }
 
 .gen th,

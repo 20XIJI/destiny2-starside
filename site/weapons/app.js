@@ -3251,7 +3251,7 @@
           : '<p class="sx-note">关键字与值均支持中英双语，如 <code>属性:射速:>=600</code>、<code>stat:rpm:>=600</code>、<code>perk:萤火虫</code>、<code>is:handcannon</code>。写全的值不带 <code>is:</code> 也按它算。</p>';
       syntaxBox.innerHTML =
         '<header class="sx-head"><h2>查询语法</h2><div class="sx-head-r"><span>点一条，填进查询框 · Esc 关闭</span>' +
-        '<button type="button" class="pop-x" data-act="closepop" aria-label="关闭查询语法">×</button></div></header><div class="sx-body">' +
+        '<button type="button" class="icon-x" data-act="closepop" aria-label="关闭查询语法">×</button></div></header><div class="sx-body">' +
         '<section class="sx-c1"><h3>组合</h3>' + SYNTAX_OPS.map(function (o, idx) {
           return '<div class="sx-op"><span class="sx-ch">' + o[0] + '</span><div>' + syntaxChip(opEx ? opEx[idx] : o[3]) +
             '<p><code>' + esc(o[1]) + '</code> ' + esc(o[2]) + '</p></div></div>';
@@ -3306,7 +3306,7 @@
     return '<li><a class="wpn-card' + (exo ? ' is-exo' : '') + '" draggable="false" data-el="' + r[W_EL] + '" href="' + link('wpn', i) + '" data-act="open" data-i="' + i + '"' +
       (r[W_GRADE] ? ' title="' + esc(gradeTitle(r)) + '"' : '') + '>' + gun(r, '', eager) +
       '<div><p class="nm' + (exo ? ' exo' : '') + '">' + esc(r[W_NAME]) + '</p>' + meta(r, dup) +
-      '<div class="wpn-frame">' + esc(frameOf(r)[0]) + (vt ? '<span class="vtag">' + esc(vt) + '</span>' : '') + '</div>' + gradesHtml(r) + '</div></a></li>';
+      '<div class="wpn-frame">' + esc(frameOf(r)[0]) + (vt ? '<span class="r-tag vtag">' + esc(vt) + '</span>' : '') + '</div>' + gradesHtml(r) + '</div></a></li>';
   }
   function meta(r, dup) {
     return '<div class="wpn-meta w">' + imgTag(V.el[r[W_EL]][2], 'el', elName(r), true) +
@@ -3374,7 +3374,7 @@
       '<span class="ssn' + (dup ? ' dup' : '') + '">S' + r[W_SSN] + '</span>' + gun(r, 'sm') +
       '<span class="nm' + (isExotic(r) ? ' exo' : '') + '">' + esc(r[W_NAME]) + '</span><span class="ty">' +
       typeGlyph(r) + esc(typeName(r)) + '</span>' +
-      '<span class="fr">' + imgTag(fr[1]) + esc(fr[0]) + (vt ? '<span class="vtag">' + esc(vt) + '</span>' : '') + '</span><span class="wpn-grades">' +
+      '<span class="fr">' + imgTag(fr[1]) + esc(fr[0]) + (vt ? '<span class="r-tag vtag">' + esc(vt) + '</span>' : '') + '</span><span class="wpn-grades">' +
       (g ? (g[0] ? '<span class="au-a">' + gradeMarks(g[0], true) + '</span>' : '') +
         (g[1] ? '<span class="au-l">' + gradeMarks(g[1], false) + '</span>' : '') : '') + '</span></a></li>';
   }
@@ -3500,7 +3500,7 @@
       return i == null ? '' : railRow(scope, i, S.sel);
     }).join('');
     return pinned ? '<div class="rail-head"><b>钉选</b>' + pins.length + '<span class="op-sep"></span>' +
-      '<button type="button" class="op" data-act="unpinall">清空</button></div><ol class="rail-list">' + pinned + '</ol>' : '';
+      '<button type="button" class="op is-sm" data-act="unpinall">清空</button></div><ol class="rail-list">' + pinned + '</ol>' : '';
   }
   function renderRail() {
     var pinnedHtml = railPinsHtml();
@@ -3509,7 +3509,7 @@
       '<nav class="wpn-rail" aria-label="结果"' + (S.railOff ? ' hidden' : '') + '><span class="grip" data-act="grip"></span>' +
       '<div class="rail-pins"' + (pinnedHtml ? '' : ' hidden') + '>' + pinnedHtml + '</div>' +
       '<div class="rail-head"><b>结果</b>' + results.length + '<span class="op-sep"></span>' +
-      '<button type="button" class="op" data-act="close">返回</button></div><ol class="rail-list rail-hits"></ol></nav>';
+      '<button type="button" class="op is-sm" data-act="close">返回</button></div><ol class="rail-list rail-hits"></ol></nav>';
   }
   var rail = null;
   function sameList(a, b) {
@@ -3953,7 +3953,7 @@
     parts.push('<div class="one-main">');
     if (isExotic(r) && T && T.xs[rep]) { parts.push(exoticBlock(T.xs[rep])); }
     parts.push('<section><h3 class="sub-label">词条' + haloLegend(haloBits, hasBoth) +
-      (dirty ? '<button type="button" class="op" data-act="resetroll">重置配置</button>' : '') +
+      (dirty ? '<button type="button" class="op is-sm" data-act="resetroll">重置配置</button>' : '') +
       '</h3>' + haloNotes(haloBits) + '<div class="matrix' + (totalCols >= 6 ? ' is-dense' : '') + '"' +
       (totalCols > 5 ? ' style="--cols:' + totalCols + '"' : '') + '>' + matrix + '</div>' +
       (pr[8].length ? catMetaHtml(i) : '') + '</section>');
@@ -4025,7 +4025,7 @@
       }).join('');
       var ssnNote = b[4] ? '<b><span class="aft">S' + b[4] + ' 版</span></b>' : '';
       var auNote = AUTHOR_NOTE[b[0]] ? '<div class="au-note">' + AUTHOR_NOTE[b[0]] + '</div>' : '';
-      return '<div class="say by-' + b[0].toLowerCase() + '"><div class="who">' + AUTHOR[b[0]] + ssnNote + tier +
+      return '<div class="wpn-say by-' + b[0].toLowerCase() + '"><div class="who">' + AUTHOR[b[0]] + ssnNote + tier +
         '</div><div>' + auNote + roll + b[2].map(function (p) { return '<p>' + p + '</p>'; }).join('') + '</div></div>';
     }).join('');
   }
@@ -4078,7 +4078,7 @@
     function brickNote(b) {
       return b ? '<p class="fr-note">方括号内是装上<b>回收利用</b>之后的量</p>' : '';
     }
-    return '<section><h3 class="sub-label">框架数值<a class="op is-quiet fr-more" href="../weapon-frames/index.html">全部</a></h3>' +
+    return '<section><h3 class="sub-label">框架数值<a class="op is-quiet is-sm fr-more" href="../weapon-frames/index.html">全部</a></h3>' +
       '<p class="fr-note fr-top-note">以下为该框架的基准测试数据，不代表单把武器的词条表现</p>' + out + '</section>';
   }
   function versionsHtml(scope, i) {
@@ -4140,8 +4140,8 @@
         '</span><span>' + esc(o[0]) + '</span></button>';
     }).join('');
     return '<div class="picker" role="dialog" aria-label="大师杰作"><div class="pk-head"><b>大师杰作</b>' +
-      '<button type="button" class="op" data-act="mwpick" data-v="">卸下</button>' +
-      '<button type="button" class="pop-x" data-act="closepop" aria-label="关闭大师杰作">×</button></div><div class="pk-grid">' + cells + '</div></div>';
+      '<button type="button" class="op is-sm" data-act="mwpick" data-v="">卸下</button>' +
+      '<button type="button" class="icon-x" data-act="closepop" aria-label="关闭大师杰作">×</button></div><div class="pk-grid">' + cells + '</div></div>';
   }
   function modPicker(i, roll) {
     var cells = visibleModsOf(i, roll).map(function (p) {
@@ -4149,8 +4149,8 @@
         '"><span class="sq">' + imgTag(P.p[p][P_ICON], '', '', true) + '</span><span>' + esc(plugName(p)) + '</span></button>';
     }).join('');
     return '<div class="picker wide" role="dialog" aria-label="模组"><div class="pk-head"><b>模组</b>' +
-      '<button type="button" class="op" data-act="modpick" data-v="-1">卸下</button>' +
-      '<button type="button" class="pop-x" data-act="closepop" aria-label="关闭模组">×</button></div><div class="pk-grid">' + cells + '</div></div>';
+      '<button type="button" class="op is-sm" data-act="modpick" data-v="-1">卸下</button>' +
+      '<button type="button" class="icon-x" data-act="closepop" aria-label="关闭模组">×</button></div><div class="pk-grid">' + cells + '</div></div>';
   }
   function catTip(i, p) {
     var plug = P.p[p];
@@ -4325,7 +4325,7 @@
     if (pr[4]) {
       var btns = '';
       for (var t = 1; t <= 5; t++) {
-        btns += '<button type="button" class="toggle" data-act="tier" data-v="' + t + '" aria-pressed="' +
+        btns += '<button type="button" data-act="tier" data-v="' + t + '" aria-pressed="' +
           (roll.t === t ? 'true' : 'false') + '">T' + t + '</button>';
       }
       var shift = Math.max(0, Math.min(4, (roll.t || 5) - 1)) * 100;
@@ -4353,7 +4353,7 @@
     var drop = '';
     if (S.fxOpen) {
       drop = '<div class="fx-drop" role="dialog" aria-label="添加主动效果"><div class="fx-head"><b>添加主动效果</b>' +
-        '<button type="button" class="pop-x" data-act="closepop" aria-label="关闭主动效果">×</button></div><div class="fx-drop-body">' +
+        '<button type="button" class="icon-x" data-act="closepop" aria-label="关闭主动效果">×</button></div><div class="fx-drop-body">' +
         FX_GROUPS.map(function (g) {
         var items = g.items.filter(function (e) { return fxApplies(i, e); });
         if (!items.length) { return ''; }
@@ -4616,7 +4616,7 @@
     var perkHead = mat && mat.parentNode ? mat.parentNode.querySelector('.sub-label') : null;
     if (perkHead) {
       var rst = perkHead.querySelector('[data-act="resetroll"]');
-      if (dirty && !rst) { perkHead.insertAdjacentHTML('beforeend', '<button type="button" class="op" data-act="resetroll">重置配置</button>'); }
+      if (dirty && !rst) { perkHead.insertAdjacentHTML('beforeend', '<button type="button" class="op is-sm" data-act="resetroll">重置配置</button>'); }
       else if (!dirty && rst) { rst.remove(); }
     }
     var aux = box.querySelector('.side-aux');

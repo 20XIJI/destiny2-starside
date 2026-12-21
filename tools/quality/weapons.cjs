@@ -451,7 +451,7 @@ test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/
   const roll = T.rollOf(0)
   roll.cat = 1
   const dirtyHtml = T.weaponDetail(0, true)
-  assert.match(dirtyHtml, /<button type="button" class="op" data-act="resetroll">重置配置<\/button>/)
+  assert.match(dirtyHtml, /<button type="button" class="op is-sm" data-act="resetroll">重置配置<\/button>/)
   assert.match(dirtyHtml, /class="wpn-one swap"/)
   delete T.S.rolls[WPN_GZ.w[0][0]]
 

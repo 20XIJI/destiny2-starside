@@ -680,7 +680,7 @@ def render_html(
 
     nav = shell.nav("增伤与减伤计算器")
     mode_bar = (
-        '<div class="calc-mode" role="tablist" aria-label="计算模式">'
+        '<div class="tab-bar calc-mode" role="tablist" aria-label="计算模式">'
         '<button type="button" class="toggle" role="tab" data-mode="wd" aria-pressed="true">'
         '武器增伤 &amp; 易伤<span class="calc-mode-cnt" hidden></span></button>'
         '<button type="button" class="toggle" role="tab" data-mode="dr" aria-pressed="false">'
@@ -698,8 +698,8 @@ def render_html(
     main = (
         '<main id="calc-app" class="calc" data-dr-ver="%s" data-wd-ver="%s" data-shards="%s">\n'
         '<section id="calc-sources" aria-label="增伤与减伤来源">\n'
-        '<noscript><p class="empty">增伤与减伤计算器需启用 JavaScript 运行'
-        "（共收录 %d 条增伤来源、%d 条减伤来源）。</p></noscript>\n"
+        '<noscript><div class="tool-empty"><p>增伤与减伤计算器需启用 JavaScript 运行'
+        "（共收录 %d 条增伤来源、%d 条减伤来源）。</p></div></noscript>\n"
         "</section>\n"
         "</main>\n" % (dr_ver, wd_ver, shards_attr, wd_count, dr_count)
     )

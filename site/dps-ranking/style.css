@@ -24,20 +24,11 @@ main {
   padding: 6px 8px;
 }
 
-.gen tbody th[scope="row"] {
-  color: var(--bone-dim);
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.5;
-  white-space: nowrap;
-}
+.gen tbody th[scope="row"] { white-space: nowrap; }
 
 .gen tbody th[scope="row"] strong {
-  display: inline-block;
-  color: var(--bone);
-  font-family: var(--font-cn);
+  margin-bottom: 0;
   font-size: 13px;
-  font-weight: 600;
   letter-spacing: .02em;
 }
 
@@ -94,8 +85,6 @@ main {
   font-weight: 600;
 }
 
-.gen tbody td[data-tier="8"] { font-weight: 700; }
-
 .rng {
   display: inline-grid;
   grid-template-columns: 4ch auto 4ch;
@@ -145,10 +134,8 @@ main {
 }
 
 .gen tbody td.ico img {
-  display: block;
   width: 38px;
   height: 38px;
-  margin: 0 auto;
 }
 
 .gen tbody td:nth-of-type(24),
@@ -185,7 +172,6 @@ main {
   top: var(--stick);
   z-index: 3;
   letter-spacing: .04em;
-  white-space: nowrap;
   background: var(--surf-1);
   box-shadow: inset 0 -1px 0 var(--hair);
 }
@@ -282,14 +268,7 @@ main {
   line-height: 0;
 }
 
-.spk[data-tier="1"] { color: var(--g-1); }
-.spk[data-tier="2"] { color: var(--g-2); }
-.spk[data-tier="3"] { color: var(--g-3); }
-.spk[data-tier="4"] { color: var(--g-4); }
-.spk[data-tier="5"] { color: var(--g-5); }
-.spk[data-tier="6"] { color: var(--g-6); }
-.spk[data-tier="7"] { color: var(--g-7); }
-.spk[data-tier="8"] { color: var(--g-8); }
+.spk[data-tier] { color: var(--tier-c); }
 
 .spk svg { display: block; overflow: visible; }
 .spk-tick,
@@ -326,15 +305,6 @@ main {
   box-shadow: 0 8px 24px #00000080;
 }
 
-.spk-tip[data-tier="1"] { --spk-c: var(--g-1); }
-.spk-tip[data-tier="2"] { --spk-c: var(--g-2); }
-.spk-tip[data-tier="3"] { --spk-c: var(--g-3); }
-.spk-tip[data-tier="4"] { --spk-c: var(--g-4); }
-.spk-tip[data-tier="5"] { --spk-c: var(--g-5); }
-.spk-tip[data-tier="6"] { --spk-c: var(--g-6); }
-.spk-tip[data-tier="7"] { --spk-c: var(--g-7); }
-.spk-tip[data-tier="8"] { --spk-c: var(--g-8); }
-
 .spk-tip > div {
   display: flex;
   justify-content: space-between;
@@ -359,5 +329,5 @@ main {
 }
 
 .spk-tip > div.on b {
-  color: var(--spk-c, var(--bone));
+  color: var(--tier-c, var(--bone));
 }

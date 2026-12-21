@@ -210,18 +210,18 @@
 <textarea id="out" readonly rows="28" spellcheck="false"></textarea>
 </details>
 </section>
-<dialog id="imp-dlg" class="imp-dlg" aria-labelledby="imp-title">
-<div class="imp-head"><span class="imp-mark" aria-hidden="true"><i></i><i></i></span><h3 id="imp-title">导入配装</h3><span class="imp-rule" aria-hidden="true"></span><button type="button" class="imp-x" data-imp-close aria-label="关闭">×</button></div>
-<div class="imp-body">
+<dialog id="imp-dlg" class="ss-dlg imp-dlg" aria-labelledby="imp-title">
+<div class="ss-dlg-hd"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><h3 id="imp-title" class="ss-dlg-title">导入配装</h3><span class="tick-rule ss-dlg-rule" aria-hidden="true"></span><button type="button" class="icon-x" data-imp-close aria-label="关闭">×</button></div>
+<div class="ss-dlg-body imp-body">
 <p class="imp-note">粘贴本站配装文本，或 <code>dim.gg</code> / DIM 分享链接；导入将覆盖当前已填内容。</p>
 <textarea id="in" rows="7" spellcheck="false" placeholder="粘贴配装文本、dim.gg 链接或 DIM 导出 URL" aria-label="待导入内容"></textarea>
 </div>
-<div class="imp-bar"><p id="imp-tip" role="status"></p><button type="button" class="op" data-imp-close>取消</button><button id="do-import" class="op is-primary" type="button">导入</button></div>
+<div class="ss-dlg-ft imp-bar"><p id="imp-tip" role="status"></p><button type="button" class="op" data-imp-close>取消</button><button id="do-import" class="op is-primary" type="button">导入</button></div>
 </dialog>
 <div class="src-tools">
 <button id="preview" class="toggle" type="button" aria-pressed="false">预览配装</button>
 <button id="tipsw" class="toggle" type="button" data-tip-sw>详情开关</button>
-<span class="tool-sep" aria-hidden="true"></span>
+<span class="v-sep" aria-hidden="true"></span>
 <button id="copy" class="op" type="button">复制配装</button>
 <button id="shot" class="op" type="button" data-shot="#sheet">导出图片</button>
 <span id="copy-tip" role="status"></span>

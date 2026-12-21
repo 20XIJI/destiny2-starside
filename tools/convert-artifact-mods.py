@@ -318,7 +318,13 @@ def render(page, digest="", dex=None, origins=None):
     md = page["md"]
     dex = dex if dex is not None else pagedex.Index(PAGE, "art-perk")
     o = [
-        shell.head(PAGE_TITLE, meta_of(md, "描述"), app_js=True, sky=True),
+        shell.head(
+            PAGE_TITLE,
+            meta_of(md, "描述"),
+            app_js=True,
+            sky=True,
+            sheets=["../" + shell.SHARED_SHEETS["artifact-mods"], "style.css"],
+        ),
         shell.nav("神器模组", toolbar={}),
         shell.page_head(page["sub"]),
         '<main data-src="keys/artifact-mods" data-src-hash="%s">' % digest,

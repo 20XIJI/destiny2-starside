@@ -554,7 +554,7 @@
       }
 
       return (
-        '<article class="rec xur-r-weapon">' +
+        '<article class="rec r-weapon xur-r-weapon">' +
           '<div class="r-cell r-id xur-r-id">' +
             '<img src="' + esc(w.icon) + '" alt="' + dispName + '" width="48" height="48" loading="lazy" decoding="async">' +
             '<div class="r-nm">' +
@@ -668,7 +668,7 @@
     var pickChips = list.map(function (it, idx) {
       var lbl = (it.cls ? it.cls + ' · ' : '') + formatName(it.n);
       return (
-        '<button type="button" class="xur-rng-pick' + (idx === 0 ? ' is-on' : '') + '" data-xur-armor="' + esc(lbl) + '">' +
+        '<button type="button" class="toggle xur-rng-pick' + (idx === 0 ? ' is-on' : '') + '" aria-pressed="' + (idx === 0 ? 'true' : 'false') + '" data-xur-armor="' + esc(lbl) + '">' +
           '<img src="' + esc(it.icon) + '" alt="" width="20" height="20" decoding="async">' +
           '<span>' + esc(lbl) + '</span>' +
         '</button>'
@@ -676,7 +676,7 @@
     }).join('');
     return (
       '<section class="block" id="xur-sec-rng">' +
-        '<h2 class="sect-label"><span>仄护甲属性推算器（机灵模组聚焦预测）</span><span class="ev-section-count"><a class="op is-quiet xur-rng-doc-link" href="../armor-rng/index.html">查看 23 列权重矩阵与完整原理</a></span></h2>' +
+        '<h2 class="sect-label"><span>仄护甲属性推算器（机灵模组聚焦预测）</span><span class="ev-section-count"><a class="op is-quiet is-sm" href="../armor-rng/index.html">查看 23 列权重矩阵与完整原理</a></span></h2>' +
         (pickChips ? '<div class="xur-rng-picks"><span class="xur-rng-picks-lbl">本周在售异域护甲：</span>' + pickChips + '</div>' : '') +
         '<div class="armor-calc" id="xur-armor-calc"></div>' +
       '</section>'
@@ -807,7 +807,11 @@
         var label = target.getAttribute('data-xur-armor') || '';
         var picks = xurContentEl.querySelectorAll('[data-xur-armor]');
         for (var i = 0; i < picks.length; i++) {
-          picks[i].classList.toggle('is-on', picks[i].getAttribute('data-xur-armor') === label);
+          var isOn = picks[i].getAttribute('data-xur-armor') === label;
+          picks[i].classList.toggle('is-on', isOn);
+          if (picks[i].classList.contains('toggle')) {
+            picks[i].setAttribute('aria-pressed', isOn ? 'true' : 'false');
+          }
         }
         if (xurCalcApi && xurCalcApi.setItemName) xurCalcApi.setItemName(label);
         if (!target.classList.contains('xur-rng-pick')) {

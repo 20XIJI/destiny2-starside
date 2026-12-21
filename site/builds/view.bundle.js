@@ -1441,7 +1441,7 @@
       out.push(buildHeadHtml(
         coreMosaicHtml(pool, build.cores, 96, up, true),
         build.t,
-        likeBtnHtml(season, slug) + '<span class="op-sep" aria-hidden="true"></span>' + tipSw,
+        likeBtnHtml(season, slug) + '<span class="v-sep" aria-hidden="true"></span>' + tipSw,
         badge + ' · ' + members.length + ' 套 · ' + esc(build.tr),
         build.descHtml,
         build.tag

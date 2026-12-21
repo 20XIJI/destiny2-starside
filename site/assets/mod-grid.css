@@ -1,0 +1,56 @@
+:root { --wrap: var(--wrap-wide); --min: 1064px; }
+
+:is(.tier-rail, .mod-row, .gen) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(280px, 1fr));
+}
+
+:is(.mod, .gen tr) {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  min-width: 0;
+  border-left: 1px solid var(--bd-in);
+}
+
+:is(.mod-icon, .gen td.ico) {
+  grid-area: icon;
+  align-self: center;
+  padding: 20px 0 4px 22px;
+}
+
+:is(.mod-icon, .gen td.ico img) {
+  display: block;
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+}
+
+:is(.mod h4, .gen tbody th[scope="row"]) {
+  grid-area: name;
+  align-self: center;
+  color: var(--bone);
+  font-family: var(--font-cn);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.6;
+  letter-spacing: .03em;
+  overflow-wrap: anywhere;
+}
+
+:is(.mod-desc, .gen tbody td:last-child) {
+  grid-area: desc;
+  align-self: start;
+  padding: 12px 22px 24px;
+  color: var(--text-prose);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+:is(.mod-desc, .gen tbody td:last-child) :is(p, .p) { margin: 0; }
+
+:is(.mod-desc, .gen tbody td:last-child) :is(p, .p) + :is(p, .p) { margin-top: .85em; }
+
+:is(.mod-desc, .gen tbody td:last-child) b { color: var(--bone); font-weight: 600; }

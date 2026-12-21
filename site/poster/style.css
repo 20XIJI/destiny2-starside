@@ -50,85 +50,14 @@
   white-space: nowrap;
 }
 
-.ps-seg,
-.ps-tpls {
-  display: inline-flex;
-  padding: 2px;
-  gap: 2px;
-  background-color: var(--ink);
-  border: 1px solid var(--hair);
-  border-radius: var(--r-sm);
-}
-
-.ps-seg button,
-.ps-tpls button {
-  height: 24px;
-  border: 0;
-  border-radius: 3px;
-  background-color: transparent;
-  color: var(--bone-dim);
-  font-family: var(--font-cn);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: color .14s ease, background-color .14s ease;
-}
-
-.ps-seg button { padding: 0 10px; }
-
-.ps-seg button:hover {
-  color: var(--bone);
-}
-
-.ps-seg button[aria-pressed="true"] {
-  color: var(--bone);
-  background-color: var(--surf-3);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent) 42%, rgba(255, 255, 255, .14)), 0 1px 2px rgba(0, 0, 0, .35);
-}
-
 .ps-swatches {
-  display: inline-flex;
-  align-items: center;
   gap: 5px;
-  height: 30px;
-  padding: 0 7px;
-  background-color: var(--ink);
-  border: 1px solid var(--hair);
-  border-radius: var(--r-sm);
+  --sw-sz: 15px;
+  --sw-r: 50%;
 }
 
-.ps-sw {
-  width: 15px;
-  height: 15px;
-  padding: 0;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, .24);
-  background-color: var(--sw);
-  cursor: pointer;
-  transition: transform .14s ease, box-shadow .14s ease;
-}
-
-.ps-sw:hover {
-  transform: scale(1.14);
-}
-
-.ps-sw[aria-pressed="true"] {
-  transform: scale(1.1);
-  border-color: var(--bone);
-  box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px var(--sw);
-}
-
-.ps-tpls button { padding: 0 9px; }
-
-.ps-tpls button:hover {
-  color: var(--bone);
-  background-color: var(--surf-2);
-}
-
-.ps-tpls button[aria-pressed="true"] {
-  color: var(--bone);
-  background-color: var(--surf-3);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12);
+.ps-swatches .sw-dot {
+  --sw-ring: var(--sw);
 }
 
 .ps-bar-right {
@@ -426,24 +355,9 @@
   border-bottom: 1px solid var(--bd-in);
 }
 
-.ps-mark {
-  display: inline-flex;
-  gap: 3px;
+.ps-card .mark {
+  --sig: 5px;
   color: var(--p-accent);
-  flex: none;
-}
-
-.ps-mark i {
-  display: block;
-  width: 5px;
-  height: 5px;
-  background-color: currentcolor;
-  border: 1px solid currentcolor;
-  transform: rotate(45deg);
-}
-
-.ps-mark i:last-child {
-  background-color: transparent;
 }
 
 .ps-tag {
@@ -454,10 +368,8 @@
   color: var(--p-accent);
 }
 
-.ps-sep {
-  width: 1px;
+.ps-hd .v-sep {
   height: 11px;
-  background-color: var(--hair-lit);
 }
 
 .ps-date {
@@ -468,14 +380,8 @@
   color: var(--bone-dim);
 }
 
-.ps-rule {
-  flex: 1;
-  height: 5px;
+.ps-card .tick-rule {
   opacity: .82;
-  background-image: linear-gradient(90deg, var(--hair-lit) 1px, transparent 1px), linear-gradient(var(--hair), var(--hair));
-  background-size: 16px 5px, 100% 1px;
-  background-position: 0 0, 0 50%;
-  background-repeat: no-repeat;
 }
 
 .ps-pub {
@@ -562,6 +468,8 @@
   color: var(--bone);
   font-weight: 600;
 }
+
+.ps-body :is(.kind, .art-perk) { font-weight: 500; }
 
 .ps-body del {
   color: var(--bone-ghost);
@@ -734,19 +642,6 @@
   color: var(--bone);
   border-bottom: 1px solid var(--hair-lit);
 }
-
-.tk-solar { color: var(--c-solar); font-weight: 500; }
-.tk-arc { color: var(--c-arc); font-weight: 500; }
-.tk-void { color: var(--c-void); font-weight: 500; }
-.tk-stasis { color: var(--c-stasis); font-weight: 500; }
-.tk-strand { color: var(--c-strand); font-weight: 500; }
-.tk-prism { color: var(--c-prism); font-weight: 500; }
-.tk-exotic { color: var(--c-exotic); font-weight: 500; }
-.tk-legend { color: var(--c-legend); font-weight: 500; }
-.tk-artifact { color: var(--c-artifact); font-weight: 500; }
-.tk-buff { color: var(--c-buff); font-weight: 500; }
-.tk-enemy { color: var(--c-enemy); font-weight: 500; }
-.tk-note { color: var(--c-note); }
 
 .ps-ft {
   display: flex;

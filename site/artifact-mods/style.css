@@ -2,7 +2,7 @@
    左右各 22px 内边距。横向溢出交给页面本身：main 上一旦开 overflow-x，它就成了
    滚动容器，内部的 position: sticky 不再相对视口生效。骨架在 assets/site.css。
    强调色取神器的青绿：游戏内的神器页面就是这个颜色，档位菱形与焦点环跟着它。 */
-:root { --wrap: var(--wrap-wide); --min: 1064px; --accent: var(--c-artifact); }
+:root { --accent: var(--c-artifact); }
 
 main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
 
@@ -120,12 +120,6 @@ main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
 
 /* 档位轨：站点母题，三枚菱形点亮 1/2/3 枚。菱形一律 CSS 绘制——
    ⯁（U+2BC1）一类字形在中文字体栈下无覆盖，会渲染成一条空带。 */
-.tier-rail,
-.mod-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(280px, 1fr));
-}
-
 .tier-head {
   display: flex;
   align-items: center;
@@ -170,58 +164,19 @@ main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
 .mod-row:first-child { border-top: 0; }
 
 .mod {
-  display: grid;
-  grid-row: span 2;
-  grid-template-rows: subgrid;
   grid-template-columns: auto 1fr;
   grid-template-areas:
     "icon name"
     "desc desc";
-  min-width: 0;
-  border-left: 1px solid var(--bd-in);
 }
 
 .mod[data-tier="1"] { grid-column: 1; border-left: 0; }
 .mod[data-tier="2"] { grid-column: 2; }
 .mod[data-tier="3"] { grid-column: 3; }
 
-.mod-icon {
-  grid-area: icon;
-  align-self: center;
-  width: 44px;
-  height: 44px;
-  object-fit: contain;
-  padding: 20px 0 4px 22px;
-  box-sizing: content-box;
-}
+.mod-icon { box-sizing: content-box; }
 
 .mod h4 {
-  grid-area: name;
-  align-self: center;
   margin: 0;
   padding: 20px 22px 4px 14px;
-  color: var(--bone);
-  font-family: var(--font-cn);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.6;
-  letter-spacing: .03em;
-  overflow-wrap: anywhere;
 }
-
-.mod-desc {
-  grid-area: desc;
-  align-self: start;
-  padding: 12px 22px 24px;
-  color: var(--text-prose);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.75;
-  overflow-wrap: anywhere;
-}
-
-.mod-desc p, .mod-desc .p { margin: 0; }
-
-.mod-desc :is(p, .p) + :is(p, .p) { margin-top: .85em; }
-
-.mod-desc b { color: var(--bone); font-weight: 600; }

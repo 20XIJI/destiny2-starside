@@ -59,13 +59,14 @@ def _wrap_page(
     toolbar: dict[str, str] | None = None,
     extra_main_attrs: str = "",
     after_main: str = "",
+    sheets: list[str] | None = None,
 ) -> tuple[str, str]:
     head = shell.head(
         "%s · %s" % (hdr.title, shell.SITE_NAME),
         hdr.desc,
         app_js=app_js,
         sky=True,
-        sheets=["style.css"],
+        sheets=sheets if sheets is not None else ["style.css"],
     )
     src_path = shell.source_path(slug)
     src_id = shell.doc_id(src_path) if src_path else "docs/%s" % slug
@@ -553,6 +554,7 @@ def render_notices(md: str, slug: str, digest: str) -> tuple[str, str]:
         app_js=False,
         extra_main_attrs=' data-se-lock="1"',
         after_main=switcher,
+        sheets=["../" + shell.SHARED_SHEETS["notices"], "style.css"],
     )
 
 

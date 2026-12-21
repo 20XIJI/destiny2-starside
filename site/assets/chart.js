@@ -162,7 +162,7 @@ export default function init(deps) {
     topbar.className = 'chart-bar';
 
     var seg = document.createElement('div');
-    seg.className = 'chart-seg';
+    seg.className = 'seg chart-seg';
     seg.setAttribute('role', 'group');
     seg.setAttribute('aria-label', '视图模式');
     var modeDefs = [
@@ -295,7 +295,7 @@ export default function init(deps) {
       '<div class="cd-cell">' +
         '<div class="cd-hd">' +
           '<span class="cd-cmp-title"></span>' +
-          '<button type="button" class="cd-clear" hidden>清空对比</button>' +
+          '<button type="button" class="op is-quiet is-sm cd-clear" hidden>清空对比</button>' +
         '</div>' +
         '<div class="cd-cmp-main">' +
           '<span class="cd-cmp-num"></span>' +

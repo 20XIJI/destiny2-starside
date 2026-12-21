@@ -1290,7 +1290,7 @@ def render_view(stamp, shard_vers, live_ver=""):
             parent_href="../index.html",
         ),
         '<main id="build-view" data-shards="%s" data-seasons="%s">'
-        '<noscript><p class="empty">配装详情需启用 JavaScript 运行。</p></noscript>'
+        '<noscript><div class="tool-empty"><p>配装详情需启用 JavaScript 运行。</p></div></noscript>'
         "</main>" % (shards_attr, seasons_attr),
         sync_boot,
         "",
@@ -1549,27 +1549,27 @@ def render_index(idx, made, sets=False, catalog_ver=""):
         ),
         "</div>",
         '<div class="facet-dims">',
-        '<button type="button" class="op is-quiet facet-reset" data-facet-reset disabled'
+        '<button type="button" class="op is-quiet is-sm facet-reset" data-facet-reset disabled'
         ' title="清空搜索与筛选">重置</button>',
-        '<span class="facet-sep" aria-hidden="true"></span>',
+        '<span class="v-sep" aria-hidden="true"></span>',
         '<nav class="facet-bar" data-facet="职业" data-no-all data-no-label'
         ' data-order="%s" data-icons="%s" aria-label="职业"></nav>'
         % (",".join(CLASSES + (MIXED,)), cls_icons),
-        '<span class="facet-sep" aria-hidden="true"></span>',
+        '<span class="v-sep" aria-hidden="true"></span>',
         '<nav class="facet-bar" data-facet="属性" data-no-all data-no-label'
         ' data-order="%s" data-icons="%s" aria-label="属性"></nav>'
         % (",".join(BUILD_ELEM_ORDER), elem_icons),
-        '<span class="facet-sep" aria-hidden="true"></span>',
+        '<span class="v-sep" aria-hidden="true"></span>',
         '<nav class="facet-bar" data-facet="场景" data-no-all data-no-label aria-label="适用场景"></nav>',
-        '<span class="facet-sep" aria-hidden="true"></span>',
+        '<span class="v-sep" aria-hidden="true"></span>',
         '<nav class="facet-bar" data-facet="标签" data-no-all data-no-label aria-label="标签"></nav>',
-        '<span class="facet-sep" aria-hidden="true"></span>',
+        '<span class="v-sep" aria-hidden="true"></span>',
         '<nav class="facet-bar" data-facet="强度" data-no-all data-no-label aria-label="强度"></nav>',
         "</div>",
         "</div>",
         '<main data-catalog-ver="%s" data-sets="%d" data-up="%d">'
         '<section id="builds-list" aria-label="%s">'
-        '<noscript><p class="empty">%s需启用 JavaScript 运行。</p></noscript>'
+        '<noscript><div class="tool-empty"><p>%s需启用 JavaScript 运行。</p></div></noscript>'
         "</section></main>" % (catalog_ver, 1 if sets else 0, up, name, name),
         "",
         shell.foot(stamp, "配装由推荐人提供，随赛季更新。"),
@@ -2433,18 +2433,18 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
         "</details>",
         "</section>",
         "",
-        '<dialog id="imp-dlg" class="imp-dlg" aria-labelledby="imp-title">',
-        '<div class="imp-head">'
-        '<span class="imp-mark" aria-hidden="true"><i></i><i></i></span>'
-        '<h3 id="imp-title">导入配装</h3>'
-        '<span class="imp-rule" aria-hidden="true"></span>'
-        '<button type="button" class="imp-x" data-imp-close aria-label="关闭">×</button></div>',
-        '<div class="imp-body">',
+        '<dialog id="imp-dlg" class="ss-dlg imp-dlg" aria-labelledby="imp-title">',
+        '<div class="ss-dlg-hd">'
+        '<span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>'
+        '<h3 id="imp-title" class="ss-dlg-title">导入配装</h3>'
+        '<span class="tick-rule ss-dlg-rule" aria-hidden="true"></span>'
+        '<button type="button" class="icon-x" data-imp-close aria-label="关闭">×</button></div>',
+        '<div class="ss-dlg-body imp-body">',
         '<p class="imp-note">粘贴本站配装文本，或 <code>dim.gg</code> / DIM 分享链接；导入将覆盖当前已填内容。</p>',
         '<textarea id="in" rows="7" spellcheck="false" '
         'placeholder="粘贴配装文本、dim.gg 链接或 DIM 导出 URL" aria-label="待导入内容"></textarea>',
         "</div>",
-        '<div class="imp-bar"><p id="imp-tip" role="status"></p>'
+        '<div class="ss-dlg-ft imp-bar"><p id="imp-tip" role="status"></p>'
         '<button type="button" class="op" data-imp-close>取消</button>'
         '<button id="do-import" class="op is-primary" type="button">导入</button></div>',
         "</dialog>",
@@ -2452,7 +2452,7 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
         '<div class="src-tools">',
         '<button id="preview" class="toggle" type="button" aria-pressed="false">预览配装</button>',
         TIP_SW_CHIP,
-        '<span class="tool-sep" aria-hidden="true"></span>',
+        '<span class="v-sep" aria-hidden="true"></span>',
         '<button id="copy" class="op" type="button">复制配装</button>',
         SHOT_CHIP,
         '<span id="copy-tip" role="status"></span>',

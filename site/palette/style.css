@@ -68,7 +68,7 @@
 }
 
 .cost { color: var(--c-charge); }
-.perk { color: var(--c-exotic); }
+#sec-3 .perk { color: var(--c-exotic); }
 .amp { color: var(--c-void); }
 .res { color: var(--c-buff); }
 .sim { color: var(--c-note); }

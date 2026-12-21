@@ -150,7 +150,7 @@ td > .se-was .se-by, th > .se-was .se-by {
   flex: none; letter-spacing: 0; text-transform: none;
 }
 .sect-label > :is(.se-sect-ctl, .se-sect-btn) { order: 1; margin-left: 0; }
-.sect-label > .op.se-sect-btn, .se-sect-ctl .op.se-sect-btn { height: 24px; padding: 0 10px; margin-left: 0; }
+.sect-label > .op.se-sect-btn, .se-sect-ctl .op.se-sect-btn { height: 24px; margin-left: 0; }
 .sect-label > .se-sect-btn { flex: none; }
 body.se-on .r-grp { display: flex; align-items: center; gap: 10px; }
 .r-grp > :is(.se-sect-ctl, .se-sect-btn) { margin-left: auto; }
@@ -234,14 +234,15 @@ body.se-drawer-open .se-drawer { transform: translateX(0); }
 .se-drawer-foot { padding: 10px 14px; border-top: 1px solid var(--hair); flex-wrap: wrap; }
 .se-drawer-tabs { display: flex; gap: 4px; min-width: 0; }
 .se-dtab, .se-mode-btn, .se-ico-tab, .se-fmt-btn, .se-pal-tab {
-  background: transparent; color: var(--bone-dim);
+  border: 0; background: transparent; color: var(--bone-dim);
   font-family: var(--font-body); font-size: 12px; cursor: pointer;
 }
 :is(.se-dtab, .se-mode-btn, .se-ico-tab, .se-fmt-btn, .se-pal-tab):hover { color: var(--bone); }
-.se-dtab {
-  border: 1px solid transparent; border-radius: var(--r-sm); padding: 4px 10px;
-  font-size: 13px; font-weight: 600; white-space: nowrap;
-}
+:is(.se-dtab, .se-mode-btn, .se-ico-tab, .se-pal-tab) { white-space: nowrap; }
+:is(.se-dtab, .se-fmt-btn) { border: 1px solid transparent; }
+:is(.se-dtab, .se-mode-btn, .se-ico-tab, .se-fmt-btn) { border-radius: var(--r-sm); }
+:is(.se-mode-btn, .se-ico-tab, .se-fmt-btn) { padding: 2px 7px; }
+.se-dtab { padding: 4px 10px; font-size: 13px; font-weight: 600; }
 .se-dtab[aria-selected="true"] { background: var(--surf-1); border-color: var(--hair-lit); color: var(--bone); }
 .se-close-btn { margin-left: auto; flex: none; }
 .se-drawer-body { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 14px 16px 24px; min-width: 0; }
@@ -298,7 +299,6 @@ body.se-drawer-open .se-drawer { transform: translateX(0); }
 }
 .se-mode-sw { flex: none; }
 .se-ico-tabs { gap: 2px; }
-.se-mode-btn, .se-ico-tab { border: 0; border-radius: var(--r-sm); padding: 2px 7px; white-space: nowrap; }
 .se-mode-btn[aria-pressed="true"], .se-ico-tab[aria-selected="true"] {
   background: var(--surf-3); color: var(--accent);
 }
@@ -311,16 +311,13 @@ body.se-drawer-open .se-drawer { transform: translateX(0); }
   display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
   padding: 6px 8px; border-bottom: 1px solid var(--hair); background: var(--surf-1);
 }
-.se-fmt-sep { width: 1px; height: 16px; background: var(--hair-lit); margin: 0 3px; }
-.se-fmt-btn {
-  min-inline-size: 26px; min-block-size: 24px; padding: 2px 7px;
-  border: 1px solid transparent; border-radius: var(--r-sm);
-}
+.se-fmt-bar > .v-sep { margin: 0 3px; }
+.se-fmt-btn { min-inline-size: 26px; min-block-size: 24px; }
 .se-fmt-btn:hover { background: var(--surf-3); border-color: var(--hair-lit); }
 .se-fmt-auto { color: var(--accent); }
 
 .se-pal-tabs { display: flex; gap: 3px; padding: 5px 8px 0; background: var(--ink); flex-wrap: wrap; }
-.se-pal-tab { border: 0; padding: 2px 7px 4px; border-bottom: 2px solid transparent; }
+.se-pal-tab { padding: 2px 7px 4px; border-bottom: 2px solid transparent; }
 .se-pal-tab[aria-selected="true"] { color: var(--bone); border-bottom-color: var(--accent); }
 .se-pal-grid {
   display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 8px 7px;
@@ -343,7 +340,6 @@ body.se-drawer-open .se-drawer { transform: translateX(0); }
 }
 .se-wysiwyg:empty::before { content: attr(data-placeholder); color: var(--bone-dim); opacity: .72; pointer-events: none; }
 .se-wysiwyg .se-tok { padding: 0 3px; border-radius: 2px; background: color-mix(in oklab, currentcolor 10%, transparent); }
-.se-wysiwyg .se-tok.unsure { border-bottom: 1px dotted color-mix(in srgb, var(--unsure) 55%, transparent); }
 .se-wysiwyg .se-img-chip {
   display: inline-flex; align-items: center; padding: 1px 4px; margin: 0 2px;
   border-radius: var(--r-sm); border: 1px solid var(--hair-lit); background: var(--surf-2);

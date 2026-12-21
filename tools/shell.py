@@ -236,6 +236,16 @@ MARK = '<span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>'
 
 INLINE_CSS_MAX = 1536
 
+SHARED_SHEETS: dict[str, str] = {
+    "artifact-mods": "assets/mod-grid.css",
+    "armor-mods": "assets/mod-grid.css",
+    "dps-ranking": "assets/dps-table.css",
+    "dps": "assets/dps-table.css",
+    "swap-dps": "assets/dps-table.css",
+    "skill-damage": "assets/dps-table.css",
+    "notices": "assets/npv.css",
+}
+
 
 def _inline_css(path: str) -> str:
     """读取 <= 1.5 KB 页面样式表并剥除块注释与冗余空白，供 <style> 内联。"""

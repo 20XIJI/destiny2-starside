@@ -1708,7 +1708,7 @@ def sprite(glyphs):
 def scope_row():
     """标题下面的范围开关。不在粘性的查询条里：吸顶之后它随页面滚走，只留查询框贴在页眉下面。"""
     return (
-        '<div class="wpn-scope" role="group" aria-label="范围">'
+        '<div class="wpn-scope tab-bar" role="group" aria-label="范围">'
         '<button type="button" class="toggle" data-act="scope" data-v="wpn">武器</button>'
         '<button type="button" class="toggle" data-act="scope" data-v="armor">异域护甲</button>'
         '<button type="button" class="toggle" data-act="scope" data-v="sets">护甲套装</button></div>'
@@ -1730,7 +1730,7 @@ def toolbar():
         '<button type="button" class="wpn-clear" data-act="clear" aria-label="清空搜索" hidden>×</button></div>'
         '<div class="wpn-suggest" hidden><ul class="wpn-suggest-list" id="wpn-ac" role="listbox"></ul>'
         '<div class="hint" role="presentation"></div></div></div>'
-        '<div class="wpn-views">'
+        '<div class="wpn-views tab-bar">'
         '<button type="button" class="toggle" data-act="view" data-v="grid">卡片</button>'
         '<button type="button" class="toggle" data-act="view" data-v="list">列表</button>'
         '<button type="button" class="toggle" data-act="syntax" aria-expanded="false">语法</button></div>'

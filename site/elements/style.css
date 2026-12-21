@@ -1,7 +1,6 @@
 :root { --accent: var(--c-prism); }
 
 .page-head h1 {
-  padding-bottom: 12px;
   border-bottom: 2px solid var(--accent);
 }
 

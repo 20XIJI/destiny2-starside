@@ -922,7 +922,7 @@
         const ctl = mkEl('span', 'se-sect-ctl', null, { 'data-se-ignore': '1' })
         const badge = mkEl('span', 'se-tag')
         badge.hidden = true
-        const btn = mkEl('button', 'op se-btn se-sect-btn', blk.group && !grpEl ? '调整排序 · ' + shortGroupLabel(blk.group) : '调整排序 / 管理条目', { type: 'button', 'data-se-ignore': '1' })
+        const btn = mkEl('button', 'op is-sm se-sect-btn', blk.group && !grpEl ? '调整排序 · ' + shortGroupLabel(blk.group) : '调整排序 / 管理条目', { type: 'button', 'data-se-ignore': '1' })
         btn.onclick = ev => { ev.stopPropagation(); openReorderTarget(blk) }
         ctl.appendChild(badge); ctl.appendChild(btn)
         if (grpEl || h2) (grpEl || h2).appendChild(ctl)
@@ -1846,7 +1846,7 @@
       ['bold', '加粗', '<b>B</b>'], ['strike', '删除线', '<s>S</s>'], ['link', '插入链接', '链接'],
       ['icon', '从武器库或异域护甲库插入装备图标', '装备图'], ['uncolor', '清除着色', '清色']
     ].map(([c, t, l]) => `<button type="button" class="se-fmt-btn" data-cmd="${c}" title="${t}">${l}</button>`).join('')
-      + '<span class="se-fmt-sep" role="separator" aria-orientation="vertical"></span>'
+      + '<span class="v-sep" role="separator" aria-orientation="vertical"></span>'
       + '<button type="button" class="se-fmt-btn se-fmt-auto" data-cmd="autofix" title="自动替换禁用词并补齐术语着色">规范并着色</button>'
 
     T.fields.forEach((f, idx) => {

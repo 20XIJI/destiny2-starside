@@ -145,6 +145,9 @@ def sources() -> list[tuple[str, set[str]]]:
         m = re.search(r"^路径：(.*)$", md, re.M)
         where = m.group(1).strip() if m else slug
         ok = set(base)
+        shared = shell.SHARED_SHEETS.get(slug)
+        if shared:
+            ok |= sheet_classes(shared)
         parts = where.split("/")
         for i in range(len(parts)):
             ok |= sheet_classes(os.path.join(*parts[: i + 1], "style.css"))

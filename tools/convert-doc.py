@@ -1356,6 +1356,12 @@ def render(
 
     where = where_of(md, slug)
     up = where.count("/") + 1
+    shared = shell.SHARED_SHEETS.get(slug)
+    sheets = (
+        (["../" * up + shared] + (["../style.css"] if up > 1 else []) + ["style.css"])
+        if shared
+        else None
+    )
     full = "%s · Starside" % title
     o = [
         shell.head(
@@ -1363,6 +1369,7 @@ def render(
             desc,
             app_js=toolbar is not None,
             up=up,
+            sheets=sheets,
             sky=True,
             outdir=os.path.join(shell.SITE, where),
         ),

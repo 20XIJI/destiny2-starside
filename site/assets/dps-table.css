@@ -1,0 +1,33 @@
+.gen thead th { white-space: nowrap; }
+
+.gen tbody th[scope="row"] {
+  color: var(--bone-dim);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.gen tbody th[scope="row"] strong {
+  display: inline-block;
+  margin-bottom: 2px;
+  color: var(--bone);
+  font-family: var(--font-cn);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+
+.gen tbody td.ico {
+  padding-right: 8px;
+  padding-left: 8px;
+  text-align: center;
+}
+
+.gen tbody td.ico img {
+  display: block;
+  width: 44px;
+  height: 44px;
+  margin: 0 auto;
+}
+
+.gen tbody td[data-tier="8"] { font-weight: 700; }

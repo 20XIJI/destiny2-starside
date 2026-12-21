@@ -161,15 +161,15 @@
   bar.className = 'cl-top-bar';
   var input = document.createElement('input');
   input.type = 'search';
-  input.className = 'cl-search';
+  input.className = 'tool-search cl-search';
   input.placeholder = '搜索页面、装备或改动内容（如：名片、军械库、DDC）';
   input.setAttribute('aria-label', '搜索更新日志');
   var status = document.createElement('span');
-  status.className = 'cl-count';
+  status.className = 'tool-count cl-count';
   status.setAttribute('role', 'status');
   bar.append(input, status);
   var empty = document.createElement('p');
-  empty.className = 'cl-empty';
+  empty.className = 'tool-empty cl-empty';
   empty.hidden = true;
   empty.textContent = '没有匹配的更新记录';
   feed.append(bar);

@@ -5,21 +5,11 @@ function injectCss() {
   const s = document.createElement('style');
   s.id = STYLE_ID;
   s.textContent = `
-.ss-studio {
+dialog.ss-studio {
   width: min(94vw, 1180px);
   max-height: 92vh;
-  margin: auto;
-  padding: 0;
-  color: var(--bone, #ebe7dc);
-  background: var(--ink, #0b0d14);
-  border: 1px solid var(--hair-lit, #3c4457);
-  border-radius: var(--r-lg, 8px);
   box-shadow: 0 28px 72px rgba(0, 0, 0, .78);
-  overflow: hidden;
 }
-.ss-studio[open] { display: flex; flex-direction: column; }
-.ss-studio:focus, .ss-studio:focus-visible { outline: none; }
-.ss-studio::backdrop { background: rgba(5, 7, 12, .82); backdrop-filter: blur(4px); }
 .ss-studio-bar {
   flex: none;
   display: flex;
@@ -42,7 +32,6 @@ function injectCss() {
 .ss-studio-meta.is-warn { color: var(--c-solar, #ffb35c); }
 .ss-studio-ctrls, .ss-studio-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ss-studio-ctrls:empty { display: none; }
-.ss-studio-sep { width: 1px; height: 16px; background: var(--hair, #2a3040); }
 .ss-studio-stage {
   position: relative;
   flex: 1 1 auto;
@@ -424,7 +413,7 @@ function applyResult(res) {
   imgEl.alt = title;
   imgEl.hidden = false;
   const cls = res.accentClass || (curSpec && curSpec.accentClass) || '';
-  dlg.className = 'ss-studio' + (cls ? ' ' + cls : '');
+  dlg.className = 'ss-dlg ss-studio' + (cls ? ' ' + cls : '');
   titleEl.textContent = title;
   setMeta(metaLine(res));
   if (res.controlsVisible) {
@@ -570,7 +559,7 @@ function ensureDialog() {
   if (dlg) return;
   injectCss();
   dlg = document.createElement('dialog');
-  dlg.className = 'ss-studio';
+  dlg.className = 'ss-dlg ss-studio';
   dlg.setAttribute('aria-label', '图片导出预览');
   dlg.innerHTML =
     '<div class="ss-studio-bar">' +
@@ -578,7 +567,7 @@ function ensureDialog() {
     '<div class="ss-studio-ctrls"></div>' +
     '<div class="ss-studio-acts">' +
     '<button type="button" class="toggle" data-act="zoom"></button>' +
-    '<span class="ss-studio-sep" aria-hidden="true"></span>' +
+    '<span class="v-sep" aria-hidden="true"></span>' +
     '<button type="button" class="op is-primary" data-act="copy">复制图片</button>' +
     '<button type="button" class="op" data-act="save">保存 PNG</button>' +
     '<button type="button" class="op is-quiet" data-act="close">关闭</button>' +
@@ -694,7 +683,7 @@ export function open(spec) {
   buildControls(curSpec.controls);
   setZoom('fit');
   const cls = (curSpec.initialResult && curSpec.initialResult.accentClass) || curSpec.accentClass || '';
-  dlg.className = 'ss-studio' + (cls ? ' ' + cls : '');
+  dlg.className = 'ss-dlg ss-studio' + (cls ? ' ' + cls : '');
   titleEl.textContent = curSpec.title || '导出图片';
   btnCopy.textContent = '复制图片';
   btnSave.textContent = '保存 PNG';

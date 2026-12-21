@@ -7,9 +7,8 @@
 
 .amp { color: var(--c-void); }
 .res { color: var(--c-buff); }
-.buff { color: var(--c-buff); }
 
-.amp, .res, .buff { font-weight: 500; }
+.amp, .res { font-weight: 500; }
 
 .gen thead th {
   position: sticky;
@@ -271,8 +270,7 @@ main:not([data-src="docs/boss-hp"]) #sec-4 > .sect-label {
 main:not([data-src="docs/boss-hp"]) #sec-3 > .sect-label { color: var(--bone); }
 main:not([data-src="docs/boss-hp"]) #sec-4 > .sect-label { color: var(--bone-dim); }
 
-main:not([data-src="docs/boss-hp"]) #sec-3 > .sect-label::before,
-main:not([data-src="docs/boss-hp"]) #sec-4 > .sect-label::before {
+main:not([data-src="docs/boss-hp"]) #sec-3 > .sect-label::before {
   background: var(--bone);
 }
 

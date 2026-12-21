@@ -815,7 +815,7 @@
   }
 
   function makeSeg(options, currentVal, onChange) {
-    var wrap = el('div', { cls: 't-seg' });
+    var wrap = el('div', { cls: 'seg t-seg' });
     options.forEach(function (opt) {
       wrap.appendChild(el('button', {
         type: 'button', text: opt[1], 'aria-pressed': opt[0] === currentVal ? 'true' : 'false',
@@ -904,8 +904,8 @@
         }
       }
     }, SWATCHES.map(function (hex) {
-      var sw = el('button', { type: 'button', cls: 'tier-swatch', title: hex, 'data-hex': hex, 'aria-pressed': 'false' });
-      sw.style.background = hex;
+      var sw = el('button', { type: 'button', cls: 'sw-dot tier-swatch', title: hex, 'data-hex': hex, 'aria-pressed': 'false' });
+      sw.style.setProperty('--sw', hex);
       return sw;
     }));
 
@@ -1218,7 +1218,7 @@
     };
     var subRow = el('div', { cls: 'sub-filters' }, [
       el('input', {
-        type: 'search', cls: 'f-search', value: queryText, autocomplete: 'off',
+        type: 'search', cls: 'tool-search f-search', value: queryText, autocomplete: 'off',
         placeholder: '搜索中文、拼音或英文名…', 'aria-label': '搜索素材',
         on: {
           focus: ensurePinyin,
@@ -1606,7 +1606,7 @@
   }
 
   if (!BOOT || typeof BOOT.load !== 'function') {
-    appEl.innerHTML = '<p class="empty">缺少全站启动脚本 boot.js，无法加载素材池。</p>';
+    appEl.innerHTML = '<div class="tool-empty"><p>缺少全站启动脚本 boot.js，无法加载素材池。</p></div>';
     return;
   }
 
@@ -1651,6 +1651,6 @@
     renderFilters();
     renderLibrary();
   }).catch(function (err) {
-    appEl.innerHTML = '<p class="empty">素材池加载失败：' + String((err && err.message) || err) + '</p>';
+    appEl.innerHTML = '<div class="tool-empty"><p>素材池加载失败：' + String((err && err.message) || err) + '</p></div>';
   });
 })();

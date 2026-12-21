@@ -278,13 +278,13 @@
 }
 
 .entries .entry .tags > i.role[data-rk="dps"] {
-  color: #f6c467;
+  color: var(--cls-warlock);
   font-weight: 500;
   background: var(--tint);
 }
 
 .entries .entry .tags > i.role[data-rk="mech"] {
-  color: #79d4f7;
+  color: var(--cls-hunter);
   font-weight: 500;
   background: var(--tint);
 }
@@ -453,12 +453,12 @@
 }
 
 .entry .set-stages .st-role[data-rk="dps"] {
-  color: #f6c467;
+  color: var(--cls-warlock);
   background: var(--tint);
 }
 
 .entry .set-stages .st-role[data-rk="mech"] {
-  color: #79d4f7;
+  color: var(--cls-hunter);
   background: var(--tint);
 }
 
@@ -496,8 +496,8 @@
   --fr: 70px;
 }
 
-.entries .entry .node::before,
-.entries .entry .node::after {
+:is(.entries .entry, .build-head .core) .node::before,
+:is(.entries .entry, .build-head .core) .node::after {
   content: "";
   position: absolute;
   top: 50%;

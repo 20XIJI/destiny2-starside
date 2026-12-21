@@ -33,39 +33,18 @@
   border-left: 1px solid var(--bd-in);
 }
 
-/* 分段控件：沿用全站 .op 暗键帽与顶缘微高光 */
 .t-seg {
-  display: inline-flex;
-  border: 1px solid rgba(255, 255, 255, 0.085);
-  border-top-color: rgba(255, 255, 255, 0.14);
-  border-bottom-color: rgba(0, 0, 0, 0.42);
-  border-radius: var(--r-sm);
+  gap: 0;
+  padding: 0;
   overflow: hidden;
-  background: linear-gradient(180deg, var(--surf-2), var(--surf-1));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 2px rgba(0, 0, 0, 0.34);
 }
-.t-seg button {
+.t-seg > button {
   height: 28px;
   padding: 0 10px;
-  border: 0;
   border-right: 1px solid var(--bd-in);
-  background: transparent;
-  color: var(--bone-dim);
-  font-family: var(--font-cn);
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.14s, color 0.14s;
+  border-radius: 0;
 }
-.t-seg button:last-child { border-right: 0; }
-.t-seg button:hover { color: var(--bone); background: rgba(255, 255, 255, 0.05); }
-.t-seg button[aria-pressed="true"] {
-  background: linear-gradient(180deg, color-mix(in oklab, var(--accent) 16%, var(--surf-3)), var(--surf-2));
-  color: var(--bone);
-  font-weight: 600;
-  box-shadow: inset 0 2px 0 0 color-mix(in oklab, var(--accent) 78%, var(--bone));
-}
+.t-seg > button:last-child { border-right: 0; }
 
 /* 榜单画布（外层不设 overflow:hidden，避免裁切右侧色板弹窗） */
 .tier-board-shell { position: relative; --tile-sz: 76px; --tile-gap: 4px; }
@@ -202,8 +181,11 @@
   border-radius: var(--r-md);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.58);
 }
-.tier-swatch { width: 20px; height: 20px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.2); cursor: pointer; padding: 0; }
-.tier-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--surf-2), 0 0 0 4px var(--bone); }
+.tier-swatch {
+  --sw-sz: 20px;
+  --sw-ring-bg: var(--surf-2);
+  --sw-ring: var(--bone);
+}
 
 /* 投放区（梯队行 + 待选池） */
 .tier-drop {
@@ -345,34 +327,32 @@
 .cat-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; margin: 0 -6px; padding-bottom: 4px; border-bottom: 1px solid var(--bd-in); }
 .sub-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
-.f-select,
-.f-search {
+.f-select {
   height: 30px;
-  padding: 0 10px;
+  -webkit-appearance: none;
+  appearance: none;
+  padding: 0 28px 0 10px;
   border: 1px solid var(--hair);
   border-radius: var(--r-sm);
   background-color: var(--surf-2);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%239ea6b5' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
   color: var(--bone);
   font-family: var(--font-cn);
   font-size: 13px;
   outline: none;
+  cursor: pointer;
   transition: border-color 0.14s, background-color 0.14s;
 }
-.f-select {
-  -webkit-appearance: none;
-  appearance: none;
-  padding: 0 28px 0 10px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='%239ea6b5' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 9px center;
-  cursor: pointer;
+.f-select:hover { border-color: var(--hair-lit); background-color: var(--surf-3); }
+.f-select:focus-visible { border-color: var(--accent); }
+.f-search {
+  width: 248px;
+  height: 30px;
+  padding: 0 10px;
 }
-.f-select:hover,
-.f-search:hover { border-color: var(--hair-lit); }
-.f-select:hover { background-color: var(--surf-3); }
-.f-search { width: 248px; }
-.f-select:focus-visible,
-.f-search:focus { border-color: var(--accent); }
+.f-search:focus { outline: none; }
 
 .lib-grid { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 12px 14px; max-height: 468px; overflow-y: auto; --tile-sz: 76px; contain: layout style paint; }
 .lib-grid.is-empty { justify-content: center; }

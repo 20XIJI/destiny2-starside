@@ -126,9 +126,9 @@
     setupStickyObserver();
 
     var huesHtml = data.hues.map(function (h, idx) {
-      return '<button type="button" class="em-hue" data-hue="' + idx +
+      return '<button type="button" class="sw-dot em-hue" data-hue="' + idx +
         '" aria-pressed="false" title="色系：' + esc(h.name) +
-        '" aria-label="按' + esc(h.name) + '色系筛选" style="background-color:' +
+        '" aria-label="按' + esc(h.name) + '色系筛选" style="--sw:' +
         esc(h.swatch) + '"></button>';
     }).join('');
 
@@ -138,7 +138,7 @@
       '<button type="button" class="toggle em-cat-btn" data-cat="' + CAT_DAYONE + '" aria-pressed="false">首日<i>0</i></button>' +
       '<button type="button" class="toggle em-cat-btn" data-cat="' + CAT_FREE + '" aria-pressed="false">免费兑换码<i>0</i></button>' +
       '<button type="button" class="toggle em-cat-btn" data-cat="' + CAT_SPECIAL + '" aria-pressed="false">特别优惠<i>0</i></button>' +
-      '<span class="em-cat-sep" aria-hidden="true"></span>' +
+      '<span class="v-sep" aria-hidden="true"></span>' +
       data.cats.map(function (c, idx) {
         return '<button type="button" class="toggle em-cat-btn" data-cat="' + idx +
           '" aria-pressed="false">' + esc(c) + '<i>0</i></button>';
@@ -151,10 +151,10 @@
             'placeholder="搜索中英文名、拼音或来源（Enter）" aria-label="搜索名片">' +
           '<button type="button" id="em-clear" class="tool-search-clear" hidden aria-label="清空搜索">×</button>' +
         '</div>' +
-        '<div class="em-hues" role="group" aria-label="主色色系">' + huesHtml + '</div>' +
+        '<div class="sw-pick em-hues" role="group" aria-label="主色色系">' + huesHtml + '</div>' +
         '<div class="em-bar-meta">' +
           '<div class="em-count" id="em-count"></div>' +
-          '<button type="button" id="em-bar-reset" class="op is-quiet em-reset-btn" hidden>重置筛选</button>' +
+          '<button type="button" id="em-bar-reset" class="op is-quiet is-sm" hidden>重置筛选</button>' +
         '</div>' +
       '</div>' +
       '<div class="tool-chips em-cats" role="group" aria-label="收藏分类">' + catsHtml + '</div>';
@@ -517,21 +517,21 @@
               dayoneHtml +
             '</p>' +
           '</div>' +
-          '<button type="button" class="em-dlg-close" id="em-dlg-close" aria-label="关闭">' +
+          '<button type="button" class="icon-x em-dlg-close" id="em-dlg-close" aria-label="关闭">' +
             '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>' +
           '</button>' +
         '</div>' +
         srcHtml +
-        '<div class="em-dlg-foot">' +
-          '<div class="em-dlg-acts">' +
-            '<button type="button" class="toggle" id="em-dlg-sim" aria-pressed="' + String(simOn) + '">游戏名片预览</button>' +
-            codeBtns +
-          '</div>' +
-          '<div class="em-dlg-nav">' +
-            '<span>' + (curDlgIdx + 1) + ' / ' + filtered.length + '</span>' +
-            '<button type="button" class="op em-ico" id="em-prev" aria-label="上一张">←</button>' +
-            '<button type="button" class="op em-ico" id="em-next" aria-label="下一张">→</button>' +
-          '</div>' +
+      '</div>' +
+      '<div class="ss-dlg-ft em-dlg-foot">' +
+        '<div class="em-dlg-acts">' +
+          '<button type="button" class="toggle" id="em-dlg-sim" aria-pressed="' + String(simOn) + '">游戏名片预览</button>' +
+          codeBtns +
+        '</div>' +
+        '<div class="em-dlg-nav">' +
+          '<span>' + (curDlgIdx + 1) + ' / ' + filtered.length + '</span>' +
+          '<button type="button" class="op em-ico" id="em-prev" aria-label="上一张">←</button>' +
+          '<button type="button" class="op em-ico" id="em-next" aria-label="下一张">→</button>' +
         '</div>' +
       '</div>';
 

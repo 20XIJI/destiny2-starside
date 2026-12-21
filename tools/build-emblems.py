@@ -338,7 +338,7 @@ def render_html(ver: str, total: int) -> str:
         '<section id="em-stage" aria-label="名片列表">\n'
         '<noscript><p class="tool-empty">名片图鉴需启用 JavaScript 运行（共收录 %d 张名片）。</p></noscript>\n'
         "</section>\n"
-        '<dialog id="em-dlg" class="em-dlg" aria-label="名片详情"></dialog>\n'
+        '<dialog id="em-dlg" class="ss-dlg em-dlg" aria-label="名片详情"></dialog>\n'
         "</main>\n" % (ver, total)
     )
     return "\n".join(

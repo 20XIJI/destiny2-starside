@@ -4,8 +4,6 @@
   --c-rare: var(--c-charge); }
 
 .page-head { padding: 44px 22px 18px; }
-.page-head h1 { padding-bottom: 0; border-bottom: 0; }
-main { min-height: 100vh; }
 
 .ev-scope {
   display: flex;
@@ -16,35 +14,11 @@ main { min-height: 100vh; }
 }
 
 .ev-scope .toggle {
-  height: auto;
   padding: 8px 14px 10px;
   margin-bottom: -1px;
-  color: var(--bone-dim);
-  font: 600 14px/1.4 var(--font-cn);
+  font-size: 14px;
+  font-weight: 600;
   letter-spacing: .06em;
-  background: none;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  border-radius: 0;
-  box-shadow: none;
-  transition: color .15s ease, border-color .15s ease;
-}
-
-.ev-scope .toggle::before { content: none; }
-
-.ev-scope .toggle:hover {
-  color: var(--bone);
-  background: none;
-  box-shadow: none;
-}
-
-.ev-scope .toggle:active { transform: none; box-shadow: none; }
-
-.ev-scope .toggle[aria-pressed="true"] {
-  color: var(--bone);
-  background: none;
-  border-color: transparent transparent var(--bone);
-  box-shadow: none;
 }
 
 .ev-tab-ico {
@@ -77,8 +51,7 @@ main { min-height: 100vh; }
   border-radius: var(--r-md);
 }
 
-body[data-vendor="xur"] .ev-status-bar,
-body[data-vendor="ada"] .ev-status-bar {
+:where(body[data-vendor="xur"], body[data-vendor="ada"]) .ev-status-bar {
   border-left-color: var(--bone-ghost);
 }
 
@@ -119,8 +92,7 @@ body[data-vendor="ada"] .ev-status-bar {
   color: var(--c-dust);
 }
 
-body[data-vendor="xur"] .ev-bar-accent b,
-body[data-vendor="ada"] .ev-bar-accent b {
+:where(body[data-vendor="xur"], body[data-vendor="ada"]) .ev-bar-accent b {
   color: var(--bone);
 }
 
@@ -135,8 +107,7 @@ body[data-vendor="ada"] .ev-bar-accent b {
   box-shadow: 0 0 6px color-mix(in srgb, var(--dot-c) 65%, transparent);
 }
 
-body[data-vendor="xur"] .ev-dot,
-body[data-vendor="ada"] .ev-dot {
+:where(body[data-vendor="xur"], body[data-vendor="ada"]) .ev-dot {
   --dot-c: var(--bone);
 }
 
@@ -185,13 +156,12 @@ body[data-vendor="ada"] .ev-dot {
   background: inherit;
 }
 
-body[data-vendor="xur"] .ev-prog i,
-body[data-vendor="ada"] .ev-prog i {
+:where(body[data-vendor="xur"], body[data-vendor="ada"]) .ev-prog i {
   background: var(--bone);
 }
 
 .ev-status-bar.is-stale {
-  border-left-color: var(--c-enemy) !important;
+  border-left-color: var(--c-enemy);
 }
 
 .ev-status-bar.is-stale .ev-dot {
@@ -200,12 +170,12 @@ body[data-vendor="ada"] .ev-prog i {
 
 .ev-status-bar.is-stale .ev-dot,
 .ev-status-bar.is-stale .ev-prog i {
-  background-color: var(--c-enemy) !important;
+  background-color: var(--c-enemy);
 }
 
 .ev-status-bar.is-stale .ev-bar-accent b,
 .ev-status-bar.is-stale .ev-bar-right {
-  color: var(--c-enemy) !important;
+  color: var(--c-enemy);
 }
 
 .ev-section-count {
@@ -261,44 +231,28 @@ body[data-vendor="ada"] .ev-prog i {
 }
 
 .ev-card.exotic {
-  box-shadow: inset 2px 0 0 color-mix(in oklab, var(--exotic) 78%, transparent);
+  --tone: var(--exotic);
+  --tone-bar: 78%;
+  --tone-bg: 7.5%;
+  --tone-bg-hi: 11.5%;
+  --tone-stop: 42%;
+  --tone-stop-hi: 48%;
+}
+
+.ev-card.legendary { --tone: var(--c-legend); }
+.ev-card.rare { --tone: var(--c-rare); }
+
+.ev-card:is(.exotic, .legendary, .rare) {
+  box-shadow: inset 2px 0 0 color-mix(in oklab, var(--tone) var(--tone-bar, 72%), transparent);
   background:
-    linear-gradient(90deg, color-mix(in oklab, var(--exotic) 7.5%, transparent) 0%, transparent 42%),
+    linear-gradient(90deg, color-mix(in oklab, var(--tone) var(--tone-bg, 5.5%), transparent) 0%, transparent var(--tone-stop, 38%)),
     linear-gradient(180deg, var(--surf-2), var(--surf-1));
 }
 
-.ev-card.exotic:hover {
-  box-shadow: inset 2px 0 0 var(--exotic);
+.ev-card:is(.exotic, .legendary, .rare):hover {
+  box-shadow: inset 2px 0 0 var(--tone);
   background:
-    linear-gradient(90deg, color-mix(in oklab, var(--exotic) 11.5%, transparent) 0%, transparent 48%),
-    linear-gradient(180deg, var(--surf-3), var(--surf-2));
-}
-
-.ev-card.legendary {
-  box-shadow: inset 2px 0 0 color-mix(in oklab, var(--c-legend) 72%, transparent);
-  background:
-    linear-gradient(90deg, color-mix(in oklab, var(--c-legend) 5.5%, transparent) 0%, transparent 38%),
-    linear-gradient(180deg, var(--surf-2), var(--surf-1));
-}
-
-.ev-card.legendary:hover {
-  box-shadow: inset 2px 0 0 var(--c-legend);
-  background:
-    linear-gradient(90deg, color-mix(in oklab, var(--c-legend) 9%, transparent) 0%, transparent 44%),
-    linear-gradient(180deg, var(--surf-3), var(--surf-2));
-}
-
-.ev-card.rare {
-  box-shadow: inset 2px 0 0 color-mix(in oklab, var(--c-rare) 72%, transparent);
-  background:
-    linear-gradient(90deg, color-mix(in oklab, var(--c-rare) 5.5%, transparent) 0%, transparent 38%),
-    linear-gradient(180deg, var(--surf-2), var(--surf-1));
-}
-
-.ev-card.rare:hover {
-  box-shadow: inset 2px 0 0 var(--c-rare);
-  background:
-    linear-gradient(90deg, color-mix(in oklab, var(--c-rare) 9%, transparent) 0%, transparent 44%),
+    linear-gradient(90deg, color-mix(in oklab, var(--tone) var(--tone-bg-hi, 9%), transparent) 0%, transparent var(--tone-stop-hi, 44%)),
     linear-gradient(180deg, var(--surf-3), var(--surf-2));
 }
 
@@ -546,6 +500,8 @@ body[data-vendor="ada"] .ev-prog i {
   border-radius: var(--r-md);
 }
 
+.ev-error p { color: inherit; }
+
 .ev-summary-bar {
   margin-top: 8px;
   padding-top: 16px;
@@ -574,10 +530,6 @@ body[data-vendor="ada"] .ev-prog i {
 @keyframes ev-shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ev-skeleton { animation: none; }
 }
 
 .ev-grid-3 {
@@ -618,10 +570,6 @@ body[data-vendor="ada"] .ev-prog i {
 
 .xur-exo-plug {
   min-width: 0;
-}
-
-.xur-exo-plug .ico {
-  margin: 2px;
 }
 
 .xur-exo-plug.is-intr {
@@ -695,17 +643,8 @@ body[data-vendor="ada"] .ev-prog i {
   grid-template-columns: 11.5em repeat(4, minmax(0, 1fr)) 11.5em 6.5em;
 }
 
-.xur-r-weapon .r-id > img {
-  width: 48px;
-  height: 48px;
-}
-
 .xur-r-weapon .xur-grades {
   justify-content: center;
-}
-
-.rec.xur-r-weapon:last-child {
-  border-bottom: 1px solid var(--hair);
 }
 
 .xur-armor-box {
@@ -785,11 +724,6 @@ body[data-vendor="ada"] .ev-prog i {
   cursor: pointer;
 }
 
-.xur-rng-doc-link {
-  height: 24px;
-  padding: 0 9px;
-}
-
 .xur-rng-picks {
   display: flex;
   flex-wrap: wrap;
@@ -804,28 +738,8 @@ body[data-vendor="ada"] .ev-prog i {
 }
 
 .xur-rng-pick {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  font-family: var(--font-cn);
-  font-size: 12px;
-  color: var(--bone);
-  background: var(--surf-1);
-  border: 1px solid var(--hair);
-  border-radius: var(--r-sm);
-  cursor: pointer;
-}
-
-.xur-rng-pick:hover {
-  color: var(--bone);
-  border-color: var(--hair-lit);
-}
-
-.xur-rng-pick.is-on {
-  color: var(--bone);
-  border-color: var(--c-exotic);
-  background: var(--tint);
+  --accent: var(--c-exotic);
+  padding: 0 10px 0 8px;
 }
 
 .xur-rng-pick img {

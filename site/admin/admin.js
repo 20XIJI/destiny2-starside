@@ -68,7 +68,7 @@
     Object.keys(extra || {}).forEach(function (k) { a[k] = extra[k] })
     return h('button', a, text)
   }
-  function cut () { return h('span', { class: 'x-cut', 'aria-hidden': 'true' }) }
+  function cut () { return h('span', { class: 'v-sep x-cut', 'aria-hidden': 'true' }) }
   function kbd (k) { return h('kbd', { text: k }) }
   function num (v, hot) { return h('span', { class: 'x-n' + (hot && v ? ' hot' : ''), text: String(v) }) }
 

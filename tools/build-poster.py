@@ -26,7 +26,7 @@ def render_html() -> str:
     main = (
         '<main id="poster-app" class="ps-app">\n'
         '<section id="poster-workspace" aria-label="公告图工作区">\n'
-        '<noscript><p class="empty">公告图生成器需启用 JavaScript 运行。</p></noscript>\n'
+        '<noscript><div class="tool-empty"><p>公告图生成器需启用 JavaScript 运行。</p></div></noscript>\n'
         "</section>\n</main>\n"
     )
     return "\n".join([head, shell.nav("公告图生成器"), page_head, main, shell.foot(STAMP, "")])

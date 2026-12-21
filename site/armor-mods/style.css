@@ -1,4 +1,4 @@
-:root { --wrap: var(--wrap-wide); --min: 1064px; --accent: var(--c-charge); }
+:root { --accent: var(--c-charge); }
 
 .block > .sect-label img {
   width: 122px;
@@ -9,8 +9,6 @@
 }
 
 .gen {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(280px, 1fr));
   width: 100%;
   background: none;
   border: 0;
@@ -23,17 +21,12 @@
 .gen tbody { display: contents; }
 
 .gen tr {
-  grid-row: span 2;
-  display: grid;
-  grid-template-rows: subgrid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas:
     "icon name cost"
     "desc desc desc";
-  min-width: 0;
   background: var(--surf-1);
   border-top: 1px solid var(--bd-in);
-  border-left: 1px solid var(--bd-in);
   box-shadow: 1px 0 0 var(--bd-in), 0 1px 0 var(--bd-in);
 }
 
@@ -59,33 +52,12 @@
 .gen tbody + tbody tr:first-child > th,
 .gen tbody + tbody tr:first-child > td { border: 0; }
 
-.gen td.ico {
-  grid-area: icon;
-  align-self: center;
-  padding: 20px 0 4px 22px;
-}
-
-.gen td.ico img {
-  display: block;
-  width: 44px;
-  height: 44px;
-  object-fit: contain;
-}
-
 .gen tbody th[scope="row"] {
-  grid-area: name;
-  align-self: center;
   padding: 20px 16px 4px 14px;
-  font-family: var(--font-cn);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.6;
-  letter-spacing: .03em;
   text-align: left;
   white-space: normal;
   word-break: normal;
   background: none;
-  overflow-wrap: anywhere;
 }
 
 .gen td.cost {
@@ -122,24 +94,6 @@
   font-weight: 400;
   letter-spacing: .1em;
 }
-
-.gen tbody td:last-child {
-  grid-area: desc;
-  align-self: start;
-  padding: 12px 22px 24px;
-  color: var(--text-prose);
-  font-family: var(--font-body);
-  font-size: 14px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.75;
-  overflow-wrap: anywhere;
-}
-
-.gen tbody td:last-child p { margin: 0; }
-
-.gen tbody td:last-child p + p { margin-top: .85em; }
-
-.gen tbody td:last-child b { color: var(--bone); font-weight: 600; }
 
 /* 屏外的分节不参与布局与绘制：这一页约 15400px 高，一屏只看得到其中一节。
    套在 .block 上而不是 .gen tr 上——content-visibility 对表格内部元素不生效。

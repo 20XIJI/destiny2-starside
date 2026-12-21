@@ -25,32 +25,12 @@
 }
 
 .chart-seg {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  background: var(--surf-1);
-  border: 1px solid var(--hair);
   border-radius: var(--r-md);
 }
 
-.chart-seg button {
+.chart-seg > button {
   height: 26px;
   padding: 0 12px;
-  border: 0;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--bone-dim);
-  font-family: var(--font-cn);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.chart-seg button:hover { color: var(--bone); }
-
-.chart-seg button[aria-pressed="true"] {
-  background: var(--surf-3);
-  color: var(--bone);
-  font-weight: 500;
 }
 
 .chart-ctls {
@@ -471,22 +451,6 @@
 .cd-ehp-val.hard { color: var(--c-bar-red); }
 .cd-ehp-val.easy { color: var(--accent); }
 
-.cd-clear {
-  padding: 2px 8px;
-  border: 1px solid var(--hair);
-  border-radius: var(--r-sm);
-  background: var(--surf-2);
-  color: var(--bone-dim);
-  font-family: var(--font-cn);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.cd-clear:hover {
-  background: var(--surf-3);
-  color: var(--bone);
-}
-
 .cd-cmp-main {
   display: flex;
   align-items: baseline;
@@ -515,4 +479,4 @@
 
 .chart + div .gen { margin-top: 20px; }
 
-.gen thead th:not(:first-child) { text-align: left; }
+.chart + div .gen thead th:not(:first-child) { text-align: left; }
