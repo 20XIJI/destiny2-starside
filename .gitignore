@@ -48,6 +48,7 @@ site/*/prototype/
 # 云端发布的静态快照（商店轮换与统计/赞数），线上由云函数刷新，不入库。
 site/rotation/eververse.json
 site/rotation/xur.json
+site/rotation/activities.json
 site/rotation/stats.json
 site/rotation/likes.json
 

@@ -768,7 +768,249 @@ export default function init(table, deps) {
     setInterval(tick, 1000);
   }
 
+  var PANTHEON_ART = {
+    '行星核心·阿尔戈斯': 'icons/909864d24f.webp',
+    'Argos': 'icons/909864d24f.webp',
+    '卡鲁斯大帝': 'icons/88d4e7809c.webp',
+    'Calus': 'icons/88d4e7809c.webp',
+    '战争祭司': 'icons/bd5427ee68.webp',
+    'Warpriest': 'icons/bd5427ee68.webp',
+    '戈尔格罗斯': 'icons/da5da7dace.webp',
+    'Golgoroth': 'icons/da5da7dace.webp',
+    '崇圣首脑·太阳系固有': 'icons/993f95e213.webp',
+    'Sanctified Mind': 'icons/993f95e213.webp',
+    '忧愁承者·加尔兰': 'icons/da6f6f43ca.webp',
+    'Gahlran': 'icons/da6f6f43ca.webp',
+    '凯尔的祸根·暴动首领': 'icons/83c5755f05.webp',
+    'Insurrection Prime': 'icons/83c5755f05.webp',
+    '守塔人摩格斯': '../raid-guides/icons/d676a9cbb2.webp',
+    'Morgeth': '../raid-guides/icons/d676a9cbb2.webp'
+  };
+
+  function latestWeeklySyncMs() {
+    var bjt = new Date(Date.now() + 8 * 3600000);
+    var y = bjt.getUTCFullYear();
+    var m = bjt.getUTCMonth();
+    var d = bjt.getUTCDate();
+    var w = bjt.getUTCDay();
+    var mins = bjt.getUTCHours() * 60 + bjt.getUTCMinutes();
+    var daysBack = (w - 3 + 7) % 7;
+    if (daysBack === 0 && mins < 64) daysBack = 7;
+    if (daysBack === 0) {
+      if (mins >= 131) return Date.UTC(y, m, d, 2, 10, 0) - 8 * 3600000;
+      if (mins >= 71) return Date.UTC(y, m, d, 1, 10, 0) - 8 * 3600000;
+    }
+    return Date.UTC(y, m, d - daysBack, 1, 3, 0) - 8 * 3600000;
+  }
+
+  function weeklyLive() {
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function' || typeof fetch !== 'function') return;
+    var main = document.querySelector('main');
+    if (!main) return;
+    var sec1 = document.getElementById('sec-1');
+    var sec2 = document.getElementById('sec-2');
+    var syncVer = latestWeeklySyncMs();
+
+    function esc(s) {
+      return String(s == null ? '' : s)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+    function ownArt(key) {
+      return key && Object.prototype.hasOwnProperty.call(PANTHEON_ART, key) ? PANTHEON_ART[key] : '';
+    }
+    function safeBungieImg(u) {
+      var s = String(u || '');
+      return s.indexOf('https://www.bungie.net/common/') === 0 ? s : '';
+    }
+    function fmtBJ(iso) {
+      var ms = Date.parse(iso || '');
+      if (!Number.isFinite(ms)) return '';
+      var d = new Date(ms + 8 * 3600000);
+      return (d.getUTCMonth() + 1) + '.' + d.getUTCDate() + ' '
+        + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0');
+    }
+    function fmtCNDate(iso, offsetMs) {
+      var ms = Date.parse(iso || '');
+      if (!Number.isFinite(ms)) return '';
+      var d = new Date(ms + (offsetMs || 0) + 8 * 3600000);
+      return (d.getUTCMonth() + 1) + ' 月 ' + d.getUTCDate() + ' 日';
+    }
+    function weaponCard(w, tag) {
+      if (!w || typeof w !== 'object') return '';
+      var img = safeBungieImg(w.icon);
+      var dmgEl = surgeEl(w.damage);
+      var parts = [];
+      if (w.type) parts.push(esc(w.type));
+      if (w.damage) parts.push(dmgEl ? '<span class="wk-el" data-el="' + dmgEl + '">' + esc(w.damage) + '</span>' : esc(w.damage));
+      if (w.ammo) parts.push(esc(w.ammo));
+      var meta = parts.join('<span class="wk-dot"> · </span>');
+      var badge = tag !== undefined ? tag : (w.pool || '');
+      return '<div class="wk-wpn">'
+        + (img ? '<img class="cyc-drop-ico wk-wpn-ico" src="' + esc(img) + '" alt="" width="40" height="40" loading="lazy">' : '<span class="cyc-drop-ico wk-wpn-ico"></span>')
+        + '<div class="wk-wpn-body">'
+        + '<div class="wk-wpn-top"><b>' + esc(w.name || w.enName) + '</b>'
+        + (w.gearTier ? '<span class="wk-tier">T' + esc(w.gearTier) + '</span>' : '')
+        + (badge ? '<span class="wk-tag">' + esc(badge) + '</span>' : '')
+        + '</div>'
+        + (meta ? '<div class="wk-wpn-meta">' + meta + '</div>' : '')
+        + '</div></div>';
+    }
+    function surgeEl(name) {
+      var s = String(name || '');
+      if (s.indexOf('电弧') === 0) return 'arc';
+      if (s.indexOf('烈日') === 0) return 'solar';
+      if (s.indexOf('虚空') === 0) return 'void';
+      if (s.indexOf('冰影') === 0) return 'stasis';
+      if (s.indexOf('缚丝') === 0) return 'strand';
+      return '';
+    }
+    function pantheonCard(p) {
+      var name = p.name || p.enName;
+      var mode = p.mode || p.modeEn;
+      var art = ownArt(name) || ownArt(p.enName);
+      var guide = ROTA_GUIDES['众神殿'];
+      var bg = art
+        ? ' style="background-image:linear-gradient(180deg, rgba(11,13,20,.08) 0%, rgba(11,13,20,.30) 48%, rgba(11,13,20,.88) 100%), url(\'' + esc(art) + '\')"'
+        : '';
+      var label = (mode ? '<span class="wk-pan-mode">' + esc(mode) + ' · </span>' : '') + esc(name);
+      var inner = '<span class="wk-pan-cap">' + label + '</span>';
+      return guide
+        ? '<a class="wk-pan-card" href="../' + guide + '"' + bg + '>' + inner + '</a>'
+        : '<div class="wk-pan-card"' + bg + '>' + inner + '</div>';
+    }
+
+    fetch('activities.json?v=' + syncVer)
+      .then(function (r) {
+        if (r.status === 404) return null;
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(function (d) {
+        if (!d || typeof d !== 'object') return;
+        var pantheon = Array.isArray(d.pantheon) ? d.pantheon : [];
+        var mods = d.modifiers && typeof d.modifiers === 'object' ? d.modifiers : {};
+        var surges = Array.isArray(mods.surges) ? mods.surges : [];
+        var overcharges = Array.isArray(mods.overcharges) ? mods.overcharges : [];
+        var modItems = []
+          .concat(surges.map(function (m) { return { cls: 'is-surge', m: m }; }))
+          .concat(overcharges.map(function (m) { return { cls: 'is-over', m: m }; }));
+        var alerts = Array.isArray(d.alerts) ? d.alerts : [];
+        var zavala = d.zavala && typeof d.zavala === 'object' ? d.zavala : null;
+        var staleBadge = d.stale ? '<span class="wk-stale">沿用上期 · 待刷新</span>' : '';
+
+        if (sec1 && modItems.length) {
+          var h2 = sec1.querySelector('h2.sect-label');
+          if (h2) {
+            var oldMods = h2.querySelector('.wk-head-mods');
+            if (oldMods) oldMods.remove();
+            var modWrap = document.createElement('span');
+            modWrap.className = 'wk-head-mods';
+            var modLbl = surges.length ? '大师激涌' : '大师过充';
+            modWrap.innerHTML = '<span class="wk-head-mods-lbl">' + modLbl + '</span>'
+              + modItems.map(function (it) {
+                var icon = safeBungieImg(it.m.icon);
+                var el = it.cls === 'is-surge' ? surgeEl(it.m.name) : '';
+                return '<span class="wk-mod ' + it.cls + '"' + (el ? ' data-el="' + el + '"' : '') + '>'
+                  + (icon ? '<img src="' + esc(icon) + '" alt="" width="14" height="14" loading="lazy">' : '')
+                  + esc(it.m.name) + '</span>';
+              }).join('');
+            h2.appendChild(modWrap);
+          }
+        }
+
+        if (sec1 && pantheon.length) {
+          var strip = document.createElement('div');
+          strip.className = 'rota-live-bar';
+          strip.setAttribute('aria-label', '众神殿特色首领');
+          var guideHref = ROTA_GUIDES['众神殿'] ? '../' + ROTA_GUIDES['众神殿'] : '';
+          var showStripStale = (!alerts.length && !zavala) ? staleBadge : '';
+          var dialInner = '<span class="rota-badge">众神殿</span><span class="rota-date">本周首领</span>' + showStripStale;
+          var dial = guideHref
+            ? '<a class="rota-dial wk-pan-dial" href="' + guideHref + '">' + dialInner + '</a>'
+            : '<div class="rota-dial wk-pan-dial">' + dialInner + '</div>';
+          strip.innerHTML = dial
+            + '<div class="rota-body wk-pan-body"><div class="wk-pan-row">' + pantheon.map(pantheonCard).join('') + '</div></div>';
+          var oldStrip = sec1.querySelector('.rota-live-bar');
+          if (oldStrip) oldStrip.remove();
+          sec1.appendChild(strip);
+        }
+
+        if (alerts.length || zavala) {
+          var sec = document.createElement('section');
+          sec.className = 'block wk-alerts';
+          sec.setAttribute('aria-label', '先锋警报与周常武器');
+
+          var startStr = fmtCNDate(d.cycleStart);
+          var endStr = fmtCNDate(d.resetAt, -MS_DAY);
+          var range = (startStr && endStr) ? (startStr + ' — ' + endStr) : '';
+          var cadenceParts = [];
+          if (range) cadenceParts.push(esc(range));
+          if (d.updatedAt) cadenceParts.push('同步 ' + esc(fmtBJ(d.updatedAt)));
+          var cadence = '<span class="cyc-cadence"><i class="cyc-dot" aria-hidden="true"></i>'
+            + cadenceParts.join('<span class="cyc-sep"> · </span>')
+            + '</span>';
+
+          var gm = null;
+          var others = [];
+          alerts.forEach(function (a) {
+            if (!gm && a.kindEn === 'GRANDMASTER') gm = a;
+            else others.push(a);
+          });
+
+          var gmHtml = gm
+            ? '<div class="wk-band wk-band-gm">'
+              + '<div class="wk-alert-head"><span class="wk-kind">' + esc(gm.kind || gm.kindEn) + '</span><b>' + esc(gm.name || gm.enName) + '</b></div>'
+              + '<div class="wk-wpn-row">' + (Array.isArray(gm.weapons) ? gm.weapons : []).map(function (w) { return weaponCard(w); }).join('') + '</div>'
+              + '</div>'
+            : '';
+
+          var subCells = others.map(function (a) {
+            return '<div class="wk-cell">'
+              + '<div class="wk-alert-head"><span class="wk-kind">' + esc(a.kind || a.kindEn) + '</span><b>' + esc(a.name || a.enName) + '</b></div>'
+              + '<div class="wk-wpn-list">' + (Array.isArray(a.weapons) ? a.weapons : []).map(function (w) { return weaponCard(w); }).join('') + '</div>'
+              + '</div>';
+          });
+          if (zavala) {
+            subCells.push('<div class="wk-cell">'
+              + '<div class="wk-alert-head"><span class="wk-kind is-zavala">萨瓦拉</span><b>周常武器</b></div>'
+              + '<div class="wk-wpn-list">' + weaponCard(zavala, '') + '</div>'
+              + '</div>');
+          }
+
+          var subHtml = subCells.length
+            ? '<div class="wk-band wk-band-sub" style="--wk-cols:' + Math.min(subCells.length, 3) + '">' + subCells.join('') + '</div>'
+            : '';
+
+          sec.innerHTML = '<h2 class="sect-label">先锋警报与周常武器</h2>'
+            + '<div class="cyc-board wk-board">'
+            + '<div class="cyc-head"><div class="cyc-title-wrap"><span class="cyc-title-bar">先锋警报与周常武器</span>' + staleBadge + '</div>' + cadence + '</div>'
+            + gmHtml + subHtml
+            + '</div>';
+
+          var oldAlerts = main.querySelector('.wk-alerts');
+          if (oldAlerts) oldAlerts.remove();
+          if (sec2 && sec2.parentNode === main) {
+            main.insertBefore(sec, sec2);
+          } else if (sec1 && sec1.parentNode === main) {
+            main.insertBefore(sec, sec1.nextSibling);
+          } else {
+            main.insertBefore(sec, main.firstChild);
+          }
+        }
+      })
+      .catch(function (err) {
+        if (typeof console !== 'undefined' && console.warn) {
+          console.warn('[rota] activities.json load failed:', err && err.message ? err.message : err);
+        }
+      });
+  }
+
   clocks();
+  weeklyLive();
   if (table) rota(table);
   cycles();
 

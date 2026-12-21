@@ -391,6 +391,31 @@ function createStaticServer(siteDir) {
         { hash: 1667080810, n: '星界夜鹰', sec: '异域护甲', tier: '异域', cls: '猎人', ty: '头盔', cost: { n: 41 }, icon: '../assets/icons/coin.webp' },
       ],
     }),
+    '/rotation/activities.json': JSON.stringify({
+      updatedAt: '2026-12-16T01:05:00Z',
+      cycleStart: '2026-12-15T17:00:00Z',
+      resetAt: '2026-12-22T17:00:00Z',
+      pantheon: [
+        { mode: '重演', modeEn: 'REPRISE', name: '行星核心·阿尔戈斯', enName: 'Argos' },
+        { mode: '安可', modeEn: 'ENCORE', name: '凯尔的祸根·暴动首领', enName: 'Insurrection Prime' },
+      ],
+      alerts: [
+        {
+          kind: '宗师',
+          kindEn: 'GRANDMASTER',
+          name: '无光牢笼',
+          enName: 'The Sunless Cell',
+          weapons: [
+            { hash: '189854537', name: '急锋', enName: 'The Slammer', type: '刀剑', gearTier: 5, damage: '冰影', ammo: '重武器弹药', pool: '专注奖励', icon: '' },
+          ],
+        },
+      ],
+      zavala: { hash: '4049127142', name: '重现记忆', enName: 'Returned Memory', type: '手枪', gearTier: 5, damage: '烈日', ammo: '特殊弹药', pool: '萨瓦拉周常', icon: '' },
+      modifiers: {
+        surges: [{ hash: '3196075844', name: '虚空激涌', icon: '' }],
+        overcharges: [{ hash: '2626834038', name: '过充融合步枪', icon: '' }],
+      },
+    }),
   };
 
   const server = http.createServer((req, res) => {

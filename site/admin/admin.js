@@ -3047,6 +3047,8 @@
         if (me.stale.eververse) st.push('光尘未更新(' + (me.stale.eververse.attempts || 1) + ')')
         if (me.stale.ada) st.push('艾达异常：' + me.stale.ada.reason)
         if (me.stale.xur) st.push('仄未更新(' + (me.stale.xur.attempts || 1) + ')')
+        if (me.stale.weekly) st.push('周常未更新(' + (me.stale.weekly.attempts || 1) + ')')
+        if (me.stale.weeklyMod) st.push('周常激涌异常：' + me.stale.weeklyMod.reason)
         if (st.length) {
           $('sync-tip').classList.add('bad')
           $('sync-tip').textContent = st.join(' · ')
@@ -3152,9 +3154,10 @@
       b.textContent = '同步中…'
       t.classList.remove('bad')
       t.textContent = ''
-      void Promise.allSettled([call('sync_rotation', { force: true }), call('sync_xur', { force: true })]).then(function (res) {
+      void Promise.allSettled([call('sync_rotation', { force: true }), call('sync_xur', { force: true }), call('sync_weekly', { force: true })]).then(function (res) {
         var evR = res[0]
         var xurR = res[1]
+        var wkR = res[2]
         var parts = []
         var bad = false
         if (evR.status === 'fulfilled') {
@@ -3174,6 +3177,16 @@
         } else {
           bad = true
           parts.push('仄失败：' + say(xurR.reason))
+        }
+        if (wkR.status === 'fulfilled') {
+          var wk = wkR.value
+          var wkTag = wk.skipped ? '周常已是最新' : ('周常警报 ' + (wk.alerts || 0))
+          var modNote = wk.modError ? (' · 激涌失败：' + wk.modError) : (' · 激涌 ' + (wk.surges || 0))
+          if (wk.modError) bad = true
+          parts.push(wkTag + modNote)
+        } else {
+          bad = true
+          parts.push('周常失败：' + say(wkR.reason))
         }
         t.classList.toggle('bad', bad)
         t.textContent = parts.join(' · ')

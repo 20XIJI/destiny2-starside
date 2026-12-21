@@ -12,8 +12,11 @@ function absUrl(p, { strictCommon = false } = {}) {
   if (!p || typeof p !== 'string') return ''
   const s = p.trim()
   if (!s || /[\s"'<>\\]/.test(s) || s.includes('..')) return ''
+  if (strictCommon) {
+    if (s.startsWith(BUNGIE_CDN_ROOT + '/common/')) return s
+    return s.startsWith('/common/') ? BUNGIE_CDN_ROOT + s : ''
+  }
   if (s.startsWith(BUNGIE_CDN_ROOT + '/')) return s
-  if (strictCommon) return s.startsWith('/common/') ? BUNGIE_CDN_ROOT + s : ''
   if (/^\/(?!\/)/.test(s)) return BUNGIE_CDN_ROOT + s
   return ''
 }

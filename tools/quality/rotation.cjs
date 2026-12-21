@@ -1039,3 +1039,115 @@ test('rotation hardening: Bungie HTTP-200 errors fail fast, empty tier falls bac
   // 6. getApiKey checks repo root .env.local path cleanly when env var absent
   assert.equal(typeof getApiKey, 'function')
 })
+
+test('weekly: parser edge cases, stale/retry handling, modifier isolation, and shopStale', async () => {
+  const { parseWeeklyHtml, weeklySignature, syncWeekly } = require(path.join(root, 'functions/api/weekly.js'))
+
+  const trickyHtml = `
+    <div data-reset-end="2026-12-22T17:00:00Z"></div>
+    <section id='kwr-pantheon'><section>nested</section><article class="kwr-pantheon-card"><span>REPRISE</span><h4>Argos</h4></article><article class="kwr-pantheon-card"><span>ENCORE</span><h4>constructor</h4></article></SECTION>
+    <section id="kwr-featured"><article data-activity-type="raid"><h4 class="extra kwr-master-rad-title">Vow of the Disciple</h4></article></section>
+    <section id="kwr-alerts"><details><summary><small>GRANDMASTER</small><strong>The Sunless Cell &#99999999;</strong></summary><a data-kdh-preview='{"hash":189854537,"name":"The Slammer","type":"Sword","gearTier":5,"damageName":"Stasis","ammoName":"Heavy Ammo","rewardPool":"Grandmaster Bonus Focus","icon":"https://www.bungie.net/not-common/bad.png"}'></a></details></section>
+    <section id="kwr-rewards"><a data-kdh-preview='{"hash":4049127142,"name":"Returned Memory","type":"Sidearm","gearTier":5,"damageName":"Solar","ammoName":"Special Ammo","rewardPool":"Zavala&#039;s Weekly Weapon","icon":"https://www.bungie.net/common/destiny2_content/icons/z.jpg"}'></a></section>
+  `
+  const parsed = parseWeeklyHtml(trickyHtml)
+  assert.equal(parsed.pantheon.length, 2, 'nested <section>, single-quoted id, and uppercase </SECTION> must parse cleanly')
+  assert.equal(parsed.pantheon[0].name, '行星核心·阿尔戈斯')
+  assert.equal(parsed.pantheon[1].name, 'constructor', 'Object.prototype keys must not resolve to functions')
+  assert.equal(parsed.featured.raids[0].name, '门徒誓约', 'multi-class raid title must match')
+  assert.equal(parsed.alerts[0].weapons[0].icon, '', 'non-/common/ icon URL must be rejected')
+  assert.equal(parsed.zavala.icon, 'https://www.bungie.net/common/destiny2_content/icons/z.jpg')
+  assert.equal(weeklySignature(parsed).length, 40)
+
+  await assert.rejects(() => syncWeekly('', { prefetchedFeed: parsed }), /missing BUNGIE_API_KEY/)
+
+  const wkHtml = (resetEnd, boss) => `
+    <div data-reset-end="${resetEnd}"></div>
+    <section id="kwr-pantheon"><article class="kwr-pantheon-card"><span>REPRISE</span><h4>${boss}</h4></article></section>
+    <section id="kwr-alerts"><details><summary><small>GRANDMASTER</small><strong>The Sunless Cell</strong></summary><a data-kdh-preview='{"hash":189854537,"name":"The Slammer","type":"Sword","gearTier":5,"damageName":"Stasis","ammoName":"Heavy Ammo","rewardPool":"Grandmaster Bonus Focus","icon":"https://www.bungie.net/common/destiny2_content/icons/s.jpg"}'></a></details></section>
+  `
+  const prevCycleStart = '2026-12-08T17:00:00Z'
+  const prevResetAt = '2026-12-15T17:00:00Z'
+  const curResetAt = '2026-12-22T17:00:00Z'
+  const prevParsed = parseWeeklyHtml(wkHtml(prevResetAt, 'Argos'))
+  const prevSig = weeklySignature(prevParsed)
+
+  const fixedNow = Date.parse('2026-12-15T17:03:00Z')
+  class FixedDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [fixedNow])) }
+    static now() { return fixedNow }
+  }
+
+  let milStatus = 503
+  let htmlNow = wkHtml(curResetAt, 'Argos')
+  let itemCalls = 0
+  const h = harness({
+    counters: [{
+      _id: 'weekly',
+      cycleStart: prevCycleStart,
+      resetAt: prevResetAt,
+      fresh: true,
+      sig: prevSig,
+      pantheon: prevParsed.pantheon,
+      alerts: prevParsed.alerts,
+      modifiers: { surges: [{ hash: '1', name: '电弧激涌', icon: '' }], overcharges: [] },
+      history: [{ cycleStart: prevCycleStart, resetAt: prevResetAt, sig: prevSig, updatedAt: '2026-12-09T00:00:00Z' }],
+    }],
+  }, {
+    fastTimers: true,
+    Date: FixedDate,
+    async fetch(url) {
+      if (url.includes('kyberscorner.com')) {
+        return { ok: true, status: 200, async json() { return { content: { rendered: htmlNow } } } }
+      }
+      if (url.includes('/Destiny2/Milestones/')) {
+        if (milStatus !== 200) return { ok: false, status: milStatus, async json() { return {} } }
+        return { ok: true, status: 200, async json() { return { ErrorCode: 1, Response: { m1: { activities: [{ modifierHashes: [3196075844] }] } } } } }
+      }
+      if (url.includes('DestinyActivityModifierDefinition/3196075844')) {
+        return { ok: true, status: 200, async json() { return { ErrorCode: 1, Response: { displayProperties: { name: '虚空激涌', icon: '/common/destiny2_content/icons/v.png' } } } } }
+      }
+      if (url.includes('DestinyInventoryItemDefinition/189854537')) {
+        itemCalls += 1
+        return bungieItemRes({
+          itemTypeDisplayName: '刀剑',
+          displayProperties: { name: '急锋', icon: '/common/destiny2_content/icons/s.jpg' },
+        })
+      }
+      throw new Error('unexpected url: ' + url)
+    },
+  })
+
+  const dupRes = await h.main({ Type: 'Timer', TriggerName: 'weekly-wed-0103' })
+  assert.equal(dupRes.ok, 0, 'bumped resetAt with identical previous-week body must fail dupPrev')
+  assert.equal(h.published['destiny2-starside/rotation/activities.json'].stale.attempts, 1)
+  h.signIn('lv2', 2)
+  const bootDup = await h.as('lv2', { a: 'boot' })
+  assert.ok(bootDup.me.stale && bootDup.me.stale.weekly, 'shopStale must surface weekly stale state')
+
+  htmlNow = wkHtml('2026-12-29T17:00:00Z', 'Calus')
+  const futureRes = await h.main({ Type: 'Timer', TriggerName: 'weekly-wed-0103' })
+  assert.equal(futureRes.ok, 0, 'future resetAt must be rejected')
+
+  htmlNow = wkHtml(curResetAt, 'Calus')
+  const modFail = await h.main({ Type: 'Timer', TriggerName: 'weekly-wed-0103' })
+  assert.equal(modFail.ok, 1)
+  assert.ok(modFail.modError, 'modifier error must be reported in response')
+  assert.equal(h.store.counters.get('weekly').fresh, false, 'modifier failure must not mark weekly fresh')
+  assert.equal(h.published['destiny2-starside/rotation/activities.json'].modifiers.error, undefined, 'error must not leak publicly')
+  const bootMod = await h.as('lv2', { a: 'boot' })
+  assert.ok(bootMod.me.stale && bootMod.me.stale.weeklyMod, 'shopStale must surface weeklyMod error')
+
+  milStatus = 200
+  itemCalls = 0
+  const retryOk = await h.main({ Type: 'Timer', TriggerName: 'weekly-wed-retry' })
+  assert.equal(retryOk.ok, 1)
+  assert.equal(retryOk.skipped, undefined, 'retry must run after modifier failure')
+  assert.equal(retryOk.surges, 1)
+  assert.equal(itemCalls, 1)
+  assert.equal(h.store.counters.get('weekly').fresh, true)
+  assert.equal(h.published['destiny2-starside/rotation/activities.json'].modifiers.surges[0].name, '虚空激涌')
+
+  const skipOk = await h.main({ Type: 'Timer', TriggerName: 'weekly-wed-retry' })
+  assert.equal(skipOk.skipped, 1)
+})

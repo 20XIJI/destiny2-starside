@@ -2772,7 +2772,7 @@ class Deployment(Isolated):
         self.assertEqual(self.staged["old/index.html"], "restored")
         self.assertNotIn("--prune", self.remote()[0])
         self.assertEqual([c[3] for c in self.remote() if c[2] == "delete"], [deploy.CLOUD + "/new.html"])
-        self.assertEqual(republished, ["sync_rotation", "sync_xur", "stats", "likes"])
+        self.assertEqual(republished, ["sync_rotation", "sync_xur", "sync_weekly", "stats", "likes"])
 
     def test_success_uploads_exact_contents_and_pins_target(self):
         deploy.main()
@@ -2953,7 +2953,7 @@ class Deployment(Isolated):
         self.assertEqual(self.refs(), [("update-ref", deploy.REF, self.TARGET)])
         self.assertEqual(
             republished,
-            [("sync_rotation", True), ("sync_xur", True), ("stats", True), ("likes", True)],
+            [("sync_rotation", True), ("sync_xur", True), ("sync_weekly", True), ("stats", True), ("likes", True)],
         )
 
     def test_full_prune_continues_second_republish_if_first_fails(self):
@@ -2971,7 +2971,7 @@ class Deployment(Isolated):
         self.replace(sync, "api", fake_api)
         with self.assertRaises(RuntimeError):
             deploy.main()
-        self.assertEqual(republished, ["sync_rotation", "sync_xur", "stats", "likes"])
+        self.assertEqual(republished, ["sync_rotation", "sync_xur", "sync_weekly", "stats", "likes"])
         self.assertEqual(self.refs(), [])
 
     def test_full_prune_preview_identifies_unqueried_deletions(self):

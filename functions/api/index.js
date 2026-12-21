@@ -12,8 +12,10 @@ const rotationRoutes = require('./routes/rotation.js')
 
 let _eververseMod = null
 let _xurMod = null
+let _weeklyMod = null
 const eververseMod = () => (_eververseMod || (_eververseMod = require('./eververse.js')))
 const xurMod = () => (_xurMod || (_xurMod = require('./xur.js')))
+const weeklyMod = () => (_weeklyMod || (_weeklyMod = require('./weekly.js')))
 
 const app = tcb.init({ env: tcb.SYMBOL_CURRENT_ENV })
 const db = app.database()
@@ -21,6 +23,7 @@ const _ = db.command
 const stat = db.collection('counters').doc('stat')
 const rot = db.collection('counters').doc('rotation')
 const xurDoc = db.collection('counters').doc('xur')
+const weeklyDoc = db.collection('counters').doc('weekly')
 const likes = db.collection('likes')
 const subs = db.collection('subs')
 const docs = db.collection('docs')
@@ -298,7 +301,7 @@ async function who(event, need) {
 const LEVEL = {
   me: 0, boot: 0,
   hist: 1, edits: 1, chg: 1, chg_batch: 1, edrop: 1, pend: 1, body: 1,
-  ssave: 2, bsave: 2, bdiscard: 2, bdrop: 2, smark: 2, sbatch: 2, emark: 2, sdrop: 2, sync_rotation: 2, sync_xur: 2,
+  ssave: 2, bsave: 2, bdiscard: 2, bdrop: 2, smark: 2, sbatch: 2, emark: 2, sdrop: 2, sync_rotation: 2, sync_xur: 2, sync_weekly: 2,
   eds: 4,
   stats: null, hit: null, likes: null, like: null, sub: null,
   list: 'admin', mark: 'admin', pull: 'admin', push: 'admin', rekey: 'admin', drop: 'admin',
@@ -315,9 +318,9 @@ async function guard(a, body, event) {
 }
 
 const ctx = {
-  db, _, rot, xurDoc, likes, subs, docs, recs, edits, eds,
+  db, _, rot, xurDoc, weeklyDoc, likes, subs, docs, recs, edits, eds,
   ENV, BUNGIE_KEY, MAX_MD, wc, Buffer,
-  eververseMod, xurMod,
+  eververseMod, xurMod, weeklyMod,
   cellSpans, cells, rowOf, cellSafe, barePipe,
   isTableRule, firstCellEmpty, isGroupHeaderRow, locateDocEdit,
   closedPage,
@@ -340,6 +343,7 @@ async function route(a, body, event) {
   }
   if (a === 'sync_rotation') return rotationRoutes.syncRotation(ctx, body.slots, body.adaSlots, { force: Boolean(body.force), republish: Boolean(body.republish) })
   if (a === 'sync_xur') return rotationRoutes.syncXurInventory(ctx, body.kyber, { force: Boolean(body.force), republish: Boolean(body.republish) })
+  if (a === 'sync_weekly') return rotationRoutes.syncWeeklyRotation(ctx, { force: Boolean(body.force), republish: Boolean(body.republish) })
   if (a === 'me') return authRoutes.me(ctx, body, me)
   if (a === 'eds') return authRoutes.eds(ctx, body, me)
   if (a === 'boot') return buildsRoutes.boot(ctx, body, me)
@@ -418,6 +422,7 @@ exports.main = async (event = {}) => {
     const trig = String(event.TriggerName || '')
     try {
       if (trig.includes('xur')) return await rotationRoutes.syncXurInventory(ctx)
+      if (trig.includes('weekly')) return await rotationRoutes.syncWeeklyRotation(ctx)
       return await rotationRoutes.syncRotation(ctx)
     } catch (e) {
       return { ok: 0, error: String(e.message || e) }

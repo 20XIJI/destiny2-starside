@@ -32,6 +32,7 @@ PREFIX = "site/"
 ROTATION_FILES = (
     "rotation/eververse.json",
     "rotation/xur.json",
+    "rotation/activities.json",
     "rotation/stats.json",
     "rotation/likes.json",
 )
@@ -924,7 +925,7 @@ def main() -> None:
     if republish:
         import sync
         errs = []
-        for action in ("sync_rotation", "sync_xur", "stats", "likes"):
+        for action in ("sync_rotation", "sync_xur", "sync_weekly", "stats", "likes"):
             try:
                 print(f"重新发布 {action}：{sync.api(action, republish=True)}")
             except Exception as why:

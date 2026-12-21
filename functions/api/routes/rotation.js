@@ -135,8 +135,30 @@ function publicXur(doc) {
   }
 }
 
-async function recordStale(ctx, ref, filename, toPublic, prev, key, val, reason, now) {
-  if (!prev || !Array.isArray(prev.items) || !prev.items.length || !prev[key]) return
+function publicWeekly(doc) {
+  const rawMods = doc.modifiers || {}
+  return {
+    updatedAt: doc.updatedAt,
+    cycleStart: doc.cycleStart,
+    resetAt: doc.resetAt,
+    pantheon: doc.pantheon || [],
+    featured: doc.featured || { raids: [], dungeons: [] },
+    alerts: doc.alerts || [],
+    zavala: doc.zavala || null,
+    modifiers: {
+      surges: Array.isArray(rawMods.surges) ? rawMods.surges : [],
+      overcharges: Array.isArray(rawMods.overcharges) ? rawMods.overcharges : [],
+    },
+    ...(doc.stale ? { stale: doc.stale } : {})
+  }
+}
+
+function hasItems(prev) {
+  return Boolean(prev && Array.isArray(prev.items) && prev.items.length)
+}
+
+async function recordStale(ctx, ref, filename, toPublic, prev, key, val, reason, now, ready = hasItems) {
+  if (!ready(prev) || !prev[key]) return
   const stale = {
     [key]: val,
     reason,
@@ -149,31 +171,41 @@ async function recordStale(ctx, ref, filename, toPublic, prev, key, val, reason,
 
 async function shopStale(ctx) {
   const snap = await ctx.db.collection('counters')
-    .where({ _id: ctx._.in(['rotation', 'xur']) })
-    .field({ stale: true, ada: true })
-    .limit(2)
+    .where({ _id: ctx._.in(['rotation', 'xur', 'weekly']) })
+    .field({ stale: true, ada: true, modifiersError: true, cycleStart: true })
+    .limit(3)
     .get()
   const byId = {}
   for (const d of snap.data) byId[d._id] = d
   const rDoc = byId.rotation
   const xDoc = byId.xur
+  const wDoc = byId.weekly
   let evStale = null
   let adaErr = null
   let xurStale = null
+  let weeklyStale = null
+  let weeklyModErr = null
+  const { eververseWindow, weeklyCycleRange } = ctx.eververseMod()
+  const wkStart = weeklyCycleRange().cycleStart
   if (rDoc && (rDoc.stale || (rDoc.ada && rDoc.ada.error))) {
-    const { eververseWindow, weeklyCycleRange } = ctx.eververseMod()
     if (rDoc.stale && rDoc.stale.cycleStart === eververseWindow().cycleStart) evStale = rDoc.stale
-    if (rDoc.ada && rDoc.ada.error && rDoc.ada.cycleStart === weeklyCycleRange().cycleStart) adaErr = rDoc.ada.error
+    if (rDoc.ada && rDoc.ada.error && rDoc.ada.cycleStart === wkStart) adaErr = rDoc.ada.error
   }
   if (xDoc && xDoc.stale) {
     const { currentXurWindow } = ctx.xurMod()
     if (normIsoSec(xDoc.stale.arrival) === currentXurWindow().arrival) xurStale = xDoc.stale
   }
-  if (!evStale && !xurStale && !adaErr) return null
+  if (wDoc) {
+    if (wDoc.stale && wDoc.stale.cycleStart === wkStart) weeklyStale = wDoc.stale
+    if (wDoc.modifiersError && wDoc.cycleStart === wkStart) weeklyModErr = wDoc.modifiersError
+  }
+  if (!evStale && !xurStale && !adaErr && !weeklyStale && !weeklyModErr) return null
   return {
     ...(evStale ? { eververse: evStale } : {}),
     ...(xurStale ? { xur: xurStale } : {}),
-    ...(adaErr ? { ada: { reason: adaErr } } : {})
+    ...(adaErr ? { ada: { reason: adaErr } } : {}),
+    ...(weeklyStale ? { weekly: weeklyStale } : {}),
+    ...(weeklyModErr ? { weeklyMod: { reason: weeklyModErr } } : {}),
   }
 }
 
@@ -387,4 +419,91 @@ async function syncXurInventory(ctx, rawKyberData, opts = {}) {
   return { ok: 1, total: payload.total, updatedAt: payload.updatedAt, arrival: payload.arrival, departure: payload.departure }
 }
 
-module.exports = { publish, shopStale, syncRotation, syncXurInventory }
+function hasWeeklyData(prev) {
+  return Boolean(prev && prev.resetAt)
+}
+
+function hasModifiers(mods) {
+  return Boolean(mods && ((Array.isArray(mods.surges) && mods.surges.length) || (Array.isArray(mods.overcharges) && mods.overcharges.length)))
+}
+
+async function syncWeeklyRotation(ctx, opts = {}) {
+  const { syncWeekly, fetchWeeklyFeed, weeklySignature } = ctx.weeklyMod()
+  const force = Boolean(opts && opts.force)
+  const now = new Date()
+  const prev = (await ctx.weeklyDoc.get()).data[0] || null
+  if (opts && opts.republish && hasWeeklyData(prev)) {
+    await publish(ctx, 'activities.json', publicWeekly(prev))
+    return { ok: 1, republished: 1, resetAt: prev.resetAt }
+  }
+  const history = Array.isArray(prev && prev.history) ? prev.history : []
+  const { weeklyCycleRange } = ctx.eververseMod()
+  const wk = weeklyCycleRange(now)
+
+  if (!force && prev && prev.fresh === true && !prev.stale && !prev.modifiersError
+      && prev.cycleStart === wk.cycleStart && prev.resetAt) {
+    return {
+      ok: 1,
+      skipped: 1,
+      updatedAt: prev.updatedAt,
+      resetAt: prev.resetAt
+    }
+  }
+
+  const parsed = await fetchWeeklyFeed()
+  const sig = weeklySignature(parsed)
+  if (!force) {
+    const curEntry = history.find((h) => h && h.cycleStart === wk.cycleStart)
+    const cycleOutOfWindow = Boolean(parsed.resetAt && wk.resetAt && parsed.resetAt !== wk.resetAt)
+    const dupPrev = !curEntry && history.some((h) => h && h.sig === sig && h.cycleStart !== wk.cycleStart)
+    if (cycleOutOfWindow || dupPrev) {
+      const reason = cycleOutOfWindow
+        ? `周常轮换源周期不符（源 resetAt=${parsed.resetAt}，期望 ${wk.resetAt}）`
+        : '周常轮换源与前几周重复，疑似尚未刷新'
+      await recordStale(ctx, ctx.weeklyDoc, 'activities.json', publicWeekly, prev, 'cycleStart', wk.cycleStart, reason, now, hasWeeklyData)
+      throw new Error(reason)
+    }
+  }
+
+  const payload = await syncWeekly(ctx.BUNGIE_KEY, { now, prefetchedFeed: parsed })
+  const modError = (payload.modifiers && payload.modifiers.error) ? String(payload.modifiers.error) : null
+  const cleanModifiers = {
+    surges: Array.isArray(payload.modifiers && payload.modifiers.surges) ? payload.modifiers.surges : [],
+    overcharges: Array.isArray(payload.modifiers && payload.modifiers.overcharges) ? payload.modifiers.overcharges : [],
+  }
+  const finalModifiers = (modError && prev && prev.resetAt === payload.resetAt && hasModifiers(prev.modifiers))
+    ? {
+        surges: Array.isArray(prev.modifiers.surges) ? prev.modifiers.surges : [],
+        overcharges: Array.isArray(prev.modifiers.overcharges) ? prev.modifiers.overcharges : [],
+      }
+    : cleanModifiers
+  const nextPayload = { ...payload, modifiers: finalModifiers }
+
+  const nextHistory = keepHistory(history, {
+    cycleStart: nextPayload.cycleStart,
+    resetAt: nextPayload.resetAt,
+    sig,
+    updatedAt: nextPayload.updatedAt
+  }, 'cycleStart', 4)
+
+  await publish(ctx, 'activities.json', publicWeekly(nextPayload))
+  await ctx.weeklyDoc.set({
+    ...nextPayload,
+    fresh: !modError,
+    stale: null,
+    modifiersError: modError,
+    sig,
+    history: nextHistory
+  })
+  const res = {
+    ok: 1,
+    updatedAt: nextPayload.updatedAt,
+    resetAt: nextPayload.resetAt,
+    alerts: nextPayload.alerts.length,
+    surges: finalModifiers.surges.length,
+  }
+  if (modError) res.modError = modError
+  return res
+}
+
+module.exports = { publish, shopStale, syncRotation, syncXurInventory, syncWeeklyRotation }

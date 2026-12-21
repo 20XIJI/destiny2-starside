@@ -33,6 +33,16 @@
           "name": "xur-sat-retry",
           "type": "timer",
           "config": "0 3 2,3 * * 6 *"
+        },
+        {
+          "name": "weekly-wed-0103",
+          "type": "timer",
+          "config": "0 3 1 * * 3 *"
+        },
+        {
+          "name": "weekly-wed-retry",
+          "type": "timer",
+          "config": "0 10 1,2 * * 3 *"
         }
       ]
     }
