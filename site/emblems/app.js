@@ -6,6 +6,7 @@
   var CAT_ALL = -1;
   var CAT_FREE = -2;
   var CAT_SPECIAL = -3;
+  var CAT_DAYONE = -4;
   var REDEEM_URL = 'https://www.bungie.net/7/zh-chs/Codes/Redeem';
 
   var app = document.getElementById('em-app');
@@ -91,9 +92,9 @@
   }
 
   function matchesTerm(row, term) {
-    if (row._zl.indexOf(term) >= 0 || row._el.indexOf(term) >= 0 || row._sl.indexOf(term) >= 0 || row._cl.indexOf(term) >= 0) return true;
+    if (row._zl.indexOf(term) >= 0 || row._el.indexOf(term) >= 0 || row._sl.indexOf(term) >= 0 || row._cl.indexOf(term) >= 0 || row._dl.indexOf(term) >= 0) return true;
     if (window.starsidePy && typeof window.starsidePy.match === 'function') {
-      return !!(window.starsidePy.match(row[0], term) || window.starsidePy.match(row[4], term));
+      return !!(window.starsidePy.match(row[0], term) || window.starsidePy.match(row[4], term) || (row[9] && window.starsidePy.match(row[9], term)));
     }
     return false;
   }
@@ -134,6 +135,7 @@
     var catsHtml =
       '<button type="button" class="em-cat-btn" data-cat="' + CAT_ALL + '" aria-pressed="true">全部<i>' +
       items.length + '</i></button>' +
+      '<button type="button" class="em-cat-btn" data-cat="' + CAT_DAYONE + '" aria-pressed="false">首日<i>0</i></button>' +
       '<button type="button" class="em-cat-btn" data-cat="' + CAT_FREE + '" aria-pressed="false">免费兑换码<i>0</i></button>' +
       '<button type="button" class="em-cat-btn" data-cat="' + CAT_SPECIAL + '" aria-pressed="false">特别优惠<i>0</i></button>' +
       '<span class="em-cat-sep" aria-hidden="true"></span>' +
@@ -240,9 +242,11 @@
     art.className = 'em-card';
     art.tabIndex = 0;
     art.dataset.idx = String(listIdx);
-    var showTag = curCat === CAT_ALL || curCat === CAT_SPECIAL;
-    var tagHtml = showTag
-      ? '<span class="em-tag">' + esc(data.cats[row[2]] || '') + '</span>'
+    var tagText = curCat === CAT_DAYONE
+      ? (row[9] || '')
+      : ((curCat === CAT_ALL || curCat === CAT_SPECIAL) ? (data.cats[row[2]] || '') : '');
+    var tagHtml = tagText
+      ? '<span class="em-tag">' + esc(tagText) + '</span>'
       : '';
     var code = row[8] || '';
     var codeHtml = code
@@ -342,6 +346,7 @@
   }
 
   function validCat(raw) {
+    if (raw === 'dayone' || raw === CAT_DAYONE) return CAT_DAYONE;
     if (raw === 'free' || raw === CAT_FREE) return CAT_FREE;
     if (raw === 'special' || raw === CAT_SPECIAL) return CAT_SPECIAL;
     var n = typeof raw === 'number' ? raw : (typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : -1);
@@ -365,7 +370,8 @@
     var p = new URLSearchParams();
     var rawQ = searchEl ? searchEl.value.trim() : curQuery;
     if (rawQ) p.set('q', rawQ);
-    if (curCat === CAT_FREE) p.set('cat', 'free');
+    if (curCat === CAT_DAYONE) p.set('cat', 'dayone');
+    else if (curCat === CAT_FREE) p.set('cat', 'free');
     else if (curCat === CAT_SPECIAL) p.set('cat', 'special');
     else if (curCat >= 0 && data && curCat < data.cats.length) p.set('cat', String(curCat));
     if (curHue >= 0 && data && curHue < data.hues.length) p.set('hue', String(curHue));
@@ -408,6 +414,7 @@
     if (!skipUrl) syncUrl();
     var openHash = dlg.open && curDlgIdx >= 0 && filtered[curDlgIdx] ? filtered[curDlgIdx][7] : null;
     var catCounts = data.cats.map(function () { return 0; });
+    var dayoneCount = 0;
     var freeCount = 0;
     var specialCount = 0;
     var baseMatches = [];
@@ -417,12 +424,18 @@
       if (curHue >= 0 && row[3] !== curHue) continue;
       if (!matchesQuery(row, terms)) continue;
       catCounts[row[2]]++;
+      if (row[9]) dayoneCount++;
       if (row[8]) freeCount++;
       if (isSpecialOffer(row)) specialCount++;
       baseMatches.push(row);
     }
     if (curCat === CAT_ALL) {
       filtered = baseMatches;
+    } else if (curCat === CAT_DAYONE) {
+      var order = data.dayone || [];
+      filtered = baseMatches.filter(function (r) { return !!r[9]; }).sort(function (a, b) {
+        return order.indexOf(a[9]) - order.indexOf(b[9]);
+      });
     } else if (curCat === CAT_FREE) {
       filtered = baseMatches.filter(function (r) { return !!r[8]; });
     } else if (curCat === CAT_SPECIAL) {
@@ -435,7 +448,7 @@
       var cid = Number(b.dataset.cat);
       var cnt = cid === CAT_ALL
         ? baseMatches.length
-        : (cid === CAT_FREE ? freeCount : (cid === CAT_SPECIAL ? specialCount : catCounts[cid]));
+        : (cid === CAT_DAYONE ? dayoneCount : (cid === CAT_FREE ? freeCount : (cid === CAT_SPECIAL ? specialCount : catCounts[cid])));
       var iEl = b.querySelector('i');
       if (iEl) iEl.textContent = String(cnt);
       b.classList.toggle('is-zero', cid !== CAT_ALL && cnt === 0);
@@ -474,6 +487,9 @@
       ? '<button type="button" class="op em-code-btn" id="em-dlg-code" title="点击复制免费兑换码">' + esc(code) + '</button>' +
         '<a class="op" href="' + REDEEM_URL + '?code=' + encodeURIComponent(code) + '" target="_blank" rel="noopener">前往 Bungie 兑换</a>'
       : '';
+    var dayoneHtml = row[9]
+      ? '<span class="em-dot">·</span><span>首日：' + esc(row[9]) + '</span>'
+      : '';
     dlg.innerHTML =
       '<div class="em-dlg-stage">' +
         '<div class="em-plate' + (simOn ? ' is-sim' : '') + '" id="em-dlg-stage" style="background-color:' + esc(row[5]) + '">' +
@@ -498,6 +514,7 @@
               '<span>' + esc(row[1]) + '</span>' +
               '<span class="em-dot">·</span>' +
               '<span>' + esc(catName) + '</span>' +
+              dayoneHtml +
             '</p>' +
           '</div>' +
           '<button type="button" class="em-dlg-close" id="em-dlg-close" aria-label="关闭">' +
@@ -603,6 +620,7 @@
       r._el = (r[1] || '').toLowerCase();
       r._sl = (r[4] || '').toLowerCase();
       r._cl = (r[8] || '').toLowerCase();
+      r._dl = (r[9] || '').toLowerCase();
       r._sp = (r[4] || '').indexOf('特别优惠') >= 0;
     }
     buildBar();

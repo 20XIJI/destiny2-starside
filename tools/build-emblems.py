@@ -166,6 +166,25 @@ FREE_CODES: dict[str, str] = {
     "limitless horizon": "XMY-G9M-6XH",
 }
 
+DAYONE_EN: dict[str, str] = {
+    "wish ascended": "最后一愿",
+    "scourge of nothing": "往日之苦",
+    "heavy is the crown": "忧愁王冠",
+    "dive into darkness": "救赎花园",
+    "long slow whisper": "深岩墓室",
+    "exotemporal": "玻璃拱顶",
+    "the cleaver": "门徒誓约",
+    "tyrant": "国王的陨落",
+    "a good night's sleep": "梦魇根源",
+    "a broken throne": "克洛塔的末日",
+    "hunker down": "救赎的边缘",
+    "timeline's blade": "永恒沙漠",
+    "fractured timeline": "永恒沙漠 · 史诗",
+    "vespertine": "晚星之主",
+    "last erasure": "分离教义",
+    "dredgen's descent": "平衡",
+}
+
 
 def _sort_rows(rows: list[list[Any]]) -> list[list[Any]]:
     fallback = len(FEATURED_RANK)
@@ -282,8 +301,13 @@ def build_data(
                 code = ""
             else:
                 used_codes.add(code)
-        out_rows.append([*r[:8], code])
-    body = {"cats": list(CAT_ORDER), "hues": list(HUES), "items": out_rows}
+        out_rows.append([*r[:8], code, DAYONE_EN.get(en_key, "")])
+    body = {
+        "cats": list(CAT_ORDER),
+        "hues": list(HUES),
+        "dayone": list(DAYONE_EN.values()),
+        "items": out_rows,
+    }
     ver = hashlib.sha256(json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()[:8]
     return ver, io_util.dump_json_gz({"ver": ver, **body}), out_rows
 
