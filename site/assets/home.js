@@ -13,7 +13,9 @@ function unpack(list) {
       x = at < 0 ? r[1] : r[1].slice(0, at) + n + r[1].slice(at + 1);
     }
     last.set(n, x);
-    out.push({ u: page.u, a: sect.a, l: sect.l, n: n, x: x });
+    var rec = { u: page.u, a: sect.a, l: sect.l, n: n, x: x };
+    if (r.length > 2 && r[2]) rec.p = r[2];
+    out.push(rec);
   });
   return out;
 }
@@ -61,8 +63,21 @@ function ranked(index, pages, terms, hit, q, mode) {
     return true;
   }
   function nameOk(r) {
-    if (py) return py.hit(r.n, terms);
-    return hit(r._n, terms);
+    if (py) {
+      if (py.hit(r.n, terms)) return true;
+      if (r.p && terms.length > 1) {
+        return terms.every(function (t) { return py.hit(r.n, [t]) || py.hit(r.p, [t]); });
+      }
+      return false;
+    }
+    if (hit(r._n, terms)) return true;
+    return !!(r.p && terms.length > 1 && hit(r.p.toLowerCase() + ' ' + r._n, terms));
+  }
+  var coveredParents = null;
+  function markParent(r) {
+    if (!r.p) return;
+    if (!coveredParents) coveredParents = Object.create(null);
+    coveredParents[r.u + '\0' + r.a + '\0' + r.p] = 1;
   }
   index.forEach(function (r) {
     if (!r.n) {
@@ -74,10 +89,17 @@ function ranked(index, pages, terms, hit, q, mode) {
       else if (hitText(r._t + extra, terms)) top.push(r);
     } else if (wantName && nameOk(r)) {
       named.push(r);
+      markParent(r);
     } else if (wantBody && hitText(r._x, terms)) {
       rest.push(r);
+      markParent(r);
     }
   });
+  if (coveredParents && rest.length) {
+    rest = rest.filter(function (r) {
+      return !(r.n && coveredParents[r.u + '\0' + r.a + '\0' + r.n]);
+    });
+  }
   function cmp(a, b) {
     return (isDdc(pages, a) ? 0 : 1) - (isDdc(pages, b) ? 0 : 1);
   }
@@ -137,11 +159,12 @@ export default function init(box, deps) {
   function home(box) {
     var mode = 'name';
     var shell = typeof box.querySelector === 'function' ? box.querySelector('.hero-shell') : null;
-    var wrap, input, clearBtn, scopeBtns, panel, count, body, list, more;
+    var wrap, input, clearBtn, cancelBtn, scopeBtns, panel, count, body, list, more;
     if (shell) {
       wrap = shell.querySelector('.hero-input-wrap');
       input = shell.querySelector('.tool-search');
       clearBtn = shell.querySelector('.hero-clear');
+      cancelBtn = shell.querySelector('.hero-cancel');
       scopeBtns = Array.prototype.slice.call(shell.querySelectorAll('.hero-scope-btn'));
       panel = shell.querySelector('.hero-panel');
       count = shell.querySelector('.tool-count');
@@ -160,6 +183,7 @@ export default function init(box, deps) {
       input.className = 'tool-search';
       input.placeholder = '搜索全站资料';
       input.setAttribute('aria-label', '搜索全站资料');
+      input.setAttribute('enterkeyhint', 'search');
       input.setAttribute('role', 'combobox');
       input.setAttribute('aria-autocomplete', 'list');
       input.setAttribute('aria-expanded', 'false');
@@ -234,9 +258,106 @@ export default function init(box, deps) {
       if (scopeEl && wrap.insertBefore) wrap.insertBefore(clearBtn, scopeEl);
       else wrap.appendChild(clearBtn);
     }
+    if (input && typeof input.setAttribute === 'function' && !input.getAttribute('enterkeyhint')) {
+      input.setAttribute('enterkeyhint', 'search');
+    }
+    if (!cancelBtn && wrap) {
+      cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'hero-cancel';
+      cancelBtn.textContent = '取消';
+      cancelBtn.hidden = true;
+      wrap.appendChild(cancelBtn);
+    }
 
     var index = null, pending = false, pages = {};
     var ime = false, drawTimer = 0;
+    var mobOpen = false, savedScroll = null, dismissed = false;
+
+    function isMobileSearch() {
+      if (typeof window === 'undefined') return false;
+      var vv = window.visualViewport;
+      var vw = (vv && vv.width) ? vv.width : (window.innerWidth || 0);
+      var sw = (typeof screen !== 'undefined' && screen.width) ? screen.width : 0;
+      var coarse = typeof window.matchMedia === 'function'
+        && window.matchMedia('(pointer: coarse)').matches;
+      if (coarse && (sw <= 820 || vw <= 900)) return true;
+      return vw > 0 && vw <= 768;
+    }
+
+    function scrollInstant(x, y) {
+      if (typeof window === 'undefined' || typeof window.scrollTo !== 'function') return;
+      try {
+        window.scrollTo({ left: x, top: y, behavior: 'instant' });
+      } catch {
+        window.scrollTo(x, y);
+      }
+    }
+
+    function syncViewport() {
+      if (!mobOpen) return;
+      if (!isMobileSearch()) {
+        exitMobile();
+        return;
+      }
+      if (!box.style) return;
+      var vv = typeof window !== 'undefined' ? window.visualViewport : null;
+      if (vv && vv.height) {
+        box.style.setProperty('--vv-h', Math.round(vv.height) + 'px');
+        box.style.setProperty('--vv-top', Math.max(0, Math.round(vv.offsetTop || 0)) + 'px');
+      } else {
+        box.style.removeProperty('--vv-h');
+        box.style.removeProperty('--vv-top');
+      }
+    }
+
+    function onViewportResize() {
+      if (mobOpen) {
+        syncViewport();
+      } else if (!panel.hidden && isMobileSearch()) {
+        enterMobile();
+      }
+    }
+
+    function enterMobile() {
+      if (mobOpen || !isMobileSearch()) return;
+      mobOpen = true;
+      savedScroll = {
+        x: typeof window.scrollX === 'number' ? window.scrollX : 0,
+        y: typeof window.scrollY === 'number' ? window.scrollY : 0,
+      };
+      if (document.documentElement && document.documentElement.classList) {
+        document.documentElement.classList.add('hero-mob-open');
+      }
+      if (cancelBtn) cancelBtn.hidden = false;
+      syncViewport();
+      scrollInstant(0, 0);
+      var vv = window.visualViewport;
+      if (vv && typeof vv.addEventListener === 'function') {
+        vv.addEventListener('resize', syncViewport);
+        vv.addEventListener('scroll', syncViewport);
+      }
+    }
+
+    function exitMobile() {
+      if (!mobOpen) return;
+      mobOpen = false;
+      var vv = typeof window !== 'undefined' ? window.visualViewport : null;
+      if (vv && typeof vv.removeEventListener === 'function') {
+        vv.removeEventListener('resize', syncViewport);
+        vv.removeEventListener('scroll', syncViewport);
+      }
+      if (document.documentElement && document.documentElement.classList) {
+        document.documentElement.classList.remove('hero-mob-open');
+      }
+      if (box.style) {
+        box.style.removeProperty('--vv-h');
+        box.style.removeProperty('--vv-top');
+      }
+      if (cancelBtn) cancelBtn.hidden = true;
+      if (savedScroll) scrollInstant(savedScroll.x, savedScroll.y);
+      savedScroll = null;
+    }
 
     function cancelDraw() {
       if (drawTimer) { clearTimeout(drawTimer); drawTimer = 0; }
@@ -291,7 +412,10 @@ export default function init(box, deps) {
       var py = typeof window !== 'undefined' && window.starsidePy;
       var qStr = q;
       if (r.n && !r.jump) {
-        if (py && py.hit(r.n, terms) && !hit(r._n, terms)) {
+        if (py && !hit(r._n, terms) && (
+          py.hit(r.n, terms)
+          || (r.p && terms.length > 1 && terms.every(function (t) { return py.hit(r.n, [t]) || py.hit(r.p, [t]); }))
+        )) {
           qStr = r.n;
         } else if (exp && !hit(r._x, terms)) {
           qStr = terms.map(function (t, ti) {
@@ -391,7 +515,24 @@ export default function init(box, deps) {
       }
     }
 
+    function saveState(patch) {
+      if (typeof history === 'undefined' || typeof history.replaceState !== 'function') return;
+      try {
+        history.replaceState(Object.assign({}, history.state, patch), '');
+      } catch {}
+    }
+
+    function setDismissed(next) {
+      if (dismissed === next) return;
+      dismissed = next;
+      saveState({ heroClosed: next });
+    }
+
     function setPanel(open) {
+      if (open) {
+        setDismissed(false);
+        if (!mobOpen && isMobileSearch()) enterMobile();
+      }
       var wasHidden = panel.hidden;
       panel.hidden = !open;
       box.toggleAttribute('data-open', open);
@@ -444,18 +585,26 @@ export default function init(box, deps) {
     }
 
     function saveMode() {
-      if (typeof history === 'undefined' || typeof history.replaceState !== 'function') return;
-      try {
-        history.replaceState(Object.assign({}, history.state, { heroMode: mode }), '');
-      } catch {}
+      saveState({ heroMode: mode });
     }
 
     if (clearBtn) {
       clearBtn.addEventListener('mousedown', function (e) { e.preventDefault(); });
       clearBtn.addEventListener('click', function () {
+        setDismissed(false);
         input.value = '';
         draw();
         if (typeof input.focus === 'function') input.focus();
+      });
+    }
+
+    if (cancelBtn) {
+      cancelBtn.addEventListener('click', function () {
+        cancelDraw();
+        setDismissed(true);
+        setPanel(false);
+        exitMobile();
+        if (typeof input.blur === 'function') input.blur();
       });
     }
 
@@ -467,7 +616,7 @@ export default function init(box, deps) {
         applyMode(next);
         saveMode();
         if (input.value.trim()) { load(); draw(); }
-        if (typeof input.focus === 'function') input.focus();
+        if (!mobOpen && typeof input.focus === 'function') input.focus();
       });
     });
 
@@ -527,9 +676,10 @@ export default function init(box, deps) {
 
     input.addEventListener('pointerdown', function () {
       load();
-      if (input.value.trim() && panel.hidden) setPanel(true);
+      if ((!isMobileSearch() || mobOpen) && input.value.trim() && panel.hidden) setPanel(true);
     });
     input.addEventListener('focus', function () {
+      enterMobile();
       load();
       if (input.value.trim() && panel.hidden) setPanel(true);
     });
@@ -568,9 +718,15 @@ export default function init(box, deps) {
       var idx = pickHit(document.elementFromPoint(px, py));
       if (idx !== active) markActive(idx, false);
     }, { passive: true });
+    body.addEventListener('touchmove', function () {
+      if (mobOpen && document.activeElement === input && typeof input.blur === 'function') {
+        input.blur();
+      }
+    }, { passive: true });
     if (typeof document.addEventListener === 'function') {
       document.addEventListener('pointerdown', function (e) {
-        if (!panel.hidden && typeof box.contains === 'function' && !box.contains(e.target)) {
+        if (!mobOpen && !panel.hidden && typeof box.contains === 'function' && !box.contains(e.target)) {
+          setDismissed(true);
           setPanel(false);
         }
       });
@@ -579,11 +735,24 @@ export default function init(box, deps) {
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') {
         cancelDraw();
-        if (!panel.hidden) { e.preventDefault(); setPanel(false); }
+        if (mobOpen) {
+          e.preventDefault();
+          setDismissed(true);
+          setPanel(false);
+          exitMobile();
+          if (typeof input.blur === 'function') input.blur();
+          return;
+        }
+        if (!panel.hidden) { e.preventDefault(); setDismissed(true); setPanel(false); }
         else if (input.value) { e.preventDefault(); input.value = ''; draw(); }
         return;
       }
       if (drawTimer && (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp')) draw();
+      if (mobOpen && e.key === 'Enter' && active < 0) {
+        e.preventDefault();
+        if (typeof input.blur === 'function') input.blur();
+        return;
+      }
       if (!hitEls.length) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -599,11 +768,14 @@ export default function init(box, deps) {
     });
 
     function syncRestored() {
-      if (typeof history !== 'undefined' && history.state && history.state.heroMode) {
-        applyMode(history.state.heroMode);
+      var st = typeof history !== 'undefined' ? history.state : null;
+      if (st && st.heroMode) {
+        applyMode(st.heroMode);
       }
+      dismissed = !!(st && st.heroClosed);
       syncClear();
-      if (input.value.trim()) {
+      if (mobOpen) syncViewport();
+      if (input.value.trim() && !dismissed) {
         load();
         if (!index || panel.hidden || !list.childElementCount) draw();
       }
@@ -611,10 +783,15 @@ export default function init(box, deps) {
 
     if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
       window.addEventListener('pageshow', syncRestored);
+      window.addEventListener('resize', onViewportResize);
     }
 
     syncRestored();
-    if (document.activeElement === input) load();
+    if (document.activeElement === input) {
+      enterMobile();
+      load();
+      if (input.value.trim() && panel.hidden) setPanel(true);
+    }
   }
 
   function homeNav() {

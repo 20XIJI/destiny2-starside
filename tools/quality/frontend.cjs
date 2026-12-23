@@ -1023,6 +1023,205 @@ test('home search keeps the selected detail when pinyin rewrites its landing que
   assert.equal(input.getAttribute('aria-activedescendant'), selected().id)
 })
 
+test('armor-set 2-piece and 4-piece bonus names are searchable by Chinese, pinyin, and English', () => {
+  const py = loadPinyin()
+  const { run } = loadHomeSearch({ starsidePy: py })
+  for (const [q, wantName, wantSect] of [
+    ['集体之力', '集体之力', '埃希恩记忆 4 件'],
+    ['jtzl', '集体之力', '埃希恩记忆 4 件'],
+    ['Collective Power', '集体之力', '埃希恩记忆 4 件'],
+    ['拉斯普廷的报复', '拉斯普廷的报复', '第七炽天使 4 件'],
+    ['lsptdbf', '拉斯普廷的报复', '第七炽天使 4 件'],
+    ["Rasputin's Reprisal", '拉斯普廷的报复', '第七炽天使 4 件'],
+    ['活性放射体液裂隙', '活性放射体液裂隙', '埃希恩记忆 2 件'],
+    ['Radiolaria Breach', '活性放射体液裂隙', '埃希恩记忆 2 件'],
+    ['守望塔', '守望塔', '野木 2 件'],
+    ['Watchtower', '守望塔', '野木 2 件'],
+    ['Shoot to Scoot', '滑行射击', '凯旋圣歌 4 件'],
+    ['Bittersweet', '苦乐参半', '深渊探索者 4 件'],
+    ['Veritas', '真相', '目的地'],
+  ]) {
+    const hits = run(q, 'name').filter((r) => r.u === 'armor-sets/index.html')
+    assert.ok(
+      hits.some((r) => r.n === wantName && r.l === wantSect),
+      `首页名称模式搜 ${q} 应命中 ${wantName}（${wantSect}），实际：${JSON.stringify(hits.map((h) => [h.n, h.l]))}`
+    )
+  }
+  const allHits = run('集体之力', 'all').filter((r) => r.u === 'armor-sets/index.html')
+  assert.equal(allHits.length, 1, '全部模式搜四件套名不应与父套装重复命中')
+  assert.equal(allHits[0].n, '集体之力')
+  const setHits = run('埃希恩记忆', 'all').filter((r) => r.u === 'armor-sets/index.html')
+  assert.equal(setHits.length, 1, '全部模式搜套装名不应与效果行重复命中')
+  assert.equal(setHits[0].n, '埃希恩记忆')
+  for (const [q, mode, wantName] of [
+    ['埃希恩记忆 集体之力', 'name', '集体之力'],
+    ['埃希恩记忆 集体之力', 'all', '集体之力'],
+    ['埃希恩记忆 4 件', 'all', '埃希恩记忆'],
+    ['野木 瞄准', 'all', '野木'],
+    ['发射基地 战争思维', 'all', '第七炽天使'],
+    ['第七炽天使 拉斯普廷的报复', 'all', '拉斯普廷的报复'],
+  ]) {
+    const hits = run(q, mode).filter((r) => r.u === 'armor-sets/index.html')
+    assert.ok(
+      hits.some((r) => r.n === wantName),
+      `多词跨字段搜 ${q}（${mode}）应命中 ${wantName}，实际：${JSON.stringify(hits.map((h) => [h.n, h.l]))}`
+    )
+  }
+})
+
+test('home search activates full-screen mobile sheet on narrow/coarse viewports and restores scroll on cancel', async () => {
+  const homeCode = fs.readFileSync(path.join(site, 'assets/home.js'), 'utf8')
+    .replace('export default function init', 'function initHome')
+  const El = domStub()
+  const docEl = new El('html')
+  const docClasses = new Set()
+  docEl.classList = {
+    add(c) { docClasses.add(c) },
+    remove(c) { docClasses.delete(c) },
+    contains(c) { return docClasses.has(c) },
+    toggle(c, on) { if (on === undefined ? !docClasses.has(c) : on) docClasses.add(c); else docClasses.delete(c) },
+  }
+  const body = new El('body')
+  const box = body.appendChild(new El('div', 'hero-search'))
+  box.setAttribute('data-search-ver', 'mob12345')
+  const styles = new Map()
+  box.style = {
+    setProperty(k, v) { styles.set(k, v) },
+    removeProperty(k) { styles.delete(k) },
+  }
+  const vvListeners = {}
+  const winListeners = {}
+  const scrollCalls = []
+  let blurred = 0
+  let coarseMatch = true
+  const hist = { state: null, replaceState(s) { this.state = s } }
+  const ctx = {
+    history: hist,
+    screen: { width: 390, height: 844 },
+    window: {
+      innerWidth: 1188,
+      scrollX: 120,
+      scrollY: 260,
+      matchMedia: (q) => ({ matches: q === '(pointer: coarse)' && coarseMatch }),
+      visualViewport: {
+        width: 390,
+        height: 520,
+        offsetTop: 12,
+        addEventListener(k, fn) { vvListeners[k] = fn },
+        removeEventListener(k) { delete vvListeners[k] },
+      },
+      scrollTo(arg, y) {
+        if (arg && typeof arg === 'object') scrollCalls.push([arg.left, arg.top, arg.behavior])
+        else scrollCalls.push([arg, y, undefined])
+      },
+      starsideBoot: {
+        load() {
+          return Promise.resolve({
+            v: 'mob12345',
+            data: [
+              { u: 'armor-sets/index.html', t: '护甲套装效果', d: '套装效果', c: 1 },
+              { a: 'set-5-1', l: '埃希恩记忆 4 件' },
+              ['集体之力', '4 件 ¶ 处于任意元素增益期间造成 5 次伤害时', '埃希恩记忆'],
+            ],
+          })
+        },
+      },
+      addEventListener(k, fn) { winListeners[k] = fn },
+      removeEventListener(k) { delete winListeners[k] },
+    },
+    location: {},
+    document: {
+      documentElement: docEl,
+      readyState: 'complete',
+      activeElement: null,
+      head: { appendChild() {} },
+      createElement(tag) {
+        const el = new El(tag)
+        el.listeners = {}
+        el.addEventListener = (k, fn) => { el.listeners[k] = fn }
+        if (tag === 'input') {
+          el.blur = () => { blurred++; ctx.document.activeElement = null }
+          el.focus = () => { ctx.document.activeElement = el }
+        }
+        return el
+      },
+      createDocumentFragment() { return new El('frag') },
+      createTextNode(t) { return Object.assign(new El('#text'), { _text: t }) },
+    },
+    encodeURIComponent,
+    console,
+  }
+  vm.createContext(ctx)
+  vm.runInContext(homeCode + '\nthis.initHome=initHome', ctx)
+  const hit = (hay, terms) => terms.every((t) => hay.includes(t))
+  const words = (q) => q.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  ctx.initHome(box, { words, hit })
+
+  const input = box.querySelector('.tool-search')
+  const cancel = box.querySelector('.hero-cancel')
+  const panelBody = box.querySelector('.hero-panel-body')
+  assert.equal(input.getAttribute('enterkeyhint'), 'search')
+  assert.equal(cancel.hidden, true, '未展开搜索前取消按钮应隐藏')
+
+  input.listeners.pointerdown()
+  assert.equal(docEl.classList.contains('hero-mob-open'), false, 'pointerdown 不得提前瞬移输入框，避免吞掉合成 click/focus')
+
+  input.focus()
+  input.listeners.focus()
+  assert.equal(docEl.classList.contains('hero-mob-open'), true, '触屏手机即使被 min-width 撑到 1188px 也应切入移动端搜索浮层')
+  assert.equal(cancel.hidden, false)
+  assert.equal(styles.get('--vv-h'), '520px')
+  assert.equal(styles.get('--vv-top'), '12px')
+  assert.deepEqual(scrollCalls[0], [0, 0, 'instant'])
+
+  ctx.window.visualViewport.height = 460
+  vvListeners.resize()
+  assert.equal(styles.get('--vv-h'), '460px', '虚拟键盘高度变化应同步 --vv-h')
+
+  input.value = '集体之力'
+  input.listeners.input()
+  await new Promise((r) => setTimeout(r, 0))
+  input.listeners.keydown({ key: 'Enter', preventDefault() {} })
+  assert.equal(ctx.location.href, undefined, '移动端按搜索键未选中条目时应先收起键盘而非盲跳')
+  assert.equal(blurred, 1)
+
+  input.focus()
+  panelBody.listeners.touchmove()
+  assert.equal(blurred, 2, '滑动结果列表时应主动收起虚拟键盘')
+
+  ctx.window.visualViewport.height = 844
+  winListeners.pageshow()
+  assert.equal(styles.get('--vv-h'), '844px', 'BFCache pageshow 返回时应刷新 --vv-h')
+
+  cancel.listeners.click()
+  assert.equal(docEl.classList.contains('hero-mob-open'), false)
+  assert.equal(cancel.hidden, true)
+  assert.equal(styles.has('--vv-h'), false)
+  assert.deepEqual(scrollCalls[scrollCalls.length - 1], [120, 260, 'instant'], '关闭移动端搜索应即时恢复原滚动位置')
+  assert.equal(hist.state && hist.state.heroClosed, true)
+
+  winListeners.pageshow()
+  assert.equal(docEl.classList.contains('hero-mob-open'), false, '取消后经 pageshow 返回首页不得强行弹回全屏搜索浮层')
+  assert.equal(box.querySelector('.hero-panel').hidden, true)
+
+  // Resize from mobile -> desktop exits mobOpen; desktop -> mobile with open panel enters mobOpen
+  input.focus()
+  input.listeners.focus()
+  assert.equal(docEl.classList.contains('hero-mob-open'), true)
+  coarseMatch = false
+  ctx.screen.width = 1440
+  ctx.window.innerWidth = 1440
+  ctx.window.visualViewport.width = 1440
+  winListeners.resize()
+  assert.equal(docEl.classList.contains('hero-mob-open'), false, '拉宽到桌面视口应自动退出移动浮层')
+  assert.equal(box.querySelector('.hero-panel').hidden, false)
+
+  ctx.window.innerWidth = 390
+  ctx.window.visualViewport.width = 390
+  winListeners.resize()
+  assert.equal(docEl.classList.contains('hero-mob-open'), true, '展开结果面板时收窄到移动视口应自动切入移动浮层')
+})
+
 test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, plain JSON, and __ssPre', async () => {
   const cacheMap = new Map()
   const fetchCalls = []

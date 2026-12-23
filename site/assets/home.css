@@ -703,6 +703,209 @@ video.hero-mark {
   .hits.is-in { animation: none; }
 }
 
+.hero-cancel { display: none; }
+
+html.hero-mob-open,
+html.hero-mob-open body {
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+html.hero-mob-open body > :not(.hero-band),
+html.hero-mob-open .hero-band > :not(.hero-search),
+html.hero-mob-open .hero-search::before,
+html.hero-mob-open .hero-search::after {
+  display: none;
+}
+
+html.hero-mob-open .hero-band {
+  position: static;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+html.hero-mob-open .hero-search {
+  position: fixed;
+  top: var(--vv-top, 0px);
+  right: 0;
+  left: 0;
+  z-index: 60;
+  display: block;
+  height: var(--vv-h, 100dvh);
+  background: var(--ink);
+  pointer-events: auto;
+}
+
+html.hero-mob-open .hero-shell,
+html.hero-mob-open .hero-shell:has(.tool-search:focus),
+html.hero-mob-open .hero-search[data-open] .hero-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  transition: none;
+}
+
+html.hero-mob-open .hero-input-wrap {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 10px;
+  background: var(--surf-1);
+  border-bottom: 1px solid var(--hair);
+}
+
+html.hero-mob-open .hero-search .tool-search,
+html.hero-mob-open .hero-search[data-open] .tool-search,
+html.hero-mob-open .hero-input-wrap.has-val .tool-search {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  padding: 10px 38px 10px 38px;
+  font-size: 16px;
+  line-height: 1.4;
+  border-radius: var(--r-lg);
+  background-color: var(--surf-2);
+  background-position: 12px 50%;
+  border-color: var(--hair-lit);
+  box-shadow: none;
+}
+
+html.hero-mob-open .hero-search[data-miss] .tool-search,
+html.hero-mob-open .hero-search[data-miss][data-open] .tool-search {
+  border-color: var(--c-enemy);
+}
+
+html.hero-mob-open .hero-clear {
+  position: static;
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: end;
+  align-self: center;
+  z-index: 1;
+  width: 32px;
+  height: 32px;
+  margin-right: 4px;
+  font-size: 16px;
+  transform: none;
+}
+
+html.hero-mob-open .hero-cancel {
+  grid-column: 2;
+  grid-row: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 6px;
+  color: var(--bone-dim);
+  font: 500 14px/1 var(--font-cn);
+  white-space: nowrap;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+html.hero-mob-open .hero-cancel:active { color: var(--bone); }
+
+html.hero-mob-open .hero-scope {
+  position: static;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  justify-self: start;
+  gap: 6px;
+  padding-left: 0;
+  border-left: 0;
+  transform: none;
+}
+
+html.hero-mob-open .hero-scope-btn {
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+html.hero-mob-open .hero-panel {
+  position: static;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  background: var(--ink);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  animation: none;
+}
+
+html.hero-mob-open .hero-panel-head {
+  margin: 0;
+  padding: 8px 16px;
+  border-top: 0;
+  border-bottom: 1px solid var(--bd-in);
+}
+
+html.hero-mob-open .hero-panel-body {
+  padding: 0 0 calc(16px + env(safe-area-inset-bottom, 0px));
+  -webkit-overflow-scrolling: touch;
+}
+
+html.hero-mob-open .hits {
+  display: block;
+}
+
+html.hero-mob-open .hits li {
+  display: block;
+}
+
+html.hero-mob-open .hits .hit {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  padding: 12px 16px 12px 14px;
+}
+
+html.hero-mob-open .hits .hit:active {
+  background: var(--surf-2);
+  border-left-color: var(--accent);
+}
+
+html.hero-mob-open .hits .hit b {
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: normal;
+  word-break: break-word;
+}
+
+html.hero-mob-open .hits .hit-at {
+  font-size: 12px;
+  line-height: 1.35;
+  letter-spacing: .04em;
+}
+
+html.hero-mob-open .hits .hit-x {
+  display: -webkit-box;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+html.hero-mob-open .hits-more {
+  width: calc(100% - 32px);
+  min-height: 40px;
+  margin: 14px 16px 0;
+  font-size: 13px;
+}
+
 .hero-rota {
   display: flex;
   flex-wrap: nowrap;

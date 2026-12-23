@@ -61,6 +61,10 @@ MOD = re.compile(r'<article class="mod"[^>]*>(.*?)</article>', re.S)
 MOD_NAME = re.compile(r"<h4[^>]*>(.*?)</h4>", re.S)
 SET = re.compile(r'<article class="set" id="([^"]+)"[^>]*>(.*?)</article>', re.S)
 SET_NAME = re.compile(r"<h3[^>]*>(.*?)</h3>", re.S)
+SET_BONUS = re.compile(r'<section class="bonus"[^>]*>(.*?)</section>', re.S)
+BONUS_PIECE = re.compile(r'<span class="piece"[^>]*>(.*?)</span>', re.S)
+BONUS_NAME = re.compile(r'<span class="bonus-name"[^>]*>(.*?)</span>', re.S)
+BONUS_BODY = re.compile(r'<div class="bonus-body"[^>]*>(.*?)</div>', re.S)
 REC = re.compile(r'<article class="[^"]*\brec\b[^"]*"[^>]*>(.*?)</article>', re.S)
 REC_DIV = re.compile(r'<div class="[^"]*\brec\b[^"]*"[^>]*>(.*?)</div>\s*</div>', re.S)
 REC_NAME = re.compile(r'<div class="r-nm[^"]*">(.*?)</div>', re.S)
@@ -96,13 +100,28 @@ def items_of(chunk, anchor, tables=True):
     """一个分节里的条目：表格行、神器模组、护甲套装各一种形状。"""
     out = []
     for sid, set_html in SET.findall(chunk):
-        out.append(
-            (
-                sid,
-                text(markup.must(SET_NAME.search(set_html), "套装取不到名称").group(1)),
-                text(set_html),
+        head_html, _, bonuses_html = set_html.partition('<div class="set-bonuses">')
+        set_name = text(markup.must(SET_NAME.search(head_html), "套装取不到名称").group(1))
+        out.append((sid, set_name, text(set_html), None, None))
+        for b_html in SET_BONUS.findall(bonuses_html):
+            piece = text(
+                markup.must(BONUS_PIECE.search(b_html), "套装效果取不到件数").group(1)
             )
-        )
+            b_name = text(
+                markup.must(BONUS_NAME.search(b_html), "套装效果取不到名称").group(1)
+            )
+            b_body = text(
+                markup.must(BONUS_BODY.search(b_html), "套装效果取不到正文").group(1)
+            )
+            out.append(
+                (
+                    sid,
+                    b_name,
+                    "%s %s %s" % (piece, b_name, b_body),
+                    "%s %s" % (set_name, piece),
+                    set_name,
+                )
+            )
     for block_re, name_re, err in (
         (MOD, MOD_NAME, "模组取不到名称"),
         (REC, REC_NAME, "记录取不到名称"),
@@ -113,6 +132,8 @@ def items_of(chunk, anchor, tables=True):
                     anchor,
                     text(markup.must(name_re.search(blk), err).group(1)),
                     text(blk),
+                    None,
+                    None,
                 )
             )
     for piece in chunk.split('<div class="r-sub-row"')[1:]:
@@ -123,6 +144,8 @@ def items_of(chunk, anchor, tables=True):
                     anchor,
                     htmllib.unescape(got.group(1)),
                     text(piece.split("</article>")[0]),
+                    None,
+                    None,
                 )
             )
     for block_re, name_re in (
@@ -133,7 +156,7 @@ def items_of(chunk, anchor, tables=True):
         for blk in block_re.findall(chunk):
             got = name_re.search(blk)
             if got:
-                out.append((anchor, text(got.group(1)), text(blk)))
+                out.append((anchor, text(got.group(1)), text(blk), None, None))
     carry = ""
     for row in ROW.findall(THEAD.sub("", chunk)) if tables else []:
         cells = CELL.findall(row)
@@ -146,6 +169,8 @@ def items_of(chunk, anchor, tables=True):
                 anchor,
                 carry or text(cells[0]),
                 " ".join(t for t in map(text, cells) if t),
+                None,
+                None,
             )
         )
     return out
@@ -188,6 +213,17 @@ def english(url):
                 if en and en != zh and shown:
                     table.setdefault(shown, en)
                     break
+            for key in row.get("keys") or ():
+                rec = rows_mod.facts().at(str(key)) or {}
+                for sp in rec.get("setPerks") or ():
+                    pref = sp.get("perk") if isinstance(sp, dict) else None
+                    perk = rows_mod.facts().at(str(pref)) if pref else None
+                    if not perk:
+                        continue
+                    pzh = ((perk.get("i18n") or {}).get("zh-CN") or {}).get("name")
+                    pen = ((perk.get("i18n") or {}).get("en") or {}).get("name")
+                    if pzh and pen and pen != pzh:
+                        table.setdefault(pzh, pen)
         _EN[page] = table
     return _EN[page]
 
@@ -200,20 +236,23 @@ def scan(url):
     rows = []
     seen: dict[str, str] | None = None
 
-    def append_row(hold: str, sect: str, name: str, full: str) -> None:
+    def append_row(
+        hold: str, sect: str, name: str, full: str, parent: str | None = None
+    ) -> None:
         nonlocal seen
         if seen is None:
             seen = english(url)
         en = seen.get(name)
-        rows.append(
-            {
-                "u": url,
-                "a": hold,
-                "l": sect,
-                "n": name,
-                "x": "%s %s" % (full, en) if en else full,
-            }
-        )
+        rec = {
+            "u": url,
+            "a": hold,
+            "l": sect,
+            "n": name,
+            "x": "%s %s" % (full, en) if en else full,
+        }
+        if parent:
+            rec["p"] = parent
+        rows.append(rec)
 
     rp = recpack.detect_pack(src)
     if rp:
@@ -232,8 +271,8 @@ def scan(url):
             if not items:
                 continue
             sect = label_of(chunk, url, title if len(cuts) == 1 else None)
-            for hold, name, full in items:
-                append_row(hold, sect, name, full)
+            for hold, name, full, sect_override, parent in items:
+                append_row(hold, sect_override or sect, name, full, parent)
 
     page: dict[str, object] = {"u": url, "t": title, "d": desc}
     if not shell.has_search(src, url):
@@ -270,15 +309,16 @@ def pack(rows, last):
         if (r["a"], r["l"]) != sect:
             sect = (r["a"], r["l"])
             out.append(line({"a": r["a"], "l": r["l"]}))
-        name, full = r["n"], r["x"]
-        if last.get(name) == full:
+        name, full, parent = r["n"], r["x"], r.get("p")
+        if last.get(name) == full and not parent:
             out.append(line([name]))
         else:
             if NAME in full:
                 markup.die(
                     "%s 的「%s」全文里有 %s，展开时会被换成名称" % (r["u"], name, NAME)
                 )
-            out.append(line([name, full.replace(name, NAME, 1) if name else full]))
+            body = full.replace(name, NAME, 1) if name else full
+            out.append(line([name, body, parent] if parent else [name, body]))
         last[name] = full
     return out
 

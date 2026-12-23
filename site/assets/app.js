@@ -308,6 +308,11 @@
           }
         }
       }
+      var bns = mod.querySelectorAll ? mod.querySelectorAll('.bonus-name') : [];
+      for (var bi = 0; bi < bns.length; bi++) {
+        var bn = (bns[bi].textContent || '').trim();
+        if (bn && out.indexOf(bn) === -1) out.push(bn);
+      }
       return out;
     });
     var carry = '', parent = null;

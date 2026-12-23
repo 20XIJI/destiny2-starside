@@ -1,4 +1,4 @@
-window.starsidePyVer = "b965874f";
+window.starsidePyVer = "2bd2c9c7";
 (function () {
   'use strict';
 
@@ -44,8 +44,14 @@ window.starsidePyVer = "b965874f";
       if (ITEMS && EN) {
         for (var i = 0; i < ITEMS.length; i++) {
           if (EN[i]) {
-            var raw = EN[i];
-            ENI[ITEMS[i]] = { raw: raw, low: raw.toLowerCase(), folded: foldEn(raw) };
+            var parts = String(EN[i]).split('\t').filter(Boolean);
+            if (!parts.length) continue;
+            ENI[ITEMS[i]] = {
+              raw: parts[0],
+              raws: parts,
+              lows: parts.map(function (p) { return p.toLowerCase(); }),
+              foldeds: parts.map(foldEn),
+            };
           }
         }
       }
@@ -64,8 +70,13 @@ window.starsidePyVer = "b965874f";
       return info ? info.raw : '';
     }
 
+    function ensOf(name) {
+      var info = enInfoOf(name);
+      return info ? info.raws.slice() : [];
+    }
+
     function foldEn(s) {
-      return String(s || '').toLowerCase().replace(/[\s.'’-]/g, '');
+      return String(s || '').toLowerCase().replace(/[\s.'’/-]/g, '');
     }
 
     function match(text, q) {
@@ -192,8 +203,8 @@ window.starsidePyVer = "b965874f";
       m = {
         low: key.toLowerCase(),
         py: py,
-        enLow: enInfo ? enInfo.low : '',
-        enFolded: enInfo ? enInfo.folded : '',
+        enLows: enInfo ? enInfo.lows : null,
+        enFoldeds: enInfo ? enInfo.foldeds : null,
       };
       NAME_META[key] = m;
       return m;
@@ -225,15 +236,27 @@ window.starsidePyVer = "b965874f";
       var m = nameMeta(name);
       var low = m.low;
       var py = m.py;
-      var enLow = m.enLow;
-      var enFolded = m.enFolded;
+      var enLows = m.enLows;
+      var enFoldeds = m.enFoldeds;
       for (var i = 0; i < terms.length; i++) {
         var t = terms[i];
         if (!t) continue;
         if (low.indexOf(t) !== -1) continue;
-        if (enLow && enLow.indexOf(t) !== -1) continue;
+        if (enLows) {
+          var enHit = false;
+          for (var e = 0; e < enLows.length; e++) {
+            if (enLows[e].indexOf(t) !== -1) { enHit = true; break; }
+          }
+          if (enHit) continue;
+        }
         var tm = termMeta(t);
-        if (tm.tf && enFolded && enFolded.indexOf(tm.tf) !== -1) continue;
+        if (tm.tf && enFoldeds) {
+          var efHit = false;
+          for (var f = 0; f < enFoldeds.length; f++) {
+            if (enFoldeds[f].indexOf(tm.tf) !== -1) { efHit = true; break; }
+          }
+          if (efHit) continue;
+        }
         if (tm.altsLow) {
           var aliasOk = false;
           for (var j = 0; j < tm.altsLow.length; j++) {
@@ -247,7 +270,7 @@ window.starsidePyVer = "b965874f";
       return true;
     }
 
-    window.starsidePy = { match: match, hit: hit, isItem: isItem, enOf: enOf, expand: expand };
+    window.starsidePy = { match: match, hit: hit, isItem: isItem, enOf: enOf, ensOf: ensOf, expand: expand };
     return window.starsidePy;
   }
 

@@ -192,7 +192,12 @@ def item_catalog() -> tuple[list[str], list[str]]:
         return _CATALOG
     facts = shared()[0]
     seen: set[str] = set()
-    en_of: dict[str, str] = {}
+    en_of: dict[str, list[str]] = {}
+
+    def add_en(key: str, en: str) -> None:
+        bucket = en_of.setdefault(key, [])
+        if en not in bucket:
+            bucket.append(en)
 
     def add(rec: dict) -> None:
         zh = text(rec)
@@ -204,19 +209,24 @@ def item_catalog() -> tuple[list[str], list[str]]:
             seen.add(folded)
         en = text(rec, lang=EN)
         if en and en != zh:
-            en_of.setdefault(zh, en)
+            add_en(zh, en)
             if folded:
-                en_of.setdefault(folded, en)
+                add_en(folded, en)
 
     for rec in facts.items.values():
         add(rec)
     for rec in facts.sets.values():
         add(rec)
+        for sp in rec.get('setPerks') or ():
+            pref = sp.get('perk') if isinstance(sp, dict) else None
+            perk = facts.at(str(pref)) if pref else None
+            if perk:
+                add(perk)
     for rec in facts.minted.values():
         if rec.get('kind') == 'mod_family':
             add(rec)
     names = sorted(seen)
-    _CATALOG = (names, [en_of.get(n, '') for n in names])
+    _CATALOG = (names, ['\t'.join(en_of.get(n, ())) for n in names])
     return _CATALOG
 
 

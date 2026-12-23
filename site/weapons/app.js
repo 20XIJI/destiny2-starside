@@ -1693,6 +1693,12 @@
 
   var hayCache = {};
   var pyCache = Object.create(null), pyCacheKeys = 0;
+  function enNamesOf(text) {
+    if (!window.starsidePy || !text) { return []; }
+    if (typeof window.starsidePy.ensOf === 'function') { return window.starsidePy.ensOf(text); }
+    var one = typeof window.starsidePy.enOf === 'function' ? window.starsidePy.enOf(text) : '';
+    return one ? [one] : [];
+  }
   function pyMatch(text, q) {
     if (!window.starsidePy || !text || !q) { return false; }
     var fq = fold(q);
@@ -1705,8 +1711,11 @@
     }
     var hit = bucket[text];
     if (hit !== undefined) { return hit; }
-    var en = typeof window.starsidePy.enOf === 'function' ? window.starsidePy.enOf(text) : '';
-    if ((en && fold(en).indexOf(fq) !== -1) || (FRAME_EN[text] && fold(FRAME_EN[text]).indexOf(fq) !== -1)) {
+    var ens = enNamesOf(text);
+    for (var ei = 0; ei < ens.length; ei++) {
+      if (fold(ens[ei]).indexOf(fq) !== -1) { return (bucket[text] = true); }
+    }
+    if (FRAME_EN[text] && fold(FRAME_EN[text]).indexOf(fq) !== -1) {
       return (bucket[text] = true);
     }
     return (bucket[text] = window.starsidePy.match(text, fq));
@@ -1714,9 +1723,11 @@
   function enExactMatch(text, f) {
     if (!text || !f) { return false; }
     if (FRAME_EN[text] && fold(FRAME_EN[text]) === f) { return true; }
-    if (!window.starsidePy || typeof window.starsidePy.enOf !== 'function') { return false; }
-    var en = window.starsidePy.enOf(text);
-    return !!(en && fold(en) === f);
+    var ens = enNamesOf(text);
+    for (var ei = 0; ei < ens.length; ei++) {
+      if (fold(ens[ei]) === f) { return true; }
+    }
+    return false;
   }
   function aliasHit(foldedHay, q) {
     if (!window.starsidePy || typeof window.starsidePy.expand !== 'function' || !q) { return false; }
@@ -2580,7 +2591,7 @@
     }
     function addWithEn(s) {
       addVal(s);
-      if (pyReady && s) { addVal(window.starsidePy.enOf(s)); }
+      if (pyReady && s) { enNamesOf(s).forEach(addVal); }
     }
     if (k === 'is') {
       Object.keys(IS[scope]).forEach(addWithEn);
