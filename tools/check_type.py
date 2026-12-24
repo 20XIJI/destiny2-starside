@@ -10,6 +10,8 @@ T1／T2 只看样式表。T3 在 shell.emit() 落盘前验刚写出的那一份 
   T4 整数阶梯与残留    禁小数像素字号、已退役的 --font-read，以及页面无 .gen 表时残留的 .gen 选择器。
   T5 资料页正文通栏    资料页正文块不许加窄 max-width，行宽统一跟 --wrap 走。
   T6 版心两档白名单    页面样式表的 --wrap 只允许 var(--wrap-std) / var(--wrap-wide)（1060px / 1400px）。
+  T7 :root 变量闭合    site.css :root 非 --c-* / --g-* 变量须在 site/ 内至少被 var() 引用一次。
+  T8 令牌字面量棘轮    禁已收编裸色字面量；cubic-bezier / z-index>=10 / blur(px) 仅降不升。
 
 用法：python3 tools/check_type.py    改样式或改首页之后跑一次，已接进 npm run build。
 """
@@ -366,6 +368,289 @@ def check_wrap_tiers(bad: list[str]) -> int:
     return n
 
 
+_JS_REGEX_KEYWORDS = frozenset({
+    "return",
+    "throw",
+    "case",
+    "delete",
+    "void",
+    "typeof",
+    "yield",
+    "await",
+    "in",
+    "instanceof",
+    "new",
+    "of",
+    "else",
+    "do",
+})
+_VAR_REF_RE = re.compile(r"var\(\s*(--[\w-]+)(?=[,\s)])")
+_ROOT_DECL_RE = re.compile(r"(--[\w-]+)\s*:\s*([^;}]+)(?=[;}])")
+
+
+def _strip_js_comments(src: str) -> str:
+    out: list[str] = []
+    n = len(src)
+    i = 0
+    mode = "code"
+    quote = ""
+    tpl_depths: list[int] = []
+    prev_kind = "start"
+
+    while i < n:
+        ch = src[i]
+        nxt = src[i + 1] if i + 1 < n else ""
+
+        if mode == "str":
+            out.append(ch)
+            if ch == "\\" and i + 1 < n:
+                out.append(nxt)
+                i += 2
+                continue
+            if ch == quote or ch == "\n":
+                mode = "code"
+                prev_kind = "val"
+            i += 1
+            continue
+
+        if mode == "tpl":
+            if ch == "\\" and i + 1 < n:
+                out.append(ch)
+                out.append(nxt)
+                i += 2
+                continue
+            if ch == "$" and nxt == "{":
+                out.append("${")
+                tpl_depths.append(0)
+                mode = "code"
+                prev_kind = "op"
+                i += 2
+                continue
+            out.append(ch)
+            if ch == "`":
+                mode = "code"
+                prev_kind = "val"
+            i += 1
+            continue
+
+        if ch in (" ", "\t", "\r", "\n", "\f", "\v"):
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch == "/" and nxt == "/":
+            i += 2
+            while i < n and src[i] != "\n":
+                i += 1
+            continue
+
+        if ch == "/" and nxt == "*":
+            end = src.find("*/", i + 2)
+            out.append(" ")
+            i = n if end == -1 else end + 2
+            continue
+
+        if ch in ("'", '"'):
+            quote = ch
+            mode = "str"
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch == "`":
+            mode = "tpl"
+            out.append(ch)
+            i += 1
+            continue
+
+        if ch == "/" and prev_kind in ("start", "op", "kw"):
+            j = i + 1
+            in_class = False
+            while j < n:
+                rc = src[j]
+                if rc == "\\" and j + 1 < n:
+                    j += 2
+                    continue
+                if rc == "[":
+                    in_class = True
+                elif rc == "]":
+                    in_class = False
+                elif rc == "/" and not in_class:
+                    j += 1
+                    break
+                elif rc == "\n":
+                    break
+                j += 1
+            out.append(src[i:j])
+            i = j
+            prev_kind = "val"
+            continue
+
+        if tpl_depths:
+            if ch == "{":
+                tpl_depths[-1] += 1
+            elif ch == "}":
+                if tpl_depths[-1] == 0:
+                    tpl_depths.pop()
+                    out.append(ch)
+                    mode = "tpl"
+                    i += 1
+                    continue
+                tpl_depths[-1] -= 1
+
+        if ch in "+-" and nxt == ch:
+            out.append(ch + nxt)
+            i += 2
+            prev_kind = "val"
+            continue
+
+        if ch.isalpha() or ch in ("_", "$"):
+            j = i + 1
+            while j < n and (src[j].isalnum() or src[j] in ("_", "$")):
+                j += 1
+            word = src[i:j]
+            out.append(word)
+            prev_kind = "kw" if word in _JS_REGEX_KEYWORDS else "val"
+            i = j
+            continue
+
+        if ch.isdigit():
+            j = i + 1
+            while j < n and (src[j].isalnum() or src[j] in ("_", ".")):
+                j += 1
+            out.append(src[i:j])
+            prev_kind = "val"
+            i = j
+            continue
+
+        out.append(ch)
+        prev_kind = "val" if ch in (")", "]") else "op"
+        i += 1
+
+    return "".join(out)
+
+
+def root_block(site_css: str) -> re.Match[str] | None:
+    return re.search(r":root\s*\{(.*?)\n\}", strip_comments(site_css), re.S)
+
+
+def site_text_corpus(*, exclude_site_root: bool = False) -> str:
+    parts: list[str] = []
+    for base, dirs, names in os.walk(shell.SITE):
+        dirs[:] = [
+            d for d in dirs if not d.startswith(".") and d not in ("icons", "packs", "rec")
+        ]
+        for name in names:
+            if name.endswith((".css", ".js", ".html")):
+                rel = os.path.relpath(os.path.join(base, name), shell.SITE)
+                text = read(rel)
+                if name.endswith(".css"):
+                    text = strip_comments(text)
+                    if exclude_site_root and rel.replace("\\", "/") == "assets/site.css":
+                        m = root_block(text)
+                        if m:
+                            text = text[: m.start()] + text[m.end() :]
+                elif name.endswith(".html"):
+                    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+                else:
+                    text = _strip_js_comments(text)
+                parts.append(text)
+    return "\n".join(parts)
+
+
+def check_root_token_closure(bad: list[str]) -> int:
+    m = root_block(read("assets/site.css"))
+    if not m:
+        bad.append("T7 assets/site.css：未找到 :root 块")
+        return 1
+    edges: dict[str, set[str]] = {}
+    for tok, val in _ROOT_DECL_RE.findall(m.group(1)):
+        edges.setdefault(tok, set()).update(_VAR_REF_RE.findall(val))
+    checked = [
+        t for t in edges if not t.startswith("--c-") and not re.match(r"^--g-\d+$", t)
+    ]
+    corpus = site_text_corpus(exclude_site_root=True)
+    reachable = set(_VAR_REF_RE.findall(corpus))
+    queue = list(reachable)
+    while queue:
+        cur = queue.pop()
+        for dep in edges.get(cur, ()):
+            if dep not in reachable:
+                reachable.add(dep)
+                queue.append(dep)
+    n = 0
+    for tok in checked:
+        if tok not in reachable:
+            n += 1
+            bad.append(
+                "T7 assets/site.css：%s 在 site/（排除 icons/packs/rec 及 :root 内部死链）内无可达 var() 引用，请复用或删除"
+                % tok
+            )
+    return n
+
+
+BANNED_HEX_REPLACEMENTS = {
+    "#080a10": "var(--surf-well)",
+    "#f5f2ea": "var(--bone)",
+    "#f8f6ef": "var(--bone)",
+    "#f3efe5": "var(--bone)",
+    "#dfd9ca": "var(--bone)",
+}
+BANNED_HEX_RE = re.compile(
+    r"#(?:080a10|f5f2ea|f8f6ef|f3efe5|dfd9ca)\b",
+    re.I,
+)
+CUBIC_BEZIER_RE = re.compile(r"cubic-bezier\(")
+Z_GE10_RE = re.compile(r"(?<![\w-])z-index\s*:\s*([1-9]\d+)\b")
+BLUR_PX_RE = re.compile(r"backdrop-filter\s*:\s*[^;{}]*blur\(\s*\d+(?:\.\d+)?px\s*\)")
+
+LEGACY_CUBIC_BEZIER_MAX = 17
+LEGACY_Z_GE10_MAX = 15
+LEGACY_BLUR_PX_MAX = 1
+
+
+def check_token_literals(bad: list[str]) -> int:
+    n = 0
+    cb_hits: list[str] = []
+    z_hits: list[str] = []
+    blur_hits: list[str] = []
+    for rel, css in css_sources():
+        text = strip_comments(css)
+        if rel == "assets/site.css":
+            m = root_block(text)
+            if m:
+                text = text[: m.start()] + text[m.end() :]
+        for hit in BANNED_HEX_RE.finditer(text):
+            raw = hit.group(0).lower()
+            n += 1
+            bad.append(
+                "T8 %s：禁用裸色 %s，请改用 %s"
+                % (rel, raw, BANNED_HEX_REPLACEMENTS[raw])
+            )
+        cb_hits.extend(rel for _ in CUBIC_BEZIER_RE.finditer(text))
+        z_hits.extend("%s:%s" % (rel, h.group(1)) for h in Z_GE10_RE.finditer(text))
+        blur_hits.extend(rel for _ in BLUR_PX_RE.finditer(text))
+    if len(cb_hits) > LEGACY_CUBIC_BEZIER_MAX:
+        n += 1
+        bad.append(
+            "T8 cubic-bezier() 字面量 %d 超过棘轮上限 %d（请改用 var(--ease-silk) / var(--ease-out)）"
+            % (len(cb_hits), LEGACY_CUBIC_BEZIER_MAX)
+        )
+    if len(z_hits) > LEGACY_Z_GE10_MAX:
+        n += 1
+        bad.append(
+            "T8 z-index>=10 字面量 %d 超过棘轮上限 %d（请改用 var(--z-*)）"
+            % (len(z_hits), LEGACY_Z_GE10_MAX)
+        )
+    if len(blur_hits) > LEGACY_BLUR_PX_MAX:
+        n += 1
+        bad.append(
+            "T8 backdrop-filter: blur(<N>px) 字面量 %d 超过棘轮上限 %d（请改用 var(--blur-bar) / var(--blur-dlg)）"
+            % (len(blur_hits), LEGACY_BLUR_PX_MAX)
+        )
+    return n
+
+
 def main() -> int:
     bad: list[str] = []
     n1 = check_tracking(bad)
@@ -374,14 +659,16 @@ def main() -> int:
     n4 = check_tokens(bad)
     n5 = check_prose_width(bad)
     n6 = check_wrap_tiers(bad)
+    n7 = check_root_token_closure(bad)
+    n8 = check_token_literals(bad)
     if bad:
         print("排版与结构不一致：", file=sys.stderr)
         for line in bad:
             print("  " + line, file=sys.stderr)
         return 1
     print(
-        "排版与结构一致：%d 份样式表，手写 %d 页（字距 %d、简写 %d、结构 %d、阶梯 %d、通栏 %d、版心 %d）"
-        % (len(css_files()), len(handwritten()), n1, n2, n3, n4, n5, n6)
+        "排版与结构一致：%d 份样式表，手写 %d 页（字距 %d、简写 %d、结构 %d、阶梯 %d、通栏 %d、版心 %d、闭合 %d、棘轮 %d）"
+        % (len(css_files()), len(handwritten()), n1, n2, n3, n4, n5, n6, n7, n8)
     )
     return 0
 

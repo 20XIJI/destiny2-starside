@@ -1360,7 +1360,7 @@
     } else {
       var x1 = (1 + Math.sin(t - sp)).toFixed(3), y1 = (1 - Math.cos(t - sp)).toFixed(3);
       var x2 = (1 + Math.sin(t + sp)).toFixed(3), y2 = (1 - Math.cos(t + sp)).toFixed(3);
-      shape = '<path d="M1,1 L' + x1 + ',' + y1 + ' A1,1 0 0,1 ' + x2 + ',' + y2 + ' Z" fill="rgba(244,241,232,.84)"/>';
+      shape = '<path d="M1,1 L' + x1 + ',' + y1 + ' A1,1 0 0,1 ' + x2 + ',' + y2 + ' Z" fill="var(--bone)" fill-opacity=".84"/>';
     }
     return '<svg viewBox="0 0 2 1" aria-hidden="true"><path d="M0,1 A1,1 0 0,1 2,1 Z" fill="rgba(255,255,255,.08)"/>' + shape + '</svg>';
   }
@@ -5927,7 +5927,7 @@
     }
   });
   document.addEventListener('pointerdown', function (e) {
-    if (e.target && e.target.classList && e.target.classList.contains('pvp-crit-range')) {
+    if (e.target && e.target.matches && e.target.matches('.range[data-act="pvpacc"], .range[data-act="pvpmag"], .range[data-act="pvpstat"]')) {
       if (PVP && PVP.beginPvpDrag) { PVP.beginPvpDrag(); }
     }
   });
@@ -6001,7 +6001,7 @@
   });
   document.addEventListener('wheel', function (e) {
     var el = e.target;
-    if (!el.classList || !el.classList.contains('pvp-crit-range') || document.activeElement !== el) { return; }
+    if (!el.matches || !el.matches('.range[data-act="pvpacc"], .range[data-act="pvpmag"], .range[data-act="pvpstat"]') || document.activeElement !== el) { return; }
     e.preventDefault();
     var min = +el.min, max = +el.max, n = Math.max(min, Math.min(max, +el.value + (e.deltaY > 0 ? -1 : 1)));
     if (n === +el.value) { return; }

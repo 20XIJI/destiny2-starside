@@ -1,16 +1,39 @@
 var queue = Promise.resolve();
+var boundDismiss = new WeakMap();
 
-function attachBackdropFallback(dlg) {
-  if ('closedBy' in HTMLDialogElement.prototype) return;
+export function bindDialogDismiss(dlg) {
+  if (!dlg.hasAttribute('closedby')) dlg.setAttribute('closedby', 'any');
+  if (boundDismiss.has(dlg)) return boundDismiss.get(dlg);
+  if ('closedBy' in HTMLDialogElement.prototype) {
+    var noop = function () {};
+    boundDismiss.set(dlg, noop);
+    return noop;
+  }
   var downOut = false;
   var outside = function (e) {
     var r = dlg.getBoundingClientRect();
     return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
   };
-  dlg.addEventListener('pointerdown', function (e) { downOut = outside(e); });
-  dlg.addEventListener('pointerup', function (e) {
-    if (downOut && outside(e) && dlg.open) dlg.close();
-  });
+  var onDown = function (e) { downOut = e.button === 0 && outside(e); };
+  var onUp = function (e) {
+    var shouldClose = downOut && outside(e) && dlg.open;
+    downOut = false;
+    if (shouldClose) dlg.close();
+  };
+  var onCancel = function () { downOut = false; };
+  dlg.addEventListener('pointerdown', onDown);
+  dlg.addEventListener('pointerup', onUp);
+  dlg.addEventListener('pointercancel', onCancel);
+  dlg.addEventListener('close', onCancel);
+  var cleanup = function () {
+    dlg.removeEventListener('pointerdown', onDown);
+    dlg.removeEventListener('pointerup', onUp);
+    dlg.removeEventListener('pointercancel', onCancel);
+    dlg.removeEventListener('close', onCancel);
+    boundDismiss.delete(dlg);
+  };
+  boundDismiss.set(dlg, cleanup);
+  return cleanup;
 }
 
 function openDialog(opts) {
@@ -152,7 +175,7 @@ function openDialog(opts) {
         });
       }
 
-      attachBackdropFallback(dlg);
+      bindDialogDismiss(dlg);
       dlg.addEventListener('close', function () { finish(cancelVal); });
 
       document.body.appendChild(dlg);

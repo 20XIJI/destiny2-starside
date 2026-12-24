@@ -373,7 +373,7 @@ def render_html(ver: str, total: int) -> str:
     pre_pool = shell.emit_sspre(
         "starside-data-v1", 'new URL("pool.json.gz?v="+%s,document.baseURI).href' % json.dumps(ver)
     )
-    head = shell.head(PAGE_TITLE, PAGE_DESC, sky=True, sheets=["style.css"], pre_head=pre_pool).replace(
+    head = shell.head(PAGE_TITLE, PAGE_DESC, sky=True, sheets=["../assets/controls.css", "style.css"], pre_head=pre_pool).replace(
         "</head>", '<script src="../assets/boot.js" defer></script>\n<script src="app.js" defer></script>\n</head>', 1
     )
     page_head = '<header class="page-head" data-sky-end=".tier-bar">\n<h1>从夯到拉 生成器</h1>\n</header>\n'

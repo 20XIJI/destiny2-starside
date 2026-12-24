@@ -34,25 +34,17 @@
   opacity: 1;
 }
 
-.ev-status-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
+.banner {
+  --banner-c: var(--c-dust);
   margin-bottom: 36px;
-  padding: 11px 16px;
   font-family: var(--font-cn);
   font-size: 12px;
   color: var(--bone-dim);
   background: linear-gradient(90deg, var(--tint), transparent 68%), var(--surf-1);
-  border: 1px solid var(--hair);
-  border-left: 2px solid var(--c-dust);
-  border-radius: var(--r-md);
 }
 
-:where(body[data-vendor="xur"], body[data-vendor="ada"]) .ev-status-bar {
-  border-left-color: var(--bone-ghost);
+:where(body[data-vendor="xur"], body[data-vendor="ada"]) .banner {
+  --banner-c: var(--bone-ghost);
 }
 
 .ev-status-left {
@@ -160,21 +152,21 @@
   background: var(--bone);
 }
 
-.ev-status-bar.is-stale {
-  border-left-color: var(--c-enemy);
+.banner.is-stale {
+  --banner-c: var(--c-enemy);
 }
 
-.ev-status-bar.is-stale .ev-dot {
+.banner.is-stale .ev-dot {
   --dot-c: var(--c-enemy);
 }
 
-.ev-status-bar.is-stale .ev-dot,
-.ev-status-bar.is-stale .ev-prog i {
+.banner.is-stale .ev-dot,
+.banner.is-stale .ev-prog i {
   background-color: var(--c-enemy);
 }
 
-.ev-status-bar.is-stale .ev-bar-accent b,
-.ev-status-bar.is-stale .ev-bar-right {
+.banner.is-stale .ev-bar-accent b,
+.banner.is-stale .ev-bar-right {
   color: var(--c-enemy);
 }
 

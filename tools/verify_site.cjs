@@ -604,7 +604,7 @@ async function checkSearchAndPinyin(page, route, pinyinData) {
       '#em-search',
       '#calc-search',
       '.wpn-input',
-      '.f-search',
+      '.tool-search.in',
     ];
     for (const sel of selectors) {
       const el = document.querySelector(sel);
@@ -1479,9 +1479,9 @@ async function runProbeWeaponsPvp(browser, baseUrl) {
     if (!beforeStats.trim() || /\bNaN\b|undefined/.test(beforeStats)) {
       issues.push(`weapons-pvp stats-box invalid before slider move: "${beforeStats.trim().slice(0, 80)}"`);
     }
-    const slider = page.locator('input.pvp-crit-range').first();
+    const slider = page.locator('input.range[data-act="pvpstat"]').first();
     if ((await slider.count()) === 0) {
-      issues.push('weapons-pvp: input.pvp-crit-range slider not found');
+      issues.push('weapons-pvp: input.range[data-act="pvpstat"] slider not found');
     } else {
       await slider.scrollIntoViewIfNeeded();
       const beforeVal = await slider.inputValue();

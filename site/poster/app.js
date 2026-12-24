@@ -834,7 +834,7 @@
     host.inert = true;
 
     host.innerHTML =
-      '<div class="ps-bar">' +
+      '<div class="ps-bar panel">' +
       '<div class="ps-grp"><span class="ps-lbl">版式</span><div class="seg" id="ps-seg-v">' +
       '<button type="button" data-v="telemetry">卡片</button>' +
       '<button type="button" data-v="brief">简报</button>' +
@@ -856,7 +856,7 @@
       '<button type="button" class="op is-primary" id="ps-export">导出图片</button>' +
       '</div></div>' +
       '<div class="ps-grid">' +
-      '<div class="ps-ed-panel">' +
+      '<div class="ps-ed-panel panel is-flush">' +
       '<div class="ps-meta">' +
       '<label>标签<input id="ps-tag" maxlength="20" placeholder="活动通知"></label>' +
       '<label>日期<input id="ps-date" maxlength="16" placeholder="2026.12.10"></label>' +

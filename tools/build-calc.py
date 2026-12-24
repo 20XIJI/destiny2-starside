@@ -665,7 +665,7 @@ def render_html(
         PAGE_TITLE,
         PAGE_DESC,
         sky=True,
-        sheets=["style.css"],
+        sheets=["../assets/controls.css", "style.css"],
         pre_head=pre_calc,
     )
     scripts = "\n".join(

@@ -383,13 +383,13 @@
   function buildShellDom() {
     errBannerEl = document.createElement('div');
     errBannerEl.id = 'calc-error';
-    errBannerEl.className = 'calc-banner is-error';
+    errBannerEl.className = 'banner is-error';
     errBannerEl.setAttribute('role', 'alert');
     errBannerEl.hidden = true;
 
     impBannerEl = document.createElement('div');
     impBannerEl.id = 'calc-import';
-    impBannerEl.className = 'calc-banner is-import';
+    impBannerEl.className = 'banner is-import';
     impBannerEl.hidden = true;
 
     var grid = document.createElement('div');
@@ -410,7 +410,7 @@
         '<div class="calc-search-wrap">' +
           ICO_SEARCH +
           '<input id="calc-search" class="calc-search" type="search" placeholder="搜索中文、拼音、英文名或效果…" autocomplete="off" aria-label="搜索增伤或减伤来源">' +
-          '<kbd class="calc-search-kbd" aria-hidden="true">Enter</kbd>' +
+          '<kbd class="kbd calc-search-kbd" aria-hidden="true">Enter</kbd>' +
           '<button type="button" class="calc-ico-btn calc-search-clear" aria-label="清空搜索" hidden>' + ICO_CLOSE + '</button>' +
         '</div>' +
         '<div class="calc-cls-bar" role="group" aria-label="职业筛选"></div>' +
@@ -443,15 +443,10 @@
     dialogEl.setAttribute('closedby', 'any');
     document.body.appendChild(dialogEl);
 
-    // Safari fallback for closedby="any" light dismiss
     if (!('closedBy' in HTMLDialogElement.prototype)) {
-      var pressedOutside = false;
-      var outside = function (e) {
-        var r = dialogEl.getBoundingClientRect();
-        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-      };
-      dialogEl.addEventListener('pointerdown', function (e) { pressedOutside = outside(e); });
-      dialogEl.addEventListener('pointerup', function (e) { if (pressedOutside && outside(e)) dialogEl.close(); });
+      void import('../assets/dialog.js')
+        .then(function (m) { m.bindDialogDismiss(dialogEl); })
+        .catch(function (err) { console.error(err); });
     }
 
     function applySearchQuery() {
@@ -521,11 +516,11 @@
       if (ui.error.reset && !ui.loading) btns += '<button type="button" class="op" data-err-act="reset">重置为默认状态</button>';
       if (ui.error.dismiss) btns += '<button type="button" class="op is-quiet" data-err-act="dismiss">关闭</button>';
       errBannerEl.innerHTML =
-        '<div class="calc-banner-main">' +
-          '<span class="calc-banner-title">' + esc(ui.error.title) + '</span>' +
-          '<span class="calc-banner-meta">' + esc(ui.error.detail || '') + '</span>' +
+        '<div class="calc-bn-main">' +
+          '<span class="calc-bn-title">' + esc(ui.error.title) + '</span>' +
+          '<span class="calc-bn-meta">' + esc(ui.error.detail || '') + '</span>' +
         '</div>' +
-        '<div class="calc-banner-acts">' + btns + '</div>';
+        '<div class="calc-bn-acts">' + btns + '</div>';
       errBannerEl.hidden = false;
     } else {
       errBannerEl.hidden = true;
@@ -542,8 +537,8 @@
       var gunsHtml = '';
       if (info.guns && info.guns.length) {
         var curGun = typeof info.activeGun === 'number' ? info.activeGun : -1;
-        gunsHtml = '<div class="calc-banner-guns">' +
-          '<span class="calc-banner-guns-k">单枪加成</span>' +
+        gunsHtml = '<div class="calc-bn-guns">' +
+          '<span class="calc-bn-guns-k">单枪加成</span>' +
           '<button type="button" class="calc-seg-btn" data-imp-gun="-1" aria-pressed="' + (curGun === -1 ? 'true' : 'false') + '">仅角色</button>' +
           info.guns.map(function (g, idx) {
             return '<button type="button" class="calc-seg-btn" data-imp-gun="' + idx + '" aria-pressed="' + (curGun === idx ? 'true' : 'false') + '">' + esc(g.name) + '</button>';
@@ -551,12 +546,12 @@
         '</div>';
       }
       impBannerEl.innerHTML =
-        '<div class="calc-banner-main">' +
-          '<span class="calc-banner-title">已导入配装：' + esc(info.title || info.slug) + '</span>' +
-          '<span class="calc-banner-meta">' + meta.join('') + '</span>' +
+        '<div class="calc-bn-main">' +
+          '<span class="calc-bn-title">已导入配装：' + esc(info.title || info.slug) + '</span>' +
+          '<span class="calc-bn-meta">' + meta.join('') + '</span>' +
           gunsHtml +
         '</div>' +
-        '<div class="calc-banner-acts">' +
+        '<div class="calc-bn-acts">' +
           '<a class="op is-quiet is-sm" href="' + esc(backHref) + '">返回配装</a>' +
           '<button type="button" class="op is-quiet is-sm" data-imp-act="reset">清空</button>' +
           '<button type="button" class="calc-ico-btn" data-imp-act="dismiss" aria-label="关闭导入条">' + ICO_CLOSE + '</button>' +
@@ -1713,7 +1708,7 @@
           '<div class="calc-stat-row">' +
             '<div class="calc-slat">' +
               '<i class="calc-slat-knee" aria-hidden="true"></i>' +
-              '<input type="range" class="calc-slider" style="--pct:' + pct + '" data-stat-range="' + esc(src.id) + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + numVal + '" aria-label="' + esc(src.name) + '"' + (locked ? ' disabled' : '') + '>' +
+              '<input type="range" class="range' + (over100 ? ' is-over' : '') + '" style="--pct:' + pct + '" data-stat-range="' + esc(src.id) + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + numVal + '" aria-label="' + esc(src.name) + '"' + (locked ? ' disabled' : '') + '>' +
             '</div>' +
             '<input type="number" class="calc-num" data-stat-num="' + esc(src.id) + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + numVal + '" aria-label="' + esc(src.name) + '数值"' + (locked ? ' disabled' : '') + '>' +
           '</div>' +
@@ -1811,6 +1806,7 @@
     if (range) {
       if (skip !== 'range' && range.value !== s) range.value = s;
       range.style.setProperty('--pct', ((n - min) / Math.max(1, max - min) * 100).toFixed(1) + '%');
+      range.classList.toggle('is-over', n > 100);
       range.disabled = locked;
     }
     if (num) { if (skip !== 'num' && num.value !== s) num.value = s; num.disabled = locked; }

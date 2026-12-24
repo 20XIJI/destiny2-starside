@@ -16,7 +16,7 @@
   var cntSilverEl = document.getElementById('ev-cnt-silver');
   var cntTotalEl = document.getElementById('ev-cnt-total');
 
-  var statusBarEl = document.querySelector('.ev-status-bar');
+  var statusBarEl = document.querySelector('.banner');
   var lblCurEl = document.getElementById('ev-lbl-cur');
   var lblNextEl = document.getElementById('ev-lbl-next');
   var curCycleEl = document.getElementById('ev-cur-cycle');

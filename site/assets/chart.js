@@ -266,7 +266,7 @@ export default function init(deps) {
         '</div>' +
         '<div class="cd-slider-row">' +
           zeroMark +
-          '<input class="cd-slider" type="range" min="' + loAll + '" max="' + hiAll + '" value="' + curX + '" aria-label="选择' + heads[0] + '">' +
+          '<input class="range cd-slider" type="range" min="' + loAll + '" max="' + hiAll + '" value="' + curX + '" aria-label="选择' + heads[0] + '">' +
         '</div>' +
         '<div class="cd-quicks"></div>' +
       '</div>' +

@@ -30,7 +30,7 @@ main { min-height: 100vh; }
   margin-inline: -17px;
   padding-inline: 16px;
   background-color: color-mix(in srgb, var(--surf-1) 94%, transparent);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(var(--blur-bar));
   border-inline: 1px solid var(--hair-lit);
   border-bottom-color: var(--hair-lit);
   border-radius: 0 0 var(--r-lg) var(--r-lg);

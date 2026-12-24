@@ -1822,7 +1822,7 @@ def page(stats, ver, pack_vers):
         "军械库 · Starside",
         DESC,
         sky=True,
-        sheets=["../builds/card.css", "style.css"],
+        sheets=["../builds/card.css", "../assets/controls.css", "style.css"],
         pre_head='<link rel="preload" href="app.js" as="script">\n'
         + boot_script(ver, pack_vers),
     )

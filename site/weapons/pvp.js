@@ -1458,6 +1458,7 @@ window.WPN_PVP = function (H) {
     if (wsDesc) { wsDesc.innerHTML = pvpWeaponStatNoteHtml(v); }
     var wsWrap = pane.querySelector('.pvp-weapon-stat');
     if (wsWrap) { wsWrap.classList.toggle('is-over100', S.pvpStat > 100); }
+    if (wsSl) { wsSl.classList.toggle('is-over', S.pvpStat > 100); }
     if (v.magMax != null && v.magStart != null) {
       var magNum = pane.querySelector('[data-act="pvpmagnum"]');
       if (magNum && document.activeElement !== magNum && !S.pvpMagBlank) {
@@ -1638,7 +1639,7 @@ window.WPN_PVP = function (H) {
         (v.isFusion ? '命中弹丸数' : '精准率') +
         '<button type="button" class="pvp-crit-reset" data-act="pvpreset" title="重置为最优（' + esc(optDisp) + '）"' +
         (v.accDirty ? '' : ' hidden') + '>↺</button></span><span class="pvp-stat-value" data-pvp="acc">' + accDisp + '</span></div>' +
-        '<div class="pvp-slat"><input class="pvp-crit-range" type="range" min="' + accMin + '" max="100" step="1" value="' +
+        '<div class="pvp-slat"><input class="range" type="range" min="' + accMin + '" max="100" step="1" value="' +
         v.acc + '" style="--pct:' + accPct + '%" data-act="pvpacc"></div></div>';
     }
     var rangeRow = '';
@@ -1700,7 +1701,7 @@ window.WPN_PVP = function (H) {
         '<input class="pvp-numeric-input pvp-magazine-input" type="number" inputmode="numeric" min="1" max="' + v.magMax +
         '" step="1" style="width:' + (S.pvpMagBlank ? 1 : String(v.magStart).length) + 'ch" value="' +
         (S.pvpMagBlank ? '' : v.magStart) + '" data-act="pvpmagnum" aria-label="起始弹匣数">' +
-        '</span></div><div class="pvp-slat"><input class="pvp-crit-range" type="range" min="1" max="' + v.magMax +
+        '</span></div><div class="pvp-slat"><input class="range" type="range" min="1" max="' + v.magMax +
         '" step="1" value="' + v.magStart + '" style="--pct:' + magPct + '%" data-act="pvpmag" aria-label="起始弹匣滑动条"></div></div>';
     }
     var notesHtml = effW.notes ? '<div class="pvp-stat-notes">' + esc(effW.notes) + '</div>' : '';
@@ -1723,7 +1724,7 @@ window.WPN_PVP = function (H) {
       '<input class="pvp-numeric-input pvp-stat-input" type="number" inputmode="numeric" min="0" max="200" step="1" value="' +
       S.pvpStat + '" data-act="pvpstatnum" aria-label="武器属性数值">' +
       '</span></div>' +
-      '<div class="pvp-slat has-knee"><i class="pvp-slat-knee" aria-hidden="true"></i><input class="pvp-crit-range" type="range" min="0" max="200" step="1" value="' + S.pvpStat +
+      '<div class="pvp-slat has-knee"><i class="pvp-slat-knee" aria-hidden="true"></i><input class="range' + (S.pvpStat > 100 ? ' is-over' : '') + '" type="range" min="0" max="200" step="1" value="' + S.pvpStat +
       '" style="--pct:' + wsPct + '%" data-act="pvpstat" aria-label="武器属性滑动条"></div>' +
       '<div class="pvp-weapon-stat-description" data-pvp="wnote">' + pvpWeaponStatNoteHtml(v) + '</div>' +
       '</div>' +

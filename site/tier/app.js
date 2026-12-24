@@ -815,7 +815,7 @@
   }
 
   function makeSeg(options, currentVal, onChange) {
-    var wrap = el('div', { cls: 'seg t-seg' });
+    var wrap = el('div', { cls: 'seg is-flush' });
     options.forEach(function (opt) {
       wrap.appendChild(el('button', {
         type: 'button', text: opt[1], 'aria-pressed': opt[0] === currentVal ? 'true' : 'false',
@@ -832,10 +832,10 @@
 
   function mountShell() {
     appEl.innerHTML =
-      '<section class="tier-bar" aria-label="梯队工具栏"></section>' +
+      '<section class="tier-bar panel is-flush" aria-label="梯队工具栏"></section>' +
       '<section id="tier-dock" class="tier-dock">' +
-        '<section id="tier-board" class="tier-board-shell" aria-label="T 级表画布"></section>' +
-        '<div class="dock-panel bench-panel">' +
+        '<section id="tier-board" class="tier-board-shell panel" aria-label="T 级表画布"></section>' +
+        '<div class="dock-panel panel is-flush bench-panel">' +
           '<div class="dock-head">' +
             '<h2 class="dock-title">待选池<span class="dock-cnt" data-r="bcnt"></span></h2>' +
             '<div class="tier-group">' +
@@ -847,7 +847,7 @@
           '</div>' +
           '<div class="bench-drop" data-r="bench"><span class="tier-drop-hint" data-r="bhint">点击下方图标加入，或拖入本地图片</span></div>' +
         '</div>' +
-        '<div class="dock-panel">' +
+        '<div class="dock-panel panel is-flush">' +
           '<div class="dock-head">' +
             '<h2 class="dock-title">图标素材库<span class="dock-cnt" data-r="lcnt"></span></h2>' +
             '<div class="tier-group"><button type="button" class="op" data-r="addall">当前筛选全部放入待选池</button></div>' +
@@ -1218,7 +1218,7 @@
     };
     var subRow = el('div', { cls: 'sub-filters' }, [
       el('input', {
-        type: 'search', cls: 'tool-search f-search', value: queryText, autocomplete: 'off',
+        type: 'search', cls: 'tool-search in is-sm', value: queryText, autocomplete: 'off',
         placeholder: '搜索中文、拼音或英文名…', 'aria-label': '搜索素材',
         on: {
           focus: ensurePinyin,
@@ -1264,7 +1264,7 @@
       if (idxs.length <= 1) return;
       var labelName = (fk === 'grp' && onlyArt) ? '赛季神器' : (FILTER_LABELS[fk] || fk);
       var sel = el('select', {
-        cls: 'f-select', 'aria-label': labelName,
+        cls: 'sel is-sm', 'aria-label': labelName,
         on: {
           change: function () {
             if (sel.value === '') delete subFilter[fk]; else subFilter[fk] = sel.value;

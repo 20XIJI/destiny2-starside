@@ -244,6 +244,7 @@ SHARED_SHEETS: dict[str, str] = {
     "swap-dps": "assets/dps-table.css",
     "skill-damage": "assets/dps-table.css",
     "notices": "assets/npv.css",
+    "power-delta": "assets/controls.css",
 }
 
 

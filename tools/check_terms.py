@@ -91,11 +91,18 @@ def at_line(text: str, at: int) -> int:
     return text.count("\n", 0, at) + 1
 
 
+_CSS_SKIP = re.compile(
+    r"/\*.*?\*/"
+    r'|"(?:\\.|[^"\\])*"'
+    r"|'(?:\\.|[^'\\])*'"
+    r'|url\(\s*(?:"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|(?:\\.|[^)])*)\)',
+    re.S | re.I,
+)
+
+
 def classes_in(css: str) -> set[str]:
-    """样式表里去除注释后的全部 class 名。"""
-    return set(
-        re.findall(r"\.([a-zA-Z][\w-]*)", re.sub(r"/\*.*?\*/", "", css, flags=re.S))
-    )
+    """样式表里去除注释、字符串与 url(...) 后的全部 class 名。"""
+    return set(re.findall(r"\.([a-zA-Z][\w-]*)", _CSS_SKIP.sub(" ", css)))
 
 
 def tint_classes(css: str) -> dict[str, tuple[str, bool]]:

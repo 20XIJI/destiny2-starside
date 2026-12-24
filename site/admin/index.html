@@ -11,6 +11,7 @@
 <link rel="preload" href="../assets/fonts/chakra-petch-600.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/controls.css">
 <link rel="stylesheet" href="style.css">
 <!-- 有令牌就先把登录页藏起来。**必须在 <head> 里同步跑**：admin.js 是 defer，
      等它执行完再藏，登录页已经画出来闪过一下了。认不出令牌或过期，由 admin.js
@@ -37,12 +38,12 @@
 <form id="f-pw">
 <div class="x-field">
 <label for="gate-user">用户名</label>
-<input class="x-in" id="gate-user" name="username" placeholder="输入编辑者账号" autocomplete="username" spellcheck="false" autocapitalize="none" autocorrect="off" enterkeyhint="next" required>
+<input class="in is-block" id="gate-user" name="username" placeholder="输入编辑者账号" autocomplete="username" spellcheck="false" autocapitalize="none" autocorrect="off" enterkeyhint="next" required>
 </div>
 <div class="x-field">
 <label for="gate-pw">密码</label>
 <div class="gate-pw-box">
-<input class="x-in" id="gate-pw" name="password" type="password" placeholder="输入密码" autocomplete="current-password" enterkeyhint="done" required>
+<input class="in is-block" id="gate-pw" name="password" type="password" placeholder="输入密码" autocomplete="current-password" enterkeyhint="done" required>
 <button type="button" class="gate-eye" id="pw-toggle" aria-label="显示密码" aria-pressed="false"><svg viewBox="0 0 16 16" aria-hidden="true"><path class="eye-open" d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4Z"/><circle class="eye-open" cx="8" cy="8" r="1.8"/><path class="eye-off" d="M2.2 2.2 13.8 13.8M6.4 4.3A7 7 0 0 1 8 4c4.1 0 6.5 4 6.5 4a11.3 11.3 0 0 1-2.2 2.6M9.5 11.7A7 7 0 0 1 8 12c-4.1 0-6.5-4-6.5-4a11.4 11.4 0 0 1 2.7-3"/></svg></button>
 </div>
 </div>

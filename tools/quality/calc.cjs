@@ -550,8 +550,10 @@ function openCalculator(search) {
       return promise
     } },
   })
+  class DialogEl extends El {}
+  DialogEl.prototype.closedBy = 'any'
   vm.runInNewContext(fs.readFileSync(path.join(site, 'calc/app.js'), 'utf8'), {
-    window, document, location, URL, URLSearchParams, HTMLDialogElement: El,
+    window, document, location, URL, URLSearchParams, HTMLDialogElement: DialogEl,
     history: { replaceState(_state, _title, href) { location.href = new URL(href, location).href } },
     getComputedStyle: () => ({ top: '0' }), requestAnimationFrame() {},
   })

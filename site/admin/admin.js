@@ -840,7 +840,7 @@
     if (searchImeEl && (!searchImeEl.isConnected || (searchImeEl.dataset && searchImeEl.dataset.searchKey === key))) {
       searchImeEl = null
     }
-    var box = h('input', { class: 'x-in', type: 'search', placeholder: holder, 'aria-label': holder })
+    var box = h('input', { class: 'in is-block', type: 'search', placeholder: holder, 'aria-label': holder })
     box.value = V[key]
     box.dataset.searchKey = key
     var ime = false
@@ -914,13 +914,13 @@
   }
 
   function select (label, value, options, on) {
-    var s = h('select', { class: 'x-in', 'aria-label': label })
+    var s = h('select', { class: 'sel', 'aria-label': label })
     options.forEach(function (o) { s.appendChild(new Option(o[1], o[0], false, o[0] === value)) })
     s.onchange = function () { on(s.value) }
     return s
   }
   function kinds (small, b, p) {
-    return h('div', { class: 'x-seg', role: 'group', 'aria-label': '类型' },
+    return h('div', { class: 'seg', role: 'group', 'aria-label': '类型' },
       [['all', '全部', b + p], ['build', '配装', b], ['page', '资料页', p]].map(function (k) {
         return h('button', { type: 'button', 'aria-pressed': V.kind === k[0] ? 'true' : 'false',
           onclick: function () { V.kind = k[0]; if (inbox()) drawQueue(); else render() } },
@@ -1790,7 +1790,7 @@
       if (!(b.sub && b.sub.updates)) {
         var initSlug = hasBody(b) ? defaultSlug(mdOf(b)) : ''
         slugInput = h('input', {
-          class: 'x-in x-slug mono',
+          class: 'in is-block x-slug mono',
           value: initSlug,
           placeholder: '自动生成链接标识',
           'aria-label': '配装链接标识',
@@ -2648,7 +2648,7 @@
     box.appendChild(h('div', { class: 'sect' }, h('h1', { text: '记录' }),
       h('span', { class: 'x-dim', text: '已结案 ' + all.length + ' 处：通过 ' + pass + '，驳回 ' + (all.length - pass) })))
     box.appendChild(h('div', { class: 'bar' },
-      h('div', { class: 'x-seg', role: 'group', 'aria-label': '结果' }, [[0, '全部'], [1, '通过'], [-1, '驳回']].map(function (o) {
+      h('div', { class: 'seg', role: 'group', 'aria-label': '结果' }, [[0, '全部'], [1, '通过'], [-1, '驳回']].map(function (o) {
         return h('button', { type: 'button', 'aria-pressed': V.hok === o[0] ? 'true' : 'false', onclick: function () { V.hok = o[0]; render() } }, o[1])
       })),
       select('页面', V.hdoc, [['', '全部页面']].concat(docs.map(function (d) { return [d, pageOf(d).title] })),
@@ -2841,7 +2841,7 @@
     var row = h('div', { class: 'person' })
     var who = h('div', { class: 'who' })
     if (renaming === u._id) {
-      var input = h('input', { class: 'x-in', value: u.name, 'aria-label': '新名称', autofocus: true })
+      var input = h('input', { class: 'in is-block', value: u.name, 'aria-label': '新名称', autofocus: true })
       var save = function () {
         var name = input.value.trim()
         if (!name || name === u.name) { renaming = ''; return edsView() }
@@ -2862,7 +2862,7 @@
     if (mine) {
       put(row, [h('span', { class: 'fixed', text: LV[lv] || String(lv) }), h('span', { class: 'x-acts' })])
     } else {
-      put(row, [h('div', { class: 'x-seg', role: 'group', 'aria-label': u.name + ' 的级别' }, grantable.map(function (i) {
+      put(row, [h('div', { class: 'seg', role: 'group', 'aria-label': u.name + ' 的级别' }, grantable.map(function (i) {
         return h('button', { type: 'button', 'aria-pressed': i === lv ? 'true' : 'false', title: LV_CAN[i],
           onclick: function () {
             if (i === lv) return
@@ -2887,9 +2887,9 @@
 
   function addPanel (grantable) {
     var level = grantable[0]
-    var uid = h('input', { class: 'x-in mono', name: 'uid', required: true, placeholder: '对方页面上显示的 UID', autofocus: true })
-    var name = h('input', { class: 'x-in', name: 'name', required: true, placeholder: '显示在审核记录中' })
-    var seg = h('div', { class: 'x-seg', role: 'group', 'aria-label': '级别' })
+    var uid = h('input', { class: 'in is-block mono', name: 'uid', required: true, placeholder: '对方页面上显示的 UID', autofocus: true })
+    var name = h('input', { class: 'in is-block', name: 'name', required: true, placeholder: '显示在审核记录中' })
+    var seg = h('div', { class: 'seg', role: 'group', 'aria-label': '级别' })
     var drawSeg = function () {
       seg.textContent = ''
       grantable.forEach(function (i) {
@@ -3036,7 +3036,7 @@
       if (sub) sub.disabled = true
       t.classList.remove('bad')
       t.textContent = '登录中…'
-      Array.prototype.forEach.call(pw.querySelectorAll('.x-in'), function (n) { n.classList.remove('bad') })
+      Array.prototype.forEach.call(pw.querySelectorAll('.in'), function (n) { n.classList.remove('bad') })
       auth('/auth/v1/signin', {
         username: pw.username.value.trim(),
         password: pw.password.value
@@ -3047,7 +3047,7 @@
       }).catch(function (e) {
         t.classList.add('bad')
         t.textContent = e.denied ? '用户名或密码错误。' : '登录失败：' + e.message
-        if (e.denied) Array.prototype.forEach.call(pw.querySelectorAll('.x-in'), function (n) { n.classList.add('bad') })
+        if (e.denied) Array.prototype.forEach.call(pw.querySelectorAll('.in'), function (n) { n.classList.add('bad') })
       }).finally(function () {
         if (sub) sub.disabled = false
       })

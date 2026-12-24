@@ -81,8 +81,9 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 | 组 | token | 用于 |
 |---|---|---|
 | 外壳文字中性色 | `--bone`、`--text-prose`、`--bone-dim`、`--bone-ghost` | 三档可读文字（主文字暖骨白 `#ebe7dc`、正文灰白 `#cdd2dc`、次文字冷石板 `#9ea6b5`，`ΔE 26`）+ 一档非阅读层（`#5b6472`，仅限占位 `—`、删除线、分隔符与弱线，禁用于正文与标签） |
-| 外壳面色与底纹 | `--ink`、`--surf-1/2/3`、`--tint`、`--grid`、`--atmo` | 深空底（`#0b0d14`）+ 石墨蓝灰三级实色面（`#0f131d` → `#161c2b` → `#1e2638`）、单档半透白叠色、88px 刻线网格与顶部大气层（顶色止于 `#12172a`，与 `--ink` ΔE 11.30 < 12） |
-| 外壳边线、高光与圆角 | `--hair`、`--hair-lit`、`--bd-in`、`--sh-block`、`--r-lg/md/sm` | 常规实色框线 `--hair`（`#2a3040`）、强调线 `--hair-lit`（`#3c4457`）、容器内部分隔细线 `--bd-in`（`6.5%` 半透明白）、顶缘内高光 `--sh-block`；同心圆角三档 `8px / 6px / 4px` |
+| 外壳面色与底纹 | `--ink`、`--surf-well`、`--surf-1/2/3`、`--tint`、`--grid`、`--atmo` | 深空底（`#0b0d14`）、输入凹槽底 `--surf-well`（`#080a10`）+ 石墨蓝灰三级实色面（`#0f131d` → `#161c2b` → `#1e2638`）、单档半透白叠色、88px 刻线网格与顶部大气层（顶色止于 `#12172a`，与 `--ink` ΔE 11.30 < 12） |
+| 外壳边线、高光、圆角与模糊 | `--hair`、`--hair-lit`、`--bd-in`、`--bd-ctrl`、`--bd-ctrl-hi`、`--sh-block`、`--sh-well`、`--sh-dlg`、`--blur-bar/dlg`、`--r-lg/md/sm/xs/pill` | 常规实色框线 `--hair`（`#2a3040`）、强调线 `--hair-lit`（`#3c4457`）、容器内部分隔细线 `--bd-in`（`6.5%`）、控件描边 `--bd-ctrl`（`8.5%`）/ 悬停 `--bd-ctrl-hi`（`15%`）；顶缘内高光 `--sh-block`、凹槽内阴影 `--sh-well`、弹窗投影 `--sh-dlg`；毛玻璃两档 `--blur-bar`（`12px`）/ `--blur-dlg`（`8px`）；圆角五档 `8px / 6px / 4px / 2px / 999px` |
+| 动效缓动与层叠阶梯 | `--ease-silk`、`--ease-out`、`--z-head/pop/float/drag` | 丝滑缓动 `--ease-silk`（`cubic-bezier(.16, 1, .3, 1)`）与减速缓动 `--ease-out`（`cubic-bezier(.22, 1, .36, 1)`）；全站层叠四档：`--z-head`（`30`，吸顶顶栏）、`--z-pop`（`40`，浮层/下拉）、`--z-float`（`60`，悬浮详情/通知）、`--z-drag`（`80`，拖拽与最顶层） |
 | UI 强调色与元素域 | `--accent`、`--accent-warm`、`.b-arc`..`.b-prismatic` | `--accent`（默认 `--c-arc`）驱动焦点环、当前 chip、卡片左缘、主动作与星空光点；单领域内页覆写为对应 `--c-*`，多元素复合工具页（`weapons/`、`calc/`）覆写为中性 `var(--bone)`；`--accent-warm` 映射 `--c-solar` 作暖色提示；`.b-*` 供局部容器切换分支强调色 |
 | 作者评级与特殊渐变 | `--au-aegis`、`--au-lgpig`、`--halo-both`、`--prism-crystal` | 军械库、刷取清单与配装卡的作者标识、双作者推荐光圈与棱镜晶体渐变，集中定义避免多页各写一套色号 |
 | 版心与基线尺度 | `--wrap-std/wide`、`--wrap`、`--gutter`、`--min`、`--stick` | 两档版心（`1060px` / `1400px`）、两侧页边 `22px`、最小宽度自动推导与吸顶基准 `45px` |
@@ -180,7 +181,7 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 
 ### 站点外壳、页首与顶栏星桥搜索
 
-- **站点外壳恒定同宽**：`.site-head`（`position: sticky; top: 0; z-index: 30`，半透毛玻璃底 `rgba(13, 17, 26, .84)` + `backdrop-filter: blur(12px)`）与 `.site-foot` 在所有页面同宽（`max-width: var(--wrap-wide)` 即 `1400px`）。它们是站点的框，不跟着正文收窄；收窄只作用于 `.page-head` 与 `main`。
+- **站点外壳恒定同宽**：`.site-head`（`position: sticky; top: 0; z-index: var(--z-head)`，半透毛玻璃底 `rgba(13, 17, 26, .84)` + `backdrop-filter: blur(var(--blur-bar))`）与 `.site-foot` 在所有页面同宽（`max-width: var(--wrap-wide)` 即 `1400px`）。它们是站点的框，不跟着正文收窄；收窄只作用于 `.page-head` 与 `main`。
 - **页首紧凑留白**：`.page-head` 默认内边距为 `clamp(44px, calc(3.8 * var(--vw)), 56px) 22px 24px`；配装、计算器与工坊页进一步收紧顶距至 `20px–36px`，不留无意义大段空高。工具与图鉴页不写操作说明书式页首简介。标题默认左对齐；两侧带对称装饰的横幅标题居中，居中只作用于标题本身。
 - **内页顶栏「星桥航点」搜索**：带搜索的内页在 `.site-nav` 内以三段式排列——左侧站标与面包屑、中间渐显连接丝线 `.nav-bridge`（右端 5px 圆点航点，聚焦或有值亮 `--accent`，无命中转 `--c-enemy`）、右侧 `380×32px` 骨白铆点四角准星框 `.tool-search-wrap`（内置 `/` 键提示 `.tool-search-kbd`、实时命中计数 `.tool-count` 与清除按钮 `.tool-search-clear`）。下层 `.toolbar` 放分节芯片或列组切换，全宽左对齐；顶栏右侧辅助入口（如 `.site-nav a.nav-aside`、`a.pf-swap`）统一收编为 `height: 26px; padding: 0 10px` 的 `.op` 按钮。
 - **精简页脚**：不重复导航条已有的回首页入口，只保留更新时间、精简口径（待测统一为「标注 `[?]` 尚待核实」）、数据源与鸣谢；不写二次加工套话，不声明数据来自 Bungie / Manifest。
@@ -226,10 +227,15 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 
 `.toggle` 与 `.op` 同形，只差按下态语义：开关按下去停在那儿（`aria-pressed` / `aria-current`），动作按下去回弹。全站独立控件共用 `assets/site.css` 一份定义，页面样式表只按需压尺寸，不另造私有按钮造型；密度退化由三处容器（`.tool-chips`、`.facet-bar`、`.tuck-row`）一处判定。
 
-**放行的按钮特例**：
+### 共享基元与按需表单控件（`assets/site.css`、`assets/controls.css`）
+
+- **`site.css` 常驻基元**：既有公共类包括 `.tab-bar`（横向页签栏）、`.seg`（分段切换组；`.seg.is-flush` 用于贴齐工具栏或无外边距排布）、`.sw-pick`（色块/ swatches 选择器）、`.icon-x`（统一 14px SVG 关闭叉号按钮）与 `.op.is-sm`（紧凑高度操作键）；新增 `.panel`（统一 `--surf-1` + `--hair` + `--r-lg` + `--sh-block` 容器面板）与 `.kbd`（键盘快捷键帽）。
+- **`assets/controls.css` 按需表单控件**：避免把表单与提示条样式塞进全站关键外壳，独立收编 `.in`（文本框，含 `.is-sm` / `.is-block` / `.bad`）、`.sel`（下拉框，含 `.is-sm`）、`.range`（滑块，含 `.is-over`）与 `.banner`（提示横幅，含 `.is-error`）。仅由 6 个消费页按需引入：`admin/`、`calc/`、`eververse/`、`power-delta/`、`tier/` 与 `weapons/`。
+
+**放行的按钮与视觉特例**：
 - 页头大号传送门卡片（`builds/` `.head-portal`）与顶栏范围/模式切换页签（`weapons/` `.wpn-scope`/`.wpn-views`、`eververse/` `.ev-scope`、`calc/` `.calc-mode`）。
-- 后台工作台（`admin/` `.x-btn` / `.x-seg`）：审核台一屏需分三档（含 `.x-btn.go` 实底绿与 `.x-btn.fill` 实底骨白），保持独立命名。
-- 高密度领域微控件：`weapons/` `.wpn-quick` / `.fc` 武器剪影行、填表页装备槽位 `button.item` / `.tagset`，以及工坊页（`tier/`、`poster/`、`emblems/`）画布/色板微调控台。
+- 后台工作台（`admin/` `.x-btn`）：审核台一屏需分三档（含 `.x-btn.go` 实底绿、`.x-btn.fill` 实底骨白与 `.x-btn.danger` 危险动作），保持独立命名；`admin/edit.css` 仅消费 `site.css` 既有 token。
+- 高密度领域微控件：`weapons/` `.wpn-quick` / `.fc` 武器剪影行、填表页装备槽位 `button.item` / `.tagset`、工坊页（`tier/`、`poster/`、`emblems/`）画布/色板微调控台、`calc/` Canvas 渲染常量与 Frame 专用绘制参数。
 
 ### 轻重分三档，危险靠位置不靠颜色
 
@@ -245,8 +251,8 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 
 全站模态框统一基于原生 `<dialog>` + `showModal()`，共享组件包括 `dialog.ss-dlg`（`assets/dialog.js`）与 `dialog.ss-studio`（`assets/img-studio.js`），业务弹窗（`emblems/`、`calc/`、`builds/new/`）沿用同一套视觉与交互底线：
 
-- **容器与遮罩**：`--surf-1` 实色面 + `1px solid var(--hair-lit)` + `--r-lg` 圆角；`::backdrop` 使用深色半透遮罩配 `backdrop-filter: blur(4px–8px)` 与 `overscroll-behavior: contain`。
-- **焦点与关闭底线**：模态框 `<dialog>` 容器自身必须禁 `:focus-visible` 整框焦圈（`outline: none`，焦点落在内部控件上）；外部点击关闭**必须要求 `pointerdown` 与 `click` 同落在遮罩外侧**，防止弹窗内按下拖选出界时误关。`prefers-reduced-motion: reduce` 下取消弹窗入场动画。
+- **容器与遮罩**：`--surf-1` 实色面 + `1px solid var(--hair-lit)` + `--r-lg` 圆角 + `--sh-dlg` 投影；`::backdrop` 使用深色半透遮罩配 `backdrop-filter: blur(var(--blur-dlg))` 与 `overscroll-behavior: contain`。
+- **焦点与关闭底线**：模态框 `<dialog>` 容器自身必须禁 `:focus-visible` 整框焦圈（`outline: none`，焦点落在内部控件上）；外部点击关闭统一调用 `assets/dialog.js::bindDialogDismiss(dlg)`（默认挂 `closedby="any"`，若浏览器支持 `closedBy` 则交由原生处理；否则在 `pointerdown` 与 `pointerup` 同落在弹窗外侧时才 `dlg.close()`，通过 `WeakMap` 幂等去重并返回解绑函数），防止弹窗内按下拖选出界时误关。`prefers-reduced-motion: reduce` 下取消弹窗入场动画。
 - **悬浮详情面板（`.dpanel`）**：配装页装备悬停/点开详情在视口下方空间不足时自动切 `.is-above` 向上展开并开启面板内滚动，不裁出视口。
 
 ### 布局、无障碍与高频性能硬约束
@@ -265,6 +271,6 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 1. 改前先想清楚要验证什么：颜色分不分得开、行长是否舒服、表格宽度与交互反馈是否顺手。
 2. 涉及定色或版式权衡时，在临时 scratchpad 把同一段**真实内容**按几种方案并排渲染，合成假数据看不出问题。
 3. 用 `playwright-cli` 滚到目标位置（`behavior: 'instant'`）截视口，在 1:1 可读比例下目检；含 `content-visibility: auto` 的长页禁 `--full-page`。
-4. 落进 `assets/site.css` 或页面样式表后，跑完 `npm run build`（自动过 T1–T6、G1–G5 与外壳校验）与 `npm test`。
+4. 落进 `assets/site.css` 或页面样式表后，跑完 `npm run build`（自动过 T1–T8、G1–G5 与外壳校验）与 `npm test`。
 
 截图与断言的具体命令见 `AGENTS.md` 的《验证与工作流》。

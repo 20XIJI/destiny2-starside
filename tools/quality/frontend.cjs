@@ -3102,3 +3102,90 @@ test('changelog/app.js mounts cl-ready, wraps post-.act siblings in .cl-txt, fil
   ioCb([{ isIntersecting: true, target: secMay, boundingClientRect: { top: 90 } }])
   assert.equal(mLinks[0].classList.contains('is-cur'), true, '解锁计时结束后应恢复 IO 追踪')
 })
+
+test('bindDialogDismiss handles outside primary click, drag guard, pointercancel, close, right-click, dedup, and cleanup', async () => {
+  const prevDesc = Object.getOwnPropertyDescriptor(globalThis, 'HTMLDialogElement')
+  Object.defineProperty(globalThis, 'HTMLDialogElement', {
+    value: function HTMLDialogElement() {},
+    configurable: true,
+    writable: true,
+  })
+  try {
+    const { bindDialogDismiss } = await import('../../site/assets/dialog.js')
+    const mkDialog = () => {
+      const attrs = new Map()
+      const listeners = new Map()
+      return {
+        open: true,
+        closeCalls: 0,
+        hasAttribute: (k) => attrs.has(k),
+        getAttribute: (k) => attrs.get(k) ?? null,
+        setAttribute: (k, v) => attrs.set(k, String(v)),
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, new Set())
+          listeners.get(type).add(fn)
+        },
+        removeEventListener(type, fn) {
+          const set = listeners.get(type)
+          if (set) set.delete(fn)
+        },
+        listenerCount: (type) => listeners.get(type)?.size || 0,
+        emit(type, evt = {}) {
+          for (const fn of Array.from(listeners.get(type) || [])) fn(evt)
+        },
+        getBoundingClientRect: () => ({ left: 100, top: 100, right: 300, bottom: 200 }),
+        close() {
+          this.closeCalls += 1
+          this.open = false
+          this.emit('close', {})
+        },
+      }
+    }
+
+    const dlg = mkDialog()
+    const cleanup = bindDialogDismiss(dlg)
+    assert.equal(dlg.getAttribute('closedby'), 'any')
+    assert.equal(bindDialogDismiss(dlg), cleanup, '重复绑定应返回同一 cleanup 函数')
+    for (const ev of ['pointerdown', 'pointerup', 'pointercancel', 'close']) {
+      assert.equal(dlg.listenerCount(ev), 1, `绑定后应注册 ${ev} 监听`)
+    }
+
+    dlg.emit('pointerdown', { button: 0, clientX: 20, clientY: 20 })
+    dlg.emit('pointerup', { button: 0, clientX: 20, clientY: 20 })
+    assert.equal(dlg.closeCalls, 1, '遮罩外主按键按下并抬起应关闭弹窗')
+
+    dlg.open = true
+    dlg.emit('pointerdown', { button: 0, clientX: 150, clientY: 150 })
+    dlg.emit('pointerup', { button: 0, clientX: 20, clientY: 20 })
+    assert.equal(dlg.closeCalls, 1, '弹窗内按下拖出遮罩抬起不得关闭')
+
+    dlg.emit('pointerdown', { button: 0, clientX: 20, clientY: 20 })
+    dlg.emit('pointercancel', {})
+    dlg.emit('pointerup', { button: 0, clientX: 20, clientY: 20 })
+    assert.equal(dlg.closeCalls, 1, 'pointercancel 应清除 downOut')
+
+    dlg.emit('pointerdown', { button: 0, clientX: 20, clientY: 20 })
+    dlg.emit('close', {})
+    dlg.emit('pointerup', { button: 0, clientX: 20, clientY: 20 })
+    assert.equal(dlg.closeCalls, 1, 'close 事件应清除 downOut')
+
+    dlg.emit('pointerdown', { button: 2, clientX: 20, clientY: 20 })
+    dlg.emit('pointerup', { button: 2, clientX: 20, clientY: 20 })
+    assert.equal(dlg.closeCalls, 1, '右键 (button: 2) 不得关闭弹窗')
+
+    cleanup()
+    for (const ev of ['pointerdown', 'pointerup', 'pointercancel', 'close']) {
+      assert.equal(dlg.listenerCount(ev), 0, `cleanup 应移除 ${ev} 监听`)
+    }
+
+    const cleanup2 = bindDialogDismiss(dlg)
+    assert.notEqual(cleanup2, cleanup, 'cleanup 后应允许重新绑定')
+    dlg.emit('pointerdown', { button: 0, clientX: 20, clientY: 20 })
+    dlg.emit('pointerup', { button: 0, clientX: 20, clientY: 20 })
+    assert.equal(dlg.closeCalls, 2, '重新绑定后遮罩外点击应再次生效')
+    cleanup2()
+  } finally {
+    if (prevDesc) Object.defineProperty(globalThis, 'HTMLDialogElement', prevDesc)
+    else delete globalThis.HTMLDialogElement
+  }
+})

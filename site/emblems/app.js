@@ -598,14 +598,11 @@
     }
   });
 
-  var dlgDownOut = false;
-  dlg.addEventListener('pointerdown', function (ev) {
-    dlgDownOut = ev.target === dlg;
-  });
-  dlg.addEventListener('click', function (ev) {
-    if (dlgDownOut && ev.target === dlg) dlg.close();
-    dlgDownOut = false;
-  });
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    void import('../assets/dialog.js')
+      .then(function (m) { m.bindDialogDismiss(dlg); })
+      .catch(function (err) { console.error(err); });
+  }
 
   var loader = window.starsideBoot && typeof window.starsideBoot.load === 'function'
     ? window.starsideBoot.load('data.json.gz', ver)
