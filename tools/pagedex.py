@@ -17,7 +17,6 @@
     q       落地时的页内过滤词，空串表示这一条不过滤
     pos     只有神器模组给：'行,档'
     desc    这一条在站内的说明，原样带着着色 span
-    of      只有子条目给：它挂在哪一行的主键下（异域的 PERK 列）
 """
 
 from __future__ import annotations
@@ -33,7 +32,7 @@ from markup import die, text_of
 
 OUT_DIR = os.path.join(shell.ROOT, "data", "index")
 
-FIELDS = ("keys", "anchor", "kind", "name", "icon", "sub", "q", "pos", "desc", "of")
+FIELDS = ("keys", "anchor", "kind", "name", "icon", "sub", "q", "pos", "desc")
 
 
 ELEM_PAGES = [
@@ -151,7 +150,6 @@ class Index:
         q: str | None = None,
         pos: str = "",
         desc: str = "",
-        of: str = "",
     ) -> None:
         import resolve
 
@@ -190,7 +188,6 @@ class Index:
                 "q": name if q is None else q,
                 "pos": pos,
                 "desc": desc,
-                "of": of,
             }
         )
 

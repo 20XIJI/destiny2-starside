@@ -7,7 +7,6 @@ manifest 是冻结快照——不会再有新赛季，所以这里跑一次、�
 用法：
     python3 tools/facts.py --distill              # 五张实体 + 三份字典
     python3 tools/facts.py --distill --src <目录>  # manifest_raw 在别处
-    python3 tools/facts.py --link                  # 只跑由记录推记录那一步
 
 产出落 `data/catalog/`。实体表键是裸十进制 hash 串，文件即命名空间：
 
@@ -46,7 +45,7 @@ data/authored/entities.json 手写，不走蒸馏：Bungie 表里没有的机制
 2. **语言文本一律住进 `i18n`**，形状恒为 `i18n -> <语言> -> <英文字段名>`，
    `en` 省略与 `zh-CN` 逐字相同的字段。语言边界因此只有一处形状，闸门是一句话：
    事实那一侧任何深度出现键 `zh-CN`／`en` 而外层不叫 `i18n`，即不合法。
-3. **跨表引用写成 `[表名, 主键]` 二元组**。裸 hash 不唯一：`inventory-items` 与
+3. **跨表引用写成显式 `EntityRef`（`<ns>:<id>`）**。裸 hash 不唯一：`inventory-items` 与
    `sandbox-perks` 撞了 6 个号，且是同名插件与效果。
 
 键是裸十进制 hash 串，文件即命名空间——不写 `perk:` `trait:` `stat:` `set:` 前缀，
@@ -75,7 +74,7 @@ from typing import Any, TypedDict
 
 import io_util
 import shell
-from markup import REC_ROW, die
+from markup import ICON_BASE, REC_ROW, die
 
 OUT_DIR = os.path.join(shell.ROOT, 'data', 'catalog')
 LOOKUP_DIR = os.path.join(OUT_DIR, 'lookup')
@@ -130,8 +129,6 @@ RESHAPED = DROPPED | frozenset({
     'iconWatermark', 'iconWatermarkFeatured',
     'inventory', 'equippingBlock', 'plug', 'perks', 'investmentStats', 'sockets', 'stats',
 })
-
-ICON_PREFIX = '/common/destiny2_content/icons/'
 
 FLAG_SOCKETS = {
     'craftable': ('crafting.plugs.weapons.mods.extractors',),
@@ -307,7 +304,7 @@ def i18n_of(*fields):
 def icon_of(url):
     """Bungie 图的路径，固定前缀剥掉，其余原样。"""
     s = url or ''
-    return s[len(ICON_PREFIX):] if s.startswith(ICON_PREFIX) else s
+    return s[len(ICON_BASE):] if s.startswith(ICON_BASE) else s
 
 
 SKIP = ('hash', 'redacted', 'blacklisted', 'displayProperties', 'index')
@@ -773,7 +770,11 @@ def site_links(root):
         if not cols:
             continue
         bare = ref.partition(':')[2] if ':' in ref else ref
-        out[bare] = [str(x) for col in cols for x in col]
+        out[bare] = [
+            str(x).partition(':')[2] if ':' in str(x) else str(x)
+            for col in cols
+            for x in col
+        ]
     return out
 
 
@@ -802,8 +803,7 @@ def cheaper(kept):
 def trim(kept, plugs, root):
     """裁到站内用得上的那些，并把指向被裁掉那些的引用一并去掉。
 
-    **判据是可达性，不是类型名单**：从源稿点名的主键出发，顺 `covers`（同一行写下的
-    别的 hash）、插槽、插件池走一遍，走得到的留。换赛季重跑自动跟着变，不必维护名单。
+    **判据是可达性，不是类型名单**：从源稿点名的主键出发，顺插槽、插件池走一遍，走得到的留。换赛季重跑自动跟着变，不必维护名单。
     站内字段点名的也顺着走（site_links()）：异域职业物品两栏各有哪些之灵，manifest
     里每栏只记了初始那一枚，全表写在 `data/authored/armory/weapon-meta.json` 的 `perk_columns` 上。
 
@@ -893,10 +893,6 @@ def trim(kept, plugs, root):
             row['derived']['catalyst'] = [c for c in cat if c in live]
             if not row['derived']['catalyst']:
                 del row['derived']['catalyst']
-        if 'covers' in row:
-            row['covers'] = [c for c in row['covers'] if c in live]
-            if not row['covers']:
-                del row['covers']
     for h, one in list(plugs.items()):
         plugs[h] = [p for p in one if p in live]
     keep_sets = {str(e[f]) for row in kept.values()

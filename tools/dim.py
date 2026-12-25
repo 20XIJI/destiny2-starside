@@ -14,16 +14,11 @@ DIM 在导入与应用时都不校验插件属不属于那一栏：插错了编�
 Bungie 拒掉。所以这里每一枚都要落在那一栏自己的插件池里，落不上即中止。
 """
 
-import json
-from urllib.parse import quote
-
 import items
 import migrate
 import resolve
 import rows
 from markup import BRANCH, CLASSES, die
-
-DIM = 'https://app.destinyitemmanager.com/loadouts?loadout='
 
 CLASS_TYPE = {'泰坦': 0, '猎人': 1, '术士': 2}
 assert set(CLASS_TYPE) == set(CLASSES)
@@ -178,15 +173,20 @@ def armor(sec, cls):
     return out, exotic, perks, bonuses
 
 
+def _minted(f, key):
+    s = str(key)
+    return f.entities.get(s) or f.entities.get('site:' + s) or next(
+        (v for v in f.entities.values() if v.get('legacy_id') == s), None
+    )
+
+
 def skipped_mods(rec):
     f = rows.facts()
     sec = migrate.flat(rec)
     out = []
     for part in BUCKETS:
         for key, name in stamped(sec.get(part) or [], part):
-            minted = f.entities.get(str(key)) or f.entities.get('site:' + str(key)) or next(
-                (v for v in f.entities.values() if v.get('legacy_id') == str(key)), None
-            )
+            minted = _minted(f, key)
             if minted and minted.get('kind') == MINTED_FAMILY and name not in out:
                 out.append(name)
     return out
@@ -199,11 +199,9 @@ def mods(sec):
     out = []
     for part in BUCKETS:
         for key, name in stamped(sec.get(part) or [], part):
-            minted = f.entities.get(str(key)) or f.entities.get('site:' + str(key)) or next(
-                (v for v in f.entities.values() if v.get('legacy_id') == str(key)), None
-            )
+            minted = _minted(f, key)
             if minted:
-                if minted.get('kind') != 'mod_family':
+                if minted.get('kind') != MINTED_FAMILY:
                     die('%s的「%s」(%s) 不是护甲模组' % (part, name, key))
                 continue
             cat = (f.items[str(key)].get('plug') or {}).get('plugCategoryIdentifier', '')
@@ -257,8 +255,3 @@ def loadout(rec, url):
     if params:
         out['parameters'] = params
     return out
-
-
-def link(rec, url):
-    return DIM + quote(json.dumps(loadout(rec, url), ensure_ascii=False,
-                                  separators=(',', ':')), safe='')

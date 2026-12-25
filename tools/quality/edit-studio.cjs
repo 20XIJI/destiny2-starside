@@ -1387,7 +1387,7 @@ runTest('Plan B: icon classification, lossless round-trip, gear icon search (wea
   assert.equal(armorHits[0].kind, 'armor')
   assert.equal(armorHits[0].name, '星火协议')
   assert.equal(armorHits[0].src, `../assets/icons/${armorHits[0].iconHash}.webp`)
-  assert.equal(armorHits[0].meta, '异域护甲 · 术士 · 胸部护甲')
+  assert.equal(armorHits[0].meta, '异域护甲 · 术士 · 胸甲')
 
   const byHashHits = E.searchGearIcons(wData, armorHits[0].iconHash, 'all', { here: '' })
   assert.ok(byHashHits.some((h) => h.name === '星火协议' && h.src === `assets/icons/${armorHits[0].iconHash}.webp`))

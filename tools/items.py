@@ -201,14 +201,14 @@ TERMS = [
     ("疲惫", None, ["力竭"]),
     ("起源特性", None, ["源头特性", "起源 Perk"]),
     ("终结技", "enemy", []),
-    ("冰霜护甲", "el-stasis", ["冰霜铠甲"]),
+    ("冰霜护甲", MECH["冰霜护甲"], ["冰霜铠甲"]),
     ("红血", "bar-red", ["杂兵", "普通士兵", "普通敌人", "普通战斗人员"]),
     ("橙血", "bar-orange", ["精英"]),
     ("初级首领", "bar-yellow", ["黄血", "小头目"]),
     ("战斗人员", "enemy", ["敌人"]),
     ("威能弹药", "ammo-heavy", ["重型弹药"]),
-    ("虚弱", "deb-void", ["削弱"]),
-    ("震颤", "deb-arc", ["感电"]),
+    ("虚弱", MECH["虚弱"], ["削弱"]),
+    ("震颤", MECH["震颤"], ["感电"]),
     ("精准命中", "stack", ["精密命中"]),
     ("精准击杀", None, ["精密击杀"]),
     ("精准伤害", None, ["精确伤害"]),
@@ -236,14 +236,6 @@ TERMS = [
     ("层层不绝", None, ["层层不觉"]),
     ("最后一愿", None, ["最后遗愿"]),
     ("护甲充能", "armor-charge", []),
-    ("焕光", "el-solar", []),
-    ("恢复", "el-solar", []),
-    ("虚空覆盖护盾", "el-void", []),
-    ("覆盖护盾", "pickup", []),
-    ("不稳定", "deb-void", []),
-    ("压制", "deb-void", []),
-    ("减速", "deb-stasis", []),
-    ("点燃", "deb-solar", []),
     ("能量球", "orb", []),
     ("特殊弹药", "ammo-special", []),
     ("生命值", "health", []),
@@ -282,7 +274,7 @@ TERMS = [
     ("风暴怒吼", "el-stasis", ["冰川咆哮"]),
     ("区域拒止", None, ["区域拒绝"]),
     ("重伤", None, ["濒死生命值", "危急", "关键{health|生命值}"]),
-    ("灼烧", "deb-solar", ["焦灼"]),
+    ("灼烧", MECH["灼烧"], ["焦灼"]),
     ("残余", None, ["残存"]),
     ("玻璃拱顶", None, ["玻璃宝库"]),
     ("救赎的边缘", None, ["救赎边缘"]),
@@ -298,6 +290,9 @@ TERMS = [
     ("克洛塔的末日", None, ["克洛塔末日"]),
     ("内欧姆那", None, ["内奥姆那", "内欧姆纳"]),
     ("仄", None, ["老九"]),
+] + [
+    (w, MECH[w], [])
+    for w in ("焕光", "恢复", "虚空覆盖护盾", "覆盖护盾", "不稳定", "压制", "减速", "点燃")
 ]
 
 
@@ -528,7 +523,7 @@ def distill_perks():
         if shell.source_path(slug) is None:
             continue
         for h in rows.heads(slug):
-            aegis = f.review("Aegis", h)
+            aegis = f.review("Aegis", resolve.parse_ref(h))
             entries = [aegis] if aegis else []
             for entry in entries:
                 for val in entry.values():

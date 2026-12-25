@@ -17,7 +17,7 @@ The Rotation Shop (`/eververse/index.html`) displays Eververse bright-dust and s
 
 Preconditions:
 
-- `node tools/verify_site.cjs --doctor` passes; for manual populated-shop checks, clear `localStorage` and stub `**/rotation/eververse.json*` and `**/rotation/xur.json*` with future `resetAt` / `departure` timestamps.
+- `node tools/verify_site.cjs --doctor` passes; for manual populated-shop checks, clear `localStorage` and stub `**/rotation/eververse.json*` and `**/rotation/xur.json*` with future `resetAt` timestamps.
 
 - **Automated baseline.** Run `node tools/verify_site.cjs --route /eververse/index.html`. Expect `routes 1/1`.
 - **Populated tabs & embedded Xûr calculator (`shop-render`, `shop-tabs`, `shop-xur-calc`, `shop-ada`).** Stub `eververse.json*` and `xur.json*` via `playwright-cli -s="$RUN_ID" route`, navigate to `/eververse/index.html`, confirm `.ev-card` items render with `.ev-status-bar` not `.is-stale`, click `#xur` (confirm `article.ev-card-exo-wpn`, `article.xur-r-weapon`, and `#xur-armor-calc [data-ac="item-tag"]` updating on `.xur-armor-piece[data-xur-armor]` click), then click `#ada` and confirm `#ev-ada .ev-card` renders.
@@ -27,4 +27,4 @@ Preconditions:
 
 - Rotation JSON requests include a cache-busting query string; always match with wildcard suffixes (`**/rotation/eververse.json*`, `**/rotation/xur.json*`).
 - Cached payloads in `localStorage` suppress `.ev-error` on 404; clear `localStorage` before testing offline error banners.
-- Keep stubbed `resetAt` and `departure` timestamps in the future so `.is-stale` checks remain deterministic on any day of the week.
+- Keep stubbed `resetAt` timestamps in the future so `.is-stale` checks remain deterministic on any day of the week.

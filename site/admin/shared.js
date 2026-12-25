@@ -1,7 +1,7 @@
 ;(function () {
   'use strict'
 
-  var FALLBACK = { terms: [], tokens: {}, classes: [], pageClasses: {}, guard: [], items: [], keep: [], g6: [], mech: [] }
+  var FALLBACK = { terms: [], tokens: {}, classes: [], pageClasses: {}, guard: [], items: [], keep: [], g3: [], mech: [] }
   function terms () { return window.starsideTerms || FALLBACK }
 
   function tok (v) {
@@ -69,7 +69,7 @@
     return b
   }
 
-  function lint (text, at, g6, ok, checkMech) {
+  function lint (text, at, g3, ok, checkMech) {
     var T = terms()
     at = at || { cols: 0, head: false }
     ok = ok || T.classes
@@ -127,7 +127,7 @@
         var c = D().cells(line)
         if (c !== at.cols) errs.push('这一行 ' + c + ' 格，表头是 ' + at.cols + ' 格')
       }
-      if ((!g6 && !useMech) || isHead || !line || line.charAt(0) === '#' || KEY_LINE.test(line)) return
+      if ((!g3 && !useMech) || isHead || !line || line.charAt(0) === '#' || KEY_LINE.test(line)) return
       var end = D().titleEnd(line)
       var taken = ranges(line, [/\]\([^)]*\)/g])
       T.guard.forEach(function (g) {
@@ -136,7 +136,7 @@
       })
       var span = D().marked(line)
       var matchedWords = {}
-      if (g6) {
+      if (g3) {
         var bk = buckets(T.items)
         var seen = {}
         var hit = []
@@ -218,6 +218,14 @@
     'stale operation': '操作序号已过期，请刷新',
     'bad lv': '级别不合法',
     'bad uid': 'UID 不能为空',
+    'bad name': '名称不能为空',
+    'bad heading': '标题级别或结构不合法',
+    'bad baseOk': '状态校验参数不合法',
+    'bad kind': '记录类型不合法',
+    'too many submissions': '投稿数量超过单次上限',
+    'bad slots': '光尘轮换槽位格式不合法',
+    'bad adaSlots': '艾达-1 轮换槽位格式不合法',
+    'bad kyber': '仄轮换数据格式不合法',
     'missing BUNGIE_API_KEY': '未配置 Bungie API 密钥',
     'server error': '服务端异常，请稍后重试'
   }
@@ -322,7 +330,15 @@
     var rt = localStorage.getItem('sa_rt')
     if (!rt) return Promise.reject(new Error('forbidden'))
     renewing = auth('/auth/v1/token', { grant_type: 'refresh_token', refresh_token: rt })
-      .then(function (j) { renewing = null; tok(j) }, function (e) {
+      .then(function (j) {
+        renewing = null
+        if (!j || !j.access_token) {
+          if (localStorage.getItem('sa_rt') !== rt) return
+          throw new Error('登录状态刷新失败')
+        }
+        if (localStorage.getItem('sa_rt') !== rt) return
+        tok(j)
+      }, function (e) {
         renewing = null
         if (localStorage.getItem('sa_rt') !== rt) return
         throw e.denied ? new Error('forbidden') : e

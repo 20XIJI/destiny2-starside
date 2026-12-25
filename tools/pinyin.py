@@ -219,7 +219,9 @@ def item_catalog() -> tuple[list[str], list[str]]:
         add(rec)
         for sp in rec.get('setPerks') or ():
             pref = sp.get('perk') if isinstance(sp, dict) else None
-            perk = facts.at(str(pref)) if pref else None
+            ps = str(pref) if pref else ''
+            pref_ref = ps if ':' in ps else ('perk:' + ps if ps else '')
+            perk = facts.at(pref_ref) if pref_ref else None
             if perk:
                 add(perk)
     for rec in facts.minted.values():
@@ -263,7 +265,7 @@ def build_split() -> tuple[bytes, str, str]:
         separators=(',', ':'),
     ).encode('utf-8')
     ver = hashlib.md5(raw_inner).hexdigest()[:8]
-    gz = io_util.dump_json_gz({'v': ver, 'd': data, 'w': names, 'e': ens, 'a': aliases})
+    gz = io_util.dump_json_gz({'ver': ver, 'd': data, 'w': names, 'e': ens, 'a': aliases})
     match_out = 'window.starsidePyVer = %s;\n%s' % (json.dumps(ver), match)
     return gz, match_out, ver
 

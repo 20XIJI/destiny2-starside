@@ -284,7 +284,7 @@
     const normT = Array.isArray(T?.terms) && Array.isArray(T.keep) && Array.isArray(T.guard) && Array.isArray(T.items)
       ? T
       : Object.assign({
-        terms: [], tokens: {}, classes: [], pageClasses: {}, guard: [], items: [], keep: [], g6: [], mech: []
+        terms: [], tokens: {}, classes: [], pageClasses: {}, guard: [], items: [], keep: [], g3: [], mech: []
       }, T || {})
     const prevTerms = window.starsideTerms
     let res
@@ -1275,7 +1275,6 @@
         : (isDocProse ? { type: 'prose-blk', node, blk: res.blk, end: res.end, tag: node.tagName } : null),
       fields: [{
         draftKey, kind: 'doc', label: colLabel, inCell: inTable, numericOnly: Boolean(inTable && tierCols[res.cell]),
-        g6: B.DOC.startsWith('docs/') && (B.terms().g6 || []).includes(B.DOC.slice(5)) && !head && res.cell !== 0,
         head, blk: res.blk, cell: res.cell, anchor: res.anchor,
         before: res.before, value: UI.drafts[draftKey] ? UI.drafts[draftKey].after : (mine ? mine.after : res.before), mode: 'rich'
       }]

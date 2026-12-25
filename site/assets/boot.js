@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var CACHE_NAME = 'starside-data-v1';
+  var CACHE_NAME = 'starside-data-v2';
   var BUILDS_CACHE = 'starside-builds-v1';
   var BOOT_SRC = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
   var mem = Object.create(null);
@@ -64,10 +64,10 @@
       return inflight[reqUrl];
     }
 
-    var useCache = !isLocalHost() && typeof caches !== 'undefined' && (!o.strict || !!v);
-    var hit = false;
     var pre = (typeof window !== 'undefined' && window.__ssPre && window.__ssPre[reqUrl]) || null;
     if (pre) delete window.__ssPre[reqUrl];
+    var useCache = !isLocalHost() && typeof caches !== 'undefined' && (!!v || !!pre) && (!o.strict || !!v);
+    var hit = false;
 
     var fromCache = pre
       ? pre.then(function (res) {
@@ -99,8 +99,7 @@
         if (!data || typeof data !== 'object') {
           throw new Error('数据格式错误：' + reqUrl);
         }
-        var dataVer = (typeof data.v === 'string' && data.v)
-          || (typeof data.ver === 'string' && data.ver) || '';
+        var dataVer = (typeof data.ver === 'string' && data.ver) || '';
         if (o.strict && v && dataVer !== v) {
           throw new Error('数据版本不匹配：期望 ' + v + '，实际 ' + dataVer);
         }
@@ -150,9 +149,17 @@
     pyState = 1;
     var f = 'pinyin-match.js';
     var base = (opts && opts.base) || BOOT_SRC;
-    var l = !base && document.querySelector('link[href$="assets/site.css"]');
-    var src = base ? new URL(f, base).href
-      : (l ? l.href.replace('assets/site.css', 'assets/' + f) : resolveUrl('assets/' + f));
+    var src;
+    if (base && /\/assets\/boot\.js(?:[?#]|$)/.test(base)) {
+      src = new URL(f, base).href;
+    } else if (base && /\/builds\/view\.bundle\.js(?:[?#]|$)/.test(base)) {
+      src = new URL('../assets/' + f, base).href;
+    } else if (opts && opts.base) {
+      src = new URL(f, opts.base).href;
+    } else {
+      var l = document.querySelector('link[href$="assets/site.css"]');
+      src = l ? l.href.replace('assets/site.css', 'assets/' + f) : resolveUrl('assets/' + f);
+    }
     var el = null;
     function done() {
       pyState = 2;

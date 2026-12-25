@@ -20,8 +20,8 @@
   var PART_LABEL = {
     '头盔': '头盔',
     '护臂': '臂铠',
-    '胸甲': '胸部护甲',
-    '腿部': '腿部护甲',
+    '胸甲': '胸甲',
+    '腿部': '腿甲',
     '职业物品': '职业物品'
   };
 
@@ -238,14 +238,18 @@
     var token = e[5];
     var sub = e[6];
     var dKind = e[7];
+    var dKey = e[9] || '';
 
     var ic = iconTag(icon, CELL_ICON[cls] || 32, up, false);
     var shown = labelOverride || name;
     var label = token ? '<span class="' + esc(token) + '">' + esc(shown) + '</span>' : esc(shown);
     var subHtml = sub ? '<span class="sub">' + esc(sub) + '</span>' : '';
     var qStr = q ? '?q=' + q : '';
+    var dKeyStr = dKind != null
+      ? page + '\t' + name + '\t' + dKind + (dKey ? '\t' + dKey : '')
+      : '';
     var dAttr = dKind != null
-      ? ' data-d="' + esc(page + '\t' + name + '\t' + dKind).replace(/\t/g, '&#9;') + '"'
+      ? ' data-d="' + esc(dKeyStr).replace(/\t/g, '&#9;') + '"'
       : '';
     var cell = '<a class="' + cls + '"' + dAttr + ' href="' + esc(up + page + '/index.html') +
       qStr + '#' + esc(anchor) + '">' + ic + '<span class="nm">' + label + subHtml + tail + '</span></a>';
@@ -701,15 +705,10 @@
     }
   }
 
-  function updateFooter(stamp, footNote) {
+  function updateFooter(stamp) {
     var el = document.querySelector('.site-foot .stamp');
     if (!el || !stamp) return;
     el.textContent = '更新 ' + stamp;
-    var p = el.parentNode;
-    if (p && footNote) {
-      while (el.nextSibling) p.removeChild(el.nextSibling);
-      p.appendChild(document.createTextNode('，' + footNote));
-    }
   }
 
   function attachCopy(main, build, shard) {
@@ -780,11 +779,12 @@
 
       main.className = (isSet ? 'set ' : '') + 'b-' + brSlug;
       main.dataset.tier = build.tr;
+      main.dataset.buildId = parsed.season + '/' + parsed.slug;
       main.innerHTML = renderBuildHtml(build, shard, parsed.slug, { up: '../../' });
 
       document.title = title + ' · ' + (isSet ? '配装合集' : '配装推荐') + ' · Starside';
       updateNav(title, isSet, shard.seasonCn || '');
-      updateFooter(build.u, build.foot || '');
+      updateFooter(build.u);
       attachCopy(main, build, shard);
 
       if (window.starsideLikes && typeof window.starsideLikes.mount === 'function') {

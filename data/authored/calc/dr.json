@@ -3,7 +3,6 @@
   "constants": {
     "healthRaw": 70,
     "healthIntrinsicDR": 0.341,
-    "shieldBase": 130,
     "chestModCap": 3,
     "setPieceCap": 5,
     "pressures": [
@@ -61,9 +60,6 @@
       "href": "../game-mechanics/index.html#sec-3",
       "info": "生命值属性超过 100 后按 11 档实测曲线提高对战斗人员的护盾值，200 时提供 +20（总护盾 150）。",
       "stat": {
-        "options": [100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200],
-        "labels": ["≤100", "110", "120", "130", "140", "150", "160", "170", "180", "190", "200"],
-        "bonus": [0, 4, 7.3, 10.1, 12.4, 14.2, 15.8, 17, 18.1, 19.1, 20],
         "initial": 0,
         "input": {"min": 0, "max": 200, "step": 10, "label": "数值"}
       }
@@ -438,8 +434,7 @@
       "kind": "toggle",
       "formula": {"type": "const", "val": 0.15},
       "refs": ["trait:3291013836"],
-      "href": "../elements/arc/index.html?q=%E5%A2%9E%E5%B9%85#sec-1",
-      "subclasses": ["arc", "prismatic"]
+      "href": "../elements/arc/index.html?q=%E5%A2%9E%E5%B9%85#sec-1"
     },
     {
       "id": "flow-state",
@@ -452,8 +447,7 @@
       "classes": ["hunter"],
       "formula": {"type": "superSwitch", "normal": 0.32, "inSuper": 0.1},
       "refs": ["item:4194622036"],
-      "href": "../elements/arc/index.html?q=%E6%B5%81%E5%8A%A8%E7%8A%B6%E6%80%81#sec-4",
-      "worksInSuper": true
+      "href": "../elements/arc/index.html?q=%E6%B5%81%E5%8A%A8%E7%8A%B6%E6%80%81#sec-4"
     },
     {
       "id": "juggernaut-enemy",
@@ -524,8 +518,7 @@
       "kind": "toggle",
       "formula": {"type": "const", "val": 0.15},
       "icon": "assets/icons/DestinyDamageTypeDefinition_092d066688b879c807c3b460afdd61e6.webp",
-      "info": "速度提升：15% 伤害抗性。",
-      "subclasses": ["arc", "prismatic"]
+      "info": "速度提升：15% 伤害抗性。"
     },
     {
       "id": "tempest-strike",
@@ -551,8 +544,7 @@
       "classes": ["titan"],
       "formula": {"type": "const", "val": 0.8},
       "refs": ["item:1980796563", "item:2708585279"],
-      "href": "../elements/arc/index.html?q=%E9%9B%B7%E9%9C%86%E4%B8%80%E5%87%BB#sec-5",
-      "subclasses": ["arc", "prismatic"]
+      "href": "../elements/arc/index.html?q=%E9%9B%B7%E9%9C%86%E4%B8%80%E5%87%BB#sec-5"
     },
     {
       "id": "consecration",
@@ -566,8 +558,7 @@
       "formula": {"type": "none"},
       "refs": ["item:1262901520", "item:2984351206"],
       "href": "../elements/prismatic/index.html?q=%E7%A5%9E%E5%9C%A3%E7%8C%AE%E7%A5%AD#sec-4",
-      "resistGrant": 2,
-      "subclasses": ["solar", "prismatic"]
+      "resistGrant": 2
     },
     {
       "id": "unbreakable",
@@ -580,8 +571,7 @@
       "classes": ["titan"],
       "formula": {"type": "const", "val": 0.95},
       "refs": ["item:1262901521", "item:1602994571"],
-      "href": "../elements/prismatic/index.html?q=%E5%9D%9A%E4%B8%8D%E5%8F%AF%E6%91%A7#sec-4",
-      "subclasses": ["void", "prismatic"]
+      "href": "../elements/prismatic/index.html?q=%E5%9D%9A%E4%B8%8D%E5%8F%AF%E6%91%A7#sec-4"
     },
     {
       "id": "void-overshield",
@@ -596,8 +586,7 @@
       "icon": "assets/icons/9aa4002a8b199d7b8c1444d6f0aec030.webp",
       "info": "虚空覆盖护盾：70% 抗性 + 45 点覆盖护盾 · 仅作用于护盾。",
       "overshield": 45,
-      "shieldOnly": true,
-      "subclasses": ["void", "prismatic"]
+      "shieldOnly": true
     },
     {
       "id": "healing-rift",
@@ -620,8 +609,7 @@
       "icon": "assets/icons/21c913ded4a635f654ee47bed3d780be.webp",
       "href": "../elements/class-abilities/index.html?q=%E6%B2%BB%E6%84%88%E8%A3%82%E7%97%95#sec-3",
       "blockedBy": ["void-overshield"],
-      "overshield": 15,
-      "subclasses": ["solar", "prismatic"]
+      "overshield": 15
     },
     {
       "id": "frost-armor",
@@ -638,9 +626,7 @@
       },
       "formula": {"type": "frostArmor"},
       "refs": ["trait:106947924"],
-      "href": "../elements/stasis/index.html?q=%E5%86%B0%E9%9C%9C%E6%8A%A4%E7%94%B2#sec-1",
-      "subclasses": ["stasis", "prismatic"],
-      "worksInSuper": true
+      "href": "../elements/stasis/index.html?q=%E5%86%B0%E9%9C%9C%E6%8A%A4%E7%94%B2#sec-1"
     },
     {
       "id": "winters-shroud",
@@ -653,8 +639,7 @@
       "classes": ["hunter"],
       "formula": {"type": "const", "val": 0.5},
       "refs": ["item:2835214902", "item:2934767477"],
-      "href": "../elements/prismatic/index.html?q=%E4%B8%A5%E5%86%AC%E5%B8%B7%E5%B9%95#sec-3",
-      "subclasses": ["stasis", "prismatic"]
+      "href": "../elements/prismatic/index.html?q=%E4%B8%A5%E5%86%AC%E5%B8%B7%E5%B9%95#sec-3"
     },
     {
       "id": "cryoclasm",
@@ -719,8 +704,7 @@
       "kind": "toggle",
       "formula": {"type": "superSwitch", "normal": 0.45, "inSuper": 0.0},
       "refs": ["trait:3173573497"],
-      "href": "../elements/strand/index.html?q=%E7%BB%87%E9%80%A0%E9%93%A0%E7%94%B2#sec-1",
-      "subclasses": ["strand", "prismatic"]
+      "href": "../elements/strand/index.html?q=%E7%BB%87%E9%80%A0%E9%93%A0%E7%94%B2#sec-1"
     },
     {
       "id": "facet-of-protection",
@@ -775,7 +759,6 @@
       "formula": {"type": "const", "val": 0.85},
       "refs": ["item:119041298", "item:2529942644"],
       "href": "../elements/arc/index.html?q=%E9%9B%B7%E9%9C%86%E5%86%B2%E5%87%BB#sec-5",
-      "subclasses": ["arc", "prismatic"],
       "super": true
     },
     {
@@ -790,7 +773,6 @@
       "formula": {"type": "const", "val": 0.89},
       "refs": ["item:2370269388", "item:3769507635"],
       "href": "../elements/arc/index.html?q=%E9%A3%8E%E6%9A%B4%E8%BE%B9%E7%BC%98#sec-4",
-      "subclasses": ["arc", "prismatic"],
       "super": true
     },
     {
@@ -820,7 +802,6 @@
       "refs": ["item:1081893460", "item:1869939007"],
       "icon": "calc/icons/ecb2d79d1a.webp",
       "href": "../elements/arc/index.html?q=%E9%9B%B7%E9%9C%86%E4%B8%87%E9%92%A7#sec-6",
-      "subclasses": ["arc", "prismatic"],
       "super": true
     },
     {
@@ -864,7 +845,6 @@
       "formula": {"type": "const", "val": 0.902},
       "refs": ["item:2529942647", "item:2747500761"],
       "href": "../elements/solar/index.html?q=%E7%83%88%E7%84%B0%E6%88%98%E9%94%A4#sec-5",
-      "subclasses": ["solar", "prismatic"],
       "super": true
     },
     {
@@ -924,7 +904,6 @@
       "refs": ["perk:3205500087"],
       "icon": "assets/icons/e19ebe4d56d6f95d582703f6b481813f.webp",
       "info": "黄金枪：60% 伤害抗性。",
-      "subclasses": ["solar", "prismatic"],
       "super": true
     },
     {
@@ -999,7 +978,6 @@
       "formula": {"type": "const", "val": 0.9},
       "refs": ["item:1869939005", "item:2274196884"],
       "href": "../elements/solar/index.html?q=%E7%83%88%E7%84%B0%E4%B9%8B%E6%AD%8C#sec-6",
-      "subclasses": ["solar", "prismatic"],
       "super": true
     },
     {
@@ -1028,7 +1006,6 @@
       "formula": {"type": "const", "val": 0.898},
       "refs": ["item:1656118682", "item:1869939004"],
       "href": "../elements/void/index.html?q=%E6%96%B0%E6%98%9F%E7%82%B8%E5%BC%B9%EF%BC%9A%E7%81%BE%E5%8F%98#sec-6",
-      "subclasses": ["void", "prismatic"],
       "super": true
     },
     {
@@ -1071,7 +1048,6 @@
       "formula": {"type": "const", "val": 0.906},
       "refs": ["item:2370269389", "item:2722573683"],
       "href": "../elements/void/index.html?q=%E6%9A%97%E5%BD%B1%E7%AE%AD%E7%9F%A2%EF%BC%9A%E7%8B%A9%E7%8C%8E%E9%99%B7%E9%98%B1#sec-4",
-      "subclasses": ["void", "prismatic"],
       "super": true
     },
     {
@@ -1130,7 +1106,6 @@
       "formula": {"type": "const", "val": 0.9},
       "refs": ["item:2529942646", "item:4260353955"],
       "href": "../elements/void/index.html?q=%E6%9A%AE%E5%85%89%E5%86%9B%E7%81%AB#sec-5",
-      "subclasses": ["void", "prismatic"],
       "super": true
     },
     {
@@ -1145,7 +1120,6 @@
       "formula": {"type": "const", "val": 0.902},
       "refs": ["item:1869939006", "item:3683904166"],
       "href": "../elements/stasis/index.html?q=%E4%B8%A5%E5%86%AC%E4%B9%8B%E6%80%92#sec-6",
-      "subclasses": ["stasis", "prismatic"],
       "super": true
     },
     {
@@ -1161,7 +1135,6 @@
       "formula": {"type": "const", "val": 0.906},
       "refs": ["item:2370269391", "item:2625980631"],
       "href": "../elements/stasis/index.html?q=%E6%B2%89%E9%BB%98%E7%8B%82%E5%95%B8#sec-4",
-      "subclasses": ["stasis", "prismatic"],
       "super": true
     },
     {
@@ -1176,7 +1149,6 @@
       "formula": {"type": "const", "val": 0.894},
       "refs": ["item:2021620139", "item:2529942645"],
       "href": "../elements/stasis/index.html?q=%E5%86%B0%E5%B7%9D%E9%9C%87%E5%87%BB#sec-5",
-      "subclasses": ["stasis", "prismatic"],
       "super": true
     },
     {
@@ -1191,7 +1163,6 @@
       "formula": {"type": "const", "val": 0.9},
       "refs": ["item:2529942642", "item:3574662354"],
       "href": "../elements/strand/index.html?q=%E5%89%91%E5%88%83%E4%B9%8B%E6%80%92#sec-5",
-      "subclasses": ["strand", "prismatic"],
       "super": true
     },
     {
@@ -1206,7 +1177,6 @@
       "formula": {"type": "const", "val": 0.89},
       "refs": ["item:2370269384", "item:2463983862"],
       "href": "../elements/strand/index.html?q=%E4%B8%9D%E7%BA%BF%E6%89%93%E5%87%BB#sec-4",
-      "subclasses": ["strand", "prismatic"],
       "super": true
     },
     {
@@ -1221,7 +1191,6 @@
       "formula": {"type": "const", "val": 0.906},
       "refs": ["item:1869939001", "item:1885339915"],
       "href": "../elements/strand/index.html?q=%E7%BB%87%E9%92%88%E9%A3%8E%E6%9A%B4#sec-6",
-      "subclasses": ["strand", "prismatic"],
       "super": true
     },
     {
@@ -1374,8 +1343,7 @@
         "options": [1, 2, 3],
         "labels": ["不屈", "狂暴者", "坚韧"],
         "initial": 1,
-        "unit": "层",
-        "select": true
+        "unit": "层"
       },
       "formula": {
         "type": "table",

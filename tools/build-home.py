@@ -1812,6 +1812,19 @@ def render(home):
     if os.path.isfile(emblems_gz) and "emblems/index.html" in seen:
         emblems_n = len(io_util.read_json_gz(emblems_gz).get("items") or ())
         out = shell.sync_card(out, "emblems/index.html", ("名片", emblems_n))
+    if os.path.isfile(os.path.join(shell.SITE, "seasons", "index.html")) and "seasons/index.html" in seen:
+        s_n = len(re.findall(r'<span class="ch-num">', read("seasons/index.html")))
+        out = shell.sync_card(out, "seasons/index.html", ("赛季", s_n))
+    if os.path.isfile(os.path.join(shell.SITE, "game-mechanics", "index.html")) and "game-mechanics/index.html" in seen:
+        gm_secs = dict(sections("game-mechanics"))
+        mod_n = len(re.findall(r'<th scope="row"', gm_secs.get("活动修改器", "")))
+        bane_n = len(re.findall(r'<th scope="row"', gm_secs.get("战斗人员祸因", "")))
+        out = shell.sync_card(out, "game-mechanics/index.html", ("修改器", mod_n))
+        out = shell.sync_card(out, "game-mechanics/index.html", ("祸因", bane_n))
+    if os.path.isfile(os.path.join(shell.SITE, "ability-cooldown", "index.html")) and "ability-cooldown/index.html" in seen:
+        cd_secs = dict(sections("ability-cooldown"))
+        cd_n = len(re.findall(r'<th scope="row"', cd_secs.get("PvE 冷却", "")))
+        out = shell.sync_card(out, "ability-cooldown/index.html", ("技能", cd_n))
     return out
 
 

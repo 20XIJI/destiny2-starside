@@ -24,7 +24,7 @@ DR_RULES = os.path.join(shell.ROOT, "data", "authored", "calc", "dr.json")
 WD_RULES = os.path.join(shell.ROOT, "data", "authored", "calc", "wd.json")
 OUT_DIR = os.path.join(shell.SITE, "calc")
 ART_MD = os.path.join(shell.KEY_DIR, "artifact-mods.md")
-S29_SHARD = os.path.join(shell.SITE, "builds", "shards", "s29.json.gz")
+SHARDS_DIR = os.path.join(shell.SITE, "builds", "shards")
 MOD_VARIANTS = os.path.join(shell.ROOT, "data", "derived", "mod-variants.json")
 
 PAGE_TITLE = "增伤与减伤计算器 · Starside"
@@ -117,9 +117,9 @@ _FIXED_FORMULA_PEAKS: dict[str, float] = {
     "surge": 0.25,
     "weaponsStat": 0.15,
     "primaryHoning": 0.12,
-    "expandingAbyss": 0.35,
-    "torch": 0.10,
-    "wrecker": 0.40,
+    "expandingAbyss": 0.087,
+    "torch": 0.20,
+    "wrecker": 2.00,
     "dmt": 0.45,
     "nlb": 0.73,
     "outbreak": 3.00,
@@ -145,15 +145,24 @@ def load_s29_artifacts(path: str = ART_MD) -> list[str]:
     return arts
 
 
-def load_s29_shard_ver(path: str = S29_SHARD) -> str:
-    """读取 s29 配装分片版本号，供前端带参导入使用。"""
-    if not os.path.isfile(path):
-        markup.die("找不到配装分片：%s" % path)
-    data = io_util.read_json_gz(path)
-    ver = str(data.get("ver") or "").strip()
-    if not ver:
-        markup.die("%s 缺少 ver 字段" % path)
-    return ver
+def load_shard_vers(shards_dir: str = SHARDS_DIR) -> dict[str, str]:
+    """扫描 site/builds/shards/*.json.gz 读取全部配装分片版本号。"""
+    if not os.path.isdir(shards_dir):
+        markup.die("找不到配装分片目录：%s" % shards_dir)
+    out: dict[str, str] = {}
+    for name in sorted(os.listdir(shards_dir)):
+        if not name.endswith(".json.gz"):
+            continue
+        stem = name[: -len(".json.gz")]
+        path = os.path.join(shards_dir, name)
+        data = io_util.read_json_gz(path)
+        ver = str(data.get("ver") or "").strip()
+        if not ver:
+            markup.die("%s 缺少 ver 字段" % path)
+        out[stem] = ver
+    if not out:
+        markup.die("%s 中未找到任何 .json.gz 配装分片" % shards_dir)
+    return out
 
 
 def _check_g1(loc: str, text: str | None, errs: list[str]) -> None:
@@ -224,7 +233,7 @@ def _resolve_full_info(s: dict[str, Any], facts: resolve.Facts) -> str | None:
                 and rec.get("itemType") in (2, 3)
             ):
                 exo = rows.exotic_text(
-                    ref_key[5:], str(facts.mechanic(ref_key).get("details") or "")
+                    ref_key, str(facts.mechanic(ref_key).get("details") or "")
                 ).strip()
                 if exo:
                     return exo
@@ -282,7 +291,6 @@ _DR_DEFAULTS: tuple[tuple[str, Any], ...] = (
     ("setHash", None),
     ("setPieces", 0),
     ("classes", None),
-    ("subclasses", None),
     ("formula", None),
     ("overshield", None),
     ("shieldOnly", False),
@@ -290,7 +298,6 @@ _DR_DEFAULTS: tuple[tuple[str, Any], ...] = (
     ("resistGrant", 0),
     ("super", None),
     ("disabledInSuper", False),
-    ("worksInSuper", False),
     ("blockedBy", None),
     ("requires", None),
     ("enemyDebuff", False),
@@ -529,7 +536,7 @@ def _validate_mode(
             if isinstance(s.get("info"), str) and str(s.get("info")).strip():
                 raw_info = str(s.get("info")).strip()
             else:
-                errs.append("%s: 缺少 realgame_details 且无内联 info" % loc)
+                errs.append("%s: 缺少 details 且无内联 info" % loc)
 
         if raw_info is not None:
             _check_g1("%s:info" % loc, raw_info, errs)
@@ -757,10 +764,10 @@ def _sort_sources(mode: str, raw: dict[str, Any], facts: resolve.Facts) -> None:
 
 def pack_payload(raw: dict[str, Any]) -> tuple[str, bytes]:
     """生成带 8 位内容 md5 版本号的确定性 gzip 载荷。"""
-    body = {k: v for k, v in raw.items() if k != "v"}
+    body = {k: v for k, v in raw.items() if k != "ver"}
     canon = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     ver = hashlib.md5(canon).hexdigest()[:8]
-    with_ver = {"v": ver, **body}
+    with_ver = {"ver": ver, **body}
     gz = io_util.dump_json_gz(with_ver)
     return ver, gz
 
@@ -768,13 +775,13 @@ def pack_payload(raw: dict[str, Any]) -> tuple[str, bytes]:
 def render_html(
     dr_ver: str,
     wd_ver: str,
-    s29_ver: str,
+    shard_vers: dict[str, str],
     dr_count: int,
     wd_count: int,
 ) -> str:
     """生成 site/calc/index.html 薄壳。"""
     pre_calc = shell.emit_sspre(
-        "starside-data-v1",
+        shell.DATA_CACHE,
         'new URL((dr?"dr.json.gz?v="+%s:"wd.json.gz?v="+%s),document.baseURI).href'
         % (json.dumps(dr_ver), json.dumps(wd_ver)),
         init_js='var dr=(new URLSearchParams(location.search)).get("m")==="dr";',
@@ -812,7 +819,7 @@ def render_html(
         "</header>\n" % mode_bar
     )
 
-    shards_attr = html.escape(json.dumps({"s29": s29_ver}, separators=(",", ":")), quote=True)
+    shards_attr = html.escape(json.dumps(shard_vers, separators=(",", ":")), quote=True)
     main = (
         '<main id="calc-app" class="calc" data-dr-ver="%s" data-wd-ver="%s" data-shards="%s">\n'
         '<section id="calc-sources" aria-label="增伤与减伤来源">\n'
@@ -875,7 +882,7 @@ def build(
     _hydrate_mode("dr", dr_raw, facts)
     _hydrate_mode("wd", wd_raw, facts)
     s29_arts = set(load_s29_artifacts())
-    s29_ver = load_s29_shard_ver()
+    shard_vers = load_shard_vers()
     mod_variants = _load_mod_variants()
     _fill_mod_variant_hrefs(dr_raw, mod_variants)
     _fill_mod_variant_hrefs(wd_raw, mod_variants)
@@ -902,7 +909,7 @@ def build(
     page_html = render_html(
         dr_ver,
         wd_ver,
-        s29_ver,
+        shard_vers,
         len(dr_raw["sources"]),
         len(wd_raw["sources"]),
     )

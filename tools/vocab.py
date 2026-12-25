@@ -116,7 +116,7 @@ def build():
         got = pagedex.must_read(page)
         SEARCHABLE[page] = got['searchable']
         for row in got['entries']:
-            if not row['name'] or row['of']:
+            if not row['name']:
                 continue
             e = dict(row, page=page, token=got['token'])
             if e.get('icon'):
@@ -124,9 +124,19 @@ def build():
             idx.setdefault(key_of(row['name']), []).append(e)
             for h in row['keys']:
                 BY_KEY.setdefault(str(h), []).append(e)
+    import mods
+    am_rows = {}
+    for hits in idx.values():
+        for r in hits:
+            if r['page'] == 'armor-mods':
+                am_rows.setdefault(r['kind'], {})[r['name']] = r['desc']
+    am_desc = {
+        (part, key_of(name)): desc
+        for part, base in am_rows.items()
+        for name, desc in mods.row_keys(part, base).items()
+    }
     for e in variants():
-        e['desc'] = next((r['desc'] for r in idx.get(key_of(e['sub']), ())
-                          if r['page'] == 'armor-mods'), '')
+        e['desc'] = am_desc.get((e['kind'], key_of(e['sub'])), '')
         idx.setdefault(key_of(e['name']), []).append(e)
         for h in e['keys']:
             BY_KEY.setdefault(str(h), []).append(e)
@@ -152,16 +162,14 @@ def in_slot(e, slot):
 def by_key(key, slot, kind=None, name=''):
     """按主键取这一槽位该用的那一条。取不到回 None。
 
-    **一枚主键在一个槽位里不一定只有一条**：护甲模组的变体与它那一族的复合行共用
-    主键（「虚空弹药生成」与「弹药生成」），一套护甲的 2 件与 4 件、它的站内名与
-    来源名（「埃希恩记忆」与「玻璃拱顶」）共用 `set:` 主键，一枚神器模组挂在好几件
-    神器下。所以先按分节收、再按名字收，两道都是偏好：收不到就不收，取剩下的第一条。
-    分节不能当限制——棱镜页的星相挂在职业那一节下（「猎人」）。
+    传入非空 kind 时分节为硬约束：对不上即回 None，避免误把其他部位或
+    其他神器的同名/同主键条目当成命中。名字仍作偏好收敛。
     """
     got = [e for e in BY_KEY.get(str(key), ()) if in_slot(e, slot)]
-    for keep in (lambda e: kind and bare_kind(e['kind']) == kind,
-                 lambda e: name and key_of(e['name']) == key_of(name)):
-        narrowed = [e for e in got if keep(e)]
+    if kind:
+        got = [e for e in got if bare_kind(e['kind']) == kind]
+    if name:
+        narrowed = [e for e in got if key_of(e['name']) == key_of(name)]
         if narrowed:
             got = narrowed
     return got[0] if got else None

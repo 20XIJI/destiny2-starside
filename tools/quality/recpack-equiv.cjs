@@ -106,6 +106,8 @@ function verifyPack(filterSlugs) {
   for (const slug of slugs) {
     const { file, pack } = pageMap.get(slug);
     const exp = truth[slug];
+    assert.strictEqual(typeof pack.ver, 'string', `${slug} (${file}): expected top-level string pack.ver`);
+    assert.strictEqual(pack.v, undefined, `${slug} (${file}): legacy top-level pack.v should be removed`);
     const up = (pack.pages[slug].src && fs.existsSync(path.join(ROOT, 'site/elements', slug, 'index.html'))) ? '../../' : '../';
     const html = engine.renderPageHtml(pack, slug, { up });
 
@@ -221,11 +223,59 @@ function verifyPack(filterSlugs) {
   }
 }
 
+function verifyEngineContracts() {
+  const synthPack = {
+    recs: { 'reviews/aegis/item:123': 'a'.repeat(40) },
+    paths: ['note'],
+    lbls: ['推荐说明'],
+    icons: [],
+    plugs: [['萤火虫', null]],
+    e: [[0, 0, '旧文案', 0]],
+    pages: {
+      demo: {
+        secs: [
+          {
+            groups: [
+              {
+                items: [
+                  {
+                    kind: 'r-weapon',
+                    key: 'item:123',
+                    id: { nm: '示例枪' },
+                    slots: [{ p: [[0, 0, 'a']] }],
+                    st: [['cd', '90', '120'], ['stat', '韧性', 10]],
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    },
+  };
+  const em = engine.editMap(synthPack);
+  assert.strictEqual(em.e[0][3], '示例枪 · 推荐说明', '3-segment review rid must intern label with item name');
+
+  const demoItem = synthPack.pages.demo.secs[0].groups[0].items[0];
+  const names = engine.itemNames(demoItem, synthPack);
+  assert.ok(names.includes('萤火虫'), 'itemNames must include weapon perk names');
+  const stTxt = engine.itemSearchText(demoItem, synthPack);
+  assert.ok(stTxt.includes('基础冷却 90 [120] 秒') && stTxt.includes('韧性 +10'), 'itemSearchText must include item.st');
+
+  const condHtml = engine.prose('{cond|条件：}\n第二行', null, synthPack, { rich: true, up: '../', eager: 0, refs: 0 });
+  assert.strictEqual(condHtml, '<p><span class="cond">条件：</span><br>第二行</p>', 'prose must not double-wrap cond span');
+  assert.strictEqual(engine.inline('[a\nb](https://example.com)', true), '[a\nb](https://example.com)', 'LINK must reject newlines');
+}
+
 if (require.main === module) {
+  verifyEngineContracts();
   verifyPack(process.argv.slice(2));
 } else {
   const { test } = require('./harness.cjs');
   test('recpack-equiv: all RecPack pages match render.py plain text and editMap', () => {
     verifyPack([]);
+  });
+  test('recpack-equiv: engine ver/rid/item.st/itemNames/condSpan contracts', () => {
+    verifyEngineContracts();
   });
 }

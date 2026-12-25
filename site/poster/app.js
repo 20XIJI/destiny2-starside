@@ -44,7 +44,14 @@
     artifact: 'art-perk',
     buff: 'buff',
     enemy: 'enemy',
-    note: 'note'
+    note: 'note',
+    'el-solar': 'el-solar',
+    'el-arc': 'el-arc',
+    'el-void': 'el-void',
+    'el-stasis': 'el-stasis',
+    'el-strand': 'el-strand',
+    'el-prismatic': 'el-prismatic',
+    'art-perk': 'art-perk'
   };
 
   function todayStr() {
@@ -247,7 +254,7 @@
     s = s.replace(/`([^`]+)`/g, function (_, c) {
       return holder('<code>' + c + '</code>');
     });
-    s = s.replace(/\{([a-z]+)\|([^}]+)\}/g, function (m, tk, txt) {
+    s = s.replace(/\{([a-z]+(?:-[a-z]+)*)\|([^}]+)\}/g, function (m, tk, txt) {
       if (!Object.prototype.hasOwnProperty.call(TOKEN_CLS, tk)) return m;
       return holder('<span class="' + TOKEN_CLS[tk] + '">' + txt + '</span>');
     });
@@ -710,13 +717,13 @@
     }
 
     if (isColor) {
-      var outerM = /\{([a-z]+)\|$/.exec(pre);
+      var outerM = /\{([a-z]+(?:-[a-z]+)*)\|$/.exec(pre);
       if (outerM && Object.prototype.hasOwnProperty.call(TOKEN_CLS, outerM[1]) && post.startsWith('}')) {
         var rStart = start - outerM[0].length;
         applyEdit(ta, rStart, end + 1, before + sel + after, rStart + before.length, rStart + before.length + sel.length);
         return;
       }
-      var innerM = /^\{([a-z]+)\|([^}]+)\}$/.exec(sel);
+      var innerM = /^\{([a-z]+(?:-[a-z]+)*)\|([^}]+)\}$/.exec(sel);
       if (innerM && Object.prototype.hasOwnProperty.call(TOKEN_CLS, innerM[1])) {
         applyEdit(ta, start, end, before + innerM[2] + after, start + before.length, start + before.length + innerM[2].length);
         return;

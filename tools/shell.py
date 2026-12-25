@@ -124,6 +124,7 @@ def pages():
 
 
 SITE_NAME = "Starside"
+DATA_CACHE = "starside-data-v2"
 THEME = "#0b0d14"
 BILIBILI = "https://space.bilibili.com/26117485"
 COMPENDIUM_URL = (

@@ -705,11 +705,12 @@ function createMiniDom(html) {
   return { doc }
 }
 
-async function bootRealForm(isSet, V, { fetch, guardLeave } = {}) {
+async function bootRealForm(isSet, V, { fetch, guardLeave, importDialog } = {}) {
   const htmlPath = path.join(site, isSet ? 'builds/new/set/index.html' : 'builds/new/index.html')
   const { doc } = createMiniDom(fs.readFileSync(htmlPath, 'utf8'))
   const formSrc = fs.readFileSync(path.join(site, 'builds/new/form.js'), 'utf8')
   const dialect = require(path.join(site, 'admin/dialect.js'))
+  const boundDialogs = []
   const win = {
     starsideSource: source,
     starsideDialect: dialect,
@@ -729,18 +730,25 @@ async function bootRealForm(isSet, V, { fetch, guardLeave } = {}) {
     requestAnimationFrame: (fn) => fn(),
     getComputedStyle: () => ({ color: '', paddingRight: '0', borderLeftWidth: '0', borderRightWidth: '0' }),
     URL,
+    __import: async (specifier) => {
+      if (typeof importDialog === 'function') return importDialog(specifier)
+      return { bindDialogDismiss: (dlg) => { boundDialogs.push(dlg) } }
+    },
   }
   box.globalThis = box
   vm.createContext(box)
-  vm.runInContext(formSrc, box, { filename: 'site/builds/new/form.js' })
+  const patchedSrc = formSrc.replace(/\bimport\(url\)/, '__import(url)')
+  assert.notEqual(patchedSrc, formSrc, 'form.js must call dynamic import(url) inside getDialog()')
+  vm.runInContext(patchedSrc, box, { filename: 'site/builds/new/form.js' })
   await win.starsideFormReady
-  return { form: win.starsideForm, doc }
+  return { form: win.starsideForm, doc, boundDialogs }
 }
 
-async function interactiveForm(isSet) {
+async function interactiveForm(isSet, opts = {}) {
   const requests = []
   let dirty
-  const { form, doc } = await bootRealForm(isSet, readGz('builds/vocab.json.gz'), {
+  const { form, doc, boundDialogs } = await bootRealForm(isSet, readGz('builds/vocab.json.gz'), {
+    importDialog: opts.importDialog,
     guardLeave(check) { dirty = check },
     // Even a cancelled request can have a response queued for delivery.
     fetch(url, init) {
@@ -773,7 +781,7 @@ async function interactiveForm(isSet) {
     fill('#in', text)
     click('#do-import')
   }
-  return { form, el, click, fill, requests, dirty, dialog, paste }
+  return { form, el, click, fill, requests, dirty, dialog, paste, boundDialogs }
 }
 
 async function runBuildBatch(builds, V, forms) {
@@ -831,7 +839,7 @@ for (const isSet of [false, true]) {
       assert.equal(dialog.open, true)
       assert.match(el('#imp-tip').textContent, /未识别到有效/)
     }
-    paste((isSet ? '# 新合集\n合集：是\n' : '') + '# 正常配装\ntoString：foo\nvalueOf：bar\n职业：猎人')
+    paste((isSet ? '# 新合集\n合集：是\n' : '') + '# 正常配装\ntoString：foo\nvalueOf：bar\n## 职业\n职业：猎人')
     assert.equal(dialog.open, false)
     assert.equal(el(title).value, '正常配装')
     assert.match(form.read(), /^职业：猎人/m)
@@ -1038,7 +1046,7 @@ test('shared.js mountForm exposes skip warnings and lint checks T.mech when enab
   const sandbox = { console, module: { exports: {} }, window: {} }
   sandbox.window.starsideTerms = {
     terms: [], tokens: {}, classes: ['buff', 'deb-solar'], pageClasses: {},
-    guard: [], items: [], keep: [], g6: [],
+    guard: [], items: [], keep: [], g3: [],
     mech: [['点燃', 'deb-solar', '烈日机制']],
   }
   vm.createContext(sandbox)
@@ -1067,5 +1075,102 @@ test('shared.js mountForm exposes skip warnings and lint checks T.mech when enab
   assert.equal(base, '# 配装\n')
   assert.deepEqual(Array.from(S.mountForm.lastSkip), ['传说武器：旧枪'])
   assert.deepEqual(Array.from(cbSkip), ['传说武器：旧枪'])
+})
+
+test('builds-dim: dimToMd prefers elements/class-abilities and skips cross-artifact mod hashes', () => {
+  const V = readGz('builds/vocab.json.gz')
+  const thrusterCa = (V.lists[V.slots['职业技能']] || []).find((r) => r[0] === '推进器' && r[2] === 'elements/class-abilities')
+  assert.ok(thrusterCa && thrusterCa[7], 'vocab must include 推进器 on elements/class-abilities')
+  const titanSub = Object.entries((V.dim && V.dim.sub) || {}).find(([, v]) => v[0] === '泰坦' && v[1] === '电弧')
+  assert.ok(titanSub, 'vocab.dim.sub must include 泰坦·电弧')
+
+  const artRows = V.lists[V.slots['神器']] || []
+  const byHash = new Map()
+  for (const r of artRows) {
+    if (!r[7]) continue
+    const list = byHash.get(r[7]) || []
+    list.push(r)
+    byHash.set(r[7], list)
+  }
+  const artEntries = Object.entries((V.dim && V.dim.art) || {})
+  let wrongArtHash = null
+  let chosenArt = null
+  for (const [artHash, artName] of artEntries) {
+    const other = artRows.find((r) => r[7] && !String(r[1] || '').startsWith(artName) && !byHash.get(r[7]).some((x) => String(x[1] || '').startsWith(artName)))
+    if (other) {
+      chosenArt = { artHash, artName }
+      wrongArtHash = other[7]
+      break
+    }
+  }
+  assert.ok(chosenArt && wrongArtHash, 'must find a mod hash belonging only to another artifact')
+
+  const { md, skip } = dimImport.dimToMd({
+    name: '职业技能与神器校验',
+    classType: 0,
+    equipped: [
+      { hash: Number(titanSub[0]), socketOverrides: { 0: Number(thrusterCa[7]) } },
+      { hash: Number(chosenArt.artHash), socketOverrides: { 0: Number(wrongArtHash) } },
+    ],
+  }, V)
+  assert.equal(fieldOf(md, '职业技能'), `${thrusterCa[0]}#${thrusterCa[7]}`)
+  assert.equal(fieldOf(md, '模组'), '')
+  assert.ok(skip.includes(`神器模组 #${wrongArtHash}`), `cross-artifact mod hash must be skipped, got: ${JSON.stringify(skip)}`)
+})
+
+test('forge: #imp-dlg binds dismiss cleanly and retries after dynamic import failure', async () => {
+  let attempts = 0
+  const bound = []
+  const origError = console.error
+  const errors = []
+  console.error = (...args) => { errors.push(args) }
+  try {
+    const ui = await interactiveForm(false, {
+      importDialog: async () => {
+        attempts++
+        if (attempts === 1) throw new Error('transient import failure')
+        return { bindDialogDismiss: (dlg) => { bound.push(dlg) } }
+      },
+    })
+    ui.click('#open-import')
+    await new Promise((r) => setImmediate(r))
+    assert.equal(attempts, 1)
+    assert.equal(bound.length, 0)
+    assert.equal(errors.length, 1)
+    ui.click('#open-import')
+    await new Promise((r) => setImmediate(r))
+    assert.equal(attempts, 2)
+    assert.deepEqual(bound, [ui.dialog])
+  } finally {
+    console.error = origError
+  }
+})
+
+test('dim: 女王兰香炉 keeps 瓦解能量球 and 群敌飞梭 across all s29 builds', () => {
+  const V = readGz('builds/vocab.json.gz')
+  const S = readGz('builds/shards/s29.json.gz')
+  const D = V.dim || {}
+  let checked = 0
+  for (const [slug, b] of Object.entries(S.builds || {})) {
+    for (const m of (b.members || [])) {
+      if (!m.dim) continue
+      const all = (m.dim.equipped || []).concat(m.dim.unequipped || [])
+      const art = all.find((it) => it && D.art && D.art[String(it.hash)] === '女王兰香炉')
+      if (!art) continue
+      const vals = Object.values(art.socketOverrides || {}).map(String)
+      const wantOrb = vals.includes('3585856464')
+      const wantTangle = vals.includes('2596646301')
+      if (!wantOrb && !wantTangle) continue
+      checked++
+      const { md, skip } = dimImport.dimToMd(m.dim, V)
+      if (wantOrb) {
+        assert.ok(md.includes('瓦解能量球#51032919'), `${slug} lost 瓦解能量球 (${JSON.stringify(skip)})`)
+      }
+      if (wantTangle) {
+        assert.ok(md.includes('群敌飞梭#1328115224'), `${slug} lost 群敌飞梭 (${JSON.stringify(skip)})`)
+      }
+    }
+  }
+  assert.ok(checked >= 20, `expected >=20 女王兰香炉 builds with 瓦解能量球/群敌飞梭, got ${checked}`)
 })
 }

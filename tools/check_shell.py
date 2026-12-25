@@ -151,8 +151,9 @@ def check_home_accents(home_src: str, bad: list[str]) -> None:
         if not want:
             bad.append("首页 %s 使用了未在 site.css 定义的左缘类 .%s" % (href, k_cls))
             continue
-        page_path = os.path.join(shell.SITE, href)
-        css_path = os.path.join(shell.SITE, os.path.dirname(href), "style.css")
+        clean_href = href.split("?", 1)[0]
+        page_path = os.path.join(shell.SITE, clean_href)
+        css_path = os.path.join(shell.SITE, os.path.dirname(clean_href), "style.css")
         css = ""
         src_label = ""
         if os.path.isfile(page_path):

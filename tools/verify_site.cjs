@@ -371,30 +371,30 @@ function createStaticServer(siteDir) {
       cycleStart: '2026-12-15T17:00:00Z',
       resetAt: '2099-12-08T17:00:00Z',
       items: [
-        { name: '测试光尘皮肤', type: '武器皮肤', tier: 'exotic', group: '主要光尘优惠', cost: 1200, currency: 'dust', icon: '../assets/icons/dust.webp' },
-        { name: '测试银币新品', type: '动作', tier: 'exotic', group: '银币新品', cost: 500, currency: 'silver', icon: '../assets/icons/silver.webp' },
+        { hash: '1000000001', name: '测试光尘皮肤', type: '武器皮肤', tier: 'exotic', group: '主要光尘优惠', cost: 1200, currency: 'dust', icon: '../assets/icons/dust.webp' },
+        { hash: '1000000002', name: '测试银币新品', type: '动作', tier: 'exotic', group: '银币新品', cost: 500, currency: 'silver', icon: '../assets/icons/silver.webp' },
       ],
       ada: {
         cycleStart: '2026-12-15T17:00:00Z',
         resetAt: '2099-12-08T17:00:00Z',
         items: [
-          { name: '测试着色器', type: '着色器', tier: 'legendary', cost: 10000, currency: 'glimmer', icon: '../assets/icons/glimmer.webp' },
+          { hash: '1000000003', name: '测试着色器', type: '着色器', tier: 'legendary', cost: 10000, currency: 'glimmer', icon: '../assets/icons/glimmer.webp' },
         ],
       },
     }),
     '/rotation/xur.json': JSON.stringify({
       updatedAt: '2026-12-16T00:00:00Z',
-      arrival: '2026-12-11T17:00:00Z',
-      departure: '2099-12-01T17:00:00Z',
+      cycleStart: '2026-12-11T17:00:00Z',
+      resetAt: '2099-12-01T17:00:00Z',
       location: '高塔 · 集市',
       items: [
-        { hash: 1667080810, n: '星界夜鹰', sec: '异域护甲', tier: '异域', cls: '猎人', ty: '头盔', cost: { n: 41 }, icon: '../assets/icons/coin.webp' },
+        { hash: '1667080810', name: '星界夜鹰', group: '异域护甲', tier: '异域', cls: '猎人', type: '头盔', cost: { n: 41 }, icon: '../assets/icons/coin.webp' },
       ],
     }),
     '/rotation/activities.json': JSON.stringify({
       updatedAt: '2026-12-16T01:05:00Z',
       cycleStart: '2026-12-15T17:00:00Z',
-      resetAt: '2026-12-22T17:00:00Z',
+      resetAt: '2099-12-22T17:00:00Z',
       pantheon: [
         { mode: '重演', modeEn: 'REPRISE', name: '行星核心·阿尔戈斯', enName: 'Argos' },
         { mode: '安可', modeEn: 'ENCORE', name: '凯尔的祸根·暴动首领', enName: 'Insurrection Prime' },

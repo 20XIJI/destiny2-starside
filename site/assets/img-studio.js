@@ -1,3 +1,5 @@
+import { bindDialogDismiss } from './dialog.js';
+
 const STYLE_ID = 'ss-img-studio-style';
 
 function injectCss() {
@@ -560,6 +562,7 @@ function ensureDialog() {
   injectCss();
   dlg = document.createElement('dialog');
   dlg.className = 'ss-dlg ss-studio';
+  dlg.setAttribute('closedby', 'any');
   dlg.setAttribute('aria-label', '图片导出预览');
   dlg.innerHTML =
     '<div class="ss-studio-bar">' +
@@ -636,21 +639,7 @@ function ensureDialog() {
     }
     if (!busy && curBlob) setZoom(curZoom === 'fit' ? 'actual' : 'fit');
   });
-  const outside = (e) => {
-    const r = dlg.getBoundingClientRect();
-    return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-  };
-  let downOnBackdrop = false;
-  dlg.addEventListener('pointerdown', (e) => {
-    downOnBackdrop = e.target === dlg && outside(e);
-  });
-  dlg.addEventListener('pointercancel', () => {
-    downOnBackdrop = false;
-  });
-  dlg.addEventListener('click', (e) => {
-    if (downOnBackdrop && e.target === dlg && outside(e)) dlg.close();
-    downOnBackdrop = false;
-  });
+  bindDialogDismiss(dlg);
   dlg.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
     const k = e.key.toLowerCase();

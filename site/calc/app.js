@@ -669,7 +669,7 @@
     return '<span class="rhombi calc-pips" aria-hidden="true">' + out + '</span>';
   }
 
-  var SURGE_VALS = [0.10, 0.17, 0.22, 0.25];
+  var SURGE_VALS = E.SURGE_TABLE;
   var GRANTS = [
     {
       mode: 'wd', baseId: 'weaken', prop: 'weakenGrant', label: '虚弱',
@@ -3020,7 +3020,7 @@
     renderAll();
     var shardUrl = '../builds/shards/' + encodeURIComponent(season) + '.json.gz';
     return Promise.all([
-      BOOT.load(shardUrl, shardVer, { cache: 'starside-builds-v1' }),
+      BOOT.load(shardUrl, shardVer, { cache: 'starside-builds-v1', strict: true }),
       loadModePayload('dr', drReq),
       loadModePayload('wd', wdReq)
     ]).then(function (arr) {

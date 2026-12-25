@@ -1686,7 +1686,15 @@
   }
   var ISEN = { wpn: enTable('wpn'), armor: enTable('armor'), sets: enTable('sets') };
   function enFold(s) { return String(s).toLowerCase().replace(/[\s-]+/g, ''); }
-  function isKey(scope, v) { return IS[scope][v] ? v : ISEN[scope][enFold(v)] || ''; }
+  var IS_ALIAS = Object.assign(Object.create(null), {
+    armor: Object.assign(Object.create(null), { '胸部护甲': '胸甲', '腿部护甲': '腿甲' })
+  });
+  function isKey(scope, v) {
+    if (IS[scope][v]) { return v; }
+    var alias = IS_ALIAS[scope] && IS_ALIAS[scope][v];
+    if (alias && IS[scope][alias]) { return alias; }
+    return ISEN[scope][enFold(v)] || '';
+  }
   function isIn(scope, v, i) {
     var k = isKey(scope, v);
     if (k) { return IS[scope][k](i); }
@@ -1979,21 +1987,20 @@
     zoom: '变焦', recoil: '后坐方向', recoildirection: '后坐方向',
     ae: '空中效率', airborne: '空中效率', airborneeffectiveness: '空中效率',
     charge: '充能时间', chargetime: '充能时间',
-    draw: '拉弓时间', drawtime: '拉弓时间',
+    draw: '蓄力时间', drawtime: '蓄力时间',
     blast: '爆炸范围', blastradius: '爆炸范围',
     velocity: '弹头速度', vel: '弹头速度',
     swing: '挥舞速度', swingspeed: '挥舞速度',
     shield: '护盾持续时间', shieldduration: '护盾持续时间',
-    guard: '防御效率', guardefficiency: '防御效率',
     guardres: '防御抗性', guardresistance: '防御抗性',
-    chargerate: '充能速率', ammo: '弹药容量', ammocapacity: '弹药容量'
+    chargerate: '充能效率', ammo: '弹药容量', ammocapacity: '弹药容量'
   };
   var STAT_TAG = {
     '射速': 'rpm', '伤害': 'impact', '射程': 'range', '稳定性': 'stability', '操控性': 'handling',
     '填装速度': 'reload', '弹匣': 'mag', '辅助瞄准': 'aa', '变焦': 'zoom', '后坐方向': 'recoil',
-    '空中效率': 'ae', '充能时间': 'charge', '拉弓时间': 'draw', '爆炸范围': 'blast',
-    '弹头速度': 'velocity', '挥舞速度': 'swing', '护盾持续时间': 'shield', '防御效率': 'guard',
-    '防御抗性': 'guardres', '充能速率': 'chargerate', '弹药容量': 'ammo'
+    '空中效率': 'ae', '充能时间': 'charge', '蓄力时间': 'draw', '爆炸范围': 'blast',
+    '弹头速度': 'velocity', '挥舞速度': 'swing', '护盾持续时间': 'shield',
+    '防御抗性': 'guardres', '充能效率': 'chargerate', '弹药容量': 'ammo'
   };
   function statIndex(name) {
     var en = STAT_EN[enFold(name)];
@@ -2027,10 +2034,12 @@
     if (r.mod != null && (typeof r.mod !== 'number' || !isFinite(r.mod) || (r.mod >= 0 && P && !P.p[r.mod]))) { return false; }
     return true;
   }
-  var rawRolls = recall('wpn.rolls');
+  var ROLLS_KEY = 'wpn.rolls.v2';
+  var rawRolls = recall(ROLLS_KEY);
+  var pendingRolls = isPlainObj(rawRolls) ? rawRolls : {};
   var S = {
     scope: 'wpn', q: '', view: recall('wpn.view') === 'list' ? 'list' : 'grid', sel: null,
-    rail: clampRail(recall('wpn.rail')), railOff: !!recall('wpn.railOff'), rolls: isPlainObj(rawRolls) ? rawRolls : {},
+    rail: clampRail(recall('wpn.rail')), railOff: !!recall('wpn.railOff'), rolls: {},
     syntax: false, drop: '', pop: null, hoverPlug: null, hoverRow: null,
     statsMode: 'pve', pvpAcc: null, pvpStat: 0, pvpMag: null, pvpMagBlank: false,
     fx: [], fxOpen: false, fxg: '', perkStep: {}, fxStep: {},
@@ -2084,9 +2093,79 @@
     return { sel: sel, mw: mw, lv: 10, t: pr[4] ? 5 : 0, mod: -1, cat: 0 };
   }
   function sameRoll(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+  function hydrateRollV2(i, raw) {
+    var roll = defaultRoll(i);
+    if (!isPlainObj(raw) || !isPlainObj(raw.sel)) { return roll; }
+    var pr = poolRow(i), cols = pr[2];
+    for (var c = 0; c < cols.length; c++) {
+      if (!Object.prototype.hasOwnProperty.call(raw.sel, c)) { continue; }
+      var ph = raw.sel[c];
+      if (typeof ph !== 'number' || !isFinite(ph) || ph <= 0) { continue; }
+      var pk = PIDX[ph];
+      var hit = pk != null ? cellsOf(cols[c]).filter(function (cell) { return cell[0] === pk || cell[1] === pk; })[0] : null;
+      if (hit) { roll.sel[c] = shownPlug(hit); }
+    }
+    if (typeof raw.mw === 'string') {
+      if (raw.mw === '') { roll.mw = ''; }
+      else if (optsOf(i).some(function (o) { return o[0] === raw.mw; })) { roll.mw = raw.mw; }
+    }
+    if (typeof raw.lv === 'number' && isFinite(raw.lv)) {
+      roll.lv = Math.max(1, Math.min(10, Math.round(raw.lv)));
+    }
+    if (pr[4] && typeof raw.t === 'number' && isFinite(raw.t)) {
+      roll.t = Math.max(1, Math.min(5, Math.round(raw.t)));
+    }
+    if (typeof raw.mod === 'number' && isFinite(raw.mod)) {
+      if (raw.mod === 0) { roll.mod = -1; }
+      else {
+        var mk = PIDX[raw.mod];
+        if (mk != null && has(modsOf(i), mk)) { roll.mod = mk; }
+      }
+    }
+    if (typeof raw.cat === 'number' && isFinite(raw.cat)) {
+      roll.cat = raw.cat >= 0 && raw.cat <= (pr[8] || []).length ? Math.round(raw.cat) : 0;
+    }
+    return roll;
+  }
+  function serializeRollV2(roll) {
+    var sel = {};
+    for (var k in roll.sel) {
+      if (!Object.prototype.hasOwnProperty.call(roll.sel, k)) { continue; }
+      var pk = roll.sel[k];
+      if (pk != null && P && P.p[pk]) { sel[k] = P.p[pk][P_HASH]; }
+    }
+    return {
+      sel: sel,
+      mw: roll.mw || '',
+      lv: roll.lv,
+      t: roll.t,
+      mod: roll.mod >= 0 && P && P.p[roll.mod] ? P.p[roll.mod][P_HASH] : 0,
+      cat: roll.cat || 0
+    };
+  }
+  function persistRolls() {
+    var out = {};
+    Object.keys(pendingRolls).forEach(function (h) { out[h] = pendingRolls[h]; });
+    Object.keys(S.rolls).forEach(function (h) {
+      var idx = BY_HASH.wpn[h];
+      if (idx == null) { return; }
+      var r = S.rolls[h];
+      if (!validRoll(r) || sameRoll(r, defaultRoll(idx))) { delete out[h]; return; }
+      out[h] = serializeRollV2(r);
+    });
+    store(ROLLS_KEY, out);
+  }
   function rollOf(i) {
     var h = WR[i][W_H];
-    var r = Object.prototype.hasOwnProperty.call(S.rolls, h) ? S.rolls[h] : null;
+    if (!Object.prototype.hasOwnProperty.call(S.rolls, h)) {
+      if (Object.prototype.hasOwnProperty.call(pendingRolls, h)) {
+        S.rolls[h] = hydrateRollV2(i, pendingRolls[h]);
+        delete pendingRolls[h];
+      } else {
+        S.rolls[h] = defaultRoll(i);
+      }
+    }
+    var r = S.rolls[h];
     if (!validRoll(r)) { r = S.rolls[h] = defaultRoll(i); }
     syncModForTier(i, r);
     return r;
@@ -2094,7 +2173,8 @@
   function saveRoll(i) {
     var h = WR[i][W_H], def = defaultRoll(i);
     if (sameRoll(S.rolls[h], def)) { delete S.rolls[h]; }
-    store('wpn.rolls', S.rolls);
+    delete pendingRolls[h];
+    persistRolls();
     if (!S.rolls[h]) { S.rolls[h] = def; }
     writeUrl(false);
   }
@@ -2770,8 +2850,8 @@
     '主手': ['slot-kinetic', ''], '副手': ['slot-energy', ''], '威能': ['slot-power', ''],
     '可锻造': ['shaped', 'is-craft'], '可强化': ['infuse', ''],
     '泰坦': ['class-titan', ''], '猎人': ['class-hunter', ''], '术士': ['class-warlock', ''],
-    '头盔': ['armor-helmet', ''], '臂铠': ['armor-gloves', ''], '胸部护甲': ['armor-chest', ''],
-    '腿部护甲': ['armor-boots', ''], '职业物品': ['armor-class', '']
+    '头盔': ['armor-helmet', ''], '臂铠': ['armor-gloves', ''], '胸甲': ['armor-chest', ''],
+    '腿甲': ['armor-boots', ''], '职业物品': ['armor-class', '']
   };
   function isExtraIcon(v) {
     var g = IS_GLYPH[v];
@@ -4557,7 +4637,7 @@
       var val = displayStatVal(res, x);
       var diff = ghost && ghost.byStat[x.s] ? Number((displayStatVal(ghost, ghost.byStat[x.s]) - val).toFixed(1)) : 0;
       targets[sk] = val;
-      if (x.name === '蓄力时间' || x.name === '充能时间') { lowerBetter[sk] = true; }
+      if (P.s[x.s] && P.s[x.s][3] === 1) { lowerBetter[sk] = true; }
       if (x.name === '后坐方向') { targets['rec:' + sk] = val; }
       var dEl = refs.delta[sk];
       if (dEl) {
@@ -5847,6 +5927,7 @@
       }
       case 'resetroll': {
         delete S.rolls[WR[i][W_H]];
+        delete pendingRolls[WR[i][W_H]];
         var rpr = P ? poolRow(i) : null;
         if (rpr) {
           rpr[2].forEach(function (col) {
@@ -5859,7 +5940,7 @@
             if (cp >= 0 && P.p[cp]) { delete S.perkStep[String(P.p[cp][P_HASH])]; }
           });
         }
-        store('wpn.rolls', S.rolls);
+        persistRolls();
         S.pop = null;
         S.hoverPlug = null;
         hideTip();

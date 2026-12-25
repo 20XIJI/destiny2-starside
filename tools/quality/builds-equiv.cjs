@@ -301,6 +301,46 @@ if (require.main === module) {
     assert.ok(source.lacking(valid + '\n# 另一份').length);
   });
 
+  test('builds/source.js: collection summary().tag returns deduplicated union of member tags', () => {
+    const md = '# 合集\n合集：是\n推荐人：A\n更新：2026.1.1\n场景：突袭\n强度：meta\n'
+      + '# 一\n分支：烈日\n标签：输出、机制\n核心：X\n## 职业\n职业：猎人\n'
+      + '# 二\n分支：虚空\n标签：机制、五壮举\n核心：Y\n## 职业\n职业：泰坦\n';
+    assert.equal(source.summary(md).tag, '输出、机制、五壮举');
+  });
+
+  test('builds/render.js: 10-tuple pool emits 4-segment data-d and Scheme A armor labels', () => {
+    const shard = {
+      season: 's29',
+      seasonCn: '凯旋纪念碑',
+      pool: {
+        k0: ['猎人', 'elements/class-abilities', 'sec-1', '', 'a.webp', '', '', null, '猎人', '1'],
+        k1: ['狼群弹药', 'exotic-weapon', 'sec-2', '', 'b.webp', '', '', '异域词条', '狼群弹药', '1959135343'],
+        k2: ['模组', 'armor-mods', 'sec-3', '', 'c.webp', '', '', '胸甲', '模组', '999'],
+      },
+      clsPool: { '猎人': 'k0' },
+      elemPool: {},
+      moves: {},
+      arts: {},
+    };
+    const build = {
+      set: 0, u: '2026.1.1', tr: 'meta', by: [['A']], sc: ['突袭'],
+      members: [{
+        t: '测试', cls: '猎人', clsKey: 'k0', br: '烈日', core: 'k1',
+        dim: { id: 'starside' },
+        slots: {
+          exGun: ['k1', ['k1']],
+          parts: { '护臂': ['k2'], '胸甲': ['k2'], '腿部': ['k2'] },
+        },
+      }],
+    };
+    const html = render.renderBuildHtml(build, shard, 'test-4seg', { up: '../../' });
+    assert.ok(html.includes('data-d="exotic-weapon&#9;狼群弹药&#9;异域词条&#9;1959135343"'), html);
+    assert.ok(html.includes('<span>臂铠</span>'), '护臂 should render as 臂铠');
+    assert.ok(html.includes('<span>胸甲</span>'), '胸甲 should render as 胸甲');
+    assert.ok(html.includes('<span>腿甲</span>'), '腿部 should render as 腿甲');
+    assert.doesNotMatch(html, /胸部护甲|腿部护甲/);
+  });
+
   test('single builds need a dated header, skill rows (even empty) and six ordered stats in their own sections', () => {
     const full = FULL_BUILD('单套');
     assert.deepEqual(source.lacking(full), []);

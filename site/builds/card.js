@@ -150,7 +150,8 @@
     for (var i = 0; i < authors.length; i++) {
       byHtml += '<span class="who"><span class="nm">' + esc(authors[i]) + '</span></span>';
     }
-    var likeId = (b.s || catalog.season || 's29') + '_' + b.slug;
+    var likeSeason = b.s || catalog.season || '';
+    var likeAttr = likeSeason ? ' data-like="' + esc(likeSeason + '_' + b.slug) + '"' : '';
     var tagAttr = (b.tag && b.tag.length) ? ' data-tag="' + esc(b.tag.join('\t')) + '"' : '';
     var qAttr = (b.q && b.q.length) ? ' data-q="' + esc(b.q.join('\t')) + '"' : '';
     var coreHtml = coreNodeHtml(b, icons, prefix, eager, budget);
@@ -174,7 +175,7 @@
       '<h3>' + esc(b.t) + '</h3>' +
       '<span class="entry-foot">' + more +
       '<span class="entry-stamp">更新 ' + esc(b.u) + '</span>' +
-      '<span class="likes" data-like="' + esc(likeId) + '"></span></span>' +
+      '<span class="likes"' + likeAttr + '></span></span>' +
       '</div>' +
       '<div class="id-ribbon">' +
       '<span class="id-cls">' + clsIconHtml(b.cls, catalog, prefix) +

@@ -142,11 +142,15 @@
     var armorMods = {};
     DIM_ARMOR_SLOTS.forEach(function (p) { armorMods[p] = []; });
 
+    var skillLookupOrder = ['职业技能'].concat(DIM_SKILL_SLOTS.filter(function (s) {
+      return s !== '职业技能';
+    }));
+
     var resolvePlug = function (slotCandidates, hash) {
       var sh = String(hash);
       for (var i = 0; i < slotCandidates.length; i++) {
         var hit = pickKey(slotCandidates[i], sh);
-        if (hit) {
+        if (hit && hit[1] !== '分节') {
           return { slot: dimSkillSlot(hit, slotCandidates[i], sep), row: hit };
         }
       }
@@ -154,7 +158,7 @@
       if (!name) return null;
       for (var j = 0; j < slotCandidates.length; j++) {
         var list = V.lists[V.slots[slotCandidates[j]]] || [];
-        var byName = list.filter(function (r) { return r[0] === name; });
+        var byName = list.filter(function (r) { return r[0] === name && r[1] !== '分节'; });
         if (byName.length) {
           return { slot: dimSkillSlot(byName[0], slotCandidates[j], sep), row: byName[0] };
         }
@@ -172,7 +176,7 @@
         if (it.socketOverrides) {
           Object.keys(it.socketOverrides).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (idx) {
             var ph = it.socketOverrides[idx];
-            var hit = resolvePlug(DIM_SKILL_SLOTS, ph);
+            var hit = resolvePlug(skillLookupOrder, ph);
             if (hit && skills[hit.slot]) {
               skills[hit.slot].push(stamp(hit.row));
             } else {
@@ -187,11 +191,16 @@
         if (it.socketOverrides) {
           Object.keys(it.socketOverrides).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (idx) {
             var ph = it.socketOverrides[idx];
-            var hit = pickKey('神器', ph, artName);
-            if (!hit && D.plug && D.plug[String(ph)]) {
-              var list = V.lists[V.slots['神器']] || [];
-              hit = list.filter(function (r) { return r[0] === D.plug[String(ph)] && bareKind(r[1], sep) === artName; })[0]
-                || list.filter(function (r) { return r[0] === D.plug[String(ph)]; })[0];
+            var rawHits = byKey('神器', ph);
+            var hit = rawHits.filter(function (r) { return bareKind(r[1], sep) === artName; })[0] || null;
+            if (!hit) {
+              var resolvedName = (D.plug && D.plug[String(ph)]) || (rawHits[0] && rawHits[0][0]);
+              if (resolvedName) {
+                var list = V.lists[V.slots['神器']] || [];
+                hit = list.filter(function (r) {
+                  return r[0] === resolvedName && bareKind(r[1], sep) === artName;
+                })[0] || null;
+              }
             }
             if (hit) artMods.push(stamp(hit));
             else skip.push('神器模组 #' + ph);
@@ -961,8 +970,13 @@
   }
 
   function mark(el, row) {
-    if (row && row[2]) el.dataset.d = row[2] + '\t' + row[0] + '\t' + row[1];
-    else delete el.dataset.d;
+    var titleOnly = row && row[1] === '职业金' && V && V.spirits
+      && Object.prototype.hasOwnProperty.call(V.spirits, row[0]);
+    if (row && row[2] && !row[2].startsWith('shopping-') && row[1] !== '分节' && !titleOnly) {
+      el.dataset.d = row[2] + '\t' + row[0] + '\t' + row[1] + (row[7] ? '\t' + row[7] : '');
+    } else {
+      delete el.dataset.d;
+    }
   }
 
   var MISS = {
@@ -1471,27 +1485,42 @@
     return m ? m[1].trim() : '';
   }
 
+  var SECTION_KEYS = {
+    '': { 合集: 1, 推荐人: 1, 描述: 1, 更新: 1, 场景: 1, 标签: 1, 分支: 1, 强度: 1, 核心: 1 },
+    职业: { 职业: 1, 超能: 1, 手雷: 1, 近战: 1, 移动: 1, 职业技能: 1, 星相: 1, 碎片: 1 },
+    武器: { 异域武器: 1, 传说武器: 1 },
+    护甲: { 异域护甲: 1, 套装: 1, 头盔: 1, 护臂: 1, 胸甲: 1, 腿部: 1, 职业物品: 1 },
+    神器: { 神器: 1, 模组: 1 },
+    六维: { 六维: 1 },
+  };
+
   function parseMd(text) {
-    var body = text.replace(/\r\n/g, '\n'), notes = '';
-    var cut = body.indexOf('\n## 注解');
-    if (cut > -1) {
-      notes = body.slice(cut).replace(/^\n## 注解\s*/, '').trim();
-      body = body.slice(0, cut);
-    }
-    var vd = sectionOf(body, '审核意见');
-    var vcut = body.indexOf('\n## 审核意见');
-    if (vcut > -1) {
-      var rest = body.slice(vcut + 1).indexOf('\n## ');
-      body = body.slice(0, vcut) + (rest < 0 ? '' : body.slice(vcut + 1 + rest));
-    }
-    var title = /^#[ \t]+(.+)$/m.exec(body);
+    var norm = text.replace(/\r\n/g, '\n');
+    var notes = sectionOf(norm, '注解');
+    var vd = sectionOf(norm, '审核意见');
+    var title = '';
     var head = Object.create(null);
-    body.split('\n').forEach(function (line) {
-      var m = /^([^：#|｜]{1,8})：(.*)$/.exec(line.trim());
-      if (m) (head[m[1].trim()] = head[m[1].trim()] || []).push(m[2].trim());
-    });
-    return { name: title ? title[1].trim() : '', head: head, notes: notes,
-      verdict: vd };
+    var section = '';
+    var lines = norm.split('\n');
+    for (var i = 0; i < lines.length; i++) {
+      var raw = lines[i];
+      if (/^#[ \t]+/.test(raw) && !title) {
+        title = raw.replace(/^#[ \t]+/, '').trim();
+        continue;
+      }
+      if (/^##[ \t]+/.test(raw)) {
+        section = raw.replace(/^##[ \t]+/, '').trim();
+        continue;
+      }
+      var allow = SECTION_KEYS[section];
+      if (!allow) continue;
+      var m = /^([^：#|｜]{1,8})：(.*)$/.exec(raw.trim());
+      if (m) {
+        var k = m[1].trim();
+        if (allow[k]) (head[k] = head[k] || []).push(m[2].trim());
+      }
+    }
+    return { name: title, head: head, notes: notes, verdict: vd };
   }
 
   function pressTags(scope, key, list, skip) {
@@ -1792,8 +1821,8 @@
     if (vin) setField(vin, sectionOf(parts[0], '审核意见'));
     showVerdict();
     grow();
-    var why = /\n## 合集介绍\s*([\s\S]*)$/.exec(parts[0]);
-    if (setWhy) setField(setWhy, why ? why[1].trim() : '');
+    var why = sectionOf(parts[0], '合集介绍');
+    if (setWhy) setField(setWhy, why);
 
     ['强度', '场景'].forEach(function (key) {
       pressTags(hd, key, one(key).split('、').map(function (x) { return x.trim(); })
@@ -1969,8 +1998,12 @@
 
   function setMirror() {
     var tiles = [];
+    var seenNames = Object.create(null);
     coreOf.forEach(function (c) {
-      if (c && c[1] && tiles.length < 4 && tiles.indexOf(c[1]) < 0) tiles.push(c[1]);
+      if (c && c[0] && c[1] && tiles.length < 4 && !seenNames[c[0]]) {
+        seenNames[c[0]] = 1;
+        tiles.push(c[1]);
+      }
     });
     var box = document.getElementById('f-set-core');
     if (box) {
@@ -2602,14 +2635,15 @@
   }
 
   if (impOpen && impDlg) {
-    var impDownOut = false;
-    var impOutside = function (e) {
-      var r = impDlg.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
+    impDlg.setAttribute('closedby', 'any');
     impOpen.addEventListener('click', function () {
       cancelDim();
       if (impTip) impTip.textContent = '';
+      void getDialog().then(function (d) {
+        if (d && typeof d.bindDialogDismiss === 'function') d.bindDialogDismiss(impDlg);
+      }).catch(function (err) {
+        console.error('弹窗模块加载失败：', err);
+      });
       impDlg.showModal();
       if (impIn) impIn.focus();
     });
@@ -2618,15 +2652,11 @@
       // close 事件异步派发，此时可能已经重新打开。
       if (!impDlg.open) cancelDim();
     });
-    impDlg.addEventListener('pointerdown', function (e) {
-      impDownOut = e.target === impDlg && impOutside(e);
-    });
     impDlg.addEventListener('click', function (e) {
-      if (e.target.closest('[data-imp-close]') || (impDownOut && e.target === impDlg && impOutside(e))) {
+      if (e.target.closest('[data-imp-close]')) {
         cancelDim();
         impDlg.close();
       }
-      impDownOut = false;
     });
   }
   if (doImp) doImp.addEventListener('click', runImport);
@@ -2647,8 +2677,12 @@
   function getDialog() {
     if (dlgMod) return dlgMod;
     var link = document.querySelector('link[href$="assets/site.css"]');
-    var url = link ? link.href.replace('assets/site.css', 'assets/dialog.js') : '../../assets/dialog.js';
-    dlgMod = import(url);
+    var href = link && (link.href || (link.getAttribute && link.getAttribute('href')));
+    var url = href ? href.replace('assets/site.css', 'assets/dialog.js') : UP + 'assets/dialog.js';
+    dlgMod = import(url).catch(function (err) {
+      dlgMod = null;
+      throw err;
+    });
     return dlgMod;
   }
   if (window.starsideBoot && window.starsideBoot.guardLeave) {

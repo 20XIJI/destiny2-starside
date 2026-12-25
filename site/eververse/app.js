@@ -1,8 +1,8 @@
 (function () {
   'use strict';
 
-  var CACHE_KEY = 'd2_ev_cache_v10';
-  var XUR_CACHE_KEY = 'd2_xur_cache_v1';
+  var CACHE_KEY = 'd2_ev_cache_v11';
+  var XUR_CACHE_KEY = 'd2_xur_cache_v2';
   var API_URL = '../rotation/eververse.json';
   var XUR_API_URL = '../rotation/xur.json';
 
@@ -163,15 +163,15 @@
     if (activeTab === 'xur') {
       if (xurLoadErr && !xurData) { showBarError(xurLoadErr, '仄周货更新失败'); return; }
       var xWin = currentXurWindowMs(nowMs);
-      var xStale = xurData && xurData.stale && Date.parse(xurData.stale.arrival || '') === xWin.start ? xurData.stale : null;
-      var xActiveMissed = xurData && nowMs >= xWin.start + 4 * 60e3 && nowMs < xWin.end && Date.parse(xurData.departure || '') <= xWin.start;
+      var xStale = xurData && xurData.stale && Date.parse(xurData.stale.cycleStart || '') === xWin.start ? xurData.stale : null;
+      var xActiveMissed = xurData && nowMs >= xWin.start + 4 * 60e3 && nowMs < xWin.end && Date.parse(xurData.resetAt || '') <= xWin.start;
       var xMsg = xStale ? ('更新失败 · 暂展示上一轮') : (xActiveMissed ? '更新失败 · 暂展示上一轮（本周数据未到）' : '');
       var loc = xurData && xurData.location ? xurData.location + ' · ' : '';
       applyBar({
         hasData: Boolean(xurData),
-        start: xurData && xurData.arrival,
-        end: xurData && xurData.departure,
-        cur: xurData && (xurData.arrival || xurData.updatedAt),
+        start: xurData && xurData.cycleStart,
+        end: xurData && xurData.resetAt,
+        cur: xurData && (xurData.cycleStart || xurData.updatedAt),
         fetch: xurData && (xurData.updatedAt || xurData.generatedAt),
         msg: xMsg,
         rule: loc + ((xurData && xurData.cycleNote) || '每周六 01:00 抵达 · 周三 01:00 离开'),
@@ -466,8 +466,8 @@
   }
 
   function renderXurExoticWeapon(it) {
-    var dispName = esc(formatName(it.n));
-    var dispType = esc(it.ty || '异域武器');
+    var dispName = esc(formatName(it.name));
+    var dispType = esc(it.type || '异域武器');
     var rollTag = it.rolled ? '异域 · 本周随机 Perk' : '异域';
     var costVal = it.cost && it.cost.n ? esc(it.cost.n) : '-';
     var chips = [];
@@ -475,8 +475,8 @@
     (it.plugs || []).forEach(function (p) {
       chips.push(renderPlugNode(p, false));
     });
-    var shotHtml = it.shot
-      ? '<div class="ev-wide-bg"><img class="ev-wide-img" src="' + esc(it.shot) + '" alt="" loading="lazy" decoding="async"></div>'
+    var shotHtml = it.screenshot
+      ? '<div class="ev-wide-bg"><img class="ev-wide-img" src="' + esc(it.screenshot) + '" alt="" loading="lazy" decoding="async"></div>'
       : '';
     var gradesHtml = renderGradesHtml(it.grades);
 
@@ -512,10 +512,13 @@
 
   function findColOps(cols, names) {
     if (!Array.isArray(cols)) return [];
+    var out = [];
     for (var i = 0; i < cols.length; i++) {
-      if (names.indexOf(cols[i].lb) !== -1) return cols[i].ops || [];
+      if (names.indexOf(cols[i].lb) !== -1 && Array.isArray(cols[i].ops)) {
+        out = out.concat(cols[i].ops);
+      }
     }
-    return [];
+    return out;
   }
 
   function renderSlotCell(ops) {
@@ -532,16 +535,16 @@
   function renderXurLegendaryWeapons(weapons) {
     if (!weapons.length) return '';
     var rowsHtml = weapons.map(function (w) {
-      var dispName = esc(formatName(w.n));
+      var dispName = esc(formatName(w.name));
       var shortFrame = (w.intr && w.intr.name) ? w.intr.name.replace(/框架$/, '') : '';
-      var subLabel = esc(w.ty || '武器') + (shortFrame ? ' · ' + esc(shortFrame) : '');
+      var subLabel = esc(w.type || '武器') + (shortFrame ? ' · ' + esc(shortFrame) : '');
       var gradesHtml = renderGradesHtml(w.grades);
 
       var cBarrel = findColOps(w.cols, ['枪管', '刀片', '发射器枪管', '把手', '瞄准镜', '弓弦', '导轨']);
       var cMag = findColOps(w.cols, ['弹匣', '电池', '刀剑格', '箭矢', '弩弹']);
       var cPerk1 = findColOps(w.cols, ['特性1']);
       var cPerk2 = findColOps(w.cols, ['特性2']);
-      var cOrigin = findColOps(w.cols, ['起源特性']);
+      var cOrigin = findColOps(w.cols, ['起源特性', '枪托', '握把']);
 
       var mwInner = '<div class="r-plug-none">无</div>';
       if (w.mw && w.mw.stat) {
@@ -606,25 +609,25 @@
 
   function renderXurLegendaryArmor(armors, setName) {
     if (!armors.length) return '';
-    var slotOrder = ['头盔', '臂铠', '胸部护甲', '腿部护甲', '泰坦印记', '猎人披风', '术士臂环'];
+    var slotOrder = ['头盔', '臂铠', '胸甲', '腿甲', '泰坦印记', '猎人披风', '术士臂环'];
     var classes = ['泰坦', '猎人', '术士'];
     var costVal = armors[0].cost && armors[0].cost.n ? esc(armors[0].cost.n) : '29';
 
     var rowsHtml = classes.map(function (cls) {
       var pieces = armors.filter(function (a) { return a.cls === cls; });
       pieces.sort(function (a, b) {
-        return slotOrder.indexOf(a.ty) - slotOrder.indexOf(b.ty);
+        return slotOrder.indexOf(a.type) - slotOrder.indexOf(b.type);
       });
       var cells = pieces.map(function (p) {
-        var shortTy = p.ty.replace(/泰坦|猎人|术士/, '');
-        var armLabel = cls + ' · ' + formatName(p.n) + '（' + shortTy + '）';
+        var shortTy = p.type.replace(/泰坦|猎人|术士/, '');
+        var armLabel = cls + ' · ' + formatName(p.name) + '（' + shortTy + '）';
         return (
           '<div class="xur-armor-piece" data-xur-armor="' + esc(armLabel) + '" title="点击在护甲属性推算器中推算该护甲">' +
             '<div class="ev-thumb legendary">' +
-              '<img src="' + esc(p.icon) + '" alt="' + esc(p.n) + '" width="36" height="36" decoding="async">' +
+              '<img src="' + esc(p.icon) + '" alt="' + esc(p.name) + '" width="36" height="36" decoding="async">' +
             '</div>' +
             '<div class="xur-armor-piece-info">' +
-              '<span class="xur-armor-piece-name" title="' + esc(p.n) + '">' + esc(p.n) + '</span>' +
+              '<span class="xur-armor-piece-name" title="' + esc(p.name) + '">' + esc(p.name) + '</span>' +
               '<span class="xur-armor-piece-ty">' + esc(shortTy) + '</span>' +
             '</div>' +
           '</div>'
@@ -650,23 +653,23 @@
 
   function toEvItem(it, useWide) {
     var tier = it.tier === '异域' ? 'exotic' : (it.tier === '稀有' ? 'rare' : (it.tier === '基础' ? 'basic' : 'legendary'));
-    var tyLabel = (it.cls && it.cls !== '通用' ? it.cls + ' · ' : '') + (it.ty || '物品');
+    var tyLabel = (it.cls && it.cls !== '通用' ? it.cls + ' · ' : '') + (it.type || '物品');
     return {
-      name: it.n,
+      name: it.name,
       type: tyLabel,
       tier: tier,
       cost: it.cost ? it.cost.n : null,
       currency: 'coin',
       icon: it.icon,
-      screenshot: useWide ? it.shot : null,
-      armoryHref: (it.hash && it.sec === '异域护甲') ? ('../weapons/index.html?s=armor&w=' + encodeURIComponent(it.hash)) : ''
+      screenshot: useWide ? it.screenshot : null,
+      armoryHref: (it.hash && it.group === '异域护甲') ? ('../weapons/index.html?s=armor&w=' + encodeURIComponent(it.hash)) : ''
     };
   }
 
   function renderXurCalcSection(allExoArmors) {
     var list = Array.isArray(allExoArmors) ? allExoArmors : [];
     var pickChips = list.map(function (it, idx) {
-      var lbl = (it.cls ? it.cls + ' · ' : '') + formatName(it.n);
+      var lbl = (it.cls ? it.cls + ' · ' : '') + formatName(it.name);
       return (
         '<button type="button" class="toggle xur-rng-pick' + (idx === 0 ? ' is-on' : '') + '" aria-pressed="' + (idx === 0 ? 'true' : 'false') + '" data-xur-armor="' + esc(lbl) + '">' +
           '<img src="' + esc(it.icon) + '" alt="" width="20" height="20" decoding="async">' +
@@ -698,21 +701,21 @@
     var materials = [];
 
     data.items.forEach(function (it) {
-      if (it.sec === '异域护甲') {
+      if (it.group === '异域护甲') {
         if (it.cls === '泰坦') titanArmor.push(it);
         else if (it.cls === '猎人') hunterArmor.push(it);
         else if (it.cls === '术士') warlockArmor.push(it);
-      } else if (it.sec === '职业金') {
+      } else if (it.group === '职业金') {
         classExotics.push(it);
-      } else if (it.sec === '异域武器') {
+      } else if (it.group === '异域武器') {
         exoticWpns.push(it);
-      } else if (it.sec === '异域武器催化') {
+      } else if (it.group === '异域武器催化') {
         catalysts.push(it);
-      } else if (it.sec === '传说武器') {
+      } else if (it.group === '传说武器') {
         legWpns.push(it);
-      } else if (it.sec === '传说护甲') {
+      } else if (it.group === '传说护甲') {
         legArmors.push(it);
-      } else if (it.sec === '材料') {
+      } else if (it.group === '材料') {
         materials.push(it);
       }
     });
@@ -731,8 +734,8 @@
 
     function pushArmorSection(id, title, list) {
       pushCoinSection(id, title, list, '件 · 奇异硬币 · 点击卡片可推算属性', 'ev-grid', function (it, i) {
-        var mapped = toEvItem(it, Boolean(it.shot));
-        mapped.xurArmorLabel = (it.cls ? it.cls + ' · ' : '') + formatName(it.n);
+        var mapped = toEvItem(it, Boolean(it.screenshot));
+        mapped.xurArmorLabel = (it.cls ? it.cls + ' · ' : '') + formatName(it.name);
         return renderCard(mapped, Boolean(mapped.screenshot), i);
       });
     }
@@ -788,14 +791,14 @@
     }
     var initLabel = '';
     if (data && Array.isArray(data.items)) {
-      var allExoArmors = data.items.filter(function (it) { return it.sec === '异域护甲'; });
-      var hasLegArmor = data.items.some(function (it) { return it.sec === '传说护甲'; });
+      var allExoArmors = data.items.filter(function (it) { return it.group === '异域护甲'; });
+      var hasLegArmor = data.items.some(function (it) { return it.group === '传说护甲'; });
       if (!allExoArmors.length && !hasLegArmor) return;
       var firstPick = xurContentEl.querySelector('.xur-rng-pick.is-on');
       var firstArmor = allExoArmors[0];
       initLabel = firstPick
         ? (firstPick.getAttribute('data-xur-armor') || '')
-        : (firstArmor ? ((firstArmor.cls ? firstArmor.cls + ' · ' : '') + formatName(firstArmor.n)) : '');
+        : (firstArmor ? ((firstArmor.cls ? firstArmor.cls + ' · ' : '') + formatName(firstArmor.name)) : '');
     }
     xurCalcApi = xurRng.mount(xurCalcHost, { itemName: initLabel });
     if (!xurContentEl.dataset.rngBound) {

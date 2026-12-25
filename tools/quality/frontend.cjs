@@ -1234,13 +1234,13 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
     },
   }
 
-  const skewBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 'new', data: [1, 2, 3] }), 'utf8'))
+  const skewBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ ver: 'new', data: [1, 2, 3] }), 'utf8'))
   const skewAB = skewBuf.buffer.slice(skewBuf.byteOffset, skewBuf.byteOffset + skewBuf.byteLength)
   cacheMap.set('https://starside.work/assets/search.json.gz?v=older', new Response(skewAB))
   nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return skewAB } })
   const r1 = createBootSandbox(bootOpts)
   const d1 = await r1.boot.load('assets/search.json.gz', 'old')
-  assert.deepEqual(d1, { v: 'new', data: [1, 2, 3] })
+  assert.deepEqual(d1, { ver: 'new', data: [1, 2, 3] })
   await new Promise((r) => setTimeout(r, 15))
   assert.ok(!cacheMap.has('https://starside.work/assets/search.json.gz?v=old'), '偏斜响应绝不能写入 ?v=old 键')
   assert.ok(!cacheMap.has('https://starside.work/assets/search.json.gz?v=older'), '旧版本键应被清理')
@@ -1249,8 +1249,8 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   const beforeFetch = fetchCalls.length
   const r2 = createBootSandbox(bootOpts)
   const d2 = await r2.boot.load('assets/search.json.gz', 'new')
-  assert.deepEqual(d2, { v: 'new', data: [1, 2, 3] })
-  assert.equal(fetchCalls.length, beforeFetch, '命中 starside-data-v1 缓存时不应发起网络请求')
+  assert.deepEqual(d2, { ver: 'new', data: [1, 2, 3] })
+  assert.equal(fetchCalls.length, beforeFetch, '命中 starside-data-v2 缓存时不应发起网络请求')
 
   nextResp = () => ({ ok: false, status: 500, async arrayBuffer() { return new ArrayBuffer(0) } })
   const r3 = createBootSandbox(bootOpts)
@@ -1260,14 +1260,14 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   )
   assert.ok(!cacheMap.has('https://starside.work/assets/fail.json.gz?v=v1'))
 
-  const plainBuf = Buffer.from(JSON.stringify({ v: 'p1', ok: true }), 'utf8')
+  const plainBuf = Buffer.from(JSON.stringify({ ver: 'p1', ok: true }), 'utf8')
   const plainAB = plainBuf.buffer.slice(plainBuf.byteOffset, plainBuf.byteOffset + plainBuf.byteLength)
   nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return plainAB } })
   const r4 = createBootSandbox(bootOpts)
   const d4 = await r4.boot.load('assets/plain.json.gz', 'p1')
-  assert.deepEqual(d4, { v: 'p1', ok: true })
+  assert.deepEqual(d4, { ver: 'p1', ok: true })
 
-  const preBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 'abc12345', ver: 'abc12345', ok: 1 }), 'utf8'))
+  const preBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ ver: 'abc12345', ok: 1 }), 'utf8'))
   const preAB = preBuf.buffer.slice(preBuf.byteOffset, preBuf.byteOffset + preBuf.byteLength)
   nextResp = () => { throw new Error('should not issue duplicate fetch when __ssPre exists') }
   const rPre = createBootSandbox(bootOpts)
@@ -1297,13 +1297,15 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   await new Promise((r) => setTimeout(r, 15))
   assert.ok(!cacheMap.has(badVerUrl), 'strict 版本不匹配且命中缓存时应清理坏缓存键')
 
-  const noVerBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ v: 'nv1', ok: 2 }), 'utf8'))
+  const noVerBuf = zlib.gzipSync(Buffer.from(JSON.stringify({ ver: 'nv1', ok: 2 }), 'utf8'))
   const noVerAB = noVerBuf.buffer.slice(noVerBuf.byteOffset, noVerBuf.byteOffset + noVerBuf.byteLength)
   nextResp = () => ({ ok: true, status: 200, async arrayBuffer() { return noVerAB } })
   const rNoVer = createBootSandbox(bootOpts)
   assert.equal((await rNoVer.boot.loadGz('/builds/catalog.json.gz')).ok, 2)
+  assert.equal((await rNoVer.boot.load('assets/nover-plain.json.gz', '')).ok, 2)
   await new Promise((r) => setTimeout(r, 15))
   assert.ok(!Array.from(cacheMap.keys()).some((k) => k.includes('/builds/catalog.json.gz')), '无 ?v= 的 strict loadGz 不应写入 Cache API')
+  assert.ok(!Array.from(cacheMap.keys()).some((k) => k.includes('assets/nover-plain.json.gz')), 'ver 为空的 load 不应写入 Cache API')
 
   const rPy = createBootSandbox(bootOpts)
   let pyDone = 0
@@ -1316,18 +1318,23 @@ test('assets/boot.js handles Cache API, deploy-skew protection, HTTP errors, pla
   await new Promise((r) => setTimeout(r, 0))
   assert.equal(pyDone, 1, 'ensurePinyin 加载 pinyin-match.js 后应执行回调')
 
+  const rBundlePy = createBootSandbox(bootOpts)
+  rBundlePy.ctx.document.querySelector = () => null
+  rBundlePy.boot.ensurePinyin(() => {}, { base: 'https://starside.work/builds/view.bundle.js?v=123456' })
+  assert.equal(rBundlePy.scripts[0].src, 'https://starside.work/assets/pinyin-match.js')
+
   const swText = fs.readFileSync(path.join(site, 'sw.js'), 'utf8')
-  assert.match(swText, /'starside-data-v1':\s*1/, 'sw.js KEEP_CACHES 必须登记 starside-data-v1')
+  assert.match(swText, /'starside-data-v2':\s*1/, 'sw.js KEEP_CACHES 必须登记 starside-data-v2')
   assert.match(swText, /'starside-shell-v1':\s*1/, 'sw.js KEEP_CACHES 必须登记 starside-shell-v1')
 })
 
 test('generated search.json.gz and pinyin-dict.json.gz carry deterministic hashes and key lookups (I3)', () => {
   const sGz = readGz('assets/search.json.gz')
-  assert.match(sGz.v, /^[0-9a-f]{8}$/)
+  assert.match(sGz.ver, /^[0-9a-f]{8}$/)
   assert.ok(Array.isArray(sGz.data) && sGz.data.length > 3000)
 
   const pGz = readGz('assets/pinyin-dict.json.gz')
-  assert.match(pGz.v, /^[0-9a-f]{8}$/)
+  assert.match(pGz.ver, /^[0-9a-f]{8}$/)
   const py = loadPinyin(pGz)
   assert.ok(py.hit('枯萎囤积', ['kwtj']), 'pinyin-dict.json.gz 简拼应命中枯萎囤积')
   assert.ok(py.hit('雪上加霜', ['onetwopunch']), 'pinyin-dict.json.gz 英文名应命中雪上加霜')
@@ -2499,8 +2506,10 @@ test('image studio closes only on uninterrupted backdrop presses released outsid
   const El = domStub()
   const stage = new El('div')
   stage.querySelector = () => new El('img')
+  const dialogSrc = fs.readFileSync(path.join(site, 'assets/dialog.js'), 'utf8').replace(/^export /gm, '')
   const dialog = Object.assign(new EventTarget(), {
     setAttribute() {},
+    hasAttribute: () => false,
     querySelector: (s) => s === '.ss-studio-stage' ? stage : new El(),
     getBoundingClientRect: () => ({ left: 50, right: 350, top: 50, bottom: 250 }),
     showModal() { this.open = true },
@@ -2508,16 +2517,19 @@ test('image studio closes only on uninterrupted backdrop presses released outsid
   })
   const ctx = {
     window: new EventTarget(), clearTimeout,
+    HTMLDialogElement: function HTMLDialogElement() {},
     document: {
       head: new El('head'), body: new El('body'),
       getElementById: () => null,
       createElement: (tag) => tag === 'dialog' ? dialog : new El(tag),
     },
   }
-  const studio = fs.readFileSync(path.join(site, 'assets/img-studio.js'), 'utf8').replace(/^export /gm, '')
-  vm.runInNewContext(studio, ctx)
+  const studio = fs.readFileSync(path.join(site, 'assets/img-studio.js'), 'utf8')
+    .replace(/^import\s+.*?;$/gm, '')
+    .replace(/^export /gm, '')
+  vm.runInNewContext(dialogSrc + '\n' + studio, ctx)
   const dlg = ctx.open({ title: '测试预览' })
-  const fire = (type, x) => dlg.dispatchEvent(Object.assign(new Event(type), { clientX: x, clientY: 100 }))
+  const fire = (type, x) => dlg.dispatchEvent(Object.assign(new Event(type), { clientX: x, clientY: 100, button: 0 }))
   const release = (x) => { fire('pointerup', x); fire('click', x) }
   fire('pointerdown', 100)
   release(10)
@@ -2585,7 +2597,7 @@ function xurPage() {
   return {
     get host() { return host },
     async stock() {
-      send({ items: [{ sec: '异域护甲', cls: '泰坦', n: '陨星胸甲' }] })
+      send({ items: [{ group: '异域护甲', cls: '泰坦', name: '陨星胸甲' }] })
       await settle()
     },
     async finish(tag, failed = false) {
@@ -3188,4 +3200,69 @@ test('bindDialogDismiss handles outside primary click, drag guard, pointercancel
     if (prevDesc) Object.defineProperty(globalThis, 'HTMLDialogElement', prevDesc)
     else delete globalThis.HTMLDialogElement
   }
+})
+
+test('packs index exposes non-empty tier/ pack list and rota.js shows overdue badge when resetAt passed >4 min', async () => {
+  const mf = readGz('assets/packs/index.json.gz')
+  assert.ok(Array.isArray(mf?.p?.['tier/']) && mf.p['tier/'].length > 0, 'assets/packs/index.json.gz["p"]["tier/"] 不能为空')
+
+  const src = fs.readFileSync(path.join(site, 'assets/rota.js'), 'utf8')
+    .replace(/^export default function init/m, 'function init')
+  const nodes = []
+  const makeEl = (tag) => ({
+    tagName: tag.toUpperCase(),
+    className: '',
+    innerHTML: '',
+    textContent: '',
+    attrs: {},
+    style: {},
+    children: [],
+    parentNode: null,
+    classList: { contains: () => false, toggle() {}, add() {}, remove() {} },
+    setAttribute(k, v) { this.attrs[k] = String(v) },
+    appendChild(c) { c.parentNode = this; this.children.push(c); nodes.push(c); return c },
+    insertBefore(c) { c.parentNode = this; this.children.unshift(c); nodes.push(c); return c },
+    querySelector() { return null },
+    querySelectorAll() { return [] },
+  })
+  const main = makeEl('main')
+  const sec1 = makeEl('section')
+  main.appendChild(sec1)
+  const pastReset = new Date(Date.now() - 5 * 60e3).toISOString()
+  const ctx = {
+    console, Date, Math, Object, Array, String, Number, Boolean, RegExp, JSON,
+    setTimeout() { return 1 },
+    setInterval() { return 1 },
+    document: {
+      documentElement: makeEl('html'),
+      querySelector: (sel) => (sel === 'main' ? main : null),
+      querySelectorAll: () => [],
+      getElementById: (id) => (id === 'sec-1' ? sec1 : null),
+      createElement: makeEl,
+    },
+    fetch: async () => ({
+      status: 200,
+      ok: true,
+      async json() {
+        return {
+          cycleStart: new Date(Date.now() - 7 * 86400e3).toISOString(),
+          resetAt: pastReset,
+          updatedAt: new Date(Date.now() - 7 * 86400e3).toISOString(),
+          stale: null,
+          pantheon: [],
+          alerts: [{ kind: '宗师', kindEn: 'GRANDMASTER', name: '测试夜幕', weapons: [] }],
+          zavala: null,
+          modifiers: { surges: [], overcharges: [] },
+        }
+      },
+    }),
+  }
+  ctx.window = ctx
+  vm.runInNewContext(src + '\ninit(null, { tuck() {} })', ctx)
+  await new Promise((r) => setImmediate(r))
+  await new Promise((r) => setImmediate(r))
+  const alertNode = nodes.find((n) => n.className === 'block wk-alerts')
+  assert.ok(alertNode, 'rota.js 应渲染先锋警报区块')
+  assert.ok(alertNode.innerHTML.includes('wk-stale') && alertNode.innerHTML.includes('沿用上期 · 待刷新'),
+    'resetAt 逾期超过 4 分钟且 stale 为 null 时，rota.js 仍应显示逾期/沿用上期徽章')
 })

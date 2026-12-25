@@ -105,6 +105,7 @@ class PackBuilder:
         self.paths: list[str] = []
         self._path_at: dict[str, int] = {}
         self._e_inline_before: dict[int, str] = {}
+        self._mx_hit: dict[str, set[str]] = {}
 
     def add_icon(self, site_rel: str | None, sized: bool = False) -> int | None:
         """校验图标存在与内容哈希，登记进 icons[]（站点根相对路径；sized 时附带宽高）并返回下标。"""
@@ -556,10 +557,15 @@ class PackBuilder:
         au_all = rows.authors_of(key)
         A, L = au_all.get("Aegis") or {}, au_all.get("LGpig") or {}
         d = rec.get("derived") or {}
-        arch = d.get("archetype")
-        frame = p.name(str(arch)) if arch else ""
+        arch_raw = d.get("archetype")
+        arch = (
+            ("item:%s" % arch_raw if str(arch_raw).isdigit() else str(arch_raw))
+            if arch_raw is not None
+            else ""
+        )
+        frame = p.name(arch) if arch else ""
         rate = (
-            ((rows.facts().at(str(arch)) or {}).get("derived") or {})
+            ((rows.facts().at(arch) or {}).get("derived") or {})
             .get("rate", {})
             .get(str(rec.get("itemSubType")))
             if arch
@@ -589,7 +595,7 @@ class PackBuilder:
                 if short.endswith(tail) and len(short) > len(tail):
                     short = short[: -len(tail)]
             facts_rows.append(
-                ["框架", {"i": self.icon_for_key(p, str(arch)), "t": short}]
+                ["框架", {"i": self.icon_for_key(p, arch), "t": short}]
             )
         if d.get("breakerType"):
             facts_rows.append(
@@ -625,8 +631,9 @@ class PackBuilder:
                 if got is None:
                     slot_items.append([n])
                 else:
+                    refs = [h if ":" in h else "item:" + h for h in got]
                     path = next(
-                        (rows.icon_file(h) for h in got if rows.icon_file(h)), None
+                        (rows.icon_file(r) for r in refs if rows.icon_file(r)), None
                     )
                     p_ico = self.add_icon(path) if path else None
                     p_idx = self.add_plug(n, p_ico)
@@ -1081,8 +1088,8 @@ class PackBuilder:
             if not got:
                 markup.die("%s 没有 perk_columns，两栏画不出来" % k)
             cols[k] = (
-                ["item:%s" % x if str(x).isdigit() else str(x) for x in got[0]],
-                ["item:%s" % x if str(x).isdigit() else str(x) for x in got[1]],
+                [str(x) for x in got[0]],
+                [str(x) for x in got[1]],
             )
         shared = [set.intersection(*[set(cols[k][i]) for k in keys]) for i in (0, 1)]
 
@@ -1137,6 +1144,7 @@ class PackBuilder:
         for sec in got or ():
             if sec["节"] != section:
                 continue
+            self._mx_hit.setdefault(p.page, set()).add(section)
             cols = [
                 [
                     self.add_icon(c["图"], sized=True) if c.get("图") else None,
@@ -1253,6 +1261,17 @@ class PackBuilder:
         return res
 
     def finalize(self, pages: dict[str, Any]) -> tuple[bytes, str]:
+        for slug in pages:
+            mx_defs = rows.matrix(slug)
+            if mx_defs:
+                want_secs = {sec["节"] for sec in mx_defs}
+                hit_secs = self._mx_hit.get(slug, set())
+                missing_secs = sorted(want_secs - hit_secs)
+                if missing_secs:
+                    markup.die(
+                        "%s 的 references/pages/%s.json 有未消费的 matrix 分节：%s"
+                        % (slug, slug, "、".join(missing_secs))
+                    )
         used_recs = {row[0] for row in self.origins.rows}
         recs_out = {r: h for r, h in self.origins.recs.items() if r in used_recs}
         rids = list(recs_out.keys())
@@ -1276,7 +1295,7 @@ class PackBuilder:
         e_compact: list[list[Any]] = []
         for idx, (rid, path, before, label) in enumerate(self.origins.rows):
             b_val = None if idx in self._e_inline_before else before
-            bare = rid.split("/", 1)[1]
+            bare = rid.rsplit("/", 1)[1]
             nm = key_names.get(bare, "")
             pref = nm + " · "
             lbl_val: int | str = label
@@ -1300,7 +1319,7 @@ class PackBuilder:
             "utf-8"
         )
         ver = hashlib.md5(raw).hexdigest()[:8]
-        gz = io_util.dump_json_gz({"v": ver, **body})
+        gz = io_util.dump_json_gz({"ver": ver, **body})
         return gz, ver
 
 

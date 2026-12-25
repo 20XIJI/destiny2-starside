@@ -40,7 +40,8 @@
 
   function tokenExpired (t) {
     if (window.starsideShared?.tokenExpired) return window.starsideShared.tokenExpired(t)
-    const parts = typeof t === 'string' ? t.split('.') : []
+    if (!t || typeof t !== 'string') return false
+    const parts = t.split('.')
     if (parts.length !== 3) return false
     try {
       let b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
@@ -63,15 +64,20 @@
     if (!rt) return Promise.reject(new Error('forbidden'))
     renewing = postJson(AUTH_URL, { grant_type: 'refresh_token', refresh_token: rt }).then(x => {
       renewing = null
-      if (x.ok && x.j?.access_token) {
-        localStorage.setItem('sa_at', x.j.access_token)
-        if (x.j.refresh_token) localStorage.setItem('sa_rt', x.j.refresh_token)
-        return
+      if (!x.ok) {
+        if (localStorage.getItem('sa_rt') !== rt) return
+        const denied = x.status === 400 || x.status === 401 || x.status === 403
+        const msg = (x.j && (x.j.error_description || x.j.error)) || ('HTTP ' + x.status)
+        throw new Error(denied ? 'forbidden' : msg)
+      }
+      if (!x.j?.access_token) {
+        if (localStorage.getItem('sa_rt') !== rt) return
+        throw new Error('登录状态刷新失败')
       }
       if (localStorage.getItem('sa_rt') !== rt) return
-      if (x.ok) throw new Error('登录状态刷新失败')
-      throw new Error((x.status === 400 || x.status === 401 || x.status === 403) ? 'forbidden' : 'auth unavailable')
-    }, e => { renewing = null; throw e })
+      localStorage.setItem('sa_at', x.j.access_token)
+      if (x.j.refresh_token) localStorage.setItem('sa_rt', x.j.refresh_token)
+    }, e => { renewing = null; if (localStorage.getItem('sa_rt') !== rt) return; throw e })
     return renewing
   }
 
@@ -105,7 +111,7 @@
     return need.length ? Promise.all(need) : Promise.resolve()
   }
 
-  const EMPTY = { terms: [], tokens: {}, classes: [], pageClasses: {}, guard: [], items: [], keep: [], g6: [], mech: [] }
+  const EMPTY = { terms: [], tokens: {}, classes: [], pageClasses: {}, guard: [], items: [], keep: [], g3: [], mech: [] }
   const terms = () => window.starsideTerms || EMPTY
   let termsAt = null
 

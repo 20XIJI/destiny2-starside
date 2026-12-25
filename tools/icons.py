@@ -19,11 +19,12 @@ import urllib.error
 import urllib.request
 
 import io_util
+import markup
 import resolve
 import shell
 
 HOST = 'https://www.bungie.net'
-BASE = HOST + '/common/destiny2_content/icons/'
+BASE = HOST + markup.ICON_BASE
 
 # 叠在武器图标上的那几张，路径写在 DestinyInventoryItemConstantsDefinition 里。
 # 它们不按主键取——是一套固定的装饰层，每张都是整幅、把图案画在自己那一侧的
@@ -43,7 +44,7 @@ BASE = HOST + '/common/destiny2_content/icons/'
 # 勇士那三档。站内写法是「反屏障／反过载／反势不可挡」，不是 manifest 的效果名
 # （贯穿护盾／干扰／眩晕）——按站内出现频次定，见 .agents/rules/weapons.md。
 # **一处定义**：武器库按它画标签，实体层按它把表格里那一格的破盾图标解成档位。
-BREAKER = {1: '反屏障', 2: '反过载', 3: '反势不可挡'}
+BREAKER = markup.BREAKER_NAMES
 CHAMP = resolve.CHAMP
 
 # 六个元素的官方图标，路径取自 DestinyDamageTypeDefinition 的 displayProperties.icon
@@ -151,28 +152,29 @@ def wanted():
     for key, row in facts.items.items():
         if row.get('itemType') not in (2, 3):
             continue
-        add(key, 64)
+        kref = 'item:' + key
+        add(kref, 64)
         for field in ('iconWatermark', 'iconWatermarkFeatured'):
             if row.get(field):
                 need.setdefault(row[field], 96)
         for c in (row.get('derived') or {}).get('catalyst') or ():
-            add(str(c), 64)
+            add('item:%s' % c, 64)
         if row.get('itemType') == 2:
             for e in (row.get('sockets') or {}).get('socketEntries') or ():
                 kind = ((facts.socket_types.get(str(e.get('socketTypeHash'))) or {})
                         .get('derived') or {}).get('kind')
                 if kind in ('intrinsic', 'trait') and e.get('singleInitialItemHash'):
-                    add(str(e['singleInitialItemHash']), 64)
+                    add('item:%s' % e['singleInitialItemHash'], 64)
             continue
-        for col in facts.pool(key):
+        for col in facts.pool(kref):
             for one in list(col.get('plugs') or ()) + ([col['init']] if col.get('init') else []):
-                add(str(one), 64)
+                add('item:%s' % one, 64)
         for group in rows.option_plugs(row):
             for one in group:
-                add(one, 64)
+                add(one if ':' in str(one) else 'item:%s' % one, 64)
     for key, row in facts.items.items():
         if 'tiers' in (row.get('derived') or {}):
-            add(key, 64)
+            add('item:' + key, 64)
     for path in CHROME.values():
         need.setdefault(path, 96)
     for path in list(CHAMP.values()) + list(ELEM.values()):

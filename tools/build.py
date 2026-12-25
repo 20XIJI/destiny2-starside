@@ -529,12 +529,20 @@ def main() -> int:
 
     import shell
 
+    pre_icons, _, _ = _scan_site(ROOT / "site")
+    icons_by_dir: dict[Path, list[Path]] = {}
+    for ip in pre_icons:
+        icons_by_dir.setdefault(ip.parent, []).append(ip)
+    assets_icons = icons_by_dir.get(ROOT / "site" / "assets" / "icons", [])
+
     art_dirty = dirty(
         "artifact-mods",
         [
             ROOT / "references" / "keys" / "artifact-mods.md",
             *shared,
             *core_facts,
+            *assets_icons,
+            *icons_by_dir.get(ROOT / "site" / "artifact-mods" / "icons", []),
             *under("tools/convert-artifact-mods.py"),
             *([ROOT / "data" / "authored" / "mechanics" / "artifacts.json"]
               if (ROOT / "data" / "authored" / "mechanics" / "artifacts.json").is_file()
@@ -548,6 +556,8 @@ def main() -> int:
             *shared,
             *core_facts,
             *set_facts,
+            *assets_icons,
+            *icons_by_dir.get(ROOT / "site" / "armor-sets" / "icons", []),
             *under(
                 "tools/convert-armor-sets.py",
                 "tools/items.py",
@@ -606,9 +616,24 @@ def main() -> int:
     for slug, path in slugs:
         key = "page:%s" % slug
         extra_auth = [ROOT / r for r in PAGE_AUTHORED_DEPS.get(slug, ()) if (ROOT / r).is_file()]
+        wm = _WHERE_RE.search(path.read_text(encoding="utf-8"))
+        where = wm.group(1).strip() if wm else slug
+        page_icon_files = list(icons_by_dir.get(ROOT / "site" / where / "icons", []))
+        if where.startswith("raid-guides/"):
+            for d in ("raid-guides", "armor-sets", "rotation"):
+                page_icon_files.extend(icons_by_dir.get(ROOT / "site" / d / "icons", []))
         if dirty(
             key,
-            [path, *doc_refs(path, slug, shell), *page_gen, *core_facts, *lookup_facts, *extra_auth],
+            [
+                path,
+                *doc_refs(path, slug, shell),
+                *page_gen,
+                *core_facts,
+                *lookup_facts,
+                *extra_auth,
+                *assets_icons,
+                *page_icon_files,
+            ],
         ):
             page_dirty.append(slug)
 
@@ -640,6 +665,8 @@ def main() -> int:
         "builds",
         build_json
         + build_index_inputs
+        + assets_icons
+        + icons_by_dir.get(ROOT / "site" / "builds" / "icons", [])
         + under(
             "tools/convert-build.py",
             "tools/vocab.py",
@@ -665,9 +692,29 @@ def main() -> int:
     wpn_icon_dirs = {
         ROOT / "site" / "assets" / "icons",
         ROOT / "site" / "armor-sets" / "icons",
+        ROOT / "site" / "elements" / "class-abilities" / "icons",
     }
     wpn_icon_files = [p for p in icon_files if p.parent in wpn_icon_dirs]
 
+    weapons_stamp_keys = [
+        p
+        for p in under(
+            "references/keys/artifact-mods.md",
+            "references/keys/exotic-armor.md",
+            "references/keys/exotic-armors.md",
+            "references/keys/exotic-weapon.md",
+            "references/keys/exotic-weapons.md",
+            "references/keys/farming-sets.md",
+            "references/keys/legendary-heavy.md",
+            "references/keys/legendary-primary.md",
+            "references/keys/legendary-special.md",
+            "references/keys/shopping-heavy.md",
+            "references/keys/shopping-other.md",
+            "references/keys/shopping-primary.md",
+            "references/keys/shopping-special.md",
+        )
+        if p.is_file()
+    ]
     weapons_dirty = (
         dirty(
             "weapons",
@@ -675,6 +722,7 @@ def main() -> int:
             + build_index_inputs
             + build_json
             + wpn_icon_files
+            + weapons_stamp_keys
             + under(
                 "tools/build-weapons.py",
                 "tools/iconpacks.py",
@@ -689,6 +737,10 @@ def main() -> int:
             + shared,
         )
         or builds_dirty
+        or not (ROOT / "site" / "weapons" / "index.html").is_file()
+        or not (ROOT / "site" / "weapons" / "index.json.gz").is_file()
+        or not (ROOT / "site" / "weapons" / "pool.json.gz").is_file()
+        or not (ROOT / "site" / "weapons" / "text.json.gz").is_file()
     )
     run_step(weapons_dirty, "build-weapons.py")
 
@@ -701,11 +753,14 @@ def main() -> int:
             "calc",
             entity_facts
             + calc_icon_files
+            + assets_icons
             + shard_gz_files
             + under(
                 "tools/build-calc.py",
                 "data/authored/calc/dr.json",
                 "data/authored/calc/wd.json",
+                "data/derived/mod-variants.json",
+                "data/catalog/lookup/plug-sets.json",
                 "tools/items.py",
                 "data/derived/term-items.json",
                 "data/derived/term-perks.json",
@@ -737,11 +792,29 @@ def main() -> int:
         )
         if p.is_file()
     ]
+    tier_icon_files = [
+        p
+        for sub in (
+            ("armor-sets", "icons"),
+            ("armor-mods", "icons"),
+            ("elements", "prismatic", "icons"),
+            ("elements", "void", "icons"),
+        )
+        for p in icons_by_dir.get(ROOT.joinpath("site", *sub), [])
+    ]
+    tier_sets_idx = ROOT / "data" / "index" / "armor-sets.json"
     tier_dirty = (
         dirty(
             "tier",
-            entity_facts + tier_key_files + under("tools/build-tier.py") + shared,
+            entity_facts
+            + tier_key_files
+            + assets_icons
+            + tier_icon_files
+            + ([tier_sets_idx] if tier_sets_idx.is_file() else [])
+            + under("tools/build-tier.py")
+            + shared,
         )
+        or sets_dirty
         or not (ROOT / "site" / "tier" / "index.html").is_file()
         or not (ROOT / "site" / "tier" / "pool.json.gz").is_file()
     )
@@ -765,12 +838,21 @@ def main() -> int:
     run_step(emblems_dirty, "build-emblems.py")
 
     notices_page = ROOT / "site" / "notices" / "index.html"
-    home_inputs = under("tools/build-home.py", "tools/editorial.py", "site/assets/rota.js") + [
-        ROOT / "site" / "index.html",
-        ROOT / "references" / "docs" / "raid-guides.md",
-        ROOT / "references" / "docs" / "notices.md",
-        *([notices_page] if notices_page.is_file() else []),
+    home_icon_files = [
+        p
+        for d in ("assets", "calc", "dps-ranking", "emblems", "raid-guides", "rotation")
+        for p in icons_by_dir.get(ROOT / "site" / d / "icons", [])
     ]
+    home_inputs = (
+        under("tools/build-home.py", "tools/editorial.py", "site/assets/rota.js")
+        + home_icon_files
+        + [
+            ROOT / "site" / "index.html",
+            ROOT / "references" / "docs" / "raid-guides.md",
+            ROOT / "references" / "docs" / "notices.md",
+            *([notices_page] if notices_page.is_file() else []),
+        ]
+    )
     home_dirty = (
         dirty("home", home_inputs)
         or art_dirty
@@ -792,13 +874,29 @@ def main() -> int:
                 pass
         next_stamp["home"] = digest_files(home_inputs, file_cache, next_stat=next_stat)
 
-    search_inputs = entity_facts + under(
-        "tools/build-search.py",
-        "tools/pinyin.py",
-        "data/upstream/pinyin.json",
-        "site/assets/pinyin-match.js",
-        "site/eververse/index.html",
-        catalog_rel,
+    search_data_deps = [
+        p
+        for p in under(
+            "site/weapons/index.json.gz",
+            "site/weapons/pool.json.gz",
+            "site/calc/dr.json.gz",
+            "site/calc/wd.json.gz",
+            "site/emblems/data.json.gz",
+        )
+        if p.is_file()
+    ]
+    search_inputs = (
+        entity_facts
+        + shared
+        + search_data_deps
+        + under(
+            "tools/build-search.py",
+            "tools/pinyin.py",
+            "data/upstream/pinyin.json",
+            "site/assets/pinyin-match.js",
+            "site/eververse/index.html",
+            catalog_rel,
+        )
     )
     search_dirty = (
         dirty("search", search_inputs)
@@ -811,6 +909,9 @@ def main() -> int:
         or tier_dirty
         or poster_dirty
         or emblems_dirty
+        or not (ROOT / "site" / "assets" / "search.json.gz").is_file()
+        or not (ROOT / "site" / "assets" / "pinyin-dict.json.gz").is_file()
+        or not (ROOT / "site" / "assets" / "pinyin-match.js").is_file()
     )
     if run_step(search_dirty, "build-search.py"):
         for rel_out in (
@@ -866,23 +967,34 @@ def main() -> int:
         or home_dirty
         or search_dirty
         or not (ROOT / "site" / "assets" / "packs" / "index.json.gz").is_file()
+        or not (ROOT / "site" / "assets" / "packs" / "sw-ver.js").is_file()
     )
     run_step(packs_dirty, "build-icon-packs.py")
 
-    terms_dirty = dirty(
-        "terms",
-        all_facts
-        + css_files
-        + under(
-            "tools/build-terms.py",
-            "tools/items.py",
-            "data/derived/term-items.json",
-            "data/derived/term-perks.json",
-            "tools/check_terms.py",
-            "site/index.html",
-            *terms_copy_rels(),
+    terms_dirty = (
+        dirty(
+            "terms",
+            all_facts
+            + shared
+            + css_files
+            + under(
+                "tools/build-terms.py",
+                "tools/convert-armor-sets.py",
+                "tools/items.py",
+                "data/derived/term-items.json",
+                "data/derived/term-perks.json",
+                "tools/check_terms.py",
+                "site/index.html",
+                *terms_copy_rels(),
+            )
+            + sources,
         )
-        + sources,
+        or not (ROOT / "site" / "admin" / "terms.json.gz").is_file()
+        or not (ROOT / "site" / "admin" / "pages.js").is_file()
+        or not (ROOT / "functions" / "api" / "dialect.js").is_file()
+        or not (ROOT / "functions" / "api" / "source.js").is_file()
+        or not (ROOT / "functions" / "api" / "rec-schema.json").is_file()
+        or not (ROOT / "functions" / "api" / "xur-recs.json").is_file()
     )
     run_step(terms_dirty, "build-terms.py")
 

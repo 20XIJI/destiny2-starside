@@ -3,7 +3,7 @@
   "spreadsheet": "https://docs.google.com/spreadsheets/d/1WaxvbLx7UoSZaBqdFr1u32F2uWVLo-CJunJB4nlGUE4/edit",
   "policy": {
     "purpose": "仅记录本轮无法确认的来源差异、移出的审计注释与用户明确批准的例外；不渲染到站内。",
-    "snapshots": "不改写或过滤data/ddc快照；ddc.py --check仍报告全部上游变化。",
+    "snapshots": "不改写或过滤data/upstream/ddc快照；ddc.py --check仍报告全部上游变化。",
     "unknown_values": "保留原表正常?值及PvP身份，不反推未知数，不增加待作者确认的网页解释。",
     "review": "按稳定id、namespace/hash和原文定位；上游插行后不依赖旧行号。"
   },
@@ -41,7 +41,7 @@
       "id": "arc-enhanced-storm-duplicates",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:2481624867", "field": "enhanced/0/realgame_details"}
+        {"ref": "item:2481624867", "field": "enhanced/0/details"}
       ],
       "sources": [
         {
@@ -67,8 +67,8 @@
       "id": "arc-pulse-total-initial-hit",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:1713935764", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "item:1727069374", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:1713935764", "field": "details"},
+        {"ref": "item:1727069374", "field": "details"}
       ],
       "sources": [
         {
@@ -94,7 +94,7 @@
       "id": "arc-stormtrance-growth",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:1081893460", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:1081893460", "field": "details"}
       ],
       "sources": [
         {
@@ -120,9 +120,9 @@
       "id": "armor-emergency-reinforcement-duration",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:1024379611", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:4102174635", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:4102174635", "field": "i18n/zh-CN/效果"}
+        {"ref": "item:1024379611", "field": "details"},
+        {"ref": "perk:4102174635", "field": "details"},
+        {"ref": "perk:4102174635", "field": "details"}
       ],
       "sources": [
         {
@@ -158,9 +158,9 @@
       "id": "armor-glyphkeeper-percent-unit",
       "status": "pending-source-notation",
       "targets": [
-        {"ref": "item:2851458940", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:927885306", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:927885306", "field": "i18n/zh-CN/效果"}
+        {"ref": "item:2851458940", "field": "details"},
+        {"ref": "perk:927885306", "field": "details"},
+        {"ref": "perk:927885306", "field": "details"}
       ],
       "sources": [
         {
@@ -197,7 +197,7 @@
       "id": "artifact-kinetic-synthesis-base-stat-scope",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:3834273540", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:3834273540", "field": "details"}
       ],
       "sources": [
         {
@@ -215,7 +215,7 @@
       "id": "artifact-particle-reconstruction-threshold",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:1319563991", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:1319563991", "field": "details"}
       ],
       "sources": [
         {
@@ -233,7 +233,7 @@
       "id": "class-rally-boss-category",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:489583097", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:489583097", "field": "details"}
       ],
       "sources": [
         {
@@ -250,7 +250,7 @@
       "id": "exotic-abeyant-miniboss-duration",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "perk:2718875662", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "perk:2718875662", "field": "details"}
       ],
       "sources": [
         {
@@ -274,7 +274,7 @@
       "id": "exotic-assembler-member-count",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "perk:3511207275", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "perk:3511207275", "field": "details"}
       ],
       "sources": [
         {
@@ -298,7 +298,7 @@
       "id": "exotic-ergo-sum-randomness",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:1327961177", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:1327961177", "field": "details"}
       ],
       "sources": [
         {
@@ -316,8 +316,8 @@
       "id": "exotic-galanor-super-testing",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:3751917998", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:2644022226", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:3751917998", "field": "details"},
+        {"ref": "perk:2644022226", "field": "details"}
       ],
       "sources": [
         {
@@ -337,8 +337,8 @@
       "id": "exotic-heir-apparent-shield-recovery",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:1185273366", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:2916123542", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:1185273366", "field": "details"},
+        {"ref": "perk:2916123542", "field": "details"}
       ],
       "sources": [
         {
@@ -370,9 +370,9 @@
       "id": "exotic-osteo-striga-overflow-cap",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:229096166", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "item:2132353550", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:2936496976", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:229096166", "field": "details"},
+        {"ref": "item:2132353550", "field": "details"},
+        {"ref": "perk:2936496976", "field": "details"}
       ],
       "sources": [
         {
@@ -405,8 +405,8 @@
       "id": "exotic-solar-effects-subsets",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "perk:581849924", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:2208422697", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "perk:581849924", "field": "details"},
+        {"ref": "perk:2208422697", "field": "details"}
       ],
       "sources": [
         {
@@ -434,8 +434,8 @@
       "id": "phoenix-dive-landing-radius",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:2979486801", "field": "enhanced/0/realgame_details"},
-        {"ref": "item:1444664836", "field": "enhanced/0/realgame_details"}
+        {"ref": "item:2979486801", "field": "enhanced/0/details"},
+        {"ref": "item:1444664836", "field": "enhanced/0/details"}
       ],
       "sources": [
         {
@@ -462,9 +462,9 @@
       "id": "pickup-allies-delivery",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "trait:3328352616", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "trait:37177486", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "trait:3824458961", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "trait:3328352616", "field": "details"},
+        {"ref": "trait:37177486", "field": "details"},
+        {"ref": "trait:3824458961", "field": "details"}
       ],
       "sources": [
         {
@@ -491,8 +491,8 @@
       "id": "prismatic-gunpowder-damage-stacking",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:3066103996", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "item:2835214903", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:3066103996", "field": "details"},
+        {"ref": "item:2835214903", "field": "details"}
       ],
       "sources": [
         {
@@ -514,7 +514,7 @@
       "id": "prismatic-thermite-pvp-total",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:3969294337", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:3969294337", "field": "details"}
       ],
       "sources": [
         {
@@ -540,7 +540,7 @@
       "id": "resolved-scorch-mode-distinction",
       "status": "resolved-mode-distinction",
       "targets": [
-        {"ref": "trait:1096356879", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "trait:1096356879", "field": "details"}
       ],
       "sources": [
         {
@@ -578,7 +578,7 @@
       "id": "solar-blade-barrage-totals",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:375052471", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:375052471", "field": "details"}
       ],
       "sources": [
         {
@@ -595,8 +595,8 @@
       "id": "solar-firebolt-relative-radius",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:2202441959", "field": "enhanced/0/realgame_details"},
-        {"ref": "item:83039193", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:2202441959", "field": "enhanced/0/details"},
+        {"ref": "item:83039193", "field": "details"}
       ],
       "sources": [
         {
@@ -622,7 +622,7 @@
       "id": "solar-incendiary-scalar",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:2581086849", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:2581086849", "field": "details"}
       ],
       "sources": [
         {
@@ -639,7 +639,7 @@
       "id": "solar-loreley-duration",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:2747500761", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:2747500761", "field": "details"}
       ],
       "sources": [
         {
@@ -665,8 +665,8 @@
       "id": "solar-on-your-mark-scope",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:3066103999", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:146926598", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:3066103999", "field": "details"},
+        {"ref": "perk:146926598", "field": "details"}
       ],
       "sources": [
         {
@@ -692,10 +692,10 @@
       "id": "stasis-large-shard-health",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "trait:4043161234", "field": "enhanced/0/realgame_details"},
-        {"ref": "item:1920417385", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "item:2031919264", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "item:2651551055", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "trait:4043161234", "field": "enhanced/0/details"},
+        {"ref": "item:1920417385", "field": "details"},
+        {"ref": "item:2031919264", "field": "details"},
+        {"ref": "item:2651551055", "field": "details"}
       ],
       "sources": [
         {
@@ -723,8 +723,8 @@
       "id": "stasis-rime-pvp-resistance",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "trait:106947924", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "item:2483898430", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "trait:106947924", "field": "details"},
+        {"ref": "item:2483898430", "field": "details"}
       ],
       "sources": [
         {
@@ -751,7 +751,7 @@
       "status": "pending-upstream",
       "targets": [
         {"ref": "perk:1603488897", "field": "i18n"},
-        {"ref": "perk:1603488897", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "perk:1603488897", "field": "details"}
       ],
       "sources": [
         {
@@ -762,7 +762,7 @@
         {
           "gid": "1088259962",
           "url": "https://docs.google.com/spreadsheets/d/1WaxvbLx7UoSZaBqdFr1u32F2uWVLo-CJunJB4nlGUE4/edit#gid=1088259962",
-          "evidence": "S en.name Cryoclasm but onItems=[668903196], official description and realgame_details describe Iceflare Bolts; DDC R65 is Iceflare Bolts."
+          "evidence": "S en.name Cryoclasm but onItems=[668903196], official description and details describe Iceflare Bolts; DDC R65 is Iceflare Bolts."
         }
       ],
       "reason": "Bungie效果名称与description身份异常，不能凭语义猜另一个hash。",
@@ -780,7 +780,7 @@
       "id": "stasis-squall-six-second-referent",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:2625980631", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:2625980631", "field": "details"}
       ],
       "sources": [
         {
@@ -806,8 +806,8 @@
       "id": "stasis-winter-old-shape",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:1399217", "field": "enhanced/0/realgame_details"},
-        {"ref": "item:4184589900", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:1399217", "field": "enhanced/0/details"},
+        {"ref": "item:4184589900", "field": "details"}
       ],
       "sources": [
         {
@@ -833,9 +833,9 @@
       "id": "strand-banner-duration-extension",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:988980154", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:3707350985", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:1183440962", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:988980154", "field": "details"},
+        {"ref": "perk:3707350985", "field": "details"},
+        {"ref": "perk:1183440962", "field": "details"}
       ],
       "sources": [
         {
@@ -872,8 +872,8 @@
       "id": "unbreakable-energy-decay-variable",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:1602994571", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "item:1262901521", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:1602994571", "field": "details"},
+        {"ref": "item:1262901521", "field": "details"}
       ],
       "sources": [
         {
@@ -896,9 +896,9 @@
       "id": "void-chaos-relative-summary",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:2321824285", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "item:1016030582", "field": "enhanced/0/realgame_details"},
-        {"ref": "site:combo-handheld-supernova", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:2321824285", "field": "details"},
+        {"ref": "item:1016030582", "field": "enhanced/0/details"},
+        {"ref": "site:combo-handheld-supernova", "field": "details"}
       ],
       "sources": [
         {
@@ -924,7 +924,7 @@
       "id": "void-magnetic-total",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:1547656727", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:1547656727", "field": "details"}
       ],
       "sources": [
         {
@@ -950,8 +950,8 @@
       "id": "void-prowl-timing",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:1139822081", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "item:187655375", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:1139822081", "field": "details"},
+        {"ref": "item:187655375", "field": "details"}
       ],
       "sources": [
         {
@@ -968,7 +968,7 @@
       "id": "void-soul-siphon-pull-timing",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:2321824286", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:2321824286", "field": "details"}
       ],
       "sources": [
         {
@@ -994,7 +994,7 @@
       "id": "void-vortex-startup-expression",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:1016030582", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:1016030582", "field": "details"}
       ],
       "sources": [
         {
@@ -1020,7 +1020,7 @@
       "id": "void-ward-redeploy-formula",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:4260353953", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:4260353953", "field": "details"}
       ],
       "sources": [
         {
@@ -1037,7 +1037,7 @@
       "id": "voidwall-perpendicular-reference",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:2809141585", "field": "i18n/zh-CN/realgame_details"}
+        {"ref": "item:2809141585", "field": "details"}
       ],
       "sources": [
         {
@@ -1063,12 +1063,12 @@
       "id": "armor-orb-mod-coactivation",
       "status": "pending-upstream",
       "targets": [
-        {"ref": "item:2485657760", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "item:2447449706", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:858652730", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:858652730", "field": "i18n/zh-CN/效果"},
-        {"ref": "perk:1418341804", "field": "i18n/zh-CN/realgame_details"},
-        {"ref": "perk:1418341804", "field": "i18n/zh-CN/效果"}
+        {"ref": "item:2485657760", "field": "details"},
+        {"ref": "item:2447449706", "field": "details"},
+        {"ref": "perk:858652730", "field": "details"},
+        {"ref": "perk:858652730", "field": "details"},
+        {"ref": "perk:1418341804", "field": "details"},
+        {"ref": "perk:1418341804", "field": "details"}
       ],
       "sources": [
         {

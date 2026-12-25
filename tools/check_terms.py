@@ -38,6 +38,10 @@ RULES_FILES = (
     "tools/markup.py",
     "tools/facts.py",
     "tools/authored.py",
+    "tools/convert-armor-sets.py",
+    "tools/recpack.py",
+    "tools/resolve.py",
+    "tools/shell.py",
 )
 DATA_FILES = (
     "authored/entities.json",
@@ -365,11 +369,21 @@ def _rules_digest(terms: dict | None = None, forward: dict | None = None) -> str
     return h.hexdigest()
 
 
+def _git_dir() -> str | None:
+    dot_git = os.path.join(shell.ROOT, ".git")
+    if os.path.isfile(dot_git):
+        with open(dot_git, encoding="utf-8") as f:
+            first = f.readline().strip()
+        if first.startswith("gitdir:"):
+            target = first[len("gitdir:") :].strip()
+            resolved = target if os.path.isabs(target) else os.path.abspath(os.path.join(shell.ROOT, target))
+            return resolved if os.path.isdir(resolved) else None
+    return dot_git if os.path.isdir(dot_git) else None
+
+
 def _cache_path() -> str | None:
-    git_dir = os.path.join(shell.ROOT, ".git")
-    return (
-        os.path.join(git_dir, "starside-terms.json") if os.path.isdir(git_dir) else None
-    )
+    git_dir = _git_dir()
+    return os.path.join(git_dir, "starside-terms.json") if git_dir else None
 
 
 def _load_cache(

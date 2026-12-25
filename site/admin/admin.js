@@ -12,7 +12,7 @@
   function refresh () { return SH().refresh() }
   function call (a, body, retry) { return SH().call(a, body, retry) }
   function tokenExpired (t) { return SH().tokenExpired(t) }
-  function lint (text, at, g6, ok, checkMech) { return SH().lint(text, at, g6, ok, checkMech) }
+  function lint (text, at, g3, ok, checkMech) { return SH().lint(text, at, g3, ok, checkMech) }
 
   var dlgMod = null
   function askConfirm (opts) {
@@ -485,16 +485,15 @@
     })
     var going = {}
     subs.forEach(function (s) {
-      if (s.drop && Number(s.ok) !== -1 && s.season && s.slug) {
-        var k = B().id(s.season, s.slug)
-        going[k] = Math.max(going[k] || 0, Number(s.ok))
+      if (s.drop && Number(s.ok) === 1 && s.season && s.slug) {
+        going[B().id(s.season, s.slug)] = 1
       }
     })
     var last = {}
     subs.forEach(function (s) {
       if (s.drop || Number(s.ok) !== 1 || !s.season || !s.slug) return
       var id = B().id(s.season, s.slug)
-      if (!last[id] || (s.at || '') > (last[id].at || '')) last[id] = s
+      if (!last[id] || (s.at || '') > (last[id].at || '') || ((s.at || '') === (last[id].at || '') && String(s._id || '') > String(last[id]._id || ''))) last[id] = s
     })
     var seen = {}
     var out = []
@@ -502,9 +501,8 @@
       var ok = Number(s.ok)
       var id = s.season && s.slug ? B().id(s.season, s.slug) : ''
       if (s.drop) {
-        if (ok === -1) return
-        out.push({ sub: s, id: id, md: s.md || '', meta: subMetaOf(s), at: s.at,
-          state: ok === 0 ? 'wait' : 'dropping' })
+        if (ok !== 1) return
+        out.push({ sub: s, id: id, md: s.md || '', meta: subMetaOf(s), at: s.at, state: 'dropping' })
         return
       }
       if (ok === 1 && id && last[id] !== s) return
@@ -948,7 +946,7 @@
     var dupList = dups && b.state === 'wait' && b.sub && !b.sub.drop && b.sub.key ? dups[b.sub.key] : null
     return [
       dupList && dupList.length > 1 && h('span', { class: 'x-cross-pill', text: '同配置 ' + dupList.length + ' 份待审' }),
-      b.sub && b.sub.drop && h('span', { class: 'x-flag warn', text: b.state === 'dropping' ? '待下线' : '移除申请' }),
+      b.sub && b.sub.drop && h('span', { class: 'x-flag warn', text: '待下线' }),
       b.dirty && h('span', { class: 'x-flag', text: '线上已修改' }),
       m.set && h('span', { class: 'x-flag', text: '合集，' + m.set + ' 套' }),
       b.sub && b.sub.updates && h('span', { class: 'x-flag', text: '更新已上线配装' }),
@@ -1385,7 +1383,7 @@
           onclick: function () { open(sel) } },
         h('span', { class: 'l1' }, h('b', { text: titleOf(b) }),
           h('span', { text: V.status === 'wait' ? waited(b.at) : when(b.at).slice(5, 10) })),
-        h('span', { class: 'l2' }, b.sub && b.sub.drop ? h('i', { text: b.state === 'dropping' ? '待下线' : '移除申请' }) : null,
+        h('span', { class: 'l2' }, b.sub && b.sub.drop ? h('i', { text: '待下线' }) : null,
           h('span', { text: m.cls }), h('span', { text: m.branch }), h('span', { text: byOf(b) || '推荐人未填写' })),
         (dupList || miss.length) ? h('span', { class: 'l3' },
           dupList ? h('span', { class: 'x-cross-pill', text: '同配置 ' + dupList.length + ' 份待审' }) : null,
@@ -1499,7 +1497,7 @@
     var text = String(e.after || '')
     if (!text.trim()) return null
     var slug = String(e.doc || '').replace(/^(docs|keys)\//, '')
-    var g6 = Array.isArray(T.g6) && T.g6.indexOf(slug) >= 0
+    var g3 = Array.isArray(T.g3) && T.g3.indexOf(slug) >= 0
     var ok = (T.classes || []).concat((T.pageClasses && T.pageClasses[e.doc]) || [])
     var cell = e.cell == null ? -1 : Number(e.cell)
     var lines = md ? String(md).split('\n') : null
@@ -1509,7 +1507,7 @@
     if (op === 'insert_after') {
       var head = tableHeadOf(md, e)
       var cols = head ? head.length : 0
-      rep = lint(text, { cols: cols, head: false }, g6, ok, false)
+      rep = lint(text, { cols: cols, head: false }, g3, ok, false)
     } else if (e.kind !== 'rec' && cell >= 0) {
       var rowCells = (e.ctx && Array.isArray(e.ctx.cells)) ? e.ctx.cells
         : (lines && hit ? parseCells(lines[hit.line]) : null)
@@ -1522,14 +1520,14 @@
         } else {
           rep = mergeLint(
             lint(text, { cols: 0, head: false }, false, ok, false),
-            lint(text.slice(brk + 2), { cols: 0, head: false }, g6, ok, false)
+            lint(text.slice(brk + 2), { cols: 0, head: false }, g3, ok, false)
           )
         }
       } else {
-        rep = lint(text, { cols: 0, head: isHead }, g6, ok, false)
+        rep = lint(text, { cols: 0, head: isHead }, g3, ok, false)
       }
     } else {
-      rep = lint(text, { cols: 0, head: isHead }, g6, ok, false)
+      rep = lint(text, { cols: 0, head: isHead }, g3, ok, false)
     }
     return {
       errs: rep.errs.map(function (m) { return formatLintMsg(m, T) }),
@@ -1617,7 +1615,7 @@
     var okBy = (b.sub && b.sub.okBy) || ''
     var miss = m.miss || []
     var ops = detailHead([
-      h('p', { class: 'crumb' }, h('span', { class: 'x-st ' + st, text: b.sub && b.sub.drop ? (b.state === 'dropping' ? '待下线' : '移除申请') : STATE[st] }),
+      h('p', { class: 'crumb' }, h('span', { class: 'x-st ' + st, text: b.sub && b.sub.drop ? '待下线' : STATE[st] }),
         b.state === 'wait' ? '，已等待 ' + waited(b.at) : ''),
       h('h2', { text: titleOf(b) }),
       h('p', { class: 'facts' }, facts.map(function (f) { return h('span', null, h('i', { text: f[0] }), f[1]) })),
@@ -1701,25 +1699,8 @@
             else toList('已撤销下线')
           }, fail('撤销'))
         } }))
-        if (loading) busy(true)
-        return out
       }
-      if (b.state !== 'wait') return out
-      var dmark = function (ok) {
-        busy(true)
-        var order = queueIds()
-        call('smark', { id: s._id, ok: ok }).then(load).then(function () { advance('b:' + idOf(b), order) }, fail('操作'))
-      }
-      out.push(btn('驳回申请', '', { onclick: function () { dmark(-1) } }), cut(),
-        btn('批准下线', '', { onclick: async function () {
-          if (await askConfirm({
-            title: '移至待下线',
-            message: '将《' + titleOf(b) + '》移至待下线？将在下次站点更新时下线。',
-            okText: '移至待下线',
-            cancelText: '取消',
-            destructive: true
-          })) dmark(1)
-        } }))
+      if (loading) busy(true)
       return out
     }
     out.push(shot)
@@ -2784,7 +2765,13 @@
     S.subs.forEach(function (s) {
       if (Number(s.ok) !== 0 && s.okBy === u.name) { rev++; if ((s.at || '') > last) last = s.at }
     })
-    return ['提交 ' + sub + ' 处', '审核 ' + rev + ' 条', last ? '最近活动 ' + when(last).slice(5, 10) : '尚无活动']
+    var partial = S.histMore || S.subsMore
+    var pfx = partial ? '≥' : ''
+    return [
+      '提交 ' + pfx + sub + ' 处',
+      '审核 ' + pfx + rev + ' 条',
+      last ? '最近活动 ' + when(last).slice(5, 10) : (partial ? '已载入部分无活动' : '尚无活动')
+    ]
   }
 
   var edsCache = null
@@ -2815,6 +2802,9 @@
       h('div', { class: 'eds-head' }, h('h1', { text: '编辑者' }), h('span', { class: 'x-dim', text: list.length + ' 人' }),
         V.add ? null : btn('添加编辑者', '', { onclick: function () { V.add = true; void edsView() } })))
     if (V.add) main.appendChild(addPanel(grantable))
+    if (S.histMore || S.subsMore) {
+      main.appendChild(h('p', { class: 'more', text: '仅统计当前已加载的记录，实际提交与审核数可能更高。' }))
+    }
     main.appendChild(h('div', { class: 'people' }, list.map(function (u) { return person(u, grantable) })))
     box.appendChild(h('div', { class: 'eds' }, main,
       h('aside', { class: 'levels' },

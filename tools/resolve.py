@@ -6,7 +6,7 @@ import json
 import os
 import re
 import sys
-from typing import Any, Iterable, Sequence
+from typing import Any, Iterable
 import unicodedata
 
 import authored
@@ -127,15 +127,14 @@ class Facts:
         self._on_items: dict[str, list[int]] = {
             ph: sorted(owners) for ph, owners in on_items.items()
         }
-        on_sets: dict[str, list[int]] = {}
+        self._on_sets: dict[str, list[int]] = {}
         for key, one in self.sets.items():
             for p in one.get('setPerks') or ():
                 pref = p.get('perk')
-                ph = pref[5:] if isinstance(pref, str) and pref.startswith('perk:') else str(pref[1])
-                lst = on_sets.setdefault(ph, [])
+                ph = parse_ref(pref)[5:]
+                lst = self._on_sets.setdefault(ph, [])
                 if int(key) not in lst:
                     lst.append(int(key))
-        self._on_sets: dict[str, list[int]] = on_sets
         self._canon: dict[str, str] = {}
         self._members: dict[str, list[str]] = {}
         self._build_equivalence()
@@ -249,11 +248,8 @@ class Facts:
             lst.sort()
         self._members = members
 
-    def norm_ref(self, key: str | int) -> str:
-        s = str(key)
-        if ':' in s:
-            return s
-        return ('site:' if ('site:' + s) in self.entities or s in self.entities else 'item:') + s
+    def norm_ref(self, key: str) -> str:
+        return parse_ref(key)
 
     def canonical(self, ref: str) -> str:
         r = parse_ref(ref)
@@ -274,7 +270,7 @@ class Facts:
             return True
         return (it.get('inventory') or {}).get('tierType') == 3
 
-    def icon_local(self, key: str | int) -> str | None:
+    def icon_local(self, key: str) -> str | None:
         m_ico = self.mechanic(key).get('icon')
         if m_ico:
             return str(m_ico)
@@ -294,23 +290,21 @@ class Facts:
             return self.icon_local(rec['members'][0])
         return None
 
-    def on_items(self, key: str | int) -> list[int]:
-        s = str(key)
-        bare = s[5:] if s.startswith('perk:') else s
-        return self._on_items.get(bare, [])
+    def on_items(self, key: str) -> list[int]:
+        r = parse_ref(key)
+        return self._on_items.get(r[5:], []) if r.startswith('perk:') else []
 
-    def on_sets(self, key: str | int) -> list[int]:
-        s = str(key)
-        bare = s[5:] if s.startswith('perk:') else s
-        return self._on_sets.get(bare, [])
+    def on_sets(self, key: str) -> list[int]:
+        r = parse_ref(key)
+        return self._on_sets.get(r[5:], []) if r.startswith('perk:') else []
 
-    def mechanic(self, key: str | int) -> dict[str, Any]:
+    def mechanic(self, key: str) -> dict[str, Any]:
         return self.mechanics.get(self.norm_ref(key)) or {}
 
-    def review(self, author: str, key: str | int) -> dict[str, Any]:
+    def review(self, author: str, key: str) -> dict[str, Any]:
         return self.reviews.get(author.lower(), {}).get(self.norm_ref(key)) or {}
 
-    def perk_fx(self, key: str | int) -> Any:
+    def perk_fx(self, key: str) -> Any:
         r = self.norm_ref(key)
         hit = self.armory['perk-fx'].get(r)
         if hit is not None:
@@ -318,54 +312,46 @@ class Facts:
         c = self._canon.get(r)
         return self.armory['perk-fx'].get(c) if c else None
 
-    def pvp_summary(self, key: str | int) -> str:
+    def pvp_summary(self, key: str) -> str:
         return self.armory['pvp-summary'].get(self.norm_ref(key)) or ''
 
-    def frame_stat(self, key: str | int) -> list[dict[str, Any]]:
+    def frame_stat(self, key: str) -> list[dict[str, Any]]:
         return self.armory['frame-stats'].get(self.norm_ref(key)) or []
 
-    def weapon_meta(self, key: str | int) -> dict[str, Any]:
+    def weapon_meta(self, key: str) -> dict[str, Any]:
         return self.armory['weapon-meta'].get(self.norm_ref(key)) or {}
 
-    def at(self, key: str | int) -> Any:
-        """按主键取那条记录，不管它落在哪张表上。
+    def at(self, key: str) -> Any:
+        """按 EntityRef 取记录，不管它落在哪张表上。
 
-        事实层的键一律是裸 hash、文件即命名空间，所以前缀只活在**站内的键**上，
+        事实层的键一律是裸 hash、文件即命名空间，所以前缀只活在站内的键上，
         用来说这个数字该去哪张表查——裸 hash 不唯一，`inventory-items` 与
-        `sandbox-perks` 撞了 6 个号，且是同名插件与效果。**解前缀只在这里做一次**。
+        `sandbox-perks` 撞了 6 个号，且是同名插件与效果。解前缀只在这里做一次。
         """
-        key = str(key)
-        if key.startswith('site:'):
-            return self.entities.get(key) or self.entities.get(key[5:])
+        r = parse_ref(key)
+        if r.startswith('site:'):
+            return self.entities.get(r)
         for prefix, table in (('item:', self.items), ('perk:', self.perks),
                               ('trait:', self.traits), ('stat:', self.stats),
                               ('set:', self.sets)):
-            if key.startswith(prefix):
-                return table.get(key[len(prefix):])
-        return self.items.get(key) or self.entities.get('site:' + key) or self.entities.get(key)
+            if r.startswith(prefix):
+                return table.get(r[len(prefix):])
+        return None
 
-    def ref(self, pair: str | Sequence[Any]) -> dict[str, Any] | None:
-        """按 EntityRef 字符串或 `[表名, 主键]` 二元组取那条记录。"""
-        if isinstance(pair, str):
-            return self.at(pair)
-        table, key = pair
-        got = self.tables.get(table)
-        if got is None:
-            markup.die('没有这张表：%s' % table)
-        return got.get(str(key))
+    def ref(self, entity_ref: str) -> dict[str, Any] | None:
+        """按 EntityRef 字符串取那条记录。"""
+        return self.at(entity_ref)
 
-    def source(self, h: str | int, lang: str = ZH) -> str:
+    def source(self, h: str, lang: str = ZH) -> str:
         """这件东西的来源那句话。
 
-        它写在**收藏条目**上——物品自己的 displaySource 在复刻武器上一律是「随机
+        它写在收藏条目上——物品自己的 displaySource 在复刻武器上一律是「随机
         特性：此物品无法从收藏品再次获取」，分不出版本；collectible 的 sourceString
         才写着「来源：众神殿」，那正是站内源稿标版本用的那个词。蒸馏时已经按
         collectibleHash 接到物品记录上了（9238 对 9238，严格一对一）。
         """
-        key = str(h)
-        if key.startswith('item:'):
-            key = key[5:]
-        return text(self.items.get(key), 'sourceString', lang)
+        r = parse_ref(h)
+        return text(self.items.get(r[5:]), 'sourceString', lang) if r.startswith('item:') else ''
 
     def kind_of(self, entry: dict[str, Any]) -> str:
         """一个槽的类别标识，取 socket 类型白名单的首项。"""
@@ -373,7 +359,7 @@ class Facts:
         wl = (st or {}).get('plugWhitelist') or []
         return wl[0].get('categoryIdentifier', '') if wl else ''
 
-    def pool(self, h: str | int | None) -> list[dict[str, Any]]:
+    def pool(self, h: str) -> list[dict[str, Any]]:
         """一把武器的栏位：`[{i, kind, type, rand, init, plugs, gear}]`，栏序即下标。
 
         **这是站内口径，不是 Bungie 事实**，所以切在这里不切在事实层：哪几栏算词条、
@@ -385,9 +371,10 @@ class Facts:
         随时能换。消歧与戳主键那两处按这一位跳过它们：那几栏在同类武器上几乎一模
         一样，并进来会让复刻版本之间的重合度全部拉高，消歧就失灵了。
         """
-        key = str(h)
-        if key.startswith('item:'):
-            key = key[5:]
+        r = parse_ref(h)
+        if not r.startswith('item:'):
+            return []
+        key = r[5:]
         got = self._pools.get(key)
         if got is None:
             got = self._pools[key] = self._columns(key)
@@ -422,7 +409,7 @@ class Facts:
                         continue
                     plugs = kept
                 else:
-                    plugs = [x for x in plugs if not EMPTY_SLOT.match(self.name(x))]
+                    plugs = [x for x in plugs if not EMPTY_SLOT.match(self.name('item:%s' % x))]
                 col: dict[str, Any] = {'i': i, 'kind': kind, 'type': e.get('socketTypeHash'),
                                        'rand': bool(e.get('randomizedPlugSetHash'))}
                 if gear:
@@ -443,16 +430,14 @@ class Facts:
         if not kind.startswith(GEAR_KINDS):
             return None
         if kind.startswith(MASTERWORK_KIND):
-            return [x for x in plugs if self.name(x).startswith(MASTERWORK_KEEP)]
-        return [x for x in plugs if not EMPTY_SLOT.match(self.name(x))]
+            return [x for x in plugs if self.name('item:%s' % x).startswith(MASTERWORK_KEEP)]
+        return [x for x in plugs if not EMPTY_SLOT.match(self.name('item:%s' % x))]
 
-    def name(self, h: str | int) -> str:
-        key = str(h)
-        if key.startswith('item:'):
-            key = key[5:]
-        return text(self.items.get(key))
+    def name(self, h: str) -> str:
+        r = parse_ref(h)
+        return text(self.items.get(r[5:])) if r.startswith('item:') else ''
 
-    def pool_names(self, h: str | int) -> set[str]:
+    def pool_names(self, h: str) -> set[str]:
         """这把武器各栏能开出的词条名。起源特性在 init 上，与池取并集。
 
         带 `gear` 的栏跳过，理由同 weapon_pool()：那几栏在同类武器上几乎一模一样，
@@ -463,9 +448,9 @@ class Facts:
             if col.get('gear'):
                 continue
             for p in col.get('plugs') or ():
-                out.add(norm(self.name(p)))
+                out.add(norm(self.name('item:%s' % p)))
             if col.get('init'):
-                out.add(norm(self.name(col['init'])))
+                out.add(norm(self.name('item:%s' % col['init'])))
         out.discard('')
         return out
 
@@ -508,7 +493,7 @@ def resolve_effect(
         return None
     if owner:
         mine = {'perk:%s' % p['perkHash'] for key in plugs_of(facts, owner)
-                for p in (facts.at(key) or {}).get('perks') or ()}
+                for p in (facts.at('item:%s' % key) or {}).get('perks') or ()}
         near = [h for h in hits if h in mine]
         if near:
             hits = near
@@ -572,7 +557,7 @@ ROMAN_TAIL = re.compile(r'^[IVX]+$')
 SLASH = re.compile(r'[／/]')
 
 
-def weapon_pool(facts: Facts, keys: Iterable[str | int]) -> dict[str, list[str]]:
+def weapon_pool(facts: Facts, keys: Iterable[str]) -> dict[str, list[str]]:
     """这一行那件东西各栏能开出的词条：归一化名 → hash 列表。起源写在 init 上。
 
     带 `gear` 的栏跳过。那是可选模组与大师工作——随时能换的东西，不是掉落时开出来
@@ -594,7 +579,7 @@ def weapon_pool(facts: Facts, keys: Iterable[str | int]) -> dict[str, list[str]]
             if col.get('init'):
                 plugs.append(col['init'])
             for p in plugs:
-                name = norm(facts.name(p))
+                name = norm(facts.name('item:%s' % p))
                 if not name:
                     continue
                 got = out.setdefault(name, [])
@@ -604,7 +589,7 @@ def weapon_pool(facts: Facts, keys: Iterable[str | int]) -> dict[str, list[str]]
 
 
 def perk_key(
-    facts: Facts, keys: Iterable[str | int], name: str | None
+    facts: Facts, keys: Iterable[str], name: str | None
 ) -> list[str] | None:
     """异域 PERK 那一格里的一个名字 → 主键列表。
 

@@ -33,7 +33,6 @@ import vocab
 
 TYPE_ICONS = os.path.join(shell.ROOT, "data", "upstream", "type-icons.json")
 
-SLOT = {1498876634: "主手", 2465295065: "副手", 953998645: "威能"}
 AMMO = {
     1: ("主武器", "ammo-primary"),
     2: ("特殊", "ammo-special"),
@@ -60,8 +59,6 @@ GLYPH = {
     33: "glaive",
 }
 RARITY = {6: "异域", 5: "传说", 4: "稀有", 3: "罕见", 2: "普通"}
-CLASS = {0: "泰坦", 1: "猎人", 2: "术士"}
-PART = {26: "头盔", 27: "臂铠", 28: "胸部护甲", 29: "腿部护甲", 30: "职业物品"}
 
 # is: 的英文写法 → 站内那个值。枪型与部位取 manifest 的英文类型名（build() 里现取），
 # 这几组 manifest 里没有英文名可取，用 Bungie 的叫法。槽位不写 kinetic：那是元素。
@@ -115,7 +112,7 @@ def is_aliases(weapons, armor, types):
 
     for scope, table, zh_of in (
         ("wpn", weapons, lambda r: types[r["itemSubType"]][0]),
-        ("armor", armor, lambda r: PART[r["itemSubType"]]),
+        ("armor", armor, lambda r: markup.ARMOR_PART_BY_BUCKET[r["inventory"]["bucketTypeHash"]]),
     ):
         for r in table.values():
             en = resolve.text(r, "itemTypeDisplayName", "en")
@@ -271,7 +268,7 @@ class Build:
 
     def base_name(self, h):
         c = self.f.canonical("item:" + str(h))
-        return self.f.name(c[5:]) if c.startswith("item:") else self.f.name(h)
+        return self.f.name(c) if c.startswith("item:") else self.f.name("item:" + str(h))
 
     def is_enh(self, h, tiers):
         r = self.f.items[str(h)]
@@ -304,7 +301,7 @@ class Build:
         is_tiered = bool(d.get("tierable"))
         is_enh_wpn = bool(d.get("enhanceable"))
         cols, trait = [], 0
-        for col in self.f.pool(h):
+        for col in self.f.pool("item:" + str(h)):
             if col.get("gear") or col["kind"] == CATALYST_KIND:
                 continue
             role = (
@@ -343,12 +340,12 @@ class Build:
                 mw = list(self.f.plug_sets.get(str(ps)) or ())
                 break
         mods = {}
-        for col in self.f.pool(h):
+        for col in self.f.pool("item:" + str(h)):
             if col.get("gear") and not col["kind"].startswith(resolve.MASTERWORK_KIND):
                 for p in col.get("plugs") or ():
                     pr = self.f.items[str(p)]
                     key = (
-                        self.f.name(p),
+                        self.f.name("item:" + str(p)),
                         self.text(pr, "itemTypeDisplayName").startswith("强化"),
                     )
                     if key not in mods:
@@ -364,7 +361,7 @@ class Build:
             return self.mw_opts[key]
         opts = collections.OrderedDict()
         for p in mw:
-            name = self.f.name(p)
+            name = self.f.name("item:" + str(p))
             if "：" not in name:
                 continue
             r = self.f.items[str(p)]
@@ -403,7 +400,7 @@ class Build:
             block = authors.get(who) or {}
             for k in keys:
                 for name in parts(block.get(k)):
-                    got = resolve.perk_key(self.f, [h], name)
+                    got = resolve.perk_key(self.f, ["item:" + str(h)], name)
                     if got is None:
                         continue
                     if not got:
@@ -494,7 +491,7 @@ def sources_of(f_or_b, h, authors):
             if p and not p.startswith("{"):
                 return [p]
     f = getattr(f_or_b, "f", f_or_b)
-    got = plain(f.source(h) or "").strip()
+    got = plain(f.source("item:" + str(h)) or "").strip()
     if got.startswith("来源："):
         got = got[3:].strip()
         return [got] if got else []
@@ -598,17 +595,19 @@ def precise_types():
 def traits_of(F, h, r, precise):
     """一把武器在 weapon-meta.weapons 那几个键上的值。"""
     d = r.get("derived") or {}
-    own = F.mechanic(h).get("precision")
+    own = F.mechanic("item:" + str(h)).get("precision")
     if own is not None and not isinstance(own, bool):
         markup.die(
             "%s 的 precision 只能写 true 或 false，现在是 %r"
             % (resolve.text(r), own)
         )
+    arch = d.get("archetype")
+    arch_ref = (arch if isinstance(arch, str) and ":" in arch else "item:%s" % arch) if arch else ""
     return {
         "itemSubType": r["itemSubType"],
         "defaultDamageType": r["defaultDamageType"],
         "tierType": r["inventory"]["tierType"],
-        "archetype": F.name(d["archetype"]) if d.get("archetype") else "",
+        "archetype": F.name(arch_ref) if arch_ref else "",
         "precision": r["itemSubType"] in precise if own is None else own,
     }
 
@@ -636,8 +635,10 @@ def artifact_mods(F):
 
     arts, art_at, mods, at = [], {}, [], {}
     for e in pagedex.must_read("artifact-mods")["entries"]:
-        key = str(e["keys"][0])
-        scope = F.weapon_meta(key).get("weapons")
+        raw_key = str(e["keys"][0])
+        key = raw_key.partition(":")[2] if ":" in raw_key else raw_key
+        key_ref = raw_key if ":" in raw_key else "item:" + raw_key
+        scope = F.weapon_meta(key_ref).get("weapons")
         if scope is None:
             continue
         art = vocab.bare_kind(e["kind"])
@@ -652,7 +653,8 @@ def artifact_mods(F):
                 )
             names = {}
             for h in scope.get("archetype") or ():
-                names[h] = F.name(h)
+                h_ref = h if isinstance(h, str) and ":" in h else "item:%s" % h
+                names[h] = F.name(h_ref)
                 if not names[h]:
                     markup.die("%s 的 weapon-meta.weapons 写的框架 %s 库里没有名字" % (key, h))
             at[key] = len(mods)
@@ -877,14 +879,15 @@ def author_blocks(b, authors, rolls=()):
 def exotic_block(b, h):
     """异域的站内详情：[[名字, 图标]…] 与正文 HTML。与异域武器、异域护甲两页那一格
     是同一份正文，取法只在 rows.py 一处。"""
-    got = rows.exotic_perks(h)
+    h_ref = h if isinstance(h, str) and ":" in h else "item:%s" % h
+    got = rows.exotic_perks(h_ref)
     of = {n: i for i, group in enumerate(got.picks) for n in group}
     chips = [
         [n, stem((b.f.at(got.icons[n]) or {}).get("icon"))]
         + ([of[n]] if n in of else [])
         for n in got.names
     ]
-    text = rows.exotic_text(h, b.f.mechanic(h).get("details", ""))
+    text = rows.exotic_text(h_ref, b.f.mechanic(h_ref).get("details", ""))
     return [chips, b.site_html(text)] if text else [chips, ""]
 
 
@@ -977,7 +980,7 @@ def build_weapons(b, F, sources, source_idx):
             "adept": adept,
             "holo": bool(r.get("isHolofoil")),
             "cols": cols,
-            "authors": rows.authors_of(h),
+            "authors": rows.authors_of("item:" + str(h)),
             "rolls": rolls_of(F, h),
             "cells": sum(len(c[2]) for c in cols),
         }
@@ -1116,7 +1119,7 @@ def build_weapons(b, F, sources, source_idx):
                 r["itemSubType"],
                 r["defaultDamageType"],
                 r["equippingBlock"]["ammoType"],
-                list(SLOT).index(r["inventory"]["bucketTypeHash"]),
+                list(markup.WEAPON_SLOTS).index(r["inventory"]["bucketTypeHash"]),
                 d.get("breakerType") or 0,
                 x["season"],
                 r["inventory"]["tierType"],
@@ -1241,7 +1244,7 @@ def build_armor(b, F, sources, source_idx, xs):
         merged = {}
         for h in members:
             for k, v in (
-                rows.authors_of(h)
+                rows.authors_of("item:" + str(h))
             ).items():
                 merged.setdefault(k, v)
             for gk in group_refs.get("item:" + str(h), ()):
@@ -1254,7 +1257,7 @@ def build_armor(b, F, sources, source_idx, xs):
     areps.sort(
         key=lambda h: (
             armor[h]["classType"],
-            list(PART).index(armor[h]["itemSubType"]),
+            markup.ARMOR_PARTS.index(markup.ARMOR_PART_BY_BUCKET[armor[h]["inventory"]["bucketTypeHash"]]),
             -((armor[h].get("derived") or {}).get("season") or 0),
             b.text(armor[h]),
         )
@@ -1283,7 +1286,7 @@ def build_armor(b, F, sources, source_idx, xs):
         authors = aauth.get(arep_of[h]) or {}
         lg = authors.get("LGpig") or {}
         src_val = _intern_sources(sources_of(F, h, authors), sources, source_idx)
-        names = rows.exotic_perks(h).names
+        names = rows.exotic_perks("item:" + str(h)).names
         perks = []
         for n, k in names.items():
             pr = F.at(k) or {}
@@ -1300,7 +1303,7 @@ def build_armor(b, F, sources, source_idx, xs):
             [
                 h,
                 b.text(r),
-                list(PART).index(r["itemSubType"]),
+                markup.ARMOR_PARTS.index(markup.ARMOR_PART_BY_BUCKET[r["inventory"]["bucketTypeHash"]]),
                 r["classType"],
                 (r.get("derived") or {}).get("season") or 0,
                 stem(r.get("icon")),
@@ -1393,7 +1396,10 @@ def encode_pool(b, w_data, en_w, en_a):
     for h in b.plugs:
         spec = b.f.perk_fx("item:" + str(h))
         if spec:
-            fx[h] = spec
+            fx[h] = {
+                (k[5:] if isinstance(k, str) and k.startswith("stat:") else k): v
+                for k, v in spec.items()
+            }
     pool = {
         "s": [[int(h)] + v for h, v in b.stats.items()],
         "g": groups,
@@ -1592,13 +1598,13 @@ def build(facts):
         "am": {k: list(v) for k, v in AMMO.items()},
         "ty": types,
         "qt": quick_types(wrows, types),
-        "slot": list(SLOT.values()),
+        "slot": list(markup.WEAPON_SLOTS.values()),
         "rar": RARITY,
         "fr": w_data["frames"],
         "src": sources,
         "wm": watermarks.items,
-        "cls": [CLASS[k] for k in sorted(CLASS)],
-        "part": list(PART.values()),
+        "cls": [markup.CLASS_BY_TYPE[k] for k in sorted(markup.CLASS_BY_TYPE)],
+        "part": list(markup.ARMOR_PARTS),
         "o": {"tier": stem(icons.CHROME["tier"]), "cls": class_icons()},
         "fam": w_data["fam_list"],
         "afam": a_data["afam_list"],

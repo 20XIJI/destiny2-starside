@@ -59,10 +59,11 @@ async function boot(ctx, body, me) {
       nextCursor: page.nextCursor,
     }
   }
-  const [docRes, subWait, subClosed, editWait, stale] = await Promise.all([
+  const [docRes, subWait, subClosed, subDrops, editWait, stale] = await Promise.all([
     ctx.allDocs(ctx.docs.field({ md: false, prevMd: false }), 500),
     ctx.allDocs(ctx.subs.where({ ok: 0 }), 500),
     ctx.closedPage(ctx.subs, ''),
+    ctx.allDocs(ctx.subs.where({ drop: 1, ok: 1 }), 500),
     ctx.allDocs(ctx.edits.where({ ok: 0 }), 500),
     me.lv >= 2 && !body.lite ? ctx.shopStale() : Promise.resolve(null),
   ])
@@ -74,8 +75,14 @@ async function boot(ctx, body, me) {
     if (d.meta && typeof d.meta === 'object' && d.meta.name !== undefined) return d
     return mds[d._id] === undefined ? d : { ...d, meta: ctx.buildSummary(mds[d._id]) }
   })
-  const subList = subWait.data.concat(subClosed.rows).map((s) => stripSubBody(ctx, s))
-  const more = (docRes.more || subWait.more || subClosed.more || editWait.more) ? 1 : 0
+  const seenSubs = new Set()
+  const subList = []
+  for (const s of subWait.data.concat(subClosed.rows, subDrops.data)) {
+    if (seenSubs.has(s._id)) continue
+    seenSubs.add(s._id)
+    subList.push(stripSubBody(ctx, s))
+  }
+  const more = (docRes.more || subWait.more || subClosed.more || subDrops.more || editWait.more) ? 1 : 0
   for (const e of editWait.data) e.version = editVersion(e)
   return { me: meOut, docs: docList, subs: subList, edits: editWait.data, more, nextCursor: subClosed.nextCursor }
 }
@@ -550,7 +557,13 @@ async function sub(ctx, body, me = null) {
 }
 
 async function rekey(ctx) {
-  const r = await ctx.allDocs(ctx.subs, 500)
+  const buildPrefix = ctx.db.RegExp({ regexp: '^builds/', options: '' })
+  const [r, dRes] = await Promise.all([
+    ctx.allDocs(ctx.subs, 500),
+    ctx.allDocs(ctx.docs.where({ _id: buildPrefix }).field({ md: true, key: true }), 500),
+  ])
+  if (r.more) throw new Error('too many submissions')
+  if (dRes.more) throw new Error('too many builds')
   let n = 0
   for (const d of r.data) {
     const key = ctx.fingerprint(String(d.md || ''))
@@ -559,7 +572,15 @@ async function rekey(ctx) {
       n++
     }
   }
-  return { ok: 1, n, total: r.data.length }
+  let docN = 0
+  for (const d of dRes.data) {
+    const key = ctx.fingerprint(String(d.md || ''))
+    if (key !== d.key) {
+      await ctx.docs.doc(d._id).update({ key })
+      docN++
+    }
+  }
+  return { ok: 1, n, docN, total: r.data.length, docTotal: dRes.data.length }
 }
 
 async function drop(ctx, body) {

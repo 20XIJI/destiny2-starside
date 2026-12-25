@@ -8,8 +8,8 @@
 顺手按 data/ 物品名裁一份 assets/pinyin-dict.json.gz（词典 + 中文白名单 + 英文名）
 并更新 assets/pinyin-match.js 版本戳，首页、资料页工具条与军械库的拼音与英文检索都读它。介绍不进表。
 
-产出是确定性 gzip 压缩的 JSON（`{"v": ..., "data": [...]}`），由 assets/boot.js
-按需拉取并持久缓存进 `starside-data-v1`。按页面、分节分组写，三种记录（条目有两种写法），按出现顺序归属：
+产出是确定性 gzip 压缩的 JSON（`{"ver": ..., "data": [...]}`），由 assets/boot.js
+按需拉取并持久缓存进 `starside-data-v2`。按页面、分节分组写，三种记录（条目有两种写法），按出现顺序归属：
 
     {"u":页面, "t":标题, "d":描述}   每页一条，其后是这一页的分节与条目
     源稿写「数据源：是」的页再带 "c":1，首页搜索把它们排到同档最前
@@ -207,17 +207,27 @@ def english(url):
         for row in (got or {}).get("entries", ()):
             shown = row.get("name")
             for key in row.get("keys") or ():
-                rec = rows_mod.facts().at(str(key)) or {}
+                ks = str(key)
+                if ks.startswith("row:"):
+                    continue
+                ref = ks if ":" in ks else "item:" + ks
+                rec = rows_mod.facts().at(ref) or {}
                 zh = ((rec.get("i18n") or {}).get("zh-CN") or {}).get("name")
                 en = ((rec.get("i18n") or {}).get("en") or {}).get("name")
                 if en and en != zh and shown:
                     table.setdefault(shown, en)
                     break
             for key in row.get("keys") or ():
-                rec = rows_mod.facts().at(str(key)) or {}
+                ks = str(key)
+                if ks.startswith("row:"):
+                    continue
+                ref = ks if ":" in ks else "item:" + ks
+                rec = rows_mod.facts().at(ref) or {}
                 for sp in rec.get("setPerks") or ():
                     pref = sp.get("perk") if isinstance(sp, dict) else None
-                    perk = rows_mod.facts().at(str(pref)) if pref else None
+                    ps = str(pref) if pref else ""
+                    pref_ref = ps if ":" in ps else ("perk:" + ps if ps else "")
+                    perk = rows_mod.facts().at(pref_ref) if pref_ref else None
                     if not perk:
                         continue
                     pzh = ((perk.get("i18n") or {}).get("zh-CN") or {}).get("name")
@@ -381,7 +391,7 @@ def main() -> int:
         page_count += 1
     raw_data = ("[" + ",".join(out) + "]").encode("utf-8")
     ver = hashlib.md5(raw_data).hexdigest()[:8]
-    gz_payload = ('{"v":"%s","data":' % ver).encode("utf-8") + raw_data + b"}"
+    gz_payload = ('{"ver":"%s","data":' % ver).encode("utf-8") + raw_data + b"}"
     gz_bytes = gzip.compress(gz_payload, compresslevel=9, mtime=0)
     io_util.atomic_write(OUT_GZ, gz_bytes)
     home_path = os.path.join(shell.SITE, shell.HOME)

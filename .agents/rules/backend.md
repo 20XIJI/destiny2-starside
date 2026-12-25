@@ -24,7 +24,7 @@ paths:
 点赞、配装投稿。入口 `functions/api/index.js` 按域转发到 `functions/api/routes/{auth,edits,builds,rotation}.js`。前端一律用裸 `fetch` 打它，**不引 CloudBase 的 JS SDK**：那份
 runtime 比整站首屏还大。
 
-接口地址只有 `shell.API` 一处定义。资料页由 `shell.foot()` 带上，配装子系统由 `convert-build.py` 写进 `builds/view/index.html` 的 `view.bundle.js` 脚本标签、`builds/index.html` / `builds/sets/index.html` 的 `likes.js` 脚本标签以及填表页投稿按钮 `#send` 的 `data-api`。
+接口地址以 `shell.API` 为构建期主定义（`admin/shared.js` 与 `functions/api/` 同环境 `envId` 同步配置）。资料页由 `shell.foot()` 带上，配装子系统由 `convert-build.py` 写进 `builds/view/index.html` 的 `view.bundle.js` 脚本标签、`builds/index.html` / `builds/sets/index.html` 的 `likes.js` 脚本标签以及填表页投稿按钮 `#send` 的 `data-api`。
 手写的首页 `index.html` 要跟着改，`check_shell.py` 的不变片段表里有 `shell.HIT`。
 
 | 动作 | 请求 | 落在哪 |
@@ -119,7 +119,7 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 | 已经上站 | 先查 `docs.key`，旧正文没有 `key` 时用正文算指纹。命中即记为更新，沿用 `season`、`slug`，通过时保留原 `landed` |
 | 已通过但尚无正文 | 没有匹配正文时，按 `season`、`slug` 分组，每组只取 `(at, _id)` 最新的普通通过稿，从 `md` 重算指纹。旧的 `subs.key` 和目标已有正文的历史投稿不参与匹配 |
 
-匿名投稿只统计没有 `uid` 或 `uid` 为空的普通待审稿，不计登录投稿和移除申请。
+匿名投稿只统计没有 `uid` 或 `uid` 为空的普通待审稿，不计登录投稿和待下线记录。
 同一指纹最多 3 份，全站最多 200 份。队列已满时仍可重投相同正文确认收件。
 
 更新那一路不另开 slug：换一个 slug 等于站上多出一份重复的配装，点赞数也跟着
@@ -131,8 +131,7 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 审核台按那两截只出一行，取最后通过的那条（`builds()`），不然同一套配装列成几行。
 改名或放弃修改只更新 `docs.key`。每份投稿的 `subs.key` 对应自己的正文，不随配装改名。
 
-改了 `source.js` 里 `same()` 的取法之后要跑一次 `{a:"rekey",k:…}`：旧记录的 `key`
-是按旧算法存的，对不上就认不出「这一套已经上站了」。与 `sync.py --seed` 同一类，平时不用。
+改了 `source.js` 里 `same()` 的取法之后要跑一次 `{a:"rekey",k:…}`：同步更新 `subs.key` 与 `docs(builds/*).key`。与 `sync.py --seed` 同一类，平时不用。
 
 限流走 HTTP 网关的 `qpsPolicy`，不在函数里自己写：单 IP 5 QPS、总量 50。
 
@@ -146,8 +145,8 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 | 触发 | 写什么 |
 |---|---|
 | `eververse-daily-0103`（`0 3 1,2 * * * *`）、`eververse-daily-0110`（`0 10 1 * * * *`） | `counters/rotation`（供艾达源故障时同周期保底）+ `rotation/eververse.json` |
-| `xur-sat-0103`（`0 3 1 * * 6 *`）、`xur-sat-retry`（`0 3 2,3 * * 6 *`） | `counters/xur`（存上次抓取状态与 `stale` 标记）+ `rotation/xur.json` |
-| `weekly-wed-0103`（`0 3 1 * * 3 *`）、`weekly-wed-retry`（`0 10 1,2 * * 3 *`） | `counters/weekly`（存上次抓取状态、`stale` 与 `modifiersError`）+ `rotation/activities.json` |
+| `xur-sat-0103`（`0 3 1 * * 6 *`）、`xur-sat-retry`（`0 3 2,3 * * 6 *`） | `counters/xur`（外层 `catch` 调 `recordStale()` 写 `stale`；`shopStale()` 校验 `resetAt + 4min < now`）+ `rotation/xur.json` |
+| `weekly-wed-0103`（`0 3 1 * * 3 *`）、`weekly-wed-retry`（`0 10 1,2 * * 3 *`） | `counters/weekly`（外层 `catch` 调 `recordStale()` 写 `stale` 与 `modifiersError`）+ `rotation/activities.json` |
 | 编辑台「同步商店」（`sync_rotation`、`sync_xur`、`sync_weekly`，`lv >= 2`） | 同上，手动补一次 |
 
 上传凭证取运行时注入的 `TENCENTCLOUD_SECRETID` / `SECRETKEY` / `SESSIONTOKEN`。函数的执行
@@ -155,8 +154,9 @@ envId 不进环境变量：它写在 `shell.API` 里、要落进每个页面的�
 
 `rotation/{eververse,xur,activities,stats,likes}.json` 五份云端快照都不在 `site/` 的发布清单里
 （`deploy.py` 的 `SKIP`，`.gitignore` 同列）：本机调试写出的快照不要发上去覆盖线上较新
-数据。`deploy.py --all --prune` 会把它们当远端多余文件删掉，所以 prune 之后脚本当场调
-一次 `sync_rotation`、`sync_xur`、`sync_weekly`、`stats` 与 `likes`（带 `republish: true`）重新发布。
+数据。`deploy.py --all --prune` 执行时先把本地已存在的上述快照拷入临时 staging 目录以防
+远端被 `prune` 清空，并在发布完成后当场调一次 `sync_rotation`、`sync_xur`、`sync_weekly`、
+`stats` 与 `likes`（带 `republish: true`）重新发布。
 
 页面请求带 `?v=<最近一档定时同步的时刻>`：过了同步点 URL 就变，浏览器不会拿同步前那份缓存。
 
@@ -328,7 +328,7 @@ editors  { _id: uid, name, lv, at }
 
 首次从通过稿创建配装正文时，`push` 发送 `baseHash: ""`、规范化正文 `gz` 和
 `approval: { id, hash }`。`id` 是投稿 `_id`，`hash` 是规范化前 `subs.md` 的 SHA-1。
-云函数在创建正文的事务内核对投稿仍已通过、不是移除申请，且赛季、链接标识和原文都未变。
+云函数在创建正文的事务内核对投稿仍已通过、不是待下线记录，且赛季、链接标识和原文都未变。
 正文已存在或审核结果与快照不符时返回 `conflict`，不发布旧稿。
 通过稿建档成功返回 `{ok: 1, landedVersion}`，此时 `landed` 仍为空串。`sync.py` 写盘成功后，
 才以回执中的 `landedVersion` 为 `baseLandedVersion` 发送 `landed`。普通 `push` 直接把
@@ -359,7 +359,7 @@ editors  { _id: uid, name, lv, at }
 三枚按钮都按 `state` 分路——把 `live` 换成 `pass`，保存就写去 `subs`（改动落不了盘）、
 移至待下线整个消失、撤回换成一枚后端必拒的死按钮。并档由 `bucket()` 一处做。
 
-`docs` 与 `subs` 在编辑台首屏由单发 `boot` 一并带回（`boot` 与 `pull({ heads: 1 })` 排除 `md`/`prevMd`；已结单 `subs` 支持 `<at>|<_id>` 复合 `cursor` 翻页，每页 200 条）；`push`/`bsave`/`smark` 写入配装文档时同步持久化 `docs.meta` 轻摘要，`boot` 优先直读 `docs.meta`，列表阶段不下发整篇 `md`，点开进入收件箱再走 `body` 按需取正文。改动历史（`edits` 中 `ok != 0`）按需走 `edits { closed: 1, cursor? }` 复合游标 `<at>|<_id>` 分页拉取（每页 200 条，兼容纯 `<at>` 游标）。`builds.js` 与 `edits.js` 的复合游标解析、降序比较与切片统一复用 `functions/api/index.js` 导出的 `parseCursor`、`cmpDesc`、`afterCursor`、`makeCursor`。前端在发请求前先解码 JWT `exp`，距过期不足 60 秒时先静默刷新；云函数对 `@cloudbase/manager-node`、`eververse.js` 与 `xur.js` 按需 `require`，响应头带 `access-control-max-age: 86400`。
+`docs` 与 `subs` 在编辑台首屏由单发 `boot` 一并带回（`boot` 与 `pull({ heads: 1 })` 排除 `md`/`prevMd`；已结单 `subs` 支持 `<at>|<_id>` 复合 `cursor` 翻页，每页 200 条，且 `boot` 单独保留全部活跃 `drop: 1, ok: 1` 记录供 `builds()` 标 `dropping`）；`push`/`bsave`/`smark` 写入配装文档时同步持久化 `docs.meta` 轻摘要，`boot` 优先直读 `docs.meta`，列表阶段不下发整篇 `md`，点开进入收件箱再走 `body` 按需取正文。改动历史（`edits` 中 `ok != 0`）按需走 `edits { closed: 1, cursor? }` 复合游标 `<at>|<_id>` 分页拉取（每页 200 条，兼容纯 `<at>` 游标）。`builds.js` 与 `edits.js` 的复合游标解析、降序比较与切片统一复用 `functions/api/index.js` 导出的 `parseCursor`、`cmpDesc`、`afterCursor`、`makeCursor`。前端在发请求前先解码 JWT `exp`，距过期不足 60 秒时先静默刷新；云函数对 `@cloudbase/manager-node`、`eververse.js` 与 `xur.js` 按需 `require`，响应头带 `access-control-max-age: 86400`。
 
 一处改动一条记录，不是一份文稿。`op` 支持 `replace`（缺省，提交和通过时都要求原有分节标题保持单行、非空、同级）、`insert_after`（纯 `docs/` 表行或块新增，表行严校验列数与 `cellSafe`）、`delete`（纯 `docs/` 删行或块，禁删合并表首行破坏 `rowspan`，提交和审核均拒绝单独或跨行删除 `docs/seasons` 年份标题）与 `reorder`（`keys/*` 榜单页不含 `artifact-mods`/`armor-sets`，以及 `docs/pve-farming` 的 `卡片：` 行，允许调序、移出与受控新增 `^\d+  \S+` 武器行）。`blk` 是源稿行号、`cell` 是格号（`-1` 即整块），`anchor: { sect, rowId }` 用于跨版本重定位消歧。`chg_batch`（`lv >= 1`，上限 30 条）支持本地草稿篮批量提交并逐条回报结果；`edrop`（`lv >= 1`）允许本人撤回尚未审核的 `ok: 0` 待审记录。同一个人在同一 `(doc, op, blk, cell)`（`insert_after` 除外）或 `(rec, path)` 只留一条待审，重改即覆盖；`insert_after` 每次新增独立待审记录（仅显式传 `editId` 时更新对应记录），审核 `emark` 允许同一锚点行并存多条 `insert_after` 并按提交顺序依次插入。
 
@@ -429,7 +429,7 @@ editors  { _id: uid, name, lv, at }
 从哪一页提的每一页都涂上；通过、重建之后引用它的每一页一起变。
 
 提交走 `chg` 带 `rec`/`path`：定位就是路径，不做原文匹配；提交时与通过时各验一次
-那一格此刻的文字等于 `before`，不等即 `stale` / `conflict`。可编辑域、字段白名单、多行散文字段与必填规则由单一真相 `data/authored/schema/rec-fields.json` 声明，经 `tools/build-terms.py` 逐字节复制至 `functions/api/rec-schema.json`（由 `check_quality.py` 与 `api.cjs` 钉死等价）：覆盖 `mechanics`（`details`/`when`/`cost`/`attr_delta`/`source`/`season`/`update`/`kind`/`tags`、`enhanced/*/details`、`weaponTypes/*/details`）、`reviews/aegis` 与 `reviews/lgpig`。命中白名单且 `before === ''` 时，即使 `recs` 库中尚无该记录文档也允许通过 `emark` 自动建档（`landed: ''`）；将可选字段清空为 `""` 时 `edits.js` 执行 `delete flat[path]`（禁止写 `""`）。对必填字段（`when`、`set:*` 或 `keys/armor-sets` 的 `details`、合并表首行首格）置空直接拒为 `empty forbidden`。
+那一格此刻的文字等于 `before`，不等即 `stale` / `conflict`。可编辑域、字段白名单、多行散文字段与必填规则由单一真相 `data/authored/schema/rec-fields.json` 声明，经 `tools/build-terms.py` 逐字节复制至 `functions/api/rec-schema.json`（由 `check_quality.py` 与 `api.cjs` 钉死等价）：覆盖 `mechanics`（`details`/`when`/`cost`/`attr_delta`/`source`/`season`/`update`/`kind`/`tags`、`enhanced/*/details`、`weaponTypes/*/details`）、`reviews/aegis` 与 `reviews/lgpig`。命中白名单且 `before === ''` 时，即使 `recs` 库中尚无该记录文档也允许通过 `emark` 自动建档（`landed: ''`）；将可选字段清空为 `""` 时 `edits.js` 执行 `delete flat[path]`（禁止写 `""`）。对必填字段（`rec-fields.json` 的 `"*"` 或 `"doc:keys/armor-sets"` 规则、合并表首行首格）置空直接拒为 `empty forbidden`（本机 `authored.apply_rec_to_store()` 同源校验并 `markup.die()`）。
 
 竖线按那一格此刻的文字判，不按提交的那一页：同一格在几页上都有，`rows.expand()`
 展开成 markdown 表的那几页（护甲模组、刷取清单）里多一个分隔符那一行就多一格，
@@ -476,7 +476,7 @@ editors  { _id: uid, name, lv, at }
 
 开编辑态只等一发：
 
-开编辑态时 `edit.js` 按需注入 `dialect.js`、`source.js`、`shared.js` 与停靠式工作台 `admin/edit-studio.js`（负责所见即所得富文本、本地草稿篮 `sa_studio_drafts_v1`、表行/块模板增删与榜单调序），未登录读者 0 KB 编辑负载。`admin/terms.json.gz` 经 `starsideBoot.load()` 懒加载供页内工作台与 `/admin/` 审核台共用 `shared.lint()` 提示；`edit.js` 同步切换 `document.documentElement` 与 `document.body` 的 `.se-on` 类（联动 `rota.js` 展开源表、`chart.js` 重绘以及 `.rg-boss-note-empty`/`.r-empty-slot`/`.set-meta-empty` 空槽显隐）。`lv === 1` 在配装页点击「编辑」走 `sub`（带 `baseId`）提交修订进审核台。
+开编辑态时 `edit.js` 按需注入 `dialect.js`、`source.js`、`shared.js` 与停靠式工作台 `admin/edit-studio.js`（负责所见即所得富文本、本地草稿篮 `sa_studio_drafts_v1`、表行/块模板增删与榜单调序），未登录读者 0 KB 编辑负载；`edit.js` 与 `shared.js` 对齐 pre-load 认证校验，`terms.json.gz` 采用顶层 `"ver"` 与 `g3` 键并缓存在 `starside-data-v2`。`admin/terms.json.gz` 经 `starsideBoot.load()` 懒加载供页内工作台与 `/admin/` 审核台共用 `shared.lint()` 提示；`edit.js` 同步切换 `document.documentElement` 与 `document.body` 的 `.se-on` 类（联动 `rota.js` 展开源表、`chart.js` 重绘以及 `.rg-boss-note-empty`/`.r-empty-slot`/`.set-meta-empty` 空槽显隐）。`lv === 1` 在配装页点击「编辑」走 `sub`（带 `baseId`）提交修订进审核台。
 
 定位标记戳在块级元素上（`<tr>` `<p>` `<li>` `<dt>` `<dd>` `<h2>` `<h4>`），`data-b`
 的值是源稿行号，多行的段落写成区间。`<main data-src="docs/<slug>" data-src-hash="…">`：
@@ -722,7 +722,7 @@ J / K 与「通过并继续」都按它走。等待时长一律按小时计，�
 场景只改那一处。
 
 行的左缘那条 2px 亮边是该套配装的分支色（`admin/style.css` 的 `.br-*`）。行式不是
-卡片式：一屏要扫六七十条，卡片得滚三屏，而卡上没地方写「移除申请 / 线上已修改 /
+卡片式：一屏要扫六七十条，卡片得滚三屏，而卡上没地方写「待下线 / 线上已修改 /
 缺少推荐人」这些审核才需要的东西。
 
 「通过并继续」是一枚实底 `--c-strand` 按钮，与状态条上「通过」那一档同色。**不用

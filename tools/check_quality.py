@@ -1337,11 +1337,11 @@ class Generated(unittest.TestCase):
             self.assertNotIn('<p class="v">碎片槽</p>', v)
         self.assertIn(
             "每第 7 发弹药转化为跳弹",
-            markup.text_of(full["exotic-weapon\t赫沃斯托夫7G-0X\t动能武器"], collapse=True),
+            markup.text_of(full["exotic-weapon\t赫沃斯托夫7G-0X\t动能武器\t4129629253"], collapse=True),
         )
         self.assertIn(
             "电弧导体",
-            markup.text_of(full["exotic-weapon\t故我在（电弧元素）\t能量武器"]),
+            markup.text_of(full["exotic-weapon\t故我在（电弧元素）\t能量武器\tsite:combo-ergo-arc"]),
         )
         self.assertTrue(
             any('<p class="v">碎片槽 2' in v for v in full.values()),
@@ -1416,8 +1416,8 @@ class Generated(unittest.TestCase):
         for sf in shard_files:
             shard = io_util.read_json_gz(sf)
             for e in (shard.get("pool") or {}).values():
-                if len(e) > 7 and e[7] is not None:
-                    shard_keys.add("%s\t%s\t%s" % (e[1], e[0], e[7]))
+                if len(e) > 9 and e[7] is not None:
+                    shard_keys.add("%s\t%s\t%s\t%s" % (e[1], e[0], e[7], e[9]))
         self.assertGreater(len(shard_keys), 100)
         self.assertEqual(shard_keys, set(live), "desc-live.json.gz 键集与赛季分片 data-d 不一致")
 
@@ -1509,10 +1509,10 @@ class EntityPresentation(unittest.TestCase):
             return {"i18n": {"zh-CN": {"realgame_details": text}}}
 
         records = {
-            "1": {"derived": {"catalyst": [7]}},
-            "4": body("base host"),
-            "5": body("second base host"),
-            "7": dict(body("catalyst item"), perks=[{"perkHash": 8}]),
+            "item:1": {"derived": {"catalyst": [7]}},
+            "item:4": body("base host"),
+            "item:5": body("second base host"),
+            "item:7": dict(body("catalyst item"), perks=[{"perkHash": 8}]),
             "perk:8": body("catalyst perk"),
         }
         base = (" %s " % rows.PARA).join(["base effect ↑ detail", "precision trigger:"])
@@ -1521,9 +1521,9 @@ class EntityPresentation(unittest.TestCase):
         )
         own = (" %s " % rows.PARA).join([base, catalyst])
         mech_map = {
-            "4": {"details": "base host"},
-            "5": {"details": "second base host"},
-            "7": {"details": "catalyst item"},
+            "item:4": {"details": "base host"},
+            "item:5": {"details": "second base host"},
+            "item:7": {"details": "catalyst item"},
             "perk:8": {"details": "catalyst perk"},
         }
         fake_f = SimpleNamespace(
@@ -1534,17 +1534,17 @@ class EntityPresentation(unittest.TestCase):
         with (
             patch.object(rows, "facts", return_value=fake_f),
             patch.object(
-                rows, "own_hosts", return_value=["4", "7", "perk:8", "5", "4"]
+                rows, "own_hosts", return_value=["item:4", "item:7", "perk:8", "item:5", "item:4"]
             ),
         ):
             self.assertEqual(
-                rows.exotic_parts("1", own),
+                rows.exotic_parts("item:1", own),
                 [
-                    ("1", base),
-                    ("4", "base host"),
-                    ("5", "second base host"),
-                    ("1", catalyst),
-                    ("7", "catalyst item"),
+                    ("item:1", base),
+                    ("item:4", "base host"),
+                    ("item:5", "second base host"),
+                    ("item:1", catalyst),
+                    ("item:7", "catalyst item"),
                     ("perk:8", "catalyst perk"),
                 ],
             )
@@ -1634,9 +1634,11 @@ class EntitySource(unittest.TestCase):
         out += [
             p["perkHash"]
             for key in list(out)
-            for p in (facts.at(str(key)) or {}).get("perks") or ()
+            for p in (facts.at(key if ":" in str(key) else "item:%s" % key) or {}).get("perks") or ()
         ]
-        return ["perk:%s" % x for x in out] + [str(x) for x in out]
+        return ["perk:%s" % x for x in out] + [
+            str(x) if ":" in str(x) else "item:%s" % x for x in out
+        ]
 
     @classmethod
     def socket_kinds(cls):
@@ -2415,7 +2417,7 @@ class WeaponPage(unittest.TestCase):
                 if not s.get("isConditionallyActive"):
                     base[str(s["statTypeHash"])] += s["value"]
             adds = set()
-            for col in F.pool(h):
+            for col in F.pool("item:%s" % h):
                 for p in col.get("plugs") or ():
                     for s in F.items[str(p)].get("investmentStats") or ():
                         if not s.get("isConditionallyActive"):
@@ -4131,8 +4133,8 @@ class RecordPresentation(Isolated):
         self.facts.mechanics["item:101"] = {
             "details": "基础效果",
             "enhanced": [
-                {"by": [102], "details": "第一状态激活时：弹药数量增加"},
-                {"by": [103, 104], "details": "第二状态激活时：持续时间延长"},
+                {"by": ["item:102"], "details": "第一状态激活时：弹药数量增加"},
+                {"by": ["item:103", "item:104"], "details": "第二状态激活时：持续时间延长"},
             ],
         }
         dex = doc.pagedex.Index("fixture", searchable=True)
@@ -4489,7 +4491,6 @@ class Generation(Isolated):
                 )
             )
         self.replace(build.vocab, "build", lambda: copy.deepcopy(idx))
-        self.replace(build.dim, "link", lambda rec, url: "https://dim.test/")
         self.replace(
             build.dim,
             "loadout",
@@ -5084,6 +5085,7 @@ class IncrementalBuild(Isolated):
             "site/builds/catalog.json.gz",
             "site/builds/desc-live.json.gz",
             "site/builds/desc-form.json.gz",
+            "site/weapons/index.html",
             "site/weapons/index.json.gz",
             "site/weapons/pool.json.gz",
             "site/weapons/text.json.gz",
@@ -5093,6 +5095,16 @@ class IncrementalBuild(Isolated):
             "site/tier/index.html",
             "site/tier/pool.json.gz",
             "site/poster/index.html",
+            "site/assets/search.json.gz",
+            "site/assets/pinyin-dict.json.gz",
+            "site/assets/pinyin-match.js",
+            "site/assets/packs/sw-ver.js",
+            "site/admin/terms.json.gz",
+            "site/admin/pages.js",
+            "functions/api/dialect.js",
+            "functions/api/source.js",
+            "functions/api/rec-schema.json",
+            "functions/api/xur-recs.json",
             "references/keys/artifact-mods.md",
             "references/keys/armor-sets.md",
             "references/keys/farming-sets.md",
@@ -5332,6 +5344,80 @@ class IncrementalBuild(Isolated):
         updated = _merge_test_stamp(stamp, current, failed_classes)
         self.assertEqual(updated["WeaponPage"], "sig-a")
         self.assertEqual(updated["DimExport"], "sig-b")
+
+    def test_desc_table_has_no_four_segment_collisions(self):
+        import vocab
+
+        idx = vocab.build()
+        seen: dict[str, str] = {}
+        collisions: list[tuple[str, str, str]] = []
+        for hits in idx.values():
+            for e in hits:
+                if not e.get("desc"):
+                    continue
+                if not any(vocab.in_slot(e, slot) for slot in vocab.SLOTS):
+                    continue
+                k = build.desc_key(e)
+                d = build.strip_pua(e["desc"])
+                if k in seen and seen[k] != d:
+                    collisions.append((k, seen[k][:40], d[:40]))
+                seen[k] = d
+        self.assertEqual(collisions, [], "desc_table 4 段键存在值冲突：%r" % (collisions[:5],))
+        self.assertGreater(len(seen), 1500)
+        self.assertEqual(len(build.desc_table(idx)), len(seen))
+
+    def test_site_json_gz_uses_ver_never_string_v(self):
+        site_dir = TOOLS.parent / "site"
+        gz_files = sorted(site_dir.rglob("*.json.gz"))
+        self.assertGreaterEqual(len(gz_files), 30)
+        bad: list[tuple[str, str]] = []
+        for path in gz_files:
+            data = io_util.read_json_gz(path)
+            if not isinstance(data, dict):
+                bad.append((str(path.relative_to(site_dir)), "not dict"))
+            elif not isinstance(data.get("ver"), str) or not data.get("ver"):
+                bad.append((str(path.relative_to(site_dir)), "bad ver=%r" % (data.get("ver"),)))
+            elif isinstance(data.get("v"), str):
+                bad.append((str(path.relative_to(site_dir)), "string v=%r" % (data.get("v"),)))
+        self.assertEqual(bad, [], "site/**/*.json.gz 版本字段不一致：%r" % (bad[:10],))
+
+    def test_armor_parts_follows_scheme_a(self):
+        self.assertEqual(markup.ARMOR_PARTS, ("头盔", "臂铠", "胸甲", "腿甲", "职业物品"))
+
+    def test_incremental_dag_reacts_to_icon_content_changes(self):
+        orch = self.bld
+        calls = self._build_fixture()
+        watched = (
+            ("site/elements/class-abilities/icons/ca.webp", ("build-weapons.py", ())),
+            ("site/assets/icons/shared.webp", ("build-calc.py", ())),
+            ("site/armor-mods/icons/am.webp", ("build-tier.py", ())),
+            ("site/elements/prismatic/icons/pr.webp", ("build-tier.py", ())),
+            ("site/elements/void/icons/vo.webp", ("build-tier.py", ())),
+            ("data/index/armor-sets.json", ("build-tier.py", ())),
+            ("site/raid-guides/icons/rg.webp", ("convert-doc.build", ("test-raid",))),
+            ("site/armor-sets/icons/as.webp", ("convert-doc.build", ("test-raid",))),
+            ("site/rotation/icons/ro.webp", ("convert-doc.build", ("test-raid",))),
+            ("site/dps-ranking/icons/dp.webp", ("build-home.py", ())),
+        )
+        for rel, _ in watched:
+            dest = self.root / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(b"{}" if rel.endswith(".json") else b"RIFF0")
+
+        self.assertEqual(orch.main(), 0)
+        calls.clear()
+        self.assertEqual(orch.main(), 0)
+        self.assertEqual(calls, [], "初始构建后未改内容不应触发重跑")
+
+        for rel, expected in watched:
+            with self.subTest(rel=rel):
+                dest = self.root / rel
+                dest.write_bytes(b'{"a":1}' if rel.endswith(".json") else b"RIFF1")
+                self.assertEqual(orch.main(), 0)
+                self.assertIn(expected, calls, "%s 内容变化未触发 %r：%r" % (rel, expected, calls))
+                calls.clear()
+                self.assertEqual(orch.main(), 0)
+                self.assertEqual(calls, [], "%s 触发后应回到收敛空跑" % rel)
 
 
 class NoticesPipeline(Isolated):
@@ -5863,7 +5949,7 @@ class DataLayerInvariants(unittest.TestCase):
                     rec = f.at(r) or {}
                     for cat in (rec.get("derived") or {}).get("catalyst") or ():
                         _record("item:" + str(cat))
-                        for pk in (f.at(str(cat)) or {}).get("perks") or ():
+                        for pk in (f.at("item:%s" % cat) or {}).get("perks") or ():
                             _record("perk:" + str(pk["perkHash"]))
                 for sub in rows.subs_of(slug, r):
                     _record(sub)
@@ -5994,7 +6080,7 @@ class DataLayerInvariants(unittest.TestCase):
             self.assertEqual(len(cols), 2)
             l_pairs: dict[str, tuple[str, str]] = {}
             for lh in cols[0]:
-                rec = f.at(f"item:{lh}")
+                rec = f.at(lh)
                 self.assertIsNotNone(rec)
                 assert rec is not None
                 nm = rec["i18n"]["zh-CN"]["name"]
@@ -6006,7 +6092,7 @@ class DataLayerInvariants(unittest.TestCase):
                 self.assertEqual(left_rows[nm][1], manifest_pair, f"{nm} 主副属性与 Manifest 不一致")
                 l_pairs[nm] = manifest_pair
             for rh in cols[1]:
-                rec = f.at(f"item:{rh}")
+                rec = f.at(rh)
                 self.assertIsNotNone(rec)
                 assert rec is not None
                 nm = rec["i18n"]["zh-CN"]["name"]

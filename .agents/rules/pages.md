@@ -136,10 +136,10 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 |---|---|
 | 行标题 | 源稿 |
 | 图标 | 记录的 `icon_local`；带 `icon_from` 时取那一枚的；组合没有自己的图时取第一个成员的 |
-| 正文列 | 「数据源：是」那几页取记录本体的 `i18n.zh-CN`，购物清单与刷取清单取 `authors.<作者>`，归属只在 `rows.BODY`／`rows.AUTHORED` 定义。字段名按 `rows.fields_of()`：「说明」是 `realgame_details`，其余即列名，同一张表里重名的第二列加 `#2` |
+| 正文列 | 「数据源：是」那几页取 `data/authored/mechanics/*.json` 的站内字段，购物清单与刷取清单取 `data/authored/reviews/{aegis,lgpig}.json`，归属只在 `rows.BODY`／`rows.AUTHORED` 定义。字段名按 `rows.fields_of()`：「说明」是 `details`，其余即列名，同一张表里重名的第二列加 `#2` |
 | 同一主键在一页里第 k 次出现 | 依次排「本页标了 `page` 的变体、本体、其余变体」，取第 k 段 |
 | 费用（`rows.DERIVED`）与其他派生字段 | `rows.DERIVED` 仅定义 `{"费用": _cost}`（服务 `armor-mods` 宽表页，遍历本行全部主键及模组族成员去重升序列出各档，含 0）；属性、框架、射速、赛季、勇士、弹药生成、充能效率、伤害等其余派生信息在 `recpack.py` 与 `render.py`（如 `stats_of()`）里直接按记录字段拼出。作者块或本体写了同名字段时取写的 |
-| 条件属性 | 非空 `i18n.zh-CN.属性变化` 替代逐项 `investmentStats` 属性并标出处；费用、碎片槽、基础冷却、回复倍率与超能档位照常显示 |
+| 条件属性 | 非空 `attr_delta`（`data/authored/mechanics/*.json`）替代逐项 `investmentStats` 属性并标出处；费用、碎片槽、基础冷却、回复倍率与超能档位照常显示 |
 | 异域两页的「异域 PERK」 | 固有与特征栏插着的插件名，接 `↑` 与催化剂给的效果名。与武器同名的固有框架不列；没有这两栏的物品列它自己的 `perks` |
 | 异域两页的「说明」 | 完整基础正文、普通宿主说明、本体催化正文、催化宿主说明依次拼接；本体以段首 `↑` 分出催化正文，催化宿主按 `derived.catalyst` 及其挂载效果归类，每块保留记录出处。宿主只收只被这一行够得着、且说明不在别页某一行上的那几枚，判据见 `rows.own_hosts()` |
 | 棱镜页的共享技能矩阵 | `references/pages/prismatic.json` 的 `matrix`，按分节名与行首主键找，由 `recpack.PackBuilder.compile_matrix()` 编译进记录包并由 `site/assets/engine.js` 渲染为 `.mx` 五列矩阵 |
@@ -158,7 +158,7 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 `data-e` 打断。
 
 `rows.expand()` 返回 `(正文, keys_at, perks_at, spots_at, line_map)` 挂入 `convert-doc.py` 的 `BuildContext` 供页面索引消费：源稿行里写的主键走 `keys_at`，「异域 PERK」格里每个名字的主键走 `perks_at`，两者都不按名字反查（催化剂给的效果不在武器自己的插件池里，按名字查不到）。索引里的图标路径一律相对站根，由 `pagedex.site_path()` 从 `<img src>` 换算。
-增强条目的索引 `desc` 取它自己的 `enhanced/<序号>/realgame_details`，不是父技能正文；主键、星相名、图标与父技能筛选关联保留。网页上的编辑出处仍指向该增强字段。
+增强条目的索引 `desc` 取它自己的 `enhanced/<序号>/details`，不是父技能正文；主键、星相名、图标与父技能筛选关联保留。网页上的编辑出处仍指向该增强字段。
 
 ### 副本详情页（`tools/raid.py`）
 
@@ -187,7 +187,7 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 
 ## 神器模组页
 
-`artifact-mods/index.html` 由 `tools/convert-artifact-mods.py` 生成。改模组正文时修改记录的 `i18n.zh-CN.realgame_details`；改分节、顺序与元信息时修改 `references/keys/artifact-mods.md`；改结构时修改 `render()`。每次修改后重跑生成器，保持正文保真。
+`artifact-mods/index.html` 由 `tools/convert-artifact-mods.py` 生成。改模组正文时修改 `data/authored/mechanics/artifacts.json` 的 `details`；改分节、顺序与元信息时修改 `references/keys/artifact-mods.md`；改结构时修改 `render()`。每次修改后重跑生成器，保持正文保真。
 
 ### 源稿格式
 
@@ -221,7 +221,7 @@ app.js 按表头文本找列、按首格开头的两位时刻找行（首列写�
 
 ## 护甲套装页
 
-`armor-sets/index.html` 由 `tools/convert-armor-sets.py` 生成。改效果正文时修改记录的 `i18n.zh-CN.realgame_details`；改分类、顺序与元信息时修改 `references/keys/armor-sets.md`；改结构时修改 `render()`。每次修改后重跑生成器。
+`armor-sets/index.html` 由 `tools/convert-armor-sets.py` 生成。改效果正文时修改 `data/authored/mechanics/armor-sets.json` 的 `details`；改分类、顺序与元信息时修改 `references/keys/armor-sets.md`；改结构时修改 `render()`。每次修改后重跑生成器。
 
 中文正文取自 Flamia 的译稿；英文原表承担图标提取与数值核对，不入库。正文默认走词表着色，显式标记用于词表无法判定的语义。
 
@@ -371,9 +371,7 @@ python3 tools/convert-armor-sets.py --fill-icons   # 按 manifest 效果图标�
 数据源不写进第一段与第三段，鸣谢不写表格与站点。同一个数据源在不同页面换着
 说法写，读者会以为是不同来源；人与表格混在一段里，读者分不清谁做了哪一份。
 
-二次加工那句（「。本站统一了简体中文译名、术语着色与版式。」）只在
-`shell.py` 的 `SOURCE_TAIL` 定义一次，各页不重抄。Destiny Data Compendium 的出处
-同样只有 `shell.COMPENDIUM_SRC` 一处。
+Destiny Data Compendium 的出处只有 `shell.COMPENDIUM_SRC` 一处。
 
 更新时间写在各资料页页脚首句句首的 `<span class="stamp">`，格式 `更新 YYYY.M.D`；首页卡片不显示更新时间。
 

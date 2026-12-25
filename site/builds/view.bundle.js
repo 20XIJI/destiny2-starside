@@ -1,7 +1,7 @@
 (function () {
   'use strict';
 
-  var CACHE_NAME = 'starside-data-v1';
+  var CACHE_NAME = 'starside-data-v2';
   var BUILDS_CACHE = 'starside-builds-v1';
   var BOOT_SRC = (typeof document !== 'undefined' && document.currentScript && document.currentScript.src) || '';
   var mem = Object.create(null);
@@ -64,10 +64,10 @@
       return inflight[reqUrl];
     }
 
-    var useCache = !isLocalHost() && typeof caches !== 'undefined' && (!o.strict || !!v);
-    var hit = false;
     var pre = (typeof window !== 'undefined' && window.__ssPre && window.__ssPre[reqUrl]) || null;
     if (pre) delete window.__ssPre[reqUrl];
+    var useCache = !isLocalHost() && typeof caches !== 'undefined' && (!!v || !!pre) && (!o.strict || !!v);
+    var hit = false;
 
     var fromCache = pre
       ? pre.then(function (res) {
@@ -99,8 +99,7 @@
         if (!data || typeof data !== 'object') {
           throw new Error('数据格式错误：' + reqUrl);
         }
-        var dataVer = (typeof data.v === 'string' && data.v)
-          || (typeof data.ver === 'string' && data.ver) || '';
+        var dataVer = (typeof data.ver === 'string' && data.ver) || '';
         if (o.strict && v && dataVer !== v) {
           throw new Error('数据版本不匹配：期望 ' + v + '，实际 ' + dataVer);
         }
@@ -150,9 +149,17 @@
     pyState = 1;
     var f = 'pinyin-match.js';
     var base = (opts && opts.base) || BOOT_SRC;
-    var l = !base && document.querySelector('link[href$="assets/site.css"]');
-    var src = base ? new URL(f, base).href
-      : (l ? l.href.replace('assets/site.css', 'assets/' + f) : resolveUrl('assets/' + f));
+    var src;
+    if (base && /\/assets\/boot\.js(?:[?#]|$)/.test(base)) {
+      src = new URL(f, base).href;
+    } else if (base && /\/builds\/view\.bundle\.js(?:[?#]|$)/.test(base)) {
+      src = new URL('../assets/' + f, base).href;
+    } else if (opts && opts.base) {
+      src = new URL(f, opts.base).href;
+    } else {
+      var l = document.querySelector('link[href$="assets/site.css"]');
+      src = l ? l.href.replace('assets/site.css', 'assets/' + f) : resolveUrl('assets/' + f);
+    }
     var el = null;
     function done() {
       pyState = 2;
@@ -612,11 +619,14 @@
     || 'https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api';
 
   var C = [];
-  var H = new Date(Date.now() + 288e5).toISOString().slice(0, 13);
   var M = null;
   var loadError = null;
   var loading = false;
   var inFlight = Object.create(null);
+
+  function hourKey() {
+    return new Date(Date.now() + 288e5).toISOString().slice(0, 13);
+  }
 
   function show(el, v) {
     (el.querySelector('b') || el).textContent = v;
@@ -627,7 +637,7 @@
   }
 
   function save() {
-    try { localStorage.setItem('lkm', JSON.stringify({ h: H, m: M })); } catch {}
+    try { localStorage.setItem('lkm', JSON.stringify({ h: hourKey(), m: M })); } catch {}
   }
 
   function state(id) {
@@ -782,7 +792,7 @@
     }
     var c = null;
     try { c = JSON.parse(localStorage.getItem('lkm') || 'null'); } catch {}
-    if (c && c.h === H && c.m && typeof c.m === 'object' && !Array.isArray(c.m)) {
+    if (c && c.h === hourKey() && isValidLikesMap(c.m)) {
       M = c.m;
       paint();
       buttons(false);
@@ -793,6 +803,19 @@
   }
 
   window.addEventListener('storage', function (e) {
+    if (e.key === 'lkm') {
+      var c = null;
+      try { c = JSON.parse(localStorage.getItem('lkm') || 'null'); } catch {}
+      M = (c && c.h === hourKey() && isValidLikesMap(c.m)) ? c.m : null;
+      if (!M) {
+        loadError = null;
+        paint();
+        if (C.length) load();
+        return;
+      }
+      paint();
+      return;
+    }
     if (e.key && e.key.slice(0, 2) === 'lk') paint();
   });
 
@@ -898,8 +921,8 @@
   var PART_LABEL = {
     '头盔': '头盔',
     '护臂': '臂铠',
-    '胸甲': '胸部护甲',
-    '腿部': '腿部护甲',
+    '胸甲': '胸甲',
+    '腿部': '腿甲',
     '职业物品': '职业物品'
   };
 
@@ -1116,14 +1139,18 @@
     var token = e[5];
     var sub = e[6];
     var dKind = e[7];
+    var dKey = e[9] || '';
 
     var ic = iconTag(icon, CELL_ICON[cls] || 32, up, false);
     var shown = labelOverride || name;
     var label = token ? '<span class="' + esc(token) + '">' + esc(shown) + '</span>' : esc(shown);
     var subHtml = sub ? '<span class="sub">' + esc(sub) + '</span>' : '';
     var qStr = q ? '?q=' + q : '';
+    var dKeyStr = dKind != null
+      ? page + '\t' + name + '\t' + dKind + (dKey ? '\t' + dKey : '')
+      : '';
     var dAttr = dKind != null
-      ? ' data-d="' + esc(page + '\t' + name + '\t' + dKind).replace(/\t/g, '&#9;') + '"'
+      ? ' data-d="' + esc(dKeyStr).replace(/\t/g, '&#9;') + '"'
       : '';
     var cell = '<a class="' + cls + '"' + dAttr + ' href="' + esc(up + page + '/index.html') +
       qStr + '#' + esc(anchor) + '">' + ic + '<span class="nm">' + label + subHtml + tail + '</span></a>';
@@ -1579,15 +1606,10 @@
     }
   }
 
-  function updateFooter(stamp, footNote) {
+  function updateFooter(stamp) {
     var el = document.querySelector('.site-foot .stamp');
     if (!el || !stamp) return;
     el.textContent = '更新 ' + stamp;
-    var p = el.parentNode;
-    if (p && footNote) {
-      while (el.nextSibling) p.removeChild(el.nextSibling);
-      p.appendChild(document.createTextNode('，' + footNote));
-    }
   }
 
   function attachCopy(main, build, shard) {
@@ -1658,11 +1680,12 @@
 
       main.className = (isSet ? 'set ' : '') + 'b-' + brSlug;
       main.dataset.tier = build.tr;
+      main.dataset.buildId = parsed.season + '/' + parsed.slug;
       main.innerHTML = renderBuildHtml(build, shard, parsed.slug, { up: '../../' });
 
       document.title = title + ' · ' + (isSet ? '配装合集' : '配装推荐') + ' · Starside';
       updateNav(title, isSet, shard.seasonCn || '');
-      updateFooter(build.u, build.foot || '');
+      updateFooter(build.u);
       attachCopy(main, build, shard);
 
       if (window.starsideLikes && typeof window.starsideLikes.mount === 'function') {

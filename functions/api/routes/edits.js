@@ -125,12 +125,9 @@ function checkRecRequired(doc, rec, path, text) {
   for (const [rx, rule] of reqs) {
     if (!rx.test(path)) continue
     if (rule === '*') throw new Error('empty forbidden')
-    if (rule && rule.endsWith('*') && p.ref.startsWith(rule.slice(0, -1))) {
-      throw new Error('empty forbidden')
+    if (rule && rule.startsWith('doc:')) {
+      if (rule.slice(4).split('|').includes(doc)) throw new Error('empty forbidden')
     }
-  }
-  if (path === 'details' && doc === 'keys/armor-sets') {
-    throw new Error('empty forbidden')
   }
 }
 
@@ -618,6 +615,7 @@ async function push(ctx, body) {
   const md = body.gz ? zlib.gunzipSync(ctx.Buffer.from(body.gz, 'base64')).toString() : String(body.md || '')
   const id = String(body.id || '')
   if (!id || md.length > ctx.MAX_MD) throw new Error('bad md')
+  if (!id.startsWith('builds/') && !DOC_ID.test(id)) throw new Error('bad doc')
   const meta = ctx.buildMeta(id, md)
   if (id.startsWith('builds/') && (!meta || !md.startsWith('# ') || meta.miss.length)) throw new Error('bad md')
   const { approval } = body

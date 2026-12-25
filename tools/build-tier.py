@@ -14,6 +14,7 @@ from PIL import Image
 
 import io_util
 import markup
+import pagedex
 import resolve
 import shell
 
@@ -38,16 +39,7 @@ CATS: list[dict[str, Any]] = [
 ]
 CAT_INDEX = {c["id"]: i for i, c in enumerate(CATS)}
 
-CLASS_NAMES = {0: "泰坦", 1: "猎人", 2: "术士"}
 PART_BY_SUBTYPE = {26: "头盔", 27: "臂铠", 28: "胸甲", 29: "腿甲", 30: "职业物品"}
-PART_BY_BUCKET = {
-    3448274439: "头盔",
-    3551918588: "臂铠",
-    14239492: "胸甲",
-    20886954: "腿甲",
-    1585787867: "职业物品",
-}
-SLOT_BY_BUCKET = {1498876634: "主手", 2465295065: "副手", 953998645: "威能"}
 EL_BY_DAMAGE = {1: "动能", 2: "电弧", 3: "烈日", 4: "虚空", 6: "冰影", 7: "缚丝"}
 WEAPON_SUBTYPES = {
     6: "自动步枪",
@@ -143,7 +135,7 @@ class _PoolBuilder:
     def __init__(self) -> None:
         self.dicts: dict[str, list[str]] = {
             "cls": ["泰坦", "猎人", "术士"],
-            "part": ["头盔", "臂铠", "胸甲", "腿甲", "职业物品"],
+            "part": list(markup.ARMOR_PARTS),
             "slot": ["主手", "副手", "威能"],
             "el": ["动能", "电弧", "烈日", "虚空", "冰影", "缚丝", "棱镜", "通用"],
             "ty": [],
@@ -199,7 +191,8 @@ def _collect_equipment(pb: _PoolBuilder, facts: resolve.Facts) -> None:
             tbl[key] = (idx, h, rec)
 
     for h, rec in inv.items():
-        if not facts.icon_local(h):
+        h_ref = f"item:{h}"
+        if not facts.icon_local(h_ref):
             continue
         zh, _ = _zh_en(rec)
         if not zh:
@@ -218,12 +211,12 @@ def _collect_equipment(pb: _PoolBuilder, facts: resolve.Facts) -> None:
         idx_num = int(rec.get("index") or 0)
 
         if it_type == 2 and tier == 6:
-            cls = CLASS_NAMES.get(cls_id, "")
-            part = PART_BY_SUBTYPE.get(sub_id) or PART_BY_BUCKET.get(bucket, "")
+            cls = markup.CLASS_BY_TYPE.get(cls_id, "")
+            part = PART_BY_SUBTYPE.get(sub_id) or markup.ARMOR_PART_BY_BUCKET.get(bucket, "")
             if cls and part:
                 keep_latest(ex_armor, (zh, cls, part), idx_num, h, rec)
         elif it_type == 3 and tier in (5, 6):
-            slot, ty, el = SLOT_BY_BUCKET.get(bucket, ""), WEAPON_SUBTYPES.get(sub_id, ""), EL_BY_DAMAGE.get(dmg_id, "")
+            slot, ty, el = markup.WEAPON_SLOTS.get(bucket, ""), WEAPON_SUBTYPES.get(sub_id, ""), EL_BY_DAMAGE.get(dmg_id, "")
             if slot and ty and el:
                 if tier == 6:
                     keep_latest(ex_wpn, zh, idx_num, h, rec)
@@ -231,7 +224,7 @@ def _collect_equipment(pb: _PoolBuilder, facts: resolve.Facts) -> None:
                     keep_latest(leg_wpn, (zh, slot, el), idx_num, h, rec)
 
     for (zh, cls, part), (_, h, rec) in sorted(ex_armor.items(), key=lambda kv: (kv[0][1], kv[0][2], kv[0][0])):
-        pb.add(f"i:{h}", zh, _zh_en(rec)[1], "exotic-armor", facts.icon_local(h) or "", 0, {"cls": cls, "part": part})
+        pb.add(f"i:{h}", zh, _zh_en(rec)[1], "exotic-armor", facts.icon_local(f"item:{h}") or "", 0, {"cls": cls, "part": part})
     for zh, (_, h, rec) in sorted(ex_wpn.items(), key=lambda kv: kv[0]):
         inv_meta = rec.get("inventory") or {}
         pb.add(
@@ -239,10 +232,10 @@ def _collect_equipment(pb: _PoolBuilder, facts: resolve.Facts) -> None:
             zh,
             _zh_en(rec)[1],
             "exotic-weapon",
-            facts.icon_local(h) or "",
+            facts.icon_local(f"item:{h}") or "",
             0,
             {
-                "slot": SLOT_BY_BUCKET[inv_meta["bucketTypeHash"]],
+                "slot": markup.WEAPON_SLOTS[inv_meta["bucketTypeHash"]],
                 "ty": WEAPON_SUBTYPES[rec["itemSubType"]],
                 "el": EL_BY_DAMAGE[rec["defaultDamageType"]],
             },
@@ -253,7 +246,7 @@ def _collect_equipment(pb: _PoolBuilder, facts: resolve.Facts) -> None:
             zh,
             _zh_en(rec)[1],
             "legendary-weapon",
-            facts.icon_local(h) or "",
+            facts.icon_local(f"item:{h}") or "",
             0,
             {"slot": slot, "ty": WEAPON_SUBTYPES[rec["itemSubType"]], "el": el},
         )
@@ -264,7 +257,16 @@ def _collect_sets(pb: _PoolBuilder, facts: resolve.Facts) -> None:
     md_path = os.path.join(shell.KEY_DIR, "armor-sets.md")
     if not os.path.isfile(md_path):
         return
-    cur_grp, cur_set, bonus_idx, captured = "", None, 0, set()
+    dex = pagedex.read("armor-sets")
+    icon_by_ref: dict[str, str] = {}
+    if dex:
+        for entry in dex.get("entries") or ():
+            ic = (entry.get("icon") or "").lstrip("/")
+            if not ic:
+                continue
+            for k in entry.get("keys") or ():
+                icon_by_ref.setdefault(str(k), ic)
+    cur_grp, cur_set, captured = "", None, set()
     with open(md_path, encoding="utf-8") as f:
         for line in f:
             if line.startswith("## "):
@@ -272,15 +274,21 @@ def _collect_sets(pb: _PoolBuilder, facts: resolve.Facts) -> None:
             elif ms := SET_LINE_RE.match(line):
                 cur_set = (ms.group(1), ms.group(2).strip())
             elif (mp := SET_PERK_RE.match(line)) and cur_set:
-                bonus_idx += 1
                 sh, sname = cur_set
                 if sh in captured:
                     continue
                 bare = mp.group(1)
-                cands = [f"armor-sets/icons/{bare}.png", f"armor-sets/icons/{bonus_idx:03d}.png"]
+                cands: list[str] = []
+                for ref_k in (f"perk:{bare}", f"set:{sh}"):
+                    if mapped := icon_by_ref.get(ref_k):
+                        cands.append(mapped)
+                cands.append(f"armor-sets/icons/{bare}.png")
                 rec = sets_tbl.get(sh) or {}
+                if ic := resolve.icon_path(facts.ref(f"perk:{bare}")):
+                    cands.append(f"assets/icons/{os.path.splitext(os.path.basename(ic))[0]}.webp")
                 for sp in rec.get("setPerks") or ():
-                    if ic := resolve.icon_path(facts.ref(sp["perk"])):
+                    pref = str(sp["perk"])
+                    if ic := resolve.icon_path(facts.ref(pref if ":" in pref else f"perk:{pref}")):
                         cands.append(f"assets/icons/{os.path.splitext(os.path.basename(ic))[0]}.webp")
                 icon_local = next((c for c in cands if os.path.isfile(os.path.join(shell.SITE, c))), "")
                 if icon_local:
@@ -371,12 +379,12 @@ def build_pool() -> tuple[str, bytes, dict[str, int]]:
 
 def render_html(ver: str, total: int) -> str:
     pre_pool = shell.emit_sspre(
-        "starside-data-v1", 'new URL("pool.json.gz?v="+%s,document.baseURI).href' % json.dumps(ver)
+        shell.DATA_CACHE, 'new URL("pool.json.gz?v="+%s,document.baseURI).href' % json.dumps(ver)
     )
     head = shell.head(PAGE_TITLE, PAGE_DESC, sky=True, sheets=["../assets/controls.css", "style.css"], pre_head=pre_pool).replace(
         "</head>", '<script src="../assets/boot.js" defer></script>\n<script src="app.js" defer></script>\n</head>', 1
     )
-    page_head = '<header class="page-head" data-sky-end=".tier-bar">\n<h1>从夯到拉 生成器</h1>\n</header>\n'
+    page_head = shell.page_head("从夯到拉 生成器", attrs=' data-sky-end=".tier-bar"')
     main = (
         '<main id="tier-app" class="tier-app" data-pool-ver="%s">\n'
         '<section id="tier-workspace" aria-label="T 级表工作区">\n'

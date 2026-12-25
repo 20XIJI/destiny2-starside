@@ -24,6 +24,7 @@ from typing import NamedTuple
 
 import editmap
 import items
+import markup
 import mods
 import pagedex
 import resolve
@@ -45,7 +46,7 @@ N_ICONS = 112
 
 N_EAGER = 2
 
-ICON_BASE = 'https://www.bungie.net/common/destiny2_content/icons/'
+ICON_BASE = 'https://www.bungie.net' + markup.ICON_BASE
 ICON_PX = 56
 ICON_DISPLAY = 40
 ALPHA_BITS = 4
@@ -462,8 +463,9 @@ def render(cats: list[Category], md: str, digest: str = '',
                 pairs = [(st.name, source)]
                 if source and source != st.name:
                     pairs.append((source, st.name))
+                bonus_keys = [k for k in (key, b.key) if k]
                 for shown, other in pairs:
-                    dex.add(keys=[key] if key else [], anchor=anchor,
+                    dex.add(keys=bonus_keys, anchor=anchor,
                             kind='%s 件' % b.piece,
                             name=shown, sub=other, desc=desc,
                             icon='armor-sets/icons/%s' % b.icon if b.icon else '')

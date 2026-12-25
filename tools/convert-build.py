@@ -30,6 +30,7 @@ import rows
 import shell
 import vocab
 from markup import (
+    ARMOR_PARTS,
     BRANCH,
     CLASSES,
     CO_SCENES,
@@ -54,14 +55,19 @@ STATS = ("生命", "近战", "手雷", "超能", "职业", "武器")
 SET_MAX = 12
 MIXED = "多职业"
 PARTS = ("头盔", "护臂", "胸甲", "腿部", "职业物品")
-PART_LABEL = {
-    "头盔": "头盔",
-    "护臂": "臂铠",
-    "胸甲": "胸部护甲",
-    "腿部": "腿部护甲",
-    "职业物品": "职业物品",
-}
+PART_LABEL = dict(zip(PARTS, ARMOR_PARTS))
 ELEMENT_TOKEN = {b: "el-%s" % slug for b, slug in BRANCH.items()}
+
+
+def _ref(raw):
+    s = str(raw)
+    return s if ":" in s else "item:" + s
+
+
+def desc_key(e):
+    k = str((e.get("keys") or [""])[0])
+    base = "%s\t%s\t%s" % (e["page"], e["name"], e["kind"])
+    return "%s\t%s" % (base, k) if k else base
 
 
 def must_title(rec, msg):
@@ -458,6 +464,11 @@ def exotic_armor(md):
     got = names(md, "异域护甲", required=False)
     if len(got) > 3:
         die("「异域护甲：」最多三项，源稿写的是 %r" % "、".join(got))
+    if len(got) == 1 and vocab.bare(got[0]).endswith(SPIRIT):
+        die(
+            "「异域护甲：」不能只写「…%s」，前面得先写对应的异域职业物品，"
+            "源稿写的是 %r" % (SPIRIT, got[0])
+        )
     if len(got) > 1 and not all(vocab.bare(n).endswith(SPIRIT) for n in got[1:]):
         die(
             "「异域护甲：」写两三项只有异域职业物品那一种，第一项之后都得是「…%s」，"
@@ -761,12 +772,15 @@ def validate_member(idx, descs, mv, arts_raw, rec, scenes, url, slug):
     for key in ("手雷", "近战", "职业技能"):
         for n in names(rec, key, required=False):
             used_entries.append(vocab.pick(idx, n, key, prefer=prefer))
-    mv_val = meta(rec, "移动", required=False)
-    if mv_val and mv_val not in mv:
-        die(
-            "「移动：%s」不在位移技能表里。官方叫法见 data/derived/moves.json：%s"
-            % (mv_val, "、".join(sorted(mv)))
-        )
+    mv_names = names(rec, "移动", required=False)
+    if len(mv_names) > 1:
+        die("「移动：」最多一项，源稿写的是 %r" % "、".join(mv_names))
+    for mn in mv_names:
+        if mn not in mv:
+            die(
+                "「移动：%s」不在位移技能表里。官方叫法见 data/derived/moves.json：%s"
+                % (mn, "、".join(sorted(mv)))
+            )
 
     ex_g, ex_p = exotic_gun(rec)
     if ex_g:
@@ -821,11 +835,7 @@ def validate_member(idx, descs, mv, arts_raw, rec, scenes, url, slug):
 
     dim.loadout(rec, url)
 
-    keys = {
-        "%s\t%s\t%s" % (e["page"], e["name"], e["kind"])
-        for e in used_entries
-        if e.get("desc")
-    }
+    keys = {desc_key(e) for e in used_entries if e.get("desc")}
     lost = [k.replace("\t", " / ") for k in sorted(keys) if k not in descs]
     if lost:
         die("%s 有 %d 格的悬停说明不在说明表里：%s" % (slug, len(lost), "、".join(lost[:6])))
@@ -1067,7 +1077,6 @@ def _pack_build_entry(idx, season, m, pool_key, pack_one):
     head, members = split_set(md)
     scenes = scene_of(head)
     base_url = page_url(season, slug)
-    foot_note = meta(head, "页脚", required=False)
     if members:
         _, cores, _, roles = set_facts(idx, head, members)
         entry = {
@@ -1109,8 +1118,6 @@ def _pack_build_entry(idx, season, m, pool_key, pack_one):
             if v_raw.strip():
                 entry["verdictHtml"] = "\n".join(prose(v_raw.strip()))
             entry["verdictMd"] = uncolor(v_raw)
-    if foot_note:
-        entry["foot"] = foot_note
     return entry
 
 
@@ -1155,6 +1162,7 @@ def render_shards(idx, descs, made):
             q_val = query(e["q"]) if e["q"] and vocab.searchable(e["page"]) else ""
             ic = os.path.normpath(e["icon"]).replace("\\", "/") if e.get("icon") else ""
             d_kind = e["kind"] if e.get("desc") else None
+            key0 = str((e.get("keys") or [""])[0])
             tup = (
                 e["name"],
                 e["page"],
@@ -1165,6 +1173,7 @@ def render_shards(idx, descs, made):
                 e.get("sub", ""),
                 d_kind,
                 raw_show,
+                key0,
             )
             k = pool_at.get(tup)
             if k is None:
@@ -1203,7 +1212,9 @@ def render_shards(idx, descs, made):
         gz_path = os.path.join(out_dir, "%s.json.gz" % season)
         ver, gz_len = write_gz(gz_path, payload)
         shard_keys = {
-            "%s\t%s\t%s" % (e[1], e[0], e[7])
+            ("%s\t%s\t%s\t%s" % (e[1], e[0], e[7], e[9]))
+            if len(e) > 9 and e[9]
+            else ("%s\t%s\t%s" % (e[1], e[0], e[7]))
             for e in pool.values()
             if e[7] is not None
         }
@@ -1271,7 +1282,7 @@ def render_view(stamp, shard_vers, live_ver=""):
     sync_boot = (
         "<script>(function(){\n"
         'var S=%s,m=document.getElementById("build-view"),p=(new URLSearchParams(location.search).get("id")||"").split("/");\n'
-        'if(m&&p.length===2&&Object.prototype.hasOwnProperty.call(S,p[0])&&/^[a-z0-9][a-z0-9-]*$/.test(p[1])){m.dataset.src="builds/"+S[p[0]]+"/"+p[1];m.dataset.kind="build";m.dataset.url="/builds/"+p[0]+"/"+p[1]+"/index.html"}\n'
+        'if(m&&p.length===2&&Object.prototype.hasOwnProperty.call(S,p[0])&&/^[a-z0-9][a-z0-9-]*$/.test(p[1])){m.dataset.src="builds/"+S[p[0]]+"/"+p[1];m.dataset.kind="build"}\n'
         "})()</script>" % seasons_js
     )
     o = [
@@ -1603,7 +1614,7 @@ def weapon_buckets(idx):
             if e.get("page") not in pages:
                 continue
             keys = [str(k) for k in (e.get("keys") or ()) if k]
-            rec = facts.at(keys[0]) if keys else None
+            rec = facts.at(_ref(keys[0])) if keys else None
             got = BUCKET.get(str(((rec or {}).get("inventory") or {}).get("bucketTypeHash")))
             if got:
                 for k in keys:
@@ -1625,7 +1636,9 @@ def real_weapons(idx):
         for hits in idx.values()
         for e in hits
         if e.get("page") == "exotic-weapon"
-        and (facts.at(str((e.get("keys") or [None])[0])) or {}).get("itemType")
+        and e.get("keys")
+        and e["keys"][0]
+        and (facts.at(_ref(e["keys"][0])) or {}).get("itemType")
         == 3
     }
 
@@ -1649,9 +1662,12 @@ def wearable_armor(idx):
         for e in hits:
             if e.get("page") != "exotic-armor":
                 continue
-            key = str((e.get("keys") or [None])[0])
-            rec = facts.at(key) or {}
-            if rec.get("itemType") == 2 or key.removeprefix("item:") in spirits:
+            keys = e.get("keys") or ()
+            if not keys or not keys[0]:
+                continue
+            ref = _ref(keys[0])
+            rec = facts.at(ref) or {}
+            if rec.get("itemType") == 2 or ref in spirits:
                 out.add(e["name"])
     return out
 
@@ -1862,11 +1878,11 @@ def weapon_perks(idx, perk_at):
                 continue
             keys = [str(k) for k in (e.get("keys") or ()) if k]
             key = keys[0] if keys else None
-            rec = facts.at(key) if key else None
+            rec = facts.at(_ref(key)) if key else None
             if not rec or rec.get("itemType") != 3:
                 continue
             traits, origin = [], set()
-            for col in facts.pool(key):
+            for col in facts.pool(_ref(key)):
                 kind = (
                     (facts.socket_types.get(str(col["type"])) or {}).get("derived")
                     or {}
@@ -1877,7 +1893,7 @@ def weapon_perks(idx, perk_at):
                     at
                     for p in list(col.get("plugs") or ())
                     + ([col["init"]] if col.get("init") else [])
-                    for at in [perk_at.get(facts.name(p))]
+                    for at in [perk_at.get(facts.name(_ref(p)))]
                     if at is not None
                 }
                 if kind == "origin":
@@ -1930,16 +1946,17 @@ def exotic_columns(idx):
     }
 
     def columns(key):
-        rec = facts.at(key) or {}
+        ref = _ref(key)
+        rec = facts.at(ref) or {}
         trait, intrinsic = [], []
-        for col in facts.pool(key):
+        for col in facts.pool(ref):
             kind = (
                 (facts.socket_types.get(str(col["type"])) or {}).get("derived") or {}
             ).get("kind")
             if col.get("gear") or kind not in ("trait", "intrinsic"):
                 continue
             (trait if kind == "trait" else intrinsic).append(
-                [(facts.name(p), str(p)) for p in col.get("plugs") or ()]
+                [(facts.name(_ref(p)), str(p)) for p in col.get("plugs") or ()]
             )
         live = [
             str(c)
@@ -1948,9 +1965,9 @@ def exotic_columns(idx):
         ]
         cat = (
             [
-                (rows.name_of("perk:%s" % p["perkHash"]) or facts.name(c), c)
+                (rows.name_of("perk:%s" % p["perkHash"]) or facts.name(_ref(c)), c)
                 for c in live
-                for p in (facts.at(c) or {}).get("perks") or [{"perkHash": 0}]
+                for p in (facts.at(_ref(c)) or {}).get("perks") or [{"perkHash": 0}]
             ]
             if len(live) > 1
             else []
@@ -1959,7 +1976,7 @@ def exotic_columns(idx):
             trait
             + intrinsic
             + [cat]
-            + [[(facts.name(h), h) for h in g] for g in rows.option_plugs(rec)]
+            + [[(facts.name(_ref(h)), h) for h in g] for g in rows.option_plugs(rec)]
         )
         out = []
         for one in got:
@@ -1977,8 +1994,11 @@ def exotic_columns(idx):
         for e in hits:
             if e.get("page") != "exotic-weapon" or e.get("kind") == "异域词条":
                 continue
-            key = str((e.get("keys") or [None])[0])
-            rec = facts.at(key)
+            keys = e.get("keys") or ()
+            if not keys or not keys[0]:
+                continue
+            key = str(keys[0])
+            rec = facts.at(_ref(key))
             if not rec or rec.get("itemType") != 3:
                 continue
             got = columns(key)
@@ -1998,16 +2018,19 @@ def spirit_columns(idx):
         for e in hits:
             if e.get("page") != "exotic-armor":
                 continue
-            cols = facts.weapon_meta(str((e.get("keys") or [None])[0])).get(
+            keys = e.get("keys") or ()
+            if not keys or not keys[0]:
+                continue
+            cols = facts.weapon_meta(_ref(keys[0])).get(
                 "perk_columns"
             )
             if cols:
-                out[e["name"]] = [[facts.name(x) for x in col] for col in cols]
+                out[e["name"]] = [[facts.name(_ref(x)) for x in col] for col in cols]
     return out
 
 
 def desc_table(idx):
-    """悬停面板的正文：「页面\t名字\t分节」→ 说明原文。
+    """悬停面板的正文：「页面\t名字\t分节[\t主键]」→ 说明原文。
 
     **说明不进 vocab.json.gz。**站内的说明文本合计二十万字上下，塞进词表会让填表页一
     打开就下将近一兆——只想导入一份源稿看一眼的人也得等。所以照 assets/search.json.gz
@@ -2026,9 +2049,9 @@ def desc_table(idx):
         for e in hits:
             if not e.get("desc"):
                 continue
-            if not any(e["page"] in pages for pages in vocab.SLOTS.values()):
+            if not any(vocab.in_slot(e, slot) for slot in vocab.SLOTS):
                 continue
-            seen["%s\t%s\t%s" % (e["page"], e["name"], e["kind"])] = strip_pua(e["desc"])
+            seen[desc_key(e)] = strip_pua(e["desc"])
     return seen
 
 
@@ -2433,7 +2456,7 @@ def render_new(stamp, name_cn, sets=False, vocab_ver="", live_ver="", form_ver="
         "</details>",
         "</section>",
         "",
-        '<dialog id="imp-dlg" class="ss-dlg imp-dlg" aria-labelledby="imp-title">',
+        '<dialog id="imp-dlg" class="ss-dlg imp-dlg" closedby="any" aria-labelledby="imp-title">',
         '<div class="ss-dlg-hd">'
         '<span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>'
         '<h3 id="imp-title" class="ss-dlg-title">导入配装</h3>'

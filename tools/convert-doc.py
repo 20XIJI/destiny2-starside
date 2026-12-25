@@ -988,9 +988,15 @@ def _parse_record_groups(
     groups: list[tuple[str | None, list[str]]] = []
     cur: tuple[str | None, list[str]] | None = None
     covered: dict[str, list[str]] = {}
+    first_col: str | None = None
+    key_col: dict[str, str] = {}
     for raw in lines:
         line = raw.strip()
-        if not line or COLS.match(line):
+        if not line:
+            continue
+        if COLS.match(line):
+            col_name = line[2:].split("|", 1)[0].strip()
+            first_col = col_name if col_name in ("星相", "棱镜手雷") else None
             continue
         lane = LANE.match(line)
         if lane:
@@ -1007,6 +1013,8 @@ def _parse_record_groups(
         key = all_keys[0]
         if len(all_keys) > 1:
             covered[key] = all_keys
+        if first_col is not None:
+            key_col[key] = first_col
         if ctx.layout_page is not None:
             ctx.layout_page.titles[key] = hit.group(2).strip()
         cur[1].append(key)
@@ -1033,13 +1041,14 @@ def _parse_record_groups(
 
         for lane_lbl, keys in groups:
             for key in keys:
+                eff_kind = lane_lbl or key_col.get(key) or label
                 if layout.is_class_item(key):
-                    put(key, lane_lbl or label, q="")
+                    put(key, eff_kind, q="")
                     for col in rows.facts().weapon_meta(key).get("perk_columns") or ():
                         for spirit in col:
-                            put(str(spirit), lane_lbl or label)
+                            put(str(spirit), eff_kind)
                     continue
-                put(key, lane_lbl or label)
+                put(key, eff_kind)
                 for nm, ik in rows.exotic_pool(key).items():
                     ico = rows.icon_file(ik)
                     dex.add(
@@ -1060,7 +1069,7 @@ def _parse_record_groups(
                         dex.add(
                             keys=[key],
                             anchor=anchor,
-                            kind=lane_lbl or label,
+                            kind=eff_kind,
                             name="%s（%s）" % (page_ctx.name(key), page_ctx.name(str(by))),
                             icon=pagedex.site_path(page, rows.rel(by_ico, page))
                             if by_ico
@@ -1073,7 +1082,7 @@ def _parse_record_groups(
                     dex.add(
                         keys=[sub],
                         anchor=anchor,
-                        kind=lane_lbl or label,
+                        kind=eff_kind,
                         name=page_ctx.name(sub),
                         q=page_ctx.name(key),
                         icon=pagedex.site_path(page, rows.rel(ico, page))
@@ -1810,7 +1819,7 @@ def render_recpack_shell(meta_info: dict[str, Any], ver: str) -> str:
     pack_rel = ("../" * up) + recpack.pack_rel_from_site(slug)
     full = "%s · Starside" % title
     pre_rec = shell.emit_sspre(
-        "starside-data-v1",
+        shell.DATA_CACHE,
         'v?a+"?v="+encodeURIComponent(v):a',
         init_js='var a=new URL(%s,document.baseURI).href.split("?")[0],v=%s;'
         % (json.dumps(pack_rel), json.dumps(ver)),

@@ -24,6 +24,18 @@ from typing import NamedTuple, NoReturn
 BRANCH = {'电弧': 'arc', '烈日': 'solar', '虚空': 'void', '冰影': 'stasis',
           '缚丝': 'strand', '棱镜': 'prismatic'}
 CLASSES = ('猎人', '泰坦', '术士')
+CLASS_BY_TYPE = {0: '泰坦', 1: '猎人', 2: '术士'}
+ARMOR_PARTS = ('头盔', '臂铠', '胸甲', '腿甲', '职业物品')
+ARMOR_PART_BY_BUCKET = {
+    3448274439: '头盔',
+    3551918588: '臂铠',
+    14239492: '胸甲',
+    20886954: '腿甲',
+    1585787867: '职业物品',
+}
+WEAPON_SLOTS = {1498876634: '主手', 2465295065: '副手', 953998645: '威能'}
+BREAKER_NAMES = {1: '反屏障', 2: '反过载', 3: '反势不可挡'}
+ICON_BASE = '/common/destiny2_content/icons/'
 SCENES = ('突袭', '地牢', '宗师/终极', '日常', '功能性', 'PVP')
 CO_SCENES = frozenset({'突袭', '地牢'})
 REVIEW_SCENES = frozenset({'功能性'})

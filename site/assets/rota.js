@@ -899,7 +899,9 @@ export default function init(table, deps) {
           .concat(overcharges.map(function (m) { return { cls: 'is-over', m: m }; }));
         var alerts = Array.isArray(d.alerts) ? d.alerts : [];
         var zavala = d.zavala && typeof d.zavala === 'object' ? d.zavala : null;
-        var staleBadge = d.stale ? '<span class="wk-stale">沿用上期 · 待刷新</span>' : '';
+        var resetMs = Date.parse(d.resetAt || '');
+        var isStale = Boolean(d.stale || (Number.isFinite(resetMs) && Date.now() > resetMs + 4 * 60e3));
+        var staleBadge = isStale ? '<span class="wk-stale">沿用上期 · 待刷新</span>' : '';
 
         if (sec1 && modItems.length) {
           var h2 = sec1.querySelector('h2.sect-label');

@@ -897,8 +897,8 @@ test('an editor cannot mint someone at or above their own level', async () => {
   assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'new', lv: 4 })).error, 'bad lv', '不许造出与自己同级的')
   assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'new', lv: 5 })).error, 'bad lv', '不许造出高于自己的')
   assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'u4', lv: 1 })).error, 'no permission', '不许动与自己同级的人')
-  assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'new', lv: 3 })).error, undefined, 'lv 3 该造得出来')
-  assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'u3', lv: 1 })).ok, 1)
+  assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'new', name: '新人', lv: 3 })).error, undefined, 'lv 3 该造得出来')
+  assert.equal((await h.as('lv4', { a: 'eds', op: 'set', uid: 'u3', name: '老三', lv: 1 })).ok, 1)
   assert.equal((await h.as('lv3', { a: 'emark', jobs: [] })).error, 'no permission', '降为 lv 1 后旧令牌缓存立即失效')
   assert.equal((await h.as('lv4', { a: 'eds', op: 'del', uid: 'u3' })).ok, 1)
   assert.equal((await h.as('lv3', { a: 'edits' })).error, 'no permission', '移除后旧令牌缓存立即失效')
@@ -2380,6 +2380,73 @@ test('hardening: chg and emark forbid targeting builds/* or invalid doc prefixes
   assert.equal(emRes.error, 'bad doc')
   assert.equal(h.store.docs.get(buildId).md, buildMd)
   assert.equal(h.store.edits.get('bad-doc-edit').ok, 0)
+})
+
+test('S5 backend: rekey updates builds docs, boot preserves drop:1 ok:1 past 200 closed subs, rec-schema doc: rule, eds/push validation', async () => {
+  const k = 'isolated-quality-token'
+  const buildId = 'builds/s29-test/rekey-hunter'
+  const buildMd = FULL_BUILD('重算配装', '测试')
+  const h = harness({
+    docs: [
+      { _id: buildId, md: buildMd, hash: digest(buildMd), key: 'stale-doc-key' },
+      { _id: 'docs/boss-hp', md: '# 首领', hash: digest('# 首领'), key: 'untouched' },
+    ],
+    subs: [
+      { _id: 'sub-rekey', md: buildMd, ok: 0, key: 'stale-sub-key' },
+    ],
+  })
+  const rekeyRes = await h.request({ a: 'rekey', k })
+  assert.equal(rekeyRes.ok, 1)
+  assert.equal(rekeyRes.n, 1)
+  assert.equal(rekeyRes.docN, 1)
+  assert.equal(rekeyRes.docTotal, 1)
+  const expectedKey = h.fingerprint(buildMd)
+  assert.equal(h.store.subs.get('sub-rekey').key, expectedKey)
+  assert.equal(h.store.docs.get(buildId).key, expectedKey)
+  assert.equal(h.store.docs.get('docs/boss-hp').key, 'untouched')
+
+  // boot() must always include active drop:1 ok:1 markers even when >200 newer closed subs exist
+  const closedSubs = Array.from({ length: 205 }, (_, i) => ({
+    _id: `sub-c-${String(i).padStart(3, '0')}`,
+    md: FULL_BUILD(`关单${i}`),
+    ok: -1,
+    at: `2026-12-01T00:${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}.000Z`,
+  }))
+  const oldDrop = {
+    _id: 'drop-old',
+    season: 's29-test',
+    slug: 'old-drop',
+    drop: 1,
+    ok: 1,
+    md: FULL_BUILD('老下线'),
+    at: '2025-01-01T00:00:00.000Z',
+  }
+  const hBoot = harness({ subs: [...closedSubs, oldDrop] })
+  hBoot.signIn('rev', 2, 'u-rev')
+  const booted = await hBoot.as('rev', { a: 'boot', lite: 1 })
+  assert.equal(booted.more, 1)
+  assert.ok(booted.subs.some((s) => s._id === 'drop-old' && s.drop === 1 && s.ok === 1), 'active drop marker beyond row 200 must be returned')
+  assert.equal(booted.subs.length, 201)
+
+  // push() rejects non-builds/ id that fails DOC_ID
+  const badPush = await h.request({ a: 'push', k, id: 'other/invalid', md: '# 测试' })
+  assert.equal(badPush.error, 'bad doc')
+
+  // eds(op:'set') rejects empty/whitespace name
+  h.signIn('super', 4, 'u-super')
+  const badName = await h.as('super', { a: 'eds', op: 'set', uid: 'u-new', name: '   ', lv: 1 })
+  assert.equal(badName.error, 'bad name')
+
+  // rec-schema "doc:keys/armor-sets" rule rejects clearing details on keys/armor-sets only
+  const recId = 'mechanics/set:888'
+  const hRec = recHarness({}, [], {
+    docs: [{ _id: 'keys/armor-sets', md: '# 套装', hash: digest('# 套装') }],
+  })
+  hRec.store.recs.set(recId, recRow(hRec, { details: '套装效果' }, { _id: recId }))
+  const armorClr = await hRec.request({ a: 'chg', doc: 'keys/armor-sets', rec: recId, path: 'details', before: '套装效果', after: '' })
+  assert.equal(armorClr.error, 'empty forbidden')
+  const otherClr = await hRec.request({ a: 'chg', doc: 'keys/exotic-weapon', rec: recId, path: 'details', before: '套装效果', after: '' })
+  assert.equal(otherClr.ok, 1)
 })
 
 test('hardening: smark serializes new-build slug collisions via approvalClock and rechecks docs inside tx', async () => {

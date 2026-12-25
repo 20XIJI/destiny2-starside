@@ -528,6 +528,15 @@ def page_cold_packs(
     for ic in _iter_calc_icons(site_root):
         _add("calc/", ic, site_root)
 
+    tier_gz = site_root / "tier" / "pool.json.gz"
+    if tier_gz.is_file():
+        tier_obj = io_util.read_json_gz(tier_gz)
+        for row in tier_obj.get("items") or ():
+            if len(row) > 4 and isinstance(row[4], str) and row[4]:
+                raw = row[4]
+                rel = raw.lstrip("/") if raw.startswith("/") else f"assets/icons/{raw}.webp"
+                _add("tier/", rel, site_root)
+
     em_boot, em_rest = _emblem_icons(site_root)
     for rel in em_boot:
         _add("emblems/", rel, site_root)

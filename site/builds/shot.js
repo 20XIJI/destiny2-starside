@@ -121,7 +121,7 @@ function extractMeta(root, opts) {
     season = readVal(document.querySelector('.build-head .season'));
   } else if (opts.preview) {
     title = readVal(root.querySelector('input[data-key="配装名"]'));
-    author = readVal(root.querySelector('input[data-key="推荐人"]'));
+    author = readVal(root.querySelector('input[data-key="推荐人"]')).split('|')[0].trim();
     season = readVal(root.querySelector('.season'));
   } else {
     title = readVal(root.querySelector('.build-head h1'));
@@ -137,12 +137,13 @@ function extractMeta(root, opts) {
     parts.push(opts.review ? '待审预览' : '配装工具预览');
     right = parts.join(' · ');
   } else {
-    const rawUrl = (root.dataset && root.dataset.url)
-      || (document.querySelector('main') && document.querySelector('main').dataset.url)
-      || location.pathname;
-    const path = rawUrl.replace(/\/index\.html$/, '');
-    const sitePath = path.includes('/builds/')
-      ? 'starside.work' + path + (isSetItem && root.id ? '#' + root.id : '')
+    const mainEl = document.querySelector('main');
+    const buildId = (root.dataset && root.dataset.buildId)
+      || (mainEl && mainEl.dataset && mainEl.dataset.buildId)
+      || new URLSearchParams(location.search).get('id')
+      || '';
+    const sitePath = buildId
+      ? 'starside.work/builds/view/index.html?id=' + buildId + (isSetItem && root.id ? '#' + root.id : '')
       : 'starside.work';
     const parts = [];
     if (isSetItem && setTitle) parts.push(setTitle);

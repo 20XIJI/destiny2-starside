@@ -590,10 +590,10 @@ function openCalculator(search) {
   document.activeElement = document.body
   const window = Object.assign(new El(), {
     starsideCalcEngine: eng,
-    starsideBoot: { load(url) {
+    starsideBoot: { load(url, _ver, opts) {
       let resolve, reject
       const promise = new Promise((res, rej) => { resolve = res; reject = rej })
-      const request = { promise, resolve, reject }
+      const request = { promise, resolve, reject, opts }
       const key = String(url).includes('shards/') ? 'shard' : url.split('.')[0]
       requests[key].push(request)
       return promise
@@ -799,4 +799,64 @@ test('calc: invalid ?from= handles payload rejection cleanly and concurrent swit
   await settle()
   assert.equal(raced.location.href, drUrl, '过期配装导入完成时不得覆盖已切换的 dr 模式')
   assert.equal(raced.nodes['#calc-error'].hidden, true)
+})
+
+test('calc S2: importBuild routes weapon guards to guns and armor guards to drState, stacks vary WD, and SURGE_TABLE matches', () => {
+  assert.deepEqual(eng.SURGE_TABLE, [0.10, 0.17, 0.22, 0.25])
+  for (let tier = 1; tier <= 4; tier++) {
+    const out = eng.computeWD(wd, { ...eng.defaults(wd), 'weapon-surge': tier })
+    approx(out.perTarget.boss.multiplier - 1, eng.SURGE_TABLE[tier - 1], 1e-6, `weapon-surge tier ${tier}`)
+  }
+
+  let praxicCount = 0
+  for (const [slug, build] of Object.entries(s29.builds)) {
+    const members = Array.isArray(build.members) ? build.members : [build]
+    members.forEach((m, idx) => {
+      const res = eng.importBuild(s29, slug, idx, dr, wd)
+      assert.equal(res.ok, true, `importBuild failed: ${slug}#${idx}`)
+      assert.equal(Boolean(res.drState && res.drState['praxic-blade-block']), false, `praxic-blade-block leaked into role-only drState: ${slug}#${idx}`)
+      const hasPraxicEq = (m.dim && Array.isArray(m.dim.equipped) ? m.dim.equipped : []).some((e) => e && String(e.hash) === '3049715579')
+      if (hasPraxicEq) {
+        praxicCount++
+        const praxicGun = res.guns.find((g) => g.drIds.includes('praxic-blade-block'))
+        assert.ok(praxicGun, `praxic-blade-block missing from guns[].drIds: ${slug}#${idx}`)
+        const mounted = { ...res.drState }
+        for (const id of praxicGun.drIds) mounted[id] = true
+        const blockSrc = dr.sources.find((s) => s.id === 'praxic-blade-block')
+        assert.equal(eng.isActive(blockSrc, mounted), true, `single-gun toggle should activate praxic-blade-block: ${slug}#${idx}`)
+        assert.equal(eng.computeDR(dr, mounted).totalDR, 1, `praxic-blade-block toggle should apply 100% DR: ${slug}#${idx}`)
+      }
+    })
+  }
+  assert.ok(praxicCount >= 10, `expected >=10 Praxic Blade members in s29, got ${praxicCount}`)
+
+  const stronghold = eng.importBuild({
+    pool: {},
+    builds: {
+      sh: {
+        members: [{
+          dim: { equipped: [{ hash: 1731450287 }], parameters: { exoticArmorHash: '1731450287' } },
+        }],
+      },
+    },
+  }, 'sh', 0, dr, wd)
+  assert.equal(stronghold.ok, true)
+  assert.equal(stronghold.drState['clenched-fist'], true, 'exotic armor guard clenched-fist must stay in role-only drState')
+  assert.equal(stronghold.guns.some((g) => g.drIds.includes('clenched-fist')), false, 'exotic armor guard clenched-fist must not be grouped as a gun')
+
+  const stacksSources = wd.sources.filter((s) => s.kind === 'stacks' && s.stacks)
+  assert.ok(stacksSources.length > 0, 'expected WD stacks sources')
+  const baseWd = eng.defaults(wd)
+  for (const s of stacksSources) {
+    const minVal = s.stacks.options ? Math.min(...s.stacks.options) : s.stacks.input.min
+    const maxVal = s.stacks.options ? Math.max(...s.stacks.options) : s.stacks.input.max
+    const rMin = eng.computeWD(wd, { ...baseWd, [s.id]: minVal })
+    const rMax = eng.computeWD(wd, { ...baseWd, [s.id]: maxVal })
+    const targets = new Set([...Object.keys(rMin.perTarget), ...Object.keys(rMax.perTarget)])
+    const changed = [...targets].some((k) => Math.abs(rMax.perTarget[k].multiplier - rMin.perTarget[k].multiplier) > 1e-9)
+    assert.equal(changed, true, `stacks source ${s.id} (${minVal} -> ${maxVal}) must change computeWD perTarget multiplier`)
+  }
+
+  const imported = openCalculator('?m=dr&from=s29/00vivy2a-hunter')
+  assert.deepEqual({ ...imported.requests.shard[0].opts }, { cache: 'starside-builds-v1', strict: true })
 })

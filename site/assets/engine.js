@@ -83,7 +83,7 @@
     var linkOpens = null;
     if (rich) {
       if (s.indexOf('](') !== -1) {
-        s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, function (_, label, url) {
+        s = s.replace(/\[([^\]\n]+)\]\(([^)\n]+)\)/g, function (_, label, url) {
           var safe = safeUrl(url);
           if (!safe) return label;
           var ext = /^https?:\/\//i.test(safe) ? ' target="_blank" rel="noopener"' : '';
@@ -162,7 +162,7 @@
     var out = inline(s.trim(), rich !== false);
     out = out.replace(/\uE000(\d+):([a-z-]*)\uE000/g, function (_, idx, cls) {
       if (!pack || !ctx) return '';
-      return renderIcon(pack, Number(idx), ctx, cls, true);
+      return renderIcon(pack, Number(idx), ctx, cls);
     });
     return out.replace(/\\\\/g, '<br>');
   }
@@ -335,6 +335,18 @@
     return null;
   }
 
+  function isCondSpan(s) {
+    if (!s.startsWith('<span class="cond">') || !s.endsWith('</span>')) return false;
+    var re = /<span\b[^>]*>|<\/span>/g;
+    var depth = 0;
+    var m;
+    while ((m = re.exec(s)) !== null) {
+      depth += m[0] === '</span>' ? -1 : 1;
+      if (depth === 0) return m.index + m[0].length === s.length;
+    }
+    return false;
+  }
+
   function prose(text, eIds, pack, ctx) {
     if (!text) return '';
     var attr = eAttr(eIds);
@@ -416,6 +428,9 @@
             && countStr(rMain, '<span') === countStr(rMain, '</span>')
             && countStr(rMain, '<a ') === countStr(rMain, '</a>')
           );
+          if (isFnCond && isCondSpan(rMain)) {
+            rMain = rMain.slice('<span class="cond">'.length, -'</span>'.length);
+          }
           var pcls = fnOpen ? (FN_TRAIL_CLS[trail] || '') : '';
           if (inlines.length) { pieces.push(inlines.join('<br>')); inlines = []; }
           hasBlock = true;
@@ -432,6 +447,7 @@
         var isCond = (
           idx === 0 && n > 1
           && COND_END_RE.test(stripTags(r))
+          && !isCondSpan(r)
           && countStr(r, '<span') === countStr(r, '</span>')
           && countStr(r, '<a ') === countStr(r, '</a>')
         );
@@ -581,7 +597,7 @@
   function renderPerkChips(perk, pack, ctx) {
     if (!perk) return '';
     function one(pair) {
-      return '<span class="xp-1">' + renderIcon(pack, pair[0], ctx, '', true)
+      return '<span class="xp-1">' + renderIcon(pack, pair[0], ctx, '')
         + '<span class="xp-n">' + escHtml(pair[1]) + '</span></span>';
     }
     var out = '';
@@ -612,7 +628,7 @@
       var sub = subs[i];
       if (sub.t === 'enh') {
         var who = (sub.by || []).map(function (b) {
-          return renderIcon(pack, b[0], ctx, '', true) + '<span class="' + b[1] + '">' + line(b[2], ctx.rich, pack, ctx) + '</span>';
+          return renderIcon(pack, b[0], ctx, '') + '<span class="' + b[1] + '">' + line(b[2], ctx.rich, pack, ctx) + '</span>';
         }).join(' 或 ');
         out += '<div class="r-sub-row" data-name="' + escAttr(sub.dn) + '">'
           + '<div class="r-sub-h">关联星相：' + who + '</div>'
@@ -623,7 +639,7 @@
           + prose(sub.md, sub.e, pack, ctx) + '</div>';
       } else if (sub.t === 'cb') {
         var mem = (sub.mem || []).map(function (m) {
-          return renderIcon(pack, m[0], ctx, '', true) + '<b>' + line(m[1], ctx.rich, pack, ctx) + '</b>';
+          return renderIcon(pack, m[0], ctx, '') + '<b>' + line(m[1], ctx.rich, pack, ctx) + '</b>';
         }).join('');
         var mtxt = '';
         var mt = sub.mtxt || [];
@@ -705,13 +721,13 @@
       for (var mi = 0; mi < miniList.length; mi++) {
         var m = miniList[mi];
         if (m.t != null) {
-          mini += '<div>' + renderIcon(pack, m.i, ctx, '', false) + '<span class="' + m.c + '">' + escHtml(m.t) + '</span></div>';
+          mini += '<div>' + renderIcon(pack, m.i, ctx, '') + '<span class="' + m.c + '">' + escHtml(m.t) + '</span></div>';
         } else {
           mini += '<div>' + escHtml(m.k) + ' <b>' + escHtml(m.v) + '</b></div>';
         }
       }
       return '<div class="x-mini">' + mini + '</div>';
-    }, false);
+    });
 
     var dl = '';
     var facts = item.facts || [];
@@ -722,7 +738,7 @@
         dl += '<dt>' + escHtml(f[0]) + '</dt><dd' + eAttr(dd.e) + '>' + line(dd.md, ctx.rich, pack, ctx) + '</dd>';
       } else if (dd) {
         dl += '<dt>' + escHtml(f[0]) + '</dt><dd>'
-          + (dd.i != null ? renderIcon(pack, dd.i, ctx, '', false) : '')
+          + (dd.i != null ? renderIcon(pack, dd.i, ctx, '') : '')
           + escHtml(dd.t || '') + '</dd>';
       }
     }
@@ -748,7 +764,7 @@
             var byCls = pe[2] === 'al' ? 'by-al' : pe[2] === 'a' ? 'by-a' : 'by-l';
             var pLabel = pe[1] ? '<s>' + escHtml(pName) + '</s>' : escHtml(pName);
             inner += '<div class="r-plug ' + byCls + '">'
-              + (pIco != null ? '<span class="ico">' + renderIcon(pack, pIco, ctx, '', false) + '</span>' : '')
+              + (pIco != null ? '<span class="ico">' + renderIcon(pack, pIco, ctx, '') + '</span>' : '')
               + pLabel + '</div>';
           }
         }
@@ -756,7 +772,7 @@
         for (var wi = 0; wi < sl.mw.length; wi++) {
           var mw = sl.mw[wi];
           inner += '<div class="r-plug r-mwp">'
-            + (mw[0] != null ? '<span class="ico">' + renderIcon(pack, mw[0], ctx, '', false) + '</span>' : '')
+            + (mw[0] != null ? '<span class="ico">' + renderIcon(pack, mw[0], ctx, '') + '</span>' : '')
             + escHtml(mw[1]) + '</div>';
         }
       }
@@ -777,13 +793,13 @@
         var mb = '';
         for (var i = 0; i < miniList.length; i++) {
           var m = miniList[i];
-          mb += '<div>' + renderIcon(pack, m.i, ctx, '', false)
+          mb += '<div>' + renderIcon(pack, m.i, ctx, '')
             + (m.c ? '<span class="' + m.c + '">' + escHtml(m.t) + '</span>' : escHtml(m.t)) + '</div>';
         }
         extra += '<div class="x-mini">' + mb + '</div>';
       }
       return extra;
-    }, true);
+    });
   }
 
   function renderExoticFarm(item, pack, ctx) {
@@ -830,7 +846,7 @@
     var id = item.id || {};
     var extra = '<span class="pf-idx">#' + id.idx + '</span>'
       + (id.piece ? '<b class="pf-piece-tag">' + escHtml(id.piece) + '</b>' : '');
-    var head = renderIdCell(id, pack, ctx, '', extra, true);
+    var head = renderIdCell(id, pack, ctx, '', extra);
     var fRow = renderAuthorFields(item.f, pack, ctx);
     var verdict = renderAuthorParas(item.p, pack, ctx);
     var vh = fRow ? '<div class="pf-verdict-head">' + fRow + '</div>' : '';
@@ -844,7 +860,7 @@
     var out = '';
     if (item.mem && item.mem.length) {
       out += '<div class="mem">' + item.mem.map(function (m) {
-        return '<span class="mem-1">' + renderIcon(pack, m[0], ctx, '', true) + line(m[1], ctx.rich, pack, ctx) + '</span>';
+        return '<span class="mem-1">' + renderIcon(pack, m[0], ctx, '') + line(m[1], ctx.rich, pack, ctx) + '</span>';
       }).join('') + '</div>';
     }
     if (item.body) out += prose(item.body[0], item.body[1], pack, ctx);
@@ -857,12 +873,12 @@
   function renderPlain(item, pack, ctx) {
     var body = renderPlainBody(item, pack, ctx);
     if (item.kind === 'r-farm-plain') {
-      var head = renderIdCell(item.id || {}, pack, ctx, 'exo', '', true);
+      var head = renderIdCell(item.id || {}, pack, ctx, 'exo', '');
       var auBox = renderExoticAuBox(item.au_box, pack, ctx, 'pf-exo-au');
       return '<article class="' + item.cls + '"' + facetAttrs(item.attrs) + '>'
         + head + '<div class="r-cell r-farm-main"><div class="pf-mech-open">' + body + '</div>' + auBox + '</div></article>';
     }
-    var out = renderIdCell(item.id || {}, pack, ctx, '', '', true)
+    var out = renderIdCell(item.id || {}, pack, ctx, '', '')
       + '<div class="r-cell r-txt">' + body + '</div>';
     if (item.st !== undefined) {
       out += '<div class="r-cell r-mid r-val">' + renderStats(item.st, pack, ctx) + '</div>';
@@ -876,7 +892,7 @@
 
   function renderSpiritSide(side, pack, ctx) {
     if (!side) return '<div class="r-cell r-id"></div><div class="r-cell r-txt"></div>';
-    return renderIdCell(side, pack, ctx, 'exo', '', true)
+    return renderIdCell(side, pack, ctx, 'exo', '')
       + '<div class="r-cell r-txt">' + prose(side.md, side.e, pack, ctx) + '</div>';
   }
 
@@ -890,10 +906,10 @@
   function renderMxRow(item, pack, ctx) {
     var id = item.id || {};
     var cells = (item.cells || []).map(function (c) {
-      return '<div class="r-cell r-mid">' + renderIcon(pack, c[0], ctx, '', true) + '<span>' + line(c[1], ctx.rich, pack, ctx) + '</span></div>';
+      return '<div class="r-cell r-mid">' + renderIcon(pack, c[0], ctx, '') + '<span>' + line(c[1], ctx.rich, pack, ctx) + '</span></div>';
     }).join('');
     return '<div class="' + item.cls + '">'
-      + '<div class="r-cell r-id">' + renderIcon(pack, id.i, ctx, '', true) + '<div class="r-nm">' + line(id.nm || '', ctx.rich, pack, ctx) + '</div></div>'
+      + '<div class="r-cell r-id">' + renderIcon(pack, id.i, ctx, '') + '<div class="r-nm">' + line(id.nm || '', ctx.rich, pack, ctx) + '</div></div>'
       + cells + '</div>';
   }
 
@@ -922,7 +938,7 @@
 
   function renderCiHeaderHtml(hdr, pack, ctx) {
     var icons = (hdr.icons || []).map(function (idx) {
-      return renderIcon(pack, idx, ctx, '', true);
+      return renderIcon(pack, idx, ctx, '');
     }).join('');
     var exo = hdr.exo ? '<span class="exo">' + line(hdr.exo, ctx.rich, pack, ctx) + '</span>' : '';
     var dim = hdr.dim ? '<span class="dim">' + escHtml(hdr.dim) + '</span>' : '';
@@ -932,7 +948,7 @@
 
   function renderMxHeaderHtml(cols, pack, ctx) {
     var inner = (cols || []).map(function (c) {
-      return '<div class="c">' + (c[0] != null ? renderIcon(pack, c[0], ctx, '', true) : '') + escHtml(c[1]) + '</div>';
+      return '<div class="c">' + (c[0] != null ? renderIcon(pack, c[0], ctx, '') : '') + escHtml(c[1]) + '</div>';
     }).join('');
     return '<div class="mx-head"><div class="c">共享技能</div>' + inner + '</div>';
   }
@@ -1162,7 +1178,7 @@
       var before = row[2] === null ? (info.before[i] != null ? info.before[i] : '') : row[2];
       var lbl = row[3];
       if (typeof lbl === 'number') {
-        var bare = rid.split('/')[1] || '';
+        var bare = rid.split('/').pop() || '';
         var nm = info.keyNames[bare] || '';
         lbl = nm ? (nm + ' · ' + lbls[lbl]) : lbls[lbl];
       }
@@ -1181,7 +1197,7 @@
     return stripTags(line((item.id && item.id.nm) || '', true));
   }
 
-  function itemNames(item) {
+  function itemNames(item, pack) {
     if (item.kind === 'sp-row') {
       var parts = [];
       if (item.l && item.l.nm) {
@@ -1194,8 +1210,21 @@
       }
       return parts;
     }
+    var out = [];
     var nm = stripTags(line((item.id && item.id.nm) || '', true)).trim();
-    return nm ? [nm] : [];
+    if (nm) out.push(nm);
+    var slots = item.slots || [];
+    var plugs = (pack && pack.plugs) || [];
+    for (var si = 0; si < slots.length; si++) {
+      var sl = slots[si];
+      if (!sl || !sl.p) continue;
+      for (var pi = 0; pi < sl.p.length; pi++) {
+        var pe = sl.p[pi];
+        var pn = pe.length === 1 ? pe[0] : ((plugs[pe[0]] && plugs[pe[0]][0]) || '');
+        if (pn) out.push(pn);
+      }
+    }
+    return out;
   }
 
   function pushFieldsAndParas(parts, fs, ps) {
@@ -1282,6 +1311,20 @@
       if (item.cat[1]) parts.push(item.cat[1]);
     }
     pushSubsText(parts, item.subs);
+    var sts = item.st || [];
+    for (var sti = 0; sti < sts.length; sti++) {
+      var st = sts[sti];
+      var sk = st[0];
+      if (sk === 'cost_md') parts.push('费用 ' + stripTags(line(st[1], true)));
+      else if (sk === 'cost') parts.push(st[1] + ' ' + st[2]);
+      else if (sk === 'set') parts.push(String(st[1]));
+      else if (sk === 'super') parts.push('T' + st[1] + ' 级超能');
+      else if (sk === 'cd') parts.push('基础冷却 ' + st[1] + (st[2] != null ? ' [' + st[2] + ']' : '') + ' 秒');
+      else if (sk === 'rec') parts.push('回复倍率 ' + st[1] + '×');
+      else if (sk === 'attr') parts.push(stripTags(line(st[1], true)));
+      else if (sk === 'slots') parts.push('碎片槽');
+      else if (sk === 'stat') parts.push(st[1] + ' ' + (st[2] >= 0 ? '+' + st[2] : st[2]));
+    }
     if (item.src && item.src[0]) parts.push(stripTags(line(item.src[0], true)));
     if (item.ef && item.ef[0]) parts.push(stripTags(line(item.ef[0], true)));
     pushFieldsAndParas(parts, item.f, item.p);
@@ -1326,6 +1369,7 @@
     prose: prose,
     stripTags: stripTags,
     itemNames: itemNames,
+    itemSearchText: itemSearchText,
     renderItem: renderItem,
     renderPageHtml: renderPageHtml,
     editMap: editMap,
@@ -1628,7 +1672,7 @@
             el: null,
             matched: true,
             name: itemName(item),
-            names: itemNames(item),
+            names: itemNames(item, pack),
             text: itemSearchText(item, pack),
             attrs: item.attrs || {}
           };

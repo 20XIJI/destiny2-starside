@@ -19,7 +19,14 @@ const TIER_ZH = {
 }
 const CLS_EN_ZH = { Any: "通用", Titan: "泰坦", Hunter: "猎人", Warlock: "术士" }
 
-const ARMOR_KW = ["护甲", "头盔", "臂甲", "臂铠", "披风", "猎戏", "印记", "臂环"]
+const ARMOR_KW = ["护甲", "头盔", "臂甲", "臂铠", "胸甲", "腿甲", "披风", "猎戏", "印记", "臂环"]
+
+function normArmorType(ty) {
+  return String(ty || "")
+    .replace(/胸部护甲/g, "胸甲")
+    .replace(/腿部护甲/g, "腿甲")
+    .replace(/护臂/g, "臂铠")
+}
 const COL_LB = {
   intrinsics: "固有",
   barrels: "枪管",
@@ -95,35 +102,35 @@ function currentXurWindow(now = new Date()) {
   arrival.setUTCDate(arrival.getUTCDate() - diff)
   const departure = new Date(arrival.getTime() + XUR_STAY_MS)
   return {
-    arrival: isoSec(arrival),
-    departure: isoSec(departure)
+    cycleStart: isoSec(arrival),
+    resetAt: isoSec(departure)
   }
 }
 
 function resolveXurWindow(input, win) {
-  const start = Date.parse(input.arrival)
-  const end = Date.parse(input.departure)
-  const arrival = Number.isFinite(start) ? isoSec(start) : win.arrival
+  const start = Date.parse(input.cycleStart ?? input.arrival)
+  const end = Date.parse(input.resetAt ?? input.departure)
+  const cycleStart = Number.isFinite(start) ? isoSec(start) : win.cycleStart
   // 手动补录历史轮换时，缺失的离开时间也要跟随抵达周，而非本周。
-  const departure = Number.isFinite(end) ? isoSec(end)
-    : arrival === win.arrival ? win.departure : isoSec(start + XUR_STAY_MS)
-  if (departure <= arrival) {
-    return { error: `仄轮换源时间窗口无效（departure=${departure} 必须晚于 arrival=${arrival}）` }
+  const resetAt = Number.isFinite(end) ? isoSec(end)
+    : cycleStart === win.cycleStart ? win.resetAt : isoSec(start + XUR_STAY_MS)
+  if (resetAt <= cycleStart) {
+    return { error: `仄轮换源时间窗口无效（resetAt=${resetAt} 必须晚于 cycleStart=${cycleStart}）` }
   }
-  return { arrival, departure }
+  return { cycleStart, resetAt }
 }
 
 function arrivalStaleReason(input, win = currentXurWindow(), now = Date.now()) {
-  const { arrival, departure, error } = resolveXurWindow(input, win)
+  const { cycleStart, resetAt, error } = resolveXurWindow(input, win)
   if (error) return error
-  if (arrival < win.arrival || arrival >= win.departure) {
-    return `仄轮换源尚未刷新至本周周期（源 arrival=${arrival}，期望 ${win.arrival} 至 ${win.departure}）`
+  if (cycleStart < win.cycleStart || cycleStart >= win.resetAt) {
+    return `仄轮换源尚未刷新至本周周期（源 cycleStart=${cycleStart}，期望 ${win.cycleStart} 至 ${win.resetAt}）`
   }
-  if (Date.parse(arrival) > now) {
-    return `仄轮换源尚未抵达（arrival=${arrival}）`
+  if (Date.parse(cycleStart) > now) {
+    return `仄轮换源尚未抵达（cycleStart=${cycleStart}）`
   }
-  if (departure < win.departure && Date.parse(departure) <= now) {
-    return `仄轮换源已过期（departure=${departure}）`
+  if (resetAt < win.resetAt && Date.parse(resetAt) <= now) {
+    return `仄轮换源已过期（resetAt=${resetAt}）`
   }
   return null
 }
@@ -201,8 +208,8 @@ function normalizeInput(input) {
     if (Array.isArray(input.slots)) {
       return {
         slots: input.slots,
-        arrival: input.arrival || null,
-        departure: input.departure || null,
+        arrival: input.arrival || input.cycleStart || null,
+        departure: input.departure || input.resetAt || null,
         location: input.location || null
       }
     }
@@ -217,8 +224,8 @@ function normalizeInput(input) {
     ]
     return {
       slots: groups,
-      arrival: input.arrival || null,
-      departure: input.departure || null,
+      arrival: input.arrival || input.cycleStart || null,
+      departure: input.departure || input.resetAt || null,
       location: (input.location && input.location.name) || input.location || null
     }
   }
@@ -351,7 +358,7 @@ function cleanXur(input, defMap, recs, liveCostByHash = null) {
     const d = defMap.get(h)
     const name = (d && d.name) || formatName(src.name || "")
     if (!name) continue
-    const ty = (d && d.type) || src.subtype || src.type || ""
+    const ty = normArmorType((d && d.type) || src.subtype || src.type || "")
     const tier = (d && d.tier) || TIER_ZH[src.tier] || "传说"
     const clsNum = d && typeof d.classType === "number" ? d.classType : -1
     const cls = CLASS_ZH[clsNum] !== undefined && clsNum !== -1
@@ -386,17 +393,16 @@ function cleanXur(input, defMap, recs, liveCostByHash = null) {
 
     const wRec = recs[h] || null
     const it = {
-      hash: Number(h),
-       vendorHash: src.vendorHash || XUR_VENDOR_HASH,
+      hash: String(h),
       idx: idx++,
-      n: name,
-      ty,
+      name,
+      type: ty,
       tier,
       cls,
       icon,
-      shot: shot || null,
+      screenshot: shot || null,
       cost,
-      sec
+      group: sec
     }
 
     if (wRec && Array.isArray(wRec[2]) && (wRec[2][0] || wRec[2][1])) {
@@ -423,12 +429,12 @@ function cleanXur(input, defMap, recs, liveCostByHash = null) {
   }
 
   let armorSetName = "传说护甲套装"
-  const firstLegArmor = items.find((x) => x.sec === "传说护甲")
-  if (firstLegArmor && firstLegArmor.n) {
-    const stem = firstLegArmor.n
+  const firstLegArmor = items.find((x) => x.group === "传说护甲")
+  if (firstLegArmor && firstLegArmor.name) {
+    const stem = firstLegArmor.name
       .replace(/(?:头盔|面具|面罩|头罩|头饰|护额|兜帽|臂铠|护手|手套|护臂|胸甲|长袍|罩袍|胸铠|背心|外衣|腿甲|护腿|长靴|战靴|绑腿|披风|斗篷|印记|腰带|战痕|臂环|羁绊)$/, "")
       .replace(/[·\s]+$/, "")
-    armorSetName = (stem.length >= 2 ? stem : firstLegArmor.n.slice(0, 2)) + "套装"
+    armorSetName = (stem.length >= 2 ? stem : firstLegArmor.name.slice(0, 2)) + "套装"
   }
 
   const rawLoc = norm.location || "Bazaar, Tower"
@@ -472,12 +478,12 @@ async function run() {
   console.log("1. 正在通过官方 Bungie API (Destiny2/Vendors & DestinyInventoryItemDefinition) 拉取仄（Xûr）全部中文定义与图标...")
   const payload = await syncXur(apiKey, customData)
 
-  const dest = path.resolve(__dirname, "../site/rotation/xur.json")
+  const dest = path.resolve(__dirname, "../../site/rotation/xur.json")
   fs.mkdirSync(path.dirname(dest), { recursive: true })
   fs.writeFileSync(dest, JSON.stringify(payload, null, 2), "utf8")
 
   const stat = {}
-  for (const it of payload.items) stat[it.sec] = (stat[it.sec] || 0) + 1
+  for (const it of payload.items) stat[it.group] = (stat[it.group] || 0) + 1
   console.log(`2. ✓ 仄周货官方 API 更新完成！共 ${payload.total} 件 (${Object.entries(stat).map(([k, v]) => `${k} ${v}`).join("、")})`)
   console.log(`3. 已落盘: ${dest}`)
 }

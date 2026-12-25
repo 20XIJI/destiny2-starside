@@ -125,7 +125,7 @@ test('eververse: timer trigger syncs 26 validated items into counters/rotation a
           icon: '/common/destiny2_content/icons/test_' + (i + 1) + '.jpg'
         },
         inventory: { tierTypeName: TIER_ZH[s.expectedTier] || '传说' },
-        screenshot: s.isWide ? '/common/destiny2_content/screenshots/' + s.hash + '.jpg' : undefined
+        screenshot: !/机灵|动作|投影|着色器|传送|终结技/.test(s.expectedType) ? '/common/destiny2_content/screenshots/' + s.hash + '.jpg' : undefined
       })
     }
   })
@@ -148,10 +148,16 @@ test('eververse: timer trigger syncs 26 validated items into counters/rotation a
   assert.ok(body, '同步后发布到静态托管 rotation/eververse.json')
   assert.equal(body.total, 26)
   assert.equal(body.items.length, 26)
+  assert.equal(typeof body.items[0].hash, 'string')
+  assert.equal(body.items[0].vendorHash, undefined)
+  assert.equal(body.items[0].isWide, undefined)
   assert.equal(body.items[0].name, '测试商品 1')
   assert.equal(body.items[0].icon, 'https://www.bungie.net/common/destiny2_content/icons/test_1.jpg')
   assert.equal(body.ada.total, 6)
   assert.equal(body.ada.items.length, 6)
+  assert.equal(typeof body.ada.items[0].hash, 'string')
+  assert.equal(body.ada.items[0].vendorHash, undefined)
+  assert.equal(body.ada.items[0].isWide, undefined)
   assert.equal(body.ada.items[0].currency, 'glimmer')
   assert.equal(body.ada.items[0].cost, 10000)
   assert.equal(body._id, undefined)
@@ -448,8 +454,19 @@ test('xur: timer trigger xur-sat-0103 syncs weekly inventory via Bungie official
   assert.ok(body, '同步后发布到静态托管 rotation/xur.json')
   assert.equal(body.total, 47)
   assert.equal(body.location, '高塔 · 集市')
-  const wpn = body.items.find((x) => x.hash === 2779821308)
+  assert.equal(body.arrival, undefined)
+  assert.equal(body.departure, undefined)
+  assert.ok(body.cycleStart && body.resetAt)
+  const wpn = body.items.find((x) => x.hash === '2779821308')
   assert.ok(wpn, 'legendary weapon present')
+  assert.equal(wpn.vendorHash, undefined)
+  assert.equal(wpn.n, undefined)
+  assert.equal(wpn.ty, undefined)
+  assert.equal(wpn.shot, undefined)
+  assert.equal(wpn.sec, undefined)
+  assert.equal(wpn.name, '布瑞亚之爱')
+  assert.equal(wpn.type, '斥候步枪')
+  assert.equal(wpn.group, '传说武器')
   const perkCol = wpn.cols.find((c) => c.lb === '特性1')
   assert.ok(perkCol, '特性1 column present')
   const recPerk = perkCol.ops.find((o) => o.h === 2272927194)
@@ -468,7 +485,7 @@ test('xur: timer trigger xur-sat-0103 syncs weekly inventory via Bungie official
   assert.match(staleRes.error, /尚未刷新至本周周期/)
 
   const prevXur = JSON.parse(JSON.stringify(h.store.counters.get('xur')))
-  prevXur.arrival = '2026-01-03T17:00:00Z'
+  prevXur.cycleStart = '2026-01-03T17:00:00Z'
   const hStalePrev = harness({ counters: [prevXur] }, {
     async fetch(url) {
       if (url === XUR_FEED_URL) return okJson({ content: { rendered: staleHtml } })
@@ -490,13 +507,15 @@ test('xur: timer trigger xur-sat-0103 syncs weekly inventory via Bungie official
   assert.match(stalePrevRes.error, /尚未刷新至本周周期/)
   assert.equal(hStalePrev.store.counters.get('xur').stale.attempts, 1)
   assert.match(hStalePrev.store.counters.get('xur').stale.reason, /尚未刷新至本周周期/)
+  assert.ok(hStalePrev.published['destiny2-starside/rotation/xur.json'].stale.cycleStart)
+  assert.equal(hStalePrev.published['destiny2-starside/rotation/xur.json'].stale.arrival, undefined)
   assert.match(hStalePrev.published['destiny2-starside/rotation/xur.json'].stale.reason, /尚未刷新至本周周期/)
 
   hStalePrev.signIn('lv2', 2)
   const forcedStaleRes = await hStalePrev.as('lv2', { a: 'sync_xur', force: true })
   assert.equal(forcedStaleRes.ok, 1)
-  assert.equal(forcedStaleRes.arrival, '2020-01-03T17:00:00Z')
-  assert.equal(forcedStaleRes.departure, '2020-01-07T17:00:00Z')
+  assert.equal(forcedStaleRes.cycleStart, '2020-01-03T17:00:00Z')
+  assert.equal(forcedStaleRes.resetAt, '2020-01-07T17:00:00Z')
   assert.equal(hStalePrev.store.counters.get('xur').stale, null)
   assert.equal(hStalePrev.published['destiny2-starside/rotation/xur.json'].stale, undefined)
 })
@@ -532,18 +551,18 @@ test('xur: future arrivals are not published and a future fresh record cannot su
   const h = harness({}, hooks)
   const future = await h.main(xurTimer)
   assert.equal(future.ok, 0)
-  assert.match(future.error, /arrival/)
+  assert.match(future.error, /cycleStart/)
   assert.equal(h.published[xurFile], undefined)
   assert.equal(h.store.counters.has('xur'), false)
 
-  const entry = { arrival: feed.arrival, departure: feed.departure, sig: xurSignature(feed) }
-  const poisoned = harness({ counters: [{ _id: 'xur', ...entry, fresh: true, history: [entry], items: [{ hash: 1 }] }] }, hooks)
+  const entry = { cycleStart: feed.arrival, resetAt: feed.departure, sig: xurSignature(feed) }
+  const poisoned = harness({ counters: [{ _id: 'xur', ...entry, fresh: true, history: [entry], items: [{ hash: '1' }] }] }, hooks)
   feed.arrival = xurWeek.arrival
   const retry = await poisoned.main(xurTimer)
   assert.equal(retry.ok, 1)
   assert.equal(retry.skipped, undefined)
-  assert.equal(poisoned.published[xurFile].arrival, xurWeek.arrival)
-  assert.deepEqual(poisoned.store.counters.get('xur').history.map((h) => h.arrival), [xurWeek.arrival])
+  assert.equal(poisoned.published[xurFile].cycleStart, xurWeek.arrival)
+  assert.deepEqual(poisoned.store.counters.get('xur').history.map((h) => h.cycleStart), [xurWeek.arrival])
 })
 
 test('xur: same-week correction replaces the short window but the next week still rejects a repeated inventory', async () => {
@@ -556,9 +575,9 @@ test('xur: same-week correction replaces the short window but the next week stil
   feed.departure = xurWeek.departure
   const corrected = await h.main(xurTimer)
   assert.equal(corrected.ok, 1, corrected.error)
-  assert.equal(h.published[xurFile].arrival, feed.arrival)
-  assert.equal(h.published[xurFile].departure, feed.departure)
-  assert.deepEqual(h.store.counters.get('xur').history.map((x) => x.arrival), [feed.arrival])
+  assert.equal(h.published[xurFile].cycleStart, feed.arrival)
+  assert.equal(h.published[xurFile].resetAt, feed.departure)
+  assert.deepEqual(h.store.counters.get('xur').history.map((x) => x.cycleStart), [feed.arrival])
   assert.equal((await h.main(xurTimer)).skipped, 1)
 
   hooks.Date.time = Date.parse('2026-11-20T17:03:00Z')
@@ -567,7 +586,7 @@ test('xur: same-week correction replaces the short window but the next week stil
   const duplicate = await h.main(xurTimer)
   assert.equal(duplicate.ok, 0)
   assert.match(duplicate.error, /重复/)
-  assert.equal(h.published[xurFile].departure, xurWeek.departure)
+  assert.equal(h.published[xurFile].resetAt, xurWeek.departure)
 })
 
 test('xur: padded Kyber hashes preserve the catalog item, currency, active and reusable perks, and signature', async () => {
@@ -582,9 +601,9 @@ test('xur: padded Kyber hashes preserve the catalog item, currency, active and r
   h.signIn('lv2', 2)
   const result = await h.as('lv2', { a: 'sync_xur', kyber: feed })
   assert.equal(result.ok, 1, result.error)
-  assert.equal(result.departure, '2026-11-10T17:00:00Z')
-  const item = h.published[xurFile].items.find((it) => it.hash === 2779821308)
-  assert.equal(item?.n, '物品 2779821308')
+  assert.equal(result.resetAt, '2026-11-10T17:00:00Z')
+  const item = h.published[xurFile].items.find((it) => it.hash === '2779821308')
+  assert.equal(item?.name, '物品 2779821308')
   assert.equal(item.cost.cur, '物品 800069450')
   assert.equal(item.cols[0].act, 2272927194)
   assert.deepEqual(item.cols[0].ops.map((p) => p.name), ['物品 2272927194', '物品 3661387068'])
@@ -603,31 +622,31 @@ test('xur: an expired departure cannot become fresh through an arrival fallback 
   const file = xurFile
   const result = await h.main(timer)
   assert.equal(result.ok, 0)
-  assert.match(result.error, /departure/)
+  assert.match(result.error, /resetAt/)
   assert.equal(h.published[file], undefined)
   assert.equal(h.store.counters.has('xur'), false)
 
   h.signIn('lv2', 2)
   const manual = await h.as('lv2', { a: 'sync_xur', kyber: feed })
-  assert.match(manual.error, /departure/)
+  assert.match(manual.error, /resetAt/)
   assert.equal(h.published[file], undefined)
 
   // 旧版曾把倒置窗口写入 fresh 和 history，连相同签名的修正也不能跳过。
-  const invalid = { arrival: wk.arrival, departure: expired, sig: xurSignature(feed) }
-  const poisoned = harness({ counters: [{ _id: 'xur', ...invalid, fresh: true, history: [invalid], items: [{ hash: 1 }] }] }, hooks)
+  const invalid = { cycleStart: wk.arrival, resetAt: expired, sig: xurSignature(feed) }
+  const poisoned = harness({ counters: [{ _id: 'xur', ...invalid, fresh: true, history: [invalid], items: [{ hash: '1' }] }] }, hooks)
   feed.departure = wk.arrival
   const equal = await poisoned.main(timer)
   assert.equal(equal.ok, 0)
-  assert.equal(poisoned.published[file].items[0].hash, 1)
-  assert.equal(poisoned.published[file].stale.arrival, wk.arrival)
+  assert.equal(poisoned.published[file].items[0].hash, '1')
+  assert.equal(poisoned.published[file].stale.cycleStart, wk.arrival)
 
   feed.departure = wk.departure
   for (const run of [h, poisoned]) {
     const retry = await run.main({ Type: 'Timer', TriggerName: 'xur-sat-retry' })
     assert.equal(retry.ok, 1)
     assert.equal(retry.skipped, undefined)
-    assert.equal(run.published[file].arrival, wk.arrival)
-    assert.equal(run.published[file].departure, wk.departure)
+    assert.equal(run.published[file].cycleStart, wk.arrival)
+    assert.equal(run.published[file].resetAt, wk.departure)
     assert.equal(run.published[file].items.length, slots.length)
     assert.equal(run.store.counters.get('xur').stale, null)
     assert.equal((await run.main(timer)).skipped, 1)
@@ -654,7 +673,7 @@ test('xur: 4-week history in counters/xur, idempotent retry, and duplicate signa
     'xurSignature 必须感知 sockets Perk 变化'
   )
   const preHistory = Array.from({ length: 4 }, (_, i) => ({
-    arrival: new Date(Date.parse(wk.arrival) - (4 - i) * 7 * 86400e3).toISOString(),
+    cycleStart: new Date(Date.parse(wk.cycleStart) - (4 - i) * 7 * 86400e3).toISOString(),
     sig: i === 3 ? xurSignature({ slots: altSlots, location: 'Bazaar, Tower' }) : ('old-xur-' + i),
     total: 47,
     updatedAt: '2026-01-01T17:03:00Z',
@@ -665,20 +684,20 @@ test('xur: 4-week history in counters/xur, idempotent retry, and duplicate signa
   const h = harness({
     counters: [{
       _id: 'xur',
-      arrival: '2026-01-04T17:00:00Z',
-      departure: '2026-01-07T17:00:00Z',
+      cycleStart: '2026-01-04T17:00:00Z',
+      resetAt: '2026-01-07T17:00:00Z',
       location: '高塔 · 集市',
       updatedAt: '2026-01-04T17:03:00Z',
       total: 47,
-      items: [{ name: '上周有效物品', hash: 1 }],
+      items: [{ name: '上周有效物品', hash: '1' }],
       history: preHistory,
     }]
   }, {
     async fetch(url) {
       if (url === XUR_FEED_URL) {
         const payload = mode === 'dupSig'
-          ? { slots: altSlots, location: 'Bazaar, Tower', arrival: wk.arrival }
-          : { slots: XUR_SLOTS, location: 'Bazaar, Tower', arrival: wk.arrival }
+          ? { slots: altSlots, location: 'Bazaar, Tower', arrival: wk.cycleStart }
+          : { slots: XUR_SLOTS, location: 'Bazaar, Tower', arrival: wk.cycleStart }
         const html = `<script id="kyber-xur-inline-data">\nwindow.KYBER_XUR_DATA = ${JSON.stringify(payload)};\n</script>`
         return okJson({ content: { rendered: html } })
       }
@@ -710,7 +729,7 @@ test('xur: 4-week history in counters/xur, idempotent retry, and duplicate signa
   assert.equal(bungieCalls, 0)
   const docAfterDup = h.store.counters.get('xur')
   assert.equal(docAfterDup.items[0].name, '上周有效物品')
-  assert.equal(docAfterDup.stale.arrival, wk.arrival)
+  assert.equal(docAfterDup.stale.cycleStart, wk.cycleStart)
 
   mode = 'fresh'
   const okRes = await h.main({ Type: 'Timer', TriggerName: 'xur-sat-retry' })
@@ -913,7 +932,7 @@ test('eververse & xur: adaError short-circuits Ada fetch, entities decode, and w
     })
   }
   try {
-    const res = await syncEververse('k', [{ hash: 10, vendorHash: 1, group: 'g', currency: 'dust', cost: 100, isWide: false, expectedTier: 'exotic', expectedType: '动作' }], null, {
+    const res = await syncEververse('k', [{ hash: 10, group: 'g', currency: 'dust', cost: 100, expectedTier: 'exotic', expectedType: '动作' }], null, {
       adaError: 'upstream blocked',
       now: '2026-04-10T18:00:00Z'
     })
@@ -949,7 +968,7 @@ test('rotation hardening: Bungie HTTP-200 errors fail fast, empty tier falls bac
   const hErr = harness({}, {
     async fetch(url) {
       if (url.includes('/Destiny2/Vendors/')) return okJson({ ErrorCode: 5, Message: 'Maintenance' })
-      return okJson({ content: { rendered: `<script>window.KYBER_XUR_DATA = ${JSON.stringify({ slots: XUR_SLOTS, arrival: currentXurWindow().arrival })};</script>` } })
+      return okJson({ content: { rendered: `<script>window.KYBER_XUR_DATA = ${JSON.stringify({ slots: XUR_SLOTS, arrival: currentXurWindow().cycleStart })};</script>` } })
     },
   })
   const vendorErr = await hErr.main({ Type: 'Timer', TriggerName: 'xur-sat-0103' })
@@ -985,9 +1004,10 @@ test('rotation hardening: Bungie HTTP-200 errors fail fast, empty tier falls bac
   )
   assert.equal(cleaned.items[0].tier, '异域', 'Manifest tier 为空时应回退到 TIER_ZH[src.tier]')
   assert.equal(cleaned.items[0].icon, '', '非 Bungie CDN 的 src.icon 必须被丢弃')
-  assert.equal(cleaned.items[0].shot, null, '非 Bungie CDN 的 src.screenshot 必须被丢弃')
+  assert.equal(cleaned.items[0].screenshot, null, '非 Bungie CDN 的 src.screenshot 必须被丢弃')
   assert.equal(cleaned.items[0].cost.icon, '', '非 Bungie CDN 的 cost.icon 必须被丢弃')
-  assert.equal(cleaned.arrival, currentXurWindow().arrival, '非法 arrival 必须回退到当前周期')
+  assert.equal(cleaned.cycleStart, currentXurWindow().cycleStart, '非法 arrival 必须回退到当前周期')
+  assert.equal(cleaned.items[0].hash, '1001')
 
   // 5. sync_rotation & sync_xur reject injected hashes, oversized payloads, and tolerate malformed arrival
   const h = harness({}, {
@@ -1033,7 +1053,7 @@ test('rotation hardening: Bungie HTTP-200 errors fail fast, empty tier falls bac
     kyber: { arrival: 'invalid-date', slots: XUR_SLOTS.slice(0, 12) },
   })
   assert.equal(badArrivalSync.ok, 1, '非法 arrival 不得触发 RangeError')
-  assert.equal(badArrivalSync.arrival, currentXurWindow().arrival)
+  assert.equal(badArrivalSync.cycleStart, currentXurWindow().cycleStart)
   assert.equal(h.published['destiny2-starside/rotation/xur.json'].items[0].tier, '传说', '缺失 tierTypeName 且无 src.tier 时应回退为传说而非基础')
 
   // 6. getApiKey checks repo root .env.local path cleanly when env var absent
@@ -1146,8 +1166,343 @@ test('weekly: parser edge cases, stale/retry handling, modifier isolation, and s
   assert.equal(retryOk.surges, 1)
   assert.equal(itemCalls, 1)
   assert.equal(h.store.counters.get('weekly').fresh, true)
+  assert.equal(h.published['destiny2-starside/rotation/activities.json'].featured, undefined, 'publicWeekly must omit featured')
   assert.equal(h.published['destiny2-starside/rotation/activities.json'].modifiers.surges[0].name, '虚空激涌')
 
   const skipOk = await h.main({ Type: 'Timer', TriggerName: 'weekly-wed-retry' })
   assert.equal(skipOk.skipped, 1)
+})
+
+test('S5 rotation: outages persist stale, shopStale checks overdue resetAt, armor Scheme A, and Xur stocks/grips merge', async () => {
+  const { eververseWindow, weeklyCycleRange } = require(path.join(root, 'functions/api/eververse.js'))
+  const { arrivalStaleReason, cleanXur, currentXurWindow } = require(path.join(root, 'functions/api/xur.js'))
+
+  // 1. Scheme A armor normalization in xur.js
+  const cleanedArmor = cleanXur(
+    {
+      arrival: '2026-11-13T17:00:00Z',
+      slots: [
+        { hash: 101, tier: 'Legendary', classType: 'Titan', subtype: '胸部护甲' },
+        { hash: 102, tier: 'Legendary', classType: 'Hunter', subtype: '腿部护甲' },
+        { hash: 103, tier: 'Legendary', classType: 'Warlock', subtype: '护臂' },
+      ],
+    },
+    new Map([
+      ['101', { name: '测试胸', type: '胸部护甲', tier: '传说', icon: '/common/a.jpg', screenshot: '', classType: 0 }],
+      ['102', { name: '测试腿', type: '腿部护甲', tier: '传说', icon: '/common/b.jpg', screenshot: '', classType: 1 }],
+      ['103', { name: '测试臂', type: '护臂', tier: '传说', icon: '/common/c.jpg', screenshot: '', classType: 2 }],
+    ]),
+    {}
+  )
+  assert.deepEqual(cleanedArmor.items.map((x) => x.type), ['胸甲', '腿甲', '臂铠'])
+  assert.deepEqual(cleanedArmor.items.map((x) => x.group), ['传说护甲', '传说护甲', '传说护甲'])
+
+  // 2. Outage (WP 503 & COS upload failure) persists stale in counters
+  const evWin = eververseWindow()
+  const wkWin = weeklyCycleRange()
+  const hOutage = harness({
+    counters: [
+      { _id: 'rotation', cycleStart: evWin.cycleStart, resetAt: evWin.resetAt, items: [{ hash: '1', name: 'old' }] },
+      { _id: 'weekly', cycleStart: wkWin.cycleStart, resetAt: wkWin.resetAt, items: [] },
+    ],
+  }, {
+    fastTimers: true,
+    async fetch() { return okJson({}, 503) },
+  })
+  const evFail = await hOutage.main({ Type: 'Timer', TriggerName: 'eververse-daily-0103' })
+  assert.equal(evFail.ok, 0)
+  assert.ok(hOutage.store.counters.get('rotation').stale, 'WP 503 must persist rotation stale')
+  assert.match(hOutage.store.counters.get('rotation').stale.reason, /503/)
+  const wkFail = await hOutage.main({ Type: 'Timer', TriggerName: 'weekly-wed-0103' })
+  assert.equal(wkFail.ok, 0)
+  assert.ok(hOutage.store.counters.get('weekly').stale, 'WP 503 must persist weekly stale')
+
+  // COS upload error still writes counters/rotation.stale
+  const { EVERVERSE_FEED_URL, ADA_FEED_URL } = require(path.join(root, 'functions/api/eververse.js'))
+  const hCos = harness({
+    counters: [{ _id: 'rotation', cycleStart: evWin.cycleStart, resetAt: evWin.resetAt, items: [{ hash: '1', name: 'old' }] }],
+  }, {
+    fastTimers: true,
+    async upload() { throw new Error('COS down') },
+    async fetch(url) {
+      if (url === EVERVERSE_FEED_URL) return okJson({ content: { rendered: makeEververseFeed(ROTATION_SLOTS, { dateStr: evWin.cycleDate }) } })
+      if (url === ADA_FEED_URL) return okJson({ content: { rendered: makeAdaHtml(ADA_SLOTS) } })
+      const m = /DestinyInventoryItemDefinition\/(\d+)\//.exec(url)
+      const s = [...ROTATION_SLOTS, ...ADA_SLOTS].find((x) => String(x.hash) === m[1])
+      return bungieItemRes({
+        itemType: s.expectedType === '着色器' ? 29 : 19,
+        itemTypeDisplayName: s.expectedType,
+        displayProperties: { name: 'T', icon: '/icons/t.jpg' },
+        inventory: { tierTypeName: TIER_ZH[s.expectedTier] || '传说' },
+      })
+    },
+  })
+  const cosRes = await hCos.main({ Type: 'Timer', TriggerName: 'eververse-daily-0103' })
+  assert.equal(cosRes.ok, 0)
+  assert.match(cosRes.error, /COS down/)
+  assert.ok(hCos.store.counters.get('rotation').stale, 'COS error must persist rotation stale')
+
+  // 3. shopStale detects overdue resetAt inside active windows, without Wed-Fri Xur false alarm
+  const friActive = Date.parse('2026-11-13T17:10:00Z')
+  class FriClock extends Date {
+    constructor(...args) { super(...(args.length ? args : [friActive])) }
+    static now() { return friActive }
+  }
+  const hOverdue = harness({
+    counters: [
+      { _id: 'rotation', cycleStart: '2026-11-12T17:00:00Z', resetAt: '2026-11-13T17:00:00Z' },
+      { _id: 'xur', cycleStart: '2026-11-06T17:00:00Z', resetAt: '2026-11-10T17:00:00Z' },
+      { _id: 'weekly', cycleStart: '2026-11-03T17:00:00Z', resetAt: '2026-11-10T17:00:00Z' },
+    ],
+  }, { Date: FriClock })
+  hOverdue.signIn('lv2', 2)
+  const meOverdue = await hOverdue.as('lv2', { a: 'me', stale: 1 })
+  const isoSecRe = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/
+  assert.ok(meOverdue.stale.eververse, 'overdue eververse must alert')
+  assert.match(meOverdue.stale.eververse.at, isoSecRe)
+  assert.ok(meOverdue.stale.xur, 'missing current-window xur must alert')
+  assert.match(meOverdue.stale.xur.at, isoSecRe)
+  assert.ok(meOverdue.stale.weekly, 'overdue weekly must alert')
+  assert.match(meOverdue.stale.weekly.at, isoSecRe)
+
+  const friGrace = Date.parse('2026-11-13T17:02:00Z')
+  class FriGraceClock extends Date {
+    constructor(...args) { super(...(args.length ? args : [friGrace])) }
+    static now() { return friGrace }
+  }
+  const hGrace = harness({
+    counters: [
+      { _id: 'rotation', cycleStart: '2026-11-12T17:00:00Z', resetAt: '2026-11-13T17:00:00Z' },
+      { _id: 'xur', cycleStart: '2026-11-06T17:00:00Z', resetAt: '2026-11-10T17:00:00Z' },
+      { _id: 'weekly', cycleStart: '2026-11-10T17:00:00Z', resetAt: '2026-11-17T17:00:00Z' },
+    ],
+  }, { Date: FriGraceClock })
+  hGrace.signIn('lv2', 2)
+  const meGrace = await hGrace.as('lv2', { a: 'me', stale: 1 })
+  assert.ok(!meGrace.stale?.xur, 'Friday +2m grace window must not alert on last week xur')
+
+  const hMissingReset = harness({
+    counters: [
+      { _id: 'xur', arrival: '2026-11-06T17:00:00Z', departure: '2026-11-10T17:00:00Z' },
+    ],
+  }, { Date: FriClock })
+  hMissingReset.signIn('lv2', 2)
+  const meMissingReset = await hMissingReset.as('lv2', { a: 'me', stale: 1 })
+  assert.ok(meMissingReset.stale.xur, 'missing xur resetAt in active window must alert')
+  assert.match(meMissingReset.stale.xur.at, isoSecRe)
+  assert.ok(!meMissingReset.stale.xur.reason.includes('undefined'))
+
+  assert.match(
+    arrivalStaleReason(
+      { cycleStart: '2026-11-06T17:00:00Z', resetAt: '2026-11-10T17:00:00Z' },
+      { cycleStart: '2026-11-13T17:00:00Z', resetAt: '2026-11-17T17:00:00Z' },
+      friActive
+    ),
+    /尚未刷新至本周周期/
+  )
+
+  const wedGone = Date.parse('2026-11-18T12:00:00Z')
+  class WedClock extends Date {
+    constructor(...args) { super(...(args.length ? args : [wedGone])) }
+    static now() { return wedGone }
+  }
+  const hWed = harness({
+    counters: [
+      { _id: 'rotation', cycleStart: '2026-11-17T17:00:00Z', resetAt: '2026-11-18T17:00:00Z' },
+      { _id: 'xur', cycleStart: '2026-11-13T17:00:00Z', resetAt: '2026-11-17T17:00:00Z' },
+      { _id: 'weekly', cycleStart: '2026-11-17T17:00:00Z', resetAt: '2026-11-24T17:00:00Z' },
+    ],
+  }, { Date: WedClock })
+  hWed.signIn('lv2', 2)
+  const meWed = await hWed.as('lv2', { a: 'me', stale: 1 })
+  assert.equal(meWed.stale, undefined, 'Wednesday after Xur departs must not false-alarm')
+
+  // 4. eververse/app.js real consumer execution: unified xur.json, slotOrder, and 枪托/握把 merged into 起源特性
+  const evApp = fs.readFileSync(path.join(site, 'eververse/app.js'), 'utf8')
+  const evEls = new Map()
+  const evEl = (id) => {
+    if (!evEls.has(id)) {
+      evEls.set(id, {
+        id, innerHTML: '', textContent: '', title: '', hidden: false, dataset: {},
+        attrs: {}, style: { width: '' },
+        classList: { toggle() {}, add() {}, remove() {}, contains() { return false } },
+        setAttribute(k, v) { this.attrs[k] = String(v) },
+        getAttribute(k) { return this.attrs[k] ?? null },
+        querySelector() { return null },
+        querySelectorAll() { return [] },
+        addEventListener() {},
+      })
+    }
+    return evEls.get(id)
+  }
+  const evDoc = {
+    readyState: 'complete',
+    body: evEl('body'),
+    head: { appendChild(el) { if (el && typeof el.onload === 'function') el.onload() } },
+    createElement: (tag) => evEl(tag),
+    getElementById: (id) => evEl(id),
+    querySelector: (sel) => (sel === '.banner' ? evEl('banner') : null),
+    querySelectorAll: () => [],
+    addEventListener() {},
+  }
+  const evLs = new Map()
+  const evCtx = {
+    console, Date, Math, Object, Array, String, Number, Boolean, RegExp, JSON, Promise, URL, Error,
+    setInterval() { return 1 },
+    localStorage: {
+      getItem: (k) => (evLs.has(k) ? evLs.get(k) : null),
+      setItem: (k, v) => evLs.set(k, String(v)),
+      removeItem: (k) => evLs.delete(k),
+    },
+    location: { hash: '#xur', search: '', pathname: '/eververse/index.html' },
+    history: { replaceState() {} },
+    document: evDoc,
+    fetch: async () => okJson({
+      cycleStart: '2026-11-13T17:00:00Z',
+      resetAt: '2026-11-17T17:00:00Z',
+      updatedAt: '2026-11-13T17:05:00Z',
+      location: '高塔集市',
+      armorSetName: '测试护甲套',
+      items: [
+        {
+          group: '传说武器', hash: '1001', name: '测试步枪', type: '自动步枪', tier: '传说', icon: 'https://www.bungie.net/i.jpg',
+          cost: { n: 17 },
+          cols: [
+            { lb: '起源特性', ops: [{ name: '起源A', rec: 1 }] },
+            { lb: '枪托', ops: [{ name: '枪托B', rec: 0 }] },
+            { lb: '握把', ops: [{ name: '握把C', rec: 2 }] },
+          ],
+        },
+        { group: '传说护甲', name: '胸甲件', type: '胸甲', cls: '泰坦', icon: 'https://www.bungie.net/a.jpg', cost: { n: 29 } },
+        { group: '传说护甲', name: '腿甲件', type: '腿甲', cls: '泰坦', icon: 'https://www.bungie.net/b.jpg', cost: { n: 29 } },
+        { group: '传说护甲', name: '臂铠件', type: '臂铠', cls: '泰坦', icon: 'https://www.bungie.net/c.jpg', cost: { n: 29 } },
+        { group: '传说护甲', name: '头盔件', type: '头盔', cls: '泰坦', icon: 'https://www.bungie.net/d.jpg', cost: { n: 29 } },
+      ],
+    }),
+  }
+  evCtx.window = { ArmorRng: { mount: () => ({ setItemName() {} }) }, addEventListener() {} }
+  vm.runInNewContext(evApp, evCtx)
+  await new Promise((r) => setImmediate(r))
+  await new Promise((r) => setImmediate(r))
+  const xurHtml = evEl('xur-content').innerHTML
+  assert.ok(xurHtml.includes('起源A') && xurHtml.includes('枪托B') && xurHtml.includes('握把C'), 'legendary weapon must render 起源特性/枪托/握把 merged')
+  assert.ok(xurHtml.includes('测试护甲套') && evEl('xur-summary-vendor').textContent.includes('高塔集市'), 'unified xur.json metadata must render')
+  const orderIdx = ['头盔件', '臂铠件', '胸甲件', '腿甲件'].map((n) => xurHtml.indexOf(n))
+  assert.ok(orderIdx.every((i) => i >= 0) && orderIdx[0] < orderIdx[1] && orderIdx[1] < orderIdx[2] && orderIdx[2] < orderIdx[3], 'armor slots must render in 头盔/臂铠/胸甲/腿甲 order')
+  assert.ok(evEl('ev-cycle-rule').textContent.includes('高塔集市'), 'status bar must render unified location')
+  assert.ok(evEl('ev-cur-cycle').textContent.includes('11 月 14 日 01:00'), 'status bar must render unified cycleStart')
+  assert.ok(evEl('ev-next-reset').textContent.includes('11 月 18 日 01:00'), 'status bar must render unified resetAt')
+  assert.equal(typeof currentXurWindow().cycleStart, 'string')
+})
+
+test('rotation outer catch non-pollution, legacy counters/xur compat, and cleanXur unified window', async () => {
+  const { cleanXur, currentXurWindow, xurSignature, XUR_FEED_URL } = require(path.join(root, 'functions/api/xur.js'))
+  const { eververseWindow, weeklyCycleRange, EVERVERSE_FEED_URL, ADA_FEED_URL, slotsSignature, adaSignature } = require(path.join(root, 'functions/api/eververse.js'))
+  const { WEEKLY_FEED_URL, weeklySignature } = require(path.join(root, 'functions/api/weekly.js'))
+
+  // (e) cleanXur preserves unified cycleStart/resetAt instead of falling back to system clock
+  const supplied = { cycleStart: '2026-01-02T17:00:00Z', resetAt: '2026-01-06T17:00:00Z', slots: [] }
+  const cleaned = cleanXur(supplied, new Map(), {})
+  assert.equal(cleaned.cycleStart, '2026-01-02T17:00:00Z')
+  assert.equal(cleaned.resetAt, '2026-01-06T17:00:00Z')
+
+  // (a) Xur outage during active Friday window persists stale to counters/xur and COS xur.json
+  const friActive = Date.parse('2026-11-13T17:10:00Z')
+  class FriClock extends Date {
+    constructor(...args) { super(...(args.length ? args : [friActive])) }
+    static now() { return friActive }
+  }
+  const hXurOutage = harness({
+    counters: [{
+      _id: 'xur', cycleStart: '2026-11-06T17:00:00Z', resetAt: '2026-11-10T17:00:00Z',
+      items: [{ hash: '1', name: '旧货' }], total: 1, updatedAt: '2026-11-06T17:05:00Z',
+    }],
+  }, { Date: FriClock, fastTimers: true, async fetch() { return okJson({}, 503) } })
+  const xurFail = await hXurOutage.main({ Type: 'Timer', TriggerName: 'xur-sat-0103' })
+  assert.equal(xurFail.ok, 0)
+  assert.ok(hXurOutage.store.counters.get('xur').stale, 'Friday Xur 503 must persist counters/xur.stale')
+  assert.equal(hXurOutage.published['destiny2-starside/rotation/xur.json'].stale.cycleStart, '2026-11-13T17:00:00Z')
+
+  // (b) Wed-Fri Xur manual force:true sync outage must NOT write false stale
+  const wedGone = Date.parse('2026-11-18T12:00:00Z')
+  class WedClock extends Date {
+    constructor(...args) { super(...(args.length ? args : [wedGone])) }
+    static now() { return wedGone }
+  }
+  const hWedForce = harness({
+    counters: [{
+      _id: 'xur', cycleStart: '2026-11-13T17:00:00Z', resetAt: '2026-11-17T17:00:00Z',
+      fresh: false, items: [{ hash: '1', name: '上周末货' }], total: 1, updatedAt: '2026-11-13T17:05:00Z',
+    }],
+  }, { Date: WedClock, fastTimers: true, async fetch() { return okJson({}, 503) } })
+  hWedForce.signIn('lv2', 2)
+  const wedRes = await hWedForce.as('lv2', { a: 'sync_xur', force: true })
+  assert.ok(wedRes.error, 'force sync 503 must still return error')
+  assert.equal(hWedForce.store.counters.get('xur').stale, undefined, 'Wed-Fri manual sync must NOT write false stale')
+  assert.equal(hWedForce.published['destiny2-starside/rotation/xur.json'], undefined)
+
+  // (c) Already-fresh current-cycle 503 must NOT overwrite live fresh snapshot with stale
+  const evWin = eververseWindow(new Date(friActive))
+  const wkWin = weeklyCycleRange(new Date(friActive))
+  const xurWin = currentXurWindow(new Date(friActive))
+  const hFresh = harness({
+    counters: [
+      { _id: 'rotation', cycleStart: evWin.cycleStart, resetAt: evWin.resetAt, fresh: true, items: [{ hash: '1' }], total: 1, updatedAt: '2026-11-13T17:05:00Z' },
+      { _id: 'xur', cycleStart: xurWin.cycleStart, resetAt: xurWin.resetAt, fresh: true, items: [{ hash: '2' }], total: 1, updatedAt: '2026-11-13T17:05:00Z' },
+      { _id: 'weekly', cycleStart: wkWin.cycleStart, resetAt: wkWin.resetAt, fresh: true, modifiersError: null, items: [], updatedAt: '2026-11-10T17:05:00Z' },
+    ],
+  }, { Date: FriClock, fastTimers: true, async fetch() { return okJson({}, 503) } })
+  hFresh.signIn('lv2', 2)
+  assert.ok((await hFresh.as('lv2', { a: 'sync_rotation', force: true })).error)
+  assert.ok((await hFresh.as('lv2', { a: 'sync_xur', force: true })).error)
+  assert.ok((await hFresh.as('lv2', { a: 'sync_weekly', force: true })).error)
+  assert.equal(hFresh.store.counters.get('rotation').stale, undefined, 'fresh rotation must not be polluted by 503')
+  assert.equal(hFresh.store.counters.get('xur').stale, undefined, 'fresh xur must not be polluted by 503')
+  assert.equal(hFresh.store.counters.get('weekly').stale, undefined, 'fresh weekly must not be polluted by 503')
+  assert.equal(hFresh.published['destiny2-starside/rotation/eververse.json'], undefined)
+  assert.equal(hFresh.published['destiny2-starside/rotation/xur.json'], undefined)
+  assert.equal(hFresh.published['destiny2-starside/rotation/activities.json'], undefined)
+
+  // (d) Legacy counters/xur (arrival/departure without cycleStart):
+  //   (d1) Friday outage still persists stale instead of returning early
+  const hLegacyOutage = harness({
+    counters: [{
+      _id: 'xur', arrival: '2026-11-06T17:00:00Z', departure: '2026-11-10T17:00:00Z',
+      items: [{ hash: '1', name: '旧格式' }], total: 1,
+    }],
+  }, { Date: FriClock, fastTimers: true, async fetch() { return okJson({}, 503) } })
+  const legFail = await hLegacyOutage.main({ Type: 'Timer', TriggerName: 'xur-sat-0103' })
+  assert.equal(legFail.ok, 0)
+  assert.ok(hLegacyOutage.store.counters.get('xur').stale, 'legacy counters/xur must still persist stale on Friday outage')
+
+  //   (d2) Legacy history entry with arrival only (no cycleStart) does not trigger false dupSig
+  const legFeed = { slots: XUR_SLOTS, location: 'Bazaar, Tower', arrival: '2026-11-13T17:00:00Z', departure: '2026-11-17T17:00:00Z' }
+  const legSig = xurSignature(legFeed)
+  const hLegacyHist = harness({
+    counters: [{
+      _id: 'xur', arrival: '2026-11-13T17:00:00Z', departure: '2026-11-17T17:00:00Z',
+      items: [{ hash: '1', name: '同周旧格式' }], total: 1,
+      history: [{ arrival: '2026-11-13T17:00:00Z', sig: legSig }],
+    }],
+  }, {
+    Date: FriClock,
+    fastTimers: true,
+    async fetch(url) {
+      if (url === XUR_FEED_URL) {
+        return okJson({ content: { rendered: `<script>window.KYBER_XUR_DATA = ${JSON.stringify(legFeed)};</script>` } })
+      }
+      if (url.includes('DestinyInventoryItemDefinition')) {
+        return bungieItemRes({
+          itemType: 2, itemTypeDisplayName: '腿甲', classType: 1,
+          displayProperties: { name: '测试护甲', icon: '/icons/a.jpg' },
+          inventory: { tierTypeName: '异域' },
+        })
+      }
+      return xurVendorsRes()
+    },
+  })
+  const legRes = await hLegacyHist.main({ Type: 'Timer', TriggerName: 'xur-sat-0103' })
+  assert.equal(legRes.ok, 1, 'legacy history arrival must not trigger false dupSig')
+  assert.ok(!hLegacyHist.store.counters.get('xur').stale)
+  assert.ok(EVERVERSE_FEED_URL && ADA_FEED_URL && WEEKLY_FEED_URL && slotsSignature && adaSignature && weeklySignature)
 })

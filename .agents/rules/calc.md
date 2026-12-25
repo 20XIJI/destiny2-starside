@@ -12,9 +12,9 @@ paths:
 
 ## 构建与校验（`tools/build-calc.py`）
 
-- **声明式输入与硬校验**：读 `data/authored/calc/{wd,dr}.json`，校验顶层 `mode`、`categories`、`artifacts`（与 `references/keys/artifact-mods.md` 当季神器逐项一致）、唯一 `id` 与 1–3 位小写字母数字短码 `code`（`CODE_RE`）、公式白名单（`VALID_WD_FORMULAS` / `VALID_DR_FORMULAS`），以及带类型 `refs`（`<ns>:<id>`）、`setRef`/`setPieces`（2 或 4，`data/catalog/sets.json`）与 `artifact` 归属。
+- **声明式输入与硬校验**：读 `data/authored/calc/{wd,dr}.json`，校验顶层 `mode`、`categories`、`artifacts`（与 `references/keys/artifact-mods.md` 当季神器逐项一致）、唯一 `id` 与 1–3 位小写字母数字短码 `code`（`CODE_RE`）、公式白名单（`VALID_WD_FORMULAS` / `VALID_DR_FORMULAS`），以及带类型 `refs`（`<ns>:<id>`）、`setHash`/`setPieces`（2 或 4，`data/catalog/sets.json`）与 `artifact` 归属。
 - **零外链与详情渲染**：禁止 `bungie.net` 或任何外链；所有 `icon` 须在 `site/` 盘上存在，`href` 落到站内现有文件，护甲模组变体缺链由 `_fill_mod_variant_hrefs()` 从 `data/derived/mod-variants.json` 补齐。`_resolve_full_info()` 优先取对应记录 `Facts.mechanic()` 的 `details`、回退内联 `info`，过 `items.misspelled()`（G1）并由 `markup.inline(rich=True)` 渲染；`_sort_sources()` 写入展示序 `ord`。
-- **确定性产出**：`pack_payload()` 产出带 8 位内容 md5 `v` 的 `site/calc/{wd,dr}.json.gz`；`render_html()` 产出薄壳 `site/calc/index.html`，在 `<main id="calc-app">` 挂 `data-dr-ver`、`data-wd-ver`、`data-shards`，外链 `style.css` 与 `../assets/boot.js`、`engine.js`、`app.js`。
+- **确定性产出**：`pack_payload()` 产出带 8 位内容 md5 `ver` 的 `site/calc/{wd,dr}.json.gz`；`render_html()` 产出薄壳 `site/calc/index.html`，在 `<main id="calc-app">` 挂 `data-dr-ver`、`data-wd-ver`、`data-shards`，外链 `style.css` 与 `../assets/boot.js`、`engine.js`、`app.js`。
 
 ## 计算模型（`site/calc/engine.js`）
 
@@ -30,15 +30,15 @@ paths:
 ## 间接触发与交互面板（`site/calc/app.js`）
 
 - **`GRANTS` 间接触发（5 条链路）**：WD 的 `weakenGrant`→`weaken`、`radiant`→`radiant`、`blessing`→`blessing-of-the-sky`、`surgeGrant`→`weapon-surge`，以及 DR 的 `resistGrant`→`resist`（`effectiveResist` 1–4 层走 `resistPoly`）。引擎自动激活对应基础项，`app.js` 的 `grantSupersededInfo()` 与 `buildLedgerModel()` 在明细去重并标注「同源不叠加」或「被覆盖」。
-- **界面与检索**：采用 `--wrap-wide`；左栏吸顶展示汇总、可点击反筛来源的乘区拆解条、目标/环境开关与明细，右栏提供筛选与卡片墙（悬停实时预览差值，点详情开原生 `<dialog id="calc-dialog">`）。搜索框支持 `/` 快捷键，聚焦/输入经 `starsideBoot.ensurePinyin()` 懒加载拼音词典。
+- **界面与检索**：采用 `--wrap-wide`；左栏吸顶展示汇总、可点击反筛来源的乘区拆解条、目标/环境开关与明细，右栏提供筛选与卡片墙（悬停实时预览差值，点详情开原生 `<dialog id="calc-dialog">`）。搜索框支持 `Enter` 提交与聚焦，聚焦/输入经 `starsideBoot.ensurePinyin()` 懒加载拼音词典；`isDrPerk()` 隔离 `guards` 类别，英勇利刃防御词条仅在选定单枪胶囊后激活。
 
 ## 配装导入、分享与结果图导出
 
-- **配装一键导入（`?from=<season>/<slug>&mi=<i>`）**：由 `builds/render.js::calcBtnHtml()` 生成入口；`app.js::runBuildImport()` 读 `<main data-shards>`，经 `starsideBoot.load('../builds/shards/<season>.json.gz', ver, { cache: 'starside-builds-v1' })` 与 `{dr,wd}.json.gz` 并行拉取后调 `engine.importBuild()`（**不读 `catalog.json.gz`**）。默认载入**仅角色**配置（映射 `dim.equipped`、`exoticArmorHash`、`params.mods` 叠层、`params.setBonuses`、神器与 `parseStatText()` 六维下限钳至 200），故意不默认开启武器 Perk 与异域武器源以避免多枪叠算失真；带增减伤词条的武器归入 `guns[]`，横幅提供「单枪加成」切换条（`data-imp-gun`，默认 `-1`「仅角色」），一次仅挂载单把武器。
+- **配装一键导入（`?from=<season>/<slug>&mi=<i>`）**：由 `builds/render.js::calcBtnHtml()` 生成入口；`app.js::runBuildImport()` 读 `<main data-shards>`，经 `starsideBoot.load('../builds/shards/<season>.json.gz', ver, { cache: 'starside-builds-v1', strict: true })` 与 `{dr,wd}.json.gz` 并行拉取后调 `engine.importBuild()`（**不读 `catalog.json.gz`**）。默认载入**仅角色**配置（映射 `dim.equipped`、`exoticArmorHash`、`params.mods` 叠层、`params.setBonuses`、神器与 `parseStatText()` 六维下限钳至 200），故意不默认开启武器 Perk 与异域武器源以避免多枪叠算失真；带增减伤词条的武器归入 `guns[]`，横幅提供「单枪加成」切换条（`data-imp-gun`，默认 `-1`「仅角色」），一次仅挂载单把武器。
 - **URL 分享编解码**：每次状态变更经 `syncUrl()` 以 `history.replaceState` 同步 `?m=wd|dr&s=<base64url>`；`encodeShare()` / `decodeShare()` 采用 v1 紧凑载荷（以短码 `code` 作键、省去默认值），非法或版本不符统一返回 `{ ok: false, error: 'INVALID_SHARE' }` 并弹错回退默认状态。
 - **PNG 结果图导出**：`exportResultCard()` 在 2× Canvas（宽 760px）上绘制品牌页眉、汇总、乘区/EHP 与生效明细，下载 `starside-calc-{wd,dr}.png`。
 
 ## 缓存、图标包与回归
 
-- **数据缓存与图标包**：`{wd,dr}.json.gz` 走 `starsideBoot.load()` 落 `starside-data-v1`；计算器独用本地图标由 `tools/iconpacks.py` 打包进 `site/assets/packs/local-calc.bin`。
+- **数据缓存与图标包**：`{wd,dr}.json.gz` 走 `starsideBoot.load()` 落 `starside-data-v2`（`shell.DATA_CACHE`）；计算器独用本地图标由 `tools/iconpacks.py` 打包进 `site/assets/packs/local-calc.bin`。
 - **离线回归（`tools/quality/calc.cjs`）**：随 `npm test` 执行，覆盖 DR/WD 全部公式与边界（EHP、压光、威胁、100% 免伤、分桶、造物免疫、间接触发）、单神器互斥与 3 槽/5 件上限、分享编解码往返与畸形输入拒绝、`fast-check` 属性不变量（缺失回退 200 次确定性随机），以及对 `builds/shards/s29.json.gz` 全量配装成员的穷举 `importBuild()` 校验与单枪隔离断言。

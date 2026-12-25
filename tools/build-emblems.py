@@ -188,11 +188,12 @@ DAYONE_EN: dict[str, str] = {
 
 def _sort_rows(rows: list[list[Any]]) -> list[list[Any]]:
     fallback = len(FEATURED_RANK)
+    cat_rank = {name: idx for idx, name in enumerate(CAT_ORDER)}
     return sorted(
         rows,
         key=lambda x: (
             FEATURED_RANK.get(str(x[1]).lower(), fallback),
-            x[2],
+            cat_rank.get(str(x[2]), len(CAT_ORDER)),
             0 if x[4] else 1,
             x[0],
             x[1],
@@ -252,7 +253,7 @@ def _extract_from_manifest(
                     for cref in n3.get("children", {}).get("collectibles") or []:
                         cat_map[str(cref["collectibleHash"])] = cname
 
-    cat_idx_map = {name: idx for idx, name in enumerate(CAT_ORDER)}
+    cat_set = set(CAT_ORDER)
     rows: list[list[Any]] = []
     for v in iz.values():
         if v.get("itemType") != 14:
@@ -268,8 +269,8 @@ def _extract_from_manifest(
         h = str(v["hash"])
         en = ((ie.get(h, {}).get("displayProperties") or {}).get("name") or "").strip()
         ch = str(v.get("collectibleHash") or "")
-        cat_name = cat_map.get(ch, "其他")
-        cidx = cat_idx_map.get(cat_name, cat_idx_map["其他"])
+        raw_cat = cat_map.get(ch, "其他")
+        cat_name = raw_cat if raw_cat in cat_set else "其他"
         src = (cz.get(ch, {}).get("sourceString") or "").strip()
         if src.startswith("来源："):
             src = src[3:].strip()
@@ -277,8 +278,8 @@ def _extract_from_manifest(
         r, g, b = int(bg.get("red", 15)), int(bg.get("green", 19)), int(bg.get("blue", 29))
         hex_bg = f"#{r:02x}{g:02x}{b:02x}"
         hidx = _hue_bucket(r, g, b)
-        # [zh, en, catIdx, hueIdx, src, hexBg, iconFile, hash]
-        rows.append([zh, en, cidx, hidx, src, hex_bg, fname, int(v["hash"])])
+        # [zh, en, catName, hueIdx, src, hexBg, iconFile, hash]
+        rows.append([zh, en, cat_name, hidx, src, hex_bg, fname, int(v["hash"])])
 
     rows = _sort_rows(rows)
     io_util.dump_flat_list(EMBLEM_DATA_CACHE, rows)
@@ -291,6 +292,7 @@ def build_data(
     rows = _sort_rows(
         _extract_from_manifest(refresh=refresh, manifest_dir=manifest_dir)
     )
+    cat_idx_map = {name: idx for idx, name in enumerate(CAT_ORDER)}
     used_codes: set[str] = set()
     out_rows: list[list[Any]] = []
     for r in rows:
@@ -301,7 +303,8 @@ def build_data(
                 code = ""
             else:
                 used_codes.add(code)
-        out_rows.append([*r[:8], code, DAYONE_EN.get(en_key, "")])
+        cat_idx = cat_idx_map[r[2]]
+        out_rows.append([r[0], r[1], cat_idx, *r[3:8], code, DAYONE_EN.get(en_key, "")])
     body = {
         "cats": list(CAT_ORDER),
         "hues": list(HUES),
@@ -314,7 +317,7 @@ def build_data(
 
 def render_html(ver: str, total: int) -> str:
     pre_data = shell.emit_sspre(
-        "starside-data-v1",
+        shell.DATA_CACHE,
         'new URL("data.json.gz?v="+%s,document.baseURI).href' % json.dumps(ver),
     )
     head = shell.head(

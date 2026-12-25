@@ -120,7 +120,6 @@ KEY_ORDERS: dict[str, tuple[str, ...]] = {
         "icon",
         "icon_from",
         "members",
-        "from",
         "legacy_id",
     ),
     "armory/frame-stats": (
@@ -205,6 +204,11 @@ def dump_map(path: str, payload: dict[str, Any]) -> int:
 def load_json(rel_path: str, root: str = AUTHORED_DIR) -> dict[str, Any]:
     path = os.path.join(root, rel_path)
     if not os.path.exists(path):
+        norm_rel = rel_path.replace("\\", "/")
+        if os.path.abspath(root) == os.path.abspath(AUTHORED_DIR) and norm_rel in {
+            "mechanics/%s.json" % s for s in MECHANICS_SHARDS
+        }:
+            markup.die("缺少核心 authored 分片：%s" % path)
         return {}
     with open(path, encoding="utf-8") as f:
         return json.load(f)
@@ -225,9 +229,16 @@ def shard_of(
     on_sets: dict[str, list[int]] | None = None,
 ) -> str:
     """确定性路由任意 EntityRef 到 mechanics/ 的 6 个固定分片之一。"""
-    ns, sep, bare = ref.partition(":")
-    if not sep:
-        ns, bare = ("site" if ref in entities else "item"), ref
+    s = str(ref).strip()
+    ns, sep, bare = s.partition(":")
+    if not sep or ns not in ("item", "perk", "set", "trait", "stat", "site") or not bare:
+        markup.die("shard_of 需要合法 EntityRef：%r" % (ref,))
+    if ns == "site":
+        if not re.match(r"^[a-z0-9][a-z0-9-]+$", bare):
+            markup.die("shard_of 非法 site EntityRef：%r" % (ref,))
+    elif not bare.isdigit():
+        markup.die("shard_of 非法数字 EntityRef：%r" % (ref,))
+    ref = s
 
     if ns == "set":
         return "armor-sets"
@@ -251,7 +262,7 @@ def shard_of(
         if on_sets and on_sets.get(bare):
             return "armor-sets"
         if any(
-            (p.get("perk") == ref or (isinstance(p.get("perk"), list) and len(p["perk"]) == 2 and str(p["perk"][1]) == bare))
+            p.get("perk") == ref
             for s in sets.values() for p in s.get("setPerks") or ()
         ):
             return "armor-sets"
@@ -393,6 +404,20 @@ def is_prose_field(domain: str, path: str) -> bool:
     return any(rx.match(path) for rx in _PROSE_RES.get(domain, ()))
 
 
+def _mechanics_flat(rec: dict[str, Any], leaves: set[str]) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for k, v in rec.items():
+        if k in leaves and isinstance(v, str) and v:
+            out[k] = v
+    for i, e in enumerate(rec.get("enhanced") or ()):
+        if isinstance(e, dict) and isinstance(e.get("details"), str) and e["details"]:
+            out["enhanced/%d/details" % i] = e["details"]
+    for i, w in enumerate(rec.get("weaponTypes") or ()):
+        if isinstance(w, dict) and isinstance(w.get("details"), str) and w["details"]:
+            out["weaponTypes/%d/details" % i] = w["details"]
+    return out
+
+
 def domain_flat(facts: Any, domain: str, ref: str) -> dict[str, str]:
     """按 rec-fields.json 导出单个 `<domain>/<EntityRef>` 的扁平可编辑文本表。"""
     schema = load_schema()
@@ -400,19 +425,9 @@ def domain_flat(facts: Any, domain: str, ref: str) -> dict[str, str]:
     if not spec:
         markup.die("未知编辑域：%r" % (domain,))
     leaves = set(spec["leaves"])
-    out: dict[str, str] = {}
     if domain == "mechanics":
-        rec = facts.mechanics.get(ref) or {}
-        for k, v in rec.items():
-            if k in leaves and isinstance(v, str) and v:
-                out[k] = v
-        for i, e in enumerate(rec.get("enhanced") or ()):
-            if isinstance(e, dict) and isinstance(e.get("details"), str) and e["details"]:
-                out["enhanced/%d/details" % i] = e["details"]
-        for i, w in enumerate(rec.get("weaponTypes") or ()):
-            if isinstance(w, dict) and isinstance(w.get("details"), str) and w["details"]:
-                out["weaponTypes/%d/details" % i] = w["details"]
-        return out
+        return _mechanics_flat(facts.mechanics.get(ref) or {}, leaves)
+    out: dict[str, str] = {}
     if domain.startswith("reviews/"):
         author = domain.split("/", 1)[1]
         rec = (facts.reviews.get(author) or {}).get(ref) or {}
@@ -467,7 +482,7 @@ def apply_rec_to_store(
             markup.die("%s 的 %s 不是字符串" % (rid, path))
         if not is_valid_field(domain, path):
             markup.die("%s 的 %s 不在 rec-fields.json 白名单内" % (rid, path))
-        if val == "":
+        if val.strip() == "":
             continue
         cleaned[path] = val
 
@@ -484,6 +499,24 @@ def apply_rec_to_store(
             facts.reviews[author].pop(ref, None)
     else:
         existing = store.get(ref) or {}
+        existing_flat = _mechanics_flat(existing, leaves)
+        req_rules = spec.get("required") or {}
+        if req_rules:
+            for prev_path, prev_val in existing_flat.items():
+                if not prev_val.strip() or cleaned.get(prev_path, "").strip():
+                    continue
+                rule = req_rules.get(prev_path)
+                if rule is None:
+                    for pat, rval in req_rules.items():
+                        if "*" in pat and _compile_glob(pat).match(prev_path):
+                            rule = rval
+                            break
+                if rule == "*":
+                    markup.die("%s 的必填字段 %s 不可清空" % (rid, prev_path))
+                if rule == "doc:keys/armor-sets|keys/farming-sets":
+                    sh = shard_of(ref, facts.items, facts.sets, facts.entities, facts._on_items, facts._on_sets)
+                    if sh == "armor-sets" and ref.startswith("perk:"):
+                        markup.die("%s 的必填字段 %s 不可清空" % (rid, prev_path))
         rec = {k: v for k, v in existing.items() if k not in leaves}
         for k, v in cleaned.items():
             if "/" not in k:

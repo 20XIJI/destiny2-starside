@@ -26,7 +26,7 @@ paths:
 改 `assets/app.js` 或 `tools/build-search.py` 之前读这一份。
 
 页面专属的几段拆成按需 ES 模块，由 `app.js` 认出该页的 `data-*` 或结构时动态
-`import()`：`chart.js`（压光伤害页观测仪）、`rota.js`（轮换速查表与周期定位）、
+`import()`：`chart.js`（压光伤害页观测仪）、`rota.js`（轮换速查表与周期定位，读统一契约 `activities.json` 并在 `now > resetAt + 4min` 时显式告警）、
 `spark.js`（多列表内联迷你条形图）、`../dps-ranking/filter.js`（DPS 排行筛选条）、
 `home.js`（首页全站搜索框）与 `sky.js`（首页星空）。按页按需加载，`app.js` 保持精简。
 
@@ -58,9 +58,9 @@ paths:
 资料页工具条从行标题／`.r-nm`／`h4`／`h3` 取出且落在白名单里的那一截、军械库
 的武器／护甲／套装名。副本名不进物品拼音白名单 `w`，改由 `starsidePy.expand()` 按别名表 `a` 展开（4 字母及以下英文缩写整词匹配，5 字母及以上英文名 ≥3 字母前缀匹配，中文别称 ≥2 字前缀匹配），覆盖首页全站搜索、资料页工具条与军械库（含 `source:`、`sets` 作用域 `is:` 及对应补全）；介绍、首领名与词条说明仍是原文子串。
 全拼、简拼、中英混与多音字；英文名大小写、连字符与撇号不计。
-拼音词典与匹配器全站一律按交互按需懒加载（搜索框聚焦/输入或 URL 带 `?q=` 时由 `app.js`、`home.js`、`weapons/app.js`、`builds/new/form.js`、`calc/app.js` 经 `assets/boot.js` 按需拉取并缓存至 `starside-data-v1`），不在 HTML 首屏硬引（由 `check_shell.py` 钉住）。
+拼音词典与匹配器全站一律按交互按需懒加载（搜索框聚焦/输入或 URL 带 `?q=` 时由 `app.js`、`home.js`、`weapons/app.js`、`builds/new/form.js`、`calc/app.js` 经 `assets/boot.js` 按需拉取并缓存至 `starside-data-v2`），不在 HTML 首屏硬引（由 `check_shell.py` 钉住）。
 
-`assets/boot.js`（`window.starsideBoot`）统一负责 `.json.gz` 解压（`0x1f 0x8b` 魔数判定 + `DecompressionStream('gzip')`）、`starside-data-v1` / `starside-builds-v1` `Cache API` 读写与部署偏斜保护（仅按响应 `data.v` 写键并清理同路径旧 `?v=*`），服务 `assets/search.json.gz`、`admin/terms.json.gz`、`assets/pinyin-dict.json.gz`、20 份 `assets/rec/*.json.gz`、`builds/*.json.gz` 与 `calc/{wd,dr}.json.gz`。
+`assets/boot.js`（`window.starsideBoot`）统一负责 `.json.gz` 解压（`0x1f 0x8b` 魔数判定 + `DecompressionStream('gzip')`）、`starside-data-v2` / `starside-builds-v1` `Cache API` 读写与部署偏斜保护（仅按响应 `data.ver` 写键并清理同路径旧 `?v=*`；`ver === ''` 且无 `__ssPre` 时直连 `fetch` 不读写缓存），服务 `assets/search.json.gz`、`admin/terms.json.gz`、`assets/pinyin-dict.json.gz`、20 份 `assets/rec/*.json.gz`、`builds/*.json.gz` 与 `calc/{wd,dr}.json.gz`。
 
 `assets/search.json.gz` 由 `tools/build-search.py` 生成，**不手改**。
 站点全局的机制与闸门在 `AGENTS.md`，视觉规范在 `design.md`。
@@ -75,7 +75,7 @@ paths:
 且没有分节 id，链过去落不到位置。页面清单取 `shell.pages()`，与 `check_shell.py` 同一份，
 新增一篇资料不必回来登记。
 
-产出为确定性 gzip 压缩 JSON（`{"v": ..., "data": [...]}`），经 `assets/boot.js` 拉取并持久缓存进 `starside-data-v1`（本地开发走 `npm start`）。
+产出为确定性 gzip 压缩 JSON（`{"ver": ..., "data": [...]}`），经 `assets/boot.js` 拉取并持久缓存进 `starside-data-v2`（本地开发走 `npm start`）。
 记录按页面、分节分组，按出现顺序归属前面最近的页面与分节：
 
 | 记录 | 形状 |
@@ -158,7 +158,7 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 没有搜索框的页面（索引带 `ns:1` 标记）只滚到分节。先过滤再滚：defer 脚本在解析完成后、锚点定位前执行，
 顺序天然是对的。
 
-索引不进首屏，由 `home.js` 经 `starsideBoot.load()` 从 `assets/search.json.gz` 取回并持久缓存至 `starside-data-v1`。取回仅在首次搜索交互（`pointerdown` / `focus` / `input`）时懒加载，不做空闲预取。取不到时在计数位（`.tool-count`）上报出来，不留一个搜不出东西的空框。
+索引不进首屏，由 `home.js` 经 `starsideBoot.load()` 从 `assets/search.json.gz` 取回并持久缓存至 `starside-data-v2`。取回仅在首次搜索交互（`pointerdown` / `focus` / `input`）时懒加载，不做空闲预取。取不到时在计数位（`.tool-count`）上报出来，不留一个搜不出东西的空框。
 
 ## assets/app.js
 
@@ -175,7 +175,7 @@ DDC 页面命中之后。护甲、首领、配装不跳。这一条不计入命�
 | `data-noun` | 模组 | 套装 | 条目 |
 | `data-chip-label` | 神器 | 分类 | 分节 |
 
-20 个 `recpack.RECPACK_PAGES` 记录块页采用 `RecPack` 薄壳 + `assets/engine.js`（`window.starsideEngine`）渲染：`<main>` 通过 `data-rec-pack` / `data-rec-ver` / `data-rec-page` 声明数据包，经 `assets/boot.js` 加载 `assets/rec/<slug>.json.gz` 并持久缓存至 `starside-data-v1`。`engine.js` 执行先过滤后水合：默认首屏同步挂载前 `INITIAL_BATCH = 12` 条，其余各未水合分节各自挂载 `.rec-sentinel` 由 `IntersectionObserver`（`rootMargin = '600px 0px'`）随上下滚动按节增量水合；带 `?q=` 或触发搜索/筛选时先对内存条目过滤、仅挂载命中项；点击 `#sec-N` 跳转或 `?q=...#sec-N` 落地时同步水合目标分节再滚动。`engine.hydrateAll()`、`engine.editMap()` 与 DOM `data-b` 供 `admin/edit.js` 进编辑态时全量水合并直接读取记录 SHA 与编辑坐标，不再依赖 `edit.json`。
+20 个 `recpack.RECPACK_PAGES` 记录块页采用 `RecPack` 薄壳 + `assets/engine.js`（`window.starsideEngine`）渲染：`<main>` 通过 `data-rec-pack` / `data-rec-ver` / `data-rec-page` 声明数据包，经 `assets/boot.js` 加载 `assets/rec/<slug>.json.gz` 并持久缓存至 `starside-data-v2`。`engine.js` 执行先过滤后水合：默认首屏同步挂载前 `INITIAL_BATCH = 12` 条，其余各未水合分节各自挂载 `.rec-sentinel` 由 `IntersectionObserver`（`rootMargin = '600px 0px'`）随上下滚动按节增量水合；带 `?q=` 或触发搜索/筛选时先对内存条目过滤、仅挂载命中项（检索字段含 `item.st` 副标题与武器词条拼音，`rid` 按 3 段键驻留）；点击 `#sec-N` 跳转或 `?q=...#sec-N` 落地时同步水合目标分节再滚动。`engine.hydrateAll()`、`engine.editMap()` 与 DOM `data-b` 供 `admin/edit.js` 进编辑态时全量水合并直接读取记录 SHA 与编辑坐标，不再依赖 `edit.json`。
 
 另有一个可选的 `data-chip-break`：值等于哪枚 chip 的文字，就在那枚之前插一个占满整行的空项，chip 从那里另起一行。源稿写「跳转分行：」，护甲模组页用它把五个部位与十一个副本分成两行。
 

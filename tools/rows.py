@@ -504,9 +504,10 @@ def exotic_parts(key: str, own: str) -> list[tuple[str, str]]:
     cats = (weapon_of(key).get("derived") or {}).get("catalyst") or ()
     catalyst_hosts = {str(c) for c in cats} | {"item:%s" % c for c in cats if str(c).isdigit()}
     for c in cats:
+        c_ref = str(c) if ":" in str(c) else "item:%s" % c
         catalyst_hosts.update(
             "perk:%s" % p["perkHash"]
-            for p in (facts().at(str(c)) or {}).get("perks") or ()
+            for p in (facts().at(c_ref) or {}).get("perks") or ()
         )
     item_hosts: set[str] = set()
     seen_names: set[str] = set()
@@ -605,17 +606,19 @@ def option_plugs(rec: dict[str, Any]) -> list[list[str]]:
 
 @functools.lru_cache(maxsize=None)
 def exotic_plug(h: str) -> bool:
+    h_ref = h if ":" in h else "item:" + h
     return (
-        ((facts().at(h) or {}).get("inventory") or {}).get("tierType") == 6
-        and bool(name_of(h))
-        and not EMPTY_SLOT.match(name_of(h))
+        ((facts().at(h_ref) or {}).get("inventory") or {}).get("tierType") == 6
+        and bool(name_of(h_ref))
+        and not EMPTY_SLOT.match(name_of(h_ref))
     )
 
 
 def live_catalyst(c: str) -> bool:
     """任务态那条不算。解锁前的催化剂在库里另有一条，跟着武器叫（SUROS政权那把叫
     「升级大师杰作」）、品阶普通、给的效果没名字，三条合起来只有这一枚。"""
-    rec = facts().at(c) or {}
+    c_ref = c if ":" in c else "item:" + c
+    rec = facts().at(c_ref) or {}
     return (rec.get("inventory") or {}).get("tierType") == 6 or any(
         name_of("perk:%s" % p["perkHash"]) for p in rec.get("perks") or ()
     )
@@ -658,7 +661,7 @@ def frame_row(rec: dict[str, Any]) -> dict[str, Any] | None:
     arch = (rec.get("derived") or {}).get("archetype")
     if not arch:
         return None
-    name = name_of(str(arch))
+    name = name_of(arch if isinstance(arch, str) and ":" in arch else "item:%s" % arch)
     sub = rec.get("itemSubType")
     if sub == 9 and name == "精密框架" and stat_of(rec, "4284893193") == 140:
         return None
@@ -701,9 +704,10 @@ def exotic_pool(key: str) -> dict[str, str]:
         if col.get("gear") or kind not in ("intrinsic", "trait", "origin"):
             continue
         for h in col.get("plugs") or ():
-            n = name_of(str(h))
+            h_ref = h if isinstance(h, str) and ":" in h else "item:%s" % h
+            n = name_of(h_ref)
             if n:
-                out.setdefault(n, str(h))
+                out.setdefault(n, h_ref)
     return {n: k for n, k in out.items() if n and n not in mine}
 
 
@@ -719,11 +723,14 @@ def perk_item(pk: str) -> str | None:
     got = [
         str(i)
         for i in facts().on_items(pk)
-        if name_of(str(i)) == n and icon_file(str(i))
+        if name_of("item:%s" % i) == n and icon_file("item:%s" % i)
     ]
     if not got:
         return None
-    return next((h for h in got if facts().canonical('item:' + h) == 'item:' + h), got[0])
+    return next(
+        ("item:" + h for h in got if facts().canonical("item:" + h) == "item:" + h),
+        "item:" + got[0],
+    )
 
 
 def exotic_perks(key: str) -> Perks:
@@ -761,40 +768,44 @@ def exotic_perks(key: str) -> Perks:
         ]
         options = option_plugs(rec)
         arch = (rec.get("derived") or {}).get("archetype")
-        if arch and name_of(str(arch)) == name_of(key):
-            frame = str(arch)
+        arch_ref = (arch if ":" in str(arch) else "item:%s" % arch) if arch else None
+        if arch_ref and name_of(arch_ref) == name_of(key):
+            frame = arch_ref
     names: dict[str, str] = {}
     icons: dict[str, str] = {}
     picks: list[list[str]] = []
     first: str | None = None
     for h in plugs:
-        n = name_of(h)
-        pci = ((facts().at(h) or {}).get("plug") or {}).get("plugCategoryIdentifier")
-        if not n or h == frame or n in names or pci == EMPTY_SOCKET:
+        h_ref = h if ":" in h else "item:" + h
+        n = name_of(h_ref)
+        pci = ((facts().at(h_ref) or {}).get("plug") or {}).get("plugCategoryIdentifier")
+        if not n or h_ref == frame or n in names or pci == EMPTY_SOCKET:
             continue
-        names[n] = icons[n] = h
-        first = first or h
+        names[n] = icons[n] = h_ref
+        first = first or h_ref
     for got in options:
         group: list[str] = []
         for h in got:
-            n = name_of(h)
+            h_ref = h if ":" in h else "item:" + h
+            n = name_of(h_ref)
             if n in names:
                 continue
-            names[n] = icons[n] = h
+            names[n] = icons[n] = h_ref
             group.append(n)
         if len(group) > 1:
             picks.append(group)
     chosen: list[str] = []
     for c in catalysts:
+        c_ref = c if ":" in c else "item:" + c
         got_perks = [
             ("perk:%s" % p["perkHash"], name_of("perk:%s" % p["perkHash"]))
-            for p in (facts().at(c) or {}).get("perks") or ()
+            for p in (facts().at(c_ref) or {}).get("perks") or ()
         ]
-        for h, n in [x for x in got_perks if x[1]] or [(c, name_of(c))]:
+        for h, n in [x for x in got_perks if x[1]] or [(c_ref, name_of(c_ref))]:
             if "↑" + n in names:
                 continue
             names["↑" + n] = h
-            icons["↑" + n] = perk_item(h) or c
+            icons["↑" + n] = perk_item(h) or c_ref
             chosen.append("↑" + n)
     if len(catalysts) > 1 and len(chosen) > 1:
         picks.append(chosen)

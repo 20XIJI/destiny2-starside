@@ -116,6 +116,7 @@ test('weapons: launcher subtypes partition the catalog by slot without narrowing
 test('weapons: is: reads Chinese as written and English ignoring case, spaces and hyphens', () => {
   const deps = 'function fold(s) { return String(s).toLowerCase().replace(/\\s+/g, ""); }\n' +
     'var IS = { wpn: Object.assign(Object.create(null), { 手炮: function () {}, 虚空: function () {} }) };\n' +
+    'var IS_ALIAS = Object.assign(Object.create(null), { armor: Object.assign(Object.create(null), { 胸部护甲: "胸甲", 腿部护甲: "腿甲" }) });\n' +
     'var ISEN = { wpn: Object.assign(Object.create(null), { handcannon: "手炮", void: "虚空" }) };\n'
   const { isKey, bareIs } = weaponFns(['enFold', 'isKey', 'bareIs'], deps)
   assert.equal(isKey('wpn', '手炮'), '手炮')
@@ -705,7 +706,7 @@ test('weapons: PvP simulator, pool.fx, exotic overrides, and FX align with godro
 
   assert.equal(T.getPerkDamageModifier({ dmg: 1.5 }, 0, true, '1545231802', 'Pulse Rifle', 'Primary'), null)
   assert.equal(T.getPerkDamageModifier(POOL_FX['1954620775'], 0, true, '1954620775', 'Hand Cannon', 'Primary'), null)
-  assert.equal(T.getPerkDamageModifier(POOL_FX['1954620775'], 0, false, '1954620775', 'Hand Cannon', 'Primary').dmg, 1.3)
+  assert.equal(T.getPerkDamageModifier(POOL_FX['1954620775'], 0, false, '1954620775', 'Hand Cannon', 'Primary').dmg, 1.165)
 
   T.S.fx = ['508515818']
   const bakrisFx = T.fxAll().find((f) => f.id === '508515818')
@@ -1605,7 +1606,7 @@ test('weapons: BY_HASH null-prototype, andExpr incomplete token recovery, S.urlR
 
   const ls = {
     'wpn.pins': '{"bad":1}',
-    'wpn.rolls': '[]',
+    'wpn.rolls.v2': '[]',
     'wpn.rail': '"240px\\"><img src=x>"',
     'wpn.view': '"evil"',
   }
@@ -1754,4 +1755,128 @@ test('weapons: isEnhancedPlug ignores substring matches on base perks and adept 
     assert.equal(T.isEnhancedPlug(byHash[baseHash], null), false, `${baseHash} 不得按名称子串误判为强化插件`)
   }
   assert.equal(T.isEnhancedPlug(byHash['3839493627'], null), true, '真正强化电池 3839493627 应判为强化插件')
+})
+
+test('weapons S2: STAT_EN/STAT_TAG, armor is: aliases, lowerBetter from pool.s[i][3], and wpn.rolls.v2 hash persistence', () => {
+  const saved = {}
+  const ctx = makeAppCtx({
+    extra: {
+      performance: { now: () => 0 },
+      localStorage: {
+        getItem: (k) => Object.prototype.hasOwnProperty.call(saved, k) ? saved[k] : null,
+        setItem: (k, v) => { saved[k] = String(v) },
+      },
+    },
+  })
+  const appSrc = APP_RAW.replace(
+    /\}\(\)\);\s*$/,
+    'poolReady(); window.__S2_TEST = { P, WR, S, STAT_EN, STAT_TAG, isKey, IS, IS_GLYPH, rollOf, saveRoll, defaultRoll, poolRow, cellsOf, shownPlug, modsOf, syncStatsDom };\n}());\n'
+  )
+  vm.runInNewContext(appSrc, ctx)
+  const T = ctx.window.__S2_TEST
+  assert.equal(T.STAT_EN.draw, '蓄力时间')
+  assert.equal(T.STAT_EN.drawtime, '蓄力时间')
+  assert.equal(T.STAT_EN.chargerate, '充能效率')
+  assert.equal('guard' in T.STAT_EN, false)
+  assert.equal('guardefficiency' in T.STAT_EN, false)
+  assert.equal(T.STAT_TAG['蓄力时间'], 'draw')
+  assert.equal(T.STAT_TAG['充能效率'], 'chargerate')
+  assert.equal('拉弓时间' in T.STAT_TAG, false)
+  assert.equal('防御效率' in T.STAT_TAG, false)
+  assert.equal('充能速率' in T.STAT_TAG, false)
+  assert.ok(T.IS_GLYPH['胸甲'] && T.IS_GLYPH['腿甲'])
+  assert.equal(Boolean(T.isKey('armor', '胸部护甲')), true)
+  assert.equal(Boolean(T.isKey('armor', '腿部护甲')), true)
+  for (const name of ['蓄力时间', '充能时间', '发热量']) {
+    const sIdx = T.P.s.findIndex((s) => s[1] === name)
+    assert.ok(sIdx >= 0 && T.P.s[sIdx][3] === 1, `${name} should be marked lower-better in pool.s[i][3]`)
+  }
+  const rangeIdx = T.P.s.findIndex((s) => s[1] === '射程')
+  assert.ok(rangeIdx >= 0 && !T.P.s[rangeIdx][3], '射程 should be higher-better in pool.s[i][3]')
+  const numEls = {}
+  const makeNumEl = () => {
+    const classes = new Set()
+    return {
+      textContent: '',
+      classList: {
+        add: (...cs) => cs.forEach((c) => classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => classes.delete(c)),
+        contains: (c) => classes.has(c),
+      },
+      _classes: classes,
+    }
+  }
+  const testStatNames = ['蓄力时间', '充能时间', '发热量', '射程']
+  const testStatIdxs = testStatNames.map((n) => T.P.s.findIndex((s) => s[1] === n))
+  for (const sIdx of testStatIdxs) numEls[String(sIdx)] = makeNumEl()
+  const pane = {
+    firstChild: {},
+    isConnected: true,
+    querySelectorAll: (sel) => sel === '[data-num]'
+      ? testStatIdxs.map((sIdx) => Object.assign(numEls[String(sIdx)], { getAttribute: () => String(sIdx) }))
+      : [],
+  }
+  const mkRes = (val) => ({
+    rows: testStatIdxs.map((sIdx, k) => ({ s: sIdx, name: testStatNames[k], value: val, numeric: true })),
+    byStat: {},
+  })
+  T.syncStatsDom(pane, 0, mkRes(500), null, false)
+  T.syncStatsDom(pane, 0, mkRes(600), null, true)
+  for (const [k, name] of testStatNames.entries()) {
+    const el = numEls[String(testStatIdxs[k])]
+    if (name === '射程') {
+      assert.equal(el.classList.contains('is-up'), true, `${name} increasing should mark is-up`)
+      assert.equal(el.classList.contains('is-dn'), false)
+    } else {
+      assert.equal(el.classList.contains('is-dn'), true, `${name} increasing should mark is-dn`)
+      assert.equal(el.classList.contains('is-up'), false)
+    }
+  }
+  T.syncStatsDom(pane, 0, mkRes(400), null, true)
+  for (const [k, name] of testStatNames.entries()) {
+    const el = numEls[String(testStatIdxs[k])]
+    if (name === '射程') {
+      assert.equal(el.classList.contains('is-dn'), true, `${name} decreasing should mark is-dn`)
+      assert.equal(el.classList.contains('is-up'), false)
+    } else {
+      assert.equal(el.classList.contains('is-up'), true, `${name} decreasing should mark is-up`)
+      assert.equal(el.classList.contains('is-dn'), false)
+    }
+  }
+
+  const wIdx = T.WR.findIndex((_, i) => T.poolRow(i)[2].some((c) => T.cellsOf(c).length > 1) && T.modsOf(i).length > 0)
+  assert.ok(wIdx >= 0, 'need weapon with selectable column and mod pool')
+  const pr = T.poolRow(wIdx)
+  const cIdx = pr[2].findIndex((c) => T.cellsOf(c).length > 1)
+  const altPlugIdx = T.shownPlug(T.cellsOf(pr[2][cIdx])[1])
+  const altModIdx = T.modsOf(wIdx)[0]
+  const roll = T.rollOf(wIdx)
+  roll.sel[cIdx] = altPlugIdx
+  roll.mod = altModIdx
+  T.saveRoll(wIdx)
+  assert.equal('wpn.rolls' in saved, false)
+  const dumped = JSON.parse(saved['wpn.rolls.v2'])
+  const wh = T.WR[wIdx][0]
+  assert.equal(dumped[wh].sel[cIdx], T.P.p[altPlugIdx][0])
+  assert.equal(dumped[wh].mod, T.P.p[altModIdx][0])
+
+  const saved2 = {
+    'wpn.rolls.v2': JSON.stringify({
+      [wh]: { sel: { [cIdx]: T.P.p[altPlugIdx][0], 99: 12345 }, mw: '', lv: 10, t: 5, mod: 99999999, cat: 0 },
+    }),
+  }
+  const ctx2 = makeAppCtx({
+    extra: {
+      localStorage: {
+        getItem: (k) => Object.prototype.hasOwnProperty.call(saved2, k) ? saved2[k] : null,
+        setItem: (k, v) => { saved2[k] = String(v) },
+      },
+    },
+  })
+  vm.runInNewContext(appSrc, ctx2)
+  const T2 = ctx2.window.__S2_TEST
+  const restored = T2.rollOf(wIdx)
+  assert.equal(restored.sel[cIdx], altPlugIdx, 'valid plug hash should restore')
+  assert.equal(99 in restored.sel, false, 'out-of-range column should be dropped')
+  assert.equal(restored.mod, -1, 'invalid mod hash should fall back to -1')
 })

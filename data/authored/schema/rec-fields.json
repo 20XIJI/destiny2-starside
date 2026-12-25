@@ -6,7 +6,12 @@
       "leaves": ["details", "when", "cost", "attr_delta", "source", "season", "update", "kind", "tags"],
       "nested": ["enhanced/*/details", "weaponTypes/*/details"],
       "prose": ["details", "enhanced/*/details", "weaponTypes/*/details"],
-      "required": {"when": "*", "details": "set:*", "enhanced/*/details": "*", "weaponTypes/*/details": "*"}
+      "required": {
+        "when": "*",
+        "details": "doc:keys/armor-sets|keys/farming-sets",
+        "enhanced/*/details": "*",
+        "weaponTypes/*/details": "*"
+      }
     },
     "reviews/aegis": {
       "leaves": ["tier", "source", "barrel", "magazine", "masterwork", "perk1", "perk2", "origin", "note"],

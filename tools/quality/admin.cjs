@@ -151,13 +151,13 @@ test('the editing console asks for no tint the build does not ask for', () => {
   const extra = []
   for (const f of fs.readdirSync(docs).filter((n) => n.endsWith('.md'))) {
     const slug = f.slice(0, -3)
-    const g6 = terms.g6.includes(slug)
+    const g3 = terms.g3.includes(slug)
     const ok = terms.classes.concat(terms.pageClasses['docs/' + slug] || [])
     const lines = fs.readFileSync(path.join(docs, f), 'utf8').split('\n')
     lines.forEach((line, i) => {
       if (!line.trim() || RULE.test(line.trim())) return
       const head = RULE.test((lines[i + 1] || '').trim())
-      for (const w of api.lint(line, { cols: 0, head }, g6 && !head, ok).warns) extra.push(`docs/${slug}:${i + 1} ${w}`)
+      for (const w of api.lint(line, { cols: 0, head }, g3 && !head, ok).warns) extra.push(`docs/${slug}:${i + 1} ${w}`)
     })
   }
   assert.deepEqual(extra.slice(0, 5), [], `编辑台多报了 ${extra.length} 条构建不要求的提示`)
@@ -377,7 +377,7 @@ test('a build that is live reads its body from the library, not the frozen submi
   assert.ok(rows[0].dirty, 'hash 与 landed 不等就该标成改过')
 })
 
-test('a pending or approved removal leaves one row, a rejected one gives the build back', () => {
+test('an approved removal leaves one row, a pending edit sits beside live, and a rejected removal gives the build back', () => {
   const { api } = adminApi()
   const docs = [{ _id: 'builds/s29-x/a-hunter', md: '# 甲\n', hash: 'h', landed: 'h', at: '1' }]
   const one = { _id: 's1', ok: 1, season: 's29-x', slug: 'a-hunter', md: '# 甲\n', at: '1' }
@@ -389,10 +389,9 @@ test('a pending or approved removal leaves one row, a rejected one gives the bui
   assert.deepEqual(Array.from(done, (b) => b.state), ['dropping'])
 
   const asking = api.builds(docs,
-    [one, { _id: 's2', drop: 1, ok: 0, season: 's29-x', slug: 'a-hunter', md: '# 甲\n', at: '2' },
-      { _id: 's3', ok: 0, season: 's29-x', slug: 'a-hunter', md: '# 甲\n', at: '3' }])
-  assert.deepEqual(Array.from(asking, (b) => b.sub._id).sort((a, b) => a.localeCompare(b)), ['s2', 's3'])
-  assert.deepEqual(Array.from(asking, (b) => b.state), ['wait', 'wait'])
+    [one, { _id: 's3', ok: 0, season: 's29-x', slug: 'a-hunter', md: '# 甲\n', at: '3' }])
+  assert.deepEqual(Array.from(asking, (b) => b.sub._id).sort((a, b) => a.localeCompare(b)), ['s1', 's3'])
+  assert.deepEqual(Array.from(asking, (b) => b.state), ['live', 'wait'])
 
   const kept = api.builds(docs,
     [one, { _id: 's2', drop: 1, ok: -1, season: 's29-x', slug: 'a-hunter', md: '# 甲\n', at: '2' }])
@@ -574,19 +573,19 @@ test('defaultSlug uses -set for build sets, and edit.js resolves data-cell & for
 
 test('admin/terms.json.gz carries deterministic version hash and palette tokens (I3)', () => {
   const gz = readGz('admin/terms.json.gz')
-  assert.match(gz.v, /^[0-9a-f]{8}$/)
+  assert.match(gz.ver, /^[0-9a-f]{8}$/)
   assert.ok(Array.isArray(gz.data.terms) && gz.data.terms.length > 0)
   assert.ok(gz.data.tokens && gz.data.tokens['el-arc'])
 })
 
-test('admin/pages.js exposes starsideTermsVer and boot.load hits starside-data-v1 with 0 network fetches on second call', async () => {
+test('admin/pages.js exposes starsideTermsVer and boot.load hits starside-data-v2 with 0 network fetches on second call', async () => {
   const gzBuf = fs.readFileSync(path.join(site, 'admin/terms.json.gz'))
   const gz = JSON.parse(zlib.gunzipSync(gzBuf).toString('utf8'))
   const pagesCtx = { window: {} }
   vm.createContext(pagesCtx)
   vm.runInContext(fs.readFileSync(path.join(site, 'admin/pages.js'), 'utf8'), pagesCtx)
   const ver = pagesCtx.window.starsideTermsVer
-  assert.equal(ver, gz.v, 'admin/pages.js 的 starsideTermsVer 应与 admin/terms.json.gz 的 v 严格一致')
+  assert.equal(ver, gz.ver, 'admin/pages.js 的 starsideTermsVer 应与 admin/terms.json.gz 的 ver 严格一致')
 
   const cacheMap = new Map()
   const openedCaches = []
@@ -604,13 +603,13 @@ test('admin/pages.js exposes starsideTermsVer and boot.load hits starside-data-v
   }).boot
 
   const d1 = await makeBoot().load('../admin/terms.json.gz', ver)
-  assert.equal(d1.v, ver)
+  assert.equal(d1.ver, ver)
   assert.equal(fetchCount, 1, '首次加载应走一次网络')
   await new Promise((r) => setTimeout(r, 15))
-  assert.ok(openedCaches.includes('starside-data-v1'), '应写入 starside-data-v1 缓存')
+  assert.ok(openedCaches.includes('starside-data-v2'), '应写入 starside-data-v2 缓存')
 
   const d2 = await makeBoot().load('../admin/terms.json.gz', ver)
-  assert.equal(d2.v, ver)
+  assert.equal(d2.ver, ver)
   assert.equal(fetchCount, 1, '二次加载携带 starsideTermsVer 应命中 Cache API 且 0 次网络请求')
 })
 
@@ -1456,4 +1455,37 @@ test('mark() pure-reject in-place redraw keeps 全部通过 enabled after cleari
   await api.mark({ doc: 'docs/a', page: { title: '页A' } }, [], [{ ...stale, stale: true }])
   assert.equal(allBtn.textContent, '全部通过（1）')
   assert.equal(allBtn.disabled, false, '纯驳回清除最后冲突后，.finally() 不得把「全部通过」重新锁死')
+})
+
+test('every reachable backend throw new Error literal has a Chinese entry in shared.js MSG', () => {
+  const { shared } = adminApi()
+  const routesDir = path.join(root, 'functions/api/routes')
+  const files = [
+    'functions/api/index.js',
+    ...fs.readdirSync(routesDir).filter((f) => f.endsWith('.js')).sort().map((f) => path.join('functions/api/routes', f)),
+    'functions/api/eververse.js',
+    'functions/api/weekly.js',
+    'functions/api/xur.js',
+  ]
+  const dynamicCovered = { 'bad ${label}': ['bad slots'] }
+  const missing = []
+  const checked = new Set()
+  for (const rel of files) {
+    const src = fs.readFileSync(path.join(root, rel), 'utf8')
+    for (const m of src.matchAll(/throw new Error\((['"`])([^'"`]+)\1\)/g)) {
+      const msg = m[2]
+      if (/[\u4e00-\u9fff]/.test(msg)) continue
+      const expanded = dynamicCovered[msg] || [msg]
+      for (const k of expanded) {
+        if (k.includes('${')) { missing.push(`${rel}: ${k}`); continue }
+        checked.add(k)
+        const zh = shared.MSG[k]
+        if (typeof zh !== 'string' || !/[\u4e00-\u9fff]/.test(zh)) {
+          missing.push(`${rel}: ${k}`)
+        }
+      }
+    }
+  }
+  assert.ok(checked.size >= 35, `只扫到 ${checked.size} 个错误键，路径变了？`)
+  assert.deepEqual(missing, [], `以下后端错误缺少 shared.js::MSG 中文映射：${missing.join(', ')}`)
 })

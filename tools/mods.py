@@ -34,7 +34,7 @@ import resolve
 import pagedex
 import shell
 import vocab
-from markup import die, img_size
+from markup import ICON_BASE as _ICON_PATH, die, img_size
 
 OUT = os.path.join(shell.ROOT, 'data', 'derived', 'mod-variants.json')
 MOVES = os.path.join(shell.ROOT, 'data', 'derived', 'moves.json')
@@ -76,15 +76,21 @@ def gone(row, name):
     return name in GONE_NAMES or (row == '虹吸' and '/' in name)
 
 
+def row_keys(part, base):
+    if part == '梦魇狩猎':
+        return {re.sub(r'\s+普通／强化／至高$', '', k): v for k, v in base.items()}
+    return base
+
+
 def rows_of():
     """站内护甲模组页的行：{部位: {行名: 锚点}}。索引即清单，不另存一份名单。"""
     out = {}
     for e in pagedex.must_read('armor-mods')['entries']:
         out.setdefault(e['kind'], {})[e['name']] = e['anchor']
-    return out
+    return {part: row_keys(part, base) for part, base in out.items()}
 
 
-ICON_BASE = 'https://www.bungie.net/common/destiny2_content/icons/'
+ICON_BASE = 'https://www.bungie.net' + _ICON_PATH
 
 
 def library():
@@ -114,19 +120,28 @@ def distill():
             old = json.load(f)
     items = library()
     table, gaps = {}, {}
+    shared_facts = resolve.shared()[0]
     for v in items.values():
         part = PART.get(v.get('typeName_zh') or '')
         name = v.get('name_zh')
         if not part or not name or name in SKIP:
             continue
         base = rows.get(part, {})
-        if name in base:
+        norm_base = {re.sub(r'\s+', '', k) for k in base}
+        row_parts = {p for k in base if ' ' in k for p in k.split()}
+        if name in base or re.sub(r'\s+', '', name) in norm_base or name in row_parts:
             continue
         hit = [b for b in base if b in name]
         hit += [b for b, pat in PATTERN.items() if b in base and pat.match(name)]
         if name in ALIAS and ALIAS[name] in base:
             hit.append(ALIAS[name])
         if not hit:
+            perk_names = {
+                resolve.text(shared_facts.at('perk:%s' % p['perkHash']))
+                for p in (shared_facts.items.get(v['hash']) or {}).get('perks') or ()
+            }
+            if perk_names & set(base):
+                continue
             gaps.setdefault(part, set()).add(name)
             continue
         row = max(hit, key=len)

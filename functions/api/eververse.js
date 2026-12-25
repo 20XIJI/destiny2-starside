@@ -17,23 +17,23 @@ const {
 function mapExpectedType(enType = '', category = '') {
   const t = enType.toLowerCase()
   const c = category.toLowerCase()
-  if (t.includes('weapon ornament') || c.includes('weapon ornament')) return { expectedType: '武器皮肤', vendorHash: 2168194999, isWide: true, order: 1 }
-  if (t.includes('finisher') || c === 'finishers') return { expectedType: '终结技', vendorHash: 2184482416, isWide: false, order: 10 }
-  if (t.includes('emote') || c === 'emotes') return { expectedType: '动作', vendorHash: 3118972542, isWide: false, order: 7 }
+  if (t.includes('weapon ornament') || c.includes('weapon ornament')) return { expectedType: '武器皮肤', order: 1 }
+  if (t.includes('finisher') || c === 'finishers') return { expectedType: '终结技', order: 10 }
+  if (t.includes('emote') || c === 'emotes') return { expectedType: '动作', order: 7 }
   if (t.includes('ornament') || c.includes('ornament')) {
     const universal = t.includes('universal')
-    if (t.includes('titan') || c.includes('titan')) return { expectedType: universal ? '泰坦通用皮肤' : '泰坦皮肤', vendorHash: 2031393824, isWide: true, isArmorOrnament: true, order: 2 }
-    if (t.includes('hunter') || c.includes('hunter')) return { expectedType: universal ? '猎人通用皮肤' : '猎人皮肤', vendorHash: 2031393824, isWide: true, isArmorOrnament: true, order: 3 }
-    if (t.includes('warlock') || c.includes('warlock')) return { expectedType: universal ? '术士通用皮肤' : '术士皮肤', vendorHash: 2031393824, isWide: true, isArmorOrnament: true, order: 4 }
-    return { expectedType: '皮肤', vendorHash: 2031393824, isWide: true, isArmorOrnament: true, order: 4 }
+    if (t.includes('titan') || c.includes('titan')) return { expectedType: universal ? '泰坦通用皮肤' : '泰坦皮肤', isArmorOrnament: true, order: 2 }
+    if (t.includes('hunter') || c.includes('hunter')) return { expectedType: universal ? '猎人通用皮肤' : '猎人皮肤', isArmorOrnament: true, order: 3 }
+    if (t.includes('warlock') || c.includes('warlock')) return { expectedType: universal ? '术士通用皮肤' : '术士皮肤', isArmorOrnament: true, order: 4 }
+    return { expectedType: '皮肤', isArmorOrnament: true, order: 4 }
   }
-  if (t.includes('ship') || c === 'ships') return { expectedType: '飞船', vendorHash: 4020265966, isWide: true, order: 5 }
-  if (t.includes('vehicle') || c === 'sparrows') return { expectedType: '载具', vendorHash: 1105106638, isWide: true, order: 6 }
-  if (t.includes('ghost shell') || c === 'ghost shells') return { expectedType: '机灵外壳', vendorHash: 3702989297, isWide: false, order: 8 }
-  if (t.includes('ghost projection') || c === 'ghost projections') return { expectedType: '机灵投影', vendorHash: 1446296883, isWide: false, order: 9 }
-  if (t.includes('shader') || c === 'shaders') return { expectedType: '着色器', vendorHash: 2041776156, isWide: false, order: 11 }
-  if (t.includes('transmat') || c.includes('transmat')) return { expectedType: '传送效果', vendorHash: 213864513, isWide: false, order: 12 }
-  return { expectedType: '', vendorHash: 3361454721, isWide: false, order: 99 }
+  if (t.includes('ship') || c === 'ships') return { expectedType: '飞船', order: 5 }
+  if (t.includes('vehicle') || c === 'sparrows') return { expectedType: '载具', order: 6 }
+  if (t.includes('ghost shell') || c === 'ghost shells') return { expectedType: '机灵外壳', order: 8 }
+  if (t.includes('ghost projection') || c === 'ghost projections') return { expectedType: '机灵投影', order: 9 }
+  if (t.includes('shader') || c === 'shaders') return { expectedType: '着色器', order: 11 }
+  if (t.includes('transmat') || c.includes('transmat')) return { expectedType: '传送效果', order: 12 }
+  return { expectedType: '', order: 99 }
 }
 
 const MONTHS = {
@@ -78,10 +78,8 @@ function parseEververseHtml(html) {
     const meta = mapExpectedType(parsed.itemType || '', parsed.category || '')
     rawItems.push({
       hash,
-      vendorHash: meta.vendorHash,
       currency,
       cost,
-      isWide: meta.isWide || Boolean(parsed.screenshot),
       expectedTier,
       expectedType: meta.expectedType,
       _order: meta.order,
@@ -148,11 +146,9 @@ async function fetchAdaSlots() {
   }
   return hashes.map((hash) => ({
     hash,
-    vendorHash: 350061650,
     group: '艾达-1 · 每周着色器',
     currency: 'glimmer',
     cost: 10000,
-    isWide: false,
     expectedTier: null,
     expectedType: '着色器'
   }))
@@ -219,15 +215,13 @@ async function fetchItem(slot, idx, apiKey) {
   }
 
   return {
-    hash: slot.hash,
-    vendorHash: slot.vendorHash,
+    hash: String(slot.hash),
     name,
     type,
     tier,
     cost: slot.cost,
     group: slot.group,
     currency: slot.currency,
-    isWide: slot.isWide || Boolean(screenshot),
     icon,
     screenshot
   }
@@ -297,7 +291,7 @@ async function run() {
   const payload = await syncEververse(apiKey)
   console.log(`2. 成功获取并通过槽位特征强校验：光尘商店 ${payload.items.length} 件、艾达-1 ${payload.ada.total} 件，正在落盘 payload...`)
 
-  const dest = path.resolve(__dirname, '../site/rotation/eververse.json')
+  const dest = path.resolve(__dirname, '../../site/rotation/eververse.json')
   fs.mkdirSync(path.dirname(dest), { recursive: true })
   fs.writeFileSync(dest, JSON.stringify(payload, null, 2), 'utf8')
 

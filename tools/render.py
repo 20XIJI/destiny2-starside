@@ -249,7 +249,7 @@ def au_label(who, k):
 
 def au_spot(p, key, who, k):
     ref = rows.facts().canonical(key)
-    return p.spot("reviews/%s/%s" % (who.lower(), ref), k, au_label(who, k))
+    return ("reviews/%s/%s" % (who.lower(), ref), k, "%s · %s" % (p.name(ref), au_label(who, k)))
 
 
 def panel_of(p, key):
@@ -275,7 +275,7 @@ def panel_of(p, key):
                     same = {
                         f.mechanic(f.canonical("item:" + str(ih))).get("details", "")
                         for ih in owners
-                        if rows.name_of(str(ih)) == pname
+                        if rows.name_of("item:" + str(ih)) == pname
                     } - {""}
                     if len(same) == 1:
                         details = next(iter(same))
@@ -352,7 +352,7 @@ def masterwork_plug(key, stat):
     for en in (rec.get("sockets") or {}).get("socketEntries") or ():
         ps = en.get("reusablePlugSetHash") or en.get("randomizedPlugSetHash")
         for x in rows.facts().plug_sets.get(str(ps)) or ():
-            h = str(x)
+            h = "item:%s" % x
             n = rows.name_of(h) or ""
             if not n.startswith("大师杰作：") or not n.split("：", 1)[1].startswith(
                 stat

@@ -6,11 +6,14 @@
     || 'https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api';
 
   var C = [];
-  var H = new Date(Date.now() + 288e5).toISOString().slice(0, 13);
   var M = null;
   var loadError = null;
   var loading = false;
   var inFlight = Object.create(null);
+
+  function hourKey() {
+    return new Date(Date.now() + 288e5).toISOString().slice(0, 13);
+  }
 
   function show(el, v) {
     (el.querySelector('b') || el).textContent = v;
@@ -21,7 +24,7 @@
   }
 
   function save() {
-    try { localStorage.setItem('lkm', JSON.stringify({ h: H, m: M })); } catch {}
+    try { localStorage.setItem('lkm', JSON.stringify({ h: hourKey(), m: M })); } catch {}
   }
 
   function state(id) {
@@ -176,7 +179,7 @@
     }
     var c = null;
     try { c = JSON.parse(localStorage.getItem('lkm') || 'null'); } catch {}
-    if (c && c.h === H && c.m && typeof c.m === 'object' && !Array.isArray(c.m)) {
+    if (c && c.h === hourKey() && isValidLikesMap(c.m)) {
       M = c.m;
       paint();
       buttons(false);
@@ -187,6 +190,19 @@
   }
 
   window.addEventListener('storage', function (e) {
+    if (e.key === 'lkm') {
+      var c = null;
+      try { c = JSON.parse(localStorage.getItem('lkm') || 'null'); } catch {}
+      M = (c && c.h === hourKey() && isValidLikesMap(c.m)) ? c.m : null;
+      if (!M) {
+        loadError = null;
+        paint();
+        if (C.length) load();
+        return;
+      }
+      paint();
+      return;
+    }
     if (e.key && e.key.slice(0, 2) === 'lk') paint();
   });
 

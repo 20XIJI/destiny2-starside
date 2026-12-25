@@ -3,79 +3,68 @@
     "name": "故我在（任意元素）",
     "kind": "combo",
     "page": "exotic-weapon",
-    "members": ["item:1681583613", "item:3551049142", "item:1959135343"],
-    "from": "站内自发"
+    "members": ["item:1681583613", "item:3551049142", "item:1959135343"]
   },
   "site:combo-ergo-arc": {
     "name": "故我在（电弧元素）",
     "kind": "combo",
     "page": "exotic-weapon",
-    "members": ["item:1681583613", "item:3949068808", "item:461437088"],
-    "from": "站内自发"
+    "members": ["item:1681583613", "item:3949068808", "item:461437088"]
   },
   "site:combo-ergo-conductor-wave": {
     "name": "故我在\\\\（{el-arc|电弧}导体）\\\\波形",
     "kind": "combo",
     "page": "exotic-weapons",
-    "members": ["item:1681583613", "item:3949068808", "item:289811733"],
-    "from": "站内自发"
+    "members": ["item:1681583613", "item:3949068808", "item:289811733"]
   },
   "site:combo-ergo-fifth-caster": {
     "name": "故我在\\\\（纯五度）\\\\铸造",
     "kind": "combo",
     "page": "exotic-weapons",
-    "members": ["item:1681583613", "item:1522566605", "item:519046634"],
-    "from": "站内自发"
+    "members": ["item:1681583613", "item:1522566605", "item:519046634"]
   },
   "site:combo-ergo-impact-core": {
     "name": "英勇利刃 2：冲击核心",
     "kind": "combo",
     "page": "exotic-weapon",
-    "members": ["item:3049715579", "item:3268768926"],
-    "from": "站内自发"
+    "members": ["item:3049715579", "item:3268768926"]
   },
   "site:combo-ergo-reprieve-lightweight": {
     "name": "故我在\\\\（意外缓刑）\\\\轻质",
     "kind": "combo",
     "page": "exotic-weapons",
-    "members": ["item:1681583613", "item:1327961177", "item:2753228730"],
-    "from": "站内自发"
+    "members": ["item:1681583613", "item:1327961177", "item:2753228730"]
   },
   "site:combo-ergo-reprieve-vortex": {
     "name": "故我在\\\\（意外缓刑）\\\\涡流",
     "kind": "combo",
     "page": "exotic-weapons",
-    "members": ["item:1681583613", "item:1327961177", "item:2557881346"],
-    "from": "站内自发"
+    "members": ["item:1681583613", "item:1327961177", "item:2557881346"]
   },
   "site:combo-ergo-solar": {
     "name": "故我在（烈日元素）",
     "kind": "combo",
     "page": "exotic-weapon",
-    "members": ["item:1681583613", "item:1522566605", "item:3034060702"],
-    "from": "站内自发"
+    "members": ["item:1681583613", "item:1522566605", "item:3034060702"]
   },
   "site:combo-ergo-void": {
     "name": "故我在（虚空元素）",
     "kind": "combo",
     "page": "exotic-weapon",
-    "members": ["item:1681583613", "item:1327961177", "item:3325420353"],
-    "from": "站内自发"
+    "members": ["item:1681583613", "item:1327961177", "item:3325420353"]
   },
   "site:combo-ergo-wolfpack-any": {
     "name": "故我在\\\\（狼群弹药）\\\\任意",
     "kind": "combo",
     "page": "exotic-weapons",
-    "members": ["item:1681583613", "item:1959135343"],
-    "from": "站内自发"
+    "members": ["item:1681583613", "item:1959135343"]
   },
   "site:combo-handheld-supernova": {
     "name": "手持超新星",
     "kind": "combo",
     "page": "elements/void",
     "icon": "elements/void/icons/824cbafc99.webp",
-    "members": ["item:2321824285", "item:1547656727", "item:1255073825", "item:2265076177", "item:2809141585"],
-    "from": "站内自发"
+    "members": ["item:2321824285", "item:1547656727", "item:1255073825", "item:2265076177", "item:2809141585"]
   },
   "site:group-exotic-aeon": {
     "name": "永劫系列",
@@ -130,113 +119,97 @@
     "name": "固有 Perk",
     "kind": "mechanism",
     "page": "elements/class-abilities",
-    "icon": "elements/class-abilities/icons/0ebd16171b.webp",
-    "from": "站内自发"
+    "icon": "elements/class-abilities/icons/0ebd16171b.webp"
   },
   "site:mech-class-titan": {
     "name": "固有 Perk",
     "kind": "mechanism",
     "page": "elements/class-abilities",
-    "icon": "elements/class-abilities/icons/2b9f780c57.webp",
-    "from": "站内自发"
+    "icon": "elements/class-abilities/icons/2b9f780c57.webp"
   },
   "site:mech-class-warlock": {
     "name": "固有 Perk",
     "kind": "mechanism",
     "page": "elements/class-abilities",
-    "icon": "elements/class-abilities/icons/4ec68715cd.webp",
-    "from": "站内自发"
+    "icon": "elements/class-abilities/icons/4ec68715cd.webp"
   },
   "site:mech-crossbow-bolts": {
     "name": "弩弹",
     "kind": "mechanism",
     "page": "weapon-perks",
-    "icon": "weapon-perks/icons/ef1d11ab53.webp",
-    "from": "站内自发"
+    "icon": "weapon-perks/icons/ef1d11ab53.webp"
   },
   "site:mech-glaive-melee": {
-    "name": "近战 攻击",
+    "name": "近战攻击",
     "kind": "mechanism",
     "page": "weapon-perks",
-    "icon": "weapon-perks/icons/9adaf5ba95.webp",
-    "from": "站内自发"
+    "icon": "weapon-perks/icons/9adaf5ba95.webp"
   },
   "site:mech-glaive-projectile": {
     "name": "射弹攻击",
     "kind": "mechanism",
     "page": "weapon-perks",
-    "icon": "weapon-perks/icons/b128ef414b.webp",
-    "from": "站内自发"
+    "icon": "weapon-perks/icons/b128ef414b.webp"
   },
   "site:mech-glaive-shield": {
     "name": "武器能量与护盾",
     "kind": "mechanism",
     "page": "weapon-perks",
-    "icon": "weapon-perks/icons/fc968b0393.webp",
-    "from": "站内自发"
+    "icon": "weapon-perks/icons/fc968b0393.webp"
   },
   "site:mech-prismatic-movement": {
     "name": "移动与职业技能",
     "kind": "mechanism",
     "page": "elements/prismatic",
-    "icon": "elements/prismatic/icons/65da718e9d.webp",
-    "from": "站内自发"
+    "icon": "elements/prismatic/icons/65da718e9d.webp"
   },
   "site:mech-prismatic-pvp": {
     "name": "熔炉竞技场调整",
     "kind": "mechanism",
     "page": "elements/prismatic",
-    "icon": "elements/prismatic/icons/42fa7a8bb7.webp",
-    "from": "站内自发"
+    "icon": "elements/prismatic/icons/42fa7a8bb7.webp"
   },
   "site:mech-prismatic-singularity": {
     "name": "冰冻奇点",
     "kind": "mechanism",
     "page": "elements/prismatic",
-    "icon": "elements/prismatic/icons/11b1145e21.webp",
-    "from": "站内自发"
+    "icon": "elements/prismatic/icons/11b1145e21.webp"
   },
   "site:mech-prismatic-verbs": {
     "name": "元素效果",
     "kind": "mechanism",
     "page": "elements/prismatic",
-    "icon": "elements/prismatic/icons/dd3a0a4404.webp",
-    "from": "站内自发"
+    "icon": "elements/prismatic/icons/dd3a0a4404.webp"
   },
   "site:mech-solar-ignition-scale": {
     "name": "灼烧与点燃效果伤害缩放",
     "kind": "mechanism",
     "page": "elements/solar",
-    "icon": "elements/solar/icons/d30325aad9.webp",
-    "from": "站内自发"
+    "icon": "elements/solar/icons/d30325aad9.webp"
   },
   "site:mech-strand-grapple-tangle": {
     "name": "抓钩缠结",
     "kind": "mechanism",
     "page": "elements/strand",
-    "icon": "elements/strand/icons/22406e20bf.webp",
-    "from": "站内自发"
+    "icon": "elements/strand/icons/22406e20bf.webp"
   },
   "site:mech-strand-unraveling-rounds": {
     "name": "瓦解弹药",
     "kind": "mechanism",
     "page": "elements/strand",
-    "icon": "elements/strand/icons/a2e8c19bf6.webp",
-    "from": "站内自发"
+    "icon": "elements/strand/icons/a2e8c19bf6.webp"
   },
   "site:mech-sword-guard": {
     "name": "刀剑格挡",
     "kind": "mechanism",
     "page": "weapon-perks",
-    "icon": "weapon-perks/icons/ccc9d845cd.webp",
-    "from": "站内自发"
+    "icon": "weapon-perks/icons/ccc9d845cd.webp"
   },
   "site:mech-void-volatile-rounds": {
     "name": "不稳定弹药",
     "kind": "mechanism",
     "page": "elements/void",
-    "icon": "elements/void/icons/6236b2edc3.webp",
-    "from": "站内自发"
+    "icon": "elements/void/icons/6236b2edc3.webp"
   },
   "site:mod-ammo-finder": {
     "name": "弹药搜寻者",
@@ -244,7 +217,6 @@
     "page": "armor-mods",
     "icon": "armor-mods/icons/fc4ae31f8f.webp",
     "members": ["item:554409585", "item:2595839237"],
-    "from": "站内自发",
     "legacy_id": "4294967296"
   },
   "site:mod-ammo-gen": {
@@ -268,7 +240,6 @@
     "page": "armor-mods",
     "icon": "armor-mods/icons/71a7b2fb1c.webp",
     "members": ["item:25154119", "item:1274140735"],
-    "from": "站内自发",
     "legacy_id": "4294967297"
   },
   "site:mod-dexterity": {
@@ -285,7 +256,6 @@
       "item:3067648983",
       "item:3323910164"
     ],
-    "from": "站内自发",
     "legacy_id": "4294967300"
   },
   "site:mod-holster": {
@@ -302,7 +272,6 @@
       "item:3969361392",
       "item:4294909663"
     ],
-    "from": "站内自发",
     "legacy_id": "4294967304"
   },
   "site:mod-loader": {
@@ -319,7 +288,6 @@
       "item:3980769162",
       "item:4244246940"
     ],
-    "from": "站内自发",
     "legacy_id": "4294967301"
   },
   "site:mod-resist": {
@@ -338,7 +306,6 @@
       "item:3719981603",
       "item:3194530172"
     ],
-    "from": "站内自发",
     "legacy_id": "4294967302"
   },
   "site:mod-scavenger": {
@@ -355,7 +322,6 @@
       "item:802695661",
       "item:2734674728"
     ],
-    "from": "站内自发",
     "legacy_id": "4294967305"
   },
   "site:mod-siphon": {
@@ -373,7 +339,6 @@
       "item:3926119246",
       "item:4255093903"
     ],
-    "from": "站内自发",
     "legacy_id": "4294967298"
   },
   "site:mod-surge": {
@@ -389,7 +354,6 @@
       "item:3112965625",
       "item:3467460423"
     ],
-    "from": "站内自发",
     "legacy_id": "4294967306"
   },
   "site:mod-targeting": {
@@ -406,7 +370,6 @@
       "item:1589556860",
       "item:3000428062"
     ],
-    "from": "站内自发",
     "legacy_id": "4294967299"
   },
   "site:mod-unflinching": {
@@ -423,7 +386,6 @@
       "item:3437323171",
       "item:3979621113"
     ],
-    "from": "站内自发",
     "legacy_id": "4294967303"
   },
   "site:mod-will-of-light": {

@@ -8,7 +8,7 @@
     items.forward_terms()      → 该着色的都着了（G3 正查），与构建同一份
 
 前端跑出来的是提示不是拦截：逐字保真、结构断言那几条要 Python，留在本地。
-确定性 gzip 压缩写出，由 assets/boot.js 按需拉取并缓存进 `starside-data-v1`。
+确定性 gzip 压缩写出，由 assets/boot.js 按需拉取并缓存进 `starside-data-v2`。
 """
 
 import argparse
@@ -108,10 +108,18 @@ def build_data():
         if w not in items.LOOSE and w not in items.STOP
     ]
     extra = {}
+    build_classes: set[str] = set()
     for rel, ok in pairs:
         more = sorted(ok - known)
-        if more:
-            extra[rel[len("references/") :].rsplit(".", 1)[0]] = more
+        if not more:
+            continue
+        key = rel[len("references/") :].rsplit(".", 1)[0]
+        if key.startswith("builds/"):
+            build_classes.update(more)
+        else:
+            extra[key] = more
+    if build_classes:
+        extra["builds/*"] = sorted(build_classes)
     return {
         "terms": terms,
         "tokens": {c: v for c, (v, _sole) in sorted(tint.items()) if c in used},
@@ -120,7 +128,7 @@ def build_data():
         "pageClasses": dict(sorted(extra.items())),
         "guard": items.GUARD,
         "keep": items.KEEP,
-        "g6": sorted(os.path.basename(p)[:-3] for p in items.pages()),
+        "g3": sorted(os.path.basename(p)[:-3] for p in items.pages()),
         "items": [[w, tok, kind] for w, (tok, kind) in words],
         "mech": mech,
     }
@@ -131,7 +139,7 @@ def build_gz(data=None):
         data = build_data()
     raw_data = j(data).encode("utf-8")
     ver = hashlib.md5(raw_data).hexdigest()[:8]
-    payload = ('{"v":"%s","data":' % ver).encode("utf-8") + raw_data + b"}"
+    payload = ('{"ver":"%s","data":' % ver).encode("utf-8") + raw_data + b"}"
     return gzip.compress(payload, compresslevel=9, mtime=0), ver
 
 
@@ -272,8 +280,9 @@ def xur_recs():
         return [x.strip() for x in raw.split(markup.CELL_BREAK) if x.strip()]
 
     for h, r in f.items.items():
-        a_blk = f.review("Aegis", h)
-        lg_blk = f.review("LGpig", h)
+        ref = f"item:{h}"
+        a_blk = f.review("Aegis", ref)
+        lg_blk = f.review("LGpig", ref)
         if not a_blk and not lg_blk:
             continue
         if r.get("itemType") == 3:
@@ -282,14 +291,13 @@ def xur_recs():
                 block = a_blk if who == "Aegis" else lg_blk
                 for k in keys:
                     for name in _cell_parts(block, k):
-                        got = resolve.perk_key(f, [h], name)
+                        got = resolve.perk_key(f, [ref], name)
                         if not got:
                             continue
                         for p in got:
-                            p_ref = f.norm_ref(str(p))
+                            p_ref = f.norm_ref(str(p) if ":" in str(p) else f"item:{p}")
                             c_ref = f.canonical(p_ref)
-                            base_h = c_ref.split(":", 1)[1] if c_ref.startswith("item:") else str(p)
-                            key = f.name(base_h).replace(" ", "")
+                            key = f.name(c_ref).replace(" ", "")
                             if key:
                                 bits[key] = bits.get(key, 0) | mark_bit[who]
             mw = _cell_parts(a_blk, "masterwork")
@@ -319,7 +327,7 @@ def main():
     os.makedirs(os.path.dirname(OUT_GZ), exist_ok=True)
     with open(OUT_GZ, "wb") as f:
         f.write(gz)
-    print("admin/terms.json.gz  %.1f KB（v=%s）" % (len(gz) / 1024, ver))
+    print("admin/terms.json.gz  %.1f KB（ver=%s）" % (len(gz) / 1024, ver))
     recs_path = os.path.join(shell.ROOT, "functions", "api", "xur-recs.json")
     with open(recs_path, "w", encoding="utf-8") as f:
         f.write(xur_recs())

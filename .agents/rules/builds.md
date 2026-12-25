@@ -56,7 +56,7 @@ paths:
 | 武器 | A | 每把枪一个 `.rig`（枪 + 它的 0–2 个 Perk） |
 | 神器模组 | A | 一个面板，标题即神器名 |
 | 护甲 | A | 异域护甲 · 套装 · 六维（`.stats-card`，三列两行） |
-| | B | `头盔` `护臂` `胸甲` `腿部` `职业物品` 五列，每列三枚模组竖排 |
+| | B | `头盔` `臂铠` `胸甲` `腿甲` `职业物品` 五列（展示口径见 `markup.ARMOR_PARTS`；配装源稿键名保留 `护臂`、`腿部`），每列三枚模组竖排 |
 
 六维不自成一节，挂在护甲主角行的右端。异域加套装最多三格，那一行的后半截本来
 是空的，六维六格摆成三列两行正好填上。
@@ -338,9 +338,8 @@ hash，`#set-3` 直达对应成员。视图开关落在左栏的头上、不做�
 
 指到一件装备，就地摆出它在站内那一页上的说明，配装详情页与填表页共用
 `builds/tip.js`，实现只留一份。契约只有一条：格子上带 `data-d`，值是
-「页面\t名字\t分节」：详情页由 `render.js` 按赛季分片 `pool` 写，填表页由
-`form.js` 的 `fill()` 写，脚本本身因此不必认识行、槽位与词表。分节那一段解决同名
-不同效果：「玻璃拱顶」的 2 件与 4 件是两条效果，名字一样。
+4 段「页面\t名字\t分节\t主键」（赛季分片 `pool[k]` 为 10 元组，`e[9] = e["keys"][0]`）：详情页由 `render.js` 按赛季分片 `pool` 写，填表页由
+`form.js` 的 `fill()` 写（仅对非 `shopping-*` 且非 `分节` 行打标），脚本本身因此不必认识行、槽位与词表。分节与主键段消除同名与同节撞车：「玻璃拱顶」2 件与 4 件、武器与强化版本各归其条。
 
 说明另存文件，不进 `vocab.json.gz`，也不进页面。`convert-build.py` 从同一张 `desc_table()` 拆出两份键严格互斥的 `.json.gz`：
 
@@ -376,7 +375,7 @@ hash，`#set-3` 直达对应成员。视图开关落在左栏的头上、不做�
 | 倍率 | 固定 2 倍（导出宽 2216px） | 配料格名字 12px；跟 `devicePixelRatio` 走会让同一套配装在不同人机器上不一样大 |
 | `--vw` | 钉成图宽的百分之一 | site.css 那条 `max(1vw, …)` 在离屏量高时取窗口、在 SVG 里取图宽，两处不是一个数，量出来的高与画出来的高对不上 |
 
-`shot(root, opts)` 出图（返回 `{ blob, width, height, title, branchClass, hasNotes, compact }`），`show(res, opts)` 弹图，四处共用。浮层支持吸顶工具条（尺寸/体积、一键「复制图片」、`保存 PNG`、含注解配装的「仅配置 / 显示注解」切换与关闭），点击背板或 `Esc` 均可关闭；顶部 2px 分支色细线与底部单行 Starside 来源脚标仅注入克隆体，不改动页面 DOM。合集工具页（`#sheet[data-set]`）截图时仅取当前编辑的 `.set-body` 并保留 `#sheet.preview` 与分支色类，预览列数统一复用 `starsideForm.syncPreview`。样式表、字体（仅内联 `@font-face`）与图标做模块级 `Map` 缓存与 `Promise.all` 并发转换。**浮层只建一个反复用**：
+`shot(root, opts)` 出图（返回 `{ blob, width, height, title, branchClass, hasNotes, compact }`），`show(res, opts)` 弹图，四处共用。浮层支持吸顶工具条（尺寸/体积、一键「复制图片」、`保存 PNG`、含注解配装的「仅配置 / 显示注解」切换与关闭），点击背板或 `Esc` 均可关闭；顶部 2px 分支色细线与底部单行 Starside 来源脚标（详情页按 `location.search` / `main.dataset.buildId` 输出 `starside.work/builds/view/index.html?id=<season>/<slug>`，合集附 `#set-N`）仅注入克隆体，不改动页面 DOM。合集工具页（`#sheet[data-set]`）截图时仅取当前编辑的 `.set-body` 并保留 `#sheet.preview` 与分支色类，预览列数统一复用 `starsideForm.syncPreview`。样式表、字体（仅内联 `@font-face`）与图标做模块级 `Map` 缓存与 `Promise.all` 并发转换。**浮层只建一个反复用**：
 每次新建、在 `close` 事件里 `remove` 的写法看着更干净，那个事件不一定来（headless
 Chrome 里就没来），来不了就每截一次多攒一个浮层，各攥着一个几兆的 blob URL。浮层
 样式由脚本自己注入一小段 `<style>`，不写进 `builds/style.css`——审核台不引那一份。
@@ -770,7 +769,7 @@ PVP 之后「输出」还按着的话，它会照旧汇进隐藏 `input`，写�
   `socketOverrides`；`clearMods` 会剥掉其余模组。
 
 套装件从 `data/catalog/sets.json` 的 `derived.pieces`（每套 3 职业 × 5 部位）取：
-异域占掉的部位之外，件数多的套装先，按头盔 → 护臂 → 胸甲 → 腿部 → 职业物品填。
+异域占掉的部位之外，件数多的套装先，按头盔 → 臂铠 → 胸甲 → 腿甲 → 职业物品填（源稿槽位键保留 `护臂`、`腿部`）。
 同一套写了 2 件与 4 件两行按 4 件算；件数合计超过空出的部位即中止。
 
 `check_quality.py` 的 `DimExport` 断言全部配装导得出来，并逐栏钉住一套棱镜猎人。

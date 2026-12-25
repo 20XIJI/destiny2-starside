@@ -154,12 +154,17 @@
     var all = blocks(md)
     var h = all[0].fields
     var isS = h['合集'] === '是'
-    var cls = '', branch = '', tag = ''
+    var cls = '', branch = '', tags = []
     var cores = []
     for (var i = 0; i < (isS ? all.length : 1); i++) {
       var fields = all[i].fields
       branch = branch || fields['分支'] || ''
-      tag = tag || fields['标签'] || ''
+      if (fields['标签']) {
+        fields['标签'].split('、').forEach(function (t) {
+          t = t.trim()
+          if (t && tags.indexOf(t) === -1) tags.push(t)
+        })
+      }
       if (fields['核心']) cores.push(fields['核心'])
       if (isS && !i) continue
       var c = (fields['职业'] || '').split('#')[0].trim()
@@ -172,7 +177,7 @@
       branch: branch,
       scene: h['场景'] || '',
       tier: h['强度'] || '',
-      tag: tag,
+      tag: tags.join('、'),
       cores: cores,
       set: isS ? all.length - 1 : 0,
       miss: md ? lacking(md) : [],

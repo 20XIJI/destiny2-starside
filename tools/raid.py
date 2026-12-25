@@ -29,28 +29,31 @@ from markup import (
 )
 
 CELL_BREAK = "\\\\"
-ANY_SLOTS = ("头", "手臂", "护甲", "腿", "职业物品")
+ANY_SLOTS = markup.ARMOR_PARTS
 SLOT_ORDER = {
     "头": 0,
     "头部": 0,
+    "头盔": 0,
     "臂": 1,
     "手臂": 1,
+    "臂铠": 1,
     "胸": 2,
     "胸部": 2,
     "胸甲": 2,
     "护甲": 2,
     "腿": 3,
     "腿部": 3,
+    "腿甲": 3,
     "职": 4,
     "职业物品": 4,
     "任意": 5,
     "任意部位": 5,
 }
 SLOT_SHORT = {
-    "头部": "头",
-    "手臂": "手臂",
-    "胸部": "护甲",
-    "腿部": "腿",
+    "头部": "头盔",
+    "手臂": "臂铠",
+    "胸部": "胸甲",
+    "腿部": "腿甲",
     "职业物品": "职业物品",
 }
 
@@ -115,7 +118,7 @@ def _weapon_info() -> dict[str, dict[str, str]]:
         el_cls, el_zh = rows.ELEMENT[rec["defaultDamageType"]]
         info = {
             "hash": h,
-            "icon": facts.icon_local(h) or "",
+            "icon": facts.icon_local("item:" + h) or "",
             "type": zh.get("itemTypeDisplayName") or "",
             "frame": frame,
             "el_cls": el_cls,
@@ -142,39 +145,38 @@ def _set_info() -> dict[str, dict[str, Any]]:
 
     out: dict[str, dict[str, Any]] = {}
     seen_bonus: set[tuple[str, str]] = set()
-    dex = pagedex.read("armor-sets")
-    if dex:
-        for entry in dex.get("entries") or ():
-            anchor = entry.get("anchor") or ""
-            kind = entry.get("kind") or ""
-            sname = entry.get("name") or ""
-            if not anchor or not sname or (anchor, kind) in seen_bonus:
-                continue
-            seen_bonus.add((anchor, kind))
-            desc = entry.get("desc") or ""
-            bm = re.match(r'<p class="bn">([^<]+)</p>(.*)', desc, re.S)
-            bname = htmllib.unescape(bm.group(1)).strip() if bm else ""
-            body_html = bm.group(2).strip() if bm else desc.strip()
-            icon_rel = (entry.get("icon") or "").lstrip("/")
-            icon_abs = os.path.join(shell.SITE, icon_rel)
-            w, h = 40, 40
-            if icon_rel and os.path.exists(icon_abs):
-                with open(icon_abs, "rb") as img_f:
-                    w, h = markup.img_size(img_f.read())
-            row = out.setdefault(
-                sname,
-                {"href": "armor-sets/index.html#" + anchor, "bonuses": [], "tags": ""},
-            )
-            row["bonuses"].append(
-                {
-                    "icon": icon_rel,
-                    "w": w,
-                    "h": h,
-                    "pieces": kind,
-                    "name": bname,
-                    "body_html": body_html,
-                }
-            )
+    dex = pagedex.must_read("armor-sets")
+    for entry in dex.get("entries") or ():
+        anchor = entry.get("anchor") or ""
+        kind = entry.get("kind") or ""
+        sname = entry.get("name") or ""
+        if not anchor or not sname or (anchor, kind) in seen_bonus:
+            continue
+        seen_bonus.add((anchor, kind))
+        desc = entry.get("desc") or ""
+        bm = re.match(r'<p class="bn">([^<]+)</p>(.*)', desc, re.S)
+        bname = htmllib.unescape(bm.group(1)).strip() if bm else ""
+        body_html = bm.group(2).strip() if bm else desc.strip()
+        icon_rel = (entry.get("icon") or "").lstrip("/")
+        icon_abs = os.path.join(shell.SITE, icon_rel)
+        w, h = 40, 40
+        if icon_rel and os.path.exists(icon_abs):
+            with open(icon_abs, "rb") as img_f:
+                w, h = markup.img_size(img_f.read())
+        row = out.setdefault(
+            sname,
+            {"href": "armor-sets/index.html#" + anchor, "bonuses": [], "tags": ""},
+        )
+        row["bonuses"].append(
+            {
+                "icon": icon_rel,
+                "w": w,
+                "h": h,
+                "pieces": kind,
+                "name": bname,
+                "body_html": body_html,
+            }
+        )
     facts, _ = resolve.shared()
     for h, rec in facts.sets.items():
         zh = (rec.get("i18n") or {}).get("zh-CN") or {}
@@ -499,7 +501,7 @@ def _parse_armor_slot(frag: str) -> tuple[int, str, list[str]]:
 
 
 def _render_armor_drops(arm_frags: list[str], icons: Any, set_name: str) -> str:
-    """只渲染猎人单职业护甲，去掉套盒边框并按「头 → 手臂 → 护甲 → 腿 → 职业物品」排序。"""
+    """只渲染猎人单职业护甲，去掉套盒边框并按「头盔 → 臂铠 → 胸甲 → 腿甲 → 职业物品」排序。"""
     parsed = sorted(
         (_parse_armor_slot(f) for f in arm_frags),
         key=lambda item: item[0],

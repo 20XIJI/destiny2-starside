@@ -28,7 +28,9 @@ async function eds(ctx, body, user) {
     if (op === 'del') {
       ctx.checked(await ref.remove())
     } else {
-      const set = { name: String(body.name || ''), lv, at }
+      const name = String(body.name || '').trim()
+      if (!name) throw new Error('bad name')
+      const set = { name, lv, at }
       if (old) ctx.checked(await ref.update(set))
       else ctx.checked(await ref.set(set))
     }

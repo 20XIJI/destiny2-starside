@@ -22,7 +22,7 @@ def render_html() -> str:
     head = shell.head(PAGE_TITLE, PAGE_DESC, sky=True, sheets=["style.css"]).replace(
         "</head>", '<script src="app.js" defer></script>\n</head>', 1
     )
-    page_head = '<header class="page-head" data-sky-end=".ps-bar">\n<h1>公告图生成器</h1>\n</header>\n'
+    page_head = shell.page_head("公告图生成器", attrs=' data-sky-end=".ps-bar"')
     main = (
         '<main id="poster-app" class="ps-app">\n'
         '<section id="poster-workspace" aria-label="公告图工作区">\n'
