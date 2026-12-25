@@ -27,8 +27,8 @@ S29_SHARD = os.path.join(shell.SITE, "builds", "shards", "s29.json.gz")
 MOD_VARIANTS = os.path.join(shell.ROOT, "data", "derived", "mod-variants.json")
 
 PAGE_TITLE = "增伤与减伤计算器 · Starside"
-PAGE_DESC = (
-    "Destiny 2 武器增伤 & 易伤（294 条）与伤害抗性 & 有效生命（145 条）交互计算器："
+PAGE_DESC_TMPL = (
+    "Destiny 2 武器增伤 & 易伤（%d 条）与伤害抗性 & 有效生命（%d 条）交互计算器："
     "支持 8 类目标档位、单神器硬互斥、活动压光与威胁倍率、配装一键导入与链接分享。"
 )
 STAMP = "2026.12.7"
@@ -86,25 +86,49 @@ VALID_WD_FORMULAS = frozenset(
 )
 
 
+_STACK_FORMULAS = frozenset(
+    {
+        "table",
+        "linear",
+        "modPoly",
+        "resistPoly",
+        "frostArmor",
+        "techeun",
+        "yearningEcho",
+        "expDecay",
+        "modeStackTable",
+        "modeStackLinear",
+        "dmt",
+        "inverseLinear",
+        "lerp",
+        "stepThreshold",
+        "nlb",
+        "outbreak",
+        "weaken",
+        "surge",
+    }
+)
+
+
 _FIXED_FORMULA_PEAKS: dict[str, float] = {
     "weaken": 0.35,
     "radiant": 0.20,
     "surge": 0.25,
     "weaponsStat": 0.15,
-    "primaryHoning": 0.30,
+    "primaryHoning": 0.12,
     "expandingAbyss": 0.35,
     "torch": 0.10,
     "wrecker": 0.40,
     "dmt": 0.20,
     "nlb": 1.00,
-    "outbreak": 3.50,
+    "outbreak": 3.00,
     "resistPoly": 0.50,
-    "frostArmor": 0.36,
+    "frostArmor": 0.50,
     "modPoly": 0.30,
     "spark": 0.25,
-    "facetProtection": 0.15,
+    "facetProtection": 0.25,
     "techeun": 0.15,
-    "yearningEcho": 0.06,
+    "yearningEcho": 0.15,
 }
 
 
@@ -195,6 +219,33 @@ def _resolve_full_info(s: dict[str, Any], facts: resolve.Facts) -> str | None:
             rg = facts.mechanic(resolved[0]).get("details")
             if rg and rg.strip():
                 return rg.strip()
+        for ref in refs:
+            resolved = _resolve_rec(str(ref), facts)
+            if resolved is None or not resolved[0].startswith("item:"):
+                continue
+            rec = resolved[1]
+            itype = rec.get("itemType")
+            if itype == 2:
+                for entry in (rec.get("sockets") or {}).get("socketEntries") or ():
+                    ih = entry.get("singleInitialItemHash")
+                    if not ih:
+                        continue
+                    pit = facts.items.get(str(ih))
+                    for perk in (pit or {}).get("perks") or ():
+                        ph = perk.get("perkHash")
+                        if not ph:
+                            continue
+                        rg = facts.mechanic("perk:%s" % ph).get("details")
+                        if rg and rg.strip():
+                            return rg.strip()
+            elif itype == 19:
+                for perk in rec.get("perks") or ():
+                    ph = perk.get("perkHash")
+                    if not ph:
+                        continue
+                    rg = facts.mechanic("perk:%s" % ph).get("details")
+                    if rg and rg.strip():
+                        return rg.strip()
     return None
 
 
@@ -389,6 +440,30 @@ def _validate_mode(
         formula = s.get("formula")
         if not isinstance(formula, dict) or formula.get("type") not in valid_formulas:
             errs.append("%s: 非法 formula %r" % (loc, formula))
+        else:
+            ft = formula.get("type")
+            kind = s.get("kind")
+            raw_st = s.get("stacks")
+            st: dict[str, Any] = raw_st if isinstance(raw_st, dict) else {}
+            uses_stack_grant = (s.get("resistGrant") == "stacks") or (s.get("surgeGrant") == "stacks")
+            if kind == "stacks" and ft not in _STACK_FORMULAS and not uses_stack_grant:
+                errs.append("%s: kind=stacks 不能配不吃层数的公式 %r" % (loc, ft))
+            smax = None
+            opts = st.get("options")
+            raw_inp = st.get("input")
+            inp: dict[str, Any] = raw_inp if isinstance(raw_inp, dict) else {}
+            if isinstance(opts, list) and opts:
+                smax = max(opts)
+            elif isinstance(inp.get("max"), (int, float)):
+                smax = inp["max"]
+            if kind == "stacks" and smax is not None:
+                if ft == "linear" and isinstance(formula.get("max"), (int, float)) and formula["max"] != smax:
+                    errs.append("%s: linear formula.max=%r 与 stacks 上限 %r 不一致" % (loc, formula["max"], smax))
+                if ft == "table":
+                    off = formula.get("offset", 1)
+                    vals = formula.get("vals") or ()
+                    if isinstance(off, int) and (smax - off + 1) != len(vals):
+                        errs.append("%s: table 长度 %d 与 stacks 上限 %r (offset=%d) 不一致" % (loc, len(vals), smax, off))
 
         refs = s.get("refs")
         if not isinstance(refs, list):
@@ -400,6 +475,11 @@ def _validate_mode(
                     errs.append("%s: 非法 EntityRef %r" % (loc, ref))
                 elif facts.at(rs) is None:
                     errs.append("%s: ref %s 在 data/ 事实表中不存在" % (loc, rs))
+                elif s.get("sub") == "异域武器" and rs.startswith("item:"):
+                    rec = facts.at(rs) or {}
+                    pci = str((rec.get("plug") or {}).get("plugCategoryIdentifier") or "")
+                    if ".aspects" in pci or ".fragments" in pci:
+                        errs.append("%s: 异域武器误引用分支星相/碎片 %s" % (loc, rs))
 
         set_hash = s.get("setHash")
         set_pieces = s.get("setPieces", 0)
@@ -512,9 +592,10 @@ def _peak_value(mode: str, s: dict[str, Any]) -> float:
         val = _max_num(f.get("modes"))
     elif ft == "modeStackLinear":
         mx = float((s.get("stacks") or {}).get("max") or 1)
+        modes = f.get("enhancedModes") or f.get("modes") or ()
         vals = [
             float(cfg.get("cap") or (float(cfg.get("base") or 0.0) + float(cfg.get("slope") or 0.0) * mx))
-            for cfg in (f.get("modes") or ())
+            for cfg in modes
             if isinstance(cfg, dict)
         ]
         val = max(vals) if vals else 0.0
@@ -663,7 +744,7 @@ def render_html(
     )
     head = shell.head(
         PAGE_TITLE,
-        PAGE_DESC,
+        PAGE_DESC_TMPL % (wd_count, dr_count),
         sky=True,
         sheets=["../assets/controls.css", "style.css"],
         pre_head=pre_calc,

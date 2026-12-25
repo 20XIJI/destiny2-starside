@@ -165,10 +165,10 @@
 | 远程护盾 | {ico|![](icons/3432c2592a.webp)} | {exotic|玄武行动之刃} | 防护护盾为{enemy|自己}与{enemy|盟友}提高武器伤害 | 5%{pvp|[5%]} | 10 秒{pvp|[10 秒]} | 再次穿过护盾可续期。 |
 | 领航员 | {ico|![](icons/110a0c464b.webp)} | {ammo-special|特殊弹药}追踪步枪 | 持有{el-strand|织造铠甲}期间 | 25%{pvp|[5%]} | 常驻 |  |
 | 杀手之牙 | {ico|![](icons/1bc61f14b6.webp)} | {ammo-special|特殊弹药}霰弹枪 | 固有：对堕落者与背弃者的伤害提高 | 10%{pvp|[无]} | 常驻 |  |
-| 焚天者誓约 | {ico|![](icons/b7ac962b3a.webp)} | 主武器斥候步枪 | 固有：对卡巴尔的伤害提高 | 18%{pvp|[无]} | 常驻 |  |
+| 焚天者誓约 | {ico|![](icons/b7ac962b3a.webp)} | 主武器斥候步枪 | 固有：对卡巴尔的伤害提高 | 11%{pvp|[无]} | 常驻 |  |
 | 维王者之剑 | {ico|![](icons/060ec2dcdc.webp)} | {ammo-special|特殊弹药}偃月\\{note|（泰坦专属）} | 固有：对 Vex 的伤害提高 | 25%{pvp|[无]} | 常驻 |  |
 | 巴克里斯面具 | {ico|![](icons/71a0fcdb30.webp)} | 猎人头盔\\{note|（需装备电弧或冰影超能）} | 使用{exotic|凌光偏转}{note|（职业技能）}叠一层，最多 3 层 | {stack|1 层} 10%{pvp|[10%]}\\ {stack|2 层} 21%{pvp|[21%]}\\ {stack|3 层} 33%{pvp|[33%]} | 11 秒{pvp|[11 秒]} | 只作用于{el-arc|电弧}与{el-stasis|冰影}武器，以及{exotic|狼王}。 |
-| 亚克兴角战役钻机 | {ico|![](icons/4a65a70f7d.webp)} | 泰坦胸甲 | 自动步枪或机枪击杀叠一层，最多 10 层 | 每层 1.6%{pvp|[1.6%]} | 随层数 |  |
+| 亚克兴角战役钻机 | {ico|![](icons/4a65a70f7d.webp)} | 泰坦胸甲 | 自动步枪或机枪击杀叠一层，最多 10 层 | 每层 1.5%{pvp|[1.5%]} | 随层数 |  |
 | 燃烧舞步之道 | {ico|![](icons/743621eb50.webp)} | 泰坦腿部\\{note|（需装备咆哮烈焰）} | {el-solar|咆哮烈焰}的层数提高{el-solar|烈日}武器伤害，最多 3 层 | {stack|1 层} 6%{pvp|[6%]}\\ {stack|2 层} 9.2%{pvp|[9.2%]}\\ {stack|3 层} 12.4%{pvp|[12.4%]} | 随{el-solar|咆哮烈焰} | 另提高{deb-solar|点燃}伤害：\\ {stack|1 层} 5%\\ {stack|2 层} 10%\\ {stack|3 层} 15% |
 | 动能固有加成 | {ico|![](icons/f1e9fc4849.webp)} | {ammo-special|特殊弹药}武器 | 固有：{el-kinetic|动能}{ammo-special|特殊弹药}武器的基础伤害高于同类元素武器 | 15%{pvp|[无]} | 常驻 | 对{bar-yellow|首领}无效。\\ 对{bar-yellow|初级首领}、{enemy|勇士}、{bar-orange|橙血}、{bar-red|红血}与多数载具生效。 |
 | 动能固有加成 | {ico|![](icons/f1e9fc4849.webp)} | 主武器 | 固有：{el-kinetic|动能}主武器的基础伤害高于同类元素武器 | 10%{pvp|[无]} | 常驻 | 对{bar-yellow|首领}无效。\\ 对{bar-yellow|初级首领}、{enemy|勇士}、{bar-orange|橙血}、{bar-red|红血}与多数载具生效。 |
@@ -178,7 +178,7 @@
 | 银白重炮 | {ico|![](icons/dfaccfe147.webp)} | 女王兰香炉 | 持有{armor-charge|护甲充能}时：开火箭发射器，消耗一层换取弑神弹头 | 15%{pvp|[15%]} | 4.5 秒{pvp|[4.5 秒]} | {buff|增益}生效期间不再继续消耗{armor-charge|护甲充能}。 |
 | 银白箭袋 | {ico|![](icons/30be4e70b1.webp)} | 好奇之器 | 持有{armor-charge|护甲充能}时：填装弓箭，获得 3 层弑神箭簇 | 主武器 35%\\ {ammo-heavy|威能弹药}武器 25%{pvp|[无]} | 随层数 |  |
 | 组合银白利刃 | {ico|![](icons/4fc382ed9c.webp)} | 加密数据盘 | 攻击、停顿、再攻击 | 15%{pvp|[15%]} | 5 秒{pvp|[5 秒]} | 不可续期。 |
-| 元素超驰 | {ico|![](icons/d1423ce15b.webp)} | 好奇之器 | 拾取元素拾取物 | 22%{pvp|[5.5%]} | 7 秒{pvp|[7 秒]} | 界面写的是激涌加成，实际不是——它与全部{buff|增益}叠加。 |
+| 元素超驰 | {ico|![](icons/d1423ce15b.webp)} | 好奇之器 | 拾取元素拾取物 | 22%{pvp|[6%]} | 7 秒{pvp|[7 秒]} | 界面写的是激涌加成，实际不是——它与全部{buff|增益}叠加。 |
 | 扩展深渊 | {ico|![](icons/579466a7de.webp)} | 猎人日志 | 提高{deb-void|虚弱}效果本身的数值 | 15% → 25%\\ 30% → 35%\\ 35% → 40%{pvp|[7.5% → 10%]} | 随{deb-void|虚弱}持续 | 只作用于{el-void|虚空}伤害，对{exotic|神圣裁决}无效。 |
 | 严酷折射 | {ico|![](icons/f5db2718b8.webp)} | 废墟石板 | 追踪步枪命中受同元素{debuff|减益}目标 3 次（{exotic|缩影}需对任意{debuff|减益}目标命中 4 次） | 传说 50%{pvp|[50%]}\\ {exotic|异域}特殊与{exotic|北极星} 35%{pvp|[35%]}\\ {exotic|缩影} 20%{pvp|[20%]} | 4 秒{pvp|[4 秒]} | 元素{debuff|减益}：\\ {el-arc|电弧}：{deb-arc|致盲}、{deb-arc|震颤}\\ {el-solar|烈日}：{deb-solar|灼烧}\\ {el-void|虚空}：{deb-void|压制}、{deb-void|不稳定}、{deb-void|虚弱}\\ {el-stasis|冰影}：{deb-stasis|减速}、{deb-stasis|冻结}\\ {el-strand|缚丝}：{deb-strand|割裂}、{deb-strand|悬停}、{deb-strand|瓦解} |
 | 狙击手冥想 | {ico|![](icons/c498e1114b.webp)} | 加密数据盘 | 狙击步枪直击命中叠层 | {stack|1 层} 2.8%\\ {stack|2 层} 5.7%\\ {stack|3 层} 9%\\ {stack|4 层} 12%\\ {stack|5 层} 15%{pvp|[无]} | 7 秒 | 可续期。\\ 同时提高稳定性与填装速度。 |

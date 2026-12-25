@@ -580,7 +580,7 @@ test('weapons: PvP simulator, pool.fx, exotic overrides, and FX align with godro
   const ghRamp = T.pvpView(iGh, T.compute(iGh, rollGh))
   assert.equal(ghRamp.ttk.toFixed(2), '0.60')
   assert.equal(ghRamp.kill, '6 精准，1 直击')
-  assert.equal(ghRamp.bodyDmg.toFixed(2), '20.63')
+  assert.equal(ghRamp.bodyDmg.toFixed(2), '20.62')
   delete T.S.perkStep[rampHash]
   const iKc = T.BY_HASH.wpn['3332538050']
   const rollKc = T.rollOf(iKc)
@@ -801,12 +801,27 @@ test('weapons: PvP simulator, pool.fx, exotic overrides, and FX align with godro
   assert.match(TEXT_GZ.pvps['2889515627'], /持续 7\.5 秒/, '柔缓强化 pvp_summary 应为 7.5 秒')
 
   // FX_GROUPS alignment checks
-  T.S.fx = ['3469412970', '537774543', '531057500', '4208512216']
+  T.S.fx = ['3469412970', '537774543', '531057500', '4208512216', '2586562813', 'ability_amplified', '2722573683', '2722573681', '858592012', '593361144', '2272984657']
   const fxById = Object.fromEntries(T.fxAll().map((f) => [f.id, JSON.parse(JSON.stringify(f))]))
   assert.deepEqual(fxById['3469412970'].stats, { '稳定性': 20, '辅助瞄准': 15, '空中效率': 40 })
   assert.deepEqual(fxById['537774543'].stats, { '操控性': 100 })
   assert.deepEqual(fxById['531057500'].stats, { '充能效率': [30, 53, 60] })
   assert.equal(fxById['4208512216'].reloadDurationMod, 0.922)
+  assert.equal(fxById['4208512216'].handlingDurationMod, 0.922)
+  assert.deepEqual(fxById['2586562813'].stats, { '填装速度': [10, 15, 17] })
+  assert.deepEqual(fxById['ability_amplified'].stats, { '操控性': 30 })
+  assert.equal(fxById['ability_amplified'].handlingDurationMod, 0.9)
+  assert.equal(fxById['2722573683'].dmg, 1.5)
+  assert.equal(fxById['2722573681'].dmg, 1.5)
+  assert.deepEqual(fxById['858592012'].stats, { '操控性': [15, 18, 21, 24, 30], '填装速度': [35, 40, 46, 52, 60] })
+  assert.deepEqual(fxById['858592012'].reloadDurationMod, [0.95, 0.94, 0.93, 0.92, 0.9])
+  assert.deepEqual(fxById['593361144'].stats, { '稳定性': [10, 25], '操控性': [25, 35] })
+  assert.deepEqual(fxById['593361144'].handlingDurationMod, [0.95, 0.9])
+  assert.equal(fxById['2272984657'], undefined, '霸道回声已不再提供稳定性，不应留在 FX_GROUPS')
+  assert.deepEqual(T.perkSpec(T.PIDX[288411554]).dmg, [1.11, 1.22, 1.33])
+  assert.deepEqual(T.perkSpec(T.PIDX[3425386926]).dmg, [1.11, 1.22, 1.33])
+  assert.deepEqual(T.perkSpec(T.PIDX[557221067]).dmg, [1.1, 1.2, 1.3])
+  assert.deepEqual(T.perkSpec(T.PIDX[2896748467]).dmg, [1.1, 1.2, 1.3])
   T.S.fx = []
 })
 

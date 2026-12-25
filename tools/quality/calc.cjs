@@ -260,7 +260,21 @@ test('calc WD: remaining formula types (primaryHoning, targetMap, modeTargetMap,
     ['hakke-breach-armaments', 'construct', { __enhanced: true }, 0.35, 1e-6],
     ['praxic-blade-forms', 'boss', { 'praxic-blade-forms:m': 1 }, 0.15, 1e-6],
     ['elemental-honing', 'boss', { 'elemental-honing': 5, 'elemental-honing:m': 1 }, 0.40, 1e-6],
-    ['adaptive-munitions', 'shield', { 'adaptive-munitions': 5, 'adaptive-munitions:m': 0 }, 0.70, 1e-6],
+    ['adaptive-munitions', 'shield', { 'adaptive-munitions': 5, 'adaptive-munitions:m': 0, __enhanced: false }, 0.50, 1e-6],
+    ['adaptive-munitions', 'shield', { 'adaptive-munitions': 5, 'adaptive-munitions:m': 0, __enhanced: true }, 0.70, 1e-6],
+    ['snipers-mediation', 'boss', { 'snipers-mediation': 5 }, 0.15, 1e-6],
+    ['adrenaline-junkie', 'boss', { 'adrenaline-junkie': 5 }, 0.333, 1e-6],
+    ['swashbuckler', 'boss', { swashbuckler: 5 }, 0.333, 1e-6],
+    ['precision-instrument', 'boss', { 'precision-instrument': 6, __enhanced: false }, 0.25, 1e-6],
+    ['precision-instrument', 'boss', { 'precision-instrument': 6, __enhanced: true }, 0.30, 1e-6],
+    ['rampage', 'boss', { rampage: 3, __enhanced: false }, 0.33, 1e-6],
+    ['rampage', 'boss', { rampage: 3, __enhanced: true }, 0.33, 1e-6],
+    ['recombination', 'boss', { recombination: 10, __enhanced: false }, 1.0, 1e-6],
+    ['recombination', 'boss', { recombination: 8, __enhanced: true }, 1.0, 1e-6],
+    ['hazardous-propulsion', 'boss', { 'hazardous-propulsion': 1 }, 0.10, 1e-6],
+    ['hazardous-propulsion', 'boss', { 'hazardous-propulsion': 6 }, 0.35, 1e-6],
+    ['harmonic-resonance', 'boss', { 'harmonic-resonance': 2 }, 0.0333, 1e-6],
+    ['harmonic-resonance', 'boss', { 'harmonic-resonance': 3 }, 0.10, 1e-6],
     ['dead-mans-tale', 'boss', { 'dead-mans-tale': 5, 'dead-mans-tale:m': 1 }, 0.45, 1e-6],
     ['dead-mans-tale', 'boss', { 'dead-mans-tale': 5, 'dead-mans-tale:m': 0 }, 0.17, 1e-6],
     ['torch', 'minor', {}, 0],
@@ -286,6 +300,26 @@ test('calc WD: remaining formula types (primaryHoning, targetMap, modeTargetMap,
     if (eps) approx(got, want, eps, `${id}/${target}`)
     else assert.equal(got, want, `${id}/${target}`)
   }
+
+  // Universal stack scaling + ref integrity + DR exhaust/sever/old-gods-boon/promised-4pc regressions
+  assert.deepEqual(byId['bastion-exotic'].hashes, ['2415517654'], 'bastion-exotic 仅应绑定异域融合步枪哈希，不得混入虚空星相')
+  assert.deepEqual(byId['focused-fire'].hashes, [], '活动赐福集中火力不得绑定三头犬催化主键')
+  for (const s of wd.sources) {
+    if (s.kind !== 'stacks' || s.surgeGrant === 'stacks') continue
+    const st = s.stacks || {}
+    const lo = Array.isArray(st.options) ? Math.min(...st.options) : (st.input?.min ?? 1)
+    const hi = Array.isArray(st.options) ? Math.max(...st.options) : (st.input?.max ?? 5)
+    if (lo === hi) continue
+    const tgt = (s.targets && s.targets[0]) || 'boss'
+    const vLo = eng.valueAt(wd, { ...base, [s.id]: lo }, s, tgt)
+    const vHi = eng.valueAt(wd, { ...base, [s.id]: hi }, s, tgt)
+    assert.notEqual(vLo, vHi, `WD ${s.id} kind=stacks 在端点 ${lo} 与 ${hi} 计算结果相同，疑似误配 const`)
+  }
+  const drBase = eng.defaults(dr)
+  approx(eng.computeDR(dr, { ...drBase, 'old-gods-boon': 4 }).totalDR, 0.40, 1e-6, '旧神恩惠 4 层应为 40%')
+  approx(eng.computeDR(dr, { ...drBase, promised: true, 'promised-4pc': true }).totalDR, 1 - 0.75 * 0.75, 1e-6, '应许之物 2+4 件应由抵抗×2 与疲惫乘算得 43.75%')
+  approx(eng.computeDR(dr, { ...drBase, exhaust: true, 'promised-4pc': true }).totalDR, 0.25, 1e-6, '通用疲惫开启时应阻断应许之物 4 件防重复叠加')
+  approx(eng.computeDR(dr, { ...drBase, resist: 2, sever: true }).totalDR, 1 - 0.75 * 0.60, 1e-6, '割裂为敌方降伤，应与玩家抵抗乘算得 55%')
 })
 
 test('calc share codec: round-trip and malformed input -> INVALID_SHARE', () => {

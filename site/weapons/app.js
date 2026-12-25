@@ -1059,19 +1059,19 @@
   var FX_GROUPS = [
     { id: 'armor', name: '护甲模组', items: [
       { id: '2899505723', name: '空中补偿器', stats: { '空中效率': [15, 25, 30] } },
-      { id: '2586562813', name: '装弹装置', stats: { '填装速度': [10, 15, 18] }, reloadDurationMod: 0.85 },
+      { id: '2586562813', name: '装弹装置', stats: { '填装速度': [10, 15, 17] }, reloadDurationMod: 0.85 },
       { id: '2467203039', name: '瞄准性能', stats: { '辅助瞄准': [5, 8, 10] } },
       { id: '14520248', name: '武器激涌', dmg: [1.03, 1.045, 1.055, 1.06] },
       { id: '531057500', name: '光明利刃', types: ['刀剑'], stats: { '充能效率': [30, 53, 60] } }
     ] },
     { id: 'buff', name: '增益', items: [
-      { id: 'ability_amplified', name: '增幅', stats: { '操控性': 40 }, handlingDurationMod: 0.95 },
+      { id: 'ability_amplified', name: '增幅', stats: { '操控性': 30 }, handlingDurationMod: 0.9 },
       { id: 'ability_radiant', name: '焕光', dmg: 1.1 },
       { id: '1190101211', name: '超凡', dmg: 1.05 }
     ] },
     { id: 'super', name: '超能', items: [
-      { id: '2722573683', name: '暗影箭矢：狩猎陷阱', dmg: 1.35 },
-      { id: '2722573681', name: '暗影箭矢：莫比乌斯箭袋', dmg: 1.3 },
+      { id: '2722573683', name: '暗影箭矢：狩猎陷阱', dmg: 1.5 },
+      { id: '2722573681', name: '暗影箭矢：莫比乌斯箭袋', dmg: 1.5 },
       { id: '4260353953', name: '黎明护罩', stats: { '操控性': 50, '填装速度': 50 } },
       { id: '2274196887', name: '光焰之井', dmg: 1.25 }
     ] },
@@ -1081,12 +1081,11 @@
       { id: '3066103999', name: '各就各位', stats: { '填装速度': [5, 10, 15, 20, 25, 30, 35, 40, 45, 50] } }
     ] },
     { id: 'frag', name: '碎片', items: [
-      { id: '2272984657', name: '霸道回声', stats: { '稳定性': 30 } },
       { id: '362132290', name: '回火余烬', stats: { '空中效率': 20 } },
       { id: '124726497', name: '指挥琢面', stats: { '稳定性': 20, '辅助瞄准': 15, '空中效率': 40 } },
       { id: '2626922126', name: '黎明琢面', dmg: 1.1 },
       { id: '1727069361', name: '频率火花', stats: { '稳定性': 15, '填装速度': 50 }, reloadDurationMod: 0.8 },
-      { id: '4208512216', name: '上升丝线', stats: { '操控性': 40, '空中效率': 30, '填装速度': 40 }, reloadDurationMod: 0.922 },
+      { id: '4208512216', name: '上升丝线', stats: { '操控性': 40, '空中效率': 30, '填装速度': 40 }, reloadDurationMod: 0.922, handlingDurationMod: 0.922 },
       { id: '3469412970', name: '晶石之吟', stats: { '稳定性': 20, '辅助瞄准': 15, '空中效率': 40 } },
       { id: '537774543', name: '刺激的低语', stats: { '操控性': 100 } }
     ] },
@@ -1104,23 +1103,23 @@
       { id: '2341747657', name: '命运眷顾', stats: { '稳定性': 25, '操控性': 25 } },
       { id: '2663272111', name: '傻瓜雷达', stats: { '空中效率': 20 } },
       { id: '3241194940', name: '猖獗雄狮', stats: { '稳定性': 30, '射程': 5, '空中效率': 50 } },
-      { id: '1694242448', name: '幸运裤', types: ['手炮'], stats: { '空中效率': 20 } },
+      { id: '1694242448', name: '幸运裤', types: ['手炮'], stats: { '操控性': 100, '空中效率': 20 }, handlingDurationMod: 0.2 },
       { id: '3347978672', name: '月之阵营靴', stats: { '稳定性': 30, '射程': 5, '填装速度': 100 }, reloadDurationMod: 0.9 },
-      { id: '481860151', name: '机工诡诈臂袖', types: ['手枪'], stats: { '操控性': 100, '空中效率': 50, '填装速度': 100 }, dmg: 1.1 },
+      { id: '481860151', name: '机工诡诈臂袖', types: ['手枪'], stats: { '操控性': 100, '空中效率': 50, '填装速度': 100 }, dmg: 1.1, reloadDurationMod: 0.9 },
       { id: '3824622015', name: '亡灵之握', stats: { '空中效率': 30 } },
-      { id: '569260333', name: '没有B计划', types: ['霰弹枪'], stats: { '空中效率': 30 }, dmg: 1.1 },
+      { id: '569260333', name: '没有B计划', types: ['霰弹枪'], stats: { '填装速度': 30, '空中效率': 30 }, dmg: 1.1 },
       { id: '1449897496', name: '守誓者', types: ['战斗弓箭'], stats: { '蓄力时间': 10, '空中效率': 40 } },
       { id: '1147638875', name: '毒蛇面貌', stats: { '操控性': 35, '空中效率': 10, '填装速度': 35 } },
-      { id: '3241194941', name: '和平守护者', types: ['微型冲锋枪'], stats: { '操控性': 50, '空中效率': 40 } },
+      { id: '3241194941', name: '和平守护者', types: ['微型冲锋枪'], stats: { '操控性': 50, '空中效率': 40 }, handlingDurationMod: 0.55 },
       { id: '235075862', name: '游隼胫甲', stats: { '空中效率': 20 } },
       { id: '117669763', name: '光辉跳舞机', stats: { '稳定性': 30, '射程': 5, '空中效率': 20 } },
       { id: '4222205045', name: '火焰润雨', types: ['融合步枪', '线性融合步枪'], stats: { '空中效率': 30 } },
-      { id: '2805134531', name: '封印阿罕卡拉护手', stats: { '空中效率': 50 }, dmg: 1.2 },
-      { id: '3268255645', name: '力量学派', stats: { '操控性': 30, '填装速度': 30 }, reloadDurationMod: 0.85 },
-      { id: '858592012', name: '快速装弹松身裤', stats: { '操控性': [40, 45, 50, 55], '填装速度': [40, 45, 50, 55] }, reloadDurationMod: [1, 0.925, 0.915, 0.91, 0.89] },
+      { id: '2805134531', name: '封印阿罕卡拉护手', stats: { '操控性': 100, '空中效率': 50 }, dmg: 1.2 },
+      { id: '3268255645', name: '力量学派', stats: { '操控性': 30, '填装速度': 30 }, reloadDurationMod: 0.85, handlingDurationMod: 0.8 },
+      { id: '858592012', name: '快速装弹松身裤', stats: { '操控性': [15, 18, 21, 24, 30], '填装速度': [35, 40, 46, 52, 60] }, reloadDurationMod: [0.95, 0.94, 0.93, 0.92, 0.9] },
       { id: '1731450287', name: '据点', types: ['刀剑'], stats: { '防御抗性': 100, '防御持久': 100 } },
-      { id: '1155472384', name: '合成感受器', stats: { '操控性': 35, '填装速度': 35 } },
-      { id: '593361144', name: '巨龙之影', stats: { '稳定性': 10 } },
+      { id: '1155472384', name: '合成感受器', stats: { '操控性': 35, '填装速度': 35 }, handlingDurationMod: 0.8 },
+      { id: '593361144', name: '巨龙之影', stats: { '稳定性': [10, 25], '操控性': [25, 35] }, handlingDurationMod: [0.95, 0.9] },
       { id: '926349160', name: '晨星圣典', stats: { '空中效率': 50 } },
       { id: '187957397', name: '特里同之罪', stats: { '填装速度': 50 } }
     ] }
@@ -1142,7 +1141,6 @@
     '4194622036': '83c6b789cfbe88a92f1d247ebf4ff62f',
     '83039194': 'd647fd2019707f044ce97b52f802e465',
     '3066103999': '6b1ce964c0d1dc6beba3083353efc3f6',
-    '2272984657': '958ff340ae4ce16d7cf71c5268a13919',
     '362132290': 'cddc93648f0917dc8bd6663d38d7c379',
     '124726497': '24e6282bf3ee1c2a53717ed085cec441',
     '2626922126': '684547ed1f97efdca37df4f1a5c5e699',
@@ -1237,14 +1235,20 @@
     } else if (dmg) {
       h.push(tag + '+' + parseFloat(((dmg - 1) * 100).toFixed(2)) + '%');
     }
-    if (e.reloadDurationMod != null) {
-      var rm = on ? fxPickStep(e.reloadDurationMod, step) : (Array.isArray(e.reloadDurationMod) ? e.reloadDurationMod[e.reloadDurationMod.length - 1] : e.reloadDurationMod);
-      if (rm < 1) { h.push('填装耗时 ×' + parseFloat(rm.toFixed(3))); }
-    }
-    if (e.handlingDurationMod != null) {
-      var hm = fxPickStep(e.handlingDurationMod, step);
-      if (hm < 1) { h.push('操控耗时 ×' + parseFloat(hm.toFixed(3))); }
-    }
+    [['reloadDurationMod', '填装耗时'], ['handlingDurationMod', '操控耗时']].forEach(function (pair) {
+      var v = e[pair[0]];
+      if (v == null) { return; }
+      if (Array.isArray(v)) {
+        if (on) {
+          var cur = fxPickStep(v, step);
+          if (cur < 1) { h.push(pair[1] + ' ×' + parseFloat(cur.toFixed(3))); }
+        } else if (v.some(function (x) { return x < 1; })) {
+          h.push(pair[1] + ' ×' + v.map(function (x) { return parseFloat(x.toFixed(3)); }).join('/'));
+        }
+      } else if (v < 1) {
+        h.push(pair[1] + ' ×' + parseFloat(v.toFixed(3)));
+      }
+    });
     return h.join(' · ');
   }
   function fxApplies(i, e) {

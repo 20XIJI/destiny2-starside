@@ -831,7 +831,8 @@
         val = evalTable(f.modes[modeIdx] || f.modes[0], n, f.offset);
         break;
       case 'modeStackLinear': {
-        const entry = f.modes[modeIdx] || f.modes[0];
+        const modes = (enhanced && f.enhancedModes) ? f.enhancedModes : f.modes;
+        const entry = modes[modeIdx] || modes[0];
         let y = Math.max(0, entry.slope * n);
         if (entry.cap !== undefined && y > entry.cap) y = entry.cap;
         val = y;
