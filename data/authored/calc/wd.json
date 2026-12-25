@@ -844,7 +844,7 @@
     },
     {
       "id": "hazardous-propulsion",
-      "code": "hp",
+      "code": "hp2",
       "cat": "empowering",
       "sub": "异域护甲",
       "name": "危险推力",

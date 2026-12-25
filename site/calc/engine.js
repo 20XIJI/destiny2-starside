@@ -1170,6 +1170,10 @@
       }
     }
 
+    const LEGACY_SHARE = {
+      wd: { hp: { id: 'hazardous-propulsion', val: 6 } }
+    };
+    const legacyMode = LEGACY_SHARE[parsed.m] || null;
     const byCode = Object.create(null);
     const list = (targetData && targetData.sources) || [];
     for (let i = 0; i < list.length; i++) byCode[list[i].code] = list[i];
@@ -1188,6 +1192,11 @@
         if (!SHARE_CODE_RE.test(k)) return fail;
         const src = byCode[k];
         if (!src) {
+          const leg = legacyMode && legacyMode[k];
+          if (leg && (v === 1 || v === true)) {
+            if (!raw[leg.id]) raw[leg.id] = leg.val;
+            continue;
+          }
           if (v !== true && (typeof v !== 'number' || !Number.isFinite(v))) return fail;
           continue;
         }

@@ -494,7 +494,7 @@ test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/
 
 test('weapons: PvP simulator, pool.fx, exotic overrides, and FX align with godroll.tv', () => {
   const appSrc = APP_RAW
-    .replace(/\}\(\)\);\s*$/, 'poolReady(); textReady(); pvpReady(); window.__PVP_TEST = Object.assign({ S, WR, BY_HASH, V, P, HSTAT, SIDX, PIDX, rollOf, defaultRoll, compute, plugButton, plugName, cellsOf, shownPlug, poolRow, fxDmgOf, fxAll, hasPerkBadge, perkSteps, perkStepOf, perkSpec, resolveAmmoSpec }, PVP);\n}());\n')
+    .replace(/\}\(\)\);\s*$/, 'poolReady(); textReady(); pvpReady(); window.__PVP_TEST = Object.assign({ S, WR, BY_HASH, V, P, HSTAT, SIDX, PIDX, typeName, handlingTimes, rollOf, defaultRoll, compute, plugButton, plugName, cellsOf, shownPlug, poolRow, fxDmgOf, fxAll, hasPerkBadge, perkSteps, perkStepOf, perkSpec, resolveAmmoSpec }, PVP);\n}());\n')
   const pvpSrc = fs.readFileSync(path.join(site, 'weapons/pvp.js'), 'utf8')
   const ctx = makeAppCtx({
     win: { WPN_TEXT: TEXT_GZ },
@@ -801,7 +801,7 @@ test('weapons: PvP simulator, pool.fx, exotic overrides, and FX align with godro
   assert.match(TEXT_GZ.pvps['2889515627'], /持续 7\.5 秒/, '柔缓强化 pvp_summary 应为 7.5 秒')
 
   // FX_GROUPS alignment checks
-  T.S.fx = ['3469412970', '537774543', '531057500', '4208512216', '2586562813', 'ability_amplified', '2722573683', '2722573681', '858592012', '593361144', '2272984657']
+  T.S.fx = ['3469412970', '537774543', '531057500', '4208512216', '2586562813', 'ability_amplified', '2722573683', '2722573681', '858592012', '593361144', '1694242448', '3241194941', '3066103999', '2272984657']
   const fxById = Object.fromEntries(T.fxAll().map((f) => [f.id, JSON.parse(JSON.stringify(f))]))
   assert.deepEqual(fxById['3469412970'].stats, { '稳定性': 20, '辅助瞄准': 15, '空中效率': 40 })
   assert.deepEqual(fxById['537774543'].stats, { '操控性': 100 })
@@ -810,18 +810,57 @@ test('weapons: PvP simulator, pool.fx, exotic overrides, and FX align with godro
   assert.equal(fxById['4208512216'].handlingDurationMod, 0.922)
   assert.deepEqual(fxById['2586562813'].stats, { '填装速度': [10, 15, 17] })
   assert.deepEqual(fxById['ability_amplified'].stats, { '操控性': 30 })
-  assert.equal(fxById['ability_amplified'].handlingDurationMod, 0.9)
+  assert.equal(fxById['ability_amplified'].readyDurationMod, 0.9)
+  assert.equal(fxById['ability_amplified'].handlingDurationMod, undefined)
   assert.equal(fxById['2722573683'].dmg, 1.5)
   assert.equal(fxById['2722573681'].dmg, 1.5)
   assert.deepEqual(fxById['858592012'].stats, { '操控性': [15, 18, 21, 24, 30], '填装速度': [35, 40, 46, 52, 60] })
   assert.deepEqual(fxById['858592012'].reloadDurationMod, [0.95, 0.94, 0.93, 0.92, 0.9])
   assert.deepEqual(fxById['593361144'].stats, { '稳定性': [10, 25], '操控性': [25, 35] })
-  assert.deepEqual(fxById['593361144'].handlingDurationMod, [0.95, 0.9])
+  assert.deepEqual(fxById['593361144'].readyDurationMod, [0.95, 0.9])
+  assert.deepEqual(fxById['593361144'].stowDurationMod, [0.95, 0.9])
+  assert.equal(fxById['1694242448'].readyDurationMod, 0.2)
+  assert.equal(fxById['1694242448'].stowDurationMod, 0.2)
+  assert.equal(fxById['3241194941'].readyDurationMod, 0.55)
+  assert.deepEqual(fxById['3066103999'].stats, { '填装速度': [4.5, 9, 13.5, 18, 22.5, 27, 31.5, 36, 40.5, 45] })
+  assert.deepEqual(fxById['3066103999'].reloadDurationMod, [0.9855, 0.971, 0.9565, 0.942, 0.9275, 0.913, 0.8985, 0.884, 0.8695, 0.855])
   assert.equal(fxById['2272984657'], undefined, '霸道回声已不再提供稳定性，不应留在 FX_GROUPS')
   assert.deepEqual(T.perkSpec(T.PIDX[288411554]).dmg, [1.11, 1.22, 1.33])
   assert.deepEqual(T.perkSpec(T.PIDX[3425386926]).dmg, [1.11, 1.22, 1.33])
   assert.deepEqual(T.perkSpec(T.PIDX[557221067]).dmg, [1.1, 1.2, 1.3])
   assert.deepEqual(T.perkSpec(T.PIDX[2896748467]).dmg, [1.1, 1.2, 1.3])
+
+  // Cross-weapon-type isolation: hidden exotic FX must NOT leak into pvpView() on Pulse Rifle
+  T.S.fx = ['1694242448', '3241194941', '481860151', '569260333']
+  const ltWithHiddenFx = T.pvpView(iLt, T.compute(iLt, cleanRoll(iLt)))
+  assert.equal(ltWithHiddenFx.bodyDmg.toFixed(2), ltClean.bodyDmg.toFixed(2), '跨枪型隐藏异域增益不得污染 PvP 伤害')
+  assert.equal(ltWithHiddenFx.ttk.toFixed(2), ltClean.ttk.toFixed(2), '跨枪型隐藏异域增益不得污染 PvP TTK')
+  assert.equal(ltWithHiddenFx.rs.toFixed(2), ltClean.rs.toFixed(2), '跨枪型隐藏异域增益不得污染 PvP 填装')
+  assert.equal(ltWithHiddenFx.handCur.ready.toFixed(3), ltClean.handCur.ready.toFixed(3), '跨枪型隐藏异域增益不得污染举枪时间')
+  assert.equal(ltWithHiddenFx.handCur.ads.toFixed(3), ltClean.handCur.ads.toFixed(3), '跨枪型隐藏异域增益不得污染开镜时间')
+
+  // Per-axis handling modifiers: Lucky Pants scales ready+stow by 0.2x (not ADS, stow unclamped); Peacekeepers scales ready only
+  const iHc = T.WR.findIndex((_, idx) => T.typeName(T.WR[idx]) === '手炮' && T.poolRow(idx))
+  assert.ok(iHc >= 0, '应存在可模拟手炮')
+  T.S.fx = []
+  const hcBaseRes = T.compute(iHc, cleanRoll(iHc))
+  const hc100 = T.handlingTimes('手炮', hcBaseRes.intrinsicHash, 100, 1, hcBaseRes.activeHashes)
+  T.S.fx = ['1694242448']
+  const hcLpPvp = T.pvpView(iHc, T.compute(iHc, cleanRoll(iHc)))
+  assert.ok(Math.abs(hcLpPvp.handCur.ready - hc100.ready * 0.2) < 1e-6, '幸运裤举枪时间应为 100 操控 ×0.2')
+  assert.ok(Math.abs(hcLpPvp.handCur.stow - hc100.stow * 0.2) < 1e-6, '幸运裤收枪时间应吃满 ×0.2 不被 100 操控下限截断')
+  assert.ok(Math.abs(hcLpPvp.handCur.ads - hc100.ads) < 1e-6, '幸运裤不得缩短开镜时间')
+
+  const iSmg = T.WR.findIndex((_, idx) => T.typeName(T.WR[idx]) === '微型冲锋枪' && T.poolRow(idx))
+  assert.ok(iSmg >= 0, '应存在可模拟微冲')
+  T.S.fx = ['3241194941']
+  const smgPkRes = T.compute(iSmg, cleanRoll(iSmg))
+  const smgPkPvp = T.pvpView(iSmg, smgPkRes)
+  const smgStat = smgPkRes.byStat[T.SIDX['操控性']].value
+  const smgNoMul = T.handlingTimes('微型冲锋枪', smgPkRes.intrinsicHash, smgStat, 1, smgPkRes.activeHashes)
+  assert.ok(Math.abs(smgPkPvp.handCur.ready - smgNoMul.ready * 0.55) < 1e-6, '和平守护者举枪时间应吃 ×0.55')
+  assert.ok(Math.abs(smgPkPvp.handCur.stow - smgNoMul.stow) < 1e-6, '和平守护者不得缩放收枪时间')
+  assert.ok(Math.abs(smgPkPvp.handCur.ads - smgNoMul.ads) < 1e-6, '和平守护者不得缩放开镜时间')
   T.S.fx = []
 })
 

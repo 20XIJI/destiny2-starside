@@ -301,9 +301,16 @@ test('calc WD: remaining formula types (primaryHoning, targetMap, modeTargetMap,
     else assert.equal(got, want, `${id}/${target}`)
   }
 
-  // Universal stack scaling + ref integrity + DR exhaust/sever/old-gods-boon/promised-4pc regressions
+  // Universal stack scaling + ref/info integrity + DR enemyDebuff/exhaust/sever/old-gods-boon/promised-4pc regressions
   assert.deepEqual(byId['bastion-exotic'].hashes, ['2415517654'], 'bastion-exotic 仅应绑定异域融合步枪哈希，不得混入虚空星相')
+  assert.match(byId['bastion-exotic'].info, /圣人之怒|35%/, 'bastion-exotic 详情须保留异域固有 Perk 正文，不得被本体简述截断')
   assert.deepEqual(byId['focused-fire'].hashes, [], '活动赐福集中火力不得绑定三头犬催化主键')
+  const drById = Object.fromEntries(dr.sources.map((s) => [s.id, s]))
+  assert.match(drById['renewal-grasps'].info, /50%/, 'renewal-grasps 详情须保留固有 Perk 50% 敌方减伤正文')
+  assert.ok(drById['heir-apparent'].info.length > 150, 'heir-apparent 详情须拼接异域固有 Perk 正文')
+  for (const eid of ['exhaust', 'sever', 'juggernaut-enemy', 'promised-4pc', 'renewal-grasps']) {
+    assert.equal(drById[eid].enemyDebuff, true, `DR ${eid} 应声明 enemyDebuff: true 以正确归入敌方降伤`)
+  }
   for (const s of wd.sources) {
     if (s.kind !== 'stacks' || s.surgeGrant === 'stacks') continue
     const st = s.stacks || {}
@@ -351,6 +358,14 @@ test('calc share codec: round-trip and malformed input -> INVALID_SHARE', () => 
   const decWD = eng.decodeShare(wd, encWD)
   assert.equal(decWD.ok, true)
   assert.deepEqual(decWD.state, wdState)
+
+  // Legacy share token {"hp":1} for hazardous-propulsion (toggle +35%) must migrate to 6 stacks (+35%), while new hp2 round-trips
+  const legacyHp = Buffer.from(JSON.stringify({ v: 1, m: 'wd', s: { hp: 1 } })).toString('base64url')
+  const decLegacyHp = eng.decodeShare(wd, legacyHp)
+  assert.equal(decLegacyHp.ok, true)
+  assert.equal(decLegacyHp.state['hazardous-propulsion'], 6, '旧短码 hp:1 须迁移为满层 6 层 (+35%)')
+  const hp3Enc = eng.encodeShare(wd, { ...eng.defaults(wd), 'hazardous-propulsion': 3 })
+  assert.equal(eng.decodeShare(wd, hp3Enc).state['hazardous-propulsion'], 3)
 
   const badInputs = [
     '',

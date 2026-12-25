@@ -10,13 +10,14 @@ import os
 import posixpath
 import re
 import sys
-from typing import Any
+from typing import Any, TypeGuard
 from urllib.parse import quote, urlsplit
 
 import io_util
 import items
 import markup
 import resolve
+import rows
 import shell
 
 DR_RULES = os.path.join(shell.ROOT, "data", "authored", "calc", "dr.json")
@@ -119,8 +120,8 @@ _FIXED_FORMULA_PEAKS: dict[str, float] = {
     "expandingAbyss": 0.35,
     "torch": 0.10,
     "wrecker": 0.40,
-    "dmt": 0.20,
-    "nlb": 1.00,
+    "dmt": 0.45,
+    "nlb": 0.73,
     "outbreak": 3.00,
     "resistPoly": 0.50,
     "frostArmor": 0.50,
@@ -216,7 +217,18 @@ def _resolve_full_info(s: dict[str, Any], facts: resolve.Facts) -> str | None:
             resolved = _resolve_rec(str(ref), facts)
             if resolved is None:
                 continue
-            rg = facts.mechanic(resolved[0]).get("details")
+            ref_key, rec = resolved
+            if (
+                ref_key.startswith("item:")
+                and (rec.get("inventory") or {}).get("tierType") == 6
+                and rec.get("itemType") in (2, 3)
+            ):
+                exo = rows.exotic_text(
+                    ref_key[5:], str(facts.mechanic(ref_key).get("details") or "")
+                ).strip()
+                if exo:
+                    return exo
+            rg = facts.mechanic(ref_key).get("details")
             if rg and rg.strip():
                 return rg.strip()
         for ref in refs:
@@ -224,21 +236,7 @@ def _resolve_full_info(s: dict[str, Any], facts: resolve.Facts) -> str | None:
             if resolved is None or not resolved[0].startswith("item:"):
                 continue
             rec = resolved[1]
-            itype = rec.get("itemType")
-            if itype == 2:
-                for entry in (rec.get("sockets") or {}).get("socketEntries") or ():
-                    ih = entry.get("singleInitialItemHash")
-                    if not ih:
-                        continue
-                    pit = facts.items.get(str(ih))
-                    for perk in (pit or {}).get("perks") or ():
-                        ph = perk.get("perkHash")
-                        if not ph:
-                            continue
-                        rg = facts.mechanic("perk:%s" % ph).get("details")
-                        if rg and rg.strip():
-                            return rg.strip()
-            elif itype == 19:
+            if rec.get("itemType") == 19:
                 for perk in rec.get("perks") or ():
                     ph = perk.get("perkHash")
                     if not ph:
@@ -295,6 +293,7 @@ _DR_DEFAULTS: tuple[tuple[str, Any], ...] = (
     ("worksInSuper", False),
     ("blockedBy", None),
     ("requires", None),
+    ("enemyDebuff", False),
 )
 
 _WD_DEFAULTS: tuple[tuple[str, Any], ...] = (
@@ -448,22 +447,37 @@ def _validate_mode(
             uses_stack_grant = (s.get("resistGrant") == "stacks") or (s.get("surgeGrant") == "stacks")
             if kind == "stacks" and ft not in _STACK_FORMULAS and not uses_stack_grant:
                 errs.append("%s: kind=stacks 不能配不吃层数的公式 %r" % (loc, ft))
-            smax = None
             opts = st.get("options")
-            raw_inp = st.get("input")
-            inp: dict[str, Any] = raw_inp if isinstance(raw_inp, dict) else {}
-            if isinstance(opts, list) and opts:
-                smax = max(opts)
-            elif isinstance(inp.get("max"), (int, float)):
-                smax = inp["max"]
+            if isinstance(opts, list) and any(not _is_num(x) for x in opts):
+                errs.append("%s: stacks.options 含非数值项 %r" % (loc, opts))
+            smax = _stacks_max(s)
             if kind == "stacks" and smax is not None:
-                if ft == "linear" and isinstance(formula.get("max"), (int, float)) and formula["max"] != smax:
+                if ft == "linear" and _is_num(formula.get("max")) and formula["max"] != smax:
                     errs.append("%s: linear formula.max=%r 与 stacks 上限 %r 不一致" % (loc, formula["max"], smax))
                 if ft == "table":
                     off = formula.get("offset", 1)
-                    vals = formula.get("vals") or ()
-                    if isinstance(off, int) and (smax - off + 1) != len(vals):
-                        errs.append("%s: table 长度 %d 与 stacks 上限 %r (offset=%d) 不一致" % (loc, len(vals), smax, off))
+                    vals = formula.get("vals")
+                    if not isinstance(off, int) or isinstance(off, bool):
+                        errs.append("%s: table offset 必须为整数，实际为 %r" % (loc, off))
+                    elif not isinstance(vals, list) or (smax - off + 1) != len(vals):
+                        errs.append("%s: table 长度 %d 与 stacks 上限 %r (offset=%d) 不一致" % (loc, len(vals or ()), smax, off))
+            if ft in ("table", "modeTable"):
+                vals = formula.get("vals")
+                enh = formula.get("enhanced")
+                if enh is not None and (not isinstance(enh, list) or not isinstance(vals, list) or len(enh) != len(vals)):
+                    errs.append("%s: %s enhanced 长度与 vals 不一致" % (loc, ft))
+            if ft == "modeStackLinear":
+                modes = formula.get("modes")
+                enh_modes = formula.get("enhancedModes")
+                raw_mode = s.get("mode")
+                mode_opts = raw_mode.get("options") if isinstance(raw_mode, dict) else None
+                if not isinstance(modes, list) or not modes:
+                    errs.append("%s: modeStackLinear 缺少有效 modes" % loc)
+                else:
+                    if isinstance(mode_opts, list) and len(modes) != len(mode_opts):
+                        errs.append("%s: modeStackLinear modes 长度 %d 与 mode.options 长度 %d 不一致" % (loc, len(modes), len(mode_opts)))
+                    if enh_modes is not None and (not isinstance(enh_modes, list) or len(enh_modes) != len(modes)):
+                        errs.append("%s: modeStackLinear enhancedModes 长度与 modes 不一致" % loc)
 
         refs = s.get("refs")
         if not isinstance(refs, list):
@@ -550,13 +564,30 @@ _PCI_RANKS = (
 )
 
 
+def _is_num(v: Any) -> TypeGuard[int | float]:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _stacks_max(s: dict[str, Any]) -> float | None:
+    raw_st = s.get("stacks")
+    if not isinstance(raw_st, dict):
+        return None
+    opts = raw_st.get("options")
+    if isinstance(opts, list) and opts and all(_is_num(x) for x in opts):
+        return float(max(opts))
+    raw_inp = raw_st.get("input")
+    if isinstance(raw_inp, dict) and _is_num(raw_inp.get("max")):
+        return float(raw_inp["max"])
+    return None
+
+
 def _peak_value(mode: str, s: dict[str, Any]) -> float:
     f = s.get("formula") or {}
     ft = f.get("type")
     val = 0.0
 
     def _max_num(obj: Any) -> float:
-        if isinstance(obj, (int, float)):
+        if _is_num(obj):
             return float(obj)
         if isinstance(obj, list):
             nums = [_max_num(x) for x in obj]
@@ -567,17 +598,18 @@ def _peak_value(mode: str, s: dict[str, Any]) -> float:
         return 0.0
 
     if ft in ("const", "requiresFlag"):
-        val = float(f.get("val") or 0.0)
+        val = max(float(f.get("val") or 0.0), float(f.get("enhanced") or 0.0))
     elif ft in ("table", "modeTable"):
-        val = _max_num(f.get("vals"))
+        val = max(_max_num(f.get("vals")), _max_num(f.get("enhanced")))
     elif ft == "linear":
         base = float(f.get("base") or 0.0)
-        slope = float(f.get("slope") or 0.0)
+        slope = max(float(f.get("slope") or 0.0), float(f.get("enhancedSlope") or 0.0))
         sub = float(f.get("sub") or 0.0)
-        mx = float(f.get("max") or (s.get("stacks") or {}).get("max") or 1)
+        fmax = f.get("max")
+        mx = float(fmax) if _is_num(fmax) else (_stacks_max(s) or 1.0)
         val = max(base, base + slope * max(0.0, mx - sub))
         cap = f.get("cap")
-        if isinstance(cap, (int, float)):
+        if _is_num(cap):
             val = min(val, float(cap))
     elif ft == "inverseLinear":
         val = float(f.get("maxVal") or 0.0) * float(f.get("slope") or 0.0)
@@ -591,13 +623,17 @@ def _peak_value(mode: str, s: dict[str, Any]) -> float:
     elif ft == "modeStackTable":
         val = _max_num(f.get("modes"))
     elif ft == "modeStackLinear":
-        mx = float((s.get("stacks") or {}).get("max") or 1)
-        modes = f.get("enhancedModes") or f.get("modes") or ()
-        vals = [
-            float(cfg.get("cap") or (float(cfg.get("base") or 0.0) + float(cfg.get("slope") or 0.0) * mx))
-            for cfg in modes
-            if isinstance(cfg, dict)
-        ]
+        mx = float(_stacks_max(s) or 1.0)
+        all_modes = list(f.get("modes") or ()) + list(f.get("enhancedModes") or ())
+        vals: list[float] = []
+        for cfg in all_modes:
+            if not isinstance(cfg, dict):
+                continue
+            y = float(cfg.get("base") or 0.0) + float(cfg.get("slope") or 0.0) * mx
+            cap = cfg.get("cap")
+            if _is_num(cap):
+                y = min(y, float(cap))
+            vals.append(y)
         val = max(vals) if vals else 0.0
     elif ft == "lerp":
         vals = [
@@ -612,7 +648,9 @@ def _peak_value(mode: str, s: dict[str, Any]) -> float:
     elif ft == "superSwitch":
         val = max(float(f.get("normal") or 0.0), float(f.get("inSuper") or 0.0))
     elif ft == "expDecay":
-        val = float(f.get("base") or 0.5)
+        base = float(f.get("base") or 0.5)
+        mx_opt = _stacks_max(s)
+        val = 1.0 - (base ** mx_opt) if mx_opt is not None else 1.0 - base
     elif ft in _FIXED_FORMULA_PEAKS:
         val = _FIXED_FORMULA_PEAKS[ft]
 
@@ -637,8 +675,7 @@ def _peak_value(mode: str, s: dict[str, Any]) -> float:
             if isinstance(sg, (int, float)):
                 tier = int(sg)
             elif sg == "stacks":
-                opts = (s.get("stacks") or {}).get("options") or []
-                tier = int(max(opts)) if opts else int((s.get("stacks") or {}).get("input", {}).get("max") or 1)
+                tier = int(_stacks_max(s) or 1)
             elif isinstance(sg, dict) and isinstance(sg.get("byMode"), list) and sg["byMode"]:
                 tier = int(max(sg["byMode"]))
             surge_vals = (0.10, 0.17, 0.22, 0.25)

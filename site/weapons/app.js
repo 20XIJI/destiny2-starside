@@ -688,7 +688,7 @@
       effStatVal: effStatVal, rangeMeters: rangeMeters, reloadSeconds: reloadSeconds,
       handlingTimes: handlingTimes,
       perkSpec: perkSpec,
-      resolveAmmoSpec: resolveAmmoSpec, fxAll: fxAll, fxDmgOf: fxDmgOf, fxMulOf: fxMulOf,
+      resolveAmmoSpec: resolveAmmoSpec, fxAll: fxAll, fxApplies: fxApplies, fxDmgOf: fxDmgOf, fxMulOf: fxMulOf,
       perkStepOf: perkStepOf, perkSteps: perkSteps, pickStep: pickStep,
       calculateOverflowSteps: calculateOverflowSteps
     });
@@ -919,12 +919,16 @@
         if (INSTANT_HANDLING_PERKS[activeHashes[k]]) { hasInstant = true; break; }
       }
     }
-    var d = hasInstant ? 100 : x, s = scale == null ? 1 : scale;
+    var d = hasInstant ? 100 : x;
+    var isObj = scale != null && typeof scale === 'object';
+    var sR = isObj ? (scale.ready == null ? 1 : scale.ready) : (scale == null ? 1 : scale);
+    var sS = isObj ? (scale.stow == null ? 1 : scale.stow) : (scale == null ? 1 : scale);
+    var sA = isObj ? (scale.ads == null ? 1 : scale.ads) : (scale == null ? 1 : scale);
     function calc(p, v) { return p[0] * v + p[1]; }
     return {
-      ready: calc(c.r, d) * s,
-      stow: Math.max(calc(c.s, d) * s, 100 * c.s[0] + c.s[1]),
-      ads: calc(c.a, x) * s
+      ready: calc(c.r, d) * sR,
+      stow: calc(c.s, d) * sS,
+      ads: calc(c.a, x) * sA
     };
   }
 
@@ -1065,7 +1069,7 @@
       { id: '531057500', name: '光明利刃', types: ['刀剑'], stats: { '充能效率': [30, 53, 60] } }
     ] },
     { id: 'buff', name: '增益', items: [
-      { id: 'ability_amplified', name: '增幅', stats: { '操控性': 30 }, handlingDurationMod: 0.9 },
+      { id: 'ability_amplified', name: '增幅', stats: { '操控性': 30 }, readyDurationMod: 0.9 },
       { id: 'ability_radiant', name: '焕光', dmg: 1.1 },
       { id: '1190101211', name: '超凡', dmg: 1.05 }
     ] },
@@ -1078,7 +1082,7 @@
     { id: 'aspect', name: '星相', items: [
       { id: '4194622036', name: '流动状态', stats: { '填装速度': 50 }, reloadDurationMod: 0.8 },
       { id: '83039194', name: '炙热升腾', stats: { '空中效率': [20, 70] } },
-      { id: '3066103999', name: '各就各位', stats: { '填装速度': [5, 10, 15, 20, 25, 30, 35, 40, 45, 50] } }
+      { id: '3066103999', name: '各就各位', stats: { '填装速度': [4.5, 9, 13.5, 18, 22.5, 27, 31.5, 36, 40.5, 45] }, reloadDurationMod: [0.9855, 0.971, 0.9565, 0.942, 0.9275, 0.913, 0.8985, 0.884, 0.8695, 0.855] }
     ] },
     { id: 'frag', name: '碎片', items: [
       { id: '362132290', name: '回火余烬', stats: { '空中效率': 20 } },
@@ -1103,14 +1107,14 @@
       { id: '2341747657', name: '命运眷顾', stats: { '稳定性': 25, '操控性': 25 } },
       { id: '2663272111', name: '傻瓜雷达', stats: { '空中效率': 20 } },
       { id: '3241194940', name: '猖獗雄狮', stats: { '稳定性': 30, '射程': 5, '空中效率': 50 } },
-      { id: '1694242448', name: '幸运裤', types: ['手炮'], stats: { '操控性': 100, '空中效率': 20 }, handlingDurationMod: 0.2 },
+      { id: '1694242448', name: '幸运裤', types: ['手炮'], stats: { '操控性': 100, '空中效率': 20 }, readyDurationMod: 0.2, stowDurationMod: 0.2 },
       { id: '3347978672', name: '月之阵营靴', stats: { '稳定性': 30, '射程': 5, '填装速度': 100 }, reloadDurationMod: 0.9 },
       { id: '481860151', name: '机工诡诈臂袖', types: ['手枪'], stats: { '操控性': 100, '空中效率': 50, '填装速度': 100 }, dmg: 1.1, reloadDurationMod: 0.9 },
       { id: '3824622015', name: '亡灵之握', stats: { '空中效率': 30 } },
       { id: '569260333', name: '没有B计划', types: ['霰弹枪'], stats: { '填装速度': 30, '空中效率': 30 }, dmg: 1.1 },
       { id: '1449897496', name: '守誓者', types: ['战斗弓箭'], stats: { '蓄力时间': 10, '空中效率': 40 } },
       { id: '1147638875', name: '毒蛇面貌', stats: { '操控性': 35, '空中效率': 10, '填装速度': 35 } },
-      { id: '3241194941', name: '和平守护者', types: ['微型冲锋枪'], stats: { '操控性': 50, '空中效率': 40 }, handlingDurationMod: 0.55 },
+      { id: '3241194941', name: '和平守护者', types: ['微型冲锋枪'], stats: { '操控性': 50, '空中效率': 40 }, readyDurationMod: 0.55 },
       { id: '235075862', name: '游隼胫甲', stats: { '空中效率': 20 } },
       { id: '117669763', name: '光辉跳舞机', stats: { '稳定性': 30, '射程': 5, '空中效率': 20 } },
       { id: '4222205045', name: '火焰润雨', types: ['融合步枪', '线性融合步枪'], stats: { '空中效率': 30 } },
@@ -1119,7 +1123,7 @@
       { id: '858592012', name: '快速装弹松身裤', stats: { '操控性': [15, 18, 21, 24, 30], '填装速度': [35, 40, 46, 52, 60] }, reloadDurationMod: [0.95, 0.94, 0.93, 0.92, 0.9] },
       { id: '1731450287', name: '据点', types: ['刀剑'], stats: { '防御抗性': 100, '防御持久': 100 } },
       { id: '1155472384', name: '合成感受器', stats: { '操控性': 35, '填装速度': 35 }, handlingDurationMod: 0.8 },
-      { id: '593361144', name: '巨龙之影', stats: { '稳定性': [10, 25], '操控性': [25, 35] }, handlingDurationMod: [0.95, 0.9] },
+      { id: '593361144', name: '巨龙之影', stats: { '稳定性': [10, 25], '操控性': [25, 35] }, readyDurationMod: [0.95, 0.9], stowDurationMod: [0.95, 0.9] },
       { id: '926349160', name: '晨星圣典', stats: { '空中效率': 50 } },
       { id: '187957397', name: '特里同之罪', stats: { '填装速度': 50 } }
     ] }
@@ -1190,10 +1194,9 @@
   }
   function fxSteps(e) {
     var n = 1;
-    if (Array.isArray(e.dmg)) { n = Math.max(n, e.dmg.length); }
-    if (Array.isArray(e.pveDmg)) { n = Math.max(n, e.pveDmg.length); }
-    if (Array.isArray(e.reloadDurationMod)) { n = Math.max(n, e.reloadDurationMod.length); }
-    if (Array.isArray(e.handlingDurationMod)) { n = Math.max(n, e.handlingDurationMod.length); }
+    ['dmg', 'pveDmg', 'reloadDurationMod', 'handlingDurationMod', 'readyDurationMod', 'stowDurationMod', 'adsDurationMod'].forEach(function (k) {
+      if (Array.isArray(e[k])) { n = Math.max(n, e[k].length); }
+    });
     if (e.stats) {
       Object.keys(e.stats).forEach(function (k) {
         if (Array.isArray(e.stats[k])) { n = Math.max(n, e.stats[k].length); }
@@ -1224,6 +1227,7 @@
         var v = e.stats[k];
         if (Array.isArray(v)) {
           if (on) { h.push('+' + fxPickStep(v, step) + ' ' + k); }
+          else if (v.length > 5) { h.push('+' + v[0] + '–+' + v[v.length - 1] + ' ' + k); }
           else { h.push(v.map(function (x) { return '+' + x; }).join('/') + ' ' + k); }
         } else { h.push('+' + v + ' ' + k); }
       });
@@ -1235,20 +1239,33 @@
     } else if (dmg) {
       h.push(tag + '+' + parseFloat(((dmg - 1) * 100).toFixed(2)) + '%');
     }
-    [['reloadDurationMod', '填装耗时'], ['handlingDurationMod', '操控耗时']].forEach(function (pair) {
-      var v = e[pair[0]];
+    var pushDurMod = function (label, v) {
       if (v == null) { return; }
       if (Array.isArray(v)) {
         if (on) {
           var cur = fxPickStep(v, step);
-          if (cur < 1) { h.push(pair[1] + ' ×' + parseFloat(cur.toFixed(3))); }
+          if (cur < 1) { h.push(label + ' ×' + parseFloat(cur.toFixed(3))); }
         } else if (v.some(function (x) { return x < 1; })) {
-          h.push(pair[1] + ' ×' + v.map(function (x) { return parseFloat(x.toFixed(3)); }).join('/'));
+          var fmt = v.length > 5
+            ? parseFloat(v[0].toFixed(3)) + '–' + parseFloat(v[v.length - 1].toFixed(3))
+            : v.map(function (x) { return parseFloat(x.toFixed(3)); }).join('/');
+          h.push(label + ' ×' + fmt);
         }
       } else if (v < 1) {
-        h.push(pair[1] + ' ×' + parseFloat(v.toFixed(3)));
+        h.push(label + ' ×' + parseFloat(v.toFixed(3)));
       }
-    });
+    };
+    pushDurMod('填装耗时', e.reloadDurationMod);
+    pushDurMod('操控耗时', e.handlingDurationMod);
+    var sameRS = e.readyDurationMod != null && e.stowDurationMod != null &&
+      JSON.stringify(e.readyDurationMod) === JSON.stringify(e.stowDurationMod);
+    if (sameRS) {
+      pushDurMod('举枪/收枪耗时', e.readyDurationMod);
+    } else {
+      pushDurMod('举枪耗时', e.readyDurationMod);
+      pushDurMod('收枪耗时', e.stowDurationMod);
+    }
+    pushDurMod('开镜耗时', e.adsDurationMod);
     return h.join(' · ');
   }
   function fxApplies(i, e) {
@@ -2325,7 +2342,8 @@
     }
     var stages = [['s-part', partSum], ['s-perk', perkSum], ['s-mw', mw.mw], ['s-tier', mw.tier]];
     var perkInv = {}, flat = {}, fxInv = {};
-    var rpmMod = 1, chargeTimeMod = 1, reloadDurationMod = 1, handlingDurationMod = 1;
+    var rpmMod = 1, chargeTimeMod = 1, reloadDurationMod = 1;
+    var readyDurationMod = 1, stowDurationMod = 1, adsDurationMod = 1;
     var rangeAllScale = 1, rangeHipScale = 1, rangeAdsStatAdd = 0;
     var effectiveZoomScale = 1, zoomScaleSources = [];
     var overflowPerks = [], baseMagazineRamps = [], magMultSources = [];
@@ -2333,8 +2351,12 @@
     fxAll().forEach(function (f) {
       if (!fxApplies(i, f)) { return; }
       var rm = fxMulOf(f, 'reloadDurationMod'), hm = fxMulOf(f, 'handlingDurationMod');
+      var rdy = fxMulOf(f, 'readyDurationMod'), stw = fxMulOf(f, 'stowDurationMod'), ads = fxMulOf(f, 'adsDurationMod');
       if (rm !== 1) { reloadDurationMod *= rm; }
-      if (hm !== 1) { handlingDurationMod *= hm; }
+      if (hm !== 1) { readyDurationMod *= hm; stowDurationMod *= hm; adsDurationMod *= hm; }
+      if (rdy !== 1) { readyDurationMod *= rdy; }
+      if (stw !== 1) { stowDurationMod *= stw; }
+      if (ads !== 1) { adsDurationMod *= ads; }
       if (!f.stats) { return; }
       Object.keys(f.stats).forEach(function (name) {
         var si = SIDX[name], v = fxStatVal(f, name);
@@ -2492,7 +2514,8 @@
       intrinsicHash: getIntrinsicHash(i, roll, swap), activeHashes: activeHashes,
       perkInv: perkInv, flat: flat, fxInv: fxInv, flatChargeDraw: flatChargeDraw,
       rpmMod: rpmMod, chargeTimeMod: chargeTimeMod,
-      reloadDurationMod: reloadDurationMod, handlingDurationMod: handlingDurationMod,
+      reloadDurationMod: reloadDurationMod,
+      handlingDurationMod: { ready: readyDurationMod, stow: stowDurationMod, ads: adsDurationMod },
       rangeAllScale: rangeAllScale, rangeHipScale: rangeHipScale,
       rangeAdsStatAdd: rangeAdsStatAdd,
       effectiveZoomScale: effectiveZoomScale, zoomScaleSources: zoomScaleSources,

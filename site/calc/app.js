@@ -919,7 +919,7 @@
       ];
       items.forEach(function (it) {
         var r = it.row;
-        if (r.id === 'exhaust' || r.id === 'sever' || (it.src && it.src.name && it.src.name.indexOf('敌方减伤') >= 0)) {
+        if (it.src && it.src.enemyDebuff) {
           it.bucketId = 'dr-debuff';
         } else if (r.overshieldHP > 0 || r.id === 'health-stat' || r.id === 'class-stat-overshield' || (it.src && it.src.overshield && !(r.dr > 0))) {
           it.bucketId = 'dr-ehp';

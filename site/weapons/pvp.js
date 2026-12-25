@@ -11,7 +11,7 @@ window.WPN_PVP = function (H) {
   var effStatVal = H.effStatVal, rangeMeters = H.rangeMeters, reloadSeconds = H.reloadSeconds;
   var handlingTimes = H.handlingTimes;
   var perkSpec = H.perkSpec;
-  var resolveAmmoSpec = H.resolveAmmoSpec, fxAll = H.fxAll, fxDmgOf = H.fxDmgOf, fxMulOf = H.fxMulOf;
+  var resolveAmmoSpec = H.resolveAmmoSpec, fxAll = H.fxAll, fxApplies = H.fxApplies, fxDmgOf = H.fxDmgOf, fxMulOf = H.fxMulOf;
   var perkStepOf = H.perkStepOf, perkSteps = H.perkSteps, pickStep = H.pickStep;
   var calculateOverflowSteps = H.calculateOverflowSteps;
 
@@ -1086,15 +1086,23 @@ window.WPN_PVP = function (H) {
       if (m.chargeTimeMod != null) { ctMod *= m.chargeTimeMod; }
       if (m.reloadDurationMod != null) { reloadPerkMul *= m.reloadDurationMod; }
     });
-    var fxReloadMul = 1, fxHandlingMul = 1;
+    var fxReloadMul = 1, fxReadyMul = 1, fxStowMul = 1, fxAdsMul = 1;
     fxAll().forEach(function (f) {
+      if (!fxApplies(i, f)) { return; }
       var d = fxDmgOf(f, true);
       if (d !== 1) { dmgScale *= d; }
       fxReloadMul *= fxMulOf(f, 'reloadDurationMod');
-      fxHandlingMul *= fxMulOf(f, 'handlingDurationMod');
+      var hm = fxMulOf(f, 'handlingDurationMod');
+      fxReadyMul *= hm * fxMulOf(f, 'readyDurationMod');
+      fxStowMul *= hm * fxMulOf(f, 'stowDurationMod');
+      fxAdsMul *= hm * fxMulOf(f, 'adsDurationMod');
     });
     var reloadMul = ws.reloadDurationScale * reloadPerkMul * fxReloadMul;
-    var handlingMul = ws.handlingDurationScale * fxHandlingMul;
+    var handlingMul = {
+      ready: ws.handlingDurationScale * fxReadyMul,
+      stow: ws.handlingDurationScale * fxStowMul,
+      ads: ws.handlingDurationScale * fxAdsMul
+    };
     var blastInfo = null;
     if (blastRow && ttkData && ttkData.impactDmg != null) {
       blastInfo = { blastValue: effStatVal(res, blastRow), baseBlastValue: blastRow.base };
