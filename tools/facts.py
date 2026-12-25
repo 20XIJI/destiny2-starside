@@ -133,9 +133,15 @@ RESHAPED = DROPPED | frozenset({
 
 ICON_PREFIX = '/common/destiny2_content/icons/'
 
-FLAG_SOCKETS = {'craftable': ('crafting.plugs.frame_identifiers',),
-                'tierable': ('weapon_tiering.plugs.mods.enhancers',
-                             'crafting.plugs.weapons.mods.transfusers.level')}
+FLAG_SOCKETS = {
+    'craftable': ('crafting.plugs.weapons.mods.extractors',),
+    'enhanceable': ('crafting.plugs.weapons.mods.enhancers',),
+    'tierable': (
+        'weapon_tiering.plugs.mods.enhancers',
+        'weapon_tiering_kill_vfx',
+        'weapon_tiering_tier5_skins',
+    ),
+}
 
 # 勇士克制不在武器的 breakerType 上——全 manifest 只有 18 条非 0。Bungie 把它编码在
 # 固有框架插件所挂的 SandboxPerk 上，那些 perk 的名字以 Destiny 符号字体的私有区
@@ -214,6 +220,7 @@ SEASON_BY_ITEM = {
     425681240: 25,
     528834068: 8,
     689294985: 25,
+    717150101: 3,
     1280894514: 18,
     2261046232: 15,
     2477980485: 25,
@@ -388,9 +395,9 @@ def project(key, item, other):
     rel = [t for t in item.get('traitIds') or () if t.startswith('releases.')]
     if rel:
         derived['release'] = rel[0][len('releases.'):]
-        got = SEASON_BY_ITEM.get(int(key)) or SEASON.get(derived['release'])
-        if got:
-            derived['season'] = got
+    got = SEASON_BY_ITEM.get(int(key)) or (SEASON.get(derived['release']) if rel else None)
+    if got:
+        derived['season'] = got
     foundry = [t for t in item.get('traitIds') or () if t.startswith('foundry.')]
     if foundry:
         derived['foundry'] = foundry[0][len('foundry.'):]
@@ -730,37 +737,24 @@ def seeds(root):
                     if key.isdigit():
                         got.add(key)
 
-    def _add_item_ref(raw):
-        if isinstance(raw, str) and raw.startswith('item:'):
-            bare = raw[5:]
-            if bare.isdigit():
-                got.add(bare)
+    def _walk_item_refs(obj):
+        if isinstance(obj, str):
+            if obj.startswith('item:'):
+                bare = obj[5:]
+                if bare.isdigit():
+                    got.add(bare)
+        elif isinstance(obj, dict):
+            for k, v in obj.items():
+                _walk_item_refs(k)
+                _walk_item_refs(v)
+        elif isinstance(obj, list):
+            for v in obj:
+                _walk_item_refs(v)
 
     auth_dir = os.path.join(root, 'data', 'authored')
-    entities_path = os.path.join(auth_dir, 'entities.json')
-    if os.path.exists(entities_path):
-        with open(entities_path, encoding='utf-8') as fh:
-            for ent in json.load(fh).values():
-                if not isinstance(ent, dict):
-                    continue
-                _add_item_ref(ent.get('icon_from'))
-                for m in ent.get('members') or ():
-                    _add_item_ref(m)
-    aliases_path = os.path.join(auth_dir, 'aliases.json')
-    if os.path.exists(aliases_path):
-        with open(aliases_path, encoding='utf-8') as fh:
-            for k, vals in json.load(fh).items():
-                _add_item_ref(k)
-                for v in vals or ():
-                    _add_item_ref(v)
-    aegis_path = os.path.join(auth_dir, 'reviews', 'aegis.json')
-    if os.path.exists(aegis_path):
-        with open(aegis_path, encoding='utf-8') as fh:
-            for rev in json.load(fh).values():
-                if not isinstance(rev, dict):
-                    continue
-                for cov in rev.get('covers') or ():
-                    _add_item_ref(cov)
+    for path in sorted(glob.glob(os.path.join(auth_dir, '**', '*.json'), recursive=True)):
+        with open(path, encoding='utf-8') as fh:
+            _walk_item_refs(json.load(fh))
     if len(got) < 2000:
         die('源稿只点到 %d 枚主键，比预期少太多，裁剪会把库砍光' % len(got))
     return got
@@ -840,6 +834,8 @@ def trim(kept, plugs, root):
         want.add(key)
         row = kept[key]
         stack += listed.get(key, ())
+        if row.get('itemType') == 2 and not row.get('collectibleHash'):
+            continue
         for e in (row.get('sockets') or {}).get('socketEntries') or ():
             if e.get('singleInitialItemHash'):
                 stack.append(str(e['singleInitialItemHash']))
@@ -1111,23 +1107,48 @@ def _distill_items(src):
             got = catalysts_of(item, items, socket_types, plug_sets, own_cats)
             if got:
                 derived['catalyst'] = got
-                cname = ((items.get(str(got[0])) or {}).get('displayProperties') or {}).get('name') or ''
                 wname = (item.get('displayProperties') or {}).get('name') or ''
-                cinfo = (cat_info.get(_cat_norm(cname))
-                         or cat_info.get(_cat_norm(wname))
-                         or cat_info.get(_cat_norm(wname + '催化')))
+                cinfo = None
+                for ch in got:
+                    cname = ((items.get(str(ch)) or {}).get('displayProperties') or {}).get('name') or ''
+                    cinfo = cat_info.get(_cat_norm(cname))
+                    if cinfo:
+                        break
+                if not cinfo:
+                    cinfo = cat_info.get(_cat_norm(wname)) or cat_info.get(_cat_norm(wname + '催化'))
                 if cinfo:
                     derived['catalystInfo'] = cinfo
         breaker = breaker_of(item, socket_types, perk_breaker, items)
         if breaker:
             derived['breakerType'] = breaker
-        kinds = {socket_kind(e, socket_types)
-                 for e in (item.get('sockets') or {}).get('socketEntries') or ()}
+        cats = {
+            w.get('categoryIdentifier', '')
+            for e in (item.get('sockets') or {}).get('socketEntries') or ()
+            for w in (socket_types.get(str(e.get('socketTypeHash'))) or {}).get('plugWhitelist') or ()
+        }
         for flag, want in FLAG_SOCKETS.items():
-            if kinds.intersection(want):
+            if cats.intersection(want):
                 derived[flag] = True
         if not derived:
             del row['derived']
+
+    # 同名异域复刻（如可塑造版蠕虫低语）催化插件名与旧版不同，继承同名本体的催化来源/进度
+    ci_by_name = {}
+    for row in kept.values():
+        if row.get('itemType') != 3 or not is_exotic(row):
+            continue
+        ci = (row.get('derived') or {}).get('catalystInfo')
+        wname = ((row.get('i18n') or {}).get(ZH) or {}).get('name') or ''
+        if ci and wname and wname not in ci_by_name:
+            ci_by_name[wname] = ci
+    for row in kept.values():
+        if row.get('itemType') != 3 or not is_exotic(row):
+            continue
+        derived = row.get('derived') or {}
+        if derived.get('catalyst') and not derived.get('catalystInfo'):
+            wname = ((row.get('i18n') or {}).get(ZH) or {}).get('name') or ''
+            if wname in ci_by_name:
+                derived['catalystInfo'] = dict(ci_by_name[wname])
 
     arts = artifacts_of(items, plug_sets, socket_types)
     for key, (tiers, shadow) in arts.items():

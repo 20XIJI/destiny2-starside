@@ -176,7 +176,8 @@
       "",
       "<span style=\"color:#cccccc\"><i>On</i></span> <span style=\"color:#b4a7d6\"><b><i>Class Ability Usage</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
       "<span style=\"color:#cccccc\"><b>Grants</b></span> <span style=\"color:#ffd966\"><b>Wraithmetal Mail</b></span> <span style=\"color:#cccccc\"><b>for 15 seconds.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Reloads all weapons and picks up</b></span> <span style=\"color:#63d275\"><b>Ammo</b></span> <span style=\"color:#a481e1\"><b>Bricks</b></span> <span style=\"color:#cccccc\"><b>within 15 meters. Activates On-Reload Perks.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Reloads the readied weapon.</b> <i>Activates On-Reload Perks.</i></span>",
+      "<span style=\"color:#cccccc\"><b>Picks up</b></span> <span style=\"color:#63d275\"><b>Ammo</b></span> <span style=\"color:#a481e1\"><b>Bricks</b></span> <span style=\"color:#cccccc\"><b>within 15 meters.</b></span>",
       "",
       "<span style=\"color:#ffd966\"><b>Wraithmetal Mail:</b></span>",
       "<span style=\"color:#cccccc\"><b>Stat Bonus becomes +25 Stability, +35 Handling, and 0.9x Ready/Stow Duration Multiplier.</b></span>"

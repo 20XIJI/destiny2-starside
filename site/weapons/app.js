@@ -2170,9 +2170,8 @@
         for (var j = 0; j < cells.length; j++) { if (cells[j][1] === p) { return true; } }
       }
     }
-    var nm = String(P.p[p][P_NAME] || '');
     var pt = String((P.pt && P.pt[P.p[p][P_TYPE]]) || '');
-    return pt.indexOf('强化') === 0 || nm.indexOf('强化') !== -1 || nm.indexOf('专家') !== -1;
+    return pt.indexOf('强化') === 0;
   }
   function getIntrinsicHash(i, roll, swap) {
     var pr = poolRow(i), cols = pr[2];

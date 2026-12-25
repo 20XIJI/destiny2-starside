@@ -129,18 +129,6 @@ def is_aliases(weapons, armor, types):
     return out
 
 
-# 可升阶（T1–T5）的枪：带阶级外观、阶级击杀特效或阶级升级插槽的那些。与
-# destiny.report 的 isTiered 逐把比过，751 把里对上 749，差的两把是「最终恐惧」
-# 及其专家版（manifest 上没有这三种插槽）。derived.tierable 还算进了锻造等级插槽，
-# 是另一件事，这里不用它。
-TIER_KINDS = frozenset(
-    {
-        "weapon_tiering_kill_vfx",
-        "weapon_tiering_tier5_skins",
-        "weapon_tiering.plugs.mods.enhancers",
-    }
-)
-
 LABEL = {
     "intrinsics": "固有",
     "barrels": "枪管",
@@ -250,10 +238,6 @@ class Build:
         st = self.f.socket_types.get(str(entry.get("socketTypeHash"))) or {}
         return (st.get("derived") or {}).get("kind")
 
-    def whitelist(self, entry):
-        st = self.f.socket_types.get(str(entry.get("socketTypeHash"))) or {}
-        return {x["categoryIdentifier"] for x in st.get("plugWhitelist") or ()}
-
     def plug(self, h):
         h = str(h)
         if h in self.plugs:
@@ -295,7 +279,7 @@ class Build:
             r["inventory"]["tierType"] == 3 and 2 in tiers
         )
 
-    def cells(self, plugs, where):
+    def cells(self, plugs, where, allow_enh=True):
         groups = collections.OrderedDict()
         for p in dict.fromkeys(plugs):
             groups.setdefault(self.base_name(p), []).append(p)
@@ -308,11 +292,17 @@ class Build:
                 self.orphans.append("%s：%s" % (where, name))
             head = (base or enh)[0]
             out.append(
-                [int(self.plug(head)), int(self.plug(enh[0])) if enh and base else 0]
+                [
+                    int(self.plug(head)),
+                    int(self.plug(enh[0])) if allow_enh and enh and base else 0,
+                ]
             )
         return out
 
     def columns(self, h):
+        d = (self.f.items[h].get("derived") or {})
+        is_tiered = bool(d.get("tierable"))
+        is_enh_wpn = bool(d.get("enhanceable"))
         cols, trait = [], 0
         for col in self.f.pool(h):
             if col.get("gear") or col["kind"] == CATALYST_KIND:
@@ -338,7 +328,8 @@ class Build:
             plugs = list(col.get("plugs") or ()) or (
                 [col["init"]] if col.get("init") else []
             )
-            cells = self.cells(plugs, h)
+            allow_enh = is_tiered or (is_enh_wpn and role == "trait")
+            cells = self.cells(plugs, h, allow_enh=allow_enh)
             if cells:
                 cols.append([label, role, cells])
         return cols
@@ -363,11 +354,6 @@ class Build:
                     if key not in mods:
                         mods[key] = int(self.plug(p))
         return mw, list(mods.values())
-
-    def tiered(self, rec):
-        return any(
-            TIER_KINDS & self.whitelist(en) for en in rec["sockets"]["socketEntries"]
-        )
 
     def masterwork(self, h, have):
         rec = self.f.items[h]
@@ -998,7 +984,7 @@ def build_weapons(b, F, sources, source_idx):
 
     groups = collections.defaultdict(list)
     for h, x in info.items():
-        groups[(x["stripped"], x["season"])].append(h)
+        groups[(x["stripped"], x["season"], weapons[h]["inventory"]["tierType"])].append(h)
     rep_of = {}
     reps = []
     for members in groups.values():
@@ -1110,8 +1096,8 @@ def build_weapons(b, F, sources, source_idx):
         opts = b.masterwork(h, have)
         rec_mw = b.marks(h, authors, x["cols"], opts)
         _, mods = b.gear(h)
-        tiered = b.tiered(r)
-        enhanceable = any(c[1] for col in x["cols"] for c in col[2])
+        tiered = bool(d.get("tierable"))
+        enhanceable = bool(d.get("enhanceable"))
         seasons = {info[m]["season"] for m in fams[x["stripped"]]}
         flags = (
             1 * x["adept"]
@@ -1499,7 +1485,7 @@ def variant_tags(b, F, w_data, a_data):
     wpool = w_data["wpool"]
     w_groups = collections.defaultdict(list)
     for r in w_data["wrows"]:
-        w_groups[(r[1], r[7], bool(r[9] & 2))].append(r)
+        w_groups[(r[1], r[7], bool(r[9] & 2), r[8])].append(r)
     for members in w_groups.values():
         if len(members) < 2:
             continue
@@ -1521,6 +1507,12 @@ def variant_tags(b, F, w_data, a_data):
                         o_set.add(nm)
             origs[h] = o_set
             all_perks[h] = p_set
+        has_empty = any(not all_perks[r[0]] for r in members)
+        has_full = any(all_perks[r[0]] for r in members)
+        if has_empty and has_full:
+            for r in members:
+                w_tags[r[0]] = "任务版" if not all_perks[r[0]] else "常规"
+            continue
         common_o = set.intersection(*origs.values())
         if any(origs[r[0]] - common_o for r in members):
             for r in members:

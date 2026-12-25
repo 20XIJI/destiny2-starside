@@ -592,7 +592,8 @@
       "",
       "<span style=\"color:#cccccc\"><i>On</i></span> <span style=\"color:#b4a7d6\"><b><i>Class Ability Usage</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
       "<span style=\"color:#cccccc\"><b>Grants</b></span> <span style=\"color:#ffd966\"><b>Wraithmetal Mail</b></span> <span style=\"color:#cccccc\"><b>for 15 seconds.</b></span>",
-      "<span style=\"color:#cccccc\"><b>Reloads all weapons and picks up</b></span> <span style=\"color:#63d275\"><b>Ammo</b></span> <span style=\"color:#a481e1\"><b>Bricks</b></span> <span style=\"color:#cccccc\"><b>within 15 meters. Activates On-Reload Perks.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Reloads equipped weapon.</b> <i>Activates On-Reload Perks.</i></span>",
+      "<span style=\"color:#cccccc\"><b>Picks up</b></span> <span style=\"color:#63d275\"><b>Ammo</b></span> <span style=\"color:#a481e1\"><b>Bricks</b></span> <span style=\"color:#cccccc\"><b>within 15 meters.</b></span>",
       "",
       "<span style=\"color:#ffd966\"><b>Wraithmetal Mail:</b></span>",
       "<span style=\"color:#cccccc\"><b>Stat Bonus becomes +25 Stability, +35 Handling, and 0.9x Ready/Stow Duration Multiplier.</b></span>",
@@ -1406,9 +1407,8 @@
     [],
     [
       "<span style=\"color:#cccccc\"><i>While a</i></span> <span style=\"color:#6fa8dc\"><b><i>Stasis</i></b></span> <span style=\"color:#ffd966\"><b><i>Super Ability</i></b></span> <span style=\"color:#cccccc\"><i>is equipped:</i></span>",
-      "<span style=\"color:#b4a7d6\"><b>Class Abilities</b></span> <span style=\"color:#cccccc\"><b>now spawn</b></span> <span style=\"color:#6fa8dc\"><b>Stasis Crystals</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
-      "",
       "<span style=\"color:#b4a7d6\"><b>Rally and Towering Barricades</b></span> <span style=\"color:#cccccc\"><b>are replaced by</b></span> <span style=\"color:#6fa8dc\"><b>Glacial Fortification</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "",
       "<span style=\"color:#6fa8dc\"><b>Glacial Fortification</b></span> <span style=\"color:#cccccc\"><b>is composed of</b></span> <span style=\"color:#6fa8dc\"><b>4 medium crystals</b></span><span style=\"color:#cccccc\"><b>, and a</b></span> <span style=\"color:#6fa8dc\"><b>small crystal</b></span> <span style=\"color:#cccccc\"><b>in the middle.</b></span>",
       "<span style=\"color:#6fa8dc\"><b>Glacial Fortification</b></span> <span style=\"color:#cccccc\"><b>Inherits</b></span> <span style=\"color:#b4a7d6\"><b>Rally Barricade</b></span> <span style=\"color:#cccccc\"><b>Bonuses, even if</b></span> <span style=\"color:#6fa8dc\"><b>no crystals</b></span> <span style=\"color:#cccccc\"><b>remain.</b></span>",
       "<span style=\"color:#b4a7d6\"><i>Overrides Barricade Cooldown with Towering Barricade's.</i></span>",
@@ -1748,8 +1748,7 @@
       "<span style=\"color:#cccccc\"><b>Grants 5%</b></span> <span style=\"color:#e0a261\"><b>Grenade</b></span><span style=\"color:#cccccc\"><b>,</b></span> <span style=\"color:#79bec3\"><b>Melee</b></span><span style=\"color:#cccccc\"><b>, and</b></span> <span style=\"color:#b4a7d6\"><b>Class</b></span> <span style=\"color:#cccccc\"><b>Ability Energy.</b></span>",
       "<span style=\"color:#e06666\"><b><i>Incurs a 0.5 second cooldown between activations.</i></b></span>",
       "",
-      "<span style=\"color:#cccccc\"><i>While a</i></span> <span style=\"color:#bba5f3\"><b><i>Void</i></b></span> <span style=\"color:#ffd966\"><b><i>Super Ability</i></b></span> <span style=\"color:#cccccc\"><i>is equipped:</i></span>",
-      "<span style=\"color:#cccccc\"><i>Upon scoring</i> <b><i>3 kills</i></b> <i>within</i> <b><i>5 seconds</i></b> <i>of</i> <b><i>each</i></b><i>, or a</i> <b><i>kill</i></b> <i>while at</i></span> <span style=\"color:#dd7e6b\"><b><i>Critical Health</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
+      "<span style=\"color:#cccccc\"><i>Upon scoring</i> <b><i>3 kills</i></b> <i>within</i> <b><i>5 seconds</i></b> <i>of</i> <b><i>each</i></b><i>, or a</i> <b><i>kill</i></b> <i>while at</i></span> <span style=\"color:#dd7e6b\"><b><i>Critical Health</i></b></span> <span style=\"color:#cccccc\"><i>while a</i></span> <span style=\"color:#bba5f3\"><b><i>Void</i></b></span> <span style=\"color:#ffd966\"><b><i>Super Ability</i></b></span> <span style=\"color:#cccccc\"><i>is equipped:</i></span>",
       "<span style=\"color:#cccccc\"><b>Grants</b></span> <span style=\"color:#8e7cc3\"><b>Devour</b></span> <span style=\"color:#cccccc\"><b>for 5</b></span><span style=\"color:#b4a7d6\"><b><small>+2.5</small></b></span> <span style=\"color:#cccccc\"><b>seconds.</b></span>"
     ],
     [
@@ -2610,16 +2609,17 @@
     ],
     [],
     [
-      "<span style=\"color:#cccccc\"><b>Grants an additional</b></span> <span style=\"color:#bba5f3\"><b>Shield Throw</b></span> <span style=\"color:#79bec3\"><b>Melee Ability Charge</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
-      "<span style=\"color:#ffd966\"><b>Sentinel Shield's</b></span> <span style=\"color:#e0a261\"><b>Shield Throw</b></span> <span style=\"color:#cccccc\"><b>inflicts</b></span> <span style=\"color:#c27ba0\"><b>Weaken</b></span> <span style=\"color:#cccccc\"><b>for</b></span> <span style=\"color:#c27ba0\"><b>10 seconds</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Grants an additional</b></span> <span style=\"color:#89cdd1\"><b>Shield Throw Melee</b></span> <span style=\"color:#79bec3\"><b>Ability Charge.</b></span>",
       "",
-      "<span style=\"color:#bba5f3\"><b>Enhanced Shield Throw:</b></span>",
-      "<span style=\"color:#cccccc\"><b>Becomes</b></span> <span style=\"color:#f9cb9c\"><b>Shield-Piercing, guaranteed to break the shield.</b></span>",
-      "<span style=\"color:#a4c2f4\"><b>Stunning</b></span> <span style=\"color:#cccccc\"><b>a</b></span> <span style=\"color:#f9cb9c\"><b>Barrier Champion</b></span> <span style=\"color:#cccccc\"><b>grants a</b></span> <span style=\"color:#79bec3\"><b>Melee Ability Charge</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#89cdd1\"><b>Enhanced Shield Throw:</b></span>",
+      "<span style=\"color:#cccccc\"><b>Becomes</b></span> <span style=\"color:#f9cb9c\"><b>Shield-Piercing</b></span> <span style=\"color:#cccccc\"><b>and has increased tracking.</b></span>",
+      "<span style=\"color:#cccccc\"><b>Inflicts</b></span> <span style=\"color:#c27ba0\"><b>Weaken</b></span> <span style=\"color:#cccccc\"><b>for</b></span> <span style=\"color:#c27ba0\"><b>10 seconds</b></span><span style=\"color:#cccccc\"><b>.</b></span> <span style=\"color:#e06666\"><i>Unless</i></span> <span style=\"color:#fbbdec\"><i>Transcendence</i></span> <span style=\"color:#e06666\"><i>is active!</i></span>",
       "<span style=\"color:#89cdd1\"><b>Shield Throw Kills</b></span> <span style=\"color:#cccccc\"><b>spawn a</b></span> <span style=\"color:#b4a7d6\"><b>Void Breach</b></span> <span style=\"color:#cccccc\"><b>without cooldown.</b></span>",
+      "<span style=\"color:#a4c2f4\"><b>Stunning</b></span> <span style=\"color:#cccccc\"><b>a</b></span> <span style=\"color:#f9cb9c\"><b>Barrier Champion</b></span> <span style=\"color:#cccccc\"><b>with</b></span> <span style=\"color:#89cdd1\"><b>Shield Throw</b></span> <span style=\"color:#cccccc\"><b>refunds a</b></span> <span style=\"color:#89cdd1\"><b>Melee Ability Charge</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
+      "<span style=\"color:#cccccc\"><i>Also benefits</i></span> <span style=\"color:#ffd966\"><i>Banner Shield's</i></span> <span style=\"color:#e0a261\"><i>Shield Throw Grenade Ability</i></span><span style=\"color:#89cdd1\"><i>.</i></span>",
       "",
       "<span style=\"color:#cccccc\"><i>On</i></span> <span style=\"color:#b4a7d6\"><b><i>Void Breach Pickup</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
-      "<span style=\"color:#cccccc\"><b>Grants</b></span> <span style=\"color:#89cdd1\"><b>11.25% Shield Throw Ability Energy</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
+      "<span style=\"color:#cccccc\"><b>Grants</b></span> <span style=\"color:#89cdd1\"><b>12.5% Shield Throw Ability Energy</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
     ],
     [
       "<span style=\"color:#f6b26b\"><b><i>Sunbracers</i></b></span>"

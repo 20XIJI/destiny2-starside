@@ -658,10 +658,14 @@ def frame_row(rec: dict[str, Any]) -> dict[str, Any] | None:
     arch = (rec.get("derived") or {}).get("archetype")
     if not arch:
         return None
+    name = name_of(str(arch))
+    sub = rec.get("itemSubType")
+    if sub == 9 and name == "精密框架" and stat_of(rec, "4284893193") == 140:
+        return None
     return frame_rows().get(
         (
-            name_of(str(arch)),
-            rec.get("itemSubType"),
+            name,
+            sub,
             (rec.get("equippingBlock") or {}).get("ammoType"),
         )
     )

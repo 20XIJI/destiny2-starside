@@ -1685,3 +1685,19 @@ test('weapons armor scope renders class quick chips in canonical order via wpn-b
     assert.ok((mf.m['wpn-boot'] || []).includes(T.V.o.cls[c]), `${T.V.o.cls[c]} 未打入 wpn-boot 包`)
   }
 })
+
+test('weapons: isEnhancedPlug ignores substring matches on base perks and adept mods', () => {
+  const ctx = makeAppCtx()
+  const appSrc = APP_RAW.replace(
+    /\}\(\)\);\s*$/,
+    'poolReady(); window.__ENH_TEST = { P, isEnhancedPlug };\n}());\n'
+  )
+  vm.runInNewContext(appSrc, ctx)
+  const T = ctx.window.__ENH_TEST
+  const byHash = Object.fromEntries(T.P.p.map((p, idx) => [String(p[0]), idx]))
+  for (const baseHash of ['2680121939', '3523296417', '1225726778', '5699512']) {
+    assert.ok(byHash[baseHash] != null, `基础词条/模组 ${baseHash} 应在池中`)
+    assert.equal(T.isEnhancedPlug(byHash[baseHash], null), false, `${baseHash} 不得按名称子串误判为强化插件`)
+  }
+  assert.equal(T.isEnhancedPlug(byHash['3839493627'], null), true, '真正强化电池 3839493627 应判为强化插件')
+})

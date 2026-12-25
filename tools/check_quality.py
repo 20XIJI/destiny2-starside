@@ -1959,6 +1959,7 @@ class ManifestLayer(unittest.TestCase):
             "season",
             "breakerType",
             "craftable",
+            "enhanceable",
             "tierable",
             "tiers",
             "archetype",
@@ -2280,9 +2281,11 @@ class WeaponPage(unittest.TestCase):
             first(itemSubType=10, exotic=True),
         )
         explosive = weapons.traits_of(F, "1395261499", F.items["1395261499"], precise)
+        grand_overture = weapons.traits_of(F, "1763584999", F.items["1763584999"], precise)
         for key, w, ok in (
             ("2903198432", sword, False),
             ("2903198432", explosive, False),
+            ("2903198432", grand_overture, False),
             ("2903198432", hand_cannon, True),
             ("2742146822", hand_cannon, True),
             ("3585856467", rocket, True),
@@ -2291,6 +2294,72 @@ class WeaponPage(unittest.TestCase):
         ):
             with self.subTest(key=key, w=w["itemSubType"]):
                 self.assertIs(weapons.fits(scopes[key], w), ok)
+
+    def test_weapon_progression_flags_and_enhanced_columns_match_sockets(self):
+        F = self.facts
+        idx_data = json.loads(gzip.decompress(self.out["weapons/index.json.gz"]).decode("utf-8"))
+        pool_data = json.loads(gzip.decompress(self.out["weapons/pool.json.gz"]).decode("utf-8"))
+        wrows = idx_data["w"]
+        wpool = pool_data["w"]
+        cell_lists = pool_data["L"]
+        vtags = idx_data["v"]["vtag"]["w"]
+
+        def socket_cats(h):
+            return {
+                w.get("categoryIdentifier", "")
+                for e in (F.items[h].get("sockets") or {}).get("socketEntries") or ()
+                for w in (F.socket_types.get(str(e.get("socketTypeHash"))) or {}).get("plugWhitelist") or ()
+            }
+
+        craft_n = enh_n = tier_n = 0
+        row_by_h = {r[0]: (i, r) for i, r in enumerate(wrows)}
+        for i, row in enumerate(wrows):
+            h = row[0]
+            flags = row[9]
+            cats = socket_cats(h)
+            want_craft = "crafting.plugs.weapons.mods.extractors" in cats
+            want_enh = "crafting.plugs.weapons.mods.enhancers" in cats
+            want_tier = bool(cats & set(facts.FLAG_SOCKETS["tierable"]))
+            self.assertEqual(bool(flags & 4), want_craft, "%s craftable 标志与深视插槽不一致" % h)
+            self.assertEqual(bool(flags & 32), want_enh, "%s enhanceable 标志与强化插槽不一致" % h)
+            self.assertEqual(bool(flags & 8), want_tier, "%s tierable 标志与升阶插槽不一致" % h)
+            self.assertFalse(want_craft and want_enh, "%s 不得同时是可锻造与仅可强化" % h)
+            if want_craft:
+                self.assertFalse(flags & 1, "可锻造武器 %s 不应是专家版" % h)
+                self.assertFalse(flags & 2, "可锻造武器 %s 不应是全息版" % h)
+                craft_n += 1
+            if want_enh:
+                enh_n += 1
+            if want_tier:
+                tier_n += 1
+            for col in wpool[i][2]:
+                role = col[1]
+                has_enh = any(c[1] >= 0 for c in cell_lists[col[2]])
+                if not want_tier:
+                    if role in (0, 2):
+                        self.assertFalse(has_enh, "非升阶武器 %s 不得在 stat/origin 栏带强化版" % h)
+                    elif role == 1 and not want_enh:
+                        self.assertFalse(has_enh, "不可强化武器 %s 不得在 trait 栏带强化版" % h)
+
+        self.assertEqual(craft_n, 183)
+        self.assertEqual(enh_n, 380)
+        self.assertEqual(tier_n, 749)
+        self.assertTrue((F.items["1983149589"].get("derived") or {}).get("catalystInfo"))
+        self.assertTrue((F.items["3118061005"].get("derived") or {}).get("catalystInfo"))
+        missing_ci = [
+            h
+            for h, r in F.items.items()
+            if r.get("itemType") == 3
+            and (r.get("derived") or {}).get("catalyst")
+            and not (r.get("derived") or {}).get("catalystInfo")
+        ]
+        self.assertEqual(missing_ci, [], "异域武器催化缺失 catalystInfo：%s" % missing_ci)
+        self.assertEqual((F.items["717150101"].get("derived") or {}).get("season"), 3)
+        self.assertIsNone(rows.frame_row(F.items["2763843899"]))
+        self.assertIsNone(rows.frame_row(F.items["4116518582"]))
+        self.assertNotEqual(row_by_h["4024037919"][1][15], row_by_h["1644162710"][1][15])
+        self.assertEqual(vtags.get("1744115122"), "任务版")
+        self.assertEqual(vtags.get("3580904580"), "常规")
 
     def test_parse_ref_rejects_bare_digits(self):
         import resolve

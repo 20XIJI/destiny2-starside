@@ -573,7 +573,7 @@
     [
       "<span style=\"color:#cccccc\"><i>Upon</i> <b><i>picking up</i></b> <i>a</i></span> <span style=\"color:#d5a6bd\"><b><i>Elemental Pickup</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
       "",
-      "<span style=\"color:#a4c2f4\"><b>22%</b></span> <span style=\"color:#ea9999\"><b>[?%]</b></span> <span style=\"color:#cccccc\"><b>increased</b></span> <span style=\"color:#d5a6bd\"><b>Pickup-Matching Weapon Damage</b></span> <span style=\"color:#cccccc\"><b>for 7 seconds.</b></span>",
+      "<span style=\"color:#a4c2f4\"><b>22%</b></span> <span style=\"color:#ea9999\"><b>[6%]</b></span> <span style=\"color:#cccccc\"><b>increased</b></span> <span style=\"color:#d5a6bd\"><b>Pickup-Matching Weapon Damage</b></span> <span style=\"color:#cccccc\"><b>for 7 seconds.</b></span>",
       "<span style=\"color:#e06666\"><b><i>Displays as Weapon Surge despite stacking multiplicatively with it.</i></b></span>"
     ]
   ],
@@ -2122,7 +2122,7 @@
       "<span style=\"color:#cccccc\"><i>While</i></span> <span style=\"color:#ffd966\"><b><i>Super Energy</i></b></span> <span style=\"color:#cccccc\"><i>is</i> <b><i>between</i></b></span> <span style=\"color:#ffd966\"><b><i>60%–99%</i></b></span><span style=\"color:#cccccc\"><b><i>:</i></b></span>",
       "",
       "<span style=\"color:#d5a6bd\"><b>Ability Kills</b></span> <span style=\"color:#cccccc\"><b>spawn</b></span> <span style=\"color:#ffd966\"><b>3 Orbs of Power</b></span><span style=\"color:#cccccc\"><b>.</b></span>",
-      "<span style=\"color:#ffd966\"><b>Orbs of Power</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#ffd966\"><b>7.15% Super Energy</b></span> <span style=\"color:#cccccc\"><b>each.</b></span>",
+      "<span style=\"color:#ffd966\"><b>Orbs of Power</b></span> <span style=\"color:#cccccc\"><b>grant</b></span> <span style=\"color:#ffd966\"><b>5.25% Super Energy</b></span> <span style=\"color:#cccccc\"><b>each.</b></span>",
       "<span style=\"color:#e06666\"><b>Incurs a 30 second cooldown between spawning orbs.</b></span>",
       "",
       "<span style=\"color:#cccccc\"><i>Works while in a</i></span> <span style=\"color:#ffd966\"><i>Roaming Super</i></span> <span style=\"color:#cccccc\"><i>as long as</i></span> <span style=\"color:#ffd966\"><i>Super Energy</i></span> <span style=\"color:#cccccc\"><i>is above 60%.</i></span>"

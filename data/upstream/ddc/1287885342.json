@@ -1058,6 +1058,7 @@
     [],
     [
       "<span style=\"color:#e8cc94\"><b>2 Piece | Stable Resonance</b></span>",
+      "<span style=\"color:#cc0000\"><b>&gt;&gt;DISABLED IN CRUCIBLE&lt;&lt;</b></span>",
       "",
       "<span style=\"color:#cccccc\"><i>On</i></span> <span style=\"color:#a4c2f4\"><b><i>Elite+ Kill</i></b></span><span style=\"color:#cccccc\"><i>:</i></span>",
       "<span style=\"color:#cccccc\"><b>7% Increased Weapon Damage and Resist x2</b></span> <span style=\"color:#a4c2f4\"><b><i><small>(25% DR)</small></i></b></span> <span style=\"color:#cccccc\"><b>for 12.5 seconds.</b></span>"
@@ -1068,12 +1069,14 @@
     [],
     [
       "<span style=\"color:#e8cc94\"><b>4 Piece | Resonance Redirection</b></span>",
+      "<span style=\"color:#cc0000\"><b>&gt;&gt;DISABLED IN CRUCIBLE&lt;&lt;</b></span>",
       "",
       "<span style=\"color:#cccccc\"><i>While</i></span> <span style=\"color:#e8cc94\"><b><i>Stable Resonance</i></b></span> <span style=\"color:#cccccc\"><i>is active:</i></span>",
-      "<span style=\"color:#cccccc\"><b>Dealing 600? Weapon Damage within 10 seconds of each triggers an</b></span> <span style=\"color:#dd7e6b\"><b>Exhausting Blast</b></span><span style=\"color:#cccccc\"><b>, centered on the enemy.</b></span>",
-      "<span style=\"color:#e06666\"><i>Incurs an 2? second cooldown between Exhausting Blasts.</i></span>",
+      "<span style=\"color:#cccccc\"><b>Dealing ~565 Weapon Damage within 10 seconds of each triggers an</b></span> <span style=\"color:#dd7e6b\"><b>Exhausting Blast</b></span><span style=\"color:#cccccc\"><b>, centered on the enemy.</b></span>",
+      "<span style=\"color:#e06666\"><i>Incurs a 3 second cooldown upon triggering. Damage dealt during the cooldown does not count for the next blast.</i></span>",
+      "<span style=\"color:#e06666\"><i>Damage requirement IGNORES Power-Delta, but considers ACTUAL DAMAGE DEALT. It requires the same \"base damage\" regardless of reduced damage from PL deltas.</i></span>",
       "",
-      "<span style=\"color:#dd7e6b\"><b>Exhausting Blast</b></span> <span style=\"color:#cccccc\"><b>deals ? Damage and inflicts</b></span> <span style=\"color:#dd7e6b\"><b>Exhaust for 5 seconds</b></span> <span style=\"color:#cccccc\"><b>over 8 meters,</b></span> <span style=\"color:#a4c2f4\"><b>reducing Combatant Damage Output by 25%</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
+      "<span style=\"color:#dd7e6b\"><b>Exhausting Blast</b></span> <span style=\"color:#cccccc\"><b>deals 47 Damage and inflicts</b></span> <span style=\"color:#dd7e6b\"><b>Exhaust for 5 seconds</b></span> <span style=\"color:#cccccc\"><b>over 8 meters,</b></span> <span style=\"color:#a4c2f4\"><b>reducing Combatant Damage Output by 25%</b></span><span style=\"color:#cccccc\"><b>.</b></span>"
     ]
   ],
   [
