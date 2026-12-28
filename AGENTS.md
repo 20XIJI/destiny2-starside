@@ -41,7 +41,7 @@
 ## 3. 常用命令
 
 ```bash
-# 本地预览与增量构建（自动执行三道闸门：check_terms G1-G5 / check_type T1-T8 / check_shell）
+# 本地预览与增量构建（自动执行三道闸门：check_terms G1-G5 / check_type T1-T9 / check_shell）
 npm start                                                   # serve site -l 3000 -c ../serve.json
 npm run build                                               # 增量构建（支持 --force / --all / --normalize-only）
 python3 tools/convert-doc.py [slug]                         # 单篇资料页重建（其余单页生成器见 tools/{convert,build}-*.py）

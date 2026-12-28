@@ -744,7 +744,7 @@
     function slideInd(el, activeIdx, count) {
       if (!el || !el.style) return;
       var pct = 100 / count;
-      el.style.width = 'calc(' + pct + '% - 6px / ' + count + ')';
+      el.style.width = 'calc(' + pct + '% - 4px / ' + count + ')';
       el.style.transform = 'translateX(' + (activeIdx * 100) + '%)';
     }
 

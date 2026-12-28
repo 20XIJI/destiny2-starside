@@ -12,6 +12,7 @@ T1／T2 只看样式表。T3 在 shell.emit() 落盘前验刚写出的那一份 
   T6 版心两档白名单    页面样式表的 --wrap 只允许 var(--wrap-std) / var(--wrap-wide)（1060px / 1400px）。
   T7 :root 变量闭合    site.css :root 非 --c-* / --g-* 变量须在 site/ 内至少被 var() 引用一次。
   T8 令牌字面量棘轮    禁已收编裸色字面量；cubic-bezier / z-index>=10 / blur(px) 仅降不升。
+  T9 间距 4px 标尺    margin/padding/gap/scroll-margin/--gutter 的 px 值须为 0、-1px、±2px 或 4 的倍数。
 
 用法：python3 tools/check_type.py    改样式或改首页之后跑一次，已接进 npm run build。
 """
@@ -651,6 +652,60 @@ def check_token_literals(bad: list[str]) -> int:
     return n
 
 
+SPACING_PROP_RE = re.compile(
+    r"(?<![\w-])("
+    r"(?:scroll-)?margin(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?"
+    r"|padding(?:-(?:top|right|bottom|left|inline|block|inline-start|inline-end|block-start|block-end))?"
+    r"|(?:row-|column-)?gap"
+    r"|--gutter"
+    r"|--npv-[\w-]*(?:gap|pad)"
+    r")\s*:\s*([^;{}]+)"
+)
+SPACING_PX_RE = re.compile(r"(-?\d+(?:\.\d+)?)px\b")
+CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
+ALLOWED_MICRO_SPACINGS = frozenset({0.0, -1.0, 2.0, -2.0})
+
+
+def off_grid_spacings(css: str) -> list[tuple[int, str, str, list[str]]]:
+    """返回不在 {0, -1, ±2} ∪ 4k（px）内的间距声明。"""
+    comment_spans = [m.span() for m in CSS_COMMENT_RE.finditer(css)]
+
+    def in_comment(pos: int) -> bool:
+        for s, e in comment_spans:
+            if s <= pos < e:
+                return True
+            if s > pos:
+                break
+        return False
+
+    out: list[tuple[int, str, str, list[str]]] = []
+    for m in SPACING_PROP_RE.finditer(css):
+        if in_comment(m.start()):
+            continue
+        ln = css.count("\n", 0, m.start()) + 1
+        val = CSS_COMMENT_RE.sub("", m.group(2)).strip()
+        bad_px: list[str] = []
+        for pm in SPACING_PX_RE.finditer(val):
+            v = float(pm.group(1))
+            if v not in ALLOWED_MICRO_SPACINGS and abs(v) % 4 != 0:
+                bad_px.append(pm.group(0))
+        if bad_px:
+            out.append((ln, m.group(1), val, bad_px))
+    return out
+
+
+def check_spacing_grid(bad: list[str]) -> int:
+    n = 0
+    for rel, css in css_sources():
+        for ln, prop, val, bad_px in off_grid_spacings(css):
+            n += 1
+            bad.append(
+                "T9 %s:%d：%s: %s 含非标尺间距（%s）；仅允许 0、-1px、±2px 或 4 的倍数"
+                % (rel, ln, prop, val, ", ".join(bad_px))
+            )
+    return n
+
+
 def main() -> int:
     bad: list[str] = []
     n1 = check_tracking(bad)
@@ -661,14 +716,15 @@ def main() -> int:
     n6 = check_wrap_tiers(bad)
     n7 = check_root_token_closure(bad)
     n8 = check_token_literals(bad)
+    n9 = check_spacing_grid(bad)
     if bad:
         print("排版与结构不一致：", file=sys.stderr)
         for line in bad:
             print("  " + line, file=sys.stderr)
         return 1
     print(
-        "排版与结构一致：%d 份样式表，手写 %d 页（字距 %d、简写 %d、结构 %d、阶梯 %d、通栏 %d、版心 %d、闭合 %d、棘轮 %d）"
-        % (len(css_files()), len(handwritten()), n1, n2, n3, n4, n5, n6, n7, n8)
+        "排版与结构一致：%d 份样式表，手写 %d 页（字距 %d、简写 %d、结构 %d、阶梯 %d、通栏 %d、版心 %d、闭合 %d、棘轮 %d、间距 %d）"
+        % (len(css_files()), len(handwritten()), n1, n2, n3, n4, n5, n6, n7, n8, n9)
     )
     return 0
 

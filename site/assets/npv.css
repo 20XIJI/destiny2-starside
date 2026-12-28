@@ -20,8 +20,8 @@
 }
 
 :is(.shelf-vis, .nt-feat-vis).is-season {
-  gap: var(--npv-season-gap, 9px);
-  padding: var(--npv-season-pad, 14px 16px);
+  gap: var(--npv-season-gap, 8px);
+  padding: var(--npv-season-pad, 12px 16px);
   background: linear-gradient(120deg, var(--surf-2), var(--surf-1));
 }
 
@@ -65,14 +65,14 @@
 }
 
 :is(.shelf-vis, .nt-feat-vis).is-tier {
-  gap: var(--npv-tier-gap, 5px);
-  padding: var(--npv-tier-pad, 9px 12px);
+  gap: var(--npv-tier-gap, 4px);
+  padding: var(--npv-tier-pad, 8px 12px);
 }
 
 :is(.shelf-vis, .nt-feat-vis) .npv-tier-row {
   display: flex;
   align-items: center;
-  gap: var(--npv-tier-row-gap, 6px);
+  gap: var(--npv-tier-row-gap, 8px);
 }
 
 :is(.shelf-vis, .nt-feat-vis) .npv-tier-row b {
@@ -131,7 +131,7 @@
 }
 
 :is(.shelf-vis, .nt-feat-vis).is-icons {
-  gap: var(--npv-icon-gap, 6px);
+  gap: var(--npv-icon-gap, 8px);
 }
 
 :is(.shelf-vis, .nt-feat-vis).is-icons img {

@@ -1495,7 +1495,7 @@
     var tileSz = SIZE_PX[state.style.size] || 76;
     var gap = state.style.gap === 'normal' ? 6 : 3;
     var tileH = tileSz + (state.style.label === 'below' ? 20 : 0);
-    var headW = 128, padX = 10, padY = 8;
+    var headW = 128, padX = 12, padY = 8;
     var boardW = Math.max(960, Math.min(1360, boardShellEl.clientWidth || 1200));
     var cols = Math.max(1, Math.floor((boardW - headW - padX * 2 + gap) / (tileSz + gap)));
     var titleH = showTitle ? 48 : 0, footH = 26;

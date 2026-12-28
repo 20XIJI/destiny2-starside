@@ -154,7 +154,7 @@
         var src = resolveDiffImg(u, doc)
         if (!src) return all
         return '<img class="se-diff-img" src="' + D().esc(src)
-          + '" alt="" width="18" height="18" loading="lazy" style="width:18px;height:18px;vertical-align:-3px;margin-right:3px;object-fit:contain;border-radius:2px">'
+          + '" alt="" width="18" height="18" loading="lazy" style="width:18px;height:18px;vertical-align:-3px;margin-right:4px;object-fit:contain;border-radius:2px">'
       })
       .replace(/\\\\|\r?\n/g, '<span class="br"></span>')
   }
@@ -1621,7 +1621,7 @@
       h('p', { class: 'facts' }, facts.map(function (f) { return h('span', null, h('i', { text: f[0] }), f[1]) })),
       h('p', { class: 'meta' }, h('span', { text: [edBy ? edBy + ' 修改过' : '', okBy ? okBy + ' 审核' : '',
         b.at ? '最后更新于 ' + when(b.at).slice(5) : ''].filter(Boolean).join('，') || '无经手记录' }), flagsOf(b, dups)),
-      miss.length ? h('p', { class: 'x-note', style: 'margin-top:6px', text: '缺少：' + miss.join('、') }) : null
+      miss.length ? h('p', { class: 'x-note', style: 'margin-top:8px', text: '缺少：' + miss.join('、') }) : null
     ], buildActs(b, s, !ready))
     var foot = $('stage-foot')
     foot.textContent = ''
@@ -2095,7 +2095,7 @@
       canReview ? all : h('span', { class: 'x-dim', style: 'font-size:12px', text: '只读：审核资料页改动需要审核员级别。' })
     ])
     pageViewCtx = { doc: p.doc, all: all, rejAll: rejAll, ops: ops }
-    pane.appendChild(h('div', { style: 'display:grid;gap:10px' },
+    pane.appendChild(h('div', { style: 'display:grid;gap:12px' },
       h('i', { class: 'sk', style: 'height:14px;width:280px' }), h('i', { class: 'sk', style: 'height:90px' }), h('i', { class: 'sk', style: 'height:90px' })))
     var turn = ++pageTurn
     judging[p.doc] = 1
@@ -2244,7 +2244,7 @@
         ? (cross.byKey[g.key] || []).filter(function (x) { return x.doc !== p.doc })
         : []
       pane.appendChild(h('section', { class: 'x-change' }, whereView(g.list[0]),
-        many ? h('p', { class: 'x-note', style: 'margin-top:6px', text: '同一格有 ' + g.list.length + ' 份改动：采用其中一份，其余自动驳回。' }) : null,
+        many ? h('p', { class: 'x-note', style: 'margin-top:8px', text: '同一格有 ' + g.list.length + ' 份改动：采用其中一份，其余自动驳回。' }) : null,
         others.length ? h('div', { class: 'x-cross' },
           h('p', { class: 'x-cross-head' },
             h('span', { class: 'x-cross-pill', text: '跨页冲突' }),
@@ -2418,8 +2418,8 @@
     })
   }
 
-  var FORM_MIN = { one: 1104, set: 1400 }
-  var FORM_WRAP = { one: 1060, set: 1356 }
+  var FORM_MIN = { one: 1108, set: 1400 }
+  var FORM_WRAP = { one: 1060, set: 1352 }
   function stageFrame (kind) {
     kind = kind || 'one'
     ;[].forEach.call($('stage').querySelectorAll('iframe.prev'), function (f) {
@@ -2953,7 +2953,7 @@
     }
     put(box, [h('div', { class: 'flow' }, [0, 1, 2, 3, 4].map(function () {
       return h('div', { class: 'stage', style: 'cursor:default' }, h('i', { class: 'sk', style: 'width:36px;height:28px' }),
-        h('i', { class: 'sk', style: 'width:48px;height:12px;margin-top:6px' }))
+        h('i', { class: 'sk', style: 'width:48px;height:12px;margin-top:4px' }))
     })), h('div', { class: 'bar' }, h('i', { class: 'sk', style: 'width:220px;height:32px' }), h('i', { class: 'sk', style: 'width:260px;height:32px' })),
     h('div', { class: 'sect' }, h('i', { class: 'sk', style: 'width:60px;height:14px' })),
     h('div', { class: 'grid builds' }, rows)])

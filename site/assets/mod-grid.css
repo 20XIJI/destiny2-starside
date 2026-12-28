@@ -16,7 +16,7 @@
 :is(.mod-icon, .gen td.ico) {
   grid-area: icon;
   align-self: center;
-  padding: 20px 0 4px 22px;
+  padding: 20px 0 4px var(--gutter);
 }
 
 :is(.mod-icon, .gen td.ico img) {
@@ -41,7 +41,7 @@
 :is(.mod-desc, .gen tbody td:last-child) {
   grid-area: desc;
   align-self: start;
-  padding: 12px 22px 24px;
+  padding: 12px var(--gutter) 24px;
   color: var(--text-prose);
   font-size: 14px;
   font-variant-numeric: tabular-nums;

@@ -86,7 +86,7 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 | 动效缓动与层叠阶梯 | `--ease-silk`、`--ease-out`、`--z-head/pop/float/drag` | 丝滑缓动 `--ease-silk`（`cubic-bezier(.16, 1, .3, 1)`）与减速缓动 `--ease-out`（`cubic-bezier(.22, 1, .36, 1)`）；全站层叠四档：`--z-head`（`30`，吸顶顶栏）、`--z-pop`（`40`，浮层/下拉）、`--z-float`（`60`，悬浮详情/通知）、`--z-drag`（`80`，拖拽与最顶层） |
 | UI 强调色与元素域 | `--accent`、`--accent-warm`、`.b-arc`..`.b-prismatic` | `--accent`（默认 `--c-arc`）驱动焦点环、当前 chip、卡片左缘、主动作与星空光点；单领域内页覆写为对应 `--c-*`，多元素复合工具页（`weapons/`、`calc/`）覆写为中性 `var(--bone)`；`--accent-warm` 映射 `--c-solar` 作暖色提示；`.b-*` 供局部容器切换分支强调色 |
 | 作者评级与特殊渐变 | `--au-aegis`、`--au-lgpig`、`--halo-both`、`--prism-crystal` | 军械库、刷取清单与配装卡的作者标识、双作者推荐光圈与棱镜晶体渐变，集中定义避免多页各写一套色号 |
-| 版心与基线尺度 | `--wrap-std/wide`、`--wrap`、`--gutter`、`--min`、`--stick` | 两档版心（`1060px` / `1400px`）、两侧页边 `22px`、最小宽度自动推导与吸顶基准 `45px` |
+| 版心与基线尺度 | `--wrap-std/wide`、`--wrap`、`--gutter`、`--min`、`--stick` | 两档版心（`1060px` / `1400px`）、两侧页边 `24px`、最小宽度自动推导与吸顶基准 `45px` |
 
 类名按语义命名，不按颜色命名。敌人分档写 `.bar-red` / `.bar-orange` / `.bar-yellow`：游戏内的血条本来就是这三色，读者能反推出颜色为什么是这个颜色。同一个颜色不给第二个名字：同值的两个类名会让同一个术语在两页写成两个 token，而渲染完全相同、肉眼查不出来。这一条由 `tools/check_terms.py` 钉住。
 
@@ -171,9 +171,17 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 | 默认主档 | `--wrap-std`（`1060px`） | 绝大多数资料页、连续阅读页、左栏索引、单套配装页与填表页 | `ammo/`、`armor-sets/`、`boss-hp/`、`exotic-weapon/`、`exotic-weapons/`、`seasons/`、`builds/view/`、`builds/new/` |
 | 超宽档 | `--wrap-wide`（`1400px`） | 仅内容确实极宽或横向密集的页面：多列宽表、三列并排、双列大卡片目录与工坊/计算工作台 | `weapon-frames/`、`dps/`、`swap-dps/`、`dps-ranking/`、`buff-debuffs/`、`artifact-mods/`、`armor-mods/`、`shopping-*`、`legendary-*`、首页、`pve-farming/`、`builds/` 目录与合集、`weapons/`、`calc/`、`tier/`、`poster/`、`emblems/` |
 
-`site.css` 默认 `--wrap: var(--wrap-std)`、`--min: calc(var(--wrap) + var(--gutter) * 2)`（两侧各 `22px` 边距，主档自动推导为 `1104px`）。普通主档页不必手写 `--wrap` 与 `--min`；超宽页在 `:root` 写 `--wrap: var(--wrap-wide)`，仅默认折叠态或布局需求不同的页面显式覆写 `--min`（如 `1024px`、`1064px`、`1104px`、`1180px`、`1188px`、`1240px`、`1280px`、`1400px`）。版心白名单由 `tools/check_type.py` 的 T6 钉住。
+`site.css` 默认 `--wrap: var(--wrap-std)`、`--min: calc(var(--wrap) + var(--gutter) * 2)`（两侧各 `24px` 边距，主档自动推导为 `1108px`）。普通主档页不必手写 `--wrap` 与 `--min`；超宽页在 `:root` 写 `--wrap: var(--wrap-wide)`，仅默认折叠态或布局需求不同的页面显式覆写 `--min`（如 `1024px`、`1064px`、`1104px`、`1180px`、`1188px`、`1240px`、`1280px`、`1400px`）。版心白名单由 `tools/check_type.py` 的 T6 钉住。
 
-`1400px` 由实测下限定出：`dps-ranking` 默认折叠态自然表宽 1346px（加两侧 44px 边距为 1390px），`weapon-frames` 默认 14 列宽 1298px，`builds/sets` 目录加配装行宽 1356px。三者同时被 `1400px` 零溢出包住，在 1440px 主流笔记本屏上也不顶边。
+`1400px` 由实测下限定出：`dps-ranking` 默认折叠态自然表宽 1346px（加两侧 48px 边距为 1394px），`weapon-frames` 默认 14 列宽 1298px，`builds/sets` 目录加配装行宽 1356px。三者同时被 `1400px` 零溢出包住，在 1440px 主流笔记本屏上也不顶边。
+
+### 间距标尺与亲密性
+
+全站间距（`margin*`、`padding*`、`gap`、`--gutter`）遵循三项规则，由 `tools/check_type.py` 的 **T9** 校验：
+
+1. **4px 主档位 + `±2px` 微距**：主档取值从 `4px` 开始按 4 的倍数递进（`4 / 8 / 12 / 16 / 20 / 24 / 32 / 40 / 48 / 64 / 88px`），紧凑组件与微调另行放行 `±2px`（不含 `6 / 10 / 14 / 18 / 22px`），border 叠压放行 `-1px`。全站页边留白统一引用 `var(--gutter)`（`24px`）。
+2. **亲密性（组间明显大于组内）**：页内分节间距 `40–64px`、同级表/卡间 `24px`、标题到所属表/内容 `16px`（`.r-head` 顶距归 `0`，不与 `.sect-label` 叠加）、卡片/单元格内边距 `16–20px`、组内相邻项 `4–12px`。
+3. **核算可见边缘**：含透明热区外扩（如 `.chip` `padding-inline: 12px` 对应 `.tool-chips` / `.sect-label .chip` `margin-inline: -12px`）或分隔线两侧叠压的组件，按实际可见边缘核对总留白。几何居中优先用 `inset: 0; margin: auto;` 或 `margin-inline: auto;`，避免写死奇数 px 偏移。
 
 宽表与记录网格默认归入 `1060px` 主档。`.r-plain` 与 `.r-farm-exo` 首列身份栏约 `11em`–`12.5em`，在 `1060px` 下正文列约 740–840px（约 50 字/行）；拉到超宽档会把正文撑到 80–90 字一行，扫读回行过长。列多到 `1060px` 装不下时才升到 `1400px` 超宽档。
 
@@ -182,7 +190,7 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 ### 站点外壳、页首与顶栏星桥搜索
 
 - **站点外壳恒定同宽**：`.site-head`（`position: sticky; top: 0; z-index: var(--z-head)`，半透毛玻璃底 `rgba(13, 17, 26, .84)` + `backdrop-filter: blur(var(--blur-bar))`）与 `.site-foot` 在所有页面同宽（`max-width: var(--wrap-wide)` 即 `1400px`）。它们是站点的框，不跟着正文收窄；收窄只作用于 `.page-head` 与 `main`。
-- **页首紧凑留白**：`.page-head` 默认内边距为 `clamp(44px, calc(3.8 * var(--vw)), 56px) 22px 24px`；配装、计算器与工坊页进一步收紧顶距至 `20px–36px`，不留无意义大段空高。工具与图鉴页不写操作说明书式页首简介。标题默认左对齐；两侧带对称装饰的横幅标题居中，居中只作用于标题本身。
+- **页首紧凑留白**：`.page-head` 默认内边距为 `clamp(44px, calc(3.8 * var(--vw)), 56px) var(--gutter) 24px`；配装、计算器与工坊页进一步收紧顶距至 `20px–36px`，不留无意义大段空高。工具与图鉴页不写操作说明书式页首简介。标题默认左对齐；两侧带对称装饰的横幅标题居中，居中只作用于标题本身。
 - **内页顶栏「星桥航点」搜索**：带搜索的内页在 `.site-nav` 内以三段式排列——左侧站标与面包屑、中间渐显连接丝线 `.nav-bridge`（右端 5px 圆点航点，聚焦或有值亮 `--accent`，无命中转 `--c-enemy`）、右侧 `380×32px` 骨白铆点四角准星框 `.tool-search-wrap`（内置 `/` 键提示 `.tool-search-kbd`、实时命中计数 `.tool-count` 与清除按钮 `.tool-search-clear`）。下层 `.toolbar` 放分节芯片或列组切换，全宽左对齐；顶栏右侧辅助入口（如 `.site-nav a.nav-aside`、`a.pf-swap`）统一收编为 `height: 26px; padding: 0 10px` 的 `.op` 按钮。
 - **精简页脚**：不重复导航条已有的回首页入口，只保留更新时间、精简口径（待测统一为「标注 `[?]` 尚待核实」）、数据源与鸣谢；不写二次加工套话，不声明数据来自 Bungie / Manifest。
 
@@ -271,6 +279,6 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 1. 改前先想清楚要验证什么：颜色分不分得开、行长是否舒服、表格宽度与交互反馈是否顺手。
 2. 涉及定色或版式权衡时，在临时 scratchpad 把同一段**真实内容**按几种方案并排渲染，合成假数据看不出问题。
 3. 用 `playwright-cli` 滚到目标位置（`behavior: 'instant'`）截视口，在 1:1 可读比例下目检；含 `content-visibility: auto` 的长页禁 `--full-page`。
-4. 落进 `assets/site.css` 或页面样式表后，跑完 `npm run build`（自动过 T1–T8、G1–G5 与外壳校验）与 `npm test`。
+4. 落进 `assets/site.css` 或页面样式表后，跑完 `npm run build`（自动过 T1–T9、G1–G5 与外壳校验）与 `npm test`。
 
 截图与断言的具体命令见 `AGENTS.md` 的《验证与工作流》。

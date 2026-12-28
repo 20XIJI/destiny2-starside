@@ -1346,8 +1346,13 @@ test('S5 rotation: outages persist stale, shopStale checks overdue resetAt, armo
     addEventListener() {},
   }
   const evLs = new Map()
+  const fixedNowMs = Date.parse('2026-11-14T12:00:00Z')
+  class FixedDate extends Date {
+    constructor(...args) { super(...(args.length ? args : [fixedNowMs])) }
+    static now() { return fixedNowMs }
+  }
   const evCtx = {
-    console, Date, Math, Object, Array, String, Number, Boolean, RegExp, JSON, Promise, URL, Error,
+    console, Date: FixedDate, Math, Object, Array, String, Number, Boolean, RegExp, JSON, Promise, URL, Error,
     setInterval() { return 1 },
     localStorage: {
       getItem: (k) => (evLs.has(k) ? evLs.get(k) : null),

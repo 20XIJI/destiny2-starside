@@ -9,7 +9,7 @@
 
 .gen tbody th[scope="row"] strong {
   display: inline-block;
-  margin-bottom: 2px;
+  margin-bottom: 4px;
   color: var(--bone);
   font-family: var(--font-cn);
   font-size: 14px;

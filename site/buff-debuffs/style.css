@@ -7,7 +7,7 @@
 
 .gen td.ico {
   width: 48px;
-  padding: 7px 6px;
+  padding: 8px 4px;
   text-align: center;
 }
 
@@ -31,7 +31,7 @@
 
 .gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) tbody td:nth-child(5),
 .gen:has(thead th:nth-child(7)):not(:has(thead th:nth-child(8))) tbody td:nth-child(6) {
-  padding-inline: 10px;
+  padding-inline: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1.9;
   white-space: nowrap;

@@ -19,7 +19,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 10px 14px;
+  padding: 12px 16px;
   background: var(--surf-2);
   border-bottom: 1px solid var(--bd-in);
 }
@@ -36,15 +36,15 @@
 .chart-ctls {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .chart-tog {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 12px;
   border: 1px solid var(--hair);
   border-radius: var(--r-sm);
   background: var(--surf-2);
@@ -80,7 +80,7 @@
 }
 
 .chart-canvas {
-  padding: 10px 14px 6px;
+  padding: 12px 16px 8px;
 }
 
 .chart svg {
@@ -203,7 +203,7 @@
   flex-direction: column;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border-right: 1px solid var(--bd-in);
 }
 
@@ -221,7 +221,7 @@
 .cd-x { display: none; }
 
 .cd-badge {
-  padding: 2px 7px;
+  padding: 2px 8px;
   border: 1px solid var(--bd-in);
   border-radius: var(--r-sm);
   background: var(--surf-2);
@@ -235,12 +235,12 @@
 .cd-x-wrap {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .cd-num {
   width: 52px;
-  padding: 1px 4px;
+  padding: 2px 4px;
   border: 1px solid var(--hair);
   border-radius: var(--r-sm);
   background-color: var(--tint);
@@ -319,7 +319,7 @@
 
 .cd-qchip {
   height: 22px;
-  padding: 0 7px;
+  padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--r-sm);
   background: var(--tint);
@@ -347,7 +347,7 @@
 .cd-meters {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 8px;
 }
 
 .cd-mrow {

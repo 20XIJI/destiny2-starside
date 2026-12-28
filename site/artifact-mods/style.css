@@ -1,10 +1,10 @@
 /* 三档并排：版心走满 1400px（design.md 四节），最小内容宽度 1020px + main
-   左右各 22px 内边距。横向溢出交给页面本身：main 上一旦开 overflow-x，它就成了
+   左右各 24px 内边距。横向溢出交给页面本身：main 上一旦开 overflow-x，它就成了
    滚动容器，内部的 position: sticky 不再相对视口生效。骨架在 assets/site.css。
    强调色取神器的青绿：游戏内的神器页面就是这个颜色，档位菱形与焦点环跟着它。 */
 :root { --accent: var(--c-artifact); }
 
-main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
+main { padding: 0 var(--gutter) clamp(40px, calc(5 * var(--vw)), 72px); }
 
 .page-head { text-align: center; }
 
@@ -17,7 +17,7 @@ main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
   width: fit-content;
   max-width: 100%;
   margin: 0 auto;
-  padding: 14px 20px;
+  padding: 16px 20px;
   background: var(--surf-1);
   border: 1px solid var(--hair);
   border-left: 2px solid var(--note);
@@ -54,7 +54,7 @@ main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
 }
 
 .artifact {
-  margin-bottom: clamp(30px, calc(3.6 * var(--vw)), 52px);
+  margin-bottom: clamp(32px, calc(3.6 * var(--vw)), 52px);
   border: 1px solid var(--hair);
   border-radius: var(--r-lg);
   background: linear-gradient(180deg, var(--surf-2), var(--surf-1));
@@ -74,7 +74,7 @@ main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
   display: flex;
   align-items: center;
   gap: 16px;
-  padding: 14px 20px;
+  padding: 16px 20px;
 }
 
 .art-icon {
@@ -123,8 +123,8 @@ main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
 .tier-head {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 22px;
+  gap: 12px;
+  padding: 12px var(--gutter);
   border-left: 1px solid var(--bd-in);
 }
 
@@ -178,5 +178,5 @@ main { padding: 0 22px clamp(40px, calc(5 * var(--vw)), 72px); }
 
 .mod h4 {
   margin: 0;
-  padding: 20px 22px 4px 14px;
+  padding: 20px var(--gutter) 4px 16px;
 }

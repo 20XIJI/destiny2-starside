@@ -7,7 +7,7 @@
 .block > .sect-label img {
   width: 34px;
   height: auto;
-  margin-right: 10px;
+  margin-right: 12px;
   vertical-align: -12px;
 }
 
@@ -18,7 +18,7 @@
 .block ul {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
+  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -29,7 +29,7 @@
 .block li a {
   display: block;
   height: 100%;
-  padding: 19px 20px;
+  padding: 20px;
   color: var(--bone-dim);
   font-size: 13px;
   line-height: 1.75;
@@ -63,7 +63,7 @@
 
 .gen th,
 .gen td {
-  padding: 10px 14px;
+  padding: 12px 16px;
   text-align: center;
 }
 

@@ -14,14 +14,14 @@ main {
 
 .block > .sect-label,
 .block > p {
-  max-width: min(calc(var(--wrap) - 44px), calc(100vw - 44px));
+  max-width: min(calc(var(--wrap) - var(--gutter) * 2), calc(100vw - var(--gutter) * 2));
   margin-right: auto;
   margin-left: auto;
 }
 
 .gen th,
 .gen td {
-  padding: 6px 8px;
+  padding: 4px 8px;
 }
 
 .gen tbody th[scope="row"] { white-space: nowrap; }
@@ -34,7 +34,7 @@ main {
 
 .gen tbody th[scope="row"] :is(.dps-fun, .dps-reference, .dps-bug, .dps-difficult) {
   display: inline-block;
-  margin: 3px 2px 0;
+  margin: 4px 4px 0;
   padding: 0 4px;
   border: 1px solid var(--hair);
   border-radius: var(--r-sm);
@@ -89,7 +89,7 @@ main {
   display: inline-grid;
   grid-template-columns: 4ch auto 4ch;
   align-items: baseline;
-  gap: 3px;
+  gap: 4px;
 }
 
 .rng > span { text-align: right; }
@@ -128,7 +128,7 @@ main {
   width: 44px;
   min-width: 44px;
   max-width: 44px;
-  padding: 3px;
+  padding: 2px;
   text-align: center;
   white-space: nowrap;
 }
@@ -181,7 +181,7 @@ main {
 .class-filter {
   position: relative;
   display: inline-block;
-  margin-left: 3px;
+  margin-left: 4px;
   vertical-align: middle;
 }
 .class-filter summary {
@@ -219,7 +219,7 @@ main {
 .class-filter-menu button {
   display: block;
   width: 100%;
-  padding: 5px 8px;
+  padding: 4px 8px;
   border: 0;
   border-radius: var(--r-sm);
   color: var(--bone);
@@ -257,7 +257,7 @@ main {
   width: 96px;
   min-width: 96px;
   max-width: 96px;
-  padding: 4px 5px;
+  padding: 4px;
   font-size: 0;
 }
 
@@ -294,7 +294,7 @@ main {
   z-index: 30;
   width: max-content;
   min-width: 132px;
-  padding: 6px 10px;
+  padding: 8px 12px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1.55;
@@ -308,14 +308,14 @@ main {
 .spk-tip > div {
   display: flex;
   justify-content: space-between;
-  gap: 14px;
+  gap: 16px;
   color: var(--bone-dim);
   white-space: nowrap;
 }
 
 .spk-tip > div[data-end] {
-  margin-top: 3px;
-  padding-top: 3px;
+  margin-top: 4px;
+  padding-top: 4px;
   border-top: 1px solid var(--hair);
 }
 

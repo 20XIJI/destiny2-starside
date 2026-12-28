@@ -950,9 +950,9 @@ async function checkSetHeader(page, published) {
     if (published) {
       const node = mosaic.closest('.node');
       const frame = getComputedStyle(node, '::before');
-      if (frame.width !== '102px' || frame.height !== '102px' ||
-          getComputedStyle(node).position !== 'relative' || getComputedStyle(node).margin !== '3px') {
-        issues.push('published core frame must surround the mosaic with 3px clearance');
+      if (frame.width !== '100px' || frame.height !== '100px' ||
+          getComputedStyle(node).position !== 'relative' || getComputedStyle(node).margin !== '2px') {
+        issues.push('published core frame must surround the mosaic with 2px clearance');
       }
     }
     const title = getComputedStyle(document.querySelector('.one-head .id-row'));
@@ -1046,11 +1046,11 @@ async function checkSetEditor(page) {
       const showPerks = Boolean(exotic.querySelector('.ex-perks')?.offsetWidth);
       if (showPerks === compact) issues.push(`${stage}: empty exotic perk columns should appear only while editing`);
       if (!compact) return;
-      if (exotic.offsetWidth !== 282 || legendary.offsetWidth !== (legendary.parentElement.offsetWidth - 10) / 2) {
+      if (exotic.offsetWidth !== 282 || legendary.offsetWidth !== (legendary.parentElement.offsetWidth - 12) / 2) {
         issues.push(`${stage}: expected a single exotic and half-row legendary with perks`);
       }
       const helm = root.querySelector('#sec-4 .slot-row:not(.lead) .slot');
-      if (Math.abs(helm.offsetWidth - (helm.parentElement.offsetWidth - 20) / 3) > 0.5) {
+      if (Math.abs(helm.offsetWidth - (helm.parentElement.offsetWidth - 24) / 3) > 0.5) {
         issues.push(`${stage}: helmet should occupy one third of the armor row`);
       }
       if (!root.querySelector('.spirits')?.offsetWidth || root.querySelector('#sec-3 .empty')?.offsetWidth) {
@@ -1088,7 +1088,7 @@ async function checkSetEditor(page) {
   const second = await page.evaluate(() => {
     const perks = [...document.querySelectorAll('.ex-perks .perk-cell')];
     const armor = document.querySelector('#sec-4 .lead .slot');
-    return perks.length === 2 && perks.every((el) => el.offsetWidth && getComputedStyle(el).padding === '5px 6px') &&
+    return perks.length === 2 && perks.every((el) => el.offsetWidth && getComputedStyle(el).padding === '4px 8px') &&
       armor.offsetWidth === 282;
   });
   if (!second) issues.push('expected two compact exotic perks and 282px single-piece armor');

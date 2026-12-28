@@ -1,6 +1,6 @@
 .in {
   height: 32px;
-  padding: 0 10px;
+  padding: 0 12px;
   color: var(--bone);
   font-size: 13px;
   background: var(--surf-well);
@@ -20,7 +20,7 @@
 
 .sel {
   height: 32px;
-  padding: 0 28px 0 10px;
+  padding: 0 28px 0 12px;
   color: var(--bone);
   font-family: var(--font-cn);
   font-size: 13px;
@@ -149,8 +149,8 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px 18px;
-  padding: 11px 16px;
+  gap: 8px 16px;
+  padding: 12px 16px;
   background: var(--surf-1);
   border: 1px solid var(--hair);
   border-left: 2px solid var(--banner-c, var(--accent));

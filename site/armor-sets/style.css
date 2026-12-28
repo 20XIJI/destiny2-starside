@@ -11,9 +11,9 @@
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 16px;
   margin: 0;
-  padding: 13px 0 11px;
+  padding: 12px 0;
   color: var(--bone);
   font-family: var(--font-disp);
   font-size: 12px;
@@ -27,7 +27,7 @@
   display: grid;
   grid-template-columns: 250px 1fr;
   gap: 44px;
-  padding: 34px 0 36px;
+  padding: 32px 0;
   border-bottom: 1px solid var(--hair);
 }
 
@@ -76,14 +76,14 @@
 .set-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
-  margin: 14px 0 0;
+  gap: 4px;
+  margin: 16px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .set-tags li {
-  padding: 3px 8px;
+  padding: 4px 8px;
   color: var(--bone-dim);
   font-family: var(--font-cn);
   font-size: 12px;
@@ -103,16 +103,16 @@
 }
 
 .bonus + .bonus {
-  margin-top: 22px;
-  padding-top: 22px;
+  margin-top: 24px;
+  padding-top: 24px;
   border-top: 1px solid var(--tint);
 }
 
 .bonus-head {
   display: flex;
   align-items: center;
-  gap: 14px;
-  margin: 0 0 10px;
+  gap: 16px;
+  margin: 0 0 12px;
 }
 
 .bonus-icon {
@@ -142,7 +142,7 @@ span.bonus-icon { display: block; }
 }
 
 .bonus-body {
-  padding-left: 58px;
+  padding-left: 60px;
   color: var(--text-prose);
   font-size: 14px;
   font-variant-numeric: tabular-nums;
@@ -165,7 +165,7 @@ span.bonus-icon { display: block; }
 
 .bonus-body li {
   position: relative;
-  padding-left: 15px;
+  padding-left: 16px;
 }
 
 .bonus-body li::before {
@@ -179,7 +179,7 @@ span.bonus-icon { display: block; }
 }
 
 .bonus-body code {
-  padding: 1px 6px;
+  padding: 2px 4px;
   color: var(--bone);
   font-family: var(--font-mono);
   font-size: .92em;

@@ -5591,6 +5591,26 @@ class TypeGate(unittest.TestCase):
             ["15px", "22px", "11px", "10px"],
         )
 
+    def test_off_grid_spacings_are_reported(self):
+        sample = (
+            ".ok { padding: 2px 8px; margin: -2px 0 -1px 16px; gap: 0; scroll-margin-top: 64px; }\n"
+            ".ok2 { margin-inline: calc(-16px + -1px); }\n"
+            ".bad1 { padding: 10px 16px; }\n"
+            ".bad2 { margin: -3px; }\n"
+            ".bad3 { gap: 6px; /* any comment cannot mask */ padding: 1px; }\n"
+            "/* margin: 13px; */\n"
+        )
+        hits = check_type.off_grid_spacings(sample)
+        self.assertEqual(
+            [(ln, prop, bad_px) for ln, prop, _, bad_px in hits],
+            [
+                (3, "padding", ["10px"]),
+                (4, "margin", ["-3px"]),
+                (5, "gap", ["6px"]),
+                (5, "padding", ["1px"]),
+            ],
+        )
+
     def test_home_accents_rejects_unknown_k_class(self):
         import check_shell
 

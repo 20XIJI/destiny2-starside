@@ -18,11 +18,11 @@ dialog.ss-studio {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 10px 14px;
+  padding: 12px 16px;
   background: var(--surf-1);
   border-bottom: 1px solid var(--hair);
 }
-.ss-studio-head { display: flex; align-items: baseline; gap: 10px; min-width: 0; margin-right: auto; }
+.ss-studio-head { display: flex; align-items: baseline; gap: 12px; min-width: 0; margin-right: auto; }
 .ss-studio-title { font: 600 13px/1.3 var(--font-cn); color: var(--bone); white-space: nowrap; }
 .ss-studio-meta {
   font: 400 12px/1.4 var(--font-mono);
@@ -76,7 +76,7 @@ dialog.ss-studio {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
+  padding: 8px 16px;
   border-radius: var(--r-md);
   border: 1px solid var(--hair-lit);
   background: rgba(15, 19, 29, .92);
@@ -99,7 +99,7 @@ dialog.ss-studio {
   align-items: center;
   gap: 12px;
   max-width: 440px;
-  padding: 18px 22px;
+  padding: 20px 24px;
   border-radius: var(--r-md);
   border: 1px solid var(--hair-lit);
   background: var(--surf-1);

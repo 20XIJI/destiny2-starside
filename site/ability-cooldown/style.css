@@ -4,7 +4,7 @@
 
 .gen tbody td.ico {
   width: 1%;
-  padding: 5px 8px;
+  padding: 4px 8px;
   text-align: center;
 }
 
@@ -24,7 +24,7 @@
 .gen:has(td.ico) :is(thead th, tbody th, tbody td) { text-align: center; }
 
 .gen:has(td.ico) thead th:nth-child(n + 3),
-.gen:has(td.ico) tbody td:nth-child(n + 3) { padding-right: 10px; padding-left: 10px; }
+.gen:has(td.ico) tbody td:nth-child(n + 3) { padding-right: 8px; padding-left: 8px; }
 
 .gen:not(:has(tr.lane)) :is(thead th, tbody th, tbody td) {
   font-variant-numeric: tabular-nums;

@@ -65,8 +65,8 @@ function rootCss(width) {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 22px;
-  padding: 13px ${PAD_X}px 16px;
+  margin-top: 24px;
+  padding: 12px ${PAD_X}px 16px;
   border-top: 1px solid var(--hair);
   color: var(--bone-dim);
   font: 400 12px/1.4 var(--font-mono);
