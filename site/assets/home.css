@@ -2534,7 +2534,7 @@ body:has(.hero) main.index { position: relative; }
 
 .shelf-top {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
   min-width: 0;
 }
@@ -2546,6 +2546,7 @@ body:has(.hero) main.index { position: relative; }
   font-size: 12px;
   font-weight: 600;
   line-height: 1;
+  text-box: trim-both cap alphabetic;
   letter-spacing: .06em;
 }
 

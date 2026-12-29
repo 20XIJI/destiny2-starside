@@ -169,6 +169,10 @@ main { min-height: 100vh; }
   gap: 8px;
 }
 
+.em-row1 {
+  align-items: baseline;
+}
+
 .em-code {
   flex: none;
   margin-left: auto;

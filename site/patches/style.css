@@ -210,9 +210,11 @@ main { min-height: 100vh; }
 .pt-grp-hd:hover { color: var(--bone); }
 
 .pt-grp-cnt {
+  margin-left: auto;
   font-family: var(--font-disp);
   font-weight: 600;
   color: var(--bone-dim);
+  text-align: right;
 }
 
 .pt-grp-more {
@@ -700,7 +702,6 @@ main { min-height: 100vh; }
 
 .pt-bullet {
   position: relative;
-  padding-left: 16px;
   color: var(--text-prose);
   font-size: 14px;
   line-height: 1.75;
@@ -711,7 +712,7 @@ main { min-height: 100vh; }
 .pt-bullet::before {
   content: "";
   position: absolute;
-  left: 0;
+  left: -12px;
   top: 12px;
   width: 6px;
   height: 1px;

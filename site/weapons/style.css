@@ -3447,7 +3447,6 @@
 .wpn-one .entries.used-builds .entry .id-ribbon { flex-wrap: wrap; height: auto;
                                                    min-height: 22px; row-gap: 4px; }
 .wpn-one .entries.used-builds .entry .tags { flex-wrap: wrap; height: auto; }
-.wpn-one .entries.used-builds .entry .set-stages .st-gear { margin-left: 0; }
 
 .sub-label > .n { margin-left: 4px; color: var(--bone-dim); font-weight: 400; letter-spacing: 0; }
 

@@ -392,19 +392,20 @@
 }
 
 .entry .set-stages {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  display: grid;
+  grid-template-columns: 32px fit-content(180px) auto minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 4px;
   margin-top: auto;
   padding-top: 8px;
   border-top: 1px solid var(--hair);
 }
 
 .entry .set-stages .st-row {
+  grid-column: 1 / -1;
   display: grid;
-  grid-template-columns: 18px 22px auto auto minmax(0, 1fr);
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 8px;
   height: 26px;
   padding: 0 8px;
   min-width: 0;
@@ -413,17 +414,8 @@
   border-radius: 0 3px 3px 0;
 }
 
-.entry .set-stages .st-row:not(:has(.st-role)) {
-  grid-template-columns: 18px 22px auto minmax(0, 1fr);
-}
-
-.entry .set-stages .st-idx {
-  color: var(--bone-dim);
-  font-family: var(--font-disp);
-  font-size: 12px;
-  font-style: normal;
-  font-weight: 400;
-  letter-spacing: .04em;
+.entry .set-stages .st-row > .st-gear {
+  grid-column: 4;
 }
 
 .entry .set-stages .st-row > img {
@@ -436,7 +428,6 @@
 
 .entry .set-stages .st-nm {
   overflow: hidden;
-  max-width: 200px;
   color: var(--bone);
   font-family: var(--font-cn);
   font-size: 12px;
@@ -468,7 +459,6 @@
 
 .entry .set-stages .st-gear {
   overflow: hidden;
-  margin-left: auto;
   min-width: 0;
   color: var(--bone-dim);
   font-family: var(--font-cn);

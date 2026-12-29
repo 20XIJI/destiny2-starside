@@ -596,6 +596,155 @@ async function checkGeometryAndMedia(page) {
   });
 }
 
+async function checkAlignment(page) {
+  return page.evaluate(() => {
+    const issues = [];
+    const normAlign = (a) => {
+      if (!a || a === 'start' || a === '-webkit-auto') return 'left';
+      if (a === 'end') return 'right';
+      return a;
+    };
+    const isVis = (el) => {
+      if (!el || el.closest('[hidden], dialog:not([open]), .off-screen')) return false;
+      const st = getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden' || Number(st.opacity) === 0) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0.5 && r.height > 0.5;
+    };
+    const expandTable = (rows) => {
+      const grid = [];
+      rows.forEach((tr, r) => {
+        if (!grid[r]) grid[r] = [];
+        let c = 0;
+        for (const cell of tr.children) {
+          if (cell.tagName !== 'TH' && cell.tagName !== 'TD') continue;
+          while (grid[r][c]) c++;
+          const cs = cell.colSpan || 1;
+          const rs = cell.rowSpan || 1;
+          for (let dr = 0; dr < rs; dr++) {
+            if (!grid[r + dr]) grid[r + dr] = [];
+            for (let dc = 0; dc < cs; dc++) {
+              grid[r + dr][c + dc] = { cell, cs, rs, isOrigin: dr === 0 && dc === 0 };
+            }
+          }
+          c += cs;
+        }
+      });
+      return grid;
+    };
+
+    for (const [ti, tbl] of [...document.querySelectorAll('table')].entries()) {
+      if (!isVis(tbl)) continue;
+      const thead = tbl.querySelector(':scope > thead');
+      if (!thead || getComputedStyle(thead).display === 'none') continue;
+      const thRows = [...thead.querySelectorAll(':scope > tr')].filter(isVis);
+      if (thRows.length === 0) continue;
+      const hGrid = expandTable(thRows);
+      const hdr = hGrid[hGrid.length - 1] || [];
+      const bRows = [...tbl.querySelectorAll(':scope > tbody > tr')].filter((tr) => isVis(tr) && !tr.classList.contains('lane'));
+      if (bRows.length === 0) continue;
+      const bGrid = expandTable(bRows);
+      for (let c = 0; c < hdr.length; c++) {
+        const h = hdr[c];
+        if (!h || h.cs > 1) continue;
+        const thAlign = normAlign(getComputedStyle(h.cell).textAlign);
+        for (let r = 0; r < bGrid.length; r++) {
+          const slot = bGrid[r] && bGrid[r][c];
+          if (!slot || !slot.isOrigin || slot.cs > 1) continue;
+          if (slot.cell.classList.contains('na')) continue;
+          const txt = (slot.cell.textContent || '').trim();
+          if (!txt || txt === '—' || txt === '-') continue;
+          const tdAlign = normAlign(getComputedStyle(slot.cell).textAlign);
+          if (tdAlign !== thAlign) {
+            const label = (h.cell.textContent || '').trim().slice(0, 16);
+            issues.push(`table#${ti + 1} col#${c + 1} "${label}" text-align mismatch: th=${thAlign} vs td=${tdAlign} ("${txt.slice(0, 14)}")`);
+            break;
+          }
+        }
+      }
+    }
+
+    const checkTrackSpread = (label, nodes, edge = 'left', tol = 1.0) => {
+      if (nodes.length < 2) return;
+      const vals = nodes.map((el) => {
+        const r = el.getBoundingClientRect();
+        return edge === 'right' ? r.right : r.left;
+      });
+      const spread = Math.max(...vals) - Math.min(...vals);
+      if (spread > tol) {
+        issues.push(`track jitter ${label}: ${edge} spread=${spread.toFixed(1)}px (>${tol}px)`);
+      }
+    };
+
+    const checkRowNoOverlap = (label, rowKids, tol = 0.5) => {
+      for (let i = 1; i < rowKids.length; i++) {
+        const prev = rowKids[i - 1].getBoundingClientRect();
+        const cur = rowKids[i].getBoundingClientRect();
+        if (Math.min(prev.bottom, cur.bottom) - Math.max(prev.top, cur.top) <= 0.5) continue;
+        const gap = cur.left - prev.right;
+        if (gap < -tol) {
+          issues.push(`column overlap ${label}: gap=${gap.toFixed(1)}px`);
+          return;
+        }
+      }
+    };
+
+    const ptNodes = [...document.querySelectorAll('.pt-node-hd')].filter(isVis);
+    if (ptNodes.length >= 2) {
+      for (const [sel, edge] of [['.pt-ver', 'left'], ['.pt-date', 'left'], ['.pt-status', 'left'], ['.pt-src-link', 'right']]) {
+        checkTrackSpread(`.pt-node-hd ${sel}`, ptNodes.map((n) => n.querySelector(sel)).filter((el) => el && isVis(el)), edge);
+      }
+      for (const [ni, node] of ptNodes.entries()) {
+        checkRowNoOverlap(`.pt-node-hd#${ni + 1}`, [...node.children].filter(isVis));
+      }
+    }
+    const ptCnts = [...document.querySelectorAll('.pt-grp-hd .pt-grp-cnt')].filter(isVis);
+    if (ptCnts.length >= 2) {
+      checkTrackSpread('.pt-grp-hd .pt-grp-cnt', ptCnts, 'right');
+    }
+
+    for (const [si, st] of [...document.querySelectorAll('.entry .set-stages')].entries()) {
+      if (!isVis(st)) continue;
+      const rows = [...st.querySelectorAll(':scope > .st-row')].filter(isVis);
+      if (rows.length === 0) continue;
+      for (const [ri, row] of rows.entries()) {
+        checkRowNoOverlap(`.set-stages#${si + 1} row#${ri + 1}`, [...row.children].filter(isVis));
+      }
+      if (rows.length < 2) continue;
+      for (const sel of ['img', '.st-nm', '.st-role', '.st-gear']) {
+        checkTrackSpread(`.set-stages#${si + 1} ${sel}`, rows.map((r) => r.querySelector(`:scope > ${sel}`)).filter((el) => el && isVis(el)));
+      }
+    }
+
+    for (const [bi, board] of [...document.querySelectorAll('.cyc-board')].entries()) {
+      if (!isVis(board)) continue;
+      const rows = [...board.querySelectorAll('.cyc-row')].filter(isVis);
+      if (rows.length < 2) continue;
+      const kids = rows.map((r) => [...r.children].filter(isVis));
+      const len = kids[0].length;
+      if (len >= 2 && kids.every((k) => k.length === len)) {
+        for (let c = 0; c < len; c++) {
+          checkTrackSpread(`.cyc-board#${bi + 1} col#${c + 1}`, kids.map((k) => k[c]));
+        }
+        for (const [ri, rowKids] of kids.entries()) {
+          checkRowNoOverlap(`.cyc-board#${bi + 1} row#${ri + 1}`, rowKids);
+        }
+      }
+    }
+
+    for (const t of document.querySelectorAll('svg text')) {
+      if (!isVis(t)) continue;
+      const db = getComputedStyle(t).dominantBaseline;
+      if (db === 'middle') {
+        issues.push(`svg text uses dominant-baseline=middle ("${(t.textContent || '').trim().slice(0, 16)}")`);
+        break;
+      }
+    }
+
+    return issues;
+  });
+}
+
 async function checkSearchAndPinyin(page, route, pinyinData) {
   const { dict: pinyinDict, items: pinyinItems } = pinyinData;
   const info = await page.evaluate(() => {
@@ -1265,6 +1414,8 @@ async function verifyRoute(context, baseUrl, route, meta) {
     await waitPageReady(page, route);
     const geomIssues = await checkGeometryAndMedia(page);
     issues.push(...geomIssues);
+    const alignIssues = await checkAlignment(page);
+    issues.push(...alignIssues);
     const searchRes = await checkSearchAndPinyin(page, route, meta.pinyinDict);
     issues.push(...searchRes.issues);
     const filterRes = await checkStaticFilters(page, route);

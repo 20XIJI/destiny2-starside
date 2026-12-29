@@ -742,7 +742,7 @@
 
 .cyc-name-row {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   flex-wrap: wrap;
   gap: 8px;
 }
@@ -972,6 +972,20 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+.cyc-board.is-drop:not(.is-paired) .cyc-main {
+  align-items: center;
+  text-align: center;
+}
+
+.cyc-board.is-drop:not(.is-paired) .cyc-name-row {
+  justify-content: center;
+}
+
+.cyc-board.is-drop:not(.is-paired) .cyc-drop {
+  min-width: 116px;
+  justify-content: flex-end;
 }
 
 .cyc-drop-name {

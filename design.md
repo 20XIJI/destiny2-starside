@@ -183,6 +183,16 @@ Starside 的视觉、排版与桌面交互规范。新增页面、改样式、�
 2. **亲密性（组间明显大于组内）**：页内分节间距 `40–64px`、同级表/卡间 `24px`、标题到所属表/内容 `16px`（`.r-head` 顶距归 `0`，不与 `.sect-label` 叠加）、卡片/单元格内边距 `16–20px`、组内相邻项 `4–12px`。
 3. **核算可见边缘**：含透明热区外扩（如 `.chip` `padding-inline: 12px` 对应 `.tool-chips` / `.sect-label .chip` `margin-inline: -12px`）或分隔线两侧叠压的组件，按实际可见边缘核对总留白。几何居中优先用 `inset: 0; margin: auto;` 或 `margin-inline: auto;`，避免写死奇数 px 偏移。
 
+### 对齐原则（共享轨道、垂线收敛与基线）
+
+对齐靠结构约束而非逐像素手调，与间距标尺配套使用：
+
+1. **重复元信息行用 Grid 锁列轨**：上下相邻 ≥2 行包含固定语义槽（如版本号 / 日期 / 状态 / 操作）时，用 `display: grid`（或 `subgrid`）锁死前序槽宽，禁 `flex + gap` 顺序拼接导致后列随字数左右晃成锯齿；短前缀（赛季号 `S2`–`S29`、序号、日期）按最长项预留固定宽。注意实测 `--font-disp`（`Chakra Petch`）与 `--font-cn`（`PingFang SC`）均不含 `tnum` OpenType 字形特性，动态或纵列严格等宽数字须落回 `--font-body`（真等宽 `tabular-nums`）或锁固定槽宽/右对齐。
+2. **垂线收敛与外挂标记**：同一阅读区收敛为 1 条主文本左脊柱（节标题、条目名、正文首字落同一垂线）；短编号、时间轴锚点、列表短横统一外挂在主脊柱左侧固定槽内，不逐层新增互不相干的缩进线。
+3. **可见墨迹边缘对齐**：含透明点击热区的无框控件（如 `.tool-chips` 按停靠方向单侧 `margin-right` / `margin-left: -12px`，`.tuck-row` 与图标按钮按热区回拉），让字形可见边缘而非透明盒边缘对齐主脊柱与右端操作缘。带外框或底轨的容器（如 `.calc-mode` 胶囊框、`.ev-scope` 通栏底线页签栏）以外框边缘对齐主脊柱，不将框线拉出页边。
+4. **基线对齐 vs. 视觉居中**：同行混字号纯文本（如 `16px` 标题 + `12px` 日期与状态）一律 `align-items: baseline`；仅「图标/徽章 + 单行字」或定高按钮用 `align-items: center`，徽章/圆点内字形按大写字高居中（CSS `line-height: 1` + `text-box: trim-both cap alphabetic`，SVG `dominant-baseline="central"`）。
+5. **表头同向与渲染坐标验真**：表格 `th` 与同列 `td` 保持相同 `text-align`（文左、数右、定宽徽章居中）；`verify_site.cjs` 在真浏览器里跳过 `thead` 隐藏的卡片化表并展开 `rowspan`/`colspan` 后校验 `th`/`td` 同向，并按同一父容器/看板作用域校验重复行各槽 `getBoundingClientRect()` 偏差 `≤ 1px`。
+
 宽表与记录网格默认归入 `1060px` 主档。`.r-plain` 与 `.r-farm-exo` 首列身份栏约 `11em`–`12.5em`，在 `1060px` 下正文列约 740–840px（约 50 字/行）；拉到超宽档会把正文撑到 80–90 字一行，扫读回行过长。列多到 `1060px` 装不下时才升到 `1400px` 超宽档。
 
 同一套样式服务几种页面时，版心档位按页面特征限定，不写在 `:root` 上。`builds/` 拆为 `builds/style.css` 与共享卡片样式 `builds/card.css`，共同覆盖配装页、索引页、合集页与填表页：配装详情页与填表页走默认 `1060px` 主档，索引页与合集页由 `body:has(.entries)` / `body:has(.set-wrap)` 覆写 `--wrap: var(--wrap-wide)` 走 `1400px` 超宽档。

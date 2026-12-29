@@ -35,6 +35,7 @@ main.calc { min-height: 100vh; }
   color: var(--bone);
   font: 600 12px/1 var(--font-disp);
   font-variant-numeric: tabular-nums;
+  text-box: trim-both cap alphabetic;
   background: rgba(255, 255, 255, .07);
   border-radius: var(--r-pill);
 }
@@ -990,7 +991,7 @@ span.calc-ico { background: var(--surf-well); border: 1px solid var(--bd-in); }
 
 .calc-card-head {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 4px;
   min-width: 0;
 }

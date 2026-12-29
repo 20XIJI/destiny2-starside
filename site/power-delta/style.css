@@ -169,7 +169,7 @@
 .chart .tag {
   font-family: var(--font-body);
   font-size: 12px;
-  dominant-baseline: middle;
+  dominant-baseline: central;
 }
 
 .chart .tag .k { fill: var(--bone-dim); }

@@ -123,7 +123,7 @@
       var gearHtml = gearParts.length
         ? '<span class="st-gear">' + gearParts.join('<i class="st-sep">·</i>') + '</span>'
         : '';
-      out += '<div class="st-row b-' + esc(brSlug) + '"><i class="st-idx">0' + (i + 1) + '</i>' +
+      out += '<div class="st-row b-' + esc(brSlug) + '">' +
         iconTag(icons, coreIdx, 22, prefix, false, budget) +
         '<span class="st-nm">' + esc(title) + '</span>' + rBadge + gearHtml + '</div>';
     }
