@@ -100,7 +100,12 @@
   }
 
   function shortPatchTitle(title) {
-    return String(title || '').replace(/^Destiny 2\s+/i, '');
+    return String(title || '')
+      .replace(/^Destiny(?:\s+2)?\s+/i, '')
+      .replace(/^(Update|Hotfix)\s*-\s*/i, '$1 ')
+      .replace(/^((?:Update|Hotfix)\s+\d+(?:\.\d+)+)\s*[-–—]\s*.*$/i, '$1')
+      .replace(/\.+$/, '')
+      .trim();
   }
 
   function shortSecPath(secStr) {
@@ -279,12 +284,14 @@
     html.push('<button type="button" class="toggle" data-mode="entities" aria-pressed="true">按物品查轨迹</button>');
     html.push('<button type="button" class="toggle" data-mode="patches" aria-pressed="false">按版本查汇总</button>');
     html.push('</div>');
+    html.push('<div class="pt-bar-right">');
     html.push('<div class="pt-search-wrap">');
     html.push('<input type="search" class="tool-search" id="pt-search" autocomplete="off" spellcheck="false" placeholder="搜索物品名、英文、拼音或版本号" aria-label="检索改动轨迹">');
     html.push('<span class="pt-kbd" id="pt-kbd" aria-hidden="true">/</span>');
     html.push('<button type="button" class="pt-clear" id="pt-clear" aria-label="清空搜索" hidden>&times;</button>');
     html.push('</div>');
     html.push('<div class="pt-bar-meta"><span class="pt-stat" id="pt-stat"></span></div>');
+    html.push('</div>');
     html.push('</div>');
     html.push('<div class="tool-chips pt-cats" id="pt-cats" role="group" aria-label="物品类别"></div>');
     bar.innerHTML = html.join('');

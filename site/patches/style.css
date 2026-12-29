@@ -16,10 +16,18 @@ main { min-height: 100vh; }
 }
 
 .pt-bar-top {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 40px;
+  align-items: center;
+}
+
+.pt-bar-right {
   display: flex;
   align-items: center;
-  gap: 20px;
-  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 16px;
+  min-width: 0;
 }
 
 .pt-modes {
@@ -503,10 +511,12 @@ main { min-height: 100vh; }
 .pt-season-hd {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
 .pt-season-code {
+  width: 36px;
+  flex-shrink: 0;
   font-family: var(--font-disp);
   font-size: 12px;
   font-weight: 600;
@@ -575,11 +585,14 @@ main { min-height: 100vh; }
 }
 
 .pt-node-hd {
-  display: flex;
+  display: grid;
+  grid-template-columns: 160px 88px minmax(0, 1fr) auto;
+  column-gap: 16px;
+  row-gap: 4px;
   align-items: baseline;
-  gap: 12px;
-  flex-wrap: wrap;
 }
+
+.pt-node-hd .pt-pent-jump { justify-self: start; }
 
 .pt-ver {
   font-family: var(--font-disp);
@@ -611,7 +624,7 @@ main { min-height: 100vh; }
 .pt-st.is-related { color: var(--c-term); }
 
 .pt-src-link {
-  margin-left: auto;
+  justify-self: end;
   font-size: 12px;
   color: var(--bone-dim);
   text-decoration: none;
@@ -787,6 +800,10 @@ main { min-height: 100vh; }
   flex-direction: column;
   gap: 8px;
   min-width: 0;
+}
+
+.pt-pent .pt-entry-group {
+  padding-left: 44px;
 }
 
 .pt-pkind > .pt-pent:first-of-type {
