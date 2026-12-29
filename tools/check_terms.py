@@ -58,6 +58,7 @@ DATA_FILES = (
     "authored/armory/weapon-meta.json",
     "authored/calc/wd.json",
     "authored/calc/dr.json",
+    "authored/patches/zh.json",
 )
 HANDWRITTEN_G1 = (
     "index.html",
@@ -78,6 +79,7 @@ HANDWRITTEN_G1 = (
     "tier/app.js",
     "poster/app.js",
     "emblems/app.js",
+    "patches/app.js",
 )
 
 

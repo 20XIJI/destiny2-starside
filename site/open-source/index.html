@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>开源与数据 · Starside</title>
+<meta name="description" content="Starside 开源仓库地址、代码与内容双协议说明、完整数据目录树及面向 AI 与工具的 llms.txt 索引。">
+<meta name="theme-color" content="#0b0d14">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Starside">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="开源与数据 · Starside">
+<meta property="og:description" content="Starside 开源仓库地址、代码与内容双协议说明、完整数据目录树及面向 AI 与工具的 llms.txt 索引。">
+<link rel="preload" href="../assets/fonts/chakra-petch-600.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="style.css">
+<script src="../assets/boot.js" defer></script>
+<script src="../assets/app.js" defer></script>
+<link rel="modulepreload" href="../assets/sky-core.js">
+<script type="module" src="../assets/sky-page.js"></script>
+</head>
+<body>
+<div class="site-head">
+<nav class="site-nav">
+<span class="mark" aria-hidden="true"><i></i><i></i><i></i></span>
+<a class="home" href="../index.html">Starside</a>
+<span class="sep">/</span>
+<span aria-current="page">开源与数据</span>
+</nav>
+<div class="toolbar" data-section=".block" data-item=".gen tbody tr:not(.lane)" data-label=".sect-label" data-chip-label="分节" data-noun="条目"></div>
+</div>
+
+<header class="page-head">
+<h1>开源与数据</h1>
+</header>
+
+<main data-src="docs/open-source" data-src-hash="eb61fa321ff3762136e8efe36310005cca59bdd5">
+<section class="block" id="sec-1">
+<h2 class="sect-label" data-b="6">开源与协议</h2>
+<p data-b="2">Starside 已完整开源，站点源码、文档源稿与结构化数据均托管在 GitHub：<a href="https://github.com/20XIJI/destiny2-starside" target="_blank" rel="noopener">20XIJI/destiny2-starside</a>。如需批量数据、中英词典映射或二次开发，可直接前往仓库对应目录获取；面向 AI 助手与自动化工具的纯文本站点索引见 <a href="../llms.txt">llms.txt</a>。</p>
+<table class="gen">
+<thead>
+<tr data-b="2">
+<th scope="col">范围</th>
+<th scope="col">协议</th>
+<th scope="col">说明</th>
+</tr>
+</thead>
+<tbody>
+<tr data-b="2"><th scope="row">站点代码（tools/、functions/ 与 site/ 前端源码）</th><td><a href="https://github.com/20XIJI/destiny2-starside/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a></td><td>允许自由使用、修改与分发，保留版权与许可声明即可</td></tr>
+<tr><th scope="row">自编文档与整理数据（references/、data/authored/）</th><td><a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a></td><td>署名、非商业性使用、相同方式共享；社区工具与免费项目可自由复用并保留署名</td></tr>
+<tr><th scope="row">上游实测数据与游戏素材</th><td>不纳入本站开源授权</td><td>上游实测数值与攻略归原社区作者（见<a href="../sources/index.html">数据源与鸣谢</a>）；游戏内名称、图标与相关素材版权归 Bungie, Inc. 所有</td></tr>
+</tbody>
+</table>
+</section>
+<section class="block" id="sec-2">
+<h2 class="sect-label" data-b="4">数据树</h2>
+<table class="gen">
+<thead>
+<tr data-b="2">
+<th scope="col">路径</th>
+<th scope="col">简介</th>
+</tr>
+</thead>
+<tbody>
+<tr data-b="2"><th scope="row"><a href="https://github.com/20XIJI/destiny2-starside/tree/main/data/catalog" target="_blank" rel="noopener">data/catalog/</a></th><td>基础词典蒸馏层，含武器与护甲、Perk、特质、属性、护甲套装、名片及 lookup/ 插槽词条池 JSON</td></tr>
+<tr><th scope="row"><a href="https://github.com/20XIJI/destiny2-starside/tree/main/data/authored" target="_blank" rel="noopener">data/authored/</a></th><td>人工维护的结构化数据，含技能、模组与<span class="exotic">异域</span>机制（mechanics/）、军械库帧数与 TTK（armory/）、增伤与减伤计算规则（calc/）、武器评级（reviews/）、补丁中文库与归属规则（patches/）及实体别名（entities.json、aliases.json）</td></tr>
+<tr><th scope="row"><a href="https://github.com/20XIJI/destiny2-starside/tree/main/data/upstream" target="_blank" rel="noopener">data/upstream/</a></th><td>上游静态快照，含 21 份 DDC 原始表（ddc/）、2017–2026 官方英文补丁归档（patches/archive.json.gz）、枪型 SVG 剪影与拼音词典</td></tr>
+<tr><th scope="row"><a href="https://github.com/20XIJI/destiny2-starside/tree/main/references/docs" target="_blank" rel="noopener">references/docs/</a></th><td>全站资料、排行、底层机制、Raid & 地牢攻略、站内公告与更新日志的 Markdown 源稿</td></tr>
+<tr><th scope="row"><a href="https://github.com/20XIJI/destiny2-starside/tree/main/references/keys" target="_blank" rel="noopener">references/keys/</a></th><td>22 份长卷图鉴、元素分支与刷取清单的主键骨架</td></tr>
+<tr><th scope="row"><a href="https://github.com/20XIJI/destiny2-starside/tree/main/references/builds" target="_blank" rel="noopener">references/builds/</a></th><td>站内推荐配装与副本配装合集的 JSON 源稿</td></tr>
+<tr><th scope="row"><a href="https://github.com/20XIJI/destiny2-starside/tree/main/references/pages" target="_blank" rel="noopener">references/pages/</a></th><td><span class="el-prismatic">棱镜</span>分支矩阵等结构化页面数据</td></tr>
+<tr><th scope="row"><a href="https://github.com/20XIJI/destiny2-starside/tree/main/site" target="_blank" rel="noopener">site/</a></th><td>前端直接消费的预编译 .json.gz 压缩载荷（军械库 weapons/、计算器 calc/、名片 emblems/、改动轨迹 patches/、长卷 assets/rec/ 与全站搜索 assets/search.json.gz）</td></tr>
+</tbody>
+</table>
+<p data-b="9" class="note">以下两类文件不入库：data/index/ 为本地执行 npm run build 生成的页面索引；site/rotation/ 下的商店轮换与统计 JSON 为线上云函数定时刷新的实时快照。</p>
+</section>
+<section class="block" id="sec-3">
+<h2 class="sect-label" data-b="2">AI 与工具索引</h2>
+<p data-b="2">站点根目录提供纯文本索引 <a href="../llms.txt">starside.work/llms.txt</a>，按站内分组汇总全部页面入口、GitHub 数据树与授权摘要，每次构建自动同步。由于军械库、计算器、改动轨迹与长卷资料页均由前端加载 .json.gz 渲染，AI 助手或外部脚本读取数据时建议先查 llms.txt，再直取 GitHub 对应路径的原始 Markdown 或 JSON。</p>
+</section>
+</main>
+
+<footer class="site-foot">
+<p><span class="stamp">更新 2026.12.29</span></p>
+<p>© 2026 日栎w · <a href="https://space.bilibili.com/26117485" target="_blank" rel="noopener">哔哩哔哩</a></p>
+<p class="legal">Starside 为非官方资料站，与 Bungie, Inc. 无从属关系。Destiny 2 及相关名称、标识为 Bungie, Inc. 的商标。</p>
+<p class="legal">ICP备案/许可证号：<a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">鲁ICP备2026052166号-1</a> <a class="beian" href="https://beian.mps.gov.cn/#/query/webSearch?code=37010202700801" target="_blank" rel="noreferrer">鲁公网安备37010202700801号</a></p>
+</footer>
+<script type="speculationrules">{"prerender":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/admin/*"}},{"not":{"href_matches":"/builds/new/*"}},{"not":{"selector_matches":".hits a"}}]},"eagerness":"moderate"}],"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"selector_matches":".hits a"}}]},"eagerness":"moderate"}]}</script>
+<script>(function(){var d=new Date(Date.now()+288e5).toISOString().slice(0,10);var o=document.getElementById("sv"),f=0;if(document.visibilityState==="visible")try{if(localStorage.getItem("svd")!==d){localStorage.setItem("svd",d);f=1}}catch(_){}if(f&&Math.random()<1/11)fetch("https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api",{method:"POST",body:JSON.stringify({a:"hit",s:0})}).catch(function(){});if(!o)return;try{var c=localStorage.getItem("svt")||"",p=c.split("|"),a=Date.now()-p[1];if(p[0]===d&&a>=0&&a<6e5){o.textContent=p[2];return}}catch(_){}var u=new URL("../rotation/stats.json",document.querySelector("[rel=icon]").href).href;fetch(u).then(function(x){return x.ok?x.json():fetch("https://dea-mods-d1g0j2rile2323f73.service.tcloudbase.com/api?a=stats").then(function(y){if(!y.ok)throw 0;return y.json()})}).then(function(s){var n=s.d&&s.d!==d?0:s.today;var t="今日 "+n+" 位访客 · 累计 "+s.total;o.textContent=t;try{localStorage.setItem("svt",d+"|"+Date.now()+"|"+t)}catch(_){}},function(){o.textContent="访客统计暂不可用"})})()</script>
+<script>try{if(localStorage.sa_at&&document.querySelector("main[data-src]")){var l=document.querySelector('link[href$="assets/site.css"]');if(l)import(l.href.replace("assets/site.css","admin/edit.js"))}}catch(_){}</script>
+<script>if(/\.tcloudbase(app)?\.com$/.test(location.hostname))import(new URL("test-notice.js",document.querySelector("[rel=icon]").href))</script>
+<script>(function(){if(!("serviceWorker"in navigator))return;var h=location.hostname,p=location.protocol,q=location.search;if(p!=="https:"&&p!=="http:")return;if(/[?&]nosw=1(?:&|$)/.test(q)){navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()})});return}if((h==="localhost"||h==="127.0.0.1")&&!/[?&]sw=1(?:&|$)/.test(q))return;var l=document.querySelector('link[href$="assets/site.css"]');if(!l)return;var u=new URL(l.href.replace("assets/site.css","sw.js"));function reg(){navigator.serviceWorker.register(u.href,{scope:new URL("./",u).href,updateViaCache:"none"}).catch(function(){})}if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){requestAnimationFrame(reg)},{once:true});else requestAnimationFrame(reg)})()</script>
+</body>
+</html>

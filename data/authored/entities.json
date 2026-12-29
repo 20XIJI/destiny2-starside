@@ -394,5 +394,90 @@
     "page": "armor-mods",
     "icon_from": "item:852793406",
     "members": ["item:852793406", "item:1291268260", "item:2074494595", "item:3540739611", "item:3643044286"]
+  },
+  "site:wt-auto-rifle": {
+    "name": "自动步枪",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-bow": {
+    "name": "战斗弓箭",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-fusion-rifle": {
+    "name": "融合步枪",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-glaive": {
+    "name": "偃月",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-grenade-launcher": {
+    "name": "榴弹发射器",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-hand-cannon": {
+    "name": "手炮",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-lfr": {
+    "name": "线性融合步枪",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-machine-gun": {
+    "name": "机枪",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-pulse-rifle": {
+    "name": "脉冲步枪",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-rocket-launcher": {
+    "name": "火箭发射器",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-scout-rifle": {
+    "name": "斥候步枪",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-shotgun": {
+    "name": "霰弹枪",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-sidearm": {
+    "name": "手枪",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-smg": {
+    "name": "微型冲锋枪",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-sniper-rifle": {
+    "name": "狙击步枪",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-sword": {
+    "name": "刀剑",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
+  },
+  "site:wt-trace-rifle": {
+    "name": "追踪步枪",
+    "kind": "weapon_type",
+    "page": "weapon-frames"
   }
 }

@@ -837,6 +837,39 @@ def main() -> int:
     )
     run_step(emblems_dirty, "build-emblems.py")
 
+    patches_inputs = [
+        p
+        for p in under(
+            "tools/build-patches.py",
+            "tools/patches.py",
+            "data/upstream/type-icons.json",
+            "data/upstream/patches/archive.json.gz",
+            "data/authored/patches/rules.json",
+            "data/authored/patches/manual.json",
+            "data/authored/patches/zh.json",
+            "references/docs/seasons.md",
+            "references/keys/exotic-weapon.md",
+            "references/keys/exotic-armor.md",
+            "references/keys/weapon-perks.md",
+            "references/keys/arc.md",
+            "references/keys/solar.md",
+            "references/keys/void.md",
+            "references/keys/stasis.md",
+            "references/keys/strand.md",
+            "references/keys/prismatic.md",
+            "references/keys/class-abilities.md",
+        )
+        if p.is_file()
+    ]
+    patches_ready = (ROOT / "data" / "upstream" / "patches" / "archive.json.gz").is_file()
+    patches_dirty = patches_ready and (
+        dirty("patches", patches_inputs + entity_facts + shared + assets_icons)
+        or not (ROOT / "site" / "patches" / "index.html").is_file()
+        or not (ROOT / "site" / "patches" / "data.json.gz").is_file()
+        or not (ROOT / "site" / "patches" / "en.json.gz").is_file()
+    )
+    run_step(patches_dirty, "build-patches.py", needs_facts=True)
+
     notices_page = ROOT / "site" / "notices" / "index.html"
     home_icon_files = [
         p
@@ -864,6 +897,7 @@ def main() -> int:
         or tier_dirty
         or poster_dirty
         or emblems_dirty
+        or patches_dirty
     )
     if run_step(home_dirty, "build-home.py"):
         for p in home_inputs:
@@ -882,6 +916,7 @@ def main() -> int:
             "site/calc/dr.json.gz",
             "site/calc/wd.json.gz",
             "site/emblems/data.json.gz",
+            "site/patches/data.json.gz",
         )
         if p.is_file()
     ]
@@ -909,6 +944,7 @@ def main() -> int:
         or tier_dirty
         or poster_dirty
         or emblems_dirty
+        or patches_dirty
         or not (ROOT / "site" / "assets" / "search.json.gz").is_file()
         or not (ROOT / "site" / "assets" / "pinyin-dict.json.gz").is_file()
         or not (ROOT / "site" / "assets" / "pinyin-match.js").is_file()
@@ -947,7 +983,12 @@ def main() -> int:
             )
             + [
                 p
-                for p in under("site/emblems/data.json.gz", "site/assets/search.json.gz")
+                for p in under(
+                    "site/emblems/data.json.gz",
+                    "site/patches/data.json.gz",
+                    "site/patches/en.json.gz",
+                    "site/assets/search.json.gz",
+                )
                 if p.is_file()
             ]
             + shard_gz_files
@@ -964,6 +1005,7 @@ def main() -> int:
         or tier_dirty
         or poster_dirty
         or emblems_dirty
+        or patches_dirty
         or home_dirty
         or search_dirty
         or not (ROOT / "site" / "assets" / "packs" / "index.json.gz").is_file()

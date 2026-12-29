@@ -529,6 +529,8 @@ async function waitPageReady(page, route) {
     });
   } else if (route === '/emblems/index.html') {
     await page.waitForSelector('#em-grid .em-card', { timeout: 10000 });
+  } else if (route === '/patches/index.html') {
+    await page.waitForSelector('#pt-list .pt-item', { timeout: 10000 });
   } else if (route === '/tier/index.html') {
     await page.waitForSelector('[data-r="grid"] .tile', { timeout: 10000 });
   } else if (route === '/poster/index.html') {
@@ -603,6 +605,7 @@ async function checkSearchAndPinyin(page, route, pinyinData) {
       '.toolbar .tool-search',
       '#em-search',
       '#calc-search',
+      '#pt-search',
       '.wpn-input',
       '.tool-search.in',
     ];
@@ -656,6 +659,10 @@ async function checkSearchAndPinyin(page, route, pinyinData) {
       }
       if (rt === '/emblems/index.html') {
         collectSels(['#em-grid .em-zh'], 8);
+        return { directPinyin: true, list: out };
+      }
+      if (rt === '/patches/index.html') {
+        collectSels(['#pt-list .pt-item-nm'], 8);
         return { directPinyin: true, list: out };
       }
       if (rt === '/tier/index.html') {
@@ -774,6 +781,10 @@ async function checkSearchAndPinyin(page, route, pinyinData) {
         const vis = document.querySelectorAll('[data-r="grid"] .tile').length;
         return { matched: vis, label: `tiles=${vis}` };
       }
+      if (rt === '/patches/index.html') {
+        const vis = document.querySelectorAll('#pt-list .pt-item').length;
+        return { matched: vis, label: `items=${vis}` };
+      }
       const countEl = document.querySelector('.tool-search-wrap .tool-count, .toolbar .tool-count');
       const txt = (countEl?.textContent || '').trim();
       const m = /^(\d+)\s*\/\s*(\d+)/.exec(txt);
@@ -834,6 +845,7 @@ async function checkStaticFilters(page, route) {
   const groupSel = await page.evaluate(() => {
     const candidates = [
       { sel: '.em-cat-btn[data-cat]', reset: '#em-bar-reset', countSel: '#em-count' },
+      { sel: '.pt-cat-btn[data-kind]', reset: '', countSel: '' },
       { sel: '.cat-pills button.toggle', reset: '', countSel: '' },
       { sel: '.dps-filters button.toggle', reset: '', countSel: '' },
     ];
@@ -856,6 +868,9 @@ async function checkStaticFilters(page, route) {
       if (rt === '/emblems/index.html') {
         const m = /^(\d+)/.exec((document.getElementById('em-count')?.textContent || '').trim());
         return m ? Number(m[1]) > 0 : document.querySelectorAll('#em-grid .em-card').length > 0;
+      }
+      if (rt === '/patches/index.html') {
+        return document.querySelectorAll('#pt-list .pt-item').length > 0;
       }
       if (rt === '/tier/index.html') {
         return document.querySelectorAll('[data-r="grid"] .tile').length > 0;

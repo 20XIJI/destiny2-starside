@@ -1,0 +1,143 @@
+{
+  "entity_aliases": {
+    "Chaos Accelerant": ["Handheld Supernova"],
+    "Combination Blow": ["Combo Blow"],
+    "D.A.R.C.I.": ["DARCI"],
+    "Fr0st-EE5": ["Frostees", "FR0ST-EE5", "Frost-EE5"],
+    "Gjallarhorn": ["Ghorn"],
+    "Izanagi's Burden": ["Izanagi", "Izanagis"],
+    "Mk. 44 Stand Asides": ["44 Stand Asides"],
+    "One-Eyed Mask": ["OEM"],
+    "Pyrogale Gauntlets": ["Pyrogale Guantlets"],
+    "Sentinel Shield": ["Sentinel Shield Super"],
+    "St0mp-EE5": ["Stompees", "ST0MP-EE5", "Stomp-EE5"],
+    "Synthoceps": ["Synthocep"],
+    "Whisper of the Worm": ["Whisper"],
+    "Wormgod Caress": ["Wormgod", "Wormgods", "Wormgod's"]
+  },
+  "exclude_title_re": [
+    "maintenance\\s+timeline",
+    "tuning\\s+preview",
+    "this\\s+week\\s+(at\\s+bungie|in\\s+destiny)",
+    "game\\s+director",
+    "content\\s+vault\\s+update",
+    "road\\s+to\\s+the\\s+witch",
+    "dev(?:elopment)?\\s+update",
+    "vital\\s+info",
+    "known\\s+issues",
+    "cryo\\s+archive",
+    "companion(?:\\s+app)?\\s+update",
+    "bounty",
+    "security\\s+update",
+    "policy\\s+update",
+    "api\\s+update",
+    "covid-19",
+    "bungie\\s+foundation"
+  ],
+  "fuzzy_deny": [
+    "NotSwap",
+    "All Barricades",
+    "All Grenades",
+    "All Melees",
+    "All Supers",
+    "All Weapons",
+    "All Armor",
+    "All Subclasses",
+    "All Classes"
+  ],
+  "legacy_patch_ids": [51773, 51775, 51785, 51807, 51828, 50448, 50493, 50712, 50787, 48725, 47605, 48298],
+  "weapon_types": [
+    [
+      "site:wt-hand-cannon",
+      "手炮",
+      ["Hand Cannons", "Hand Cannon"]
+    ],
+    [
+      "site:wt-auto-rifle",
+      "自动步枪",
+      ["Auto Rifles", "Auto Rifle"]
+    ],
+    [
+      "site:wt-pulse-rifle",
+      "脉冲步枪",
+      ["Pulse Rifles", "Pulse Rifle"]
+    ],
+    [
+      "site:wt-scout-rifle",
+      "斥候步枪",
+      ["Scout Rifles", "Scout Rifle"]
+    ],
+    [
+      "site:wt-sidearm",
+      "手枪",
+      ["Sidearms", "Sidearm", "Rocket Sidearms", "Rocket-Assisted Frame Sidearms"]
+    ],
+    [
+      "site:wt-smg",
+      "微型冲锋枪",
+      ["Submachine Guns", "Submachine Gun", "SMGs", "SMG"]
+    ],
+    [
+      "site:wt-bow",
+      "战斗弓箭",
+      ["Bows", "Combat Bows", "Bow"]
+    ],
+    [
+      "site:wt-shotgun",
+      "霰弹枪",
+      ["Shotguns", "Shotgun"]
+    ],
+    [
+      "site:wt-fusion-rifle",
+      "融合步枪",
+      ["Fusion Rifles", "Fusion Rifle"]
+    ],
+    [
+      "site:wt-sniper-rifle",
+      "狙击步枪",
+      ["Sniper Rifles", "Sniper Rifle"]
+    ],
+    [
+      "site:wt-trace-rifle",
+      "追踪步枪",
+      ["Trace Rifles", "Trace Rifle"]
+    ],
+    [
+      "site:wt-grenade-launcher",
+      "榴弹发射器",
+      [
+        "Grenade Launchers",
+        "Grenade Launcher",
+        "Breech Grenade Launchers",
+        "Breech-Loaded Grenade Launchers",
+        "Heavy Grenade Launchers",
+        "Special Grenade Launchers"
+      ]
+    ],
+    [
+      "site:wt-glaive",
+      "偃月",
+      ["Glaives", "Glaive"]
+    ],
+    [
+      "site:wt-sword",
+      "刀剑",
+      ["Swords", "Sword"]
+    ],
+    [
+      "site:wt-rocket-launcher",
+      "火箭发射器",
+      ["Rocket Launchers", "Rocket Launcher"]
+    ],
+    [
+      "site:wt-lfr",
+      "线性融合步枪",
+      ["Linear Fusion Rifles", "Linear Fusion Rifle", "LFRs"]
+    ],
+    [
+      "site:wt-machine-gun",
+      "机枪",
+      ["Machine Guns", "Machine Gun"]
+    ]
+  ]
+}

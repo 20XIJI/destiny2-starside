@@ -2553,7 +2553,12 @@ class DeploySelection(unittest.TestCase):
         self.assertFalse(deploy.keep("data/manifest/items.json"))
         self.assertFalse(deploy.keep("data/index/weapon-perks.json"))
         root = TOOLS.parent
-        want = re.compile(r"(?<![\w-])data/")
+        want_code = re.compile(r"(?<!https:)(?<!http:)(?<![\w/.:-])(?:\.\.?/|/)*data/")
+        want_html_attr = re.compile(
+            r"""\b(?:href|src|data-src|action|poster)\s*=\s*["'](?:\.\.?/|/)*data/""",
+            re.I,
+        )
+        script_re = re.compile(r"<script\b[^>]*>(.*?)</script>", re.I | re.S)
         wired, seen = [], 0
         for path in (root / "site").rglob("*"):
             if path.suffix not in (".html", ".js", ".css") or not path.is_file():
@@ -2563,7 +2568,15 @@ class DeploySelection(unittest.TestCase):
                 continue
             seen += 1
             text = path.read_text(encoding="utf-8", errors="ignore")
-            if "data/" in text and want.search(text):
+            if "data/" not in text:
+                continue
+            if path.suffix == ".html":
+                hit = bool(want_html_attr.search(text)) or any(
+                    want_code.search(m.group(1)) for m in script_re.finditer(text)
+                )
+            else:
+                hit = bool(want_code.search(text))
+            if hit:
                 wired.append(rel)
         self.assertEqual(
             wired, [], "这些产出引用了 data/，而 keep() 不发它，线上会 404"
@@ -6442,6 +6455,98 @@ class SheetGrabSpread(unittest.TestCase):
         self.assertEqual(got, {"r0": 3, "r1": 3, "r2": 3, "left": []})
 
 
+class PatchesPipeline(unittest.TestCase):
+    """改动轨迹页解析、容错匹配、产出一对一校验与冷包退避回归锁。"""
+
+    def test_norm_key_and_nested_ul_parser(self):
+        import patches
+
+        self.assertEqual(patches.norm_key("Wormgod’s Caress"), patches.norm_key("Wormgod Caress"))
+        self.assertEqual(patches.norm_key("Wormgod's Caress"), patches.norm_key("Wormgod Caress"))
+        self.assertEqual(patches.norm_key("St0mp-EE5", leet=True), patches.norm_key("Stompees", leet=True))
+        self.assertEqual(patches.norm_key("Mataiodoxía"), patches.norm_key("Mataiodoxia"))
+        self.assertEqual(patches.norm_key("Jötunn"), patches.norm_key("Jotunn"))
+
+        sample = (
+            "<h2>Armor</h2><ul><li><b>Synthoceps</b></li>"
+            "<ul><ul><li>Fixed an issue with Biotic Enhancements.</li></ul></ul></ul>"
+        )
+        roots = patches.parse_patch_tree(sample)
+        self.assertEqual(len(roots), 1)
+        self.assertEqual(roots[0].text, "Synthoceps")
+        self.assertEqual([c.text for c in roots[0].children], ["Fixed an issue with Biotic Enhancements."])
+
+        modern = (
+            "<h3>Gameplay and Investment</h3><h4>Armor</h4>"
+            "<p><strong>Mataiodoxia</strong></p>"
+            "<ul><li>Increased suspending burst radius by 15%.</li></ul>"
+        )
+        mroots = patches.parse_patch_tree(modern)
+        self.assertEqual(len(mroots), 1)
+        self.assertEqual(mroots[0].section_path[-1], "Mataiodoxia")
+
+    def test_heading_matcher_typos_and_fuzzy_deny(self):
+        import patches
+
+        facts = resolve.Facts()
+        rules = patches.load_rules()
+        ents = patches.build_catalog(facts, rules)
+        self.assertFalse(any(r.startswith("stat:") for r in ents), "stat: 不得进入沙盒实体目录")
+        matcher = patches.EntityMatcher(ents, rules)
+
+        got, _ = matcher.match_heading(
+            "Titan Exotic: Synthoceps (and Spirit of the Synthoceps)",
+            ("Gameplay", "Armor"),
+        )
+        self.assertEqual({e.en for e in got}, {"Synthoceps", "Spirit of Synthoceps"})
+
+        typo_got, _ = matcher.match_heading("Arthys's Embrace", ("Gameplay", "Exotic Armor"))
+        self.assertEqual([e.en for e in typo_got], ["Athrys's Embrace"])
+
+        for prose, expected in (
+            ("Increased Jötunn damage by 10%.", "Jötunn"),
+            ("Fixed Jotunn tracking in PvP.", "Jötunn"),
+            ("Increased D.A.R.C.I. precision damage.", "D.A.R.C.I."),
+            ("Reduced DARCI flinch.", "D.A.R.C.I."),
+            ("Mataiodoxia now suspends targets on hit.", "Mataiodoxía"),
+        ):
+            hits = {e.en for e in matcher.match_prose_mentions(prose)}
+            self.assertIn(expected, hits, f"正文未命中 {expected}：{prose}")
+
+        for denied in ("NotSwap", "All Barricades", "Fusion Rifles: 7%"):
+            bad_got, _ = matcher.match_heading(denied, ("Gameplay", "Weapons"))
+            self.assertEqual(bad_got, [], f"{denied!r} 不应误匹配：{bad_got}")
+
+    def test_built_payload_invariants_and_no_cold_pack_bloat(self):
+        import patches
+
+        site_root = Path(shell.SITE)
+        data = io_util.read_json_gz(site_root / "patches" / "data.json.gz")
+        en_data = io_util.read_json_gz(site_root / "patches" / "en.json.gz")
+        self.assertEqual(len(data["lines"]), len(en_data["lines"]))
+        self.assertEqual(data["enVer"], en_data["ver"])
+        self.assertEqual(sum(1 for s in data["lines"] if not s.strip()), 0)
+
+        zh_map = patches.load_zh()
+        for en_line in en_data["lines"]:
+            h = patches.line_hash(en_line)
+            self.assertTrue((zh_map.get(h) or "").strip(), f"缺少中文改写：{h} {en_line[:60]}")
+
+        refs = {row[0] for row in data["entities"]}
+        self.assertIn("item:1003391927", refs, "Mataiodoxía 须在 2025-2026 <p><strong> 补丁中被命中")
+        self.assertFalse(any(r.startswith("stat:") for r in refs), "stat: 实体不得出现在产出中")
+
+        for row in data["entities"]:
+            self.assertTrue(row[4], f"{row[2]} 缺少图标")
+            url = row[5]
+            if url:
+                rel = url.split("?", 1)[0].removeprefix("../")
+                self.assertTrue((site_root / rel).is_file(), f"{row[2]} 详情链断链：{url}")
+
+        pidx = io_util.read_json_gz(site_root / "assets" / "packs" / "index.json.gz")
+        self.assertNotIn("patches/", pidx.get("p") or {}, "patches/ 不得进入 SSIP 冷包白名单")
+
+
 def _corpus_digests(root: Path) -> dict[str, str]:
     def files(*rels: str) -> list[Path]:
         return [root / r for r in rels if (root / r).is_file()]
@@ -6582,6 +6687,23 @@ def _corpus_digests(root: Path) -> dict[str, str]:
         "BuildSourceShape": self_file
         + builds_json
         + files("tools/migrate.py", "tools/convert-build.py", "site/builds/source.js"),
+        "PatchesPipeline": self_file
+        + all_facts
+        + keys_md
+        + files(
+            "tools/patches.py",
+            "tools/build-patches.py",
+            "tools/iconpacks.py",
+            "data/upstream/patches/archive.json.gz",
+            "data/upstream/type-icons.json",
+            "references/docs/seasons.md",
+            "data/authored/patches/rules.json",
+            "data/authored/patches/manual.json",
+            "data/authored/patches/zh.json",
+            "site/patches/data.json.gz",
+            "site/patches/en.json.gz",
+            "site/assets/packs/index.json.gz",
+        ),
     }
     cache: dict[str, bytes] = {}
     return {

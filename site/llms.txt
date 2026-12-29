@@ -1,0 +1,88 @@
+# Starside
+
+> 《命运 2》（Destiny 2）简体中文桌面资料台（https://starside.work），项目已开源：https://github.com/20XIJI/destiny2-starside。军械库、计算器、改动轨迹、名片图鉴与长卷资料页由前端加载 `.json.gz` 渲染，批量读取原始数据请直接访问 GitHub 仓库对应目录。
+
+## 开源与授权
+
+- 仓库地址：https://github.com/20XIJI/destiny2-starside
+- 开源与数据说明：https://starside.work/open-source/index.html
+- 站点代码（`tools/`、`site/**/*.{js,css}`、`functions/`）：MIT License
+- 自编文档与整理数据（`references/`、`data/authored/`）：CC BY-NC-SA 4.0（署名、非商业性使用、相同方式共享）
+- 上游实测数据与游戏素材：不纳入本站开源授权，出处见 https://starside.work/sources/index.html；游戏内名称、图标与素材归 Bungie, Inc. 所有
+
+## 数据树（GitHub）
+
+- [data/catalog/](https://github.com/20XIJI/destiny2-starside/tree/main/data/catalog): 基础词典蒸馏层，含武器与护甲、Perk、特质、属性、护甲套装、名片及 lookup/ 插槽词条池 JSON
+- [data/authored/](https://github.com/20XIJI/destiny2-starside/tree/main/data/authored): 人工维护的结构化数据，含技能、模组与异域机制（mechanics/）、军械库帧数与 TTK（armory/）、增伤与减伤计算规则（calc/）、武器评级（reviews/）、补丁中文库与归属规则（patches/）及实体别名（entities.json、aliases.json）
+- [data/upstream/](https://github.com/20XIJI/destiny2-starside/tree/main/data/upstream): 上游静态快照，含 21 份 DDC 原始表（ddc/）、2017–2026 官方英文补丁归档（patches/archive.json.gz）、枪型 SVG 剪影与拼音词典
+- [references/docs/](https://github.com/20XIJI/destiny2-starside/tree/main/references/docs): 全站资料、排行、底层机制、Raid & 地牢攻略、站内公告与更新日志的 Markdown 源稿
+- [references/keys/](https://github.com/20XIJI/destiny2-starside/tree/main/references/keys): 22 份长卷图鉴、元素分支与刷取清单的主键骨架
+- [references/builds/](https://github.com/20XIJI/destiny2-starside/tree/main/references/builds): 站内推荐配装与副本配装合集的 JSON 源稿
+- [references/pages/](https://github.com/20XIJI/destiny2-starside/tree/main/references/pages): 棱镜分支矩阵等结构化页面数据
+- [site/](https://github.com/20XIJI/destiny2-starside/tree/main/site): 前端直接消费的预编译 .json.gz 压缩载荷（军械库 weapons/、计算器 calc/、名片 emblems/、改动轨迹 patches/、长卷 assets/rec/ 与全站搜索 assets/search.json.gz）
+- 不入库产物：`data/index/`（本地 `npm run build` 生成）、`site/rotation/*.json`（线上云函数实时刷新）
+
+## 站内页面索引
+
+- [军械库](https://starside.work/weapons/index.html): 全量武器、异域护甲与护甲套装词条模拟、TTK 与评级
+
+### 装备与配装
+
+- [配装推荐](https://starside.work/builds/index.html)
+- [配装合集](https://starside.work/builds/sets/index.html)
+- [配装工具](https://starside.work/builds/new/index.html)
+- [合集工具](https://starside.work/builds/new/set/index.html)
+- [PvE 终局刷取指南](https://starside.work/pve-farming/index.html)
+
+### 基础数据库
+
+- [武器 Perk](https://starside.work/weapon-perks/index.html)
+- [武器框架](https://starside.work/weapon-frames/index.html)
+- [异域武器](https://starside.work/exotic-weapon/index.html)
+- [异域护甲](https://starside.work/exotic-armor/index.html)
+- [护甲模组](https://starside.work/armor-mods/index.html)
+- [护甲套装效果](https://starside.work/armor-sets/index.html)
+- [神器模组](https://starside.work/artifact-mods/index.html)
+- [职业分支](https://starside.work/elements/index.html)
+
+### 输出排行榜
+
+- [输出手法 DPS 排行](https://starside.work/dps-ranking/index.html)
+- [单武器 DPS 排行](https://starside.work/dps/index.html)
+- [脱手 DPS 排行](https://starside.work/swap-dps/index.html)
+- [技能伤害排行](https://starside.work/skill-damage/index.html)
+
+### 副本与日常
+
+- [Raid & 地牢](https://starside.work/raid-guides/index.html)
+- [首领生命值](https://starside.work/boss-hp/index.html)
+- [轮换速查表](https://starside.work/rotation/index.html)
+- [光尘商店](https://starside.work/eververse/index.html)
+
+### 底层机制
+
+- [增伤 & 易伤](https://starside.work/buff-debuffs/index.html)
+- [游戏机制](https://starside.work/game-mechanics/index.html)
+- [技能冷却](https://starside.work/ability-cooldown/index.html)
+- [弹药生成机制](https://starside.work/ammo/index.html)
+- [压光伤害](https://starside.work/power-delta/index.html)
+- [战斗人员倍率](https://starside.work/combatant-scalars/index.html)
+- [护甲属性推算](https://starside.work/armor-rng/index.html)
+
+### 工坊与图鉴
+
+- [武器增伤计算器](https://starside.work/calc/index.html?m=wd)
+- [伤害抗性计算器](https://starside.work/calc/index.html?m=dr)
+- [从夯到拉 生成器](https://starside.work/tier/index.html)
+- [公告图生成器](https://starside.work/poster/index.html)
+- [名片图鉴](https://starside.work/emblems/index.html)
+- [历代赛季编年史](https://starside.work/seasons/index.html)
+- [改动轨迹](https://starside.work/patches/index.html)
+
+### 站务
+
+- [站内公告](https://starside.work/notices/index.html)
+- [更新日志](https://starside.work/changelog/index.html)
+- [数据源与鸣谢](https://starside.work/sources/index.html)
+- [开源与数据](https://starside.work/open-source/index.html)
+- [配色总览](https://starside.work/palette/index.html)

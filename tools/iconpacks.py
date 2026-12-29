@@ -542,6 +542,8 @@ def page_cold_packs(
         _add("emblems/", rel, site_root)
     for rel in em_rest:
         _add("emblems/", rel, site_root)
+    # patches/ 默认折叠首屏仅 15 张懒加载图标（~25 KB），分散跨 8 个军械库/配装大包；
+    # 不进冷包白名单，已缓存包仍 0 网络切片复用，冷态走单图落 starside-ico-v1。
 
     allow: dict[str, list[str]] = {}
     for pkey, rels in sorted(page_icons.items()):

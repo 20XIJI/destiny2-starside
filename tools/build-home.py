@@ -1153,6 +1153,26 @@ def seasons(_img):
     )
 
 
+def patches_pv(img):
+    gz = os.path.join(shell.SITE, "patches", "data.json.gz")
+    need(os.path.isfile(gz), "首页预览：找不到 site/patches/data.json.gz，先跑 build-patches.py")
+    data = io_util.read_json_gz(gz)
+    picked = []
+    # Pick top exotic armor + exotic weapon with icons for a rich balanced 4-item preview
+    by_name = {row[2]: row for row in (data.get("entities") or ()) if row[4]}
+    for pref in ("合成感受器", "虫神爱抚", "狂飙", "碎愿者"):
+        row = by_name.get(pref)
+        if row:
+            picked.append(([row[4]], row[2], "%d 版" % row[9], ""))
+    if len(picked) < 4:
+        for row in data.get("entities") or ():
+            if row[4] and all(x[1] != row[2] for x in picked):
+                picked.append(([row[4]], row[2], "%d 版" % row[9], ""))
+                if len(picked) >= 4:
+                    break
+    return pv_items(img, picked)
+
+
 def emblems_pv(img):
     gz = os.path.join(shell.SITE, "emblems", "data.json.gz")
     need(os.path.isfile(gz), "首页预览：找不到 site/emblems/data.json.gz，先跑 build-emblems.py")
@@ -1222,6 +1242,15 @@ def sources(_img):
     for n in PICK_SOURCES:
         need(n in names, "首页预览：数据源页里找不到「%s」" % n)
     return pv_chips([(n, "") for n in PICK_SOURCES])
+
+
+def open_source(_img):
+    ts = tables("open-source")
+    need(len(ts) >= 2, "首页预览：开源与数据页缺少协议/数据树表格")
+    dirs = [r[0][0] for r in rows("open-source", ts[1])]
+    picks = [d for d in ("data/catalog/", "data/authored/", "references/docs/") if d in dirs]
+    picks.append("llms.txt")
+    return pv_chips([(x, "") for x in picks])
 
 
 def palette(_img):
@@ -1437,6 +1466,7 @@ PREVIEW = {
     "boss-hp/index.html": boss_hp,
     "seasons/index.html": seasons,
     "emblems/index.html": emblems_pv,
+    "patches/index.html": patches_pv,
     "pve-farming/index.html": farming,
     "raid-guides/index.html": raids,
     "dps-ranking/index.html": ranking("dps-ranking", "核心 DPS"),
@@ -1454,6 +1484,7 @@ PREVIEW = {
     "changelog/index.html": changelog,
     "notices/index.html": notices,
     "sources/index.html": sources,
+    "open-source/index.html": open_source,
     "palette/index.html": palette,
 }
 
@@ -1628,21 +1659,52 @@ def build_shelf(issues, img):
     cards = []
     if issues[0]["kind"] == "重要公告":
         ops = issues[0]
+        ops_text = ops["lead_md"] + " " + " ".join(it["desc_md"] for it in ops["items"])
         peak_m = re.search(r"(\d+\s*万次)", ops["lead_md"])
-        ms_m = re.search(r"(\d+–\d+\s*ms)", " ".join(it["desc_md"] for it in ops["items"]))
-        vis_top = peak_m.group(1).replace(" ", "") if peak_m else "starside"
-        vis_sub = ("响应 %s" % ms_m.group(1)) if ms_m else "starside.work"
+        ms_m = re.search(r"(\d+–\d+\s*ms)", ops_text)
+        if peak_m:
+            vis_html = "<strong>%s</strong><small>%s</small>" % (
+                esc(peak_m.group(1).replace(" ", "")),
+                esc(("响应 %s" % ms_m.group(1)) if ms_m else "starside.work"),
+            )
+        elif "GitHub" in ops_text:
+            gh_svg = (
+                '<svg class="ops-gh" viewBox="0 0 16 16" aria-hidden="true">'
+                '<path fill="currentColor" d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38'
+                'v-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52'
+                '-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07'
+                '-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12'
+                ' 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1'
+                '.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73'
+                '.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0Z"/></svg>'
+            )
+            code_svg = (
+                '<svg viewBox="0 0 16 16" aria-hidden="true">'
+                '<path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5" fill="none"'
+                ' stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+            )
+            doc_svg = (
+                '<svg viewBox="0 0 16 16" aria-hidden="true">'
+                '<path d="M3.5 2.5h6l3 3v8h-9Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>'
+                '<path d="M5.8 8.5h4.4M5.8 11h3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>'
+            )
+            vis_html = (
+                '<span class="ops-brand">%s<strong>GitHub</strong></span>'
+                '<span class="ops-tags"><span>%sMIT</span><span>%sllms.txt</span></span>'
+                % (gh_svg, code_svg, doc_svg)
+            )
+        else:
+            vis_html = "<strong>starside</strong><small>starside.work</small>"
         cards.append(
             '<a class="shelf-card is-ops" href="notices/index.html#%s">'
-            '<span class="shelf-vis is-ops"><strong>%s</strong><small>%s</small></span>'
+            '<span class="shelf-vis is-ops">%s</span>'
             '<span class="shelf-tx">'
             '<span class="shelf-top"><span class="shelf-badge is-ops">公告</span><h3>%s</h3></span>'
             "<p>%s</p>"
             "</span></a>"
             % (
                 ops["sec_id"],
-                esc(vis_top),
-                esc(vis_sub),
+                vis_html,
                 esc(ops["summary"] or ops["title"]),
                 esc(_plain_short(ops["lead_md"], 46)),
             )
@@ -1812,6 +1874,11 @@ def render(home):
     if os.path.isfile(emblems_gz) and "emblems/index.html" in seen:
         emblems_n = len(io_util.read_json_gz(emblems_gz).get("items") or ())
         out = shell.sync_card(out, "emblems/index.html", ("名片", emblems_n))
+    patches_gz = os.path.join(shell.SITE, "patches", "data.json.gz")
+    if os.path.isfile(patches_gz) and "patches/index.html" in seen:
+        pdata = io_util.read_json_gz(patches_gz)
+        out = shell.sync_card(out, "patches/index.html", ("补丁", pdata.get("totalPatches") or len(pdata.get("patches") or ())))
+        out = shell.sync_card(out, "patches/index.html", ("条目", len(pdata.get("entities") or ())))
     if os.path.isfile(os.path.join(shell.SITE, "seasons", "index.html")) and "seasons/index.html" in seen:
         s_n = len(re.findall(r'<span class="ch-num">', read("seasons/index.html")))
         out = shell.sync_card(out, "seasons/index.html", ("赛季", s_n))
@@ -1825,7 +1892,76 @@ def render(home):
         cd_secs = dict(sections("ability-cooldown"))
         cd_n = len(re.findall(r'<th scope="row"', cd_secs.get("PvE 冷却", "")))
         out = shell.sync_card(out, "ability-cooldown/index.html", ("技能", cd_n))
+    if os.path.isfile(os.path.join(shell.SITE, "open-source", "index.html")) and "open-source/index.html" in seen:
+        os_ts = tables("open-source")
+        if len(os_ts) >= 2:
+            out = shell.sync_card(out, "open-source/index.html", ("目录", len(rows("open-source", os_ts[1]))))
     return out
+
+
+SITE_ORIGIN = "https://starside.work"
+REPO_URL = "https://github.com/20XIJI/destiny2-starside"
+LLMS_TXT = os.path.join(shell.SITE, "llms.txt")
+
+
+def sync_llms_txt(home_html):
+    """按首页分组目录与开源页数据树同步写出 site/llms.txt。"""
+    lines = [
+        "# Starside",
+        "",
+        "> 《命运 2》（Destiny 2）简体中文桌面资料台（%s），项目已开源：%s。"
+        "军械库、计算器、改动轨迹、名片图鉴与长卷资料页由前端加载 `.json.gz` 渲染，"
+        "批量读取原始数据请直接访问 GitHub 仓库对应目录。" % (SITE_ORIGIN, REPO_URL),
+        "",
+        "## 开源与授权",
+        "",
+        "- 仓库地址：%s" % REPO_URL,
+        "- 开源与数据说明：%s/open-source/index.html" % SITE_ORIGIN,
+        "- 站点代码（`tools/`、`site/**/*.{js,css}`、`functions/`）：MIT License",
+        "- 自编文档与整理数据（`references/`、`data/authored/`）：CC BY-NC-SA 4.0（署名、非商业性使用、相同方式共享）",
+        "- 上游实测数据与游戏素材：不纳入本站开源授权，出处见 %s/sources/index.html；游戏内名称、图标与素材归 Bungie, Inc. 所有"
+        % SITE_ORIGIN,
+    ]
+
+    if os.path.isfile(os.path.join(shell.SITE, "open-source", "index.html")):
+        os_ts = tables("open-source")
+        if len(os_ts) >= 2:
+            lines += ["", "## 数据树（GitHub）", ""]
+            for r in rows("open-source", os_ts[1]):
+                path_label = r[0][0].strip()
+                desc = r[1][0].strip()
+                tree_path = path_label.strip("/")
+                lines.append("- [%s](%s/tree/main/%s): %s" % (path_label, REPO_URL, tree_path, desc))
+            lines.append("- 不入库产物：`data/index/`（本地 `npm run build` 生成）、`site/rotation/*.json`（线上云函数实时刷新）")
+
+    lines += ["", "## 站内页面索引", ""]
+    if 'href="weapons/index.html"' in home_html:
+        lines.append("- [军械库](%s/weapons/index.html): 全量武器、异域护甲与护甲套装词条模拟、TTK 与评级" % SITE_ORIGIN)
+    parts = re.split(r'(?=<h2 class="group-label")', home_html)[1:]
+    for part in parts:
+        gm = re.search(r'<h2 class="group-label"[^>]*>(.*?)</h2>', part, re.S)
+        if not gm:
+            continue
+        gname = text(gm.group(1))
+        entries = []
+        for href, body in re.findall(r'<a class="entry" href="([^"]+)">(.*?)</a>', part, re.S):
+            tm = re.search(r"<h3>(.*?)</h3>", body, re.S)
+            if not tm:
+                continue
+            title = re.sub(r"新$", "", text(tm.group(1))).strip()
+            entries.append((title, href))
+        if not entries:
+            continue
+        lines += ["", "### %s" % gname, ""]
+        for title, href in entries:
+            lines.append("- [%s](%s/%s)" % (title, SITE_ORIGIN, href))
+
+    content = "\n".join(lines).rstrip() + "\n"
+    old = open(LLMS_TXT, encoding="utf-8").read() if os.path.isfile(LLMS_TXT) else ""
+    if content != old:
+        io_util.atomic_write(LLMS_TXT, content)
+        return True
+    return False
 
 
 def sync_rota():
@@ -1853,12 +1989,14 @@ def main():
     new = render(home)
     if new != home:
         io_util.atomic_write(HOME, new)
+    llms_changed = sync_llms_txt(new)
     print(
-        "首页预览：%d 张卡%s%s"
+        "首页预览：%d 张卡%s%s%s"
         % (
             len(PREVIEW),
             "，已改写" if new != home else "，无变化",
             "（已填充公告页预览）" if notices_changed else "",
+            "（已更新 llms.txt）" if llms_changed else "",
         )
     )
 

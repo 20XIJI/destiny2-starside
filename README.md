@@ -65,6 +65,29 @@ Starside 是面向桌面端玩家的《命运 2》简体中文资料与配装站
 
 ---
 
+## 开源协议与数据目录
+
+本项目已完整开源，如需批量获取结构化数据或做二次开发，可直接从本仓库对应目录取用；站内说明见 **[开源与数据](https://starside.work/open-source/index.html)**，面向 AI 与自动化工具的纯文本站点索引见 **[llms.txt](https://starside.work/llms.txt)**。
+
+- **站点代码**（`tools/`、`site/**/*.{js,css}`、`functions/`）：采用 [MIT License](LICENSE)。
+- **自编文档与整理数据**（`references/`、`data/authored/`）：采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.zh-hans)（署名、非商业性使用、相同方式共享）。
+- **上游实测数据与游戏素材**：不纳入本站开源授权，原始出处见[数据源与鸣谢](https://starside.work/sources/index.html)；游戏内名称、图标与相关素材版权归 Bungie, Inc. 所有。
+
+| 路径 | 简介 |
+|---|---|
+| `data/catalog/` | 基础词典蒸馏层，含武器与护甲、Perk、特质、属性、护甲套装、名片及 `lookup/` 插槽词条池 JSON |
+| `data/authored/` | 人工维护的结构化数据，含技能/模组/异域机制、军械库帧数与 TTK、增伤与减伤计算规则、武器评级、补丁中文库及实体别名 |
+| `data/upstream/` | 上游静态快照，含 21 份 DDC 原始表、2017–2026 官方英文补丁归档、枪型 SVG 剪影与拼音词典 |
+| `references/docs/` | 全站资料、排行、底层机制、Raid & 地牢攻略、站内公告与更新日志的 Markdown 源稿 |
+| `references/keys/` | 22 份长卷图鉴、元素分支与刷取清单的主键骨架 |
+| `references/builds/` | 站内推荐配装与副本配装合集的 JSON 源稿 |
+| `references/pages/` | 棱镜分支矩阵等结构化页面数据 |
+| `site/` | 前端直接消费的预编译 `.json.gz` 压缩载荷（军械库、计算器、名片、改动轨迹、长卷数据包与全站搜索索引） |
+
+*注：`data/index/`（本地 `npm run build` 生成）与 `site/rotation/*.json`（线上云函数实时刷新）不入库。*
+
+---
+
 ## 致谢与社区
 
 全站实测数据与攻略整理自国内外《命运 2》社区协作者与公开研究表格（Destiny Data Compendium、Aegis、MossyMax、CourtProjects、Clarity、Kaio But Stupid、小棒猪-LGpig、両儀式織、遗忘Melt 等），完整出处与贡献者名单见站内 **[数据源与鸣谢](https://starside.work/sources/index.html)**。

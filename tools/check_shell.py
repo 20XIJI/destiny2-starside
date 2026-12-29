@@ -191,6 +191,7 @@ _PINYIN_PAGE_GUARDS: dict[str, tuple[str, str]] = {
     "calc/index.html": ("calc/app.js", "计算器未按需加载 pinyin-match.js，条目名的拼音检索会失效"),
     "tier/index.html": ("tier/app.js", "T 级表未按需加载 pinyin-match.js，素材名的拼音检索会失效"),
     "emblems/index.html": ("emblems/app.js", "名片图鉴未按需加载 pinyin-match.js，名片的拼音检索会失效"),
+    "patches/index.html": ("patches/app.js", "改动轨迹页未按需加载 pinyin-match.js，物品名的拼音检索会失效"),
 }
 
 

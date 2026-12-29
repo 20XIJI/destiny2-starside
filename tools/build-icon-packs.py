@@ -31,6 +31,8 @@ def _data_payload_version(site_root: Path) -> str:
         "calc/wd.json.gz",
         "tier/pool.json.gz",
         "emblems/data.json.gz",
+        "patches/data.json.gz",
+        "patches/en.json.gz",
     ):
         p = site_root / rel
         if p.is_file():

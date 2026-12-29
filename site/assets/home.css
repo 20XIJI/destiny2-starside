@@ -2402,8 +2402,25 @@ body:has(.hero) main.index { position: relative; }
 
 .shelf-vis.is-ops {
   align-items: center;
-  gap: 4px;
-  background: var(--surf-2);
+  gap: 8px;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--accent-warm) 10%, var(--surf-2)),
+    var(--surf-1)
+  );
+}
+
+.shelf-vis.is-ops .ops-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shelf-vis.is-ops .ops-gh {
+  width: 20px;
+  height: 20px;
+  color: var(--bone);
+  flex-shrink: 0;
 }
 
 .shelf-vis.is-ops strong {
@@ -2422,13 +2439,41 @@ body:has(.hero) main.index { position: relative; }
   line-height: 1.1;
 }
 
+.shelf-vis.is-ops .ops-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--bone-dim);
+  font-family: var(--font-disp);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.shelf-vis.is-ops .ops-tags > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.shelf-vis.is-ops .ops-tags svg {
+  width: 12px;
+  height: 12px;
+  color: var(--accent-warm);
+  flex-shrink: 0;
+}
+
+.shelf-vis.is-ops .ops-tags > span:last-child svg {
+  color: var(--accent);
+}
+
 .shelf-vis .npv-line {
   justify-content: space-between;
 }
 
 .shelf-vis .npv-line > span,
 .shelf-vis .npv-tier-row:nth-child(3),
-.shelf-vis.is-shots span > span {
+.shelf-vis.is-shots span > span,
+.shelf-vis.is-items .npv-it > span {
   display: none;
 }
 
@@ -2436,12 +2481,35 @@ body:has(.hero) main.index { position: relative; }
   padding: 4px;
 }
 
+.shelf-vis.is-items {
+  display: grid;
+  grid-template-columns: repeat(2, 24px);
+  justify-content: center;
+  align-content: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surf-2);
+}
+
+.shelf-vis.is-items .npv-it {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.shelf-vis.is-items img {
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--bd-in);
+  display: block;
+}
+
 .shelf-vis.is-fallback,
 .shelf-vis.is-chips,
 .shelf-vis.is-table,
 .shelf-vis.is-curve,
-.shelf-vis.is-rank,
-.shelf-vis.is-items {
+.shelf-vis.is-rank {
   padding: 8px;
   font-size: 12px;
   line-height: 1.3;
@@ -2451,8 +2519,7 @@ body:has(.hero) main.index { position: relative; }
 .shelf-vis.is-chips,
 .shelf-vis.is-table,
 .shelf-vis.is-curve,
-.shelf-vis.is-rank,
-.shelf-vis.is-items {
+.shelf-vis.is-rank {
   align-items: center;
   gap: 4px;
   background: var(--surf-2);

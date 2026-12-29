@@ -232,10 +232,33 @@ def item_catalog() -> tuple[list[str], list[str]]:
     return _CATALOG
 
 
+def patches_extra_texts() -> list[str]:
+    """改动轨迹页按拼音检索会用到的条目中文名与赛季中文名（从 patches/data.json.gz 现取）。"""
+    path = os.path.join(shell.SITE, 'patches', 'data.json.gz')
+    if not os.path.isfile(path):
+        return []
+    data = io_util.read_json_gz(path)
+    out: list[str] = []
+    for row in data.get('entities') or ():
+        if isinstance(row, list) and len(row) > 6:
+            if row[2]:
+                out.append(str(row[2]))
+            if row[6]:
+                out.append(str(row[6]))
+    for row in data.get('patches') or ():
+        if isinstance(row, list) and len(row) > 4 and row[4]:
+            out.append(str(row[4]))
+    return out
+
+
 def dict_chars() -> list[str]:
-    """写入 window.starsidePinyin 字典的全部汉字（物品名 + 军械库、计算器与名片图鉴中文词）。"""
+    """写入 window.starsidePinyin 字典的全部汉字（物品名 + 军械库、计算器、名片与改动轨迹中文词）。"""
     return used_chars(
-        item_catalog()[0] + weapon_extra_texts() + calc_extra_texts() + emblems_extra_texts()
+        item_catalog()[0]
+        + weapon_extra_texts()
+        + calc_extra_texts()
+        + emblems_extra_texts()
+        + patches_extra_texts()
     )
 
 
