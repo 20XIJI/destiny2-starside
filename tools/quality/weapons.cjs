@@ -385,6 +385,12 @@ test('weapons: group flags match holo/adept reps, mid-token parens stay intact, 
   assert.match(html, /S26 版/)
   assert.match(html, /顶级速通大神，理解偏速通/)
   assert.match(html, /很小很小的棒猪，更符合国内理解/)
+  const longHtml = saysHtml([
+    ['LGpig', [['', '输出工具枪'], ['清怪', 'T1（火伤场景更合适）'], ['', '割草、超能回转']], ['<p>测试</p>']],
+  ])
+  assert.match(longHtml, /<b class="is-txt">输出工具枪<\/b>/)
+  assert.match(longHtml, /<b><span class="dim">清怪<\/span>T1<span class="aft">（火伤场景更合适）<\/span><\/b>/)
+  assert.match(longHtml, /<b class="is-txt">割草、超能回转<\/b>/)
 })
 test('weapons: card, detail swap, resetroll, hoverRaf cancellation, and focusin/focusout invariants', () => {
   const appSrc = APP_RAW

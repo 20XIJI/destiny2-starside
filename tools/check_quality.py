@@ -2232,6 +2232,20 @@ class WeaponPage(unittest.TestCase):
             "\n".join(self.stats["mark_miss"]),
         )
 
+    def test_review_tier_and_role_fields_contain_no_prose_sentences(self):
+        bad = []
+        for author, entries in self.facts.reviews.items():
+            for ref, rec in entries.items():
+                for field in ("tier", "role"):
+                    raw = rec.get(field)
+                    if not raw:
+                        continue
+                    for seg in str(raw).split(markup.CELL_BREAK):
+                        plain = markup.uncolor(seg).strip()
+                        if re.search(r"[，。；！？]", plain) or len(plain) > 16:
+                            bad.append(f"{author}/{ref}.{field}: {plain!r}")
+        self.assertEqual(bad, [], "评级/定位字段混入长句评语：\n" + "\n".join(bad))
+
     def test_site_fx_validation_rejects_bad_and_stale_entries(self):
         self.assertEqual(self.stats["fx_bad"], [])
         self.assertEqual(self.stats["fx_stale"], [])

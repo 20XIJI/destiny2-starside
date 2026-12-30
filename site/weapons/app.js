@@ -4137,7 +4137,9 @@
       }).join('') + '</div>' : '';
       var tier = b[1].map(function (t) {
         var m = /^(.+?)([（(][^）)]*[）)])$/.exec(t[1]);
-        return '<b>' + (t[0] ? '<span class="dim">' + esc(t[0]) + '</span>' : '') + esc(m ? m[1] : t[1]) +
+        var core = m ? m[1] : t[1];
+        var cls = core.length >= 4 && /[\u4e00-\u9fff]/.test(core) ? ' class="is-txt"' : '';
+        return '<b' + cls + '>' + (t[0] ? '<span class="dim">' + esc(t[0]) + '</span>' : '') + esc(core) +
           (m ? '<span class="aft">' + esc(m[2]) + '</span>' : '') + '</b>';
       }).join('');
       var ssnNote = b[4] ? '<b><span class="aft">S' + b[4] + ' 版</span></b>' : '';

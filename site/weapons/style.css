@@ -2139,7 +2139,7 @@
 .wpn-say {
   --c-author: var(--au-aegis);
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr);
+  grid-template-columns: 120px minmax(0, 1fr);
   gap: 0 24px;
   padding: 16px 0;
   border-top: 1px solid var(--hair);
@@ -2178,6 +2178,11 @@
   letter-spacing: .02em;
 }
 
+.wpn-say .who b.is-txt {
+  font: 600 16px/1.35 var(--font-cn);
+  letter-spacing: 0;
+}
+
 .wpn-say .who .dim {
   color: var(--bone-dim);
   font: 400 12px/1 var(--font-disp);
@@ -2186,7 +2191,7 @@
 
 .wpn-say .who .aft {
   color: var(--bone-dim);
-  font: 400 12px/1 var(--font-cn);
+  font: 400 12px/1.4 var(--font-cn);
   letter-spacing: 0;
 }
 
