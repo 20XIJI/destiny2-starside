@@ -297,18 +297,27 @@ a { color: var(--bone); }
   --sig: 6px;
   display: flex;
   flex: none;
-  gap: calc(var(--sig) / 2);
+  gap: calc(var(--sig) / 12);
 }
 
 .mark i {
   width: var(--sig);
   height: var(--sig);
   background: currentcolor;
-  border: 1px solid currentcolor;
   transform: rotate(45deg);
 }
 
-.mark i:last-child { background: none; }
+.mark i:nth-child(2) {
+  clip-path: polygon(0 0, 79.1% 0, 79.1% 20.9%, 100% 20.9%, 100% 100%, 0 100%);
+}
+
+.mark i:last-child {
+  clip-path: polygon(
+    evenodd,
+    0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+    22.5% 22.5%, 22.5% 77.5%, 77.5% 77.5%, 77.5% 22.5%, 22.5% 22.5%
+  );
+}
 
 .site-nav .mark { color: var(--bone-dim); }
 

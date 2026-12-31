@@ -1,8 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
 <rect width="32" height="32" fill="#0B0D14"/>
-<g transform="translate(16 16)" fill="#EBE7DC">
-<rect x="-9.5" y="-3" width="6" height="6" transform="rotate(45 -6.5 0)"/>
-<rect x="-3" y="-3" width="6" height="6" transform="rotate(45 0 0)"/>
-<rect x="3.5" y="-3" width="6" height="6" transform="rotate(45 6.5 0)" fill="none" stroke="#EBE7DC" stroke-width="1.4"/>
+<defs><mask id="cut"><rect width="32" height="32" fill="#fff"/><path d="M22.5 11.96L26.54 16L22.5 20.04L18.46 16Z" fill="#000"/></mask></defs>
+<g fill="#EBE7DC">
+<path d="M9.5 11.76L13.74 16L9.5 20.24L5.26 16Z"/>
+<path d="M16 11.76L20.24 16L16 20.24L11.76 16Z" mask="url(#cut)"/>
+<path d="M22.5 11.76L26.74 16L22.5 20.24L18.26 16ZM22.5 13.67L24.83 16L22.5 18.33L20.17 16Z" fill-rule="evenodd"/>
 </g>
 </svg>
