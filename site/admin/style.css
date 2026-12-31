@@ -56,7 +56,7 @@ code, .mono { font-family: var(--font-mono); font-size: 12px; }
 .x-btn.go { border-color: var(--x-go); background: var(--x-go); color: var(--ink); font-weight: 600; }
 .x-btn.go:hover { background: color-mix(in oklab, var(--x-go) 86%, white); }
 .x-btn.fill { border-color: var(--bone); background: var(--bone); color: var(--ink); font-weight: 600; }
-.x-btn.fill:hover { background: #fff; }
+.x-btn.fill:hover { background: color-mix(in oklab, var(--bone) 86%, white); }
 .x-btn.quiet { border-color: transparent; color: var(--bone-dim); }
 .x-btn.quiet:hover { color: var(--bone); background: var(--tint); }
 .x-btn.danger { border-color: color-mix(in oklab, var(--c-enemy) 55%, transparent); color: color-mix(in oklab, var(--c-enemy) 78%, var(--bone)); }
@@ -393,7 +393,7 @@ details pre { max-height: 40vh; overflow: auto; margin: 12px 0 0; padding: 12px 
 .gate-brand .mark { --sig: 5px; color: var(--accent); margin-right: 2px; }
 .gate-brand b { color: var(--bone); font: 600 12px/1 var(--font-disp); letter-spacing: .18em; }
 .gate-rule { flex: 1; height: 1px; background: linear-gradient(90deg, rgba(255, 255, 255, .12), transparent); }
-.gate-code { color: var(--bone-dim); font: 400 12px/1 var(--font-disp); letter-spacing: .12em; }
+.gate-code { color: var(--bone-dim); font: 600 12px/1 var(--font-disp); letter-spacing: .12em; }
 .gate-body { display: grid; gap: 24px; }
 .gate-title { display: grid; gap: 8px; margin-top: -4px; }
 .gate-title h1 { color: var(--bone); font: 600 20px/1.3 var(--font-cn); letter-spacing: .02em; }
@@ -417,7 +417,7 @@ details pre { max-height: 40vh; overflow: auto; margin: 12px 0 0; padding: 12px 
   font-size: 14px;
 }
 .gate-pw-box .in { padding-right: 40px; }
-.gate-body .in::placeholder { color: var(--bone-ghost); }
+.gate-body .in::placeholder { color: var(--bone-dim); }
 .gate-body .in:hover { border-color: rgba(255, 255, 255, .18); }
 .gate-body .in:focus { border-color: var(--accent); background: rgba(11, 15, 25, .92); }
 .gate-body .in.bad { border-color: var(--c-enemy); }

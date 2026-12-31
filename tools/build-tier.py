@@ -378,11 +378,12 @@ def build_pool() -> tuple[str, bytes, dict[str, int]]:
 
 
 def render_html(ver: str, total: int) -> str:
-    pre_pool = shell.emit_sspre(
-        shell.DATA_CACHE, 'new URL("pool.json.gz?v="+%s,document.baseURI).href' % json.dumps(ver)
-    )
-    head = shell.head(PAGE_TITLE, PAGE_DESC, sky=True, sheets=["../assets/controls.css", "style.css"], pre_head=pre_pool).replace(
-        "</head>", '<script src="../assets/boot.js" defer></script>\n<script src="app.js" defer></script>\n</head>', 1
+    head = shell.tool_head(
+        PAGE_TITLE,
+        PAGE_DESC,
+        "pool.json.gz",
+        ver,
+        sheets=("../assets/controls.css", "style.css"),
     )
     page_head = shell.page_head("从夯到拉 生成器", attrs=' data-sky-end=".tier-bar"')
     main = (

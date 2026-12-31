@@ -109,8 +109,9 @@ body:has(.set-wrap) {
   margin-left: 4px;
   padding-left: 12px;
   color: var(--bone-dim);
-  font-family: var(--font-disp);
+  font-family: var(--font-body);
   font-size: 12px;
+  font-weight: 400;
   letter-spacing: .14em;
   border-left: 1px solid var(--hair);
 }
@@ -465,8 +466,9 @@ button.item.is-tip::after { opacity: 1; }
   display: block;
   margin-top: 2px;
   color: var(--bone-dim);
-  font-family: var(--font-disp);
+  font-family: var(--font-body);
   font-size: 12px;
+  font-weight: 400;
   letter-spacing: .08em;
 }
 
@@ -533,6 +535,7 @@ button.item.is-tip::after { opacity: 1; }
   color: var(--bone);
   font-family: var(--font-disp);
   font-size: 13px;
+  font-weight: 600;
 }
 
 .stats-card .stats { flex: 1; }
@@ -981,7 +984,7 @@ dialog.ss-dlg.imp-dlg {
   padding: 8px 16px 8px 12px;
   color: var(--bone);
   text-decoration: none;
-  background: linear-gradient(100deg, #171c29, #12151f 72%);
+  background: linear-gradient(100deg, var(--surf-2), var(--surf-1) 72%);
   border: 1px solid var(--hair-lit);
   clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 9px, 100% 100%, 0 100%);
   transition: color .18s ease, border-color .18s ease, background .18s ease;
@@ -1017,7 +1020,7 @@ dialog.ss-dlg.imp-dlg {
 .head-portal:hover,
 .head-portal:focus-visible {
   color: var(--bone);
-  background: linear-gradient(100deg, var(--surf-3), #151a27 72%);
+  background: linear-gradient(100deg, var(--surf-3), var(--surf-2) 72%);
   border-color: color-mix(in oklab, var(--accent) 48%, var(--hair-lit));
   outline: none;
 }
@@ -1076,9 +1079,10 @@ dialog.ss-dlg.imp-dlg {
 
 .hp-txt em {
   color: var(--bone-dim);
-  font-family: var(--font-disp);
+  font-family: var(--font-body);
   font-size: 12px;
   font-style: normal;
+  font-weight: 400;
   letter-spacing: .08em;
   transition: color .18s ease;
 }
@@ -1268,7 +1272,9 @@ main > .dpanel { left: var(--gutter); right: auto; max-width: min(640px, calc(10
 }
 
 .ink-box > input + .ink { white-space: pre; }
-.inked::placeholder { color: var(--bone-ghost); }
+.inked::placeholder,
+#sheet input::placeholder,
+#sheet textarea::placeholder { color: var(--bone-dim); }
 
 #sheet h1 input,
 #sheet .one-head h2 input {
@@ -1284,6 +1290,7 @@ main > .dpanel { left: var(--gutter); right: auto; max-width: min(640px, calc(10
 
 .tagset > button {
   font-family: var(--font-disp);
+  font-weight: 600;
   line-height: 1.6;
   border-color: var(--hair-lit);
   cursor: pointer;
@@ -1294,6 +1301,8 @@ main > .dpanel { left: var(--gutter); right: auto; max-width: min(640px, calc(10
   color: var(--bone);
   border-color: var(--accent);
 }
+
+#set-n { font-weight: 600; }
 
 #sheet .who-in {
   width: 100%;

@@ -12,19 +12,30 @@
     return dlgMod || (dlgMod = import('../assets/dialog.js'));
   }
 
+  function cssTok(name) {
+    var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    if (!v) throw new Error('缺少 CSS 令牌：' + name);
+    return v;
+  }
+
+  var C_INK = cssTok('--ink');
+  var C_BONE = cssTok('--bone');
+  var C_SOLAR = cssTok('--c-solar');
+  var C_ARC = cssTok('--c-arc');
+
   var TOKENS = [
-    ['solar', '烈日', '#ffb35c', 1, 1],
-    ['arc', '电弧', '#5fd8e0', 1, 1],
-    ['void', '虚空', '#c08cff', 1, 1],
-    ['stasis', '冰影', '#7fb4ff', 1, 1],
-    ['strand', '缚丝', '#7fdc86', 1, 1],
-    ['prism', '棱镜', '#f58fc8', 1, 1],
-    ['exotic', '异域', '#fcb70a', 1, 1],
-    ['enemy', '警告', '#e45865', 0, 0],
-    ['note', '注解', '#eea6b7', 0, 0]
+    ['solar', '烈日', C_SOLAR, 1, 1],
+    ['arc', '电弧', C_ARC, 1, 1],
+    ['void', '虚空', cssTok('--c-void'), 1, 1],
+    ['stasis', '冰影', cssTok('--c-stasis'), 1, 1],
+    ['strand', '缚丝', cssTok('--c-strand'), 1, 1],
+    ['prism', '棱镜', cssTok('--c-prism'), 1, 1],
+    ['exotic', '异域', cssTok('--c-exotic'), 1, 1],
+    ['enemy', '警告', cssTok('--c-enemy'), 0, 0],
+    ['note', '注解', cssTok('--c-note'), 0, 0]
   ];
 
-  var ACCENTS = [['bone', '骨白', '#ebe7dc']].concat(
+  var ACCENTS = [['bone', '骨白', C_BONE]].concat(
     TOKENS.filter(function (t) { return t[3]; }).map(function (t) {
       return [t[0], t[0] === 'exotic' ? '异域金' : t[1], t[2]];
     })
@@ -67,7 +78,7 @@
       tag: '活动通知',
       pub: '星尘小队',
       variant: 'telemetry',
-      accent: '#5fd8e0',
+      accent: C_ARC,
       md: [
         '# 周五晚「救赎的边缘」突袭开荒安排',
         '',
@@ -95,7 +106,7 @@
       tag: '战队招新',
       pub: '示例战队',
       variant: 'dispatch',
-      accent: '#ffb35c',
+      accent: C_SOLAR,
       md: [
         '# 赛季活跃小队招募开荒队友',
         '',
@@ -120,7 +131,7 @@
       tag: '规则简报',
       pub: '',
       variant: 'brief',
-      accent: '#ebe7dc',
+      accent: C_BONE,
       md: [
         '# 群内组队与发车约定',
         '',
@@ -162,7 +173,7 @@
 
   var state = {
     variant: 'telemetry',
-    accent: '#5fd8e0',
+    accent: C_ARC,
     width: 760,
     tag: TEMPLATES.raid.tag,
     date: todayStr(),
@@ -468,21 +479,21 @@
       var sy = +(10 + Math.pow(rStar(), 1.35) * (H - 36)).toFixed(1);
       var sr = +(0.55 + rStar() * 0.95).toFixed(2);
       var sa = +(0.15 + rStar() * 0.42).toFixed(2);
-      out.push('<circle cx="' + sx + '" cy="' + sy + '" r="' + sr + '" fill="#ebe7dc" fill-opacity="' + sa + '"/>');
+      out.push('<circle cx="' + sx + '" cy="' + sy + '" r="' + sr + '" fill="' + C_BONE + '" fill-opacity="' + sa + '"/>');
       if (i < 2) {
         var len = +(5 + rStar() * 4).toFixed(1);
         out.push(
           '<path d="M' + (sx - len).toFixed(1) + ' ' + sy + 'H' + (sx + len).toFixed(1) +
           'M' + sx + ' ' + (sy - len).toFixed(1) + 'V' + (sy + len).toFixed(1) +
-          '" stroke="#ebe7dc" stroke-opacity="' + (sa * 0.55).toFixed(2) + '" stroke-width="1"/>'
+          '" stroke="' + C_BONE + '" stroke-opacity="' + (sa * 0.55).toFixed(2) + '" stroke-width="1"/>'
         );
       } else if (i === 2) {
-        out.push('<circle cx="' + sx + '" cy="' + sy + '" r="3.4" fill="none" stroke="#ebe7dc" stroke-opacity="' + (sa * 0.55).toFixed(2) + '" stroke-width="1"/>');
+        out.push('<circle cx="' + sx + '" cy="' + sy + '" r="3.4" fill="none" stroke="' + C_BONE + '" stroke-opacity="' + (sa * 0.55).toFixed(2) + '" stroke-width="1"/>');
       } else if (i === 3) {
         out.push(
           '<path d="M' + (sx - 2.5).toFixed(1) + ' ' + sy + 'H' + (sx + 2.5).toFixed(1) +
           'M' + sx + ' ' + (sy - 2.5).toFixed(1) + 'V' + (sy + 2.5).toFixed(1) +
-          '" stroke="#ebe7dc" stroke-opacity="' + (sa * 0.65).toFixed(2) + '" stroke-width="1"/>'
+          '" stroke="' + C_BONE + '" stroke-opacity="' + (sa * 0.65).toFixed(2) + '" stroke-width="1"/>'
         );
       }
     }
@@ -499,7 +510,7 @@
     var pathD = edges.map(function (e) {
       return 'M' + pts[e[0]][0] + ' ' + pts[e[0]][1] + 'L' + pts[e[1]][0] + ' ' + pts[e[1]][1];
     }).join('');
-    out.push('<path d="' + pathD + '" fill="none" stroke="#ebe7dc" stroke-opacity="0.18" stroke-width="1"/>');
+    out.push('<path d="' + pathD + '" fill="none" stroke="' + C_BONE + '" stroke-opacity="0.18" stroke-width="1"/>');
 
     var p0 = pts[0];
     var p1 = pts[1];
@@ -507,13 +518,13 @@
       '<line x1="' + p0[0] + '" y1="' + p0[1] + '" x2="' + p1[0] + '" y2="' + p1[1] +
       '" stroke="url(#ps-sky-streak)" stroke-width="1.4"/>'
     );
-    out.push('<circle cx="' + p1[0] + '" cy="' + p1[1] + '" r="1.8" fill="#ebe7dc" fill-opacity="0.9"/>');
+    out.push('<circle cx="' + p1[0] + '" cy="' + p1[1] + '" r="1.8" fill="' + C_BONE + '" fill-opacity="0.9"/>');
 
     pts.forEach(function (pt, idx) {
       var r = idx === 0 ? 3.5 : 2.3;
-      out.push('<polygon points="' + diamondPts(pt[0], pt[1], r) + '" fill="#ebe7dc" fill-opacity="' + (idx === 0 ? '0.82' : '0.62') + '"/>');
+      out.push('<polygon points="' + diamondPts(pt[0], pt[1], r) + '" fill="' + C_BONE + '" fill-opacity="' + (idx === 0 ? '0.82' : '0.62') + '"/>');
       if (idx === 0) {
-        out.push('<polygon points="' + diamondPts(pt[0], pt[1], 7.2) + '" fill="none" stroke="#ebe7dc" stroke-opacity="0.34" stroke-width="1"/>');
+        out.push('<polygon points="' + diamondPts(pt[0], pt[1], 7.2) + '" fill="none" stroke="' + C_BONE + '" stroke-opacity="0.34" stroke-width="1"/>');
       }
     });
 
@@ -528,9 +539,9 @@
       '</linearGradient>' +
       '<mask id="ps-sky-fade"><rect width="' + width + '" height="' + H + '" fill="url(#ps-sky-fade-g)"/></mask>' +
       '<linearGradient id="ps-sky-haze" x1="0" y1="0" x2="0" y2="1">' +
-      '<stop offset="0%" stop-color="#ebe7dc" stop-opacity="0"/>' +
-      '<stop offset="50%" stop-color="#ebe7dc" stop-opacity="0.036"/>' +
-      '<stop offset="100%" stop-color="#ebe7dc" stop-opacity="0"/>' +
+      '<stop offset="0%" stop-color="' + C_BONE + '" stop-opacity="0"/>' +
+      '<stop offset="50%" stop-color="' + C_BONE + '" stop-opacity="0.036"/>' +
+      '<stop offset="100%" stop-color="' + C_BONE + '" stop-opacity="0"/>' +
       '</linearGradient>' +
       '<linearGradient id="ps-sky-streak" gradientUnits="userSpaceOnUse" x1="' + p0[0] + '" y1="' + p0[1] + '" x2="' + p1[0] + '" y2="' + p1[1] + '">' +
       '<stop offset="0%" stop-color="' + accentHex + '" stop-opacity="0"/>' +
@@ -607,7 +618,7 @@
       var css = arr[0];
       var host = document.createElement('div');
       host.style.cssText = 'position:fixed;left:-99999px;top:0;width:' + width + 'px;pointer-events:none;visibility:hidden';
-      host.innerHTML = '<div class="ps-export-root" style="padding:' + pad + 'px;background:#0b0d14;box-sizing:border-box">' + buildCardHtml(opts) + '</div>';
+      host.innerHTML = '<div class="ps-export-root" style="padding:' + pad + 'px;background:' + C_INK + ';box-sizing:border-box">' + buildCardHtml(opts) + '</div>';
       document.body.appendChild(host);
 
       var root = host.firstElementChild;
@@ -637,7 +648,7 @@
           scale: SCALE,
           css: css + '\n.ps-export-root{color:var(--bone);font:400 14px/1.7 var(--font-body);font-variant-numeric:tabular-nums}',
           contentNode: clone,
-          bg: '#0b0d14',
+          bg: C_INK,
           errorMessage: '公告图 SVG 渲染失败'
         });
       }).catch(function (err) {

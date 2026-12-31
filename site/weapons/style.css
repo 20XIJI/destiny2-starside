@@ -438,7 +438,7 @@
 .wpn-suggest .grp {
   padding: 8px 12px 4px;
   color: var(--bone-dim);
-  font: 400 12px/1.6 var(--font-disp);
+  font: 400 12px/1.6 var(--font-body);
   letter-spacing: .12em;
   user-select: none;
 }
@@ -982,7 +982,7 @@
 
 .wpn-card:hover,
 .wpn-card.is-hover {
-  background: linear-gradient(180deg, #181e2c 0%, #131824 100%);
+  background: linear-gradient(180deg, var(--surf-2) 0%, var(--surf-1) 100%);
   border-color: var(--hair-lit);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08);
 }
@@ -1019,7 +1019,7 @@
   border-left-color: var(--exotic);
   background:
     radial-gradient(144px 96px at 0% 50%, color-mix(in oklab, var(--c-exotic) 15%, transparent), transparent 100%),
-    linear-gradient(180deg, #181e2c 0%, #131824 100%);
+    linear-gradient(180deg, var(--surf-2) 0%, var(--surf-1) 100%);
 }
 
 .wpn-card:not(.set-card) > div {
@@ -1072,7 +1072,7 @@
 .wpn-meta .ssn {
   margin-left: auto;
   color: var(--bone-dim);
-  font: 400 12px/1 var(--font-disp);
+  font: 600 12px/1 var(--font-disp);
   letter-spacing: .06em;
 }
 
@@ -1125,7 +1125,7 @@
 .wpn-grades .by {
   margin-right: 4px;
   color: var(--bone-dim);
-  font: 400 12px/1 var(--font-disp);
+  font: 600 12px/1 var(--font-disp);
   letter-spacing: .1em;
 }
 
@@ -1168,7 +1168,7 @@
 .wpn-grades .tg { font-family: var(--font-disp); font-weight: 600; letter-spacing: .02em; }
 .wpn-grades .tg-1 { color: var(--bone); }
 .wpn-grades .tg-2,
-.wpn-grades .tg-3 { color: var(--bone); font-weight: 400; }
+.wpn-grades .tg-3 { color: var(--bone); font-weight: 600; }
 
 /* 叠层图标：底图、水印、阶级角标与右下角矢量锻造徽章；大师杰作画成圆角外侧暖金框，
    不再叠底部黄雾或内黑边。Bungie 水印左侧与顶边各留 2px(2.08%) 透明边距，
@@ -1358,7 +1358,7 @@
   white-space: nowrap;
 }
 .wpn-list .fr img { flex: none; width: 20px; height: 20px; }
-.wpn-list .ssn { color: var(--bone-dim); font: 400 12px/1 var(--font-disp); letter-spacing: .06em; }
+.wpn-list .ssn { color: var(--bone-dim); font: 600 12px/1 var(--font-disp); letter-spacing: .06em; }
 .wpn-list .ssn.dup { color: var(--bone); }
 .wpn-list .wpn-grades { margin-top: 0; gap: 4px 12px; }
 
@@ -1498,7 +1498,7 @@
 
 .rail-off .n {
   color: var(--bone-dim);
-  font: 400 12px/1 var(--font-disp);
+  font: 600 12px/1 var(--font-disp);
 }
 
 .wpn-one {
@@ -1549,7 +1549,7 @@
 .one-head .en {
   margin: 8px 0 12px;
   color: var(--bone-dim);
-  font: 400 12px/1.4 var(--font-disp);
+  font: 600 12px/1.4 var(--font-disp);
   letter-spacing: .24em;
 }
 
@@ -1738,7 +1738,7 @@
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: #1c2230;
+  background: var(--surf-2);
   box-shadow: 0 0 0 1px var(--hair-lit);
   transition: box-shadow .15s ease;
 }
@@ -1908,8 +1908,8 @@
   height: 16px;
   padding: 0 4px;
   border-radius: var(--r-lg);
-  background: #0f1422;
-  color: #fff;
+  background: var(--surf-1);
+  color: var(--bone);
   font: 700 12px/16px var(--font-disp);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0;
@@ -1927,7 +1927,7 @@
   height: 18px;
   padding: 0;
   border-radius: 50%;
-  background: #0f1422;
+  background: var(--surf-1);
   box-shadow: inset 0 0 0 1px rgba(232, 236, 244, .45), 0 0 0 1.5px var(--ink);
 }
 .perk-stack-badge .element-icon {
@@ -1935,7 +1935,7 @@
   width: 13px;
   height: 13px;
 }
-.perk-stack-badge .stack-current { color: #fff; font-weight: 700; }
+.perk-stack-badge .stack-current { color: var(--bone); font-weight: 700; }
 .perk-stack-badge .stack-max { color: var(--bone-dim); font-weight: 500; }
 
 .amods {
@@ -2062,7 +2062,7 @@
   position: relative;
   width: 32px;
   height: 32px;
-  background: #1c2230;
+  background: var(--surf-2);
   border: 1px solid var(--hair-lit);
   border-radius: var(--r-sm);
 }
@@ -2185,7 +2185,7 @@
 
 .wpn-say .who .dim {
   color: var(--bone-dim);
-  font: 400 12px/1 var(--font-disp);
+  font: 400 12px/1 var(--font-body);
   letter-spacing: .1em;
 }
 
@@ -2233,10 +2233,10 @@
 .vers .now { color: var(--bone-dim); font-size: 12px; }
 
 .stats-sec {
-  --key-bg: linear-gradient(180deg, #1d2436 0%, var(--surf-2) 100%);
-  --key-bg-hi: linear-gradient(180deg, #242d42 0%, #1b2234 100%);
+  --key-bg: linear-gradient(180deg, var(--surf-3) 0%, var(--surf-2) 100%);
+  --key-bg-hi: linear-gradient(180deg, #242d42 0%, var(--surf-3) 100%);
   --key-sh: 0 1px 3px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .10), 0 0 0 1px rgba(255, 255, 255, .07);
-  --plate-bg: linear-gradient(180deg, #151b29 0%, #111623 100%);
+  --plate-bg: linear-gradient(180deg, var(--surf-2) 0%, var(--surf-1) 100%);
   --plate-sh: inset 0 1px 0 rgba(255, 255, 255, .065), 0 1px 2px rgba(0, 0, 0, .35), 0 0 0 1px rgba(255, 255, 255, .06);
   --ease-spring: cubic-bezier(.32, 1.24, .64, 1);
   position: relative;
@@ -2898,7 +2898,7 @@
 .pvp-hero-unit {
   margin-left: 0;
   color: var(--bone-dim);
-  font: 500 16px/1 var(--font-disp);
+  font: 600 16px/1 var(--font-disp);
 }
 .pvp-stat-hero-sub {
   margin-left: 4px;
@@ -3320,7 +3320,7 @@
 
 @keyframes wpn-load { to { background-position: -100% 0; } }
 
-.wpn-pill.is-wait { color: var(--bone-ghost); border-style: dashed; }
+.wpn-pill.is-wait { color: var(--bone-dim); border-style: dashed; }
 
 .skel { pointer-events: none; }
 .skel .wpn-card { border-left-color: var(--hair); }
@@ -3433,7 +3433,7 @@
   font: 400 12px/1.6 var(--font-cn);
 }
 
-.cat-meta dt { margin: 0; color: var(--bone-ghost); font-weight: 600; white-space: nowrap; }
+.cat-meta dt { margin: 0; color: var(--bone-dim); font-weight: 600; white-space: nowrap; }
 .cat-meta dd { margin: 0; color: var(--bone-dim); }
 
 .xps { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 8px; }
@@ -3462,9 +3462,9 @@
                     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set-lines img { flex: none; width: 20px; height: 20px; border-radius: var(--r-sm);
                  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1); }
-.set-lines b { flex: none; font: 400 12px/1.6 var(--font-disp); color: var(--bone-dim); }
+.set-lines b { flex: none; font: 400 12px/1.6 var(--font-body); color: var(--bone-dim); }
 .set-fx.lg { display: flex; gap: 8px; align-items: center; }
 .set-fx.lg img { width: 44px; height: 44px; border-radius: var(--r-md); }
 .wpn-one .frame > img { flex: none; width: 44px; height: 44px; border-radius: var(--r-md); }
-.wpn-one .frame .pieces { margin-left: 8px; font: 400 12px/1.6 var(--font-disp);
+.wpn-one .frame .pieces { margin-left: 8px; font: 400 12px/1.6 var(--font-body);
                           color: var(--bone-dim); }

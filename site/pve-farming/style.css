@@ -75,7 +75,7 @@
   color: var(--edge, var(--accent));
   font-family: var(--font-disp);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

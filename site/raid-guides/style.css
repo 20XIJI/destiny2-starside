@@ -168,7 +168,7 @@ a.rg-hero-pane:hover .rg-hero-hint {
 .rg-set-line b {
   flex: none;
   color: var(--bone-dim);
-  font-family: var(--font-disp);
+  font-family: var(--font-body);
   font-size: 12px;
   font-weight: 400;
 }
@@ -500,7 +500,7 @@ a.rg-hero-pane:hover .rg-hero-hint {
   color: var(--bone-dim);
   font-family: var(--font-disp);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: 600;
   letter-spacing: .12em;
 }
 
@@ -677,7 +677,7 @@ a.rg-wpn:hover {
 .rg-set-piece {
   flex: none;
   color: var(--bone-dim);
-  font-family: var(--font-disp);
+  font-family: var(--font-body);
   font-size: 12px;
   font-weight: 400;
   letter-spacing: .12em;

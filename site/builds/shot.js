@@ -355,7 +355,8 @@ export async function shot(root, opts = {}) {
     content.style.cssText = 'width:' + width + 'px;';
     content.appendChild(frame.cloneNode(true));
 
-    const bg = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim() || '#0b0d14';
+    const bg = getComputedStyle(document.documentElement).getPropertyValue('--ink').trim();
+    if (!bg) throw new Error('缺少 --ink 令牌');
     const rendered = await rasterizeForeignObject({
       width,
       height,

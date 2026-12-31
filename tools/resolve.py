@@ -15,7 +15,6 @@ import markup
 import shell
 
 FACTS = os.path.join(shell.ROOT, 'data')
-CATALOG = os.path.join(FACTS, 'catalog')
 AUTHORED = os.path.join(FACTS, 'authored')
 ZH, EN = 'zh-CN', 'en'
 
@@ -314,9 +313,6 @@ class Facts:
 
     def pvp_summary(self, key: str) -> str:
         return self.armory['pvp-summary'].get(self.norm_ref(key)) or ''
-
-    def frame_stat(self, key: str) -> list[dict[str, Any]]:
-        return self.armory['frame-stats'].get(self.norm_ref(key)) or []
 
     def weapon_meta(self, key: str) -> dict[str, Any]:
         return self.armory['weapon-meta'].get(self.norm_ref(key)) or {}

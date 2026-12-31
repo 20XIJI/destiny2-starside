@@ -478,7 +478,7 @@ main[data-src="docs/notices"] {
 }
 
 .nt-feat-vis.is-fallback small {
-  font-family: var(--font-disp);
+  font-family: var(--font-body);
   font-weight: 400;
 }
 

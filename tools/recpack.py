@@ -902,127 +902,96 @@ class PackBuilder:
             obj["au"] = au_rows
         return obj
 
+    def _compile_exotic_entry(
+        self,
+        p: layout.Page,
+        key: str,
+        *,
+        kind: str,
+        rank: int | None = None,
+    ) -> dict[str, Any]:
+        is_farm = kind == "r-farm-exo"
+        rec = rows.facts().at(key) or {}
+        z = p.zh(key)
+        au = rows.author_block(key, "LGpig")
+        d = rec.get("derived") or {}
+        el = rows.ELEMENT.get(rec.get("defaultDamageType") or 0)
+        is_armor = rec.get("itemType") == 2 or p.page == (
+            "exotic-armors" if is_farm else "exotic-armor"
+        )
+        id_obj = self._compile_exotic_id(p, key, rec, z, is_armor, rank=rank)
+        au_box = (
+            self._compile_exotic_au_box(p, key, au, with_label=False)
+            if is_farm
+            else None
+        )
+        if is_farm and layout.kind(key) != "exotic":
+            perk = None
+            md_s, e_ids = self._compile_plain_body(p, key, z, require_nonempty=True)
+            parts = [[md_s, e_ids]] if md_s else []
+        else:
+            perk = self._compile_perk_chips(p, key)
+            parts = self._compile_exotic_parts(p, key, z)
+        subs = self._compile_subs(p, key, include_enh_wt=False)
+        cat = self._compile_catalyst_meta(key)
+        if not is_farm:
+            au_box = self._compile_exotic_au_box(p, key, au, with_label=True)
+
+        tiers, scenes, pairs = layout._farm_tiers_scenes(
+            au.get("tier") or "", au.get("role") or ""
+        )
+        attrs: dict[str, list[str]] = {}
+        if is_armor:
+            slot_attr = _exotic_slot_attr(key, z)
+            if is_farm:
+                if scenes:
+                    attrs["scene"] = scenes
+                if slot_attr:
+                    attrs["slot"] = slot_attr
+            else:
+                if slot_attr:
+                    attrs["slot"] = slot_attr
+                if scenes:
+                    attrs["scene"] = scenes
+        else:
+            if scenes:
+                attrs["scene"] = scenes
+            if not is_farm and d.get("breakerType"):
+                attrs["champ"] = [layout.BREAKER_SHORT[d["breakerType"]]]
+            if tiers:
+                attrs["tier"] = tiers
+            if pairs:
+                attrs["pairs"] = pairs
+            if el:
+                attrs["elem"] = [el[1]]
+            if is_farm and d.get("breakerType"):
+                attrs["champ"] = [layout.BREAKER_SHORT[d["breakerType"]]]
+
+        obj: dict[str, Any] = {
+            "kind": kind,
+            "key": key,
+            "cls": "rec r-farm-exo",
+            "id": id_obj,
+        }
+        if attrs:
+            obj["attrs"] = attrs
+        fields = (
+            (("au_box", au_box), ("perk", perk), ("cat", cat), ("parts", parts), ("subs", subs))
+            if is_farm
+            else (("perk", perk), ("parts", parts), ("subs", subs), ("cat", cat), ("au_box", au_box))
+        )
+        for fk, fv in fields:
+            if fv:
+                obj[fk] = fv
+        return obj
+
     def compile_exotic_farm(
         self, p: layout.Page, key: str, rank: int
     ) -> dict[str, Any]:
-        rec = rows.facts().at(key) or {}
-        z = p.zh(key)
-        au = rows.author_block(key, "LGpig")
-        d = rec.get("derived") or {}
-        el = rows.ELEMENT.get(rec.get("defaultDamageType") or 0)
-        is_armor = rec.get("itemType") == 2 or p.page == "exotic-armors"
-        id_obj = self._compile_exotic_id(p, key, rec, z, is_armor, rank=rank)
-
-        au_box = self._compile_exotic_au_box(p, key, au, with_label=False)
-        perk = (
-            self._compile_perk_chips(p, key) if layout.kind(key) == "exotic" else None
-        )
-
-        if layout.kind(key) == "exotic":
-            parts = self._compile_exotic_parts(p, key, z)
-        else:
-            md_s, e_ids = self._compile_plain_body(p, key, z, require_nonempty=True)
-            parts = [[md_s, e_ids]] if md_s else []
-
-        subs = self._compile_subs(p, key, include_enh_wt=False)
-        cat = self._compile_catalyst_meta(key)
-
-        tiers, scenes, pairs = layout._farm_tiers_scenes(
-            au.get("tier") or "", au.get("role") or ""
-        )
-        attrs: dict[str, list[str]] = {}
-        if scenes:
-            attrs["scene"] = scenes
-        if is_armor:
-            slot_attr = _exotic_slot_attr(key, z)
-            if slot_attr:
-                attrs["slot"] = slot_attr
-        else:
-            if tiers:
-                attrs["tier"] = tiers
-            if pairs:
-                attrs["pairs"] = pairs
-            if el:
-                attrs["elem"] = [el[1]]
-            if d.get("breakerType"):
-                attrs["champ"] = [layout.BREAKER_SHORT[d["breakerType"]]]
-
-        obj: dict[str, Any] = {
-            "kind": "r-farm-exo",
-            "key": key,
-            "cls": "rec r-farm-exo",
-            "id": id_obj,
-        }
-        if attrs:
-            obj["attrs"] = attrs
-        if au_box:
-            obj["au_box"] = au_box
-        if perk:
-            obj["perk"] = perk
-        if cat:
-            obj["cat"] = cat
-        if parts:
-            obj["parts"] = parts
-        if subs:
-            obj["subs"] = subs
-        return obj
+        return self._compile_exotic_entry(p, key, kind="r-farm-exo", rank=rank)
 
     def compile_exotic(self, p: layout.Page, key: str) -> dict[str, Any]:
-        rec = rows.facts().at(key) or {}
-        z = p.zh(key)
-        au = rows.author_block(key, "LGpig")
-        d = rec.get("derived") or {}
-        el = rows.ELEMENT.get(rec.get("defaultDamageType") or 0)
-        is_armor = rec.get("itemType") == 2 or p.page == "exotic-armor"
-        id_obj = self._compile_exotic_id(p, key, rec, z, is_armor)
-
-        perk = self._compile_perk_chips(p, key)
-        parts = self._compile_exotic_parts(p, key, z)
-        subs = self._compile_subs(p, key, include_enh_wt=False)
-        cat = self._compile_catalyst_meta(key)
-        au_box = self._compile_exotic_au_box(p, key, au, with_label=True)
-
-        tiers, scenes, pairs = layout._farm_tiers_scenes(
-            au.get("tier") or "", au.get("role") or ""
-        )
-        attrs: dict[str, list[str]] = {}
-        if is_armor:
-            slot_attr = _exotic_slot_attr(key, z)
-            if slot_attr:
-                attrs["slot"] = slot_attr
-            if scenes:
-                attrs["scene"] = scenes
-        else:
-            if scenes:
-                attrs["scene"] = scenes
-            if d.get("breakerType"):
-                attrs["champ"] = [layout.BREAKER_SHORT[d["breakerType"]]]
-            if tiers:
-                attrs["tier"] = tiers
-            if pairs:
-                attrs["pairs"] = pairs
-            if el:
-                attrs["elem"] = [el[1]]
-
-        obj: dict[str, Any] = {
-            "kind": "r-exotic",
-            "key": key,
-            "cls": "rec r-farm-exo",
-            "id": id_obj,
-        }
-        if attrs:
-            obj["attrs"] = attrs
-        if perk:
-            obj["perk"] = perk
-        if parts:
-            obj["parts"] = parts
-        if subs:
-            obj["subs"] = subs
-        if cat:
-            obj["cat"] = cat
-        if au_box:
-            obj["au_box"] = au_box
-        return obj
+        return self._compile_exotic_entry(p, key, kind="r-exotic")
 
     def compile_set_farm(self, p: layout.Page, key: str, rank: int) -> dict[str, Any]:
         z = p.zh(key)

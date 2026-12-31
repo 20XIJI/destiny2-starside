@@ -127,7 +127,7 @@ span.bonus-icon { display: block; }
 .piece {
   flex: none;
   color: var(--bone-dim);
-  font-family: var(--font-disp);
+  font-family: var(--font-body);
   font-size: 12px;
   font-weight: 400;
   letter-spacing: .16em;
@@ -182,7 +182,7 @@ span.bonus-icon { display: block; }
   padding: 2px 4px;
   color: var(--bone);
   font-family: var(--font-mono);
-  font-size: .92em;
+  font-size: 13px;
   background: var(--tint);
   border-radius: var(--r-sm);
 }

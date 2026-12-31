@@ -1583,17 +1583,6 @@ class EntitySource(unittest.TestCase):
     ROOT = TOOLS.parent
     BODY = tuple(sorted(rows.BODY))
     AUTHORED = rows.AUTHORED
-    MANIFEST_TEXT = frozenset(
-        {
-            "name",
-            "database_details",
-            "itemTypeDisplayName",
-            "itemTypeAndTierDisplayName",
-            "flavorText",
-            "sourceString",
-            "displaySource",
-        }
-    )
     LANE = re.compile(r"^==\s*(.+?)\s*==$")
 
     def rows(self, slug):
@@ -2517,11 +2506,11 @@ class WeaponPage(unittest.TestCase):
 
 
 class DeploySelection(unittest.TestCase):
-    """发什么、剥不剥注释、清单怎么读——四个纯函数各自的判据。
+    """发什么、剥不剥注释、清单怎么读——三个纯函数各自的判据。
 
     这些断言从前挂在 `deploy.py --check` 上，而那个选项**没有任何调用方**：
-    package.json、ship.sh、.github 里都不拉它。keep()/uncomment()/strippable()/
-    listing() 因此是发布链上唯一没有网的四个函数，而剥错注释的症状是
+    package.json、ship.sh、.github 里都不拉它。keep()/uncomment()/listing()
+    因此是发布链上唯一没有网的函数，而剥错注释的症状是
     「页面正常、闸门全绿，只是搜不到东西」。
     """
 
@@ -2621,35 +2610,37 @@ class DeploySelection(unittest.TestCase):
             "const y = a++ / b  / c;",
         )
 
-    def test_a_comment_marker_inside_a_string_makes_the_file_untouchable(self):
-        self.assertTrue(deploy.strippable("i{color:red} /* 说明 */"))
-        self.assertFalse(deploy.strippable('var a = "x/*y";'))
-        self.assertFalse(deploy.strippable("var a = 'x*/y';"))
+    def test_uncomment_preserves_comment_markers_inside_strings(self):
+        self.assertEqual(
+            deploy.uncomment('var a = "x/*y"; /* 说明 */'),
+            'var a = "x/*y"; ',
+        )
+        self.assertEqual(
+            deploy.uncomment("var b = 'x*/y'; /* 说明 */"),
+            "var b = 'x*/y'; ",
+        )
 
     def test_every_shipped_stylesheet_and_script_survives_the_stripper(self):
-        skipped = [
-            rel
-            for rel in (
-                "assets/site.css",
-                "assets/app.js",
-                "admin/shared.js",
-                "admin/admin.js",
-                "admin/dialect.js",
-                "builds/new/form.js",
-                "assets/chart.js",
-                "assets/rota.js",
-                "assets/home.js",
-                "weapons/app.js",
-                "weapons/pvp.js",
-                "weapons/style.css",
-            )
-            if not deploy.strippable(
-                (TOOLS.parent / "site" / rel).read_text(encoding="utf-8")
-            )
-        ]
-        self.assertEqual(
-            skipped, [], "这些文件的字符串里出现了 /* 或 */，整个文件会原样发"
-        )
+        bad = []
+        for rel in (
+            "assets/site.css",
+            "assets/app.js",
+            "admin/shared.js",
+            "admin/admin.js",
+            "admin/dialect.js",
+            "builds/new/form.js",
+            "assets/chart.js",
+            "assets/rota.js",
+            "assets/home.js",
+            "weapons/app.js",
+            "weapons/pvp.js",
+            "weapons/style.css",
+        ):
+            src = (TOOLS.parent / "site" / rel).read_text(encoding="utf-8")
+            out = deploy.uncomment(src)
+            if out.count("\n") != src.count("\n"):
+                bad.append(rel)
+        self.assertEqual(bad, [], "deploy.uncomment() 改变了这些文件的行数")
 
 
 class Deployment(Isolated):
@@ -5766,8 +5757,9 @@ class IconPacks(unittest.TestCase):
             self.assertIn(f"rotation/{m_rel}", seen, f"rota.js 引用的 rotation/{m_rel} 未进包")
 
         sw_src = (site_root / "sw.js").read_text(encoding="utf-8")
-        self.assertTrue(deploy.strippable(sw_src), "site/sw.js 字符串含 /* 或 */")
-        self.assertTrue(deploy.dedentable("sw.js", deploy.uncomment(sw_src)), "site/sw.js 含反引号或续行反斜杠")
+        sw_out = deploy.uncomment(sw_src)
+        self.assertEqual(sw_out.count("\n"), sw_src.count("\n"), "deploy.uncomment() 改变了 site/sw.js 行数")
+        self.assertTrue(deploy.dedentable("sw.js", sw_out), "site/sw.js 含反引号或续行反斜杠")
 
 
 class PerkProseGate(unittest.TestCase):
@@ -5949,7 +5941,6 @@ class DataLayerInvariants(unittest.TestCase):
         self.assertIn("852793406", seeded, "facts.seeds() 应包含 site:mod-will-of-light 成员 852793406（光能意志（虚空））")
         self.assertIn("42435996", seeded, "facts.seeds() 应包含 aegis covers 目标 42435996（完美逆行）")
         self.assertFalse(authored.is_rec_id("mechanics/item:1\n"), "is_rec_id 应拒绝尾随换行")
-        self.assertFalse(authored.is_prose_field("mechanics", "details\n"), "is_prose_field 应拒绝尾随换行")
         self.assertFalse(authored.is_valid_field("mechanics", "enhanced/0/details\n"), "is_valid_field 应拒绝尾随换行")
 
     def test_masterwork_plug_accepts_typed_item_ref(self):
@@ -6012,7 +6003,7 @@ class DataLayerInvariants(unittest.TestCase):
                 f"PAGE_AUTHORED_DEPS[{slug!r}] 缺少跨分片依赖：{missing}",
             )
 
-    def test_apply_rec_and_rfetch_reject_out_of_bounds_nested_atomically(self):
+    def test_apply_rec_to_store_and_rfetch_reject_out_of_bounds_nested_atomically(self):
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -6042,19 +6033,16 @@ class DataLayerInvariants(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            auth_root = str(root / "data" / "authored")
             f = rows.resolve.Facts(str(root / "data"))
+            store: dict[str, object] = {}
             with self.assertRaises(SystemExit):
-                authored.apply_rec(
+                authored.apply_rec_to_store(
                     f,
                     "mechanics/item:1001",
                     {"enhanced/0/details": "幽灵增强说明"},
-                    auth_root,
+                    store,
                 )
-            self.assertFalse(
-                (root / "data/authored/mechanics/weapon-perks.json").exists(),
-                "越界 nested 写入失败时不得落盘",
-            )
+            self.assertEqual(store, {}, "越界 nested 写入失败时不得修改 store")
 
             old_root = getattr(sync, "ROOT")
             try:

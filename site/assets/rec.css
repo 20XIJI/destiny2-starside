@@ -117,7 +117,7 @@
 .x-au-name .w-aegis { color: var(--au-aegis); }
 .x-au-name .w-lgpig { color: var(--au-lgpig); }
 .r-tier { flex: none; min-width: 28px; padding: 0 4px; text-align: center;
-        font: 700 12px/1.3 var(--font-disp); color: var(--bone); border: 1px solid;
+        font: 600 12px/1.3 var(--font-disp); color: var(--bone); border: 1px solid;
         border-radius: var(--r-sm); }
 .r-tier.by-a { border-color: var(--au-aegis); }
 .r-tier.by-l { border-color: var(--au-lgpig); }
@@ -166,7 +166,7 @@
 .r-weapon > .x-au-body { grid-column: 5 / -1; }
 .r-rank { gap: 8px; font: 700 16px var(--font-disp); color: var(--bone-dim); }
 .r-rank-t { font-size: 13px; padding: 2px 8px; min-width: 30px; }
-.r-rank-n { font: 400 12px/1 var(--font-disp); color: var(--bone-dim); }
+.r-rank-n { font: 600 12px/1 var(--font-disp); color: var(--bone-dim); }
 .r-link { color: inherit; text-decoration: none; }
 .r-link:hover, .r-link:focus-visible { text-decoration: underline; text-decoration-color: var(--hair-lit); text-underline-offset: 3px; }
 .x-mini { display: flex; flex-direction: column; align-items: center; gap: 0; margin-top: 4px;
@@ -204,7 +204,7 @@
   mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
 }
 .r-plug s { color: var(--bone-ghost); }
-.r-plug-none { font-size: 12px; color: var(--bone-ghost); }
+.r-plug-none { font-size: 12px; color: var(--bone-dim); }
 .r-plug.r-mwp { color: var(--bone); }
 
 .pf-subnav, .pf-facets, .pf-verdict-head { display: flex; align-items: center; flex-wrap: wrap; }
@@ -253,7 +253,7 @@
 .r-farm-exo > .r-id, .r-farm-set > .r-id { position: relative; }
 .r-farm-exo > .r-id > img { width: 56px; height: 56px; }
 .pf-idx { position: absolute; top: 10px; left: 12px; color: var(--bone-dim);
-          font: 400 12px/1 var(--font-disp); }
+          font: 600 12px/1 var(--font-disp); }
 .pf-piece-tag { margin-top: 4px; padding: 0 8px; color: var(--bone);
                 font: 600 12px/1.5 var(--font-cn); background: var(--surf-2);
                 border: 1px solid var(--bd-in); border-radius: var(--r-sm); }

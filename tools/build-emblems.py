@@ -316,21 +316,7 @@ def build_data(
 
 
 def render_html(ver: str, total: int) -> str:
-    pre_data = shell.emit_sspre(
-        shell.DATA_CACHE,
-        'new URL("data.json.gz?v="+%s,document.baseURI).href' % json.dumps(ver),
-    )
-    head = shell.head(
-        PAGE_TITLE,
-        PAGE_DESC_TMPL % f"{total:,}",
-        sky=True,
-        sheets=["style.css"],
-        pre_head=pre_data,
-    ).replace(
-        "</head>",
-        '<script src="../assets/boot.js" defer></script>\n<script src="app.js" defer></script>\n</head>',
-        1,
-    )
+    head = shell.tool_head(PAGE_TITLE, PAGE_DESC_TMPL % f"{total:,}", "data.json.gz", ver)
     page_head = shell.page_head(
         "名片图鉴",
         attrs=' data-sky-end=".em-bar"',

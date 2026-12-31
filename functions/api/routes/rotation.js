@@ -180,6 +180,13 @@ async function recordStale(ctx, ref, filename, toPublic, prev, key, val, reason,
   }
 }
 
+async function recordCatchStale(ctx, doc, filename, toPublic, prev, cycleStart, err, now, hasData) {
+  await recordStale(
+    ctx, doc, filename, toPublic, prev, 'cycleStart', cycleStart,
+    String(err && err.message ? err.message : err), now, hasData, { bestEffortPublish: true }
+  ).catch(() => {})
+}
+
 async function shopStale(ctx) {
   const snap = await ctx.db.collection('counters')
     .where({ _id: ctx._.in(['rotation', 'xur', 'weekly']) })
@@ -392,10 +399,7 @@ async function syncRotation(ctx, customSlots, customAdaSlots, opts = {}) {
       prev && prev.fresh === true && !prev.stale && normIsoSec(prev.cycleStart) === win.cycleStart
     )
     if (!staleRecorded && !alreadyFresh) {
-      await recordStale(
-        ctx, ctx.rot, 'eververse.json', publicEververse, prev, 'cycleStart', win.cycleStart,
-        String(err && err.message ? err.message : err), now, hasItems, { bestEffortPublish: true }
-      ).catch(() => {})
+      await recordCatchStale(ctx, ctx.rot, 'eververse.json', publicEververse, prev, win.cycleStart, err, now, hasItems)
     }
     throw err
   }
@@ -474,10 +478,7 @@ async function syncXurInventory(ctx, rawKyberData, opts = {}) {
     )
     const xurDeparted = now.getTime() >= Date.parse(win.resetAt)
     if (!staleRecorded && !alreadyFresh && !xurDeparted) {
-      await recordStale(
-        ctx, ctx.xurDoc, 'xur.json', publicXur, prev, 'cycleStart', win.cycleStart,
-        String(err && err.message ? err.message : err), now, hasItems, { bestEffortPublish: true }
-      ).catch(() => {})
+      await recordCatchStale(ctx, ctx.xurDoc, 'xur.json', publicXur, prev, win.cycleStart, err, now, hasItems)
     }
     throw err
   }
@@ -568,10 +569,7 @@ async function syncWeeklyRotation(ctx, opts = {}) {
       prev && prev.fresh === true && !prev.stale && !prev.modifiersError && normIsoSec(prev.cycleStart) === wk.cycleStart
     )
     if (!staleRecorded && !alreadyFresh) {
-      await recordStale(
-        ctx, ctx.weeklyDoc, 'activities.json', publicWeekly, prev, 'cycleStart', wk.cycleStart,
-        String(err && err.message ? err.message : err), now, hasWeeklyData, { bestEffortPublish: true }
-      ).catch(() => {})
+      await recordCatchStale(ctx, ctx.weeklyDoc, 'activities.json', publicWeekly, prev, wk.cycleStart, err, now, hasWeeklyData)
     }
     throw err
   }

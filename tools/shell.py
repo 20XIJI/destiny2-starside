@@ -559,3 +559,29 @@ def rich_foot(
     )
     thanks_html = markup.inline(thanks, rich=True) if thanks else None
     return _plain_foot(stamp, first, source=src_html, thanks=thanks_html)
+
+
+def tool_head(
+    title: str,
+    desc: str,
+    data_file: str,
+    ver: str,
+    *,
+    sheets: list[str] | tuple[str, ...] = ("style.css",),
+) -> str:
+    """独立工具页通用 <head>：Cache-API 预拉主数据，按顺序 defer 加载 boot.js 与 app.js。"""
+    pre_data = emit_sspre(
+        DATA_CACHE,
+        'new URL("%s?v="+%s,document.baseURI).href' % (data_file, json.dumps(ver)),
+    )
+    return head(
+        title,
+        desc,
+        sky=True,
+        sheets=list(sheets),
+        pre_head=pre_data,
+    ).replace(
+        "</head>",
+        '<script src="../assets/boot.js" defer></script>\n<script src="app.js" defer></script>\n</head>',
+        1,
+    )

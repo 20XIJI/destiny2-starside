@@ -118,6 +118,9 @@
   border-color: var(--hair-lit);
 }
 
+.ps-meta input::placeholder,
+.ps-textarea::placeholder { color: var(--bone-dim); }
+
 .ps-meta input:focus {
   outline: none;
   border-color: var(--accent);
@@ -399,7 +402,7 @@
   margin: 0 0 12px;
   font-family: var(--font-cn);
   font-size: 28px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.32;
   color: var(--bone);
 }
@@ -754,7 +757,7 @@
   margin: 0;
   font-family: var(--font-cn);
   font-size: 32px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.28;
   color: var(--bone);
 }

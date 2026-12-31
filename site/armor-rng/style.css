@@ -531,7 +531,8 @@ main[data-src="docs/armor-rng"] .gen:has(thead th:nth-child(24)) tbody th[scope=
 
 .ac-num-s {
   color: var(--bone-dim);
-  font-family: var(--font-disp);
+  font-family: var(--font-body);
+  font-weight: 400;
 }
 
 .ac-mini-bars {
@@ -560,9 +561,10 @@ main[data-src="docs/armor-rng"] .gen:has(thead th:nth-child(24)) tbody th[scope=
   gap: 4px;
   font-family: var(--font-disp);
   font-size: 12px;
+  font-weight: 600;
   line-height: 1;
   color: var(--bone-dim);
-  opacity: .65;
+  opacity: .85;
   transition: color .2s ease, opacity .2s ease;
 }
 
@@ -909,7 +911,7 @@ main[data-src="docs/armor-rng"] .gen:has(thead th:nth-child(24)) tbody th[scope=
 
 .ac-v.v20 {
   color: var(--bone-dim);
-  font-weight: 400;
+  font-weight: 600;
 }
 
 .ac-v.v5 {
@@ -938,7 +940,7 @@ main[data-src="docs/armor-rng"] .gen:has(thead th:nth-child(24)) tbody th[scope=
 .ac-bar.v25 i {
   width: 80%;
   background-color: var(--bone);
-  opacity: .74;
+  opacity: .85;
 }
 
 .ac-bar.v20 i {
@@ -1036,10 +1038,11 @@ main[data-src="docs/armor-rng"] .gen:has(thead th:nth-child(24)) tbody th[scope=
   height: 22px;
   font-family: var(--font-disp);
   font-size: 12px;
+  font-weight: 600;
   color: var(--bone-dim);
   background-color: var(--surf-1);
   border: 1px solid var(--bd-in);
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   transition: background-color .16s ease, border-color .16s ease, color .16s ease, box-shadow .16s ease;
 }
 

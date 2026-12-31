@@ -856,27 +856,19 @@ export default function init(deps) {
 
     window.starsideChart = { showTable: setShowTable, redraw: redraw };
     var root = document.documentElement;
-    if (root) {
-      var lastSeOn = root.classList.contains('se-on');
-      if (lastSeOn) setShowTable(true);
-      if (typeof MutationObserver === 'function') {
-        new MutationObserver(function () {
-          var seOn = root.classList.contains('se-on');
-          if (seOn !== lastSeOn) {
-            lastSeOn = seOn;
-            setShowTable(seOn);
-          }
-        }).observe(root, { attributes: true, attributeFilter: ['class'] });
-        var redrawQueued = false;
-        new MutationObserver(function () {
-          if (!root.classList.contains('se-on') || redrawQueued) return;
-          redrawQueued = true;
-          requestAnimationFrame(function () {
-            redrawQueued = false;
-            redraw();
-          });
-        }).observe(table, { subtree: true, characterData: true, childList: true });
-      }
+    if (window.starsideBoot && typeof window.starsideBoot.watchEditMode === 'function') {
+      window.starsideBoot.watchEditMode(setShowTable);
+    }
+    if (root && typeof MutationObserver === 'function') {
+      var redrawQueued = false;
+      new MutationObserver(function () {
+        if (!root.classList.contains('se-on') || redrawQueued) return;
+        redrawQueued = true;
+        requestAnimationFrame(function () {
+          redrawQueued = false;
+          redraw();
+        });
+      }).observe(table, { subtree: true, characterData: true, childList: true });
     }
 
     render();

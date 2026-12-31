@@ -6,6 +6,7 @@
 // transaction/index.js, document.js, serializer/query.js, operator-map.js.
 // neq serializes to $ne; the offline query contract includes missing fields.
 const assert = require('node:assert/strict')
+const { execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
@@ -388,6 +389,25 @@ function tableRows() {
   walk(path.join(root, 'references'))
   return out
 }
+function runPythonJson(code) {
+  const raw = execFileSync('python3', ['-c', code], {
+    cwd: root,
+    encoding: 'utf-8',
+    maxBuffer: 64 * 1024 * 1024,
+  })
+  return JSON.parse(raw)
+}
+function finishEquiv(isMain, failures, failHeader, passMsg) {
+  if (failures.length) {
+    const msg = `${failHeader}:\n` + failures.slice(0, 10).map((f) => '  ' + f).join('\n')
+    if (isMain) {
+      console.error(msg)
+      process.exit(1)
+    }
+    throw new Error(msg)
+  }
+  if (isMain) console.log(passMsg)
+}
 async function main() {
   let failures = 0
   for (const [name, fn] of tests) {
@@ -401,5 +421,5 @@ async function main() {
 module.exports = {
   assert, fs, path, vm, crypto, zlib, root, site, copy, digest,
   test, harness, md, FULL_BUILD, submission, edit, reviewSeed, jobs, rejectedBatch,
-  funcSource, tableRows, readGz, loadPinyin, createBootSandbox, main,
+  funcSource, tableRows, readGz, loadPinyin, createBootSandbox, runPythonJson, finishEquiv, main,
 }

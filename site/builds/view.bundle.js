@@ -206,6 +206,21 @@
     }
   }
 
+  function watchEditMode(cb) {
+    var root = document.documentElement;
+    if (!root) return;
+    var last = root.classList.contains('se-on');
+    if (last) cb(true);
+    if (typeof MutationObserver !== 'function') return;
+    new MutationObserver(function () {
+      var on = root.classList.contains('se-on');
+      if (on !== last) {
+        last = on;
+        cb(on);
+      }
+    }).observe(root, { attributes: true, attributeFilter: ['class'] });
+  }
+
   var api = window.starsideBoot || {};
   api.DATA_CACHE = CACHE_NAME;
   api.CACHE = BUILDS_CACHE;
@@ -213,6 +228,7 @@
   api.loadGz = loadGz;
   api.ensurePinyin = ensurePinyin;
   api.guardLeave = guardLeave;
+  api.watchEditMode = watchEditMode;
   window.starsideBoot = api;
 })();;
 (function () {

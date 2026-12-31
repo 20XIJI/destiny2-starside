@@ -1015,19 +1015,10 @@ export default function init(table, deps) {
   if (table) rota(table);
   cycles();
 
-  if (typeof window !== 'undefined') window.starsideRota = { showTables: showTables };
-  var root = document.documentElement;
-  if (root) {
-    var lastSeOn = root.classList.contains('se-on');
-    if (lastSeOn) showTables(true);
-    if (typeof MutationObserver === 'function') {
-      new MutationObserver(function () {
-        var seOn = root.classList.contains('se-on');
-        if (seOn !== lastSeOn) {
-          lastSeOn = seOn;
-          showTables(seOn);
-        }
-      }).observe(root, { attributes: true, attributeFilter: ['class'] });
+  if (typeof window !== 'undefined') {
+    window.starsideRota = { showTables: showTables };
+    if (window.starsideBoot && typeof window.starsideBoot.watchEditMode === 'function') {
+      window.starsideBoot.watchEditMode(showTables);
     }
   }
 }

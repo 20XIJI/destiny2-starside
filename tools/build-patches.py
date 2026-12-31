@@ -237,20 +237,11 @@ def build_data(
 
 
 def render_html(ver: str, summary: dict[str, int]) -> str:
-    pre_data = shell.emit_sspre(
-        shell.DATA_CACHE,
-        'new URL("data.json.gz?v="+%s,document.baseURI).href' % json.dumps(ver),
-    )
-    head = shell.head(
+    head = shell.tool_head(
         PAGE_TITLE,
         PAGE_DESC_TMPL % (summary["total_patches"], summary["entities"]),
-        sky=True,
-        sheets=["style.css"],
-        pre_head=pre_data,
-    ).replace(
-        "</head>",
-        '<script src="../assets/boot.js" defer></script>\n<script src="app.js" defer></script>\n</head>',
-        1,
+        "data.json.gz",
+        ver,
     )
     page_head = shell.page_head(
         "改动轨迹",

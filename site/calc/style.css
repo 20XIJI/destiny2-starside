@@ -358,7 +358,7 @@ main.calc { min-height: 100vh; }
 }
 
 .calc-fslot-v {
-  color: var(--bone-ghost);
+  color: var(--bone-dim);
   font: 600 13px/1 var(--font-disp);
 }
 
@@ -420,7 +420,7 @@ main.calc { min-height: 100vh; }
 
 .calc-tcard-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .calc-tcard-name { display: inline-flex; align-items: center; gap: 4px; color: var(--bone-dim); font: 400 12px/1.2 var(--font-cn); }
-.calc-tcard-mult { color: var(--bone-ghost); font: 600 12px/1 var(--font-disp); }
+.calc-tcard-mult { color: var(--bone-dim); font: 600 12px/1 var(--font-disp); }
 .calc-tcard-pct { color: var(--bone); font: 700 16px/1.1 var(--font-disp); }
 .calc-tcard-pct.is-zero { color: var(--bone-dim); font-weight: 600; }
 .calc-tcard-pct.is-neg { color: var(--c-enemy); }
@@ -814,7 +814,7 @@ main.calc { min-height: 100vh; }
 }
 
 .calc-subhead:first-child { margin-top: 0; }
-.calc-subhead-cnt { color: var(--bone-ghost); font: 600 12px/1 var(--font-disp); }
+.calc-subhead-cnt { color: var(--bone-dim); font: 600 12px/1 var(--font-disp); }
 
 /* Game-encoded semantic tones */
 .calc-card,
@@ -1036,7 +1036,7 @@ span.calc-ico { background: var(--surf-well); border: 1px solid var(--bd-in); }
 
 .calc-card.is-clickable:hover:not(.is-locked) .calc-val-badge { color: var(--bone); }
 .calc-card.is-on .calc-val-badge { color: var(--tone); }
-.calc-card .calc-val-badge.is-off-target { color: var(--bone-ghost); font-weight: 500; }
+.calc-card .calc-val-badge.is-off-target { color: var(--bone-dim); font-weight: 600; }
 .calc-card.is-superseded .calc-val-badge { color: var(--bone-ghost); text-decoration: line-through; }
 
 /* Reveal info trigger on hover/focus to eliminate static icon circles */
@@ -1107,7 +1107,7 @@ span.calc-ico { background: var(--surf-well); border: 1px solid var(--bd-in); }
 
 .calc-stepper .calc-step-btn { min-width: 26px; height: 26px; padding: 0; }
 .calc-stepper .calc-num { border: 0; border-right: 1px solid var(--bd-in); border-radius: 0; background: transparent; width: 46px; }
-.calc-stack-cap { color: var(--bone-dim); font: 500 12px/1 var(--font-disp); }
+.calc-stack-cap { color: var(--bone-dim); font: 600 12px/1 var(--font-disp); }
 
 .calc-num {
   width: 52px;
@@ -1160,7 +1160,7 @@ span.calc-ico { background: var(--surf-well); border: 1px solid var(--bd-in); }
 .calc-stat-left { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .calc-stat-left .calc-ctrl-row { padding-left: 8px; border-left: 1px solid var(--hair); }
 .calc-qchips { display: inline-flex; gap: 4px; }
-.calc-qchips .calc-seg-btn { font-family: var(--font-disp); font-variant-numeric: tabular-nums; }
+.calc-qchips .calc-seg-btn { font-family: var(--font-disp); font-weight: 600; font-variant-numeric: tabular-nums; }
 
 .calc-loading {
   padding: 36px 20px;

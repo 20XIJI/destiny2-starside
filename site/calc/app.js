@@ -2663,10 +2663,27 @@
       var PAD = 28;
       var DPR = 2;
       var INNER = W - PAD * 2;
+      var rootCs = getComputedStyle(document.documentElement);
+      function cssTok(name) {
+        var v = rootCs.getPropertyValue(name).trim();
+        if (!v) throw new Error('缺少 CSS 令牌：' + name);
+        return v;
+      }
+      var C_WELL = cssTok('--surf-well');
+      var C_S1 = cssTok('--surf-1');
+      var C_S2 = cssTok('--surf-2');
+      var C_S3 = cssTok('--surf-3');
+      var C_BONE = cssTok('--bone');
+      var C_PROSE = cssTok('--text-prose');
+      var C_DIM = cssTok('--bone-dim');
+      var C_EXO = cssTok('--c-exotic');
+      var C_STRAND = cssTok('--c-strand');
+      var boneRgb = [1, 3, 5].map(function (i) { return parseInt(C_BONE.slice(i, i + 2), 16); }).join(',');
+      function boneA(a) { return 'rgba(' + boneRgb + ', ' + a + ')'; }
       var TONE_HEX = {
-        void: '#b185ff', solar: '#f59e0b', arc: '#38bdf8', stasis: '#60a5fa',
-        strand: '#4ade80', prismatic: '#f472b6', exotic: '#facc15', legend: '#c084fc',
-        artifact: '#2dd4bf', set: '#34d399', mod: '#7dd3fc', enemy: '#f87171', neutral: '#e6e2d8'
+        void: cssTok('--c-void'), solar: cssTok('--c-solar'), arc: cssTok('--c-arc'), stasis: cssTok('--c-stasis'),
+        strand: C_STRAND, prismatic: cssTok('--c-prism'), exotic: C_EXO, legend: cssTok('--c-legend'),
+        artifact: cssTok('--c-artifact'), set: C_STRAND, mod: cssTok('--c-charge'), enemy: cssTok('--c-enemy'), neutral: C_BONE
       };
       function rrect(ctx, x, y, w, h, r) {
         ctx.beginPath();
@@ -2691,39 +2708,39 @@
       ctx.scale(DPR, DPR);
 
       var bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-      bgGrad.addColorStop(0, '#0c1019');
-      bgGrad.addColorStop(1, '#090c12');
+      bgGrad.addColorStop(0, C_S1);
+      bgGrad.addColorStop(1, C_WELL);
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, H);
-      ctx.strokeStyle = 'rgba(245, 242, 234, 0.12)';
+      ctx.strokeStyle = boneA(0.12);
       ctx.lineWidth = 1;
       ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
 
       var topGrad = ctx.createLinearGradient(0, 0, W, 0);
-      topGrad.addColorStop(0, 'rgba(245, 242, 234, 0.04)');
-      topGrad.addColorStop(0.5, 'rgba(245, 242, 234, 0.22)');
-      topGrad.addColorStop(1, 'rgba(245, 242, 234, 0.04)');
+      topGrad.addColorStop(0, boneA(0.04));
+      topGrad.addColorStop(0.5, boneA(0.22));
+      topGrad.addColorStop(1, boneA(0.04));
       ctx.fillStyle = topGrad;
       ctx.fillRect(1, 1, W - 2, 2);
 
-      ctx.fillStyle = '#e6e2d8';
+      ctx.fillStyle = C_BONE;
       ctx.font = '600 12px "Chakra Petch", sans-serif';
       ctx.fillText('◆  STARSIDE', PAD, 34);
-      ctx.fillStyle = '#7c8596';
+      ctx.fillStyle = C_DIM;
       ctx.font = '400 12px "Noto Sans SC", sans-serif';
       ctx.fillText('增伤与减伤计算器', PAD + 92, 34);
 
       var modeTxt = (mode === 'wd' ? '武器增伤 & 易伤' : '伤害抗性 & 有效生命') +
         ' · 生效 ' + model.effCount + ' 项' + (model.mutedCount ? (' / ' + model.mutedCount + ' 未计入') : '');
-      ctx.fillStyle = '#9ca3af';
+      ctx.fillStyle = C_DIM;
       ctx.font = '500 12px "Noto Sans SC", sans-serif';
       ctx.fillText(modeTxt, W - PAD - ctx.measureText(modeTxt).width, 34);
 
       var heroY = 52;
-      rrect(ctx, PAD, heroY, INNER, heroH, 10);
-      ctx.fillStyle = '#121723';
+      rrect(ctx, PAD, heroY, INNER, heroH, 8);
+      ctx.fillStyle = C_S2;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(245, 242, 234, 0.1)';
+      ctx.strokeStyle = boneA(0.1);
       ctx.stroke();
 
       if (mode === 'wd') {
@@ -2731,18 +2748,18 @@
         var targetId = tObj.id;
         var tRes = (res.perTarget && res.perTarget[targetId]) || { increase: 0 };
 
-        ctx.fillStyle = '#facc15';
+        ctx.fillStyle = C_EXO;
         ctx.fillRect(PAD + 20, heroY + 20, 6, 6);
-        ctx.fillStyle = '#9ca3af';
+        ctx.fillStyle = C_DIM;
         ctx.font = '500 13px "Noto Sans SC", sans-serif';
         ctx.fillText(tObj.short + (st.__enhanced ? ' · 强化 Perk' : ''), PAD + 32, heroY + 27);
 
-        ctx.fillStyle = '#f5f2ea';
+        ctx.fillStyle = C_BONE;
         ctx.font = '700 46px "Chakra Petch", sans-serif';
         var mainPct = fmtPct(tRes.increase, true);
         ctx.fillText(mainPct, PAD + 20, heroY + 82);
         var mainW = ctx.measureText(mainPct).width;
-        ctx.fillStyle = '#9ca3af';
+        ctx.fillStyle = C_DIM;
         ctx.font = '600 20px "Chakra Petch", sans-serif';
         ctx.fillText('×' + (1 + (tRes.increase || 0)).toFixed(2), PAD + 32 + mainW, heroY + 78);
 
@@ -2762,21 +2779,21 @@
           var mv = multMap[b.id] || 1;
           var activeB = Math.abs(mv - 1) > 0.0005;
           rrect(ctx, x, y, cellWB, 36, 6);
-          ctx.fillStyle = activeB ? 'rgba(245, 242, 234, 0.05)' : 'rgba(255, 255, 255, 0.015)';
+          ctx.fillStyle = activeB ? boneA(0.05) : 'rgba(255, 255, 255, 0.015)';
           ctx.fill();
-          ctx.strokeStyle = activeB ? 'rgba(245, 242, 234, 0.12)' : 'rgba(255, 255, 255, 0.05)';
+          ctx.strokeStyle = activeB ? boneA(0.12) : 'rgba(255, 255, 255, 0.05)';
           ctx.stroke();
-          ctx.fillStyle = activeB ? '#cbd5e1' : '#64748b';
-          ctx.font = '500 11px "Noto Sans SC", sans-serif';
+          ctx.fillStyle = activeB ? C_PROSE : C_DIM;
+          ctx.font = '500 12px "Noto Sans SC", sans-serif';
           ctx.fillText(b.name, x + 8, y + 22);
           var mStr = '×' + mv.toFixed(2);
-          ctx.fillStyle = activeB ? '#f5f2ea' : '#64748b';
+          ctx.fillStyle = activeB ? C_BONE : C_DIM;
           ctx.font = '600 13px "Chakra Petch", sans-serif';
           ctx.fillText(mStr, x + cellWB - 8 - ctx.measureText(mStr).width, y + 22);
         });
 
         var stripY = heroY + 112;
-        ctx.strokeStyle = 'rgba(245, 242, 234, 0.08)';
+        ctx.strokeStyle = boneA(0.08);
         ctx.beginPath();
         ctx.moveTo(PAD, stripY);
         ctx.lineTo(PAD + INNER, stripY);
@@ -2795,27 +2812,27 @@
             ctx.stroke();
           }
           var tr = (res.perTarget && res.perTarget[t.id]) || { increase: 0 };
-          ctx.fillStyle = t.id === targetId ? '#facc15' : '#9ca3af';
-          ctx.font = '500 11px "Noto Sans SC", sans-serif';
+          ctx.fillStyle = t.id === targetId ? C_EXO : C_DIM;
+          ctx.font = '500 12px "Noto Sans SC", sans-serif';
           ctx.fillText(t.short, tx + 14, stripY + 22);
-          ctx.fillStyle = '#f5f2ea';
-          ctx.font = '600 15px "Chakra Petch", sans-serif';
+          ctx.fillStyle = C_BONE;
+          ctx.font = '600 16px "Chakra Petch", sans-serif';
           ctx.fillText(fmtPct(tr.increase, true), tx + 14, stripY + 44);
         });
       } else {
         var ehpObj = res.ehp || { health: 70, shields: 130, overshield: 0, total: 200 };
         var hasEnv = hasDREnv(st);
-        ctx.fillStyle = '#9ca3af';
+        ctx.fillStyle = C_DIM;
         ctx.font = '500 13px "Noto Sans SC", sans-serif';
         ctx.fillText(hasEnv ? ('综合伤害抗性（等效 ' + fmtPct(res.effectiveDR || 0, false) + '）') : '综合伤害抗性 & 有效生命（EHP）', PAD + 20, heroY + 27);
-        ctx.fillStyle = '#f5f2ea';
+        ctx.fillStyle = C_BONE;
         ctx.font = '700 46px "Chakra Petch", sans-serif';
         ctx.fillText(fmtPct(res.totalDR || 0, false), PAD + 20, heroY + 82);
         var ehpTxt = 'EHP ' + fmtNum(ehpObj.total);
-        ctx.fillStyle = '#4ade80';
-        ctx.font = '700 22px "Chakra Petch", sans-serif';
+        ctx.fillStyle = C_STRAND;
+        ctx.font = '700 20px "Chakra Petch", sans-serif';
         ctx.fillText(ehpTxt, PAD + INNER - 20 - ctx.measureText(ehpTxt).width, heroY + 76);
-        ctx.fillStyle = '#9ca3af';
+        ctx.fillStyle = C_DIM;
         ctx.font = '400 12px "Noto Sans SC", sans-serif';
         ctx.fillText('生命 ' + fmtNum(ehpObj.health) + '  ·  护盾 ' + fmtNum(ehpObj.shields) + '  ·  覆盖护盾 ' + fmtNum(ehpObj.overshield), PAD + 20, heroY + 108);
       }
@@ -2827,20 +2844,20 @@
         var boxH = 34 + rowsN * 54 + 10;
 
         rrect(ctx, PAD, y, INNER, boxH, 8);
-        ctx.fillStyle = '#111622';
+        ctx.fillStyle = C_S1;
         ctx.fill();
-        ctx.strokeStyle = 'rgba(245, 242, 234, 0.09)';
+        ctx.strokeStyle = boneA(0.09);
         ctx.stroke();
 
-        ctx.fillStyle = '#cbd5e1';
+        ctx.fillStyle = C_PROSE;
         ctx.font = '600 12px "Noto Sans SC", sans-serif';
         ctx.fillText(g.name, PAD + 14, y + 22);
         if (g.multStr) {
-          ctx.fillStyle = '#f5f2ea';
+          ctx.fillStyle = C_BONE;
           ctx.font = '600 13px "Chakra Petch", sans-serif';
           ctx.fillText(g.multStr, PAD + INNER - 14 - ctx.measureText(g.multStr).width, y + 22);
         }
-        ctx.strokeStyle = 'rgba(245, 242, 234, 0.07)';
+        ctx.strokeStyle = boneA(0.07);
         ctx.beginPath();
         ctx.moveTo(PAD, y + 32);
         ctx.lineTo(PAD + INNER, y + 32);
@@ -2852,12 +2869,12 @@
           var r = Math.floor(idx / cols);
           var cx = PAD + 12 + c * (cellW + 10);
           var cy = y + 40 + r * 54;
-          var toneCol = it.muted ? '#64748b' : (TONE_HEX[it.tone] || '#e6e2d8');
+          var toneCol = it.muted ? C_DIM : (TONE_HEX[it.tone] || C_BONE);
 
           rrect(ctx, cx, cy, cellW, 46, 6);
           ctx.fillStyle = it.muted ? 'rgba(255, 255, 255, 0.015)' : 'rgba(255, 255, 255, 0.035)';
           ctx.fill();
-          ctx.strokeStyle = it.muted ? 'rgba(255, 255, 255, 0.04)' : 'rgba(245, 242, 234, 0.08)';
+          ctx.strokeStyle = it.muted ? 'rgba(255, 255, 255, 0.04)' : boneA(0.08);
           ctx.stroke();
 
           ctx.fillStyle = toneCol;
@@ -2867,19 +2884,19 @@
           var iy = cy + 7;
           var img = imgMap.get(it);
           ctx.save();
-          rrect(ctx, ix, iy, 32, 32, 5);
+          rrect(ctx, ix, iy, 32, 32, 4);
           ctx.clip();
           if (img) {
             if (it.muted) ctx.globalAlpha = 0.45;
             ctx.drawImage(img, ix, iy, 32, 32);
             ctx.globalAlpha = 1;
           } else {
-            ctx.fillStyle = '#1b2233';
+            ctx.fillStyle = C_S3;
             ctx.fillRect(ix, iy, 32, 32);
           }
           ctx.restore();
-          rrect(ctx, ix, iy, 32, 32, 5);
-          ctx.strokeStyle = 'rgba(245, 242, 234, 0.14)';
+          rrect(ctx, ix, iy, 32, 32, 4);
+          ctx.strokeStyle = boneA(0.14);
           ctx.stroke();
 
           ctx.fillStyle = toneCol;
@@ -2888,7 +2905,7 @@
           var vx = cx + cellW - 12 - vw;
           ctx.fillText(it.valStr, vx, cy + 28);
           if (it.muted) {
-            ctx.strokeStyle = '#64748b';
+            ctx.strokeStyle = C_DIM;
             ctx.beginPath();
             ctx.moveTo(vx, cy + 23);
             ctx.lineTo(vx + vw, cy + 23);
@@ -2898,13 +2915,13 @@
           var textX = ix + 42;
           var maxTextW = Math.max(40, vx - textX - 10);
           var subTxt = it.tag || '';
-          ctx.fillStyle = it.muted ? '#64748b' : '#f5f2ea';
+          ctx.fillStyle = it.muted ? C_DIM : C_BONE;
           ctx.font = '600 13px "Noto Sans SC", sans-serif';
           ctx.fillText(truncText(ctx, it.row.name, maxTextW), textX, subTxt ? (cy + 20) : (cy + 28));
 
           if (subTxt) {
-            ctx.fillStyle = it.muted ? '#64748b' : '#94a3b8';
-            ctx.font = '400 11px "Noto Sans SC", sans-serif';
+            ctx.fillStyle = C_DIM;
+            ctx.font = '400 12px "Noto Sans SC", sans-serif';
             ctx.fillText(truncText(ctx, subTxt, maxTextW), textX, cy + 36);
           }
         });
@@ -2912,8 +2929,8 @@
         y += boxH + 12;
       });
 
-      ctx.fillStyle = '#64748b';
-      ctx.font = '400 11px "Chakra Petch", sans-serif';
+      ctx.fillStyle = C_DIM;
+      ctx.font = '600 12px "Chakra Petch", sans-serif';
       ctx.fillText('starside.work/calc', PAD, H - 14);
 
       return studio.canvasToBlob(canvas, 'image/png').then(function (blob) {

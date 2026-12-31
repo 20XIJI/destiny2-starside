@@ -1,10 +1,10 @@
 'use strict';
 
 const assert = require('assert');
-const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { runPythonJson, finishEquiv } = require('./harness.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const REC_DIR = path.join(ROOT, 'site/assets/rec');
@@ -64,12 +64,7 @@ for slug in ${JSON.stringify(slugs)}:
     }
 sys.stdout.write(json.dumps(out, ensure_ascii=False))
 `;
-  const raw = execFileSync('python3', ['-c', py], {
-    cwd: ROOT,
-    encoding: 'utf-8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  return JSON.parse(raw);
+  return runPythonJson(py);
 }
 
 function normalizePlain(html) {
@@ -205,22 +200,13 @@ function verifyPack(filterSlugs) {
     }
   }
 
-  if (failures.length) {
-    const msg = `FAIL: ${failures.length} RecPack equivalence error(s):\n` +
-      failures.slice(0, 10).map((f) => '  ' + f).join('\n');
-    if (require.main === module) {
-      console.error(msg);
-      process.exit(1);
-    }
-    throw new Error(msg);
-  }
-
-  if (require.main === module) {
-    console.log(
-      `PASS: ${slugs.length}/${slugs.length} RecPack page(s) (${slugs.join(', ')}) — ` +
+  finishEquiv(
+    require.main === module,
+    failures,
+    `FAIL: ${failures.length} RecPack equivalence error(s)`,
+    `PASS: ${slugs.length}/${slugs.length} RecPack page(s) (${slugs.join(', ')}) — ` +
       `strip_tags 100% identical to render.py, 0 nested spans, valid data-e/recs/data-b`
-    );
-  }
+  );
 }
 
 function verifyEngineContracts() {

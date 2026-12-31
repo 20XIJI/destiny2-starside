@@ -1,6 +1,8 @@
 #sec-3 > .sect-label::after { content: "7 项"; }
 #sec-4 > .sect-label::after { content: "6 项"; }
 
+.rules strong { font-weight: 600; }
+
 .gen thead th:nth-child(1) { width: 320px; text-align: left; }
 .gen thead th:nth-child(2) { width: 140px; text-align: right; }
 .gen thead th:nth-child(3),

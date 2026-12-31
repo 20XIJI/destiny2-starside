@@ -55,7 +55,7 @@
 :is(.shelf-vis, .nt-feat-vis) .npv-eras span {
   flex: 1;
   height: 6px;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   background: var(--hair-lit);
 }
 
@@ -79,11 +79,11 @@
   flex: none;
   width: var(--npv-tier-w, 46px);
   padding: 2px 0;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   color: var(--ink);
   font-family: var(--font-cn);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: var(--npv-tier-lh, 1.25);
   text-align: center;
 }

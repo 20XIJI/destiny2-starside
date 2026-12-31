@@ -1,10 +1,10 @@
 'use strict';
 
 const assert = require('assert');
-const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const { runPythonJson, finishEquiv } = require('./harness.cjs');
 
 const ROOT = path.resolve(__dirname, '../..');
 const render = require(path.join(ROOT, 'site/builds/render.js'));
@@ -56,12 +56,7 @@ for path in sorted(glob.glob(os.path.join(shell.BUILD_DIR, 's29-*', '*.json'))):
         }
 sys.stdout.write(json.dumps(out, ensure_ascii=False))
 `;
-  const raw = execFileSync('python3', ['-c', py], {
-    cwd: ROOT,
-    encoding: 'utf-8',
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  return JSON.parse(raw);
+  return runPythonJson(py);
 }
 
 function firstDiff(want, got) {
@@ -134,23 +129,14 @@ function main() {
     }
   }
 
-  if (failures.length) {
-    const msg = `FAIL: ${failures.length} mismatches across ${slugs.length} builds:\n` +
-      failures.slice(0, 10).map((f) => '  ' + f).join('\n');
-    if (require.main === module) {
-      console.error(msg);
-      process.exit(1);
-    }
-    throw new Error(msg);
-  }
-
-  if (require.main === module) {
-    console.log(
-      `PASS: ${slugs.length}/${slugs.length} builds (${totalMembers} members) — ` +
+  finishEquiv(
+    require.main === module,
+    failures,
+    `FAIL: ${failures.length} mismatches across ${slugs.length} builds`,
+    `PASS: ${slugs.length}/${slugs.length} builds (${totalMembers} members) — ` +
       `toMarkdown 100% byte-identical, source.lacking()=[], dimUrl field-by-field equal ` +
       `(s29.json.gz ${(gzBuf.length / 1024).toFixed(1)} KB)`
-    );
-  }
+  );
 }
 
 if (require.main === module) {

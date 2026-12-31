@@ -69,7 +69,7 @@
 }
 
 .range::-webkit-slider-runnable-track {
-  height: var(--range-h, 4px);
+  height: 4px;
   border-radius: var(--r-pill);
   background: linear-gradient(
     90deg,
@@ -91,7 +91,7 @@
 }
 
 .range::-moz-range-track {
-  height: var(--range-h, 4px);
+  height: 4px;
   border-radius: var(--r-pill);
   background: linear-gradient(
     90deg,
@@ -115,7 +115,7 @@
 .range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  margin-top: calc((var(--range-h, 4px) - 12px) / 2);
+  margin-top: calc((4px - 12px) / 2);
   width: 12px;
   height: 12px;
   border: var(--range-thumb-bd, 0);

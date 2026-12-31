@@ -15,10 +15,22 @@
     return dlgMod || (dlgMod = import('../assets/dialog.js'));
   }
 
+  function cssTok(name) {
+    var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    if (!v) throw new Error('缺少 CSS 令牌：' + name);
+    return v;
+  }
+
+  function hexRgb(hex) {
+    return [1, 3, 5].map(function (i) { return parseInt(hex.slice(i, i + 2), 16); });
+  }
+
+  var G = [1, 2, 3, 4, 5, 6, 7, 8].map(function (i) { return cssTok('--g-' + i); });
+
   var SWATCHES = [
-    '#ff4d6d', '#f9837c', '#ff9669', '#ffa956',
-    '#ffbb48', '#efcb47', '#d5d855', '#b2e16e',
-    '#85e589', '#6fd4a8', '#6bc0bd', '#73a9c4',
+    '#ff4d6d', G[0], G[1], G[2],
+    G[3], G[4], G[5], G[6],
+    G[7], '#6fd4a8', '#6bc0bd', '#73a9c4',
     '#7f94b0', '#8d96a6', '#757d8c', '#5c6370'
   ];
 
@@ -26,25 +38,25 @@
     sf: {
       name: 'S–F',
       rows: [
-        ['S', '版本唯一神', '#f9837c'], ['A', '强力常驻', '#ffa956'],
-        ['B', '表现稳健', '#ffbb48'], ['C', '对策备选', '#efcb47'],
-        ['D', '明显落后', '#b2e16e'], ['F', '仓管级别', '#85e589']
+        ['S', '版本唯一神', G[0]], ['A', '强力常驻', G[2]],
+        ['B', '表现稳健', G[3]], ['C', '对策备选', G[4]],
+        ['D', '明显落后', G[6]], ['F', '仓管级别', G[7]]
       ]
     },
     t0: {
       name: 'T0–T3',
       rows: [
-        ['T0', '独一档', '#f9837c'], ['T0.5', '次顶级', '#ff9669'],
-        ['T1', '主流优选', '#ffa956'], ['T2', '对策 / 备选', '#efcb47'],
-        ['T3', '泛用偏弱', '#85e589']
+        ['T0', '独一档', G[0]], ['T0.5', '次顶级', G[1]],
+        ['T1', '主流优选', G[2]], ['T2', '对策 / 备选', G[4]],
+        ['T3', '泛用偏弱', G[7]]
       ]
     },
     hang: {
       name: '从夯到拉',
       rows: [
-        ['夯', '夯爆了', '#f9837c'], ['顶级', '稳坐神坛', '#ffa956'],
-        ['人上人', '相当能打', '#efcb47'], ['NPC', '平平无奇', '#b2e16e'],
-        ['拉完了', '真带不动', '#85e589']
+        ['夯', '夯爆了', G[0]], ['顶级', '稳坐神坛', G[2]],
+        ['人上人', '相当能打', G[4]], ['NPC', '平平无奇', G[6]],
+        ['拉完了', '真带不动', G[7]]
       ]
     }
   };
@@ -1460,7 +1472,7 @@
       lg.addColorStop(0, MODE_GRAD[m][0]); lg.addColorStop(1, MODE_GRAD[m][1]);
       ctx.fillStyle = lg;
     } else {
-      ctx.fillStyle = '#161c2b';
+      ctx.fillStyle = cssTok('--surf-2');
     }
     ctx.fillRect(x, y, sz, sz);
 
@@ -1478,10 +1490,10 @@
         ctx.fillStyle = ov;
         ctx.fillRect(x, y + sz - 28, sz, 28);
       } else {
-        ctx.fillStyle = '#161c2b';
+        ctx.fillStyle = cssTok('--surf-2');
         ctx.fillRect(x, y + sz, sz, belowH);
       }
-      ctx.fillStyle = '#ebe7dc';
+      ctx.fillStyle = cssTok('--bone');
       ctx.font = (isOverlay ? '500' : '400') + ' 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = isOverlay ? 'bottom' : 'middle';
@@ -1526,18 +1538,26 @@
       cv.height = totalH * 2;
       var ctx = cv.getContext('2d');
       ctx.scale(2, 2);
-      ctx.fillStyle = '#0f131d';
+      var cInk = cssTok('--ink');
+      var cS1 = cssTok('--surf-1');
+      var cS2 = cssTok('--surf-2');
+      var cBone = cssTok('--bone');
+      var cDim = cssTok('--bone-dim');
+      var cHair = cssTok('--hair');
+      var rgbS1 = hexRgb(cS1);
+      var rgbS2 = hexRgb(cS2);
+      ctx.fillStyle = cS1;
       ctx.fillRect(0, 0, boardW, totalH);
 
       var curY = 0;
       if (showTitle) {
-        ctx.fillStyle = '#161c2b'; ctx.fillRect(0, 0, boardW, titleH);
-        ctx.fillStyle = '#ebe7dc'; ctx.font = '700 20px "Chakra Petch", "PingFang SC", "Noto Sans SC", sans-serif';
+        ctx.fillStyle = cS2; ctx.fillRect(0, 0, boardW, titleH);
+        ctx.fillStyle = cBone; ctx.font = '600 20px "Chakra Petch", "PingFang SC", "Noto Sans SC", sans-serif';
         ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
         ctx.fillText(studio.truncText(ctx, state.title || DEFAULT_TITLE, boardW - 160), 16, titleH / 2);
-        ctx.fillStyle = '#5b6472'; ctx.font = '600 12px "Chakra Petch", sans-serif'; ctx.textAlign = 'right';
+        ctx.fillStyle = cDim; ctx.font = '600 12px "Chakra Petch", sans-serif'; ctx.textAlign = 'right';
         ctx.fillText('STARSIDE.WORK', boardW - 16, titleH / 2);
-        ctx.fillStyle = '#2a3040'; ctx.fillRect(0, titleH - 1, boardW, 1);
+        ctx.fillStyle = cHair; ctx.fillRect(0, titleH - 1, boardW, 1);
         curY = titleH;
       }
 
@@ -1546,39 +1566,39 @@
         var showSub = !!state.style.showSub && !!row.sub;
         if (state.style.rowTint) {
           var rowGrad = ctx.createLinearGradient(headW, curY, headW + (boardW - headW) * 0.72, curY);
-          rowGrad.addColorStop(0, mixHex(row.color, [15, 19, 29], 0.1));
-          rowGrad.addColorStop(1, '#0f131d');
+          rowGrad.addColorStop(0, mixHex(row.color, rgbS1, 0.1));
+          rowGrad.addColorStop(1, cS1);
           ctx.fillStyle = rowGrad;
           ctx.fillRect(headW, curY, boardW - headW, rh);
         }
-        ctx.fillStyle = isSolid ? row.color : mixHex(row.color, [22, 28, 43], 0.16);
+        ctx.fillStyle = isSolid ? row.color : mixHex(row.color, rgbS2, 0.16);
         ctx.fillRect(0, curY, headW, rh);
         if (!isSolid) { ctx.fillStyle = row.color; ctx.fillRect(0, curY, 4, rh); }
 
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillStyle = isSolid ? '#11131a' : row.color;
-        ctx.font = '700 20px "Chakra Petch", "PingFang SC", "Noto Sans SC", sans-serif';
+        ctx.font = '600 20px "Chakra Petch", "PingFang SC", "Noto Sans SC", sans-serif';
         ctx.fillText(studio.truncText(ctx, row.code, headW - 16), headW / 2, curY + rh / 2 + (showSub ? -9 : 0));
         if (showSub) {
           ctx.fillStyle = isSolid ? 'rgba(17,19,26,0.78)' : 'rgba(205,210,220,0.84)';
           ctx.font = '400 12px -apple-system, BlinkMacSystemFont, "PingFang SC", "Noto Sans SC", sans-serif';
           ctx.fillText(studio.truncText(ctx, row.sub, headW - 14), headW / 2, curY + rh / 2 + 11);
         }
-        ctx.fillStyle = '#2a3040'; ctx.fillRect(headW - 1, curY, 1, rh);
+        ctx.fillStyle = cHair; ctx.fillRect(headW - 1, curY, 1, rh);
 
         row.items.forEach(function (id, k) {
           var item = getItem(id);
           if (item) drawTileOnCanvas(ctx, item, imgMap[id], headW + padX + (k % cols) * (tileSz + gap), curY + padY + Math.floor(k / cols) * (tileH + gap), tileSz, state.style.label, studio.truncText);
         });
-        ctx.fillStyle = '#2a3040'; ctx.fillRect(0, curY + rh - 1, boardW, 1);
+        ctx.fillStyle = cHair; ctx.fillRect(0, curY + rh - 1, boardW, 1);
         curY += rh;
       });
 
-      ctx.fillStyle = '#0b0d14'; ctx.fillRect(0, curY, boardW, footH);
-      ctx.fillStyle = '#5b6472'; ctx.font = '400 12px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
+      ctx.fillStyle = cInk; ctx.fillRect(0, curY, boardW, footH);
+      ctx.fillStyle = cDim; ctx.font = '400 12px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif';
       ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
       ctx.fillText('Generated by Starside · starside.work/tier/', boardW - 14, curY + footH / 2);
-      ctx.strokeStyle = '#2a3040'; ctx.lineWidth = 1; ctx.strokeRect(0.5, 0.5, boardW - 1, totalH - 1);
+      ctx.strokeStyle = cHair; ctx.lineWidth = 1; ctx.strokeRect(0.5, 0.5, boardW - 1, totalH - 1);
 
       return studio.canvasToBlob(cv, 'image/png').then(function (blob) {
         return { blob: blob, width: boardW * 2, height: totalH * 2 };

@@ -53,14 +53,14 @@
   color: var(--bone);
   font-family: var(--font-disp);
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 600;
   outline: none;
   transition: background-color 0.14s;
 }
 .board-title-input:hover { background: rgba(255, 255, 255, 0.05); }
 .board-title-input:focus { background: rgba(0, 0, 0, 0.28); }
-.board-title-input::placeholder { color: var(--bone-ghost); }
-.board-title-mark { font-family: var(--font-disp); font-size: 12px; color: var(--bone-ghost); letter-spacing: 0.08em; user-select: none; }
+.board-title-input::placeholder { color: var(--bone-dim); }
+.board-title-mark { font-family: var(--font-disp); font-size: 12px; font-weight: 600; color: var(--bone-dim); letter-spacing: 0.08em; user-select: none; }
 
 /* 梯队行（方案 C 暗染左缘，支持切换实心色块） */
 .tier-row { display: grid; grid-template-columns: 124px 1fr; border-bottom: 1px solid var(--bd-in); min-height: calc(var(--tile-sz) + 16px); }
@@ -99,9 +99,10 @@
   transition: background-color 0.14s;
 }
 .tier-code-in { color: inherit; font-family: var(--font-disp); font-size: 20px; font-weight: 700; line-height: 1.15; }
-.tier-sub-in { margin-top: 4px; min-height: 24px; padding: 4px; color: var(--text-prose); opacity: 0.84; font-size: 12px; line-height: 1.33; }
-.tier-sub-in::placeholder { color: currentColor; opacity: 0.35; }
-.tier-board-shell[data-head="solid"] .tier-sub-in { color: #11131a; opacity: 0.78; }
+.tier-sub-in { margin-top: 4px; min-height: 24px; padding: 4px; color: var(--text-prose); font-size: 12px; line-height: 1.33; }
+.tier-sub-in::placeholder { color: var(--bone-dim); opacity: 1; font-style: italic; }
+.tier-board-shell[data-head="solid"] .tier-sub-in { color: #11131a; }
+.tier-board-shell[data-head="solid"] .tier-sub-in::placeholder { color: #11131a; opacity: 0.75; font-style: italic; }
 .tier-code-in:hover, .tier-sub-in:hover { background: rgba(255, 255, 255, 0.08); }
 .tier-board-shell[data-head="solid"] .tier-code-in:hover,
 .tier-board-shell[data-head="solid"] .tier-sub-in:hover { background: rgba(0, 0, 0, 0.1); }
@@ -190,7 +191,7 @@
   outline-offset: -4px;
   background: color-mix(in srgb, var(--bone) 6%, var(--surf-1));
 }
-.tier-drop-hint { margin-left: 8px; font-size: 12px; color: var(--bone-ghost); pointer-events: none; user-select: none; }
+.tier-drop-hint { margin-left: 8px; font-size: 12px; color: var(--bone-dim); pointer-events: none; user-select: none; }
 
 /* 满格方格图标（无类别色边、无外框套壳） */
 .tile { position: relative; width: var(--tile-sz); border-radius: var(--r-sm); overflow: hidden; background: var(--surf-2); cursor: grab; -webkit-user-select: none; user-select: none; flex-shrink: 0; contain: layout style paint; }

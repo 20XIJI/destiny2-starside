@@ -266,7 +266,7 @@ a { color: var(--bone); }
   position: sticky;
   top: 0;
   z-index: var(--z-head);
-  background: rgba(13, 17, 26, .84);
+  background: color-mix(in srgb, var(--surf-1) 84%, transparent);
   backdrop-filter: blur(var(--blur-bar));
   border-bottom: 1px solid var(--hair);
 }
@@ -418,8 +418,8 @@ a { color: var(--bone); }
   --rl: var(--hair);
   --rx: 9px;
   --ry: 8px;
-  --bg-t: rgba(11, 13, 20, .14);
-  --bg-b: rgba(11, 13, 20, .54);
+  --bg-t: color-mix(in srgb, var(--ink) 14%, transparent);
+  --bg-b: color-mix(in srgb, var(--ink) 54%, transparent);
   position: relative;
   display: flex;
   flex: none;
@@ -446,8 +446,8 @@ a { color: var(--bone); }
 .tool-search-wrap:hover {
   --rc: var(--bone-dim);
   --vt: var(--bone);
-  --bg-t: rgba(11, 13, 20, .26);
-  --bg-b: rgba(11, 13, 20, .66);
+  --bg-t: color-mix(in srgb, var(--ink) 26%, transparent);
+  --bg-b: color-mix(in srgb, var(--ink) 66%, transparent);
 }
 
 .tool-search-wrap:focus-within,
@@ -457,8 +457,8 @@ a { color: var(--bone); }
   --rl: color-mix(in oklab, var(--accent) 55%, transparent);
   --rx: 12px;
   --ry: 10px;
-  --bg-t: rgba(11, 13, 20, .38);
-  --bg-b: rgba(11, 13, 20, .82);
+  --bg-t: color-mix(in srgb, var(--ink) 38%, transparent);
+  --bg-b: color-mix(in srgb, var(--ink) 82%, transparent);
 }
 
 .site-head[data-miss] .tool-search-wrap {
@@ -525,7 +525,7 @@ a { color: var(--bone); }
   position: absolute;
   right: 8px;
   padding: 4px 8px;
-  color: var(--bone-ghost);
+  color: var(--bone-dim);
   font: 600 12px/1 var(--font-disp);
   letter-spacing: .06em;
   background: rgba(255, 255, 255, .035);
@@ -584,7 +584,7 @@ a { color: var(--bone); }
   font: 400 16px/1 var(--font-body);
   background: none;
   border: 0;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   cursor: pointer;
   transition: color .14s ease, background-color .14s ease;
 }
@@ -659,7 +659,7 @@ input[type="search"]::-webkit-search-cancel-button {
   min-width: 7em;
   margin: 0;
   color: var(--bone-dim);
-  font-family: var(--font-disp);
+  font-family: var(--font-body);
   font-size: 12px;
   font-weight: 400;
   letter-spacing: .14em;
@@ -1433,7 +1433,7 @@ main[data-catalog-ver] {
 .kind { color: var(--kind); font-weight: 400; }
 
 .gen tbody td.na {
-  color: var(--bone-ghost);
+  color: var(--bone-dim);
   font-family: var(--font-cn);
   font-size: 12px;
 }
@@ -1451,7 +1451,7 @@ main[data-catalog-ver] {
   gap: 8px 16px;
   padding: 4px 12px;
   border: 1px solid var(--hair-lit);
-  border-radius: 19px;
+  border-radius: var(--r-pill);
 }
 
 .xp-of {
@@ -1596,6 +1596,7 @@ main[data-catalog-ver] {
 
 :where(.gen tbody th[scope="row"]) {
   color: var(--bone);
+  font-weight: 600;
 }
 
 .gen tbody th[scope="row"] {
@@ -1692,7 +1693,7 @@ main[data-catalog-ver] {
   position: absolute;
   inset: 0 auto 0 0;
   width: 2px;
-  border-radius: 2px 0 0 2px;
+  border-radius: var(--r-xs) 0 0 var(--r-xs);
   background: var(--edge, var(--accent));
   opacity: .68;
   transition: opacity .18s ease;
@@ -1750,7 +1751,7 @@ main[data-catalog-ver] {
   display: block;
   margin-top: 16px;
   color: var(--bone-dim);
-  font-family: var(--font-disp);
+  font-family: var(--font-body);
   font-size: 12px;
   font-weight: 400;
   letter-spacing: .08em;
@@ -1773,7 +1774,7 @@ main[data-catalog-ver] {
 
 .entry-meta dt {
   color: var(--bone-dim);
-  font-family: var(--font-disp);
+  font-family: var(--font-body);
   font-size: 12px;
   font-weight: 400;
   letter-spacing: .12em;
@@ -1790,7 +1791,7 @@ main[data-catalog-ver] {
 }
 
 .entry:hover .entry-meta dd,
-.entry:focus-visible .entry-meta dd { color: var(--c-arc); }
+.entry:focus-visible .entry-meta dd { color: var(--edge, var(--accent)); }
 
 .site-foot {
   max-width: var(--wrap-wide);
@@ -1809,7 +1810,7 @@ main[data-catalog-ver] {
   margin-right: 12px;
   padding: 0 8px;
   color: var(--bone-dim);
-  font-family: var(--font-disp);
+  font-family: var(--font-body);
   font-size: 12px;
   font-weight: 400;
   letter-spacing: .14em;
@@ -1881,7 +1882,7 @@ dialog.ss-dlg:focus-visible { outline: none; }
 }
 
 dialog.ss-dlg::backdrop {
-  background: rgba(7, 9, 15, .76);
+  background: color-mix(in srgb, var(--surf-well) 76%, transparent);
   backdrop-filter: blur(var(--blur-dlg));
   overflow: hidden;
   overscroll-behavior: contain;
@@ -1941,6 +1942,8 @@ dialog.ss-dlg::backdrop {
   transition: border-color .14s ease, box-shadow .14s ease;
 }
 
+.ss-dlg-input::placeholder { color: var(--bone-dim); }
+
 .ss-dlg-input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px color-mix(in oklab, var(--accent) 22%, transparent);
@@ -1949,7 +1952,7 @@ dialog.ss-dlg::backdrop {
 .ss-dlg-err {
   min-height: 16px;
   margin: -4px 0 0;
-  color: var(--c-note);
+  color: var(--c-enemy);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -1969,7 +1972,7 @@ dialog.ss-dlg::backdrop {
 .ss-dlg-hint {
   margin-right: auto;
   color: var(--bone-dim);
-  opacity: .75;
+  opacity: .85;
   font-size: 12px;
   letter-spacing: .02em;
 }

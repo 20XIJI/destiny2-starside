@@ -276,33 +276,6 @@ def uncomment(text: str) -> str:
     return "".join(out)
 
 
-def strippable(text: str) -> bool:
-    """检查单/双引号字符串字面量内是否出现 /* 或 */（供测试校验）。"""
-    n = len(text)
-    i = 0
-    while i < n:
-        ch = text[i]
-        if ch in ("'", '"'):
-            quote = ch
-            j = i + 1
-            while j < n:
-                sc = text[j]
-                if sc == "\\":
-                    j = min(j + 2, n)
-                    continue
-                if sc == quote or sc == "\n":
-                    j += 1
-                    break
-                j += 1
-            lit = text[i:j]
-            if "/*" in lit or "*/" in lit:
-                return False
-            i = j
-            continue
-        i += 1
-    return True
-
-
 def dedent(text: str) -> str:
     """每行去掉行首缩进与行尾空白，换行一个不删：行号仍与源稿对得上，列号左移缩进那么多。
 

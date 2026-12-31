@@ -563,7 +563,7 @@
 }
 
 .cyc-rib-card.is-past {
-  opacity: .72;
+  opacity: .84;
 }
 
 .cyc-rib-card.is-past:hover {
@@ -851,7 +851,7 @@
 }
 
 .cyc-row.is-past {
-  opacity: .72;
+  opacity: .84;
 }
 
 .cyc-row.is-past:hover {

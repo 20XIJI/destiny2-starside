@@ -168,7 +168,7 @@ main:not([data-src="docs/boss-hp"]) #sec-1 .rules dd strong {
   color: var(--bone);
   font-family: var(--font-disp);
   font-size: 28px;
-  font-weight: 700;
+  font-weight: 600;
   line-height: 1.1;
   letter-spacing: .02em;
   white-space: nowrap;

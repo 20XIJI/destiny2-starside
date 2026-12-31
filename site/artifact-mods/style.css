@@ -104,7 +104,7 @@ main { padding: 0 var(--gutter) clamp(40px, calc(5 * var(--vw)), 72px); }
 .art-head h2 small {
   margin-left: 8px;
   color: var(--bone-dim);
-  font-size: .74em;
+  font-size: 14px;
   font-weight: 400;
   letter-spacing: .12em;
 }

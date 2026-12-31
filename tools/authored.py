@@ -346,7 +346,6 @@ SCHEMA_PATH = os.path.join(AUTHORED_DIR, "schema", "rec-fields.json")
 _SCHEMA_CACHE: dict[str, Any] | None = None
 _REC_ID_RE: re.Pattern[str] | None = None
 _NESTED_RES: dict[str, tuple[re.Pattern[str], ...]] = {}
-_PROSE_RES: dict[str, tuple[re.Pattern[str], ...]] = {}
 
 
 def _compile_glob(pattern: str) -> re.Pattern[str]:
@@ -363,7 +362,6 @@ def load_schema() -> dict[str, Any]:
         _REC_ID_RE = re.compile(schema["idPattern"])
         for dom, spec in schema["domains"].items():
             _NESTED_RES[dom] = tuple(_compile_glob(p) for p in spec.get("nested") or ())
-            _PROSE_RES[dom] = tuple(_compile_glob(p) for p in spec.get("prose") or ())
     return _SCHEMA_CACHE
 
 
@@ -397,11 +395,6 @@ def is_valid_field(domain: str, path: str) -> bool:
     if path in spec["leaves"]:
         return True
     return any(rx.match(path) for rx in _NESTED_RES.get(domain, ()))
-
-
-def is_prose_field(domain: str, path: str) -> bool:
-    load_schema()
-    return any(rx.match(path) for rx in _PROSE_RES.get(domain, ()))
 
 
 def _mechanics_flat(rec: dict[str, Any], leaves: set[str]) -> dict[str, str]:
@@ -547,18 +540,4 @@ def apply_rec_to_store(
     if got != cleaned:
         diff = sorted(k for k in (set(cleaned) | set(got)) if cleaned.get(k) != got.get(k))
         markup.die("%s 写回校验失败，存在未落盘或越界字段：%s" % (rid, ", ".join(diff)))
-
-
-def apply_rec(
-    facts: Any,
-    rid: str,
-    flat: dict[str, str],
-    auth_root: str = AUTHORED_DIR,
-) -> None:
-    """将 `<domain>/<EntityRef>` 的扁平表写回 `data/authored/` 对应分片（清空键直接删除）。"""
-    domain, ref = parse_rec_id(rid)
-    rel = rec_rel_path(facts, domain, ref)
-    store = load_json(rel, auth_root)
-    apply_rec_to_store(facts, rid, flat, store)
-    save_json(rel, store, auth_root)
 
