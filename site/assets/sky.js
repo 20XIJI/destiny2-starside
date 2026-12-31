@@ -74,9 +74,6 @@ function sky(canvas) {
     ox += (tx - ox) * .06; oy += (ty - oy) * .06;
     g.clearRect(0, 0, W, H);
 
-    b.haze(W / 2 - ox * 10, ((BAND.y0 + BAND.y1) / 2) * H - sy * .06 - oy * 6,
-      Math.atan2((BAND.y1 - BAND.y0) * H, W), 190, .05, W);
-
     b.stars(stars, t, ox,
       s => s.band ? s.y - sy * .06 - oy * 6 : mod(s.y - sy * s.z * .42 - oy * s.z * 22, H + 40) - 20, H);
 

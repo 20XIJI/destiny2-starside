@@ -105,7 +105,7 @@ function frame(t) {
   g.clearRect(0, 0, W, H);
   if (!inWindow()) return;
 
-  b.haze(W / 2 - ox * 10, bandTop + (bandBot - bandTop) * .5 - sy, Math.atan2(-.1 * W, W), 80, .075, W);
+  b.haze(W / 2 - ox * 10, bandTop + (bandBot - bandTop) * .5 - sy, Math.atan2(-.1 * W, W), 80, .02, W);
   b.stars(stars, t, ox, s => s.y - sy * (1 + .1 * s.z) - oy * s.z * 10, H);
   if (con) b.con(con, i => [con.p[i][0] - ox * 8, con.p[i][1] - sy - oy * 5], t);
 
